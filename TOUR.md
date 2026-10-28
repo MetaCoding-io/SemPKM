@@ -476,6 +476,20 @@ _These need API keys/OAuth to test fully. Test at minimum: settings UI loads, co
 | 64 | 🔴 Broken | views | 5 | "Browse: Eisenhower Quadrant" view does not exist in the VIEWS section — the ViewSpec didn't load into the triplestore. Root cause is #4a (model installer only loading a fraction of artifacts). All business-planning custom renderers are effectively broken. | Explorer → VIEWS → no quadrant entry |
 | 65 | 🟢 Polish | object-crud | 2 | Object tab header needs a refresh button (cycle icon, same as explorer panel) next to the star/favorite icon. Currently no way to reload an object without closing and reopening the tab. | Any object tab → no refresh action |
 
+### Round 2 (2026-10-28) — re-verification after M048–M056
+
+> Dev data was wiped on 2026-04-05 by `docker compose down -v` in M048/S04/T02 (R09 violation). Instance rebuilt from model seed data. Guards added: `.claude/hooks/guard-docker-volumes.sh` (Claude Code sessions only), and the dev data volumes are now `external: true` in `docker-compose.yml` so `down -v` can't delete them from any tool. `scripts/verify-docker-fresh.sh` (the script that did the wipe) now uses a throwaway `sempkm-fresh` project and volumes.
+
+**Pick up here:** section 1 detail-page checks (#4b shapes tab, #5–#9). Logged in as `admin@example.com`; `james.quacinella@gmail.com` not yet re-invited; Ideaverse not yet re-imported.
+
+| # | Severity | Category | Section | Description | Repro Steps |
+|---|----------|----------|---------|-------------|-------------|
+| 3 | ✅ Fixed | model-mgmt | 1 | Verified: "Available Models" list auto-discovers `/app/models/` with one-click Install. All 5 missing models installed from it. | Admin → Mental Models |
+| 4a | ✅ Not a bug | model-mgmt | 1 | Verified: business-planning shapes graph has all 33 NodeShapes after reinstall. The 2-of-33 was stale data from an older install. | SPARQL count of sh:NodeShape |
+| 66 | 🔴 Broken → fixed | model-mgmt | 1 | Mental Models page recursively embedded itself (40+ copies, growing) — `GET /models/{model_id}` was registered before `GET /models/marketplace`, so the marketplace lazy-load hit the detail route, got "Model 'marketplace' not found" + the full models page, which re-triggered the lazy-load. Fixed by moving the marketplace route above the catch-all in `admin/router.py`. Needs a regression test (route-order or E2E). | Admin → Mental Models → page grows endlessly |
+| 67 | 🟡 Bug | infra | Pre-flight | Validation queue worker raises `ValueError: task_done() called too many times` on every shutdown/hot-reload (`validation/queue.py` `_worker` calls `task_done()` in `finally` after a CancelledError on `get()`). Causes "Application shutdown failed". | Edit any backend file → watch api logs |
+| 68 | 🟡 Bug | infra | Pre-flight | Login failures on this instance: the Send Magic Link button stays disabled after a failed/unknown-email attempt — page reload required to retry. | Login with unknown email → button disabled |
+
 **Severity:** 🔴 Broken (feature doesn't work) · 🟡 Bug (works but wrong) · 🟢 Polish (cosmetic/UX)
 
 **Category:** `model-mgmt` · `object-crud` · `workspace` · `views` · `canvas` · `sparql` · `search` · `validation` · `vfs` · `import` · `apps` · `sync` · `copilot` · `auth` · `identity` · `dashboard` · `workflow` · `inference` · `events` · `docs` · `ui-quality`
