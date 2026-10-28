@@ -324,6 +324,50 @@ async def admin_models(
     return templates_response(request, "admin/models.html", context)
 
 
+# --- Marketplace catalog (must be registered before /models/{model_id}) ---
+
+
+@router.get("/models/marketplace")
+async def admin_models_marketplace(
+    request: Request,
+    user: User = Depends(require_role("owner")),
+    model_service: ModelService = Depends(get_model_service),
+):
+    """Fetch marketplace catalog and render marketplace partial.
+
+    Returns an HTML fragment with model cards for htmx lazy-load.
+    """
+    registry_service = getattr(request.app.state, "registry_service", None)
+    if registry_service is None or not registry_service.enabled:
+        return HTMLResponse(
+            '<p class="marketplace-disabled">Marketplace not configured.</p>'
+        )
+
+    try:
+        catalog = await registry_service.fetch_catalog()
+    except Exception:
+        logger.warning("Marketplace catalog fetch failed", exc_info=True)
+        catalog = []
+
+    installed_models = await model_service.list_models()
+    installed_ids = {m.model_id for m in installed_models}
+
+    # Check for marketplace updates on installed models
+    update_status: dict = {}
+    try:
+        update_status = await registry_service.check_updates(installed_models)
+    except Exception:
+        logger.warning("Failed to check marketplace updates", exc_info=True)
+
+    context = {
+        "request": request,
+        "catalog": catalog,
+        "installed_ids": installed_ids,
+        "update_status": update_status,
+    }
+    return templates_response(request, "admin/_marketplace.html", context)
+
+
 @router.get("/models/{model_id}")
 async def admin_model_detail(
     request: Request,
@@ -616,50 +660,6 @@ async def admin_models_install(
         )
 
     return templates_response(request, "admin/models.html", context, block_name="model_table")
-
-
-# --- Marketplace endpoints ---
-
-
-@router.get("/models/marketplace")
-async def admin_models_marketplace(
-    request: Request,
-    user: User = Depends(require_role("owner")),
-    model_service: ModelService = Depends(get_model_service),
-):
-    """Fetch marketplace catalog and render marketplace partial.
-
-    Returns an HTML fragment with model cards for htmx lazy-load.
-    """
-    registry_service = getattr(request.app.state, "registry_service", None)
-    if registry_service is None or not registry_service.enabled:
-        return HTMLResponse(
-            '<p class="marketplace-disabled">Marketplace not configured.</p>'
-        )
-
-    try:
-        catalog = await registry_service.fetch_catalog()
-    except Exception:
-        logger.warning("Marketplace catalog fetch failed", exc_info=True)
-        catalog = []
-
-    installed_models = await model_service.list_models()
-    installed_ids = {m.model_id for m in installed_models}
-
-    # Check for marketplace updates on installed models
-    update_status: dict = {}
-    try:
-        update_status = await registry_service.check_updates(installed_models)
-    except Exception:
-        logger.warning("Failed to check marketplace updates", exc_info=True)
-
-    context = {
-        "request": request,
-        "catalog": catalog,
-        "installed_ids": installed_ids,
-        "update_status": update_status,
-    }
-    return templates_response(request, "admin/_marketplace.html", context)
 
 
 @router.post("/models/marketplace-install")
