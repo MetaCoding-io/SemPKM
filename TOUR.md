@@ -496,6 +496,54 @@ _These need API keys/OAuth to test fully. Test at minimum: settings UI loads, co
 
 ---
 
+## Unmerged Branches (audit 2026-10-28)
+
+> 18 branches on `origin` are not merged into `main` (local copies of the same names are identical to their remotes). Each was test-merged with `git merge-tree --write-tree main <branch>`, which doesn't touch the working tree. `main` = `origin/main` at `afbfc642`. "Ahead" = commits only on the branch. `tour-round-2` (this session's work) is excluded; it merges cleanly.
+
+### A. Merge cleanly, docs only — safe to merge as-is
+
+| Branch | Ahead | Content |
+|--------|-------|---------|
+| `claude/holons-sempkm-comparison-7MXxV` | 4 | `docs/research/holons-comparison.md` |
+| `claude/notebook-sync-integration-lQSs2` | 1 | `docs/research/notebook-sync-and-channels.md` |
+| `claude/research-dashboard-workflows-7PWGS` | 2 | `docs/research/dashboard-builder-and-workflows.md` (March; dashboards have since shipped in M006/M032, so this is historical) |
+| `claude/research-finance-ontologies-I2SWG` | 5 | `docs/research/personal-finance-ontologies.md` + `personal-finance-research-plan.md` |
+| `claude/review-project-status-3njwJ` | 2 | `.gsd/research/VFS-WRITE-THROUGH-DESIGN.md` + `VFS-VS-VIRTUOSO-WEBDAV-COMPARISON.md` |
+| `claude/sempkm-agents-review-l4t4nh` | 1 | Edits `.gsd/design/SEMANTIC-AGENTS-EPIC-REVIEW.md` |
+| `codex/semantic-agents-master-epic-v2` | 1 | Adds `.gsd/design/SEMANTIC-AGENTS-EPIC.md` (1,953 lines) |
+
+### B. Merge cleanly, but need a look first
+
+| Branch | Ahead | Content | Why review |
+|--------|-------|---------|------------|
+| `claude/busy-wright-i7dsxj` | 2 | Versioned Mental Model migrations + rollback button (~4,200 lines: `models/migrations.py`, `services/models.py`, `events/store.py`, admin UI, 1,100 lines of tests, 2 guide chapters) | Real feature code touching the install pipeline and EventStore. No textual conflict, but run the backend tests and an install/refresh in the dev stack before merging. |
+| `claude/linkml-integration-assessment-b7vlrq` | 2 | LinkML assessment doc + **bugs #66–#69 added to this file** | Its #66–#69 (validator `targetClass` check, write path ignoring SHACL datatypes, `entailment_defaults` dropped by Pydantic, pyshacl run without ontology) **collide with the Round 2 #66–#68 above**. Git merges it cleanly (different lines), but the numbers must be renumbered by hand after merging. |
+
+### C. Small conflicts — one hunk each, quick manual resolve
+
+| Branch | Ahead | Content | Conflict |
+|--------|-------|---------|----------|
+| `claude/plan-3d-rdf-rendering-DHD6p` | 1 | `graph-3d` WebGL renderer (3d-force-graph) | 1 hunk each in `templates/base.html` and `browser/views_explorer.html`. Branch is 266 commits behind and predates the M050 view rework, so check it still wires into the current view toolbar. |
+| `claude/readme-updates-screenshots-nxwphu` | 2 | Web Clipper + Capture extension on the homepage | 1 hunk in `docs/index.html` |
+| `claude/sempkm-onboarding-personas-p93rx4` | 2 | "A Day in the Graph" persona walkthroughs (`tutorials.js` +807, CSS, E2E spec, 13 screenshots) | 1 hunk in `browser/docs_page.html` |
+| `claude/tweet-photo-retrieval-d28uqw` | 24 | `tools/repolens/` code-graph tool (~56k lines incl. a 3,800-line HTML template and generated graph snapshot) | 1 hunk in `.githooks/pre-commit`: the branch adds a repolens check to the hook. Decide whether you want that check on every commit; also check the generated snapshot isn't bloating the repo. |
+
+### D. Superseded — don't merge, delete after a glance
+
+| Branch | Ahead | Why it's superseded |
+|--------|-------|---------------------|
+| `milestone/M043` | 4 | Old GSD worktree branch. Its `sparql/builder.py` + tests already shipped on `main` via M043. Conflicts in 10 files including `uv.lock`. |
+| `claude/user-conversion-strategy-NGB0C` | 6 | March prototypes of `personal-crm`, `research-workflow`, `zettelkasten` models and basic-pkm v2. All shipped in M011 under `models/crm`, `models/research`, `models/zettelkasten`; the three design docs are already in `.gsd/design/`. Conflicts in 11 model files. |
+| `gsd/quick/2-please-review-all-screenshots-taken-duri` | 7 | March screenshot placement for the guide. `docs/guide/images/` is on `main` already; the rest conflicts with newer `.gsd/` state and guide pages. Worth a quick look at whether any of its 7 new images (`21-sparql-console.png` … `30-personas-palette.png`) are still missing from the guide. |
+
+### E. Do not merge — pre-rewrite history
+
+| Branch | Ahead | Problem |
+|--------|-------|---------|
+| `claude/research-pkm-community-s0ziC` | 1,573 | Forked from the history **before** the March `git-filter-repo` scrub (R08). Its history still contains the committed `.env` with live keys. Merging would bring the scrubbed history (and the secrets) back. The only new content is `docs/research/pkm-community-gap-analysis-2026.md`, which isn't on `main`. Copy that single file over (`git show origin/claude/research-pkm-community-s0ziC:docs/research/pkm-community-gap-analysis-2026.md > …`), then delete the branch on origin. |
+
+---
+
 ## Milestone Candidates
 
 > Distilled from the bug log after the tour. Each becomes a GSD milestone.
