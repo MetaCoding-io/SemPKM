@@ -62,6 +62,8 @@ SemPKM bridges the two: it stores everything as real RDF — validated with SHAC
 ```bash
 git clone git@github.com:MetaCoding-io/SemPKM.git
 cd SemPKM
+docker volume create sempkm_rdf4j_data      # one-time: data volumes are external,
+docker volume create sempkm_sempkm_data     # so `down -v` can never delete them
 docker compose up -d
 ```
 

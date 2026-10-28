@@ -31,11 +31,20 @@ cd sempkm
 
 ### 2. Start the Services
 
+First, create the two data volumes. You only do this once:
+
+```bash
+docker volume create sempkm_rdf4j_data
+docker volume create sempkm_sempkm_data
+```
+
+The data volumes are declared `external` in `docker-compose.yml`, so Docker Compose never creates or deletes them itself (see [Docker Volumes](#docker-volumes)). Then start the stack:
+
 ```bash
 docker compose up
 ```
 
-This single command builds the API container, pulls the RDF4J and nginx images, creates the Docker network and volumes, and starts all three services. The first run takes a few minutes while Docker builds the backend image and downloads dependencies.
+This builds the API container, pulls the RDF4J and nginx images, creates the Docker network, and starts all three services. The first run takes a few minutes while Docker builds the backend image and downloads dependencies.
 
 You will see log output from all three services. Watch for the API startup messages -- they contain important information for the next step.
 
@@ -299,10 +308,12 @@ SemPKM uses two named Docker volumes for persistent storage:
 
 | Volume | Mounted at | Contents |
 |--------|-----------|----------|
-| `rdf4j_data` | `/var/rdf4j` (triplestore) | All RDF data: objects, events, model graphs, validation reports |
-| `sempkm_data` | `/app/data` (api) | SQLite database (users, sessions), auto-generated secret key, setup token |
+| `sempkm_rdf4j_data` | `/var/rdf4j` (triplestore) | All RDF data: objects, events, model graphs, validation reports |
+| `sempkm_sempkm_data` | `/app/data` (api) | SQLite database (users, sessions), auto-generated secret key, setup token |
 
-> **Warning:** Deleting these volumes will permanently erase all your data. Use `docker compose down` (without the `-v` flag) to stop services while preserving data. Only use `docker compose down -v` when you intentionally want to reset to a clean state.
+Both are declared `external: true` in `docker-compose.yml`. Docker Compose never deletes an external volume, so `docker compose down -v` leaves your data alone. The trade-off is that you create them yourself once, before the first `docker compose up` (see [Start the Services](#2-start-the-services)). If they are missing, Compose stops with an "external volume not found" error.
+
+> **Warning:** Deleting these volumes permanently erases all your data. Back them up first (see the production deployment guide).
 
 ### Docker Network
 
@@ -324,14 +335,17 @@ docker compose up
 
 The API will detect that setup has already been completed (the owner account exists in the SQL database) and skip setup mode. Your data in both the triplestore and SQL database persists across restarts.
 
-To completely reset the instance (delete all data and start fresh):
+To completely reset the instance (delete all data and start fresh), remove and recreate the data volumes by hand. `docker compose down -v` is not enough, because it skips external volumes:
 
 ```bash
-docker compose down -v
+docker compose down
+docker volume rm sempkm_rdf4j_data sempkm_sempkm_data
+docker volume create sempkm_rdf4j_data
+docker volume create sempkm_sempkm_data
 docker compose up
 ```
 
-> **Warning:** The `-v` flag removes all named volumes, permanently deleting your RDF data and user accounts. The setup wizard will appear again on next startup.
+> **Warning:** This permanently deletes your RDF data and user accounts. The setup wizard will appear again on next startup.
 
 ## Verifying Your Installation
 

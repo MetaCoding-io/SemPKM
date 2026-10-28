@@ -334,7 +334,7 @@ docker compose logs api | grep "setup token"
 
 Use this token to complete the setup wizard and create a new owner account, just like the first time you installed SemPKM.
 
-> **Warning:** Resetting does not delete triplestore data. If you need a completely clean slate (including all object data), you must also delete the RDF4J volume: `docker compose down -v` (this removes all Docker volumes for the project).
+> **Warning:** Resetting does not delete triplestore data. If you need a completely clean slate (including all object data), you must also delete and recreate the RDF4J volume (`sempkm_rdf4j_data`). It is declared external, so `docker compose down -v` will not remove it. See the reset steps in [Installation and Setup](03-installation-and-setup.md#stopping-and-restarting).
 
 ## Namespace Configuration
 

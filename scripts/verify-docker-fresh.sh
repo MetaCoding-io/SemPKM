@@ -4,34 +4,59 @@
 # Usage: ./scripts/verify-docker-fresh.sh
 #
 # This script:
-#   1. Tears down existing containers and volumes
-#   2. Rebuilds and starts the stack
+#   1. Creates throwaway volumes for a throwaway compose project
+#      (sempkm-fresh). The real dev volumes are never touched.
+#   2. Builds and starts the stack
 #   3. Waits for all services to be healthy
 #   4. Creates an owner account and obtains a session cookie
 #   5. Installs the business-planning model
 #   6. Verifies 33 NodeShapes are loaded in the triplestore
 #
 # Prerequisites: Docker Compose, curl, jq (optional, for pretty output)
+#
+# The throwaway stack binds the same host ports as the dev stack (4000/8001),
+# so stop the dev stack first with `docker compose stop` (NOT `down -v`).
+# Everything this script creates is removed on exit.
 
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-COOKIE_JAR=$(mktemp)
-trap 'rm -f "$COOKIE_JAR"' EXIT
+PROJECT=sempkm-fresh
+export SEMPKM_RDF4J_VOLUME=sempkm-fresh_rdf4j_data
+export SEMPKM_DATA_VOLUME=sempkm-fresh_sempkm_data
+dc() { docker compose -p "$PROJECT" "$@"; }
 
-echo "=== Step 1: Tear down existing stack and volumes ==="
-docker compose down -v 2>&1 | tail -5
+if [ -n "$(docker compose -p sempkm ps -q 2>/dev/null)" ]; then
+    echo "ERROR: the dev stack is running and holds ports 4000/8001."
+    echo "Stop it first with: docker compose stop"
+    exit 1
+fi
+
+COOKIE_JAR=$(mktemp)
+cleanup() {
+    rm -f "$COOKIE_JAR"
+    echo ""
+    echo "=== Cleanup: removing throwaway project and volumes ==="
+    dc down -v 2>&1 | tail -3
+    docker volume rm "$SEMPKM_RDF4J_VOLUME" "$SEMPKM_DATA_VOLUME" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+echo "=== Step 1: Create throwaway volumes ==="
+docker volume create "$SEMPKM_RDF4J_VOLUME" >/dev/null
+docker volume create "$SEMPKM_DATA_VOLUME" >/dev/null
+echo "Created $SEMPKM_RDF4J_VOLUME and $SEMPKM_DATA_VOLUME"
 
 echo ""
 echo "=== Step 2: Build and start fresh ==="
-docker compose up --build -d 2>&1 | tail -10
+dc up --build -d 2>&1 | tail -10
 
 echo ""
 echo "=== Step 3: Wait for services to be healthy ==="
 MAX_WAIT=120
 ELAPSED=0
 while [ $ELAPSED -lt $MAX_WAIT ]; do
-    API_STATUS=$(docker compose ps --format json api 2>/dev/null | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('Health',''))" 2>/dev/null || echo "")
+    API_STATUS=$(dc ps --format json api 2>/dev/null | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('Health',''))" 2>/dev/null || echo "")
     if [ "$API_STATUS" = "healthy" ]; then
         echo "API is healthy after ${ELAPSED}s"
         break
@@ -43,20 +68,20 @@ done
 
 if [ "$API_STATUS" != "healthy" ]; then
     echo "ERROR: API did not become healthy within ${MAX_WAIT}s"
-    docker compose logs api | tail -30
+    dc logs api | tail -30
     exit 1
 fi
 
-docker compose ps
+dc ps
 echo ""
 
 echo "=== Step 4: Verify entrypoint created data directories ==="
-docker compose exec -T api ls -d /app/data/apps /app/data/imports
+dc exec -T api ls -d /app/data/apps /app/data/imports
 echo "Directories exist ✓"
 echo ""
 
 echo "=== Step 5: Create owner account ==="
-SETUP_TOKEN=$(docker compose exec -T api cat /app/data/.setup-token)
+SETUP_TOKEN=$(dc exec -T api cat /app/data/.setup-token)
 curl -sf -X POST http://localhost:8001/api/auth/setup \
     -H "Content-Type: application/json" \
     -d "{\"token\": \"$SETUP_TOKEN\", \"email\": \"admin@example.com\", \"display_name\": \"Admin\"}" \
@@ -86,7 +111,7 @@ echo ""
 echo "=== Step 8: Verify 33 NodeShapes loaded ==="
 # Query the triplestore directly (the /api/sparql endpoint scopes to
 # urn:sempkm:current, so model graphs are not visible through it)
-SHAPE_COUNT=$(docker compose exec -T api curl -sf -X POST \
+SHAPE_COUNT=$(dc exec -T api curl -sf -X POST \
     http://triplestore:8080/rdf4j-server/repositories/sempkm \
     -H 'Content-Type: application/sparql-query' \
     -H 'Accept: application/sparql-results+json' \
