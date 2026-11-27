@@ -132,58 +132,74 @@
 <script>
 (function () {
   'use strict';
+  window.SemPKM = window.SemPKM || {};
   var LS_KEY = 'sempkm_event_autorefresh';
   var INTERVAL_MS = 30000;
 
-  /* ---- Autocomplete suggestion click handler ---- */
-  document.addEventListener('click', function (e) {
-    var item = e.target.closest('.event-suggestion-item');
-    if (!item) return;
-    e.preventDefault();
-    var value = item.getAttribute('data-value');
-    var param = item.getAttribute('data-filter-param');
-    if (!value || !param) return;
-
-    /* Build URL preserving existing filters */
-    var params = new URLSearchParams(window.location.search);
-    /* Read current filter state from the DOM (not URL, since htmx may have changed it) */
-    var panel = document.getElementById('panel-event-log') || document.getElementById('event-log-right');
-    if (panel) {
-      var dateFrom = panel.querySelector('#event-date-from');
-      var dateTo   = panel.querySelector('#event-date-to');
-      if (dateFrom && dateFrom.value) params.set('date_from', dateFrom.value);
-      else params.delete('date_from');
-      if (dateTo && dateTo.value) params.set('date_to', dateTo.value);
-      else params.delete('date_to');
+  function clearEventRefreshTimer() {
+    if (window.SemPKM._sempkmRefreshTimer) {
+      clearInterval(window.SemPKM._sempkmRefreshTimer);
+      window.SemPKM._sempkmRefreshTimer = null;
     }
-    params.set(param, value);
-    params.delete('cursor'); /* reset pagination */
-    var url = '/browser/events?' + params.toString();
-    htmx.ajax('GET', url, { target: '#panel-event-log', swap: 'innerHTML' });
-  });
+  }
 
-  /* Close dropdowns when clicking outside */
-  document.addEventListener('click', function (e) {
-    if (e.target.closest('.event-autocomplete-wrapper')) return;
-    document.querySelectorAll('.event-autocomplete-target').forEach(function (el) {
-      el.innerHTML = '';
+  /* Register global delegated listeners once across all htmx swaps */
+  if (!window.SemPKM._eventLogGlobalListenersBound) {
+    window.SemPKM._eventLogGlobalListenersBound = true;
+
+    /* ---- Autocomplete suggestion click handler ---- */
+    document.addEventListener('click', function (e) {
+      var item = e.target && e.target.closest ? e.target.closest('.event-suggestion-item') : null;
+      if (!item) return;
+      e.preventDefault();
+      var value = item.getAttribute('data-value');
+      var param = item.getAttribute('data-filter-param');
+      if (!value || !param) return;
+
+      /* Build URL preserving existing filters */
+      var params = new URLSearchParams(window.location.search);
+      /* Read current filter state from the DOM (not URL, since htmx may have changed it) */
+      var panel = document.getElementById('panel-event-log') || document.getElementById('event-log-right');
+      if (panel) {
+        var dateFrom = panel.querySelector('#event-date-from');
+        var dateTo   = panel.querySelector('#event-date-to');
+        if (dateFrom && dateFrom.value) params.set('date_from', dateFrom.value);
+        else params.delete('date_from');
+        if (dateTo && dateTo.value) params.set('date_to', dateTo.value);
+        else params.delete('date_to');
+      }
+      params.set(param, value);
+      params.delete('cursor'); /* reset pagination */
+      var url = '/browser/events?' + params.toString();
+      htmx.ajax('GET', url, { target: '#panel-event-log', swap: 'innerHTML' });
     });
-  });
 
-  /* Close dropdown on Escape */
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') {
+    /* Close dropdowns when clicking outside */
+    document.addEventListener('click', function (e) {
+      if (e.target && e.target.closest && e.target.closest('.event-autocomplete-wrapper')) return;
       document.querySelectorAll('.event-autocomplete-target').forEach(function (el) {
         el.innerHTML = '';
       });
-    }
-  });
+    });
+
+    /* Close dropdown on Escape */
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        document.querySelectorAll('.event-autocomplete-target').forEach(function (el) {
+          el.innerHTML = '';
+        });
+      }
+    });
+
+    /* Clear timer on page unload */
+    window.addEventListener('beforeunload', clearEventRefreshTimer);
+  }
 
   /* Refresh function: preserves current filter state */
   window.SemPKM.sempkmRefreshEventLog = function () {
     var el = document.getElementById('panel-event-log') ||
              document.getElementById('event-log-right');
-    if (!el) return;
+    if (!el || !el.isConnected) return;
     var params = new URLSearchParams();
     var from = el.querySelector('#event-date-from');
     var to   = el.querySelector('#event-date-to');
@@ -202,12 +218,11 @@
   window.SemPKM.sempkmToggleAutoRefresh = function (enabled) {
     localStorage.setItem(LS_KEY, enabled ? 'true' : 'false');
     if (enabled) {
-      if (!window._sempkmRefreshTimer) {
+      if (!window.SemPKM._sempkmRefreshTimer) {
         window.SemPKM._sempkmRefreshTimer = setInterval(SemPKM.sempkmRefreshEventLog, INTERVAL_MS);
       }
     } else {
-      clearInterval(window.SemPKM._sempkmRefreshTimer);
-      window.SemPKM._sempkmRefreshTimer = null;
+      clearEventRefreshTimer();
     }
   };
 
@@ -219,8 +234,12 @@
   if (enabled && !window.SemPKM._sempkmRefreshTimer) {
     window.SemPKM._sempkmRefreshTimer = setInterval(SemPKM.sempkmRefreshEventLog, INTERVAL_MS);
   } else if (!enabled && window.SemPKM._sempkmRefreshTimer) {
-    clearInterval(window.SemPKM._sempkmRefreshTimer);
-    window.SemPKM._sempkmRefreshTimer = null;
+    clearEventRefreshTimer();
+  }
+
+  /* Clean up auto-refresh timer when event log is swapped out or removed */
+  if (typeof window.SemPKM.registerCleanup === 'function') {
+    window.SemPKM.registerCleanup('event-timeline', clearEventRefreshTimer);
   }
 
   /* Refresh immediately after a command is executed */

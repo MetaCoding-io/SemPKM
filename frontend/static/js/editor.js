@@ -119,7 +119,17 @@ export function initEditor(containerId, initialContent, objectIri) {
  */
 async function saveBody(objectIri, view) {
   var content = view.state.doc.toString();
-  var statusEl = document.getElementById('editor-status');
+  var tabEl = (view && view.dom && typeof view.dom.closest === 'function')
+    ? view.dom.closest('.object-tab')
+    : null;
+  var statusEl = tabEl ? tabEl.querySelector('.editor-status') : null;
+  if (!statusEl && window.SemPKM && typeof window.SemPKM.getActiveEditorArea === 'function') {
+    var activeArea = window.SemPKM.getActiveEditorArea();
+    statusEl = activeArea ? activeArea.querySelector('.editor-status') : null;
+  }
+  if (!statusEl) {
+    statusEl = document.getElementById('editor-status') || document.querySelector('.editor-status');
+  }
 
   if (statusEl) {
     statusEl.textContent = 'Saving...';
@@ -163,9 +173,20 @@ async function saveBody(objectIri, view) {
  *
  * @param {string} action - The action name (bold, italic, heading, link)
  */
-export function editorAction(action) {
-  // Find the active editor (from the currently visible object tab)
-  var tab = document.querySelector('.object-tab');
+export function editorAction(action, triggerEl) {
+  // Resolve target tab: clicked toolbar button's tab -> active Dockview pane -> single-tab fallback
+  var tab = (triggerEl && typeof triggerEl.closest === 'function')
+    ? triggerEl.closest('.object-tab')
+    : null;
+  if (!tab && window.SemPKM && typeof window.SemPKM.getActiveEditorArea === 'function') {
+    var activeArea = window.SemPKM.getActiveEditorArea();
+    if (activeArea) {
+      tab = activeArea.querySelector('.object-tab');
+    }
+  }
+  if (!tab) {
+    tab = document.querySelector('.object-tab');
+  }
   if (!tab) return;
 
   var iri = tab.dataset.objectIri;

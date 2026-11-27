@@ -11,7 +11,7 @@
     {% if object_type_label %}
     <span class="object-toolbar-type" title="{{ object_iri }}" data-iri="{{ object_iri }}"
           style="--type-color: {{ type_icon.color if type_icon else '' }}">
-      {% if type_icon %}<i data-lucide="{{ type_icon.icon }}"></i>{% endif %}{{ object_type_label }}
+      {% if type_icon %}<i data-lucide="{{ type_icon.icon }}"></i>{% endif %}<span class="object-toolbar-type-label">{{ object_type_label }}</span>
     </span>
     {% endif %}
     <div class="object-toolbar-actions">
@@ -55,7 +55,7 @@
         Edit
       </button>
       <button class="btn btn-sm btn-save" id="save-btn-{{ safe_id }}"
-              onclick="SemPKM.saveCurrentObject()" title="Save (Alt+S)" style="display: none;">
+              onclick="SemPKM.saveCurrentObject(this)" title="Save (Alt+S)" style="display: none;">
         Save
       </button>
     </div>
@@ -85,12 +85,12 @@
         </div>
         <div class="object-editor-section" id="editor-section-{{ safe_id }}">
           <div class="editor-toolbar">
-            <button type="button" class="editor-btn" onclick="SemPKM.editorAction('bold')" title="Bold (Ctrl+B)"><b>B</b></button>
-            <button type="button" class="editor-btn" onclick="SemPKM.editorAction('italic')" title="Italic (Ctrl+I)"><i>I</i></button>
-            <button type="button" class="editor-btn" onclick="SemPKM.editorAction('heading')" title="Heading">H</button>
-            <button type="button" class="editor-btn" onclick="SemPKM.editorAction('link')" title="Link">&#128279;</button>
+            <button type="button" class="editor-btn" onclick="SemPKM.editorAction('bold', this)" title="Bold (Ctrl+B)"><b>B</b></button>
+            <button type="button" class="editor-btn" onclick="SemPKM.editorAction('italic', this)" title="Italic (Ctrl+I)"><i>I</i></button>
+            <button type="button" class="editor-btn" onclick="SemPKM.editorAction('heading', this)" title="Heading">H</button>
+            <button type="button" class="editor-btn" onclick="SemPKM.editorAction('link', this)" title="Link">&#128279;</button>
             <span class="editor-toolbar-separator"></span>
-            <span class="editor-status" id="editor-status"></span>
+            <span class="editor-status" id="editor-status-{{ safe_id }}"></span>
           </div>
           <div class="editor-skeleton" id="skeleton-{{ safe_id }}">
             <div class="skeleton-line" style="width: 80%"></div>
@@ -240,14 +240,19 @@
     var editorId = 'editor-section-' + safeId;
     var fallbackId = 'body-fallback-' + safeId;
 
-    // Click-to-copy IRI from type badge
+    // Click-to-copy IRI from type badge (preserve child Lucide SVG icon)
     var typeEl = document.querySelector('.object-tab[data-object-iri="{{ object_iri }}"] .object-toolbar-type');
-    if (typeEl) {
+    if (typeEl && !typeEl.dataset.copyBound) {
+      typeEl.dataset.copyBound = '1';
       typeEl.addEventListener('click', function() {
         navigator.clipboard.writeText(typeEl.dataset.iri).then(function() {
-          var orig = typeEl.textContent;
-          typeEl.textContent = 'Copied!';
-          setTimeout(function() { typeEl.textContent = orig; }, 1200);
+          var labelEl = typeEl.querySelector('.object-toolbar-type-label');
+          var targetEl = labelEl || typeEl;
+          var orig = targetEl.dataset.origLabel || targetEl.textContent;
+          targetEl.dataset.origLabel = orig;
+          targetEl.textContent = 'Copied!';
+          if (typeEl._copyTimer) clearTimeout(typeEl._copyTimer);
+          typeEl._copyTimer = setTimeout(function() { targetEl.textContent = orig; }, 1200);
         });
       });
     }

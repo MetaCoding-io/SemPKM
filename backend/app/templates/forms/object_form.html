@@ -14,7 +14,7 @@
 #}
 
 {% from "forms/_field.html" import render_field %}
-{% from "forms/_group.html" import render_group %}
+{% set form_uid = 'f' ~ (range(10000000, 99999999) | random) %}
 
 {% if success_message %}
 <div class="form-message form-success">{{ success_message }}</div>
@@ -23,7 +23,7 @@
 <div class="form-message form-error">{{ error_message }}</div>
 {% endif %}
 
-<div class="object-form-container" data-testid="object-form">
+<div class="object-form-container" data-testid="object-form" data-form-uid="{{ form_uid }}">
     <div class="form-title-row">
         <h2 class="form-title">
             {% if mode == 'create' %}
@@ -42,19 +42,28 @@
             <i data-lucide="help-circle" class="helptext-icon"></i>
             Form Guide
         </summary>
-        <div class="form-helptext-content markdown-body" id="helptext-form-rendered"></div>
+        <div class="form-helptext-content markdown-body" id="helptext-form-rendered-{{ form_uid }}"></div>
     </details>
-    <pre id="helptext-form-src" style="display:none">{{ form.helptext }}</pre>
+    <pre id="helptext-form-src-{{ form_uid }}" style="display:none">{{ form.helptext }}</pre>
     <script>
     (function() {
+        var srcId = 'helptext-form-src-{{ form_uid }}';
+        var renderedId = 'helptext-form-rendered-{{ form_uid }}';
         if (typeof renderMarkdownBody === 'function') {
-            renderMarkdownBody('helptext-form-src', 'helptext-form-rendered');
+            renderMarkdownBody(srcId, renderedId);
+        }
+        // Backward-compat: expose #helptext-form-rendered when only one form helptext is mounted
+        if (!document.getElementById('helptext-form-rendered')) {
+            var renderedEl = document.getElementById(renderedId);
+            if (renderedEl) renderedEl.id = 'helptext-form-rendered';
         }
     })();
     </script>
     {% endif %}
 
-    <form id="object-form"
+    <form id="object-form-{{ form_uid }}"
+          class="object-form"
+          data-form-uid="{{ form_uid }}"
           {% if mode == 'create' %}
           hx-post="/browser/objects"
           hx-target="closest .group-editor-area"
@@ -63,7 +72,7 @@
           hx-target="closest .object-form-section"
           {% endif %}
           hx-swap="innerHTML"
-          hx-indicator="#form-spinner">
+          hx-indicator="#form-spinner-{{ form_uid }}">
 
         <input type="hidden" name="type_iri" value="{{ form.target_class }}">
         {% if mode == 'edit' and object_iri %}
@@ -79,19 +88,31 @@
             {% for prop in required_props %}
             {% set val = values.get(prop.path) if values else none %}
             {% if val is sequence and val is not string %}
-            {{ render_field(prop, values=val, ref_labels=rl) }}
+            {{ render_field(prop, values=val, ref_labels=rl, form_uid=form_uid) }}
             {% else %}
-            {{ render_field(prop, value=val, ref_labels=rl) }}
+            {{ render_field(prop, value=val, ref_labels=rl, form_uid=form_uid) }}
             {% endif %}
             {% endfor %}
         </div>
         {% endif %}
 
-        {# Grouped properties rendered via _group.html macro #}
+        {# Grouped properties rendered with per-form unique IDs #}
         {% for group in form.groups %}
         {% set gp = group_props.get(group.iri, []) if group_props is defined else [] %}
         {% if gp %}
-        {{ render_group(group, gp, values or {}, ref_labels=rl) }}
+        <details class="form-group" open>
+            <summary class="form-group-summary" title="{{ group.iri | compact_iri }}">{{ group.label }}</summary>
+            <div class="form-group-content">
+                {% for prop in gp %}
+                {% set val = values.get(prop.path) if values else none %}
+                {% if val is sequence and val is not string %}
+                {{ render_field(prop, values=val, ref_labels=rl, form_uid=form_uid) }}
+                {% else %}
+                {{ render_field(prop, value=val, ref_labels=rl, form_uid=form_uid) }}
+                {% endif %}
+                {% endfor %}
+            </div>
+        </details>
         {% endif %}
         {% endfor %}
 
@@ -103,9 +124,9 @@
                 {% for prop in optional_ungrouped %}
                 {% set val = values.get(prop.path) if values else none %}
                 {% if val is sequence and val is not string %}
-                {{ render_field(prop, values=val, ref_labels=rl) }}
+                {{ render_field(prop, values=val, ref_labels=rl, form_uid=form_uid) }}
                 {% else %}
-                {{ render_field(prop, value=val, ref_labels=rl) }}
+                {{ render_field(prop, value=val, ref_labels=rl, form_uid=form_uid) }}
                 {% endif %}
                 {% endfor %}
             </div>
@@ -114,10 +135,10 @@
 
         {% if mode == 'create' %}
         <div class="form-actions">
-            <button type="submit" class="btn btn-primary" id="form-submit" data-testid="save-button">
+            <button type="submit" class="btn btn-primary" id="form-submit-{{ form_uid }}" data-testid="save-button">
                 Create {{ form.label | replace(' Shape', '') }}
             </button>
-            <span id="form-spinner" class="htmx-indicator">Saving...</span>
+            <span id="form-spinner-{{ form_uid }}" class="htmx-indicator form-spinner">Saving...</span>
         </div>
         {% endif %}
     </form>
@@ -126,164 +147,184 @@
 <script>
 (function() {
     'use strict';
+    window.SemPKM = window.SemPKM || {};
 
-    // Collapse/Expand all sections (form groups + required section)
-    window.SemPKM.toggleAllSections = function(btn) {
-        var container = btn.closest('.object-form-container');
-        if (!container) return;
-        var details = container.querySelectorAll('details.form-group');
-        var anyOpen = Array.from(details).some(function(d) { return d.open; });
-        details.forEach(function(d) { d.open = !anyOpen; });
-        btn.innerHTML = anyOpen ? '\u25B7\u25C1' : '\u25BD\u25B3';
-        btn.title = anyOpen ? 'Expand All' : 'Collapse All';
-    };
+    if (!window.SemPKM._objectFormHelpersInit) {
+        window.SemPKM._objectFormHelpersInit = true;
 
-    // Multi-value add/remove functions
-    window.SemPKM.addMultiValue = function(fieldId, propPath) {
-        var list = document.querySelector('.multi-value-list[data-field-id="' + fieldId + '"]');
-        if (!list) return;
+        // Collapse/Expand all sections (form groups + required section)
+        window.SemPKM.toggleAllSections = function(btn) {
+            var container = btn.closest('.object-form-container');
+            if (!container) return;
+            var details = container.querySelectorAll('details.form-group');
+            var anyOpen = Array.from(details).some(function(d) { return d.open; });
+            details.forEach(function(d) { d.open = !anyOpen; });
+            btn.innerHTML = anyOpen ? '\u25B7\u25C1' : '\u25BD\u25B3';
+            btn.title = anyOpen ? 'Expand All' : 'Collapse All';
+        };
 
-        var items = list.querySelectorAll('.multi-value-item');
-        var newIndex = items.length;
-        var firstItem = items[0];
-        if (!firstItem) return;
-
-        var newItem = document.createElement('div');
-        newItem.className = 'multi-value-item';
-
-        // Reference fields have a wrapper with search + hidden + suggestions
-        var referenceField = firstItem.querySelector('.reference-field');
-        var tagAutocompleteField = firstItem.querySelector('.tag-autocomplete-field');
-        if (referenceField) {
-            var refClone = referenceField.cloneNode(true);
-            var searchInput = refClone.querySelector('input[type="text"]');
-            var hiddenInput = refClone.querySelector('input[type="hidden"]');
-            var suggestionsDiv = refClone.querySelector('.suggestions-dropdown');
-
-            if (searchInput) {
-                searchInput.value = '';
-                searchInput.id = 'input-' + fieldId + '-' + newIndex + '-search';
-                searchInput.dataset.index = String(newIndex);
-                searchInput.setAttribute('hx-target', '#suggestions-' + fieldId + '-' + newIndex);
-                searchInput.setAttribute('hx-vals', JSON.stringify({field_id: fieldId, index: newIndex}));
+        // Multi-value add/remove functions
+        window.SemPKM.addMultiValue = function(fieldId, propPath, btn) {
+            var list = (btn && typeof btn.closest === 'function' && btn.closest('.form-field'))
+                ? btn.closest('.form-field').querySelector('.multi-value-list')
+                : null;
+            if (!list) {
+                list = document.querySelector('.multi-value-list[data-field-id="' + fieldId + '"]');
             }
-            if (hiddenInput) {
-                hiddenInput.value = '';
-                hiddenInput.id = 'input-' + fieldId + '-' + newIndex + '-hidden';
+            if (!list) return;
+
+            var items = list.querySelectorAll('.multi-value-item');
+            var newIndex = items.length;
+            var firstItem = items[0];
+            if (!firstItem) return;
+
+            var newItem = document.createElement('div');
+            newItem.className = 'multi-value-item';
+
+            // Reference fields have a wrapper with search + hidden + suggestions
+            var referenceField = firstItem.querySelector('.reference-field');
+            var tagAutocompleteField = firstItem.querySelector('.tag-autocomplete-field');
+            if (referenceField) {
+                var refClone = referenceField.cloneNode(true);
+                var searchInput = refClone.querySelector('input[type="text"]');
+                var hiddenInput = refClone.querySelector('input[type="hidden"]');
+                var suggestionsDiv = refClone.querySelector('.suggestions-dropdown');
+
+                if (searchInput) {
+                    searchInput.value = '';
+                    searchInput.id = 'input-' + fieldId + '-' + newIndex + '-search';
+                    searchInput.dataset.index = String(newIndex);
+                    searchInput.setAttribute('hx-target', '#suggestions-' + fieldId + '-' + newIndex);
+                    searchInput.setAttribute('hx-vals', JSON.stringify({field_id: fieldId, index: newIndex}));
+                }
+                if (hiddenInput) {
+                    hiddenInput.value = '';
+                    hiddenInput.id = 'input-' + fieldId + '-' + newIndex + '-hidden';
+                }
+                if (suggestionsDiv) {
+                    suggestionsDiv.id = 'suggestions-' + fieldId + '-' + newIndex;
+                    suggestionsDiv.innerHTML = '';
+                }
+
+                newItem.appendChild(refClone);
+            } else if (tagAutocompleteField) {
+                // Tag autocomplete fields: clone wrapper, update input ID, hx-target, suggestions div ID
+                var tagClone = tagAutocompleteField.cloneNode(true);
+                var tagInput = tagClone.querySelector('input[type="text"]');
+                var tagSuggestionsDiv = tagClone.querySelector('.suggestions-dropdown');
+
+                if (tagInput) {
+                    tagInput.value = '';
+                    tagInput.id = 'input-' + fieldId + '-' + newIndex;
+                    tagInput.setAttribute('hx-target', '#tag-suggestions-' + fieldId + '-' + newIndex);
+                }
+                if (tagSuggestionsDiv) {
+                    tagSuggestionsDiv.id = 'tag-suggestions-' + fieldId + '-' + newIndex;
+                    tagSuggestionsDiv.innerHTML = '';
+                }
+
+                // Preserve tag-pill-item class on the multi-value-item wrapper
+                if (firstItem.classList.contains('tag-pill-item')) {
+                    newItem.classList.add('tag-pill-item');
+                }
+
+                newItem.appendChild(tagClone);
+            } else {
+                // Clone the input from the first item, reset its value
+                var firstInput = firstItem.querySelector('input, select');
+                if (firstInput) {
+                    var clone = firstInput.cloneNode(true);
+                    clone.value = '';
+                    clone.id = clone.id.replace(/-\d+$/, '-' + newIndex);
+                    clone.classList.remove('default-value');
+                    newItem.appendChild(clone);
+                }
             }
-            if (suggestionsDiv) {
-                suggestionsDiv.id = 'suggestions-' + fieldId + '-' + newIndex;
-                suggestionsDiv.innerHTML = '';
+
+            var removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'btn-remove-value';
+            removeBtn.title = 'Remove';
+            removeBtn.textContent = '\u00D7';
+            removeBtn.onclick = function() { SemPKM.removeMultiValue(removeBtn); };
+            newItem.appendChild(removeBtn);
+
+            list.appendChild(newItem);
+            htmx.process(newItem);
+        };
+
+        window.SemPKM.removeMultiValue = function(btn) {
+            var item = btn.closest('.multi-value-item');
+            var list = item.closest('.multi-value-list');
+            if (list.querySelectorAll('.multi-value-item').length > 1) {
+                item.remove();
+            } else {
+                // Keep at least one input, just clear the value
+                var input = item.querySelector('input, select');
+                if (input) input.value = '';
             }
+        };
 
-            newItem.appendChild(refClone);
-        } else if (tagAutocompleteField) {
-            // Tag autocomplete fields: clone wrapper, update input ID, hx-target, suggestions div ID
-            var tagClone = tagAutocompleteField.cloneNode(true);
-            var tagInput = tagClone.querySelector('input[type="text"]');
-            var tagSuggestionsDiv = tagClone.querySelector('.suggestions-dropdown');
+        // Reference search: select a suggestion
+        window.SemPKM.selectReference = function(fieldId, iri, label, index) {
+            var suffix = (index !== undefined && index !== null) ? '-' + index : '';
+            var hiddenInput = document.getElementById('input-' + fieldId + suffix + '-hidden');
+            var searchInput = document.getElementById('input-' + fieldId + suffix + '-search');
+            var suggestionsDiv = document.getElementById('suggestions-' + fieldId + suffix);
 
-            if (tagInput) {
-                tagInput.value = '';
-                tagInput.id = 'input-' + fieldId + '-' + newIndex;
-                tagInput.setAttribute('hx-target', '#tag-suggestions-' + fieldId + '-' + newIndex);
+            if (hiddenInput) hiddenInput.value = iri;
+            if (searchInput) searchInput.value = label;
+            if (suggestionsDiv) suggestionsDiv.innerHTML = '';
+        };
+
+        // Toggle field-level helptext
+        window.SemPKM.toggleFieldHelp = function(fieldId) {
+            var el = document.getElementById('helptext-' + fieldId);
+            if (!el) return;
+            var isHidden = el.style.display === 'none';
+            el.style.display = isHidden ? 'block' : 'none';
+            if (isHidden && !el.dataset.rendered) {
+                var srcId = 'helptext-src-' + fieldId;
+                var renderedId = 'helptext-rendered-' + fieldId;
+                if (typeof renderMarkdownBody === 'function') {
+                    renderMarkdownBody(srcId, renderedId);
+                }
+                el.dataset.rendered = 'true';
             }
-            if (tagSuggestionsDiv) {
-                tagSuggestionsDiv.id = 'tag-suggestions-' + fieldId + '-' + newIndex;
-                tagSuggestionsDiv.innerHTML = '';
-            }
+        };
+    }
 
-            // Preserve tag-pill-item class on the multi-value-item wrapper
-            if (firstItem.classList.contains('tag-pill-item')) {
-                newItem.classList.add('tag-pill-item');
-            }
-
-            newItem.appendChild(tagClone);
-        } else {
-            // Clone the input from the first item, reset its value
-            var firstInput = firstItem.querySelector('input, select');
-            if (firstInput) {
-                var clone = firstInput.cloneNode(true);
-                clone.value = '';
-                clone.id = clone.id.replace(/-\d+$/, '-' + newIndex);
-                clone.classList.remove('default-value');
-                newItem.appendChild(clone);
-            }
-        }
-
-        var removeBtn = document.createElement('button');
-        removeBtn.type = 'button';
-        removeBtn.className = 'btn-remove-value';
-        removeBtn.title = 'Remove';
-        removeBtn.textContent = '\u00D7';
-        removeBtn.onclick = function() { SemPKM.removeMultiValue(removeBtn); };
-        newItem.appendChild(removeBtn);
-
-        list.appendChild(newItem);
-        htmx.process(newItem);
-    };
-
-    window.SemPKM.removeMultiValue = function(btn) {
-        var item = btn.closest('.multi-value-item');
-        var list = item.closest('.multi-value-list');
-        if (list.querySelectorAll('.multi-value-item').length > 1) {
-            item.remove();
-        } else {
-            // Keep at least one input, just clear the value
-            var input = item.querySelector('input, select');
-            if (input) input.value = '';
-        }
-    };
-
-    // Reference search: select a suggestion
-    window.SemPKM.selectReference = function(fieldId, iri, label, index) {
-        var suffix = (index !== undefined && index !== null) ? '-' + index : '';
-        var hiddenInput = document.getElementById('input-' + fieldId + suffix + '-hidden');
-        var searchInput = document.getElementById('input-' + fieldId + suffix + '-search');
-        var suggestionsDiv = document.getElementById('suggestions-' + fieldId + suffix);
-
-        if (hiddenInput) hiddenInput.value = iri;
-        if (searchInput) searchInput.value = label;
-        if (suggestionsDiv) suggestionsDiv.innerHTML = '';
-    };
-
-    // Mark form dirty on input change
-    var form = document.getElementById('object-form');
-    if (form) {
+    // Mark this specific form instance dirty on input change
+    var form = document.getElementById('object-form-{{ form_uid }}');
+    if (form && !form.dataset.dirtyBound) {
+        form.dataset.dirtyBound = '1';
         form.addEventListener('input', function() {
             var objectIri = form.querySelector('input[name="object_iri"]');
             if (objectIri && objectIri.value && typeof SemPKM.markDirty === 'function') {
                 SemPKM.markDirty(objectIri.value);
             }
         });
+        // Backward-compat: expose #object-form when only one form is mounted
+        if (!document.getElementById('object-form')) {
+            form.id = 'object-form';
+        }
     }
 
-    // Toggle field-level helptext
-    window.SemPKM.toggleFieldHelp = function(fieldId) {
-        var el = document.getElementById('helptext-' + fieldId);
-        if (!el) return;
-        var isHidden = el.style.display === 'none';
-        el.style.display = isHidden ? 'block' : 'none';
-        if (isHidden && !el.dataset.rendered) {
-            var srcId = 'helptext-src-' + fieldId;
-            var renderedId = 'helptext-rendered-' + fieldId;
-            if (typeof renderMarkdownBody === 'function') {
-                renderMarkdownBody(srcId, renderedId);
-            }
-            el.dataset.rendered = 'true';
-        }
-    };
-
-    // Tag autocomplete: inject q parameter into tag-suggestions requests
+    // Tag autocomplete: register global htmx:configRequest listener once
     // The input's name is the property path (for form submission), but the
     // endpoint expects "q". This listener rewrites the params for GET requests
     // to tag-suggestions so the server gets "q=<typed_value>".
-    document.body.addEventListener('htmx:configRequest', function(e) {
-        if (e.detail.path.indexOf('/browser/tag-suggestions') !== -1) {
-            var triggerEl = e.detail.elt;
-            e.detail.parameters = { q: triggerEl.value || '' };
-        }
-    });
+    if (!window.SemPKM._tagSuggestionsConfigBound) {
+        window.SemPKM._tagSuggestionsConfigBound = true;
+        document.body.addEventListener('htmx:configRequest', function(e) {
+            if (e.detail.path && e.detail.path.indexOf('/browser/tag-suggestions') !== -1) {
+                var triggerEl = e.detail.elt;
+                if (triggerEl) {
+                    e.detail.parameters = { q: triggerEl.value || '' };
+                }
+            }
+        });
+    }
 
 })();
 </script>

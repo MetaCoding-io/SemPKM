@@ -15,16 +15,18 @@
      values: List of current values (for multi-valued properties)
 #}
 
-{% macro render_field(prop, value=None, values=None, ref_labels=None) %}
-{% set field_id = prop.path | replace(':', '_') | replace('/', '_') | replace('#', '_') %}
+{% macro render_field(prop, value=None, values=None, ref_labels=None, form_uid=None) %}
+{% set base_field_id = prop.path | replace(':', '_') | replace('/', '_') | replace('#', '_') | replace('.', '_') %}
+{% set field_id = (form_uid ~ '_' ~ base_field_id) if form_uid else base_field_id %}
 {% set is_required = prop.min_count is not none and prop.min_count > 0 %}
 {% set is_multi = prop.max_count is none or prop.max_count > 1 %}
 {% set display_value = value if value is not none else (values[0] if values else (prop.default_value if prop.default_value else '')) %}
 {% set is_default = value is none and prop.default_value is not none and prop.default_value != '' %}
+{% set label_target_id = 'input-' ~ field_id ~ ('-0' if is_multi else '') ~ ('-search' if prop.target_class else '') %}
 
-<div class="form-field {{ 'required' if is_required else '' }}" id="field-{{ field_id }}">
+<div class="form-field {{ 'required' if is_required else '' }}" id="field-{{ field_id }}" data-prop-path="{{ prop.path }}">
     <div class="form-label-row">
-        <label for="input-{{ field_id }}" title="{{ prop.path | compact_iri }}">
+        <label for="{{ label_target_id }}" title="{{ prop.path | compact_iri }}">
             {{ prop.name }}{% if is_required %}<span class="required-marker">*</span>{% endif %}
         </label>
         {% if prop.helptext %}
@@ -77,7 +79,7 @@
         </div>
         {% endif %}
     </div>
-    <button type="button" class="btn-add-value" onclick="SemPKM.addMultiValue('{{ field_id }}', '{{ prop.path }}')">+ Add {{ prop.name }}</button>
+    <button type="button" class="btn-add-value" onclick="SemPKM.addMultiValue('{{ field_id }}', '{{ prop.path }}', this)">+ Add {{ prop.name }}</button>
     {% else %}
     {# Single-valued property #}
     {{ _render_input(prop, field_id, display_value, none, is_required, is_default, ref_labels) }}

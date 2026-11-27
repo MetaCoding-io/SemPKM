@@ -130,19 +130,29 @@
   var panel = document.querySelector('[data-testid="lint-panel"]');
   if (!panel) return;
 
+  window.SemPKM = window.SemPKM || {};
+
   // Reuse the shared EventSource connection (created by workspace.js)
-  if (!window._lintSSE) {
-    window._lintSSE = new EventSource('/api/lint/stream');
+  if (!window.SemPKM._lintSSE) {
+    window.SemPKM._lintSSE = new EventSource('/api/lint/stream');
   }
 
-  window._lintSSE.addEventListener('validation_complete', function() {
-    var objectIri = panel.dataset.objectIri;
-    if (objectIri && typeof htmx !== 'undefined') {
-      htmx.ajax('GET', '/browser/lint/' + encodeURIComponent(objectIri), {
-        target: panel,
-        swap: 'outerHTML'
-      });
-    }
-  });
+  // Bind once per EventSource instance and resolve the live panel dynamically
+  // to avoid leaking listeners capturing detached panels on tab/object switches.
+  var sse = window.SemPKM._lintSSE;
+  if (!sse._lintPanelBound) {
+    sse._lintPanelBound = true;
+    sse.addEventListener('validation_complete', function() {
+      var activePanel = document.querySelector('[data-testid="lint-panel"]');
+      if (!activePanel || !activePanel.isConnected) return;
+      var objectIri = activePanel.dataset.objectIri;
+      if (objectIri && typeof htmx !== 'undefined') {
+        htmx.ajax('GET', '/browser/lint/' + encodeURIComponent(objectIri), {
+          target: activePanel,
+          swap: 'outerHTML'
+        });
+      }
+    });
+  }
 })();
 </script>

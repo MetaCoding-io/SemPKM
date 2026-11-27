@@ -1188,19 +1188,43 @@
     document.addEventListener('keydown', _keydownHandler, true);
   }
 
-  function saveCurrentObject() {
-    var activeIri = getActiveTabIri();
+  function _findObjectForm(container) {
+    if (!container || !container.querySelector) return null;
+    return container.querySelector('form.object-form, form[id^="object-form"]');
+  }
+
+  function saveCurrentObject(triggerEl) {
+    var activeTab = (triggerEl && typeof triggerEl.closest === 'function')
+      ? triggerEl.closest('.object-tab')
+      : null;
+
+    var editorArea = activeTab
+      ? activeTab.closest('.dv-content-container, .group-editor-area')
+      : (window.SemPKM.getActiveEditorArea ? window.SemPKM.getActiveEditorArea() : document.getElementById('editor-area-group-1'));
+
+    if (!activeTab && editorArea) {
+      activeTab = editorArea.querySelector('.object-tab');
+    }
+    if (!activeTab) {
+      var allTabs = document.querySelectorAll('.object-tab');
+      if (allTabs.length === 1) activeTab = allTabs[0];
+    }
+
+    var activeIri = (activeTab && activeTab.dataset && activeTab.dataset.objectIri)
+      ? activeTab.dataset.objectIri
+      : getActiveTabIri();
     if (!activeIri) return;
 
-    var editorArea = window.SemPKM.getActiveEditorArea ? window.SemPKM.getActiveEditorArea() : document.getElementById('editor-area-group-1');
-    var activeTab = editorArea ? editorArea.querySelector('.object-tab') : null;
-
-    // Save form properties via htmx form submission
-    if (activeTab) {
-      var form = activeTab.querySelector('#object-form');
-      if (form && typeof htmx !== 'undefined') {
-        htmx.trigger(form, 'submit');
-      }
+    // Save form properties via htmx form submission (scoped to active tab/pane)
+    var form = _findObjectForm(activeTab) || _findObjectForm(editorArea);
+    if (!form) {
+      var allForms = document.querySelectorAll('form.object-form, form[id^="object-form"]');
+      if (allForms.length === 1) form = allForms[0];
+    }
+    var formSubmitted = false;
+    if (form && typeof htmx !== 'undefined') {
+      htmx.trigger(form, 'submit');
+      formSubmitted = true;
     }
 
     // Save body via editor.js (CodeMirror)
@@ -1255,10 +1279,12 @@
       }
     }
 
-    // Also submit the form if it exists (properties save)
-    var form = document.getElementById('object-form');
-    if (form && typeof htmx !== 'undefined') {
-      htmx.trigger(form, 'submit');
+    // Backward-compat fallback submit only if no scoped form was already submitted
+    if (!formSubmitted && typeof htmx !== 'undefined') {
+      var fallbackForm = document.getElementById('object-form');
+      if (fallbackForm) {
+        htmx.trigger(fallbackForm, 'submit');
+      }
     }
   }
 
@@ -2255,27 +2281,39 @@
   function jumpToField(propertyPath) {
     if (!propertyPath) return;
 
-    // Try to find the field by encoded path ID
-    var fieldId = 'field-' + encodeURIComponent(propertyPath);
-    var element = document.getElementById(fieldId);
+    // Prefer the active Dockview pane so split panes target the right form
+    var scope = (window.SemPKM.getActiveEditorArea && window.SemPKM.getActiveEditorArea()) || document;
+    var element = null;
 
-    // Also try with the raw path as ID
-    if (!element) {
-      element = document.getElementById('field-' + propertyPath);
-    }
-
-    // Try matching by partial path (last segment after # or /)
-    if (!element) {
+    function findInScope(root) {
+      if (!root || !root.querySelectorAll) return null;
+      var fields = root.querySelectorAll('.form-field');
+      for (var i = 0; i < fields.length; i++) {
+        if (fields[i].dataset && fields[i].dataset.propPath === propertyPath) {
+          return fields[i];
+        }
+      }
       var segments = propertyPath.split(/[#\/]/);
       var lastSegment = segments[segments.length - 1];
       if (lastSegment) {
-        var allFields = document.querySelectorAll('.form-field');
-        allFields.forEach(function (f) {
-          if (f.id && f.id.indexOf(lastSegment) !== -1) {
-            element = f;
+        for (var j = 0; j < fields.length; j++) {
+          if (fields[j].id && fields[j].id.indexOf(lastSegment) !== -1) {
+            return fields[j];
           }
-        });
+        }
       }
+      return null;
+    }
+
+    element = findInScope(scope);
+    if (!element && scope !== document) {
+      element = findInScope(document);
+    }
+
+    // Legacy ID fallbacks
+    if (!element) {
+      element = document.getElementById('field-' + encodeURIComponent(propertyPath)) ||
+                document.getElementById('field-' + propertyPath);
     }
 
     if (element) {
@@ -2735,9 +2773,12 @@
    */
   function createNewPersona(name) {
     if (!name) {
-      name = window.SemPKM.prompt('New persona name:');
+      showInputDialog('Create Persona', 'New persona name', function (enteredName) {
+        createNewPersona(enteredName);
+      }, 'Create');
+      return;
     }
-    if (!name || !name.trim()) return;
+    if (!name.trim()) return;
     name = name.trim();
 
     // Save current persona state first so it doesn't lose unsaved changes
@@ -3159,20 +3200,17 @@
 
   // --- HX-Trigger event listeners for create/edit flows ---
 
-  // When an object is created via the create form, open it in a tab.
-  // Brief delay so the success message is visible before the tab loads.
+  // When an object is created via the create form, open it immediately in a tab.
   document.addEventListener('objectCreated', function (e) {
     var detail = e.detail;
     if (detail && detail.iri) {
       var label = detail.label || detail.iri;
-      setTimeout(function () {
-        openTab(detail.iri, label, 'edit');
-        // Clean up the temporary "New Object" panel now that the real tab is open
-        if (_newObjectPanelId) {
-          closeTab(_newObjectPanelId);
-          _newObjectPanelId = null;
-        }
-      }, 1500);
+      openTab(detail.iri, label, 'edit');
+      // Clean up the temporary "New Object" panel now that the real tab is open
+      if (_newObjectPanelId) {
+        closeTab(_newObjectPanelId);
+        _newObjectPanelId = null;
+      }
     }
   });
 

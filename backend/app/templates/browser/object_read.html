@@ -161,7 +161,11 @@
 
 <script>
 (function() {
-  // Ref-pill popover: lazy-loaded, matches graph popover style
+  window.SemPKM = window.SemPKM || {};
+  if (window.SemPKM._refPillPopoverInit) return;
+  window.SemPKM._refPillPopoverInit = true;
+
+  // Ref-pill popover: lazy-loaded, registered idempotently once across all swaps
   var popover = document.getElementById('ref-pill-popover');
   if (!popover) {
     popover = document.createElement('div');
@@ -193,6 +197,7 @@
     if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
 
     hoverTimer = setTimeout(function() {
+      if (!popover.isConnected) document.body.appendChild(popover);
       var iri = pill.dataset.refIri;
       var rect = pill.getBoundingClientRect();
 
