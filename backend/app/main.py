@@ -54,6 +54,7 @@ from app.db.engine import create_engine
 from app.db.session import async_session_factory
 from app.shell.router import router as shell_router
 from app.events.store import EventStore
+from app.events.stream import router as events_stream_router
 from app.health.router import router as health_router
 from app.models.router import router as models_router
 from app.ontology.service import OntologyService
@@ -827,6 +828,7 @@ app.include_router(models_router)
 app.include_router(sparql_router)
 app.include_router(mirror_router)
 app.include_router(lint_router)
+app.include_router(events_stream_router)
 app.include_router(inference_router)
 app.include_router(admin_router)
 app.include_router(timing_router)

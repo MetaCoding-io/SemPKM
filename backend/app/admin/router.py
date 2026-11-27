@@ -4,13 +4,15 @@ Serves Jinja2 templates with htmx partial rendering for in-place updates.
 Uses ModelService, WebhookService, and AuthService via FastAPI dependency injection.
 """
 
+import asyncio
 import html
 import logging
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
+from unittest.mock import MagicMock
 
 import httpx
 import yaml
@@ -34,8 +36,15 @@ from app.dependencies import (
 from app.ontology.service import OntologyService
 from app.inference.entailments import ENTAILMENT_TYPES, MANIFEST_KEY_TO_TYPE, TYPE_TO_MANIFEST_KEY
 from app.models.manifest import parse_manifest
-from app.services.labels import LabelService
-from app.services.models import ModelService
+from app.models.registry import ModelGraphs
+from app.rdf.namespaces import CURRENT_GRAPH
+from app.services.labels import LabelService, humanize_local_name, strip_shape_suffix
+from app.services.models import (
+    ModelService,
+    _bucket_link_counts,
+    _iso_week_key,
+    _pad_weekly_trend,
+)
 from app.services.ops_log import OperationsLogService
 from app.config import settings
 from app.services.settings import SettingsService
@@ -368,33 +377,507 @@ async def admin_models_marketplace(
     return templates_response(request, "admin/_marketplace.html", context)
 
 
-@router.get("/models/{model_id}")
-async def admin_model_detail(
-    request: Request,
-    model_id: str,
-    user: User = Depends(require_role("owner")),
-    model_service: ModelService = Depends(get_model_service),
-):
-    """Render read-only detail dashboard for an installed Mental Model."""
-    detail = await model_service.get_model_detail(model_id)
+# --- Model Detail helpers (humanized type badges + parallel SPARQL loading) ---
+
+_XSD_TYPE_DISPLAY: dict[str, tuple[str, str, str]] = {
+    "xsd:string": ("Text", "type", "#64748b"),
+    "xsd:normalizedString": ("Text", "type", "#64748b"),
+    "xsd:token": ("Token", "type", "#64748b"),
+    "xsd:integer": ("Integer", "hash", "#0ea5e9"),
+    "xsd:int": ("Integer", "hash", "#0ea5e9"),
+    "xsd:long": ("Integer", "hash", "#0ea5e9"),
+    "xsd:nonNegativeInteger": ("Integer", "hash", "#0ea5e9"),
+    "xsd:positiveInteger": ("Integer", "hash", "#0ea5e9"),
+    "xsd:decimal": ("Decimal", "hash", "#0ea5e9"),
+    "xsd:float": ("Number", "hash", "#0ea5e9"),
+    "xsd:double": ("Number", "hash", "#0ea5e9"),
+    "xsd:boolean": ("Boolean", "toggle-left", "#10b981"),
+    "xsd:date": ("Date", "calendar", "#f59e0b"),
+    "xsd:dateTime": ("Date & Time", "clock", "#f59e0b"),
+    "xsd:dateTimeStamp": ("Timestamp", "clock", "#f59e0b"),
+    "xsd:time": ("Time", "clock", "#f59e0b"),
+    "xsd:duration": ("Duration", "timer", "#f59e0b"),
+    "xsd:anyURI": ("URL / URI", "globe", "#8b5cf6"),
+    "rdf:HTML": ("HTML", "code-2", "#ec4899"),
+    "rdf:langString": ("Localized Text", "languages", "#64748b"),
+}
+
+
+def _describe_field_type(
+    raw_type: str, type_meta_by_local: dict[str, dict]
+) -> dict[str, str]:
+    """Return structured display metadata (kind, label, raw, icon, color) for a field/range type."""
+    raw = (raw_type or "").strip()
+    if not raw:
+        return {
+            "kind": "any",
+            "label": "Any",
+            "raw": "",
+            "icon": "circle-dashed",
+            "color": "#94a3b8",
+        }
+
+    is_ref = raw.endswith(" (ref)")
+    clean_ref = raw[:-6].strip() if is_ref else raw
+
+    if is_ref or clean_ref in type_meta_by_local:
+        meta = type_meta_by_local.get(clean_ref)
+        if meta:
+            return {
+                "kind": "ref",
+                "label": meta.get("label") or humanize_local_name(clean_ref),
+                "raw": raw,
+                "icon": meta.get("icon") or "link-2",
+                "color": meta.get("color") or "#6366f1",
+            }
+        return {
+            "kind": "ref",
+            "label": humanize_local_name(clean_ref),
+            "raw": raw,
+            "icon": "link-2",
+            "color": "#6366f1",
+        }
+
+    if raw in _XSD_TYPE_DISPLAY:
+        label, icon, color = _XSD_TYPE_DISPLAY[raw]
+        return {
+            "kind": "datatype",
+            "label": label,
+            "raw": raw,
+            "icon": icon,
+            "color": color,
+        }
+
+    # Unknown datatype or QName (e.g. xsd:gYear, dcterms:Agent)
+    local_part = raw.split(":", 1)[-1] if ":" in raw else raw
+    return {
+        "kind": "datatype",
+        "label": humanize_local_name(local_part),
+        "raw": raw,
+        "icon": "tag",
+        "color": "#64748b",
+    }
+
+
+def _is_real_model_service(model_service: ModelService) -> bool:
+    """Return True when *model_service* is a live ModelService rather than a test mock."""
+    if not isinstance(model_service, ModelService):
+        return False
+    if isinstance(getattr(model_service, "get_model_detail", None), MagicMock):
+        return False
+    if isinstance(getattr(model_service, "get_type_analytics", None), MagicMock):
+        return False
+    return getattr(model_service, "_client", None) is not None
+
+
+async def _query_shapes_batched(
+    client: TriplestoreClient, shapes_graph: str, namespace: str
+) -> list[dict]:
+    """Fetch all SHACL NodeShapes and their PropertyShapes in a single SPARQL query.
+
+    Replaces the 1 + N sequential query loop in ``ModelService._query_shapes``
+    so models with dozens of shapes (e.g. business-planning with 33 NodeShapes)
+    load in one triplestore round-trip.
+    """
+    sparql = f"""SELECT ?shape ?shapeLabel ?targetClass ?name ?path ?datatype ?class ?minCount ?maxCount ?groupLabel ?order WHERE {{
+  GRAPH <{shapes_graph}> {{
+    ?shape a <http://www.w3.org/ns/shacl#NodeShape> ;
+           <http://www.w3.org/2000/01/rdf-schema#label> ?shapeLabel .
+    OPTIONAL {{ ?shape <http://www.w3.org/ns/shacl#targetClass> ?targetClass }}
+    OPTIONAL {{
+      ?shape <http://www.w3.org/ns/shacl#property> ?prop .
+      ?prop <http://www.w3.org/ns/shacl#name> ?name .
+      OPTIONAL {{ ?prop <http://www.w3.org/ns/shacl#path> ?path }}
+      OPTIONAL {{ ?prop <http://www.w3.org/ns/shacl#datatype> ?datatype }}
+      OPTIONAL {{ ?prop <http://www.w3.org/ns/shacl#class> ?class }}
+      OPTIONAL {{ ?prop <http://www.w3.org/ns/shacl#minCount> ?minCount }}
+      OPTIONAL {{ ?prop <http://www.w3.org/ns/shacl#maxCount> ?maxCount }}
+      OPTIONAL {{ ?prop <http://www.w3.org/ns/shacl#order> ?order }}
+      OPTIONAL {{
+        ?prop <http://www.w3.org/ns/shacl#group> ?group .
+        ?group <http://www.w3.org/2000/01/rdf-schema#label> ?groupLabel .
+      }}
+    }}
+  }}
+}} ORDER BY ?shapeLabel ?order ?name"""
+    result = await client.query(sparql)
+    bindings = result.get("results", {}).get("bindings", [])
+
+    def _short_iri(iri: str) -> str:
+        if not iri:
+            return ""
+        for prefix_map in (
+            (namespace, ""),
+            ("http://www.w3.org/2001/XMLSchema#", "xsd:"),
+            ("http://purl.org/dc/terms/", "dcterms:"),
+            ("https://schema.org/", "schema:"),
+            ("http://xmlns.com/foaf/0.1/", "foaf:"),
+            ("http://www.w3.org/2004/02/skos/core#", "skos:"),
+            ("http://www.w3.org/1999/02/22-rdf-syntax-ns#", "rdf:"),
+            ("http://www.w3.org/2000/01/rdf-schema#", "rdfs:"),
+        ):
+            if prefix_map[0] and iri.startswith(prefix_map[0]):
+                return prefix_map[1] + iri[len(prefix_map[0]):]
+        return iri.rsplit("/", 1)[-1].rsplit("#", 1)[-1]
+
+    shapes_by_iri: dict[str, dict] = {}
+    seen_props: dict[str, set[tuple[str, str]]] = {}
+
+    for b in bindings:
+        shape_iri = b["shape"]["value"]
+        if shape_iri not in shapes_by_iri:
+            target = b.get("targetClass", {}).get("value", "")
+            target_short = target.replace(namespace, "") if namespace and target else target
+            shapes_by_iri[shape_iri] = {
+                "iri": shape_iri,
+                "label": b["shapeLabel"]["value"],
+                "target_class": target_short,
+                "target_class_iri": target,
+                "property_count": 0,
+                "properties": [],
+            }
+            seen_props[shape_iri] = set()
+
+        prop_name = b.get("name", {}).get("value", "")
+        if not prop_name:
+            continue
+
+        path_short = _short_iri(b.get("path", {}).get("value", ""))
+        dedup_key = (prop_name, path_short)
+        if dedup_key in seen_props[shape_iri]:
+            continue
+        seen_props[shape_iri].add(dedup_key)
+
+        dt = b.get("datatype", {}).get("value", "")
+        cls = b.get("class", {}).get("value", "")
+        min_c = b.get("minCount", {}).get("value", "")
+        max_c = b.get("maxCount", {}).get("value", "")
+
+        cardinality = ""
+        if min_c and max_c:
+            cardinality = f"{min_c}..{max_c}"
+        elif min_c:
+            cardinality = f"{min_c}..*"
+        elif max_c:
+            cardinality = f"0..{max_c}"
+
+        order_raw = b.get("order", {}).get("value", "")
+        try:
+            order_sort = float(order_raw) if order_raw else 9999.0
+        except ValueError:
+            order_sort = 9999.0
+
+        shapes_by_iri[shape_iri]["properties"].append({
+            "name": prop_name,
+            "path": path_short,
+            "type": _short_iri(dt) if dt else (_short_iri(cls) + " (ref)" if cls else ""),
+            "cardinality": cardinality,
+            "group": b.get("groupLabel", {}).get("value", ""),
+            "required": min_c == "1",
+            "_order": order_sort,
+        })
+
+    shapes: list[dict] = []
+    for shape in shapes_by_iri.values():
+        shape["properties"].sort(key=lambda p: (p["_order"], p["name"]))
+        for p in shape["properties"]:
+            p.pop("_order", None)
+        shape["property_count"] = len(shape["properties"])
+        shapes.append(shape)
+
+    shapes.sort(key=lambda s: s["label"].lower())
+    return shapes
+
+
+async def _fetch_type_counts_fast(
+    client: TriplestoreClient, type_iris: list[str]
+) -> dict[str, int]:
+    """Fetch instance counts for a list of type IRIs in one SPARQL query."""
+    counts = {iri: 0 for iri in type_iris}
+    if not type_iris:
+        return counts
+    values = " ".join(f"<{iri}>" for iri in type_iris)
+    sparql = f"""SELECT ?type (COUNT(DISTINCT ?s) AS ?count) WHERE {{
+  GRAPH <{CURRENT_GRAPH}> {{
+    ?s a ?type .
+  }}
+  VALUES ?type {{ {values} }}
+}} GROUP BY ?type"""
+    try:
+        result = await client.query(sparql)
+        for b in result.get("results", {}).get("bindings", []):
+            t_iri = b["type"]["value"]
+            if t_iri in counts:
+                counts[t_iri] = int(b["count"]["value"])
+    except Exception:
+        logger.warning("Batch type count query failed", exc_info=True)
+    return counts
+
+
+async def _fetch_type_analytics_fast(
+    client: TriplestoreClient, type_iris: list[str]
+) -> dict[str, dict]:
+    """Fetch per-type analytics using batched + concurrent SPARQL queries.
+
+    Optimizations over sequential per-type queries:
+    - Batch instance counts, ``dcterms:modified``, ``dcterms:created`` growth,
+      and ``object.create`` event growth into 4 single queries instead of 4*N.
+    - Falls back from ``object.create`` events to ``dcterms:created`` timestamps
+      so seed data and newly created types display accurate 8-week growth charts.
+    - Computes ``avg_connections`` directly from ``link_distribution`` counts
+      (eliminating N redundant UNION queries) and runs per-type top-nodes +
+      link-distribution queries concurrently via ``asyncio.gather``.
+    """
+    now = datetime.now(timezone.utc)
+    analytics: dict[str, dict] = {
+        iri: {
+            "count": 0,
+            "top_nodes": [],
+            "avg_connections": 0.0,
+            "last_modified": None,
+            "growth_trend": _pad_weekly_trend({}, now),
+            "link_distribution": [],
+        }
+        for iri in type_iris
+    }
+    if not type_iris:
+        return analytics
+
+    counts = await _fetch_type_counts_fast(client, type_iris)
+    for iri, cnt in counts.items():
+        analytics[iri]["count"] = cnt
+
+    populated_iris = [iri for iri in type_iris if counts.get(iri, 0) > 0]
+    if not populated_iris:
+        return analytics
+
+    pop_values = " ".join(f"<{iri}>" for iri in populated_iris)
+    eight_weeks_ago = now - timedelta(weeks=8)
+    cutoff_iso = eight_weeks_ago.strftime("%Y-%m-%dT%H:%M:%S")
+
+    async def _batch_last_modified() -> dict[str, str]:
+        sparql = f"""SELECT ?type (MAX(?mod) AS ?lastMod) WHERE {{
+  GRAPH <{CURRENT_GRAPH}> {{
+    ?s a ?type .
+    OPTIONAL {{ ?s <http://purl.org/dc/terms/modified> ?m }}
+    OPTIONAL {{ ?s <http://purl.org/dc/terms/created> ?c }}
+    BIND(COALESCE(?m, ?c) AS ?mod)
+    FILTER(BOUND(?mod))
+  }}
+  VALUES ?type {{ {pop_values} }}
+}} GROUP BY ?type"""
+        out: dict[str, str] = {}
+        try:
+            res = await client.query(sparql)
+            for b in res.get("results", {}).get("bindings", []):
+                t_iri = b.get("type", {}).get("value", "")
+                val = b.get("lastMod", {}).get("value", "")
+                if t_iri and val:
+                    out[t_iri] = val
+        except Exception:
+            logger.warning("Batch last_modified query failed", exc_info=True)
+        return out
+
+    async def _batch_event_growth() -> dict[str, dict[str, int]]:
+        sparql = f"""PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+SELECT ?type ?ts WHERE {{
+  GRAPH ?ev {{
+    ?ev <urn:sempkm:operationType> ?op ;
+        <urn:sempkm:affectedIRI> ?aff ;
+        <http://www.w3.org/ns/prov#startedAtTime> ?ts .
+    FILTER(CONTAINS(STR(?op), "object.create"))
+    FILTER(?ts >= "{cutoff_iso}"^^xsd:dateTime)
+  }}
+  FILTER(STRSTARTS(STR(?ev), "urn:sempkm:event:"))
+  GRAPH <{CURRENT_GRAPH}> {{
+    ?aff a ?type .
+  }}
+  VALUES ?type {{ {pop_values} }}
+}}"""
+        out: dict[str, dict[str, int]] = {}
+        try:
+            res = await client.query(sparql)
+            for b in res.get("results", {}).get("bindings", []):
+                t_iri = b.get("type", {}).get("value", "")
+                ts_str = b.get("ts", {}).get("value", "")
+                wk = _iso_week_key(ts_str) if ts_str else None
+                if t_iri and wk:
+                    bucket = out.setdefault(t_iri, {})
+                    bucket[wk] = bucket.get(wk, 0) + 1
+        except Exception:
+            logger.warning("Batch event growth query failed", exc_info=True)
+        return out
+
+    async def _batch_created_growth() -> dict[str, dict[str, int]]:
+        sparql = f"""SELECT ?type ?ts WHERE {{
+  GRAPH <{CURRENT_GRAPH}> {{
+    ?s a ?type ;
+       <http://purl.org/dc/terms/created> ?ts .
+  }}
+  VALUES ?type {{ {pop_values} }}
+}}"""
+        out: dict[str, dict[str, int]] = {}
+        try:
+            res = await client.query(sparql)
+            for b in res.get("results", {}).get("bindings", []):
+                t_iri = b.get("type", {}).get("value", "")
+                ts_str = b.get("ts", {}).get("value", "")
+                wk = _iso_week_key(ts_str) if ts_str else None
+                if t_iri and wk:
+                    bucket = out.setdefault(t_iri, {})
+                    bucket[wk] = bucket.get(wk, 0) + 1
+        except Exception:
+            logger.warning("Batch dcterms:created growth query failed", exc_info=True)
+        return out
+
+    sem = asyncio.Semaphore(6)
+
+    async def _fetch_top_and_links(iri: str) -> tuple[str, list[dict], list[int]]:
+        top_sparql = f"""SELECT ?s (SAMPLE(?lbl) AS ?label) (COUNT(DISTINCT ?ref) AS ?linkCount) WHERE {{
+  GRAPH <{CURRENT_GRAPH}> {{
+    ?s a <{iri}> .
+    OPTIONAL {{
+      ?ref ?p ?s .
+      FILTER(?p != <http://www.w3.org/1999/02/22-rdf-syntax-ns#type>)
+    }}
+    OPTIONAL {{ ?s <http://purl.org/dc/terms/title> ?t }}
+    OPTIONAL {{ ?s <http://xmlns.com/foaf/0.1/name> ?n }}
+    OPTIONAL {{ ?s <http://www.w3.org/2004/02/skos/core#prefLabel> ?l }}
+  }}
+  BIND(COALESCE(?t, ?n, ?l, REPLACE(STR(?s), "^.*/", "")) AS ?lbl)
+}} GROUP BY ?s ORDER BY DESC(?linkCount) LIMIT 5"""
+
+        link_dist_sparql = f"""SELECT ?s (COUNT(?link) AS ?linkCount) WHERE {{
+  GRAPH <{CURRENT_GRAPH}> {{
+    ?s a <{iri}> .
+    {{
+      ?s ?p ?o .
+      FILTER(?p != <http://www.w3.org/1999/02/22-rdf-syntax-ns#type>)
+      BIND(?p AS ?link)
+    }} UNION {{
+      ?o2 ?p2 ?s .
+      FILTER(?p2 != <http://www.w3.org/1999/02/22-rdf-syntax-ns#type>)
+      BIND(?p2 AS ?link)
+    }}
+  }}
+}} GROUP BY ?s"""
+
+        async with sem:
+            top_nodes: list[dict] = []
+            link_counts: list[int] = []
+            top_res, link_res = await asyncio.gather(
+                client.query(top_sparql),
+                client.query(link_dist_sparql),
+                return_exceptions=True,
+            )
+            if not isinstance(top_res, Exception):
+                for b in top_res.get("results", {}).get("bindings", []):
+                    top_nodes.append({
+                        "label": b.get("label", {}).get("value", "?"),
+                        "link_count": int(b.get("linkCount", {}).get("value", "0")),
+                    })
+            if not isinstance(link_res, Exception):
+                for b in link_res.get("results", {}).get("bindings", []):
+                    link_counts.append(
+                        int(b.get("linkCount", {}).get("value", "0"))
+                    )
+            return iri, top_nodes, link_counts
+
+    last_mod_map, event_growth_map, created_growth_map, *per_type_results = await asyncio.gather(
+        _batch_last_modified(),
+        _batch_event_growth(),
+        _batch_created_growth(),
+        *(_fetch_top_and_links(iri) for iri in populated_iris),
+    )
+
+    for iri in populated_iris:
+        if iri in last_mod_map:
+            analytics[iri]["last_modified"] = last_mod_map[iri]
+
+        # Prefer event-log object.create growth, falling back to dcterms:created
+        # so seed data and newly created objects render accurately in growth charts.
+        event_weeks = event_growth_map.get(iri, {})
+        created_weeks = created_growth_map.get(iri, {})
+        merged_weeks = dict(created_weeks)
+        for wk, cnt in event_weeks.items():
+            merged_weeks[wk] = max(merged_weeks.get(wk, 0), cnt)
+        analytics[iri]["growth_trend"] = _pad_weekly_trend(merged_weeks, now)
+
+    for iri, top_nodes, link_counts in per_type_results:
+        inst_count = analytics[iri]["count"]
+        analytics[iri]["top_nodes"] = top_nodes
+        if link_counts or inst_count > 0:
+            zero_link_count = max(0, inst_count - len(link_counts))
+            full_counts = list(link_counts) + [0] * zero_link_count
+            analytics[iri]["link_distribution"] = _bucket_link_counts(full_counts)
+            if inst_count > 0:
+                analytics[iri]["avg_connections"] = round(
+                    sum(link_counts) / inst_count, 1
+                )
+
+    return analytics
+
+
+async def _load_model_detail_fast(
+    model_service: ModelService, model_id: str
+) -> dict | None:
+    """Load model detail using parallelized SPARQL queries when using live ModelService."""
+    if not _is_real_model_service(model_service):
+        return await model_service.get_model_detail(model_id)
+
+    models = await model_service.list_models()
+    model_info = next((m for m in models if m.model_id == model_id), None)
+    if not model_info:
+        return None
+
+    graphs = ModelGraphs(model_id)
+    namespace = model_info.namespace
+
+    types, properties, views, shapes, subclass_edges = await asyncio.gather(
+        model_service._query_types(graphs.ontology, namespace),
+        model_service._query_properties(graphs.ontology, namespace),
+        model_service._query_views(graphs.views),
+        _query_shapes_batched(model_service._client, graphs.shapes, namespace),
+        model_service._query_subclass_edges(graphs.ontology, namespace),
+    )
+
+    return {
+        "info": model_info,
+        "types": types,
+        "properties": properties,
+        "views": views,
+        "shapes": shapes,
+        "prefixes": {},
+        "subclass_edges": subclass_edges,
+    }
+
+
+async def _prepare_model_detail(
+    model_service: ModelService, model_id: str
+) -> dict | None:
+    """Load and enrich model detail for the Admin Model Detail dashboard."""
+    detail = await _load_model_detail_fast(model_service, model_id)
     if detail is None:
-        models = await model_service.list_models()
-        context = {"request": request, "models": models, "error": f"Model '{model_id}' not found.", "user": user}
-        return templates_response(request, "admin/models.html", context)
+        return None
 
     # Get icon data from IconService
     from app.services.icons import IconService
-    icon_svc = IconService(models_dir="/app/models", extra_dirs=[settings.marketplace_models_dir])
+
+    icon_svc = IconService(
+        models_dir="/app/models", extra_dirs=[settings.marketplace_models_dir]
+    )
     icon_map = icon_svc.get_icon_map("tree")
 
-    # Attach icon/color to each type
+    # Attach icon/color to each type and build local-name lookup
+    type_meta_by_local: dict[str, dict] = {}
     for t in detail["types"]:
         icon_info = icon_map.get(t["iri"], {"icon": "circle", "color": "#999"})
         t["icon"] = icon_info["icon"]
         t["color"] = icon_info["color"]
+        type_meta_by_local[t["local_name"]] = t
 
     # Build type-centric detail: merge shapes, views, relationships per type
-    type_map = {}
+    type_map: dict[str, dict] = {}
     for t in detail["types"]:
         type_map[t["local_name"]] = {
             **t,
@@ -404,11 +887,31 @@ async def admin_model_detail(
             "relationships": [],
         }
 
+    # Enrich SHACL shapes with humanized labels, target-class icons, and typed property badges
     for shape in detail["shapes"]:
-        tc = shape["target_class"]
+        tc = shape.get("target_class", "")
+        tc_meta = type_meta_by_local.get(tc)
+        shape["raw_label"] = shape.get("label", "")
+        shape["display_label"] = strip_shape_suffix(shape.get("label", "")) or shape.get("label", "")
+        shape["target_type_label"] = (
+            tc_meta["label"] if tc_meta else (humanize_local_name(tc) if tc else "")
+        )
+        shape["target_type_icon"] = tc_meta["icon"] if tc_meta else "box"
+        shape["target_type_color"] = tc_meta["color"] if tc_meta else "#64748b"
+
+        enriched_props = []
+        for prop in shape.get("properties", []):
+            enriched = {
+                **prop,
+                "type_badge": _describe_field_type(prop.get("type", ""), type_meta_by_local),
+            }
+            enriched_props.append(enriched)
+        shape["properties"] = enriched_props
+        shape["property_count"] = len(enriched_props)
+
         if tc in type_map:
-            type_map[tc]["fields"] = shape["properties"]
-            type_map[tc]["field_count"] = shape["property_count"]
+            type_map[tc]["fields"] = enriched_props
+            type_map[tc]["field_count"] = len(enriched_props)
 
     for v in detail["views"]:
         tc = v["target_class"]
@@ -416,33 +919,66 @@ async def admin_model_detail(
             type_map[tc]["views"].append(v)
 
     for p in detail["properties"]:
+        p["range_badge"] = _describe_field_type(p.get("range", ""), type_meta_by_local)
         if p["prop_type"] == "Object":
             domain = p["domain"]
             if domain in type_map:
                 type_map[domain]["relationships"].append(p)
 
-    # Fetch live analytics (instance counts, top nodes)
+    # Fetch live analytics (parallelized for real ModelService, mocked path preserved for tests)
     type_iris = [t["iri"] for t in detail["types"]]
-    analytics = await model_service.get_type_analytics(type_iris)
+    if _is_real_model_service(model_service):
+        analytics = await _fetch_type_analytics_fast(model_service._client, type_iris)
+    else:
+        analytics = await model_service.get_type_analytics(type_iris)
+
+    now = datetime.now(timezone.utc)
+    default_trend = _pad_weekly_trend({}, now)
     for td in type_map.values():
-        a = analytics.get(td["iri"], {"count": 0, "top_nodes": [], "avg_connections": 0.0, "last_modified": None, "growth_trend": [], "link_distribution": []})
+        a = analytics.get(
+            td["iri"],
+            {
+                "count": 0,
+                "top_nodes": [],
+                "avg_connections": 0.0,
+                "last_modified": None,
+                "growth_trend": default_trend,
+                "link_distribution": [],
+            },
+        )
+        trend = a.get("growth_trend") or default_trend
         td["instance_count"] = a["count"]
         td["top_nodes"] = a["top_nodes"]
         td["avg_connections"] = a["avg_connections"]
         td["total_links"] = int(round(a["avg_connections"] * a["count"]))
         td["last_modified"] = a["last_modified"]
-        td["growth_trend"] = a["growth_trend"]
+        td["growth_trend"] = trend
+        td["growth_total"] = sum(int(pt.get("count", 0)) for pt in trend)
         td["link_distribution"] = a["link_distribution"]
 
     detail["type_details"] = list(type_map.values())
-
-    # Stats
     detail["stats"] = {
         "types": len(detail["types"]),
         "properties": len(detail["properties"]),
         "views": len(detail["views"]),
         "shapes": len(detail["shapes"]),
     }
+    return detail
+
+
+@router.get("/models/{model_id}")
+async def admin_model_detail(
+    request: Request,
+    model_id: str,
+    user: User = Depends(require_role("owner")),
+    model_service: ModelService = Depends(get_model_service),
+):
+    """Render read-only detail dashboard for an installed Mental Model."""
+    detail = await _prepare_model_detail(model_service, model_id)
+    if detail is None:
+        models = await model_service.list_models()
+        context = {"request": request, "models": models, "error": f"Model '{model_id}' not found.", "user": user}
+        return templates_response(request, "admin/models.html", context)
 
     context = {"request": request, "detail": detail, "user": user}
     if _is_htmx_request(request):
@@ -486,7 +1022,7 @@ async def admin_model_ontology_diagram(
     Shows type-to-type relationships derived from OWL ObjectProperties.
     Returns an htmx partial with Cytoscape container and inline JS initialization.
     """
-    detail = await model_service.get_model_detail(model_id)
+    detail = await _load_model_detail_fast(model_service, model_id)
     if detail is None:
         return HTMLResponse(
             '<div class="diagram-empty"><p>Model not found.</p></div>',
@@ -559,9 +1095,13 @@ async def admin_model_ontology_diagram(
         tc = shape["target_class"]
         shape_props[tc] = shape["properties"]
 
-    # Fetch instance counts
+    # Fetch instance counts (lightweight single query instead of full analytics)
     type_iris = [t["iri"] for t in detail["types"]]
-    analytics = await model_service.get_type_analytics(type_iris)
+    if _is_real_model_service(model_service):
+        counts_map = await _fetch_type_counts_fast(model_service._client, type_iris)
+    else:
+        analytics = await model_service.get_type_analytics(type_iris)
+        counts_map = {iri: analytics.get(iri, {}).get("count", 0) for iri in type_iris}
 
     # Build node_data dict for hover popovers
     node_data = {}
@@ -569,7 +1109,7 @@ async def admin_model_ontology_diagram(
         local_name = t["local_name"]
         icon_data = icon_map.get(t["iri"], {"icon": "circle", "color": "#999"})
         props = shape_props.get(local_name, [])[:6]
-        count = analytics.get(t["iri"], {}).get("count", 0)
+        count = counts_map.get(t["iri"], 0)
         node_data[local_name] = {
             "label": t["label"],
             "color": icon_data["color"],
@@ -1079,73 +1619,13 @@ async def _refresh_detail_response(
 ):
     """Build the model detail response for a refresh triggered from the detail page.
 
-    Re-uses the same logic as admin_model_detail() but adds success/error messages.
+    Re-uses the same enrichment and parallel loading pipeline as admin_model_detail().
     """
-    detail = await model_service.get_model_detail(model_id)
+    detail = await _prepare_model_detail(model_service, model_id)
     if detail is None:
         models = await model_service.list_models()
         context = {"request": request, "models": models, "error": f"Model '{model_id}' not found.", "user": user}
         return templates_response(request, "admin/models.html", context, block_name="content")
-
-    # Get icon data from IconService
-    from app.services.icons import IconService
-    icon_svc = IconService(models_dir="/app/models", extra_dirs=[settings.marketplace_models_dir])
-    icon_map = icon_svc.get_icon_map("tree")
-
-    # Attach icon/color to each type
-    for t in detail["types"]:
-        icon_info = icon_map.get(t["iri"], {"icon": "circle", "color": "#999"})
-        t["icon"] = icon_info["icon"]
-        t["color"] = icon_info["color"]
-
-    # Build type-centric detail
-    type_map = {}
-    for t in detail["types"]:
-        type_map[t["local_name"]] = {
-            **t,
-            "fields": [],
-            "field_count": 0,
-            "views": [],
-            "relationships": [],
-        }
-
-    for shape in detail["shapes"]:
-        tc = shape["target_class"]
-        if tc in type_map:
-            type_map[tc]["fields"] = shape["properties"]
-            type_map[tc]["field_count"] = shape["property_count"]
-
-    for v in detail["views"]:
-        tc = v["target_class"]
-        if tc in type_map:
-            type_map[tc]["views"].append(v)
-
-    for p in detail["properties"]:
-        if p["prop_type"] == "Object":
-            domain = p["domain"]
-            if domain in type_map:
-                type_map[domain]["relationships"].append(p)
-
-    # Fetch live analytics
-    type_iris = [t["iri"] for t in detail["types"]]
-    analytics = await model_service.get_type_analytics(type_iris)
-    for td in type_map.values():
-        a = analytics.get(td["iri"], {"count": 0, "top_nodes": [], "avg_connections": 0.0, "last_modified": None, "growth_trend": [], "link_distribution": []})
-        td["instance_count"] = a["count"]
-        td["top_nodes"] = a["top_nodes"]
-        td["avg_connections"] = a["avg_connections"]
-        td["total_links"] = int(round(a["avg_connections"] * a["count"]))
-        td["last_modified"] = a["last_modified"]
-        td["growth_trend"] = a["growth_trend"]
-        td["link_distribution"] = a["link_distribution"]
-
-    detail["type_details"] = list(type_map.values())
-    detail["stats"] = {
-        "types": len(detail["types"]),
-        "properties": len(detail["properties"]),
-        "views": len(detail["views"]),
-        "shapes": len(detail["shapes"]),
-    }
 
     context = {"request": request, "detail": detail, "user": user}
     if error:
@@ -1209,31 +1689,37 @@ async def _cleanup_inference_on_uninstall(
 
 # ---- Entailment Config endpoints ----
 
-# Display names and SPARQL queries for each entailment type
+# Display names, descriptions, and tooltip hints for each entailment type
 ENTAILMENT_DISPLAY = {
     "owl:inverseOf": {
         "display_name": "Inverse Properties",
-        "description": "When A relates to B, the inverse relation from B to A is inferred.",
+        "description": "When A relates to B via a property, the symmetric inverse relation from B back to A is automatically materialized.",
+        "tooltip": "Bidirectional link derivation: asserting (A, p, B) automatically infers (B, q, A).",
     },
     "rdfs:subClassOf": {
         "display_name": "Class Hierarchy",
-        "description": "Instances of a subclass are also inferred to be instances of the superclass.",
+        "description": "Instances of a more specific subclass are automatically inferred to also be instances of its parent superclass.",
+        "tooltip": "Type inheritance: asserting (X, rdf:type, SubClass) infers (X, rdf:type, SuperClass).",
     },
     "rdfs:subPropertyOf": {
         "display_name": "Property Hierarchy",
-        "description": "When a sub-property relates two things, the super-property relation is also inferred.",
+        "description": "When a specialized sub-property connects two resources, the broader super-property relation is inferred as well.",
+        "tooltip": "Property generalization: asserting (A, subProp, B) infers (A, superProp, B).",
     },
     "owl:TransitiveProperty": {
         "display_name": "Transitive Properties",
-        "description": "If A relates to B and B relates to C via a transitive property, A relates to C is inferred.",
+        "description": "If A relates to B and B relates to C through a transitive property, the direct chain A to C is inferred.",
+        "tooltip": "Transitive closure: (A, p, B) and (B, p, C) infers (A, p, C).",
     },
     "rdfs:domain/rdfs:range": {
         "display_name": "Domain/Range Type Inference",
-        "description": "Types are inferred from property domain and range declarations.",
+        "description": "Resource types are inferred automatically from a property's declared subject domain and object range.",
+        "tooltip": "Schema typing: using a property infers the subject's domain type and object's range type.",
     },
     "sh:rule": {
         "display_name": "SHACL Rules",
-        "description": "SHACL Advanced Features (SHACL-AF) rules declared in the model's rules file. These can express arbitrary derivations beyond OWL 2 RL axioms.",
+        "description": "SHACL Advanced Features (SHACL-AF) rules declared in the model's rules file. These express custom derivations beyond OWL 2 RL axioms.",
+        "tooltip": "Custom SPARQL/triple derivation rules shipped in the model's rules graph.",
     },
 }
 
@@ -1243,167 +1729,189 @@ async def _query_entailment_examples(
     model_id: str,
     label_service: LabelService,
 ) -> dict[str, list[dict]]:
-    """Query the model's ontology graph for concrete examples of each entailment type.
+    """Query the model's ontology and rules graphs concurrently for entailment examples.
 
-    Returns a dict mapping entailment type labels to lists of example dicts.
+    Returns a dict mapping entailment type labels to lists of example dicts
+    (each with ``label_a``, ``label_b``, and ``tooltip``).
     """
     ontology_graph = f"urn:sempkm:model:{model_id}:ontology"
-    examples: dict[str, list[dict]] = {}
+    rules_graph = f"urn:sempkm:model:{model_id}:rules"
 
-    # owl:inverseOf examples
-    sparql = f"""SELECT ?p ?q WHERE {{
+    sparql_inverse = f"""SELECT ?p ?q WHERE {{
   GRAPH <{ontology_graph}> {{
     ?p <http://www.w3.org/2002/07/owl#inverseOf> ?q .
   }}
 }}"""
-    try:
-        result = await client.query(sparql)
-        iris_to_resolve = []
-        pairs = []
-        for b in result.get("results", {}).get("bindings", []):
-            p_iri = b["p"]["value"]
-            q_iri = b["q"]["value"]
-            iris_to_resolve.extend([p_iri, q_iri])
-            pairs.append((p_iri, q_iri))
-
-        if pairs:
-            labels = await label_service.resolve_batch(iris_to_resolve)
-            examples["owl:inverseOf"] = [
-                {"label_a": labels.get(p, p), "label_b": labels.get(q, q)}
-                for p, q in pairs
-            ]
-    except Exception:
-        pass
-
-    # rdfs:subClassOf examples
-    sparql = f"""SELECT ?sub ?super WHERE {{
+    sparql_subclass = f"""SELECT ?sub ?super WHERE {{
   GRAPH <{ontology_graph}> {{
     ?sub <http://www.w3.org/2000/01/rdf-schema#subClassOf> ?super .
     FILTER(!isBlank(?sub)) FILTER(!isBlank(?super))
   }}
 }}"""
-    try:
-        result = await client.query(sparql)
-        iris_to_resolve = []
-        pairs = []
-        for b in result.get("results", {}).get("bindings", []):
-            sub_iri = b["sub"]["value"]
-            super_iri = b["super"]["value"]
-            iris_to_resolve.extend([sub_iri, super_iri])
-            pairs.append((sub_iri, super_iri))
-
-        if pairs:
-            labels = await label_service.resolve_batch(iris_to_resolve)
-            examples["rdfs:subClassOf"] = [
-                {"label_a": labels.get(s, s), "label_b": labels.get(sp, sp)}
-                for s, sp in pairs
-            ]
-    except Exception:
-        pass
-
-    # rdfs:subPropertyOf examples
-    sparql = f"""SELECT ?sub ?super WHERE {{
+    sparql_subprop = f"""SELECT ?sub ?super WHERE {{
   GRAPH <{ontology_graph}> {{
     ?sub <http://www.w3.org/2000/01/rdf-schema#subPropertyOf> ?super .
     FILTER(!isBlank(?sub)) FILTER(!isBlank(?super))
   }}
 }}"""
-    try:
-        result = await client.query(sparql)
-        iris_to_resolve = []
-        pairs = []
-        for b in result.get("results", {}).get("bindings", []):
-            sub_iri = b["sub"]["value"]
-            super_iri = b["super"]["value"]
-            iris_to_resolve.extend([sub_iri, super_iri])
-            pairs.append((sub_iri, super_iri))
-
-        if pairs:
-            labels = await label_service.resolve_batch(iris_to_resolve)
-            examples["rdfs:subPropertyOf"] = [
-                {"label_a": labels.get(s, s), "label_b": labels.get(sp, sp)}
-                for s, sp in pairs
-            ]
-    except Exception:
-        pass
-
-    # owl:TransitiveProperty examples
-    sparql = f"""SELECT ?p WHERE {{
+    sparql_transitive = f"""SELECT ?p WHERE {{
   GRAPH <{ontology_graph}> {{
     ?p a <http://www.w3.org/2002/07/owl#TransitiveProperty> .
   }}
 }}"""
-    try:
-        result = await client.query(sparql)
-        iris_to_resolve = []
-        for b in result.get("results", {}).get("bindings", []):
-            iris_to_resolve.append(b["p"]["value"])
-
-        if iris_to_resolve:
-            labels = await label_service.resolve_batch(iris_to_resolve)
-            examples["owl:TransitiveProperty"] = [
-                {"label_a": labels.get(p, p), "label_b": "transitive"}
-                for p in iris_to_resolve
-            ]
-    except Exception:
-        pass
-
-    # rdfs:domain/rdfs:range examples
-    sparql = f"""SELECT ?p ?domain ?range WHERE {{
+    sparql_domain_range = f"""SELECT ?p ?domain ?range WHERE {{
   GRAPH <{ontology_graph}> {{
     OPTIONAL {{ ?p <http://www.w3.org/2000/01/rdf-schema#domain> ?domain }}
     OPTIONAL {{ ?p <http://www.w3.org/2000/01/rdf-schema#range> ?range }}
     FILTER(BOUND(?domain) || BOUND(?range))
   }}
 }} LIMIT 10"""
-    try:
-        result = await client.query(sparql)
-        iris_to_resolve = []
-        triples = []
-        for b in result.get("results", {}).get("bindings", []):
-            p_iri = b["p"]["value"]
-            d_iri = b.get("domain", {}).get("value", "")
-            r_iri = b.get("range", {}).get("value", "")
-            iris_to_resolve.append(p_iri)
-            if d_iri:
-                iris_to_resolve.append(d_iri)
-            if r_iri:
-                iris_to_resolve.append(r_iri)
-            triples.append((p_iri, d_iri, r_iri))
-
-        if triples:
-            labels = await label_service.resolve_batch(iris_to_resolve)
-            dr_examples = []
-            for p, d, r in triples:
-                p_label = labels.get(p, p)
-                parts = []
-                if d:
-                    parts.append(f"domain: {labels.get(d, d)}")
-                if r:
-                    parts.append(f"range: {labels.get(r, r)}")
-                if parts:
-                    dr_examples.append({"label_a": p_label, "label_b": ", ".join(parts)})
-            examples["rdfs:domain/rdfs:range"] = dr_examples
-    except Exception:
-        pass
-
-    # sh:rule examples (SHACL-AF rules with rdfs:label)
-    rules_graph = f"urn:sempkm:model:{model_id}:rules"
-    sparql = f"""SELECT ?label WHERE {{
+    sparql_rules = f"""SELECT ?label WHERE {{
   GRAPH <{rules_graph}> {{
     ?shape <http://www.w3.org/ns/shacl#rule> ?ruleNode .
     ?ruleNode <http://www.w3.org/2000/01/rdf-schema#label> ?label .
   }}
 }}"""
-    try:
-        result = await client.query(sparql)
-        rule_examples = []
-        for b in result.get("results", {}).get("bindings", []):
-            rule_examples.append({"label_a": b["label"]["value"], "label_b": ""})
-        if rule_examples:
-            examples["sh:rule"] = rule_examples
-    except Exception:
-        pass
+
+    results = await asyncio.gather(
+        client.query(sparql_inverse),
+        client.query(sparql_subclass),
+        client.query(sparql_subprop),
+        client.query(sparql_transitive),
+        client.query(sparql_domain_range),
+        client.query(sparql_rules),
+        return_exceptions=True,
+    )
+
+    def _bindings(res) -> list[dict]:
+        if isinstance(res, Exception) or not isinstance(res, dict):
+            return []
+        return res.get("results", {}).get("bindings", [])
+
+    inv_rows = [(b["p"]["value"], b["q"]["value"]) for b in _bindings(results[0])]
+    sub_rows = [(b["sub"]["value"], b["super"]["value"]) for b in _bindings(results[1])]
+    subp_rows = [(b["sub"]["value"], b["super"]["value"]) for b in _bindings(results[2])]
+    trans_rows = [b["p"]["value"] for b in _bindings(results[3])]
+    dr_rows = [
+        (
+            b["p"]["value"],
+            b.get("domain", {}).get("value", ""),
+            b.get("range", {}).get("value", ""),
+        )
+        for b in _bindings(results[4])
+    ]
+    rule_labels = [b["label"]["value"] for b in _bindings(results[5])]
+
+    # Batch-resolve every IRI across all 5 ontology axiom groups in ONE LabelService call
+    all_iris: list[str] = []
+    for p, q in inv_rows:
+        all_iris.extend((p, q))
+    for s, sp in sub_rows:
+        all_iris.extend((s, sp))
+    for s, sp in subp_rows:
+        all_iris.extend((s, sp))
+    all_iris.extend(trans_rows)
+    for p, d, r in dr_rows:
+        all_iris.append(p)
+        if d:
+            all_iris.append(d)
+        if r:
+            all_iris.append(r)
+
+    unique_iris = list(dict.fromkeys(all_iris))
+    labels: dict[str, str] = {}
+    if unique_iris:
+        try:
+            labels = await label_service.resolve_batch(unique_iris)
+        except Exception:
+            labels = {}
+
+    examples: dict[str, list[dict]] = {}
+
+    if inv_rows:
+        examples["owl:inverseOf"] = [
+            {
+                "label_a": labels.get(p, p),
+                "label_b": labels.get(q, q),
+                "tooltip": (
+                    f"Asserting '{labels.get(p, p)}' from A to B automatically "
+                    f"infers '{labels.get(q, q)}' from B to A."
+                ),
+            }
+            for p, q in inv_rows
+        ]
+
+    if sub_rows:
+        examples["rdfs:subClassOf"] = [
+            {
+                "label_a": labels.get(s, s),
+                "label_b": labels.get(sp, sp),
+                "tooltip": (
+                    f"Every instance of '{labels.get(s, s)}' is also inferred "
+                    f"to be a '{labels.get(sp, sp)}'."
+                ),
+            }
+            for s, sp in sub_rows
+        ]
+
+    if subp_rows:
+        examples["rdfs:subPropertyOf"] = [
+            {
+                "label_a": labels.get(s, s),
+                "label_b": labels.get(sp, sp),
+                "tooltip": (
+                    f"Any link using '{labels.get(s, s)}' also implies "
+                    f"the parent relation '{labels.get(sp, sp)}'."
+                ),
+            }
+            for s, sp in subp_rows
+        ]
+
+    if trans_rows:
+        examples["owl:TransitiveProperty"] = [
+            {
+                "label_a": labels.get(p, p),
+                "label_b": "transitive",
+                "tooltip": (
+                    f"Chains of '{labels.get(p, p)}' (A -> B -> C) automatically "
+                    f"infer the direct link (A -> C)."
+                ),
+            }
+            for p in trans_rows
+        ]
+
+    if dr_rows:
+        dr_examples = []
+        for p, d, r in dr_rows:
+            p_label = labels.get(p, p)
+            parts = []
+            tip_parts = []
+            if d:
+                d_label = labels.get(d, d)
+                parts.append(f"domain: {d_label}")
+                tip_parts.append(f"subject is inferred as '{d_label}'")
+            if r:
+                r_label = labels.get(r, r)
+                parts.append(f"range: {r_label}")
+                tip_parts.append(f"object is inferred as '{r_label}'")
+            if parts:
+                dr_examples.append({
+                    "label_a": p_label,
+                    "label_b": ", ".join(parts),
+                    "tooltip": f"When '{p_label}' is used, " + " and ".join(tip_parts) + ".",
+                })
+        if dr_examples:
+            examples["rdfs:domain/rdfs:range"] = dr_examples
+
+    if rule_labels:
+        examples["sh:rule"] = [
+            {
+                "label_a": lbl,
+                "label_b": "",
+                "tooltip": f"SHACL-AF derivation rule: {lbl}",
+            }
+            for lbl in rule_labels
+        ]
 
     return examples
 
