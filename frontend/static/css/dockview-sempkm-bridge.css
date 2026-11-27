@@ -85,7 +85,7 @@
   opacity: 1;
 }
 .dv-default-tab-action:hover {
-  background: var(--color-bg-hover, rgba(128,128,128,0.2));
+  background: var(--color-surface-hover);
 }
 /* Close icon via CSS pseudo-element */
 .dv-default-tab-action::before {

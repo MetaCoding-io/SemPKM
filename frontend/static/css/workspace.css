@@ -561,7 +561,7 @@ tr:hover .rbox-edit-btn {
    ============================================ */
 
 .ontology-viewer {
-    padding: var(--space-md);
+    padding: var(--spacing-md);
     height: 100%;
     display: flex;
     flex-direction: column;
@@ -571,15 +571,15 @@ tr:hover .rbox-edit-btn {
 .ontology-header {
     display: flex;
     align-items: center;
-    gap: var(--space-sm);
-    margin-bottom: var(--space-sm);
+    gap: var(--spacing-sm);
+    margin-bottom: var(--spacing-sm);
     flex-shrink: 0;
 }
 
 .ontology-header h3 {
     display: flex;
     align-items: center;
-    gap: var(--space-sm);
+    gap: var(--spacing-sm);
     margin: 0;
     font-size: var(--font-size-lg);
     color: var(--color-text);
@@ -594,13 +594,13 @@ tr:hover .rbox-edit-btn {
     display: flex;
     gap: 16px;
     border-bottom: 1px solid var(--color-border);
-    margin-bottom: var(--space-sm);
-    padding: var(--space-xs) 0;
+    margin-bottom: var(--spacing-sm);
+    padding: var(--spacing-xs) 0;
     flex-shrink: 0;
 }
 
 .ontology-tab {
-    padding: var(--space-xs) var(--space-md);
+    padding: var(--spacing-xs) var(--spacing-md);
     background: transparent;
     border: none;
     border-bottom: 2px solid transparent;
@@ -611,7 +611,7 @@ tr:hover .rbox-edit-btn {
     transition: color 0.15s, border-color 0.15s;
     display: flex;
     align-items: center;
-    gap: var(--space-xs);
+    gap: var(--spacing-xs);
 }
 
 .ontology-tab:hover {
@@ -669,7 +669,7 @@ tr:hover .rbox-edit-btn {
     gap: 12px;
     padding: 4px 8px;
     border-bottom: 1px solid var(--color-border);
-    background: var(--color-bg-subtle, rgba(128, 128, 128, 0.03));
+    background: var(--color-surface-recessed);
 }
 
 .tbox-view-toggle {
@@ -692,13 +692,13 @@ tr:hover .rbox-edit-btn {
 }
 
 .tbox-toggle-btn:hover {
-    background: var(--color-bg-hover, rgba(128, 128, 128, 0.08));
+    background: var(--color-surface-hover);
 }
 
 .tbox-toggle-btn--active {
-    background: var(--color-accent, #4f46e5);
-    color: #fff;
-    border-color: var(--color-accent, #4f46e5);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+    border-color: var(--color-accent);
 }
 
 .tbox-toggle-btn svg {
@@ -789,7 +789,7 @@ tr:hover .rbox-edit-btn {
     overflow-y: auto;
     padding: 16px 24px;
     border-top: 1px solid var(--color-border);
-    background: var(--color-bg-subtle, rgba(128, 128, 128, 0.03));
+    background: var(--color-surface-recessed);
 }
 
 .tbox-detail-empty {
@@ -994,7 +994,7 @@ tr:hover .rbox-edit-btn {
 }
 
 .ontology-loading {
-    padding: var(--space-md);
+    padding: var(--spacing-md);
     color: var(--color-text-muted);
     font-size: var(--font-size-sm);
 }
@@ -1196,7 +1196,7 @@ tr:hover .rbox-edit-btn {
 }
 .ccf-actions .btn-primary {
     background: var(--color-primary);
-    color: white;
+    color: var(--color-on-primary);
     border: none;
 }
 .ccf-search-results {
@@ -1624,7 +1624,7 @@ tr:hover .rbox-edit-btn {
     background: var(--color-error-bg, rgba(239, 68, 68, 0.08));
     color: var(--color-error);
     border: 1px solid var(--color-error-border, rgba(239, 68, 68, 0.2));
-    margin-top: var(--space-sm);
+    margin-top: var(--spacing-sm);
 }
 
 .class-creation-form .success-message {
@@ -1634,13 +1634,13 @@ tr:hover .rbox-edit-btn {
     background: var(--color-success-bg, rgba(16, 185, 129, 0.08));
     color: var(--color-success, #10b981);
     border: 1px solid var(--color-success-border, rgba(16, 185, 129, 0.2));
-    margin-top: var(--space-sm);
+    margin-top: var(--spacing-sm);
 }
 
 /* --- ABox Browser --- */
 
 .abox-summary {
-    padding: var(--space-xs) 0 var(--space-sm);
+    padding: var(--spacing-xs) 0 var(--spacing-sm);
     font-size: var(--font-size-xs);
     color: var(--color-text-muted);
 }
@@ -1648,8 +1648,8 @@ tr:hover .rbox-edit-btn {
 .abox-type-row {
     display: flex;
     align-items: center;
-    gap: var(--space-xs);
-    padding: var(--space-xs) var(--space-sm);
+    gap: var(--spacing-xs);
+    padding: var(--spacing-xs) var(--spacing-sm);
     cursor: pointer;
     border-radius: var(--radius-sm);
     font-size: var(--font-size-sm);
@@ -1657,7 +1657,7 @@ tr:hover .rbox-edit-btn {
 }
 
 .abox-type-row:hover {
-    background: var(--color-bg-hover);
+    background: var(--color-surface-hover);
 }
 
 .abox-type-row--expanded .abox-type-toggle {
@@ -1691,14 +1691,14 @@ tr:hover .rbox-edit-btn {
 }
 
 .abox-instance-list {
-    padding-left: var(--space-lg);
+    padding-left: var(--spacing-lg);
 }
 
 .abox-instance {
     display: flex;
     align-items: center;
-    gap: var(--space-xs);
-    padding: 3px var(--space-sm);
+    gap: var(--spacing-xs);
+    padding: 3px var(--spacing-sm);
     cursor: pointer;
     border-radius: var(--radius-sm);
     font-size: var(--font-size-sm);
@@ -1706,7 +1706,7 @@ tr:hover .rbox-edit-btn {
 }
 
 .abox-instance:hover {
-    background: var(--color-bg-hover);
+    background: var(--color-surface-hover);
     color: var(--color-primary);
 }
 
@@ -1727,17 +1727,17 @@ tr:hover .rbox-edit-btn {
 /* --- RBox Legend --- */
 
 .rbox-section {
-    margin-bottom: var(--space-lg);
+    margin-bottom: var(--spacing-lg);
 }
 
 .rbox-section-title {
-    margin: 0 0 var(--space-sm);
+    margin: 0 0 var(--spacing-sm);
     font-size: var(--font-size-sm);
     font-weight: 600;
     color: var(--color-text);
     display: flex;
     align-items: center;
-    gap: var(--space-sm);
+    gap: var(--spacing-sm);
 }
 
 .rbox-section-count {
@@ -1766,7 +1766,7 @@ tr:hover .rbox-edit-btn {
     text-align: left;
     padding: 6px 8px;
     border-bottom: 1px solid var(--color-border);
-    background: var(--color-bg-subtle, rgba(128, 128, 128, 0.08));
+    background: var(--color-surface-recessed);
     color: var(--color-text);
     font-weight: 600;
     font-size: 0.75rem;
@@ -1775,13 +1775,13 @@ tr:hover .rbox-edit-btn {
 }
 
 .rbox-table td {
-    padding: var(--space-xs) var(--space-sm);
+    padding: var(--spacing-xs) var(--spacing-sm);
     border-bottom: 1px solid var(--color-border-subtle, rgba(128,128,128,0.1));
     color: var(--color-text);
 }
 
 .rbox-table tbody tr:hover {
-    background: var(--color-bg-hover);
+    background: var(--color-surface-hover);
 }
 
 .rbox-prop-name {
@@ -1794,7 +1794,7 @@ tr:hover .rbox-edit-btn {
 }
 
 .rbox-group {
-    margin-bottom: var(--space-md);
+    margin-bottom: var(--spacing-md);
 }
 
 .rbox-group-toggle {
@@ -1812,7 +1812,7 @@ tr:hover .rbox-edit-btn {
 }
 
 .rbox-group-toggle:hover {
-    background: var(--color-bg-hover, rgba(128, 128, 128, 0.08));
+    background: var(--color-surface-hover);
 }
 
 .rbox-group-arrow {
@@ -1862,7 +1862,7 @@ tr:hover .rbox-edit-btn {
 
 .rbox-group-badge--other,
 .rbox-group-badge--sempkm {
-    background: var(--color-bg-subtle, rgba(128, 128, 128, 0.1));
+    background: var(--color-surface-recessed);
     color: var(--color-text-muted);
 }
 
@@ -2557,7 +2557,7 @@ tr:hover .rbox-edit-btn {
 
 .btn-primary {
     background: var(--color-primary);
-    color: var(--color-avatar-text);
+    color: var(--color-on-primary);
     border-color: var(--color-primary);
 }
 
@@ -3233,7 +3233,7 @@ details.form-group[open] > .form-group-summary::before {
     border-radius: 8px;
     padding: 20px;
     max-width: 420px;
-    background: var(--color-bg-primary, #1e1e1e);
+    background: var(--color-surface);
     color: var(--color-text);
     font-family: inherit;
 }
@@ -3304,7 +3304,7 @@ details.form-group[open] > .form-group-summary::before {
     box-sizing: border-box;
     border: 1px solid var(--color-border);
     border-radius: 4px;
-    background: var(--color-bg-primary, #1e1e1e);
+    background: var(--color-surface-recessed);
     color: var(--color-text);
     font-size: 13px;
     padding: 8px;
@@ -3602,8 +3602,8 @@ details.form-group[open] > .form-group-summary::before {
     font-size: 0.7rem;
     padding: 2px 8px;
     border-radius: 4px;
-    background: var(--color-info-subtle, #e8f4fd);
-    color: var(--color-info, #0969da);
+    background: var(--color-info-bg);
+    color: var(--color-info-text);
     white-space: nowrap;
 }
 
@@ -3960,7 +3960,7 @@ details.form-group[open] > .form-group-summary::before {
 
 .mode-toggle {
     background: var(--color-success);
-    color: var(--color-avatar-text);
+    color: var(--color-on-accent);
     border: 1px solid var(--color-success);
     border-radius: 4px;
     padding: 2px 12px;
@@ -3977,7 +3977,7 @@ details.form-group[open] > .form-group-summary::before {
 
 .btn-save {
     background: var(--color-error);
-    color: var(--color-avatar-text);
+    color: var(--color-on-accent);
     border-color: var(--color-error);
 }
 .btn-save:hover {
@@ -5132,8 +5132,8 @@ details.form-group[open] > .form-group-summary::before {
   margin-top: 4px;
   width: 280px;
   max-height: 320px;
-  background: var(--color-bg-elevated, #fff);
-  border: 1px solid var(--color-border-default, #d1d5db);
+  background: var(--color-surface-elevated);
+  border: 1px solid var(--color-border);
   border-radius: 8px;
   box-shadow: var(--shadow-md);
   z-index: 200;
@@ -5144,7 +5144,7 @@ details.form-group[open] > .form-group-summary::before {
 
 .canvas-embed-picker-tabs {
   display: flex;
-  border-bottom: 1px solid var(--color-border-default, #d1d5db);
+  border-bottom: 1px solid var(--color-border);
   flex-shrink: 0;
 }
 
@@ -5161,7 +5161,7 @@ details.form-group[open] > .form-group-summary::before {
 }
 
 .canvas-embed-picker-tabs button:hover {
-  color: var(--color-text-default, #1f2937);
+  color: var(--color-text);
 }
 
 .canvas-embed-picker-tabs button.active {
@@ -5178,7 +5178,7 @@ details.form-group[open] > .form-group-summary::before {
 .canvas-embed-picker-item {
   padding: 8px 12px;
   font-size: 13px;
-  color: var(--color-text-default, #1f2937);
+  color: var(--color-text);
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
@@ -5186,7 +5186,7 @@ details.form-group[open] > .form-group-summary::before {
 }
 
 .canvas-embed-picker-item:hover {
-  background: var(--color-bg-subtle, #f3f4f6);
+  background: var(--color-surface-hover);
 }
 
 .canvas-embed-picker-loading,
@@ -5198,13 +5198,13 @@ details.form-group[open] > .form-group-summary::before {
 }
 
 [data-theme="dark"] .canvas-embed-picker {
-  background: var(--color-bg-elevated, #1e293b);
-  border-color: var(--color-border-default, #334155);
+  background: var(--color-surface-elevated);
+  border-color: var(--color-border);
   box-shadow: var(--shadow-md);
 }
 
 [data-theme="dark"] .canvas-embed-picker-item:hover {
-  background: var(--color-bg-subtle, #334155);
+  background: var(--color-surface-hover);
 }
 
 .canvas-page-zoom {
@@ -5216,10 +5216,10 @@ details.form-group[open] > .form-group-summary::before {
 
 .canvas-session-select {
   padding: 4px 8px;
-  border: 1px solid var(--color-border-default);
+  border: 1px solid var(--color-border);
   border-radius: 4px;
-  background: var(--color-bg-elevated);
-  color: var(--color-text-default);
+  background: var(--color-surface-elevated);
+  color: var(--color-text);
   font-size: 12px;
   min-width: 120px;
   max-width: 200px;
@@ -5234,10 +5234,10 @@ details.form-group[open] > .form-group-summary::before {
 }
 
 .spatial-canvas-root {
-  border: 1px solid var(--color-border-default);
+  border: 1px solid var(--color-border);
   border-radius: 8px;
   overflow: hidden;
-  background: var(--color-bg-surface);
+  background: var(--color-surface);
 }
 
 .spatial-canvas-viewport {
@@ -5277,8 +5277,8 @@ details.form-group[open] > .form-group-summary::before {
   box-sizing: border-box;
   margin-bottom: 0;
   padding: 0 8px;
-  background: var(--color-bg-subtle, #f1f5f9);
-  border-bottom: 1px solid var(--color-border-default);
+  background: var(--color-surface-recessed);
+  border-bottom: 1px solid var(--color-border);
   border-radius: 8px 8px 0 0;
 }
 
@@ -5303,7 +5303,7 @@ details.form-group[open] > .form-group-summary::before {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--color-bg-elevated, #f8fafc);
+  background: var(--color-surface-elevated);
   color: var(--color-text-muted);
   font-size: 13px;
   z-index: 1;
@@ -5320,9 +5320,9 @@ details.form-group[open] > .form-group-summary::before {
   width: 260px;
   min-width: 160px;
   min-height: 80px;
-  border: 1px solid var(--color-border-default);
+  border: 1px solid var(--color-border);
   border-radius: 8px;
-  background: var(--color-bg-elevated, #f8fafc);
+  background: var(--color-surface-elevated);
   box-shadow: var(--shadow-md);
   padding: 10px;
   user-select: none;
@@ -5428,8 +5428,8 @@ details.form-group[open] > .form-group-summary::before {
 .spatial-node-expand:hover,
 .spatial-node-flip:hover,
 .spatial-node-delete:hover {
-  background: var(--color-bg-subtle);
-  color: var(--color-text-default);
+  background: var(--color-surface-recessed);
+  color: var(--color-text);
 }
 
 .spatial-node-delete:hover {
@@ -5562,12 +5562,12 @@ details.form-group[open] > .form-group-summary::before {
 }
 
 .spatial-edge-label {
-  fill: var(--color-text-muted, #475569);
+  fill: var(--color-text-muted);
   font-size: 11px;
-  font-family: var(--font-sans, sans-serif);
+  font-family: var(--font-sans);
   text-anchor: middle;
   paint-order: stroke;
-  stroke: var(--color-bg-surface, #ffffff);
+  stroke: var(--color-surface);
   stroke-width: 3px;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -5575,7 +5575,7 @@ details.form-group[open] > .form-group-summary::before {
 
 /* Wiki-link edge styling -- dashed green, distinct from solid blue RDF edges */
 .spatial-edge-line-markdown {
-  stroke: var(--color-canvas-wikilink, #16a34a);
+  stroke: var(--color-success);
   stroke-dasharray: 6 3;
   stroke-width: 1.5;
   opacity: 0.75;
@@ -5583,15 +5583,15 @@ details.form-group[open] > .form-group-summary::before {
 }
 
 .spatial-anchor-dot-wikilink {
-  fill: var(--color-canvas-wikilink, #16a34a);
+  fill: var(--color-success);
 }
 
 /* Ghost node -- semi-transparent stub for unresolved wiki-link targets */
 .spatial-ghost-node {
   position: absolute;
   padding: 4px 10px;
-  background: var(--color-bg-surface, #ffffff);
-  border: 1px dashed var(--color-canvas-wikilink, #16a34a);
+  background: var(--color-surface);
+  border: 1px dashed var(--color-success);
   border-radius: 6px;
   opacity: 0.55;
   cursor: pointer;
@@ -5602,7 +5602,7 @@ details.form-group[open] > .form-group-summary::before {
 }
 .spatial-ghost-node:hover {
   opacity: 0.9;
-  background: var(--color-bg-elevated);
+  background: var(--color-surface-elevated);
 }
 .spatial-ghost-label {
   white-space: nowrap;
@@ -5613,16 +5613,16 @@ details.form-group[open] > .form-group-summary::before {
 }
 
 [data-theme="dark"] .spatial-node {
-  background: var(--color-bg-elevated, #1e293b);
-  border-color: var(--color-border-default, #334155);
+  background: var(--color-surface-elevated);
+  border-color: var(--color-border);
 }
 
 [data-theme="dark"] .spatial-node-embed .spatial-node-header {
-  background: var(--color-bg-subtle, #1e293b);
+  background: var(--color-surface-recessed);
 }
 
 [data-theme="dark"] .spatial-embed-loading {
-  background: var(--color-bg-elevated, #1e293b);
+  background: var(--color-surface-elevated);
 }
 
 [data-theme="dark"] .spatial-edge-line-markdown {
@@ -5639,10 +5639,10 @@ details.form-group[open] > .form-group-summary::before {
 .spatial-node-markdown {
   margin-top: 8px;
   padding-top: 8px;
-  border-top: 1px solid var(--color-border-default);
+  border-top: 1px solid var(--color-border);
   font-size: 12px;
   line-height: 1.45;
-  color: var(--color-text-default);
+  color: var(--color-text);
 }
 
 .spatial-node-markdown h1,
@@ -5668,7 +5668,7 @@ details.form-group[open] > .form-group-summary::before {
 
 .spatial-node-markdown code {
   font-family: var(--font-mono);
-  background: var(--color-bg-subtle, rgba(127,127,127,0.12));
+  background: var(--color-surface-recessed);
   padding: 1px 4px;
   border-radius: 4px;
 }
@@ -5729,7 +5729,7 @@ details.form-group[open] > .form-group-summary::before {
 }
 
 .entailment-name {
-    color: var(--color-text-normal);
+    color: var(--color-text);
 }
 
 .entailment-type-label {
@@ -5771,7 +5771,7 @@ details.form-group[open] > .form-group-summary::before {
     font-family: var(--font-mono, monospace);
     font-size: 11px;
     background: var(--color-surface-recessed);
-    color: var(--color-text-normal);
+    color: var(--color-text);
     border: 1px solid var(--color-border);
     white-space: nowrap;
 }
@@ -6003,7 +6003,7 @@ details.form-group[open] > .form-group-summary::before {
     font-size: 0.65rem;
     padding: 1px 6px;
     border-radius: 3px;
-    background: var(--color-bg-secondary, var(--color-surface-recessed));
+    background: var(--color-surface-recessed);
     color: var(--color-text-muted);
     white-space: nowrap;
 }
@@ -6174,7 +6174,7 @@ details.form-group[open] > .form-group-summary::before {
 }
 
 .lint-dashboard-row:hover {
-    background: var(--color-bg-hover, var(--color-surface-hover));
+    background: var(--color-surface-hover);
 }
 
 .lint-dashboard-row .severity-icon {
@@ -6190,7 +6190,7 @@ details.form-group[open] > .form-group-summary::before {
     font-size: 0.65rem;
     padding: 1px 6px;
     border-radius: 3px;
-    background: var(--color-bg-secondary, var(--color-surface-recessed));
+    background: var(--color-surface-recessed);
     color: var(--color-text-muted);
     margin-left: 4px;
 }
@@ -6218,9 +6218,9 @@ details.form-group[open] > .form-group-summary::before {
     line-height: 16px;
 }
 
-.lint-badge--violations { display: inline-block; background: var(--color-error); color: #fff; }
-.lint-badge--warnings { display: inline-block; background: var(--color-warning); color: #000; }
-.lint-badge--pass { display: inline-block; background: var(--color-success); color: #fff; }
+.lint-badge--violations { display: inline-block; background: var(--color-error); color: var(--color-on-accent); }
+.lint-badge--warnings { display: inline-block; background: var(--color-warning); color: var(--color-on-accent); }
+.lint-badge--pass { display: inline-block; background: var(--color-success); color: var(--color-on-accent); }
 
 .lint-dashboard-empty {
     text-align: center;
@@ -6254,7 +6254,7 @@ details.form-group[open] > .form-group-summary::before {
 }
 
 .lint-dismiss-btn:hover {
-    background: var(--color-bg-secondary, var(--color-surface-recessed));
+    background: var(--color-surface-recessed);
     color: var(--color-text);
 }
 
@@ -6298,7 +6298,7 @@ details.form-group[open] > .form-group-summary::before {
 }
 
 .lint-suppress-btn:hover {
-    background: var(--color-bg-secondary, var(--color-surface-recessed));
+    background: var(--color-surface-recessed);
     color: var(--color-text);
 }
 
@@ -6315,7 +6315,7 @@ details.form-group[open] > .form-group-summary::before {
     margin-top: 4px;
     font-size: 0.7rem;
     border-radius: 3px;
-    background: var(--color-bg-secondary, var(--color-surface-recessed));
+    background: var(--color-surface-recessed);
     color: var(--color-text-muted);
 }
 
@@ -6347,7 +6347,7 @@ details.form-group[open] > .form-group-summary::before {
 }
 
 .lint-preset-save-btn:hover {
-    background: var(--color-bg-secondary, var(--color-surface-recessed));
+    background: var(--color-surface-recessed);
     color: var(--color-text);
 }
 
@@ -6375,7 +6375,7 @@ details.form-group[open] > .form-group-summary::before {
 
 /* --- Lint Settings Management --- */
 .lint-settings {
-    padding: var(--space-lg, 16px);
+    padding: var(--spacing-lg);
     max-width: 800px;
     overflow-y: auto;
     height: 100%;
@@ -6384,9 +6384,9 @@ details.form-group[open] > .form-group-summary::before {
 .lint-settings-header {
     display: flex;
     align-items: center;
-    gap: var(--space-md, 12px);
-    margin-bottom: var(--space-lg, 16px);
-    padding-bottom: var(--space-sm, 8px);
+    gap: var(--spacing-md);
+    margin-bottom: var(--spacing-lg);
+    padding-bottom: var(--spacing-sm);
     border-bottom: 1px solid var(--color-border);
 }
 
@@ -6410,7 +6410,7 @@ details.form-group[open] > .form-group-summary::before {
 }
 
 .lint-settings-back:hover {
-    background: var(--color-bg-secondary, var(--color-surface-recessed));
+    background: var(--color-surface-recessed);
     color: var(--color-text);
 }
 
@@ -6422,7 +6422,7 @@ details.form-group[open] > .form-group-summary::before {
 }
 
 .lint-settings-section {
-    margin-bottom: var(--space-md, 12px);
+    margin-bottom: var(--spacing-md);
     border: 1px solid var(--color-border);
     border-radius: 6px;
     background: var(--color-bg);
@@ -6478,7 +6478,7 @@ details.form-group[open] > .form-group-summary::before {
 }
 
 .lint-settings-item:hover {
-    background: var(--color-bg-secondary, var(--color-surface-recessed));
+    background: var(--color-surface-recessed);
 }
 
 .lint-settings-item-info {
@@ -6536,7 +6536,7 @@ details.form-group[open] > .form-group-summary::before {
 }
 
 .lint-settings-remove-btn:hover {
-    background: var(--color-danger-bg, #fef2f2);
+    background: var(--color-error-bg);
     color: var(--color-danger, #dc2626);
 }
 
@@ -6571,7 +6571,7 @@ details.form-group[open] > .form-group-summary::before {
 }
 
 .lint-settings-action-btn:hover {
-    background: var(--color-bg-secondary, var(--color-surface-recessed));
+    background: var(--color-surface-recessed);
     color: var(--color-text);
 }
 
@@ -6631,22 +6631,22 @@ details.form-group[open] > .form-group-summary::before {
 
 /* --- VFS Browser --- */
 .vfs-browser {
-    padding: var(--space-md);
+    padding: var(--spacing-md);
     height: 100%;
     overflow-y: auto;
 }
 .vfs-browser-header {
     display: flex;
     align-items: center;
-    gap: var(--space-sm);
-    margin-bottom: var(--space-md);
-    padding-bottom: var(--space-sm);
+    gap: var(--spacing-sm);
+    margin-bottom: var(--spacing-md);
+    padding-bottom: var(--spacing-sm);
     border-bottom: 1px solid var(--color-border);
 }
 .vfs-browser-header h3 {
     display: flex;
     align-items: center;
-    gap: var(--space-sm);
+    gap: var(--spacing-sm);
     margin: 0;
     font-size: var(--font-size-lg);
     color: var(--color-text);
@@ -6661,7 +6661,7 @@ details.form-group[open] > .form-group-summary::before {
     font-size: var(--font-size-sm);
 }
 .vfs-node {
-    margin-left: var(--space-md);
+    margin-left: var(--spacing-md);
 }
 .vfs-model {
     margin-left: 0;
@@ -6669,15 +6669,15 @@ details.form-group[open] > .form-group-summary::before {
 .vfs-node-header {
     display: flex;
     align-items: center;
-    gap: var(--space-xs);
-    padding: var(--space-xs) var(--space-sm);
+    gap: var(--spacing-xs);
+    padding: var(--spacing-xs) var(--spacing-sm);
     cursor: pointer;
     border-radius: var(--radius-sm);
     color: var(--color-text);
     text-decoration: none;
 }
 .vfs-node-header:hover {
-    background: var(--color-bg-hover);
+    background: var(--color-surface-hover);
 }
 .vfs-chevron {
     width: 14px;
@@ -6705,16 +6705,16 @@ details.form-group[open] > .form-group-summary::before {
     color: var(--color-primary);
 }
 .vfs-loading {
-    padding: var(--space-xs) var(--space-md);
+    padding: var(--spacing-xs) var(--spacing-md);
     color: var(--color-text-muted);
     font-style: italic;
 }
 .vfs-empty, .vfs-empty-node {
-    padding: var(--space-md);
+    padding: var(--spacing-md);
     color: var(--color-text-muted);
     display: flex;
     align-items: center;
-    gap: var(--space-sm);
+    gap: var(--spacing-sm);
 }
 .vfs-empty svg {
     width: 16px;
@@ -6983,7 +6983,7 @@ details.form-group[open] > .form-group-summary::before {
 .sparql-error {
     padding: 12px;
     color: var(--color-danger, #c62828);
-    background: var(--color-danger-bg, rgba(198, 40, 40, 0.08));
+    background: var(--color-error-bg);
     border-radius: 4px;
     margin: 8px;
     font-size: 0.85rem;
@@ -7086,7 +7086,7 @@ details.form-group[open] > .form-group-summary::before {
     color: var(--color-text-muted, #888);
 }
 .sparql-vocab-pill .sparql-pill-label {
-    color: var(--color-text-secondary, var(--color-text));
+    color: var(--color-text-muted);
     font-style: italic;
 }
 .sparql-vocab-pill:hover {
@@ -7294,7 +7294,7 @@ details.form-group[open] > .form-group-summary::before {
     vertical-align: middle;
 }
 .sparql-share-picker {
-    background: var(--color-bg-secondary, var(--color-surface));
+    background: var(--color-surface-raised);
     border: 1px solid var(--color-border);
     border-radius: 4px;
     padding: 6px;
@@ -7315,7 +7315,7 @@ details.form-group[open] > .form-group-summary::before {
 /* ── Mount Management (VFS Settings) ─────────────────────────── */
 .vfs-mount-section {
     margin-top: var(--spacing-xl, 24px);
-    padding: var(--spacing-4, 16px) 0;
+    padding: var(--spacing-lg) 0;
 }
 
 .mount-form-row {
@@ -7326,13 +7326,13 @@ details.form-group[open] > .form-group-summary::before {
 }
 
 .mount-form-label {
-    font-size: var(--font-sm, 13px);
+    font-size: var(--font-size-sm);
     font-weight: 500;
-    color: var(--color-text, var(--color-text-normal));
+    color: var(--color-text);
 }
 
 .mount-path-hint {
-    font-size: var(--font-xs, 11px);
+    font-size: var(--font-size-xs);
     color: var(--color-text-muted);
 }
 .mount-path-hint em {
@@ -7347,7 +7347,7 @@ details.form-group[open] > .form-group-summary::before {
 
 .mount-form-error {
     color: var(--color-danger, #ef4444);
-    font-size: var(--font-sm, 13px);
+    font-size: var(--font-size-sm);
     margin-bottom: var(--spacing-sm, 8px);
 }
 .mount-form-error:empty {
@@ -7357,7 +7357,7 @@ details.form-group[open] > .form-group-summary::before {
 .mount-sparql-input {
     width: 100%;
     font-family: var(--font-mono, monospace);
-    font-size: var(--font-xs, 11px);
+    font-size: var(--font-size-xs);
     resize: vertical;
     min-height: 80px;
 }
@@ -7367,11 +7367,11 @@ details.form-group[open] > .form-group-summary::before {
     border-radius: var(--radius-md, 6px);
     padding: var(--spacing-md, 12px);
     margin-top: var(--spacing-md, 12px);
-    background: var(--color-bg-secondary, var(--color-surface));
+    background: var(--color-surface-raised);
 }
 
 .mount-preview-label {
-    font-size: var(--font-sm, 13px);
+    font-size: var(--font-size-sm);
     font-weight: 500;
     color: var(--color-text-muted);
     margin-bottom: var(--spacing-sm, 8px);
@@ -7380,9 +7380,9 @@ details.form-group[open] > .form-group-summary::before {
 
 .mount-preview-tree {
     font-family: var(--font-mono, monospace);
-    font-size: var(--font-xs, 11px);
+    font-size: var(--font-size-xs);
     line-height: 1.6;
-    color: var(--color-text, var(--color-text-normal));
+    color: var(--color-text);
     max-height: 300px;
     overflow-y: auto;
 }
@@ -7393,7 +7393,7 @@ details.form-group[open] > .form-group-summary::before {
 
 .mount-preview-count {
     color: var(--color-text-muted);
-    font-size: var(--font-xs, 11px);
+    font-size: var(--font-size-xs);
 }
 
 /* Type filter checkbox container */
@@ -7410,8 +7410,8 @@ details.form-group[open] > .form-group-summary::before {
     display: flex;
     align-items: center;
     gap: var(--spacing-xs, 4px);
-    font-size: var(--font-sm, 13px);
-    color: var(--color-text, var(--color-text-normal));
+    font-size: var(--font-size-sm);
+    color: var(--color-text);
     cursor: pointer;
     padding: 2px 6px;
     border-radius: var(--radius-sm, 4px);
@@ -7447,7 +7447,7 @@ details.form-group[open] > .form-group-summary::before {
 .chain-level-row::before {
     content: '↳';
     color: var(--color-text-muted);
-    font-size: var(--font-sm, 13px);
+    font-size: var(--font-size-sm);
     flex-shrink: 0;
 }
 
@@ -7470,7 +7470,7 @@ details.form-group[open] > .form-group-summary::before {
 
 .chain-level-remove:hover {
     color: var(--color-danger, #ef4444);
-    background: var(--color-bg-secondary, var(--color-surface));
+    background: var(--color-surface-raised);
 }
 
 .chain-presets {
@@ -7481,20 +7481,20 @@ details.form-group[open] > .form-group-summary::before {
 
 /* Filename template hint */
 .mount-form-hint {
-    font-size: var(--font-xs, 11px);
+    font-size: var(--font-size-xs);
     color: var(--color-text-muted);
 }
 
 .mount-form-hint code {
     font-family: var(--font-mono, monospace);
-    background: var(--color-bg-secondary, var(--color-surface));
+    background: var(--color-surface-raised);
     padding: 1px 4px;
     border-radius: var(--radius-sm, 4px);
-    font-size: var(--font-xs, 11px);
+    font-size: var(--font-size-xs);
 }
 
 .mount-type-filter-container label:hover {
-    background: var(--color-bg-hover, rgba(255,255,255,0.05));
+    background: var(--color-surface-hover);
 }
 
 .mount-type-filter-container input[type="checkbox"] {
@@ -7503,7 +7503,7 @@ details.form-group[open] > .form-group-summary::before {
 }
 
 .mount-type-filter-loading {
-    font-size: var(--font-xs, 11px);
+    font-size: var(--font-size-xs);
     color: var(--color-text-muted);
     font-style: italic;
 }
@@ -7532,11 +7532,11 @@ details.form-group[open] > .form-group-summary::before {
 
 .mount-list-item-name {
     font-weight: 500;
-    color: var(--color-text, var(--color-text-normal));
+    color: var(--color-text);
 }
 
 .mount-list-item-meta {
-    font-size: var(--font-xs, 11px);
+    font-size: var(--font-size-xs);
     color: var(--color-text-muted);
 }
 
@@ -7547,7 +7547,7 @@ details.form-group[open] > .form-group-summary::before {
 
 .mount-list-empty {
     color: var(--color-text-muted);
-    font-size: var(--font-sm, 13px);
+    font-size: var(--font-size-sm);
     padding: var(--spacing-sm, 8px) 0;
 }
 
@@ -7557,7 +7557,7 @@ details.form-group[open] > .form-group-summary::before {
 
 .mount-list-group-label {
     display: block;
-    font-size: var(--font-xs, 11px);
+    font-size: var(--font-size-xs);
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -7572,14 +7572,14 @@ details.form-group[open] > .form-group-summary::before {
 
 .mount-list-badge {
     display: inline-block;
-    font-size: var(--font-xs, 11px);
+    font-size: var(--font-size-xs);
     padding: 1px 8px;
     border-radius: 9999px;
     font-weight: 500;
 }
 
 .mount-list-badge--system {
-    background: var(--color-bg-muted, #f0f0f0);
+    background: var(--color-surface-recessed);
     color: var(--color-text-muted);
     border: 1px solid var(--color-border);
 }
@@ -7588,7 +7588,7 @@ details.form-group[open] > .form-group-summary::before {
 .btn-secondary-sm {
     background: transparent;
     border: 1px solid var(--color-border);
-    color: var(--color-text, var(--color-text-normal));
+    color: var(--color-text);
     border-radius: 4px;
     padding: 2px 8px;
     font-size: 0.75rem;
@@ -7613,7 +7613,7 @@ details.form-group[open] > .form-group-summary::before {
 }
 
 #section-my-views .tree-leaf:hover {
-    background: var(--color-surface-hover, var(--color-bg-secondary));
+    background: var(--color-surface-hover);
 }
 
 #section-my-views .tree-leaf-label {
@@ -7652,12 +7652,12 @@ details.form-group[open] > .form-group-summary::before {
    ============================================ */
 
 #promote-dialog {
-    background: var(--color-bg-primary, var(--color-bg));
+    background: var(--color-bg);
     border: 1px solid var(--color-border);
     border-radius: 8px;
     padding: 20px;
     min-width: 320px;
-    color: var(--color-text, var(--color-text-normal));
+    color: var(--color-text);
 }
 
 #promote-dialog::backdrop {
@@ -7686,8 +7686,8 @@ details.form-group[open] > .form-group-summary::before {
     font-size: 14px;
     border: 1px solid var(--color-border);
     border-radius: 4px;
-    background: var(--color-bg-secondary, var(--color-surface));
-    color: var(--color-text, var(--color-text-normal));
+    background: var(--color-surface-raised);
+    color: var(--color-text);
     box-sizing: border-box;
 }
 
@@ -7743,7 +7743,7 @@ details.form-group[open] > .form-group-summary::before {
 }
 
 .sparql-save-view-btn:hover {
-    background: var(--color-surface-hover, var(--color-bg-secondary));
+    background: var(--color-surface-hover);
 }
 
 /* ============================================
@@ -7882,7 +7882,7 @@ details.form-group[open] > .form-group-summary::before {
     overflow: auto;
     border: 1px solid var(--color-border, #333);
     border-radius: 6px;
-    background: var(--color-bg-primary, #1e1e1e);
+    background: var(--color-surface);
 }
 
 .dashboard-block-loading {
@@ -7903,7 +7903,7 @@ details.form-group[open] > .form-group-summary::before {
 .dashboard-block-markdown {
     padding: 16px;
     line-height: 1.6;
-    color: var(--color-text-primary, #ccc);
+    color: var(--color-text);
 }
 
 .dashboard-block-markdown p {
@@ -8014,7 +8014,7 @@ details.form-group[open] > .form-group-summary::before {
 .dashboard-block-heading h3,
 .dashboard-block-heading h4 {
     margin: 0;
-    color: var(--color-text-primary, #ccc);
+    color: var(--color-text);
 }
 
 .heading-subtitle {
@@ -8045,11 +8045,11 @@ details.form-group[open] > .form-group-summary::before {
 .sparql-table-container td {
     padding: 5px 8px;
     border-bottom: 1px solid var(--color-border-subtle, #2a2a2a);
-    color: var(--color-text-primary, #ccc);
+    color: var(--color-text);
 }
 
 .sparql-table-container tr:hover td {
-    background: var(--color-bg-hover, rgba(255, 255, 255, 0.03));
+    background: var(--color-surface-hover);
 }
 
 /* ── Inline error for failed widgets ───────────────────────────── */
@@ -8063,7 +8063,7 @@ details.form-group[open] > .form-group-summary::before {
 
 /* Dashboard context selection — highlights the active source row */
 .context-selected {
-    background-color: var(--color-accent-bg, rgba(97, 175, 239, 0.15)) !important;
+    background-color: var(--color-accent-muted) !important;
 }
 
 .context-selected td {
@@ -8093,7 +8093,7 @@ details.form-group[open] > .form-group-summary::before {
 .workflow-title {
     margin: 0 0 4px;
     font-size: 1.2em;
-    color: var(--color-text-primary, #ccc);
+    color: var(--color-text);
 }
 
 .workflow-description {
@@ -8119,20 +8119,20 @@ details.form-group[open] > .form-group-summary::before {
     border-radius: 20px;
     font-size: 0.85em;
     color: var(--color-text-muted, #888);
-    background: var(--color-bg-secondary, #2a2a2a);
+    background: var(--color-surface-recessed);
     white-space: nowrap;
     transition: background 0.2s, color 0.2s;
 }
 
 .workflow-step-indicator.active {
-    background: var(--color-accent, #61afef);
-    color: var(--color-bg-primary, #1e1e1e);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
     font-weight: 600;
 }
 
 .workflow-step-indicator.completed {
-    background: var(--color-success, #98c379);
-    color: var(--color-bg-primary, #1e1e1e);
+    background: var(--color-success);
+    color: var(--color-on-accent);
 }
 
 .workflow-step-number {
@@ -8142,7 +8142,7 @@ details.form-group[open] > .form-group-summary::before {
     width: 22px;
     height: 22px;
     border-radius: 50%;
-    background: var(--color-bg-primary, #1e1e1e);
+    background: var(--color-surface);
     color: var(--color-text-muted, #888);
     font-size: 0.8em;
     font-weight: 600;
@@ -8166,7 +8166,7 @@ details.form-group[open] > .form-group-summary::before {
     overflow: auto;
     border: 1px solid var(--color-border, #333);
     border-radius: 6px;
-    background: var(--color-bg-primary, #1e1e1e);
+    background: var(--color-surface);
 }
 
 .workflow-step-loading {
@@ -8194,8 +8194,8 @@ details.form-group[open] > .form-group-summary::before {
     padding: 8px 20px;
     border: 1px solid var(--color-border, #333);
     border-radius: 6px;
-    background: var(--color-bg-secondary, #2a2a2a);
-    color: var(--color-text-primary, #ccc);
+    background: var(--color-surface-recessed);
+    color: var(--color-text);
     cursor: pointer;
     font-size: 0.9em;
     transition: background 0.15s;
@@ -8235,7 +8235,7 @@ details.form-group[open] > .form-group-summary::before {
 }
 
 .dashboard-page .grid-stack-item-content.dashboard-widget-content {
-    background: var(--color-bg-primary, #1e1e1e);
+    background: var(--color-surface);
     border: 1px solid var(--color-border, #333);
     border-radius: 6px;
     overflow: auto;
@@ -8324,7 +8324,7 @@ details.form-group[open] > .form-group-summary::before {
     border: 1px solid var(--color-border, #333);
     border-radius: 6px;
     padding: 12px;
-    background: var(--color-bg-secondary, #252526);
+    background: var(--color-surface-recessed);
 }
 
 .form-group-slot-header {
@@ -8338,7 +8338,7 @@ details.form-group[open] > .form-group-summary::before {
 .form-group-slot-label {
     font-weight: 600;
     font-size: 0.9em;
-    color: var(--color-text-primary, #ccc);
+    color: var(--color-text);
 }
 
 /* Prevent SHACL form inside a slot from creating its own submit button actions */
@@ -8452,7 +8452,7 @@ details.form-group[open] > .form-group-summary::before {
 
 .fg-remove-btn:hover {
     color: var(--color-danger, #e06c75);
-    background: var(--color-hover-bg, rgba(255,255,255,0.06));
+    background: var(--color-surface-hover);
 }
 
 .fg-remove-btn svg {
@@ -8561,7 +8561,7 @@ details.form-group[open] > .form-group-summary::before {
     overflow-y: auto;
     padding: 12px;
     border-right: 1px solid var(--color-border);
-    background: var(--color-bg-primary, #1e1e1e);
+    background: var(--color-surface);
 }
 
 .block-palette-title {
@@ -8625,7 +8625,7 @@ details.form-group[open] > .form-group-summary::before {
     min-width: 0;
     overflow: auto;
     padding: 12px;
-    background: var(--color-bg-secondary, #252525);
+    background: var(--color-surface-recessed);
 }
 
 /* GridStack overrides for dark theme */
@@ -8659,7 +8659,7 @@ details.form-group[open] > .form-group-summary::before {
     justify-content: space-between;
     padding: 6px 10px;
     border-bottom: 1px solid var(--color-border, #333);
-    background: var(--color-bg-primary, #1e1e1e);
+    background: var(--color-surface);
     flex-shrink: 0;
     cursor: move;
 }
@@ -9289,7 +9289,7 @@ details.form-group[open] > .form-group-summary::before {
     left: 0;
     right: 0;
     z-index: 50;
-    background: var(--color-bg-elevated, #1e293b);
+    background: var(--color-surface-elevated);
     border-top: 1px solid var(--color-border, #334155);
     padding: 12px 24px;
     animation: slideUpCta 0.3s ease-out;
@@ -9345,8 +9345,8 @@ details.form-group[open] > .form-group-summary::before {
     align-items: center;
     gap: 6px;
     padding: 8px 16px;
-    background: var(--color-accent, #3b82f6);
-    color: white;
+    background: var(--color-accent);
+    color: var(--color-on-accent);
     border-radius: 6px;
     text-decoration: none;
     font-weight: 500;

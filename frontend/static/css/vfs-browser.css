@@ -134,8 +134,8 @@
 }
 
 .vfs-tree-row.active {
-    background: var(--color-primary-bg, rgba(74, 144, 217, 0.12));
-    color: var(--color-primary, #4A90D9);
+    background: var(--color-primary-subtle);
+    color: var(--color-primary);
 }
 
 /* Indentation */
@@ -261,7 +261,7 @@
 
 @keyframes vfs-mount-pulse {
     0% { background: transparent; }
-    50% { background: var(--color-primary-soft, rgba(74, 144, 217, 0.1)); }
+    50% { background: var(--color-primary-subtle); }
     100% { background: transparent; }
 }
 

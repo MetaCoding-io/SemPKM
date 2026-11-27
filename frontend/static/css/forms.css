@@ -332,7 +332,7 @@ details[open] > .form-group-summary::before {
 
 .btn-primary {
     background: var(--color-primary);
-    color: var(--color-avatar-text);
+    color: var(--color-on-primary);
 }
 
 .btn-primary:hover {

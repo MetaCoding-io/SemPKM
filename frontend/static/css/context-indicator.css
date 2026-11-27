@@ -88,9 +88,9 @@
     z-index: 9000;  /* above workspace, below modals (10000+) */
     padding: 10px 16px;
     border-radius: 8px;
-    background: var(--color-bg-elevated, #1e1e2e);
-    border: 1px solid var(--color-border, #333);
-    color: var(--color-text, #cdd6f4);
+    background: var(--color-surface-elevated);
+    border: 1px solid var(--color-border);
+    color: var(--color-text);
     font-size: 12px;
     line-height: 1.4;
     box-shadow: var(--shadow-elevated);

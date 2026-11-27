@@ -347,7 +347,7 @@
 
 .pagination-num.active {
     background: var(--color-primary);
-    color: var(--color-avatar-text);
+    color: var(--color-on-primary);
     border-color: var(--color-primary);
     cursor: default;
     font-weight: 600;
@@ -626,7 +626,7 @@
     padding: 3px 12px;
     border: 1px solid var(--color-primary);
     background: var(--color-primary);
-    color: var(--color-avatar-text);
+    color: var(--color-on-primary);
     border-radius: 4px;
     cursor: pointer;
 }
@@ -655,7 +655,7 @@
 
 .graph-popover-type {
     font-size: 0.72rem;
-    color: var(--color-avatar-text);
+    color: var(--color-on-primary);
     background: var(--color-primary);
     padding: 1px 7px;
     border-radius: 10px;
@@ -919,7 +919,7 @@
     margin-bottom: 8px;
     cursor: pointer;
     color: var(--color-primary);
-    padding-right: 36px;
+    padding-right: 76px;
 }
 
 .card-title:hover {
@@ -1461,16 +1461,16 @@ select.cards-group-select {
 [data-theme="dark"] .fc {
     --fc-border-color: var(--color-border);
     --fc-page-bg-color: var(--color-bg);
-    --fc-neutral-bg-color: var(--color-bg-secondary);
-    --fc-list-event-hover-bg-color: var(--color-bg-hover);
+    --fc-neutral-bg-color: var(--color-surface-raised);
+    --fc-list-event-hover-bg-color: var(--color-surface-hover);
     --fc-today-bg-color: var(--color-accent-subtle);
     --fc-event-bg-color: var(--color-accent);
     --fc-event-border-color: var(--color-accent);
     --fc-event-text-color: var(--color-on-accent);
     --fc-button-text-color: var(--color-text);
-    --fc-button-bg-color: var(--color-bg-secondary);
+    --fc-button-bg-color: var(--color-surface-raised);
     --fc-button-border-color: var(--color-border);
-    --fc-button-hover-bg-color: var(--color-bg-hover);
+    --fc-button-hover-bg-color: var(--color-surface-hover);
     --fc-button-hover-border-color: var(--color-border);
     --fc-button-active-bg-color: var(--color-accent);
     --fc-button-active-border-color: var(--color-accent);
@@ -1507,17 +1507,17 @@ select.cards-group-select {
 }
 
 [data-theme="dark"] .leaflet-control-zoom a {
-    background: var(--color-bg-secondary);
+    background: var(--color-surface-raised);
     color: var(--color-text);
     border-color: var(--color-border);
 }
 
 [data-theme="dark"] .leaflet-control-zoom a:hover {
-    background: var(--color-bg-hover);
+    background: var(--color-surface-hover);
 }
 
 [data-theme="dark"] .leaflet-control-attribution {
-    background: var(--color-bg-secondary);
+    background: var(--color-surface-raised);
     color: var(--color-text-muted);
 }
 
@@ -1527,7 +1527,7 @@ select.cards-group-select {
 
 [data-theme="dark"] .leaflet-popup-content-wrapper,
 [data-theme="dark"] .leaflet-popup-tip {
-    background: var(--color-bg-secondary);
+    background: var(--color-surface-raised);
     color: var(--color-text);
 }
 
@@ -1664,7 +1664,7 @@ select.cards-group-select {
     transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 .rrule-editor-btn:hover {
-    background: var(--color-surface-hover, var(--color-bg-hover));
+    background: var(--color-surface-hover);
     color: var(--color-text);
     border-color: var(--color-accent);
 }
@@ -1711,7 +1711,7 @@ select.cards-group-select {
     transition: background 0.12s;
 }
 .rrule-preset-option:hover {
-    background: var(--color-surface-hover, var(--color-bg-hover));
+    background: var(--color-surface-hover);
 }
 .rrule-preset-option input[type="radio"] {
     accent-color: var(--color-accent);
@@ -1770,7 +1770,7 @@ select.cards-group-select {
     transition: background 0.12s;
 }
 .rrule-day-label:hover {
-    background: var(--color-surface-hover, var(--color-bg-hover));
+    background: var(--color-surface-hover);
 }
 .rrule-day-label input[type="checkbox"] {
     accent-color: var(--color-accent);
@@ -1814,7 +1814,7 @@ select.cards-group-select {
     margin-bottom: 2px;
 }
 .exdate-item:hover {
-    background: var(--color-surface-hover, var(--color-bg-hover));
+    background: var(--color-surface-hover);
 }
 .exdate-date-label {
     font-size: 0.84rem;
@@ -1833,7 +1833,7 @@ select.cards-group-select {
 }
 .exdate-remove-btn:hover {
     color: var(--color-danger, #e53e3e);
-    background: var(--color-surface-hover, var(--color-bg-hover));
+    background: var(--color-surface-hover);
 }
 .exdate-empty {
     font-size: 0.82rem;
