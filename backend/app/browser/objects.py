@@ -6,6 +6,7 @@ and create/save object flows.
 """
 
 import asyncio
+import json
 import logging
 import re
 import time
@@ -1375,8 +1376,8 @@ async def create_object(
             request, "forms/object_form.html", context
         )
         # Set HX-Trigger header to update the tab with the new object
-        response.headers["HX-Trigger"] = (
-            f'{{"objectCreated": {{"iri": "{created_iri}", "label": "{object_label}"}}}}'
+        response.headers["HX-Trigger"] = json.dumps(
+            {"objectCreated": {"iri": created_iri, "label": object_label}}
         )
         return response
 
