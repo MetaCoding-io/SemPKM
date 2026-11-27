@@ -1,14 +1,22 @@
-<div class="view-toolbar" data-current-filter="{{ current_filter }}" data-current-sort="{{ sort_col }}" data-current-dir="{{ sort_dir }}" data-renderer="{{ renderer | default('table') }}" data-type-filter="{{ selected_type | default('') }}" data-scope-query="{{ scope_query | default('') }}">
+{# Humanize raw IRI/QName type_label fallback so filter placeholders never show raw namespaces (TOUR #50) #}
+{% set raw_type_label = (type_label | default('Objects')) | string %}
+{% if '://' in raw_type_label or raw_type_label.startswith('urn:') or (':' in raw_type_label and ' ' not in raw_type_label) %}
+  {% set _tl_seg = raw_type_label.split('#')[-1].split('/')[-1].split(':')[-1] %}
+  {% set display_type_label = _tl_seg[:-5] if _tl_seg.endswith('Shape') and _tl_seg | length > 5 else _tl_seg %}
+{% else %}
+  {% set display_type_label = raw_type_label[:-6] if raw_type_label.endswith(' Shape') else raw_type_label %}
+{% endif %}
+<div class="view-toolbar view-toolbar-unified" data-current-filter="{{ current_filter }}" data-current-sort="{{ sort_col }}" data-current-dir="{{ sort_dir }}" data-renderer="{{ renderer | default('table') }}" data-type-filter="{{ selected_type | default('') }}" data-scope-query="{{ scope_query | default('') }}">
     <div class="view-toolbar-left">
         <span class="view-label">{{ spec.label }}</span>
     </div>
     <div class="view-toolbar-right">
         {% if is_generic is defined and is_generic %}
-        <button class="panel-btn save-view-btn" onclick="saveCurrentView()" title="Save View">
+        <button class="panel-btn save-view-btn" onclick="SemPKM.saveCurrentView ? SemPKM.saveCurrentView(this) : saveCurrentView(this)" title="Save View" aria-label="Save current view">
             <i data-lucide="bookmark-plus"></i>
         </button>
         {% if (user_saved_queries is defined and user_saved_queries) or (model_saved_queries is defined and model_saved_queries) %}
-        <select class="view-scope-select"
+        <select class="view-scope-select" aria-label="Filter by saved query"
                 onchange="applyScopeQuery(this.value, '{{ renderer | default('table') }}', '{{ selected_type | default('') }}', this)">
             <option value="">All Objects</option>
             {% if user_saved_queries is defined and user_saved_queries %}
@@ -34,14 +42,16 @@
         <input type="text"
                id="view-filter"
                class="view-filter-input"
-               placeholder="Filter {{ type_label }}..."
+               aria-label="Filter {{ display_type_label }}"
+               placeholder="Filter {{ display_type_label }}..."
                value="{{ current_filter }}"
                oninput="if(typeof filterGraph==='function') filterGraph(this.value)">
         {% else %}
         <input type="text"
                id="view-filter"
                class="view-filter-input"
-               placeholder="Filter {{ type_label }}..."
+               aria-label="Filter {{ display_type_label }}"
+               placeholder="Filter {{ display_type_label }}..."
                value="{{ current_filter }}"
                name="filter"
                hx-get="{{ filter_base_url }}"
@@ -52,8 +62,8 @@
                hx-vals='{"page": "1", "page_size": "{{ page_size }}", "sort": "{{ sort_col | default('') }}", "dir": "{{ sort_dir | default('asc') }}"{% if group_by is defined and group_by %}, "group_by": "{{ group_by }}"{% endif %}{% if selected_type is defined and selected_type %}, "type": "{{ selected_type }}"{% endif %}{% if scope_query is defined and scope_query %}, "scope_query": "{{ scope_query }}"{% endif %}}'>
         {% endif %}
         {% if spec.renderer_type == 'table' %}
-        <button class="view-columns-btn" onclick='ColumnPrefs.openColumnSettings("{{ type_iri }}", {{ columns | tojson }})' title="Column settings">
-            &#9881;
+        <button class="view-columns-btn panel-btn" onclick='ColumnPrefs.openColumnSettings("{{ type_iri }}", {{ columns | tojson }})' title="Column settings" aria-label="Column settings">
+            <i data-lucide="settings-2"></i>
         </button>
         {% endif %}
     </div>
@@ -61,50 +71,90 @@
 <script>
 if (!window.SemPKM._viewFilterRefocusBound) {
     window.SemPKM._viewFilterRefocusBound = true;
+    // Track ONLY swaps initiated by a .view-filter-input so unrelated swaps
+    // (opening object tabs, pagination, switching views) never steal keyboard focus.
+    var _pendingFilterSwapTarget = null;
+    document.body.addEventListener('htmx:beforeRequest', function (evt) {
+        var elt = evt.detail && evt.detail.elt;
+        if (elt && elt.classList && elt.classList.contains('view-filter-input')) {
+            _pendingFilterSwapTarget = elt.closest('.group-editor-area');
+        }
+    });
     document.body.addEventListener('htmx:afterSwap', function (evt) {
-        if (evt.detail.target && evt.detail.target.classList.contains('group-editor-area')) {
-            var input = document.getElementById('view-filter');
+        var target = evt.detail && evt.detail.target;
+        if (_pendingFilterSwapTarget && target === _pendingFilterSwapTarget) {
+            _pendingFilterSwapTarget = null;
+            var input = target.querySelector('.view-filter-input');
             if (input && document.activeElement !== input) {
                 input.focus();
                 var len = input.value.length;
-                input.setSelectionRange(len, len);
+                try { input.setSelectionRange(len, len); } catch (e) {}
             }
         }
+    });
+    document.body.addEventListener('htmx:responseError', function () {
+        _pendingFilterSwapTarget = null;
+    });
+    document.body.addEventListener('htmx:sendError', function () {
+        _pendingFilterSwapTarget = null;
     });
 }
 
 if (typeof SemPKM.saveCurrentView === 'undefined') {
-    window.SemPKM.saveCurrentView = async function() {
-        var toolbar = document.querySelector('.view-toolbar');
+    window.SemPKM.saveCurrentView = function(triggerEl) {
+        var toolbar = (triggerEl && typeof triggerEl.closest === 'function')
+            ? triggerEl.closest('.view-toolbar')
+            : null;
+        if (!toolbar && window.SemPKM && typeof window.SemPKM.getActiveEditorArea === 'function') {
+            var area = window.SemPKM.getActiveEditorArea();
+            if (area) toolbar = area.querySelector('.view-toolbar');
+        }
+        if (!toolbar) toolbar = document.querySelector('.view-toolbar');
         if (!toolbar) return;
+
         var renderer = toolbar.dataset.renderer || 'table';
         var typeFilter = toolbar.dataset.typeFilter || '';
         var scopeSelect = toolbar.querySelector('.view-scope-select');
         var scopeQuery = scopeSelect ? scopeSelect.value : (toolbar.dataset.scopeQuery || '');
 
-        var name = prompt('Save current view as:');
-        if (!name || !name.trim()) return;
-
-        try {
-            var resp = await apiFetch('/browser/views/save', {
+        function _persistView(name) {
+            if (!name || !name.trim()) return;
+            var trimmed = name.trim();
+            apiFetch('/browser/views/save', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 credentials: 'include',
                 body: JSON.stringify({
-                    name: name.trim(),
+                    name: trimmed,
                     renderer_type: renderer,
                     type_filter: typeFilter,
                     scope_query_id: scopeQuery
                 }),
                 silent: true
+            }).then(function () {
+                if (typeof htmx !== 'undefined') {
+                    htmx.ajax('GET', '/browser/my-views', '#saved-views-tree');
+                }
+                if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+                    window.SemPKM.showToast('View saved: ' + trimmed);
+                } else if (typeof showToast === 'function') {
+                    showToast('View saved: ' + trimmed);
+                }
+            }).catch(function (e) {
+                console.error('Save view failed:', e);
+                if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+                    window.SemPKM.showToast('Failed to save view.', { type: 'error', duration: 4000 });
+                } else if (typeof showToast === 'function') {
+                    showToast('Failed to save view.', 4000);
+                }
             });
-            htmx.ajax('GET', '/browser/my-views', '#saved-views-tree');
-            if (typeof showToast === 'function') {
-                showToast('View saved: ' + name.trim());
-            }
-        } catch (e) {
-            console.error('Save view failed:', e);
-            alert('Failed to save view.');
+        }
+
+        if (window.SemPKM && typeof window.SemPKM.showInputDialog === 'function') {
+            window.SemPKM.showInputDialog('Save Current View', 'View name', _persistView, 'Save');
+        } else {
+            var fallbackName = window.prompt('Save current view as:');
+            if (fallbackName) _persistView(fallbackName);
         }
     };
 }

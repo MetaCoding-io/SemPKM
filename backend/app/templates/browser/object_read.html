@@ -62,8 +62,9 @@
               {% if prop.target_class %}
                 {# Reference property: render as clickable pills with lazy popover #}
                 {% for item in vals %}
-                <span class="ref-pill" data-ref-iri="{{ item.value }}"
-                      onclick="SemPKM.openTab('{{ item.value }}', '{{ ref_labels.get(item.value, item.value) }}')">
+                <span class="ref-pill" role="button" tabindex="0" data-ref-iri="{{ item.value }}"
+                      onclick="SemPKM.openTab('{{ item.value }}', '{{ ref_labels.get(item.value, item.value) | e }}')"
+                      onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
                   <span class="ref-pill-dot"></span>
                   {{ ref_labels.get(item.value, item.value) }}
                   {% if item.source == "inferred" %}
@@ -77,7 +78,7 @@
                 {% for item in vals %}{{ item.value | format_date }}{% if not loop.last %}, {% endif %}{% endfor %}
               {% elif prop.datatype == 'http://www.w3.org/2001/XMLSchema#boolean' %}
                 {% for item in vals %}
-                  {% if item.value == 'true' %}<span class="bool-icon bool-true" title="True">&#10003;</span>{% else %}<span class="bool-icon bool-false" title="False">&#10007;</span>{% endif %}
+                  {% if item.value == 'true' %}<span class="bool-icon bool-true" title="True" aria-label="True"><i data-lucide="check"></i></span>{% else %}<span class="bool-icon bool-false" title="False" aria-label="False"><i data-lucide="x"></i></span>{% endif %}
                 {% endfor %}
               {% elif prop.datatype == 'http://www.w3.org/2001/XMLSchema#anyURI' %}
                 {% for item in vals %}<a href="{{ item.value }}" target="_blank" rel="noopener" class="uri-link">{{ item.value }}</a>{% if not loop.last %}<br>{% endif %}{% endfor %}
@@ -105,8 +106,9 @@
               <div class="property-value">
                 {% for item in extra_items %}
                   {% if item.value.startswith('http') or item.value.startswith('urn:') %}
-                  <span class="ref-pill" data-ref-iri="{{ item.value }}"
-                        onclick="SemPKM.openTab('{{ item.value }}', '{{ ref_labels.get(item.value, item.value) }}')">
+                  <span class="ref-pill" role="button" tabindex="0" data-ref-iri="{{ item.value }}"
+                        onclick="SemPKM.openTab('{{ item.value }}', '{{ ref_labels.get(item.value, item.value) | e }}')"
+                        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
                     <span class="ref-pill-dot"></span>
                     {{ ref_labels.get(item.value, item.value) }}
                     {% if item.source == "inferred" %}
@@ -210,7 +212,7 @@
         popover.innerHTML = cache[iri];
         adjustPosition(rect);
       } else {
-        popover.innerHTML = '<div style="padding:12px;font-size:0.82rem;color:#888;">Loading...</div>';
+        popover.innerHTML = '<div style="padding:12px;font-size:0.82rem;color:var(--color-text-muted);">Loading...</div>';
         adjustPosition(rect);
         apiFetch('/browser/tooltip/' + encodeURIComponent(iri), { silent: true })
           .then(function(r) { return r.text(); })

@@ -47,6 +47,13 @@
   // history entries from being created during dv.fromJSON().
   var _historyReady = false;
 
+  // Track .dv-content-container nodes already processed by htmx so
+  // onDidLayoutChange only processes newly mounted/unprocessed containers.
+  var _htmxProcessedContainers = typeof WeakSet !== 'undefined' ? new WeakSet() : null;
+
+  // Single AbortController for right-pane fetches triggered on tab activation
+  var _rightPaneActivationAbort = null;
+
 
   // -----------------------------------------------------------------------
   // WorkspaceLayout class (minimal metadata sidecar)
@@ -336,13 +343,13 @@
         el.className = 'editor-empty';
         el.innerHTML =
           '<p>Select an object from the Explorer to open it here.</p>' +
-          '<p class="hint">Or press <kbd>F1</kbd> to open the command palette.</p>';
+          '<p class="hint">Or press <kbd>Ctrl+K</kbd> or <kbd>F1</kbd> to open the command palette.</p>';
         return { element: el, init: function () {} };
       },
       theme: { className: '' }
     });
 
-    // Wire layout change: save to localStorage + re-process htmx on reparented panels
+    // Wire layout change: save to localStorage + process only newly mounted htmx containers
     dv.onDidLayoutChange(function () {
       // Guard: skip localStorage save during persona switch to prevent overwrite
       if (window.SemPKM._switchingPersona) return;
@@ -356,9 +363,19 @@
         }
         localStorage.setItem(DV_LAYOUT_KEY, JSON.stringify(layout));
       } catch (e) {}
-      document.querySelectorAll('.dv-content-container').forEach(function (el) {
-        htmx.process(el);
-      });
+      if (typeof window.htmx !== 'undefined') {
+        document.querySelectorAll('.dv-content-container').forEach(function (el) {
+          if (_htmxProcessedContainers) {
+            if (_htmxProcessedContainers.has(el)) return;
+            _htmxProcessedContainers.add(el);
+          } else if (el.dataset.sempkmHtmxProcessed === '1') {
+            return;
+          } else {
+            el.dataset.sempkmHtmxProcessed = '1';
+          }
+          window.htmx.process(el);
+        });
+      }
     });
 
     // Wire active panel change: dispatch sempkm:tab-activated
@@ -370,18 +387,34 @@
       document.dispatchEvent(new CustomEvent('sempkm:tab-activated', {
         detail: { tabId: panel.id, groupId: groupId, isObjectTab: isObjectTab }
       }));
-      if (isObjectTab && typeof window.SemPKM.refreshRightPaneSection === 'function' &&
-          !panel.id.startsWith('__new-object-')) {
-        window.SemPKM.refreshRightPaneSection(panel.id, 'relations');
-        window.SemPKM.refreshRightPaneSection(panel.id, 'lint');
-        window.SemPKM.refreshRightPaneSection(panel.id, 'comments');
-      } else if (panel.id.startsWith('__new-object-')) {
-        // Create tabs have no object yet — clear stale panel content
-        var emptyMsg = '<div class="right-empty">No object selected</div>';
-        ['relations-content', 'lint-content', 'comments-content'].forEach(function(id) {
-          var el = document.getElementById(id);
-          if (el) el.innerHTML = emptyMsg;
-        });
+
+      // Cancel any in-flight right-pane fetches from a previously active tab
+      if (_rightPaneActivationAbort) {
+        _rightPaneActivationAbort.abort();
+        _rightPaneActivationAbort = null;
+      }
+
+      if (isObjectTab && !panel.id.startsWith('__new-object-')) {
+        if (typeof window.SemPKM.refreshRightPane === 'function') {
+          window.SemPKM.refreshRightPane(panel.id);
+        } else if (typeof window.SemPKM.refreshRightPaneSection === 'function') {
+          _rightPaneActivationAbort = new AbortController();
+          var sig = _rightPaneActivationAbort.signal;
+          window.SemPKM.refreshRightPaneSection(panel.id, 'relations', sig);
+          window.SemPKM.refreshRightPaneSection(panel.id, 'lint', sig);
+          window.SemPKM.refreshRightPaneSection(panel.id, 'comments', sig);
+        }
+      } else {
+        // Non-object or create-form tabs have no object yet — show unified empty state
+        if (typeof window.SemPKM.showRightPaneEmpty === 'function') {
+          window.SemPKM.showRightPaneEmpty();
+        } else {
+          var emptyMsg = '<div class="right-empty">No object selected</div>';
+          ['relations-content', 'lint-content', 'comments-content'].forEach(function(id) {
+            var el = document.getElementById(id);
+            if (el) el.innerHTML = emptyMsg;
+          });
+        }
       }
       if (layout) layout.activeGroupId = groupId;
 

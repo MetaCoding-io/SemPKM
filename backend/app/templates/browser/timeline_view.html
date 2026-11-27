@@ -1,8 +1,27 @@
-<div class="view-flex-column">
+<div class="view-flex-column timeline-view-root" style="display:flex;flex-direction:column;height:100%;width:100%;min-height:0;">
 {% if is_generic | default(false) %}
 {% include "browser/type_filter_dropdown.html" %}
 {% endif %}
 {% include "browser/view_toolbar.html" %}
+<script>
+(function() {
+    var root = document.currentScript ? document.currentScript.closest('.timeline-view-root') : null;
+    if (!root) return;
+    function _humanizeLabel(raw) {
+        if (!raw) return raw;
+        var s = String(raw).trim();
+        if (s.indexOf('://') !== -1 || s.indexOf('urn:') === 0 || (s.indexOf(':') !== -1 && s.indexOf(' ') === -1)) {
+            var seg = s.split('#').pop().split('/').pop().split(':').pop();
+            seg = seg.replace(/Shape$/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim();
+            return seg || s;
+        }
+        return s.replace(/\s+Shape$/, '');
+    }
+    root.querySelectorAll('.type-filter-select option').forEach(function(opt) {
+        if (opt.value) opt.textContent = _humanizeLabel(opt.textContent);
+    });
+})();
+</script>
 
 {% if error_message is defined and error_message %}
 <div class="view-empty-state">
@@ -10,13 +29,15 @@
 </div>
 
 {% elif date_fields %}
-<div id="timeline-container" class="timeline-container" data-testid="timeline-view"></div>
+<div id="timeline-container" class="timeline-container" data-testid="timeline-view" style="flex:1 1 auto;min-height:0;width:100%;height:100%;"></div>
 
 <script>
 (function () {
     var dataUrl = {{ timeline_data_url | tojson }};
     var CDN_JS = {{ 'frappe-gantt.js' | asset_url | tojson }};
     var CDN_CSS = {{ 'frappe-gantt.css' | asset_url | tojson }};
+    var timelineEl = document.getElementById('timeline-container');
+    var timelineRoot = timelineEl ? timelineEl.closest('.view-flex-column') : null;
 
     /**
      * Format a Date object or date string to YYYY-MM-DD for the PATCH endpoint.
@@ -90,6 +111,7 @@
                     };
                 });
 
+                var availableHeight = el.clientHeight > 120 ? el.clientHeight : 'auto';
                 var gantt = new Gantt('#timeline-container', ganttTasks, {
                     view_mode: 'Week',
                     view_mode_select: true,
@@ -97,7 +119,7 @@
                     readonly_progress: true,
                     scroll_to: 'today',
                     today_button: true,
-                    container_height: 'auto',
+                    container_height: availableHeight,
                     on_date_change: function (task, start, end) {
                         patchTimelineTask(task, start, end);
                     },
@@ -170,9 +192,9 @@
         document.head.appendChild(script);
     }
 
-    /* Refresh lucide icons for toolbar */
-    if (typeof lucide !== 'undefined' && lucide.createIcons) {
-        lucide.createIcons();
+    /* Refresh lucide icons scoped to this timeline view */
+    if (typeof lucide !== 'undefined' && lucide.createIcons && timelineRoot) {
+        lucide.createIcons({ root: timelineRoot });
     }
 })();
 </script>

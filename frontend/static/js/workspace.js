@@ -22,11 +22,33 @@
   var _switchingPersona = false;
 
   // --- Toast Notifications ---
+  // Capture platform showToast from ui-chrome.js if loaded prior to workspace.js
+  var _platformShowToast = (
+    window.SemPKM &&
+    typeof window.SemPKM.showToast === 'function' &&
+    !window.SemPKM.showToast._isWorkspaceFallback
+  ) ? window.SemPKM.showToast : null;
 
-  function showToast(message, duration) {
-    duration = duration || 3000;
+  function showToast(message, durationOrOpts) {
+    // Delegate to platform top-layer toast stack (ui-chrome.js) when available
+    var uiToast = (window.SemPKM && window.SemPKM.ui && typeof window.SemPKM.ui.showToast === 'function')
+      ? window.SemPKM.ui.showToast
+      : _platformShowToast;
+    if (uiToast) {
+      var opts = (typeof durationOrOpts === 'object' && durationOrOpts !== null)
+        ? durationOrOpts
+        : { duration: durationOrOpts || 3000 };
+      uiToast(message, opts);
+      return;
+    }
+
+    var duration = (typeof durationOrOpts === 'object' && durationOrOpts !== null)
+      ? (durationOrOpts.duration || 3000)
+      : (durationOrOpts || 3000);
     var toast = document.createElement('div');
     toast.className = 'sempkm-toast';
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
     toast.textContent = message;
     document.body.appendChild(toast);
     requestAnimationFrame(function () { toast.classList.add('sempkm-toast--visible'); });
@@ -35,6 +57,7 @@
       setTimeout(function () { toast.remove(); }, 300);
     }, duration);
   }
+  showToast._isWorkspaceFallback = true;
 
   // --- Bottom Panel State ---
   var panelState = { open: false, height: 30, activeTab: 'event-log', maximized: false };
@@ -266,16 +289,85 @@
     }
   }
 
-  function loadRightPane(objectIri) {
-    // Cancel any in-flight right-pane request
+  // Abort controllers for right-pane fetches (prevents stale responses on rapid tab switches)
+  var _rightPaneRefreshAbort = null;
+  var _rightPaneSectionAborts = {};
+
+  function _abortAllRightPaneRequests() {
     if (window.SemPKM._rightPaneAbort) {
       window.SemPKM._rightPaneAbort.abort();
+      window.SemPKM._rightPaneAbort = null;
     }
+    if (_rightPaneRefreshAbort) {
+      _rightPaneRefreshAbort.abort();
+      _rightPaneRefreshAbort = null;
+    }
+    Object.keys(_rightPaneSectionAborts).forEach(function (key) {
+      if (_rightPaneSectionAborts[key]) {
+        _rightPaneSectionAborts[key].abort();
+        delete _rightPaneSectionAborts[key];
+      }
+    });
+  }
+
+  function _setRightPaneIdleState(isIdle) {
+    var dynamic = document.getElementById('right-pane-dynamic');
+    if (!dynamic) return;
+    var emptyBanner = document.getElementById('right-pane-empty');
+    if (isIdle) {
+      if (!emptyBanner) {
+        emptyBanner = document.createElement('div');
+        emptyBanner.id = 'right-pane-empty';
+        emptyBanner.className = 'right-pane-empty';
+        emptyBanner.innerHTML =
+          '<i data-lucide="panel-right" class="right-pane-empty-icon"></i>' +
+          '<p class="right-pane-empty-title">No object selected</p>' +
+          '<p class="right-pane-empty-hint">Select an object from the Explorer to inspect its relations, validation, and comments.</p>';
+        dynamic.insertBefore(emptyBanner, dynamic.firstChild);
+        if (typeof lucide !== 'undefined' && lucide.createIcons) {
+          lucide.createIcons({ root: emptyBanner });
+        }
+      }
+      emptyBanner.style.display = '';
+      dynamic.classList.add('is-empty');
+      ['relations', 'lint', 'comments'].forEach(function (name) {
+        var sec = dynamic.querySelector('details.right-section[data-panel-name="' + name + '"]');
+        if (sec) {
+          sec.removeAttribute('open');
+          sec.classList.add('right-section--idle');
+        }
+      });
+    } else {
+      if (emptyBanner) emptyBanner.style.display = 'none';
+      dynamic.classList.remove('is-empty');
+      ['relations', 'lint', 'comments'].forEach(function (name) {
+        var sec = dynamic.querySelector('details.right-section[data-panel-name="' + name + '"]');
+        if (sec && sec.classList.contains('right-section--idle')) {
+          sec.classList.remove('right-section--idle');
+          sec.setAttribute('open', '');
+        }
+      });
+    }
+  }
+
+  function showRightPaneEmpty() {
+    _abortAllRightPaneRequests();
+    _setRightPaneIdleState(true);
+    ['relations-content', 'lint-content', 'comments-content'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.innerHTML = '';
+    });
+  }
+
+  function loadRightPane(objectIri) {
+    // Cancel any in-flight right-pane requests
+    _abortAllRightPaneRequests();
     var controller = new AbortController();
     window.SemPKM._rightPaneAbort = controller;
 
     var container = document.getElementById('right-pane-dynamic');
     if (!container) return;
+    _setRightPaneIdleState(false);
 
     var url = '/browser/apps/right-pane-sections?iri=' + encodeURIComponent(objectIri);
 
@@ -286,23 +378,55 @@
     })
       .then(function (resp) { return resp.text(); })
       .then(function (html) {
+        if (controller.signal.aborted) return;
         container.innerHTML = html;
+        container.classList.remove('is-empty');
         // Process htmx attributes on new content (hx-get, hx-trigger)
         if (window.htmx) htmx.process(container);
         // Re-init Lucide icons for app sections
-        if (typeof lucide !== 'undefined') lucide.createIcons({ root: container });
+        if (typeof lucide !== 'undefined' && lucide.createIcons) {
+          lucide.createIcons({ root: container });
+        }
       })
       .catch(function (err) {
-        if (err.name === 'AbortError') return; // Request cancelled — expected
+        if (err && err.name === 'AbortError') return; // Request cancelled — expected
         console.error('Failed to load right pane sections:', err);
       });
   }
 
   /**
-   * Refresh a single right-pane section by fetching its content URL.
-   * Used for targeted reloads (e.g., lint after validation, relations after delete).
+   * Refresh all object-contextual right-pane sections using a single shared
+   * AbortController so rapid tab switching cancels prior in-flight fetches.
    */
-  function refreshRightPaneSection(objectIri, section) {
+  function refreshRightPane(objectIri) {
+    if (!objectIri) {
+      showRightPaneEmpty();
+      return;
+    }
+    _abortAllRightPaneRequests();
+    _setRightPaneIdleState(false);
+
+    var hasSections = document.getElementById('relations-content') &&
+                      document.getElementById('lint-content') &&
+                      document.getElementById('comments-content');
+    if (!hasSections) {
+      loadRightPane(objectIri);
+      return;
+    }
+
+    var controller = new AbortController();
+    _rightPaneRefreshAbort = controller;
+    refreshRightPaneSection(objectIri, 'relations', controller.signal);
+    refreshRightPaneSection(objectIri, 'lint', controller.signal);
+    refreshRightPaneSection(objectIri, 'comments', controller.signal);
+  }
+
+  /**
+   * Refresh a single right-pane section by fetching its content URL.
+   * Used for targeted reloads (e.g., lint after validation, relations after delete)
+   * or orchestrated via refreshRightPane() with a shared AbortSignal.
+   */
+  function refreshRightPaneSection(objectIri, section, externalSignal) {
     var targetId = section + '-content';
     var url;
 
@@ -314,20 +438,34 @@
       url = '/browser/relations/' + encodeURIComponent(objectIri);
     }
 
-    apiFetch(url, { headers: { 'HX-Request': 'true' }, silent: true })
+    var signal = externalSignal;
+    if (!signal) {
+      if (_rightPaneSectionAborts[section]) {
+        _rightPaneSectionAborts[section].abort();
+      }
+      var localController = new AbortController();
+      _rightPaneSectionAborts[section] = localController;
+      signal = localController.signal;
+    }
+
+    apiFetch(url, { signal: signal, headers: { 'HX-Request': 'true' }, silent: true })
       .then(function (resp) { return resp.text(); })
       .then(function (html) {
+        if (signal && signal.aborted) return;
         var el = document.getElementById(targetId);
         if (el) {
           el.innerHTML = html;
           if (section === 'comments') {
             el.setAttribute('hx-get', url);
-            if (window.htmx) htmx.process(el);
           }
-          if (typeof lucide !== 'undefined') lucide.createIcons({ root: el });
+          if (window.htmx) htmx.process(el);
+          if (typeof lucide !== 'undefined' && lucide.createIcons) {
+            lucide.createIcons({ root: el });
+          }
         }
       })
-      .catch(function () {
+      .catch(function (err) {
+        if (err && err.name === 'AbortError') return; // Cancelled by newer tab switch
         var el = document.getElementById(targetId);
         if (el) el.innerHTML = '<div class="right-empty">Failed to load content</div>';
       });
@@ -403,9 +541,9 @@
     var activePane = document.getElementById(activePaneId);
     if (activePane) activePane.classList.add('active');
 
-    // Re-init Lucide icons if panel is open
-    if (panelState.open && typeof lucide !== 'undefined') {
-      lucide.createIcons({ attrs: { class: ['lucide'] } });
+    // Re-init Lucide icons scoped to the bottom panel when opened
+    if (panelState.open && typeof lucide !== 'undefined' && lucide.createIcons) {
+      lucide.createIcons({ root: panel });
     }
 
     // Auto-load event log when panel opens with event-log as active tab
@@ -682,20 +820,16 @@
     var editFace = flipInner.querySelector('.object-face-edit');
     var isFlipped = flipInner.classList.contains('flipped');
 
-    if (isFlipped) {
-      // Switching from edit to read: check for unsaved changes
-      var isDirty = false;
-      if (window.SemPKM._tabMeta && window.SemPKM._tabMeta[objectIri]) {
-        isDirty = window.SemPKM._tabMeta[objectIri].dirty;
-      }
-
-      if (isDirty) {
-        if (!window.confirm('Discard unsaved changes?')) return;
-        markClean(objectIri);
-      }
+    function _switchToRead() {
       flipInner.classList.remove('flipped');
-      if (readFace) { readFace.classList.remove('face-hidden'); readFace.classList.add('face-visible'); }
-      if (editFace) { editFace.classList.remove('face-visible'); editFace.classList.add('face-hidden'); }
+      if (readFace) {
+        readFace.inert = false;
+        readFace.classList.add('face-visible');
+      }
+      if (editFace) {
+        editFace.inert = true;
+        editFace.classList.remove('face-visible');
+      }
       if (toggleBtn) toggleBtn.textContent = 'Edit';
       if (saveBtn) saveBtn.style.display = 'none';
       // Refresh read face with fresh data from server
@@ -709,6 +843,9 @@
           var freshRead = tmp.querySelector('.object-face-read');
           if (freshRead) {
             readFace.innerHTML = freshRead.innerHTML;
+            if (typeof lucide !== 'undefined' && lucide.createIcons) {
+              lucide.createIcons({ root: readFace });
+            }
             var mdSources = readFace.querySelectorAll('script[type="text/plain"][id^="md-source-"]');
             mdSources.forEach(function (src) {
               var renderedId = src.id.replace('md-source-', 'md-rendered-');
@@ -728,13 +865,42 @@
           }
         }).catch(function () { /* keep stale content on error */ });
       }
+    }
+
+    if (isFlipped) {
+      // Switching from edit to read: check for unsaved changes
+      var isDirty = false;
+      if (window.SemPKM._tabMeta && window.SemPKM._tabMeta[objectIri]) {
+        isDirty = window.SemPKM._tabMeta[objectIri].dirty;
+      }
+
+      if (isDirty) {
+        showConfirmDialog(
+          'Discard unsaved changes?',
+          'You have unsaved edits on this object. Discard them and return to read view?',
+          null,
+          function () {
+            markClean(objectIri);
+            _switchToRead();
+          },
+          'Discard'
+        );
+        return;
+      }
+      _switchToRead();
     } else {
       // Switching from read to edit: initialize edit mode if needed
       var initFn = window['_initEditMode_' + safeId];
       if (typeof initFn === 'function') initFn();
       flipInner.classList.add('flipped');
-      if (editFace) { editFace.classList.remove('face-hidden'); editFace.classList.add('face-visible'); }
-      if (readFace) { readFace.classList.remove('face-visible'); readFace.classList.add('face-hidden'); }
+      if (editFace) {
+        editFace.inert = false;
+        editFace.classList.add('face-visible');
+      }
+      if (readFace) {
+        readFace.inert = true;
+        readFace.classList.remove('face-visible');
+      }
       if (toggleBtn) toggleBtn.textContent = 'Cancel';
       if (saveBtn) saveBtn.style.display = '';
     }
@@ -1067,13 +1233,13 @@
     if (existing) { existing.api.setActive(); return; }
 
     if (!window.SemPKM._tabMeta) window.SemPKM._tabMeta = {};
-    window.SemPKM._tabMeta[tabKey] = { label: '◆ Ontology Viewer', dirty: false };
+    window.SemPKM._tabMeta[tabKey] = { label: 'Ontology Viewer', dirty: false, typeIcon: 'network' };
 
     dv.api.addPanel({
       id: tabKey,
       component: 'special-panel',
       params: { specialType: 'ontology', isView: false, isSpecial: true },
-      title: '◆ Ontology Viewer'
+      title: 'Ontology Viewer'
     });
   }
   window.SemPKM.openOntologyTab = openOntologyTab;
@@ -1319,32 +1485,57 @@
     }
   }
 
+  function _handleLintValidationEvent(rawData) {
+    var data = rawData;
+    if (typeof rawData === 'string') {
+      try { data = JSON.parse(rawData); } catch (e) { return; }
+    }
+    if (!data || typeof data !== 'object') return;
+    // Update the health badge
+    updateLintBadge(data);
+    // If the lint dashboard pane is currently visible, refresh its content
+    var pane = document.getElementById('panel-lint-dashboard');
+    if (pane && pane.classList.contains('active') && typeof htmx !== 'undefined') {
+      var params = new URLSearchParams();
+      var sev = pane.querySelector('[name="severity"]');
+      if (sev && sev.value) params.set('severity', sev.value);
+      var typ = pane.querySelector('[name="object_type"]');
+      if (typ && typ.value) params.set('object_type', typ.value);
+      var srch = pane.querySelector('[name="search"]');
+      if (srch && srch.value) params.set('search', srch.value);
+      var srt = pane.querySelector('[name="sort"]');
+      if (srt && srt.value) params.set('sort', srt.value);
+      htmx.ajax('GET', '/browser/lint-dashboard?' + params.toString(), {
+        target: '#lint-dashboard-results',
+        swap: 'innerHTML'
+      });
+    }
+  }
+
   function initLintDashboardSSE() {
+    // Prefer unified multiplexed SSE eventBus when loaded (shares 1 SSE connection across tabs)
+    if (window.SemPKM && window.SemPKM.eventBus && typeof window.SemPKM.eventBus.subscribe === 'function') {
+      if (!window.SemPKM._lintBusSubscribed) {
+        window.SemPKM._lintBusSubscribed = true;
+        window.SemPKM.eventBus.subscribe('lint:complete', _handleLintValidationEvent);
+        window.SemPKM.eventBus.subscribe('validation_complete', _handleLintValidationEvent);
+        if (typeof window.SemPKM.eventBus.start === 'function') {
+          window.SemPKM.eventBus.start();
+        }
+      }
+      return;
+    }
+
+    // Standalone fallback when event-bus.js is not loaded
     if (!window.SemPKM._lintSSE) {
       window.SemPKM._lintSSE = new EventSource('/api/lint/stream');
     }
-    window.SemPKM._lintSSE.addEventListener('validation_complete', function(e) {
-      var data = JSON.parse(e.data);
-      // Update the health badge
-      updateLintBadge(data);
-      // If the lint dashboard pane is currently visible, refresh its content
-      var pane = document.getElementById('panel-lint-dashboard');
-      if (pane && pane.classList.contains('active')) {
-        var params = new URLSearchParams();
-        var sev = pane.querySelector('[name="severity"]');
-        if (sev && sev.value) params.set('severity', sev.value);
-        var typ = pane.querySelector('[name="object_type"]');
-        if (typ && typ.value) params.set('object_type', typ.value);
-        var srch = pane.querySelector('[name="search"]');
-        if (srch && srch.value) params.set('search', srch.value);
-        var srt = pane.querySelector('[name="sort"]');
-        if (srt && srt.value) params.set('sort', srt.value);
-        htmx.ajax('GET', '/browser/lint-dashboard?' + params.toString(), {
-          target: '#lint-dashboard-results',
-          swap: 'innerHTML'
-        });
-      }
-    });
+    if (!window.SemPKM._lintSSE._lintDashboardBound) {
+      window.SemPKM._lintSSE._lintDashboardBound = true;
+      window.SemPKM._lintSSE.addEventListener('validation_complete', function(e) {
+        _handleLintValidationEvent(e.data);
+      });
+    }
   }
 
   // --- Multi-Select State (Phase 55, Plan 02) ---
@@ -1534,7 +1725,7 @@
     if (!body) return;
     var url = '/browser/explorer/tree?mode=by-type';
     htmx.ajax('GET', url, { target: body, swap: 'innerHTML' }).then(function () {
-      if (typeof lucide !== 'undefined') lucide.createIcons();
+      if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons({ root: body });
       var ninja = document.querySelector('ninja-keys');
       if (ninja) _addTypeCreateEntries(ninja);
     });
@@ -1734,14 +1925,14 @@
             deleteObject(iri, label);
           }
         },
-        // --- Layout Management ---
+        // --- Layout Management (local browser pane arrangements) ---
         {
           id: 'layout-save-as',
-          title: 'Layout: Save As...',
+          title: 'Layout: Save Pane Arrangement As... (this browser)',
           section: 'Layout',
           handler: function () {
             ninja.close();
-            showInputDialog('Save Layout', 'Layout name', function (name) {
+            showInputDialog('Save Pane Arrangement', 'Layout name', function (name) {
               window.SemPKMLayouts.save(name);
               showToast('Layout "' + name + '" saved');
               _refreshLayoutPaletteItems(document.querySelector('ninja-keys'));
@@ -1750,36 +1941,36 @@
         },
         {
           id: 'layout-restore',
-          title: 'Layout: Restore...',
+          title: 'Layout: Restore Pane Arrangement...',
           section: 'Layout',
           children: []   // populated by _refreshLayoutPaletteItems
         },
         {
           id: 'layout-delete',
-          title: 'Layout: Delete...',
+          title: 'Layout: Delete Saved Arrangement...',
           section: 'Layout',
           children: []   // populated by _refreshLayoutPaletteItems
         },
-        // --- Persona commands ---
+        // --- Persona commands (server-synced full workspace profiles) ---
         {
           id: 'persona-switch',
-          title: 'Persona: Switch To...',
+          title: 'Persona: Switch Workspace Profile...',
           section: 'Persona',
           children: []  // populated by _refreshPersonaPaletteItems
         },
         {
           id: 'persona-save',
-          title: 'Persona: Save Current',
+          title: 'Persona: Save Current Workspace Profile',
           section: 'Persona',
           handler: function () { saveCurrentPersonaState(); }
         },
         {
           id: 'persona-create',
-          title: 'Persona: Create New...',
+          title: 'Persona: Create New Workspace Profile...',
           section: 'Persona',
           handler: function () {
             ninja.close();
-            showInputDialog('Create Persona', 'Persona name', function (name) {
+            showInputDialog('Create Workspace Persona', 'Persona name', function (name) {
               createNewPersona(name);
             }, 'Create');
           }
@@ -2494,9 +2685,9 @@
     // DOM move
     container.insertBefore(panel, refNode || null);
 
-    // Re-init Lucide icons in the moved panel so SVGs render
-    if (typeof lucide !== 'undefined') {
-      lucide.createIcons({ attrs: { class: ['lucide'] } });
+    // Re-init Lucide icons scoped to the moved panel so SVGs render
+    if (typeof lucide !== 'undefined' && lucide.createIcons) {
+      lucide.createIcons({ root: panel });
     }
 
     savePanelPositions();
@@ -2575,8 +2766,9 @@
         navTree.appendChild(p);
       });
 
-      if (typeof lucide !== 'undefined') {
-        lucide.createIcons({ attrs: { class: ['lucide'] } });
+      if (typeof lucide !== 'undefined' && lucide.createIcons) {
+        lucide.createIcons({ root: rightContent });
+        lucide.createIcons({ root: navTree });
       }
     } catch (e) {
       // Ignore parse errors — positions revert to default
@@ -2998,6 +3190,31 @@
     }
   }
 
+  // --- Lazy Explorer Section Toggle ---
+
+  /**
+   * Toggle an explorer accordion section and trigger first-open lazy loading
+   * for collapsed sections using hx-trigger="explorer:open once".
+   */
+  function toggleExplorerSection(headerEl) {
+    if (!headerEl) return;
+    var section = headerEl.closest('.explorer-section');
+    if (!section) return;
+    var isExpanded = section.classList.toggle('expanded');
+    headerEl.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+    if (isExpanded) {
+      var lazyBody = section.querySelector('[data-lazy-section]');
+      if (lazyBody && lazyBody.dataset.lazyLoaded !== 'true') {
+        lazyBody.dataset.lazyLoaded = 'true';
+        if (typeof htmx !== 'undefined') {
+          htmx.trigger(lazyBody, 'explorer:open');
+        } else {
+          lazyBody.dispatchEvent(new CustomEvent('explorer:open'));
+        }
+      }
+    }
+  }
+
   // --- Initialization ---
 
   function init() {
@@ -3010,6 +3227,16 @@
     initBottomPanel();
     initPanelDragDrop();
     restorePanelPositions();
+
+    // Trigger lazy load for any explorer section that is already expanded on boot
+    document.querySelectorAll('.explorer-section.expanded [data-lazy-section]').forEach(function (lazyBody) {
+      if (lazyBody.dataset.lazyLoaded !== 'true') {
+        lazyBody.dataset.lazyLoaded = 'true';
+        if (typeof htmx !== 'undefined') {
+          htmx.trigger(lazyBody, 'explorer:open');
+        }
+      }
+    });
 
     // Capture ?tab= before initWorkspaceLayout's replaceState overwrites it
     var _deepLinkTabId = new URLSearchParams(window.location.search).get('tab');
@@ -3176,9 +3403,9 @@
       }
     }
 
-    // Reinitialize Lucide icons in the swapped target (tree children, etc.)
+    // Reinitialize Lucide icons only if sidebar.js did not already bind the shared swap listener
     var target = e.detail.target;
-    if (target && typeof lucide !== 'undefined') {
+    if (!window.SemPKM._lucideSwapListenerBound && target && typeof lucide !== 'undefined' && lucide.createIcons) {
       lucide.createIcons({ root: target });
     }
 
@@ -3260,26 +3487,32 @@
    * @param {HTMLElement} btn - The Undo button element (disabled during request).
    */
   window.SemPKM.sempkmUndoEvent = function(eventIri, btn) {
-    if (!window.confirm('Undo this event? This will create a new compensating event.\n\nNote: Any changes made to the same fields after this event will also be reverted.')) {
-      return;
-    }
-    btn.disabled = true;
-    btn.textContent = 'Undoing\u2026';
-    apiFetch('/browser/events/' + encodeURIComponent(eventIri) + '/undo', {
-      method: 'POST',
-      silent: true
-    }).then(function(res) {
-        htmx.ajax('GET', '/browser/events', {
-          target: '#panel-event-log',
-          swap: 'innerHTML'
+    showConfirmDialog(
+      'Undo event',
+      'Undo this event? This will create a new compensating event. Any changes made to the same fields after this event will also be reverted.',
+      null,
+      function() {
+        btn.disabled = true;
+        btn.textContent = 'Undoing\u2026';
+        apiFetch('/browser/events/' + encodeURIComponent(eventIri) + '/undo', {
+          method: 'POST',
+          silent: true
+        }).then(function() {
+          htmx.ajax('GET', '/browser/events', {
+            target: '#panel-event-log',
+            swap: 'innerHTML'
+          });
+          showToast('Event undone');
+        }).catch(function(err) {
+          var detail = 'Undo failed: network error';
+          if (err.body) { try { detail = 'Undo failed: ' + (JSON.parse(err.body).error || err.message); } catch (_) {} }
+          showToast(detail, { type: 'error', duration: 4000 });
+          btn.disabled = false;
+          btn.textContent = 'Undo';
         });
-    }).catch(function(err) {
-      var detail = 'Undo failed: network error';
-      if (err.body) { try { detail = 'Undo failed: ' + (JSON.parse(err.body).error || err.message); } catch (_) {} }
-      alert(detail);
-      btn.disabled = false;
-      btn.textContent = 'Undo';
-    });
+      },
+      'Undo'
+    );
   };
 
   // -----------------------------------------------------------------------
@@ -3415,11 +3648,28 @@
    */
   function showConfirmDialog(title, message, itemList, onConfirm, confirmText) {
     confirmText = confirmText || 'Delete';
-    var dialog = document.createElement('dialog');
-    dialog.className = 'confirm-dialog';
 
-    var html = '<h3 class="confirm-dialog-title">' + _escHtml(title) + '</h3>';
-    html += '<div class="confirm-dialog-body">';
+    // Delegate to unified platform <dialog> helper (ui-chrome.js) when present
+    if (window.SemPKM && window.SemPKM.ui && typeof window.SemPKM.ui.confirm === 'function' && (!itemList || itemList.length === 0)) {
+      var res = window.SemPKM.ui.confirm({
+        title: title,
+        message: message,
+        confirmText: confirmText,
+        danger: confirmText.toLowerCase().indexOf('delete') !== -1 || confirmText.toLowerCase().indexOf('discard') !== -1
+      });
+      if (res && typeof res.then === 'function') {
+        res.then(function (confirmed) {
+          if (confirmed && typeof onConfirm === 'function') onConfirm();
+        });
+        return;
+      }
+    }
+
+    var dialog = document.createElement('dialog');
+    dialog.className = 'confirm-dialog sempkm-dialog';
+
+    var html = '<h3 class="confirm-dialog-title sempkm-dialog-header">' + _escHtml(title) + '</h3>';
+    html += '<div class="confirm-dialog-body sempkm-dialog-body">';
     html += '<p>' + _escHtml(message) + '</p>';
 
     if (itemList && itemList.length > 0) {
@@ -3431,7 +3681,7 @@
     }
 
     html += '</div>';
-    html += '<div class="confirm-dialog-actions">';
+    html += '<div class="confirm-dialog-actions sempkm-dialog-actions">';
     html += '<button class="btn-cancel" type="button">Cancel</button>';
     html += '<button class="btn-danger" type="button">' + _escHtml(confirmText) + '</button>';
     html += '</div>';
@@ -3443,13 +3693,13 @@
     var confirmBtn = dialog.querySelector('.btn-danger');
 
     function cleanup() {
-      dialog.close();
+      if (dialog.open) dialog.close();
       dialog.remove();
     }
 
     cancelBtn.addEventListener('click', cleanup);
     confirmBtn.addEventListener('click', function() {
-      onConfirm();
+      if (typeof onConfirm === 'function') onConfirm();
       cleanup();
     });
     dialog.addEventListener('cancel', cleanup); // Escape key
@@ -3467,14 +3717,32 @@
    */
   function showInputDialog(title, placeholder, onConfirm, confirmText) {
     confirmText = confirmText || 'OK';
-    var dialog = document.createElement('dialog');
-    dialog.className = 'confirm-dialog';
 
-    var html = '<h3 class="confirm-dialog-title">' + _escHtml(title) + '</h3>';
-    html += '<div class="confirm-dialog-body">';
+    // Delegate to unified platform <dialog> helper (ui-chrome.js) when present
+    if (window.SemPKM && window.SemPKM.ui && typeof window.SemPKM.ui.prompt === 'function') {
+      var res = window.SemPKM.ui.prompt({
+        title: title,
+        placeholder: placeholder,
+        confirmText: confirmText
+      });
+      if (res && typeof res.then === 'function') {
+        res.then(function (val) {
+          if (val !== null && val !== undefined && String(val).trim() && typeof onConfirm === 'function') {
+            onConfirm(String(val).trim());
+          }
+        });
+        return;
+      }
+    }
+
+    var dialog = document.createElement('dialog');
+    dialog.className = 'confirm-dialog sempkm-dialog';
+
+    var html = '<h3 class="confirm-dialog-title sempkm-dialog-header">' + _escHtml(title) + '</h3>';
+    html += '<div class="confirm-dialog-body sempkm-dialog-body">';
     html += '<input type="text" class="input-dialog-field" placeholder="' + _escHtml(placeholder) + '" autofocus />';
     html += '</div>';
-    html += '<div class="confirm-dialog-actions">';
+    html += '<div class="confirm-dialog-actions sempkm-dialog-actions">';
     html += '<button class="btn-cancel" type="button">Cancel</button>';
     html += '<button class="btn-primary" type="button">' + _escHtml(confirmText) + '</button>';
     html += '</div>';
@@ -3487,7 +3755,7 @@
     var confirmBtn = dialog.querySelector('.btn-primary');
 
     function cleanup() {
-      dialog.close();
+      if (dialog.open) dialog.close();
       dialog.remove();
     }
 
@@ -3498,7 +3766,7 @@
         input.focus();
         return;
       }
-      onConfirm(val);
+      if (typeof onConfirm === 'function') onConfirm(val);
       cleanup();
     }
 
@@ -3918,7 +4186,10 @@
   window.SemPKM.jumpToField = jumpToField;
   window.SemPKM.triggerValidation = triggerValidation;
   window.SemPKM.loadRightPane = loadRightPane;
+  window.SemPKM.refreshRightPane = refreshRightPane;
   window.SemPKM.refreshRightPaneSection = refreshRightPaneSection;
+  window.SemPKM.showRightPaneEmpty = showRightPaneEmpty;
+  window.SemPKM.toggleExplorerSection = toggleExplorerSection;
   window.SemPKM.toggleReplyForm = toggleReplyForm;
   window.SemPKM.openViewTab = openViewTab;
   window.SemPKM.openGenericViewTab = openGenericViewTab;
@@ -3985,16 +4256,16 @@
           if (isFavorited) {
             btn.classList.add('is-favorited');
             btn.title = 'Remove from favorites';
+            btn.setAttribute('aria-label', 'Remove from favorites');
           } else {
             btn.classList.remove('is-favorited');
             btn.title = 'Add to favorites';
+            btn.setAttribute('aria-label', 'Add to favorites');
+          }
+          if (typeof lucide !== 'undefined' && lucide.createIcons) {
+            lucide.createIcons({ root: btn });
           }
         });
-
-        // Re-render Lucide icons on the updated buttons
-        if (typeof lucide !== 'undefined') {
-          lucide.createIcons();
-        }
 
         // Dispatch favoritesRefreshed so htmx refreshes the FAVORITES section
         if (typeof htmx !== 'undefined') {
@@ -4028,13 +4299,10 @@
         panel.classList.remove('contextual-panel-active');
       }
     });
-    // Phase 28 gap-closure: clear panel content when no object is active
-    // so stale data from a previously open object does not persist
-    if (!isActive) {
-      var relEl = document.getElementById('relations-content');
-      var lintEl = document.getElementById('lint-content');
-      if (relEl) relEl.innerHTML = '<div class="right-empty">No object selected</div>';
-      if (lintEl) lintEl.innerHTML = '<div class="right-empty">No object selected</div>';
+    if (isActive) {
+      _setRightPaneIdleState(false);
+    } else {
+      showRightPaneEmpty();
     }
   }
 

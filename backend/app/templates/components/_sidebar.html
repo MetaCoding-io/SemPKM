@@ -1,99 +1,19 @@
-<aside class="sidebar" id="app-sidebar">
+<aside class="sidebar" id="app-sidebar" aria-label="Application navigation">
     <div class="sidebar-brand">
-        <a href="/" hx-get="/" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true">
+        <a href="/" hx-get="/" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true" aria-label="SemPKM Home">
             <i data-lucide="hexagon" class="brand-icon"></i>
             <span class="brand-text">SemPKM</span>
         </a>
-        <button class="sidebar-toggle" onclick="toggleSidebar()" title="Toggle sidebar (Alt+\)">
+        <button class="sidebar-toggle" onclick="toggleSidebar()" title="Toggle sidebar (Alt+\)" aria-label="Toggle sidebar" aria-expanded="true">
             <i data-lucide="panel-left"></i><span class="icon-fallback">&#9776;</span>
         </button>
     </div>
-    <nav class="sidebar-nav">
-        <!-- Admin section -->
-        <div class="sidebar-group" data-group="admin">
-            <button class="sidebar-group-header" onclick="toggleSidebarGroup(this)">
-                <i data-lucide="chevron-right" class="group-chevron"></i>
-                <span class="group-label">Admin</span>
-            </button>
-            <div class="sidebar-group-items">
-                {% if user is defined and user.role == 'owner' %}
-                <a href="/admin/models" class="nav-link" data-tooltip="Mental Models"
-                   hx-get="/admin/models" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true">
-                    <i data-lucide="brain" class="nav-icon"></i>
-                    <span class="nav-label">Mental Models</span>
-                </a>
-                <a href="/admin/users" class="nav-link disabled" data-tooltip="Users">
-                    <i data-lucide="users" class="nav-icon"></i>
-                    <span class="nav-label">Users</span>
-                </a>
-                <a href="/admin/teams" class="nav-link disabled" data-tooltip="Teams">
-                    <i data-lucide="users-round" class="nav-icon"></i>
-                    <span class="nav-label">Teams</span>
-                </a>
-                <a href="/admin/webhooks" class="nav-link" data-tooltip="Webhooks"
-                   hx-get="/admin/webhooks" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true">
-                    <i data-lucide="webhook" class="nav-icon"></i>
-                    <span class="nav-label">Webhooks</span>
-                </a>
-                <a href="/admin/ops-log" class="nav-link" data-tooltip="Operations Log"
-                   hx-get="/admin/ops-log" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true">
-                    <i data-lucide="activity" class="nav-icon"></i>
-                    <span class="nav-label">Operations Log</span>
-                </a>
-                <a href="/admin/api-keys" class="nav-link" data-tooltip="API Keys"
-                   hx-get="/admin/api-keys" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true">
-                    <i data-lucide="key-round" class="nav-icon"></i>
-                    <span class="nav-label">API Keys</span>
-                </a>
-                <a href="/admin/apps" class="nav-link" data-tooltip="Applications"
-                   hx-get="/admin/apps" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true">
-                    <i data-lucide="blocks" class="nav-icon"></i>
-                    <span class="nav-label">Applications</span>
-                </a>
-                {% else %}
-                <span class="nav-link disabled nav-hint" data-tooltip="Requires owner role">
-                    <i data-lucide="brain" class="nav-icon"></i>
-                    <span class="nav-label">Mental Models</span>
-                    <i data-lucide="lock" class="nav-lock-icon"></i>
-                </span>
-                {% endif %}
-                {% if user is defined and user.role != 'guest' %}
-                <a href="/browser?panel=sparql" class="nav-link" data-tooltip="SPARQL Console"
-                   hx-boost="false">
-                    <i data-lucide="database" class="nav-icon"></i>
-                    <span class="nav-label">SPARQL Console</span>
-                </a>
-                {% endif %}
-            </div>
-        </div>
-        <div class="sidebar-divider"></div>
-
-        <!-- Meta section -->
-        <div class="sidebar-group" data-group="meta">
-            <button class="sidebar-group-header" onclick="toggleSidebarGroup(this)">
-                <i data-lucide="chevron-right" class="group-chevron"></i>
-                <span class="group-label">Meta</span>
-            </button>
-            <div class="sidebar-group-items">
-                <a href="/shortcuts" class="nav-link" data-tooltip="Shortcuts"
-                   hx-get="/shortcuts" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true">
-                    <i data-lucide="keyboard" class="nav-icon"></i>
-                    <span class="nav-label">Shortcuts</span>
-                </a>
-                <a href="/guide" class="nav-link" data-tooltip="Docs &amp; Tutorials"
-                   hx-get="/guide" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true">
-                    <i data-lucide="book-open" class="nav-icon"></i>
-                    <span class="nav-label">Docs &amp; Tutorials</span>
-                </a>
-            </div>
-        </div>
-        <div class="sidebar-divider"></div>
-
-        <!-- Apps section -->
+    <nav class="sidebar-nav" aria-label="Primary navigation">
+        <!-- Workspace / Apps section (primary) -->
         <div class="sidebar-group" data-group="apps">
-            <button class="sidebar-group-header" onclick="toggleSidebarGroup(this)">
+            <button class="sidebar-group-header" onclick="toggleSidebarGroup(this)" aria-expanded="true">
                 <i data-lucide="chevron-right" class="group-chevron"></i>
-                <span class="group-label">Apps</span>
+                <span class="group-label">Workspace</span>
             </button>
             <div class="sidebar-group-items">
                 <a href="/browser/" class="nav-link" data-tooltip="Object Browser"
@@ -121,10 +41,6 @@
                     <i data-lucide="file-code-2" class="nav-icon"></i>
                     <span class="nav-label">Import RDF</span>
                 </a>
-                <a href="#" class="nav-link disabled" data-tooltip="CLI Console — coming soon">
-                    <i data-lucide="terminal-square" class="nav-icon"></i>
-                    <span class="nav-label">CLI Console</span>
-                </a>
                 <a href="/browser/settings" class="nav-link" data-tooltip="Settings"
                    hx-boost="false">
                     <i data-lucide="settings" class="nav-icon"></i>
@@ -134,11 +50,83 @@
         </div>
         <div class="sidebar-divider"></div>
 
-        <!-- Debug section -->
-        <div class="sidebar-group" data-group="debug">
-            <button class="sidebar-group-header" onclick="toggleSidebarGroup(this)">
+        <!-- Meta / Help section -->
+        <div class="sidebar-group" data-group="meta">
+            <button class="sidebar-group-header" onclick="toggleSidebarGroup(this)" aria-expanded="true">
                 <i data-lucide="chevron-right" class="group-chevron"></i>
-                <span class="group-label">Debug</span>
+                <span class="group-label">Help</span>
+            </button>
+            <div class="sidebar-group-items">
+                <a href="/shortcuts" class="nav-link" data-tooltip="Shortcuts"
+                   hx-get="/shortcuts" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true">
+                    <i data-lucide="keyboard" class="nav-icon"></i>
+                    <span class="nav-label">Shortcuts</span>
+                </a>
+                <a href="/guide" class="nav-link" data-tooltip="Docs &amp; Tutorials"
+                   hx-get="/guide" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true">
+                    <i data-lucide="book-open" class="nav-icon"></i>
+                    <span class="nav-label">Docs &amp; Tutorials</span>
+                </a>
+            </div>
+        </div>
+        <div class="sidebar-divider"></div>
+
+        <!-- Admin section -->
+        <div class="sidebar-group" data-group="admin">
+            <button class="sidebar-group-header" onclick="toggleSidebarGroup(this)" aria-expanded="true">
+                <i data-lucide="chevron-right" class="group-chevron"></i>
+                <span class="group-label">Admin</span>
+            </button>
+            <div class="sidebar-group-items">
+                {% if user is defined and user.role == 'owner' %}
+                <a href="/admin/models" class="nav-link" data-tooltip="Mental Models"
+                   hx-get="/admin/models" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true">
+                    <i data-lucide="brain" class="nav-icon"></i>
+                    <span class="nav-label">Mental Models</span>
+                </a>
+                <a href="/admin/apps" class="nav-link" data-tooltip="Applications"
+                   hx-get="/admin/apps" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true">
+                    <i data-lucide="blocks" class="nav-icon"></i>
+                    <span class="nav-label">Applications</span>
+                </a>
+                <a href="/admin/webhooks" class="nav-link" data-tooltip="Webhooks"
+                   hx-get="/admin/webhooks" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true">
+                    <i data-lucide="webhook" class="nav-icon"></i>
+                    <span class="nav-label">Webhooks</span>
+                </a>
+                <a href="/admin/ops-log" class="nav-link" data-tooltip="Operations Log"
+                   hx-get="/admin/ops-log" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true">
+                    <i data-lucide="activity" class="nav-icon"></i>
+                    <span class="nav-label">Operations Log</span>
+                </a>
+                <a href="/admin/api-keys" class="nav-link" data-tooltip="API Keys"
+                   hx-get="/admin/api-keys" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true">
+                    <i data-lucide="key-round" class="nav-icon"></i>
+                    <span class="nav-label">API Keys</span>
+                </a>
+                {% else %}
+                <span class="nav-link disabled nav-hint" data-tooltip="Requires owner role">
+                    <i data-lucide="brain" class="nav-icon"></i>
+                    <span class="nav-label">Mental Models</span>
+                    <i data-lucide="lock" class="nav-lock-icon"></i>
+                </span>
+                {% endif %}
+                {% if user is defined and user.role != 'guest' %}
+                <a href="/browser?panel=sparql" class="nav-link" data-tooltip="SPARQL Console"
+                   hx-boost="false">
+                    <i data-lucide="database" class="nav-icon"></i>
+                    <span class="nav-label">SPARQL Console</span>
+                </a>
+                {% endif %}
+            </div>
+        </div>
+        <div class="sidebar-divider"></div>
+
+        <!-- Debug / Developer section -->
+        <div class="sidebar-group" data-group="debug">
+            <button class="sidebar-group-header" onclick="toggleSidebarGroup(this)" aria-expanded="true">
+                <i data-lucide="chevron-right" class="group-chevron"></i>
+                <span class="group-label">Developer</span>
             </button>
             <div class="sidebar-group-items">
                 <a href="/events" class="nav-link" data-tooltip="Event Console"
@@ -165,7 +153,7 @@
         </div>
     </nav>
     <div class="sidebar-user" id="sidebar-user-area">
-        <button popovertarget="user-popover" class="user-area-btn">
+        <button popovertarget="user-popover" class="user-area-btn" aria-label="User menu and workspace profiles">
             <span class="user-avatar" id="user-avatar"></span>
             <span class="user-name">{{ (user.display_name or user.email or 'User') if user is defined else 'User' }}</span>
         </button>
@@ -187,29 +175,32 @@
         <i data-lucide="settings" class="popover-icon"></i>
         <span>Settings</span>
     </a>
-    <a href="#" class="popover-item" onclick="var n = document.querySelector('ninja-keys'); if (n) n.open({parent: 'layout-restore'}); var pop = document.getElementById('user-popover'); if (pop) pop.hidePopover(); return false;">
+    <a href="#" class="popover-item"
+       title="Pane arrangements saved locally in this browser (tabs and splits only)"
+       onclick="var n = document.querySelector('ninja-keys'); if (n) n.open({parent: 'layout-restore'}); var pop = document.getElementById('user-popover'); if (pop) pop.hidePopover(); return false;">
         <i data-lucide="layout-dashboard" class="popover-icon"></i>
-        <span>Layouts</span>
+        <span>Saved Layouts</span>
     </a>
     <div class="popover-divider"></div>
     <div id="persona-selector-container"
+         title="Server-saved workspace profiles (tabs, sidebar panels, and explorer config)"
          hx-get="/browser/personas/selector"
          hx-trigger="load"
          hx-swap="innerHTML">
     </div>
     <div class="popover-divider"></div>
-    <div class="popover-theme-row">
-        <button class="theme-btn" data-theme-value="light" onclick="setTheme('light')" title="Light">
+    <div class="popover-theme-row" role="group" aria-label="Color theme">
+        <button class="theme-btn" data-theme-value="light" onclick="setTheme('light')" title="Light theme" aria-label="Light theme">
             <i data-lucide="sun" class="popover-icon"></i>
         </button>
-        <button class="theme-btn" data-theme-value="system" onclick="setTheme('system')" title="System">
+        <button class="theme-btn" data-theme-value="system" onclick="setTheme('system')" title="System theme" aria-label="System theme">
             <i data-lucide="monitor" class="popover-icon"></i>
         </button>
-        <button class="theme-btn" data-theme-value="dark" onclick="setTheme('dark')" title="Dark">
+        <button class="theme-btn" data-theme-value="dark" onclick="setTheme('dark')" title="Dark theme" aria-label="Dark theme">
             <i data-lucide="moon" class="popover-icon"></i>
         </button>
     </div>
-    <button class="popover-item" onclick="window.SemPKM._sempkmSkipLayoutSave = true; localStorage.clear(); location.reload();">
+    <button class="popover-item" title="Reset locally cached workspace layout and reload" onclick="window.SemPKM._sempkmSkipLayoutSave = true; localStorage.clear(); location.reload();">
         <i data-lucide="trash-2" class="popover-icon"></i>
         <span>Clear &amp; Reload</span>
     </button>
