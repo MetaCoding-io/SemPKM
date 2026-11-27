@@ -3,23 +3,60 @@
    Table views, pagination, toolbar, column settings
    ============================================ */
 
-/* --- View Toolbar --- */
+/* --- View Toolbar (consolidated 40px single-row bar) --- */
 
-.view-toolbar {
+.view-toolbar,
+.view-toolbar-unified {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--color-border);
+    gap: 10px;
+    min-height: 40px;
+    padding: 5px 12px;
+    border-bottom: 1px solid var(--color-border-subtle);
     background: var(--color-surface);
     flex-wrap: wrap;
+    flex-shrink: 0;
+    box-sizing: border-box;
+}
+
+.view-toolbar-unified select,
+.view-toolbar-unified input[type="text"],
+.view-toolbar-unified input[type="search"] {
+    height: 28px;
+    padding: 0 8px;
+    font-size: 0.8rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-text);
+}
+
+.view-toolbar-unified .btn,
+.view-toolbar-unified button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 9px;
+    font-size: 0.8rem;
+    border-radius: var(--radius-sm);
+}
+
+.view-toolbar-unified svg,
+.view-toolbar svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    stroke: currentColor;
 }
 
 .view-toolbar-left {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
 }
 
 .view-toolbar-right {
@@ -27,17 +64,18 @@
     align-items: center;
     gap: 8px;
     position: relative;
+    flex-wrap: wrap;
 }
 
 .save-view-btn svg {
-    width: 16px;
-    height: 16px;
+    width: 15px;
+    height: 15px;
     flex-shrink: 0;
     stroke: currentColor;
 }
 
 .view-label {
-    font-size: 0.88rem;
+    font-size: 0.86rem;
     font-weight: 600;
     color: var(--color-text);
     white-space: nowrap;
@@ -45,19 +83,23 @@
 
 .view-filter-input {
     width: 200px;
-    padding: 5px 10px;
+    height: 28px;
+    padding: 4px 10px;
     border: 1px solid var(--color-border);
-    border-radius: 4px;
-    font-size: 0.83rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.82rem;
     background: var(--color-surface);
     color: var(--color-text);
-    transition: border-color 0.15s;
+    transition: border-color var(--dur-fast), box-shadow var(--dur-fast);
 }
 
 .view-filter-input:focus {
-    outline: none;
-    border-color: var(--color-primary);
+    border-color: var(--color-accent);
     box-shadow: 0 0 0 2px var(--color-focus-shadow);
+}
+
+.view-filter-input:focus:not(:focus-visible) {
+    outline: none;
 }
 
 .view-columns-btn {
@@ -67,12 +109,12 @@
     width: 28px;
     height: 28px;
     border: 1px solid var(--color-border);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: var(--color-surface);
     color: var(--color-text-muted);
     font-size: 0.9rem;
     cursor: pointer;
-    transition: background 0.15s, color 0.15s;
+    transition: background var(--dur-fast), color var(--dur-fast);
 }
 
 .view-columns-btn:hover {
@@ -83,16 +125,18 @@
 /* --- Type Filter Dropdown --- */
 
 .type-filter-dropdown {
-    padding: 6px 12px;
-    border-bottom: 1px solid var(--color-border);
+    padding: 5px 12px;
+    border-bottom: 1px solid var(--color-border-subtle);
     background: var(--color-surface);
+    flex-shrink: 0;
 }
 
 .type-filter-select {
-    padding: 4px 8px;
+    height: 28px;
+    padding: 0 8px;
     font-size: 0.8rem;
     border: 1px solid var(--color-border);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: var(--color-surface);
     color: var(--color-text);
     cursor: pointer;
@@ -100,27 +144,31 @@
 }
 
 .view-scope-select {
-    padding: 4px 8px;
+    height: 28px;
+    padding: 0 8px;
     font-size: 0.8rem;
     border: 1px solid var(--color-border);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: var(--color-surface);
     color: var(--color-text);
     cursor: pointer;
     max-width: 200px;
-    margin-right: 8px;
+    margin-right: 6px;
 }
 
 /* --- Table View --- */
 
 .view-table-container {
     overflow-x: auto;
+    flex: 1;
+    min-height: 0;
 }
 
 .view-table {
     width: 100%;
     border-collapse: collapse;
     font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
 }
 
 .view-table th {
@@ -130,11 +178,11 @@
     padding: 8px 12px;
     text-align: left;
     font-weight: 600;
-    font-size: 0.8rem;
+    font-size: 0.76rem;
     color: var(--color-text-muted);
     text-transform: uppercase;
-    letter-spacing: 0.03em;
-    border-bottom: 2px solid var(--color-border);
+    letter-spacing: 0.04em;
+    border-bottom: 1px solid var(--color-border);
     white-space: nowrap;
     user-select: none;
 }
@@ -153,7 +201,7 @@
 }
 
 .view-table th .sort-header.sort-active {
-    color: var(--color-primary);
+    color: var(--color-accent);
 }
 
 .sort-indicator {
@@ -292,6 +340,7 @@
     font-size: 0.8rem;
     color: var(--color-text-muted);
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
 }
 
 .pagination-controls {
@@ -346,9 +395,9 @@
 }
 
 .pagination-num.active {
-    background: var(--color-primary);
-    color: var(--color-on-primary);
-    border-color: var(--color-primary);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+    border-color: var(--color-accent);
     cursor: default;
     font-weight: 600;
 }
@@ -377,11 +426,16 @@
     text-align: center;
     background: var(--color-surface);
     color: var(--color-text);
+    font-variant-numeric: tabular-nums;
 }
 
 .jump-to-page:focus {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 2px var(--color-focus-shadow);
+}
+
+.jump-to-page:focus:not(:focus-visible) {
     outline: none;
-    border-color: var(--color-primary);
 }
 
 /* --- View Menu --- */
@@ -444,13 +498,16 @@
     padding: 12px 0;
 }
 
-/* --- Flex Column Wrapper (graph, kanban) --- */
+/* --- Flex Column Wrapper (graph, kanban, calendar, timeline, map) --- */
 
 .view-flex-column {
     display: flex;
     flex-direction: column;
+    width: 100%;
     height: 100%;
+    min-width: 0;
     min-height: 0;
+    flex: 1 1 0%;
 }
 
 /* --- Graph View --- */
@@ -519,8 +576,12 @@
 }
 
 .layout-picker:focus {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 2px var(--color-focus-shadow);
+}
+
+.layout-picker:focus:not(:focus-visible) {
     outline: none;
-    border-color: var(--color-primary);
 }
 
 .graph-fit-btn {
@@ -1063,6 +1124,7 @@
     color: var(--color-text-muted);
     font-weight: 400;
     font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
 }
 
 .card-group-body {
@@ -1107,8 +1169,12 @@ select.cards-group-select {
 }
 
 .cards-group-select:focus {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 2px var(--color-focus-shadow);
+}
+
+.cards-group-select:focus:not(:focus-visible) {
     outline: none;
-    border-color: var(--color-primary);
 }
 
 /* ── Kanban Board ── */
@@ -1155,6 +1221,7 @@ select.cards-group-select {
     background: var(--color-surface);
     border-radius: 10px;
     padding: 2px 8px;
+    font-variant-numeric: tabular-nums;
 }
 
 .kanban-column-body {
@@ -1196,8 +1263,8 @@ select.cards-group-select {
 }
 
 .kanban-column.drag-over {
-    background: var(--color-surface-hover, var(--color-surface-raised));
-    border: 2px dashed var(--color-primary);
+    background: var(--color-accent-subtle);
+    box-shadow: inset 0 0 0 2px var(--color-accent);
 }
 
 /* ── Kanban Card Enrichment ── */
@@ -1380,16 +1447,29 @@ select.cards-group-select {
     padding: 16px;
 }
 
-/* ── Calendar View ── */
+/* ── Calendar View (100% flex-1 width & height fill — TOUR #48) ── */
 
 .calendar-container {
-    flex: 1;
+    flex: 1 1 0%;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
     min-height: 0;
+    display: flex;
+    flex-direction: column;
     overflow: auto;
     padding: 12px;
-    transition: box-shadow 0.15s ease, border-color 0.15s ease;
+    box-sizing: border-box;
+    transition: box-shadow var(--dur-fast) ease, border-color var(--dur-fast) ease;
     border: 2px solid transparent;
-    border-radius: 6px;
+    border-radius: var(--radius-md);
+}
+
+.calendar-container > .fc {
+    flex: 1 1 0%;
+    width: 100%;
+    height: 100% !important;
+    min-height: 0;
 }
 
 /* Visual feedback when an external item is dragged over the calendar */
@@ -1535,25 +1615,44 @@ select.cards-group-select {
     color: var(--color-accent);
 }
 
-/* ── Timeline / Gantt View ── */
+/* ── Timeline / Gantt View (100% flex-1 height fill — TOUR #55) ── */
 
 .timeline-container {
-    flex: 1;
-    min-height: 200px;
+    flex: 1 1 0%;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
     overflow: auto;
 }
 
-/* Status-based bar coloring */
+.timeline-container .gantt-container {
+    flex: 1 1 0%;
+    width: 100%;
+    min-height: 100%;
+}
+
+.timeline-container .gantt-container > svg.gantt {
+    min-height: 100%;
+}
+
+/* Status-based bar coloring (canonical — deduplicated) */
 .bar-done .bar-progress {
-    fill: var(--color-success, #10b981);
+    fill: var(--color-success);
 }
 
 .bar-active .bar-progress {
-    fill: var(--color-accent, #0078d4);
+    fill: var(--color-accent);
 }
 
 .bar-blocked .bar-progress {
-    fill: var(--color-danger, #dc3545);
+    fill: var(--color-danger);
+}
+
+.bar-cancelled .bar-progress {
+    fill: var(--_color-gray-400);
 }
 
 /* Ensure Frappe Gantt popup escapes dockview stacking context */
@@ -1853,20 +1952,6 @@ select.cards-group-select {
     min-width: 0;
     font-size: 0.82rem;
     padding: 4px 6px;
-}
-
-/* ── Timeline (Frappe Gantt) status bar colors ── */
-.bar-done .bar-progress {
-    fill: var(--color-success, #22c55e);
-}
-.bar-active .bar-progress {
-    fill: var(--color-primary);
-}
-.bar-blocked .bar-progress {
-    fill: var(--color-danger, #e53e3e);
-}
-.bar-cancelled .bar-progress {
-    fill: var(--_color-gray-400);
 }
 
 /* ── Recurring event visual indicator ── */

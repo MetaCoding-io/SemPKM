@@ -183,13 +183,16 @@
 .okr-edit-input {
     width: 52px;
     padding: 1px 4px;
-    border: 1px solid var(--color-primary);
+    border: 1px solid var(--color-accent);
     border-radius: 3px;
     font-size: inherit;
     font-family: inherit;
     color: var(--color-text);
     background: var(--color-surface);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 15%, transparent);
+    box-shadow: 0 0 0 2px var(--color-focus-shadow);
+}
+
+.okr-edit-input:focus:not(:focus-visible) {
     outline: none;
 }
 

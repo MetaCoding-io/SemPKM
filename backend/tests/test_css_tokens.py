@@ -161,3 +161,71 @@ def test_wcag_aa_dark_theme_contrast() -> None:
         assert ratio >= 4.5, (
             f"Dark {fg_tok} ({dark[fg_tok]}) on {bg_tok} ({dark[bg_tok]}) = {ratio:.2f}:1 (< 4.5:1)"
         )
+
+
+def test_unified_teal_accent_and_elevation_tokens() -> None:
+    """Brand primary tokens must unify on SemPKM Teal and expose elevation/motion/z-index tokens."""
+    light, dark = _parse_theme_blocks()
+    assert light["--color-primary"] == light["--color-accent"]
+    assert light["--color-primary-hover"] == light["--color-accent-hover"]
+    assert light["--color-on-primary"] == light["--color-on-accent"]
+    assert dark["--color-primary"] == dark["--color-accent"]
+    assert dark["--color-primary-hover"] == dark["--color-accent-hover"]
+    assert dark["--color-on-primary"] == dark["--color-on-accent"]
+
+    required_tokens = (
+        "--shadow-sm",
+        "--shadow-lg",
+        "--radius-pill",
+        "--dur-fast",
+        "--dur-normal",
+        "--ease-out",
+        "--z-base",
+        "--z-sticky",
+        "--z-dropdown",
+        "--z-popover",
+        "--z-modal",
+        "--z-toast",
+    )
+    for tok in required_tokens:
+        assert tok in light, f"Missing required design token in :root: {tok}"
+
+
+def test_accessibility_guardrails_and_balanced_braces() -> None:
+    """Global :focus-visible, prefers-reduced-motion, shared Stage 1 contracts, and balanced braces."""
+    theme_text = THEME_CSS.read_text(encoding="utf-8")
+    assert ":focus-visible" in theme_text, "Missing global :focus-visible rule in theme.css"
+    assert "prefers-reduced-motion: reduce" in theme_text, (
+        "Missing prefers-reduced-motion guardrail in theme.css"
+    )
+
+    css_dir = REPO_ROOT / "frontend" / "static" / "css"
+    all_css = ""
+    for css_file in sorted(css_dir.glob("*.css")):
+        raw = css_file.read_text(encoding="utf-8")
+        cleaned = re.sub(r"/\*.*?\*/", "", raw, flags=re.DOTALL)
+        assert cleaned.count("{") == cleaned.count("}"), (
+            f"Unbalanced CSS braces in {css_file.name}: "
+            f"{{={cleaned.count('{')}, }}={cleaned.count('}')}"
+        )
+        all_css += "\n" + cleaned
+
+    shared_selectors = (
+        "#sempkm-toasts",
+        ".sempkm-toast--success",
+        ".sempkm-toast--error",
+        ".sempkm-toast--info",
+        ".sempkm-toast-undo",
+        "dialog.sempkm-dialog",
+        ".sempkm-dialog-header",
+        ".sempkm-dialog-body",
+        ".sempkm-dialog-actions",
+        "[popover].sempkm-popover",
+        ".cmdk-trigger",
+        ".right-pane-empty",
+        ".view-toolbar-unified",
+        ".object-face[inert]",
+        ".sempkm-skeleton",
+    )
+    for sel in shared_selectors:
+        assert sel in all_css, f"Missing Stage 1 shared component selector: {sel}"

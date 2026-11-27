@@ -61,12 +61,16 @@
     border: 1px solid var(--color-border);
     border-radius: 3px;
     padding: 3px 5px;
-    outline: none;
-    transition: border-color 0.15s;
+    transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .explorer-config-name-input:focus {
     border-color: var(--color-accent);
+    box-shadow: 0 0 0 2px var(--color-focus-shadow);
+}
+
+.explorer-config-name-input:focus:not(:focus-visible) {
+    outline: none;
 }
 
 .explorer-config-name-input.input-error {
@@ -181,13 +185,16 @@
     border: 1px solid var(--color-border);
     border-radius: 3px;
     padding: 3px 6px;
-    outline: none;
     cursor: pointer;
 }
 
 .explorer-config-select:hover,
 .explorer-config-select:focus {
     border-color: var(--color-accent);
+}
+
+.explorer-config-select:focus:not(:focus-visible) {
+    outline: none;
 }
 
 .explorer-config-select option {

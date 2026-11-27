@@ -655,9 +655,12 @@
 }
 
 .mapping-select:focus {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 2px var(--color-focus-shadow);
+}
+
+.mapping-select:focus:not(:focus-visible) {
     outline: none;
-    border-color: var(--color-primary);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 20%, transparent);
 }
 
 /* ==========================================================================
@@ -712,9 +715,12 @@
 }
 
 .custom-iri-input:focus {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 2px var(--color-focus-shadow);
+}
+
+.custom-iri-input:focus:not(:focus-visible) {
     outline: none;
-    border-color: var(--color-primary);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 20%, transparent);
 }
 
 .body-mapping-note {

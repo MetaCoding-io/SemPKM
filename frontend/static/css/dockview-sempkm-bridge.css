@@ -18,11 +18,11 @@
   /* --- Panel / Group --- */
   --dv-background-color: var(--panel-content-bg);
   --dv-group-view-background-color: var(--panel-content-bg);
-  --dv-paneview-header-border-color: var(--color-border);
+  --dv-paneview-header-border-color: var(--color-border-subtle);
   --dv-paneview-active-outline-color: var(--color-accent);
 
   /* --- Separators / Gutters --- */
-  --dv-separator-border: var(--color-border);
+  --dv-separator-border: var(--color-border-subtle);
   --dv-drag-over-background-color: var(--color-accent-subtle);
   --dv-drag-over-border-color: var(--color-accent);
 
@@ -32,11 +32,14 @@
   --dv-transition-duration: 150ms;
 }
 
-/* Type-aware tab accent bar (BUG-04) — only on active tab in the focused group */
+/* Type-aware tab accent bar (BUG-04) — calm 2px Teal/type indicator on active tab */
 #editor-groups-container .dv-active-group .dv-tab.dv-active-tab {
-  border-bottom: 3px solid var(--tab-accent-color, var(--color-accent)) !important;
+  border-bottom: 2px solid var(--tab-accent-color, var(--color-accent)) !important;
   font-weight: 600;
-  box-shadow: 0 -1px 3px color-mix(in srgb, var(--_color-black-shadow-sm) 50%, transparent);
+}
+
+#editor-groups-container .dv-tab {
+  border-right: 1px solid var(--color-border-subtle);
 }
 
 /* Tab type icon — injected by custom tab renderer */
@@ -81,8 +84,15 @@
   transition: opacity 0.15s;
 }
 .dv-tab:hover .dv-default-tab-action,
+.dv-tab:focus-within .dv-default-tab-action,
 .dv-tab.dv-active-tab .dv-default-tab-action {
   opacity: 1;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .dv-default-tab .dv-default-tab-action {
+    opacity: 1;
+  }
 }
 .dv-default-tab-action:hover {
   background: var(--color-surface-hover);

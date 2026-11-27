@@ -66,22 +66,22 @@
   --color-text-faint: #666e7a;
 
   /* --- Borders --- */
-  --color-border: #e0e0e0;
-  --color-border-subtle: #f0f0f0;
+  --color-border: #dde2e9;
+  --color-border-subtle: #eceff3;
   --color-border-faint: var(--color-border-subtle);
-  --color-border-strong: #c5cbd4;
+  --color-border-strong: #c4ccd6;
 
-  /* --- Accent (teal/cyan) --- */
+  /* --- Accent (SemPKM Teal — single primary interactive brand accent) --- */
   --color-accent: #0f766e;
   --color-accent-hover: #115e59;
   --color-accent-subtle: rgba(15, 118, 110, 0.08);
-  --color-accent-muted: rgba(15, 118, 110, 0.15);
+  --color-accent-muted: rgba(15, 118, 110, 0.16);
   --color-accent-border: var(--color-accent-muted);
 
-  /* --- Primary --- */
-  --color-primary: #2d5a9e;
-  --color-primary-hover: #1e3f7a;
-  --color-primary-subtle: rgba(45, 90, 158, 0.08);
+  /* --- Primary (unified alias to SemPKM Teal) --- */
+  --color-primary: var(--color-accent);
+  --color-primary-hover: var(--color-accent-hover);
+  --color-primary-subtle: var(--color-accent-subtle);
 
   /* --- Semantic Status --- */
   --color-success: #1f7a3d;
@@ -150,23 +150,26 @@
   --color-code-bg: #f5f5f5;
 
   /* --- Shadows --- */
-  --shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-  --shadow-elevated: 0 4px 12px rgba(0, 0, 0, 0.15);
-  --shadow-md: 0 2px 6px rgba(0, 0, 0, 0.12);
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  --shadow-elevated: 0 4px 16px rgba(15, 23, 42, 0.14);
+  --shadow-md: 0 2px 6px rgba(15, 23, 42, 0.10);
+  --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.18);
   --shadow-tour: 0 8px 24px var(--_color-black-shadow-sm);
 
   /* --- Danger (popover, destructive actions) --- */
   --color-danger: #c0392b;
 
   /* --- Misc --- */
-  --color-skeleton-from: #f0f0f0;
-  --color-skeleton-mid: #e0e0e0;
-  --color-focus-shadow: rgba(45, 90, 158, 0.15);
+  --color-skeleton-from: #eef0f4;
+  --color-skeleton-mid: #e1e5ec;
+  --color-focus-shadow: rgba(15, 118, 110, 0.22);
+  --color-focus-ring: var(--color-accent);
   --color-avatar-text: #ffffff;
   --color-highlight: rgba(255, 235, 59, 0.3);
   --color-hover: var(--color-surface-hover);
   --color-on-accent: var(--_color-white);
-  --color-on-primary: var(--_color-white);
+  --color-on-primary: var(--color-on-accent);
 
   /* --- Decision Matrix Primitives --- */
   --_color-dm-bronze: #cd7f32;
@@ -224,7 +227,21 @@
   /* --- Radius Tokens --- */
   --radius-sm: 4px;
   --radius-md: 6px;
-  --radius-lg: 8px;
+  --radius-lg: 10px;
+  --radius-pill: 9999px;
+
+  /* --- Motion Tokens --- */
+  --dur-fast: 120ms;
+  --dur-normal: 200ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* --- Z-index Layer Tokens --- */
+  --z-base: 1;
+  --z-sticky: 50;
+  --z-dropdown: 200;
+  --z-popover: 500;
+  --z-modal: 900;
+  --z-toast: 10000;
 
   /* --- Font Size Tokens (semantic aliases) --- */
   --font-size-xs: var(--_font-size-xs);
@@ -257,20 +274,20 @@ html[data-theme="dark"] {
   --color-text-faint: #8f99ab;
 
   /* --- Borders --- */
-  --color-border: #3e4452;
-  --color-border-subtle: #2c313a;
-  --color-border-strong: #525a6a;
+  --color-border: #383e4c;
+  --color-border-subtle: #2b303b;
+  --color-border-strong: #505869;
 
-  /* --- Accent (teal/cyan) --- */
+  /* --- Accent (SemPKM Teal — single primary interactive brand accent) --- */
   --color-accent: #56b6c2;
   --color-accent-hover: #6bc5cf;
   --color-accent-subtle: rgba(86, 182, 194, 0.12);
-  --color-accent-muted: rgba(86, 182, 194, 0.20);
+  --color-accent-muted: rgba(86, 182, 194, 0.22);
 
-  /* --- Primary --- */
-  --color-primary: #61afef;
-  --color-primary-hover: #82c0f2;
-  --color-primary-subtle: rgba(97, 175, 239, 0.12);
+  /* --- Primary (unified alias to SemPKM Teal) --- */
+  --color-primary: var(--color-accent);
+  --color-primary-hover: var(--color-accent-hover);
+  --color-primary-subtle: var(--color-accent-subtle);
 
   /* --- Semantic Status --- */
   --color-success: #98c379;
@@ -335,21 +352,24 @@ html[data-theme="dark"] {
   --color-code-bg: #2c313a;
 
   /* --- Shadows --- */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-  --shadow-elevated: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --shadow-elevated: 0 6px 18px rgba(0, 0, 0, 0.45);
   --shadow-md: 0 2px 6px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.52);
 
   /* --- Danger --- */
   --color-danger: #e8838b;
 
   /* --- Misc --- */
   --color-skeleton-from: #2c313a;
-  --color-skeleton-mid: #3e4452;
-  --color-focus-shadow: rgba(97, 175, 239, 0.25);
+  --color-skeleton-mid: #3a404e;
+  --color-focus-shadow: rgba(86, 182, 194, 0.28);
+  --color-focus-ring: var(--color-accent);
   --color-avatar-text: #ffffff;
   --color-highlight: rgba(229, 192, 123, 0.25);
   --color-on-accent: #11161d;
-  --color-on-primary: #11161d;
+  --color-on-primary: var(--color-on-accent);
 }
 
 /* ============================================
@@ -597,34 +617,329 @@ html[data-theme="dark"] .yasgui input[type="url"] {
 }
 
 /* ============================================================
-   Toast Notifications (global — available on all pages)
+   Global Accessibility & Reduced Motion Guardrails
    ============================================================ */
+
+:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/* ============================================================
+   Toast Notifications (global — available on all pages)
+   Supports both stacked #sempkm-toasts container (Stage 1)
+   and legacy standalone .sempkm-toast elements.
+   ============================================================ */
+
+#sempkm-toasts {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: var(--z-toast);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    max-width: min(380px, calc(100vw - 32px));
+    pointer-events: none;
+}
+
 .sempkm-toast {
     position: fixed;
     bottom: 24px;
     left: 50%;
     transform: translateX(-50%) translateY(20px);
-    background: var(--color-surface-elevated);
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: color-mix(in srgb, var(--color-surface-elevated) 92%, transparent);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     color: var(--color-text);
     border: 1px solid var(--color-border);
+    border-left: 3px solid var(--color-accent);
     border-radius: var(--radius-md);
-    padding: 8px 16px;
-    font-size: 13px;
-    z-index: 10000;
+    padding: 9px 14px;
+    font-size: 0.82rem;
+    line-height: 1.4;
+    z-index: var(--z-toast);
     opacity: 0;
-    transition: opacity 0.3s, transform 0.3s;
+    transition: opacity var(--dur-normal) var(--ease-out), transform var(--dur-normal) var(--ease-out);
     pointer-events: none;
     box-shadow: var(--shadow-elevated);
 }
+
+#sempkm-toasts .sempkm-toast {
+    position: relative;
+    bottom: auto;
+    left: auto;
+    transform: translateY(0);
+    opacity: 1;
+    pointer-events: auto;
+    width: auto;
+    max-width: 100%;
+}
+
+@starting-style {
+    #sempkm-toasts .sempkm-toast {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+}
+
 .sempkm-toast--visible {
     opacity: 1;
     transform: translateX(-50%) translateY(0);
+    pointer-events: auto;
 }
+
+.sempkm-toast--success {
+    border-left-color: var(--color-success);
+    border-color: var(--color-success-border);
+    background: color-mix(in srgb, var(--color-success-bg) 88%, var(--color-surface-elevated));
+    color: var(--color-text);
+}
+
+.sempkm-toast--info {
+    border-left-color: var(--color-accent);
+    border-color: var(--color-accent-muted);
+    background: color-mix(in srgb, var(--color-accent-subtle) 90%, var(--color-surface-elevated));
+    color: var(--color-text);
+}
+
 .sempkm-toast--warning {
-    border-color: var(--color-warning);
-    background: color-mix(in srgb, var(--color-warning) 12%, var(--color-surface-elevated));
+    border-left-color: var(--color-warning);
+    border-color: var(--color-warning-border);
+    background: color-mix(in srgb, var(--color-warning-bg) 88%, var(--color-surface-elevated));
+    color: var(--color-text);
 }
+
 .sempkm-toast--error {
-    border-color: var(--color-danger);
-    background: color-mix(in srgb, var(--color-danger) 12%, var(--color-surface-elevated));
+    border-left-color: var(--color-danger);
+    border-color: var(--color-error-border);
+    background: color-mix(in srgb, var(--color-error-bg) 88%, var(--color-surface-elevated));
+    color: var(--color-text);
+}
+
+.sempkm-toast-undo {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    margin-left: 4px;
+    border: 1px solid var(--color-accent-muted);
+    border-radius: var(--radius-sm);
+    background: var(--color-accent-subtle);
+    color: var(--color-accent);
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast);
+}
+
+.sempkm-toast-undo:hover {
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+    border-color: var(--color-accent);
+}
+
+/* ============================================================
+   Shared Native Dialog (dialog.sempkm-dialog)
+   ============================================================ */
+
+dialog.sempkm-dialog {
+    margin: auto;
+    padding: 0;
+    width: min(440px, calc(100vw - 32px));
+    max-height: calc(100vh - 48px);
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-elevated);
+    color: var(--color-text);
+    box-shadow: var(--shadow-lg);
+    font-family: var(--font-sans);
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+    transition:
+        opacity var(--dur-normal) var(--ease-out),
+        transform var(--dur-normal) var(--ease-out),
+        display var(--dur-normal) allow-discrete,
+        overlay var(--dur-normal) allow-discrete;
+}
+
+dialog.sempkm-dialog[open] {
+    display: flex;
+    flex-direction: column;
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+@starting-style {
+    dialog.sempkm-dialog[open] {
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+    }
+}
+
+dialog.sempkm-dialog::backdrop {
+    background: var(--color-overlay);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    opacity: 0;
+    transition:
+        opacity var(--dur-normal) var(--ease-out),
+        display var(--dur-normal) allow-discrete,
+        overlay var(--dur-normal) allow-discrete;
+}
+
+dialog.sempkm-dialog[open]::backdrop {
+    opacity: 1;
+}
+
+@starting-style {
+    dialog.sempkm-dialog[open]::backdrop {
+        opacity: 0;
+    }
+}
+
+.sempkm-dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--color-border-subtle);
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--color-text);
+}
+
+.sempkm-dialog-body {
+    padding: 16px 18px;
+    overflow-y: auto;
+    font-size: 0.88rem;
+    line-height: 1.55;
+    color: var(--color-text);
+}
+
+.sempkm-dialog-body p {
+    margin: 0 0 10px 0;
+    color: var(--color-text-muted);
+}
+
+.sempkm-dialog-body p:last-child {
+    margin-bottom: 0;
+}
+
+.sempkm-dialog-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 18px;
+    border-top: 1px solid var(--color-border-subtle);
+    background: var(--color-surface-raised);
+}
+
+/* ============================================================
+   Shared Native Popover ([popover].sempkm-popover)
+   ============================================================ */
+
+[popover].sempkm-popover {
+    margin: 0;
+    padding: 6px;
+    min-width: 180px;
+    max-width: min(360px, calc(100vw - 24px));
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--color-surface-elevated) 95%, transparent);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: var(--color-text);
+    box-shadow: var(--shadow-elevated);
+    font-family: var(--font-sans);
+    font-size: 0.84rem;
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+    transition:
+        opacity var(--dur-fast) var(--ease-out),
+        transform var(--dur-fast) var(--ease-out),
+        display var(--dur-fast) allow-discrete,
+        overlay var(--dur-fast) allow-discrete;
+}
+
+[popover].sempkm-popover:popover-open {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+@starting-style {
+    [popover].sempkm-popover:popover-open {
+        opacity: 0;
+        transform: translateY(-4px) scale(0.98);
+    }
+}
+
+/* ============================================================
+   Reusable Shimmer Skeleton Loaders (.sempkm-skeleton)
+   ============================================================ */
+
+@keyframes sempkm-skeleton-shimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+}
+
+.sempkm-skeleton {
+    display: block;
+    border-radius: var(--radius-sm);
+    background: linear-gradient(
+        90deg,
+        var(--color-skeleton-from) 25%,
+        var(--color-skeleton-mid) 50%,
+        var(--color-skeleton-from) 75%
+    );
+    background-size: 200% 100%;
+    animation: sempkm-skeleton-shimmer 1.5s ease-in-out infinite;
+}
+
+.sempkm-skeleton--text {
+    height: 12px;
+    width: 100%;
+}
+
+.sempkm-skeleton--title {
+    height: 18px;
+    width: 55%;
+}
+
+.sempkm-skeleton--card {
+    height: 72px;
+    width: 100%;
+    border-radius: var(--radius-md);
+}
+
+.sempkm-skeleton--avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-pill);
+    flex-shrink: 0;
+}
+
+.sempkm-skeleton-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
 }
