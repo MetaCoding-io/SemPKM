@@ -3104,6 +3104,13 @@ tr:hover .rbox-edit-btn {
 }
 .bool-icon.bool-true { color: var(--color-success); }
 .bool-icon.bool-false { color: var(--color-error); }
+.bool-icon svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    stroke: currentColor;
+    vertical-align: middle;
+}
 
 /* --- URI Links --- */
 

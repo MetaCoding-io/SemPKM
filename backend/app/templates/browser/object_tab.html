@@ -329,7 +329,8 @@
           if (typeof SemPKM.initEditor === 'function') {
             return initBodyEditor();
           }
-          return import('/js/editor.js').then(function(mod) {
+          var editorUrl = (window.SemPKM.lazyLoad && window.SemPKM.lazyLoad.resolveAsset('editor.js')) || '/js/editor.js';
+          return import(editorUrl).then(function(mod) {
             if (mod && typeof mod.initEditor === 'function') {
               window.SemPKM.initEditor = mod.initEditor;
               window.SemPKM.editorAction = mod.editorAction;

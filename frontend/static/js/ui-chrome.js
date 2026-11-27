@@ -340,7 +340,7 @@
     var items = Array.isArray(opts.items) ? opts.items : null;
     var confirmText = opts.confirmText || (opts.danger ? 'Delete' : 'Confirm');
     var cancelText = opts.cancelText || 'Cancel';
-    var confirmClass = opts.danger ? 'btn-danger' : 'btn-primary';
+    var confirmClass = opts.danger ? 'btn btn-danger' : 'btn btn-primary';
 
     return new Promise(function (resolve) {
       var settled = false;
@@ -365,7 +365,7 @@
         '</div>' +
         '<div class="sempkm-dialog-body">' + bodyHtml + '</div>' +
         '<div class="sempkm-dialog-actions">' +
-          '<button type="button" class="btn-cancel" data-dialog-action="cancel">' + _escapeHtml(cancelText) + '</button>' +
+          '<button type="button" class="btn btn-secondary btn-cancel" data-dialog-action="cancel">' + _escapeHtml(cancelText) + '</button>' +
           '<button type="button" class="' + confirmClass + '" data-dialog-action="confirm">' + _escapeHtml(confirmText) + '</button>' +
         '</div>';
 
@@ -439,8 +439,8 @@
               'value="' + _escapeHtml(defaultValue) + '" autofocus />' +
           '</div>' +
           '<div class="sempkm-dialog-actions">' +
-            '<button type="button" class="btn-cancel" data-dialog-action="cancel">' + _escapeHtml(cancelText) + '</button>' +
-            '<button type="submit" class="btn-primary" data-dialog-action="confirm">' + _escapeHtml(confirmText) + '</button>' +
+            '<button type="button" class="btn btn-secondary btn-cancel" data-dialog-action="cancel">' + _escapeHtml(cancelText) + '</button>' +
+            '<button type="submit" class="btn btn-primary" data-dialog-action="confirm">' + _escapeHtml(confirmText) + '</button>' +
           '</div>' +
         '</form>';
 

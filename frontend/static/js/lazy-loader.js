@@ -19,6 +19,7 @@
   var _scriptPromises = Object.create(null);
   var _stylePromises = Object.create(null);
   var _assetMap = null;
+  var _domContentLoaded = (typeof document !== 'undefined' && document.readyState !== 'loading');
 
   /**
    * Lazily parse <script id="sempkm-lazy-assets" type="application/json"> once.
@@ -114,8 +115,52 @@
           _scriptPromises[url] = Promise.resolve();
           return _scriptPromises[url];
         }
-        // Existing static script tag in HTML (already parsed or currently loading)
-        if (!existing.dataset || !existing.dataset.sempkmLoading) {
+        // Existing static <script defer> tag that has not yet executed before DOMContentLoaded
+        var isDeferredPending = Boolean(
+          (existing.defer || (typeof existing.hasAttribute === 'function' && existing.hasAttribute('defer'))) &&
+          (document.readyState === 'loading' || !_domContentLoaded)
+        );
+        if (isDeferredPending) {
+          var deferPromise = new Promise(function (resolve, reject) {
+            var settled = false;
+            function cleanup() {
+              if (typeof existing.removeEventListener === 'function') {
+                existing.removeEventListener('load', onLoad);
+                existing.removeEventListener('error', onError);
+              }
+              if (typeof document.removeEventListener === 'function') {
+                document.removeEventListener('DOMContentLoaded', onLoad);
+              }
+            }
+            function onLoad() {
+              if (settled) return;
+              settled = true;
+              cleanup();
+              if (existing.dataset) {
+                existing.dataset.sempkmLoaded = 'true';
+              }
+              resolve();
+            }
+            function onError() {
+              if (settled) return;
+              settled = true;
+              cleanup();
+              delete _scriptPromises[url];
+              reject(new Error('[SemPKM.lazyLoad] Failed to load script: ' + url));
+            }
+            if (typeof existing.addEventListener === 'function') {
+              existing.addEventListener('load', onLoad, { once: true });
+              existing.addEventListener('error', onError, { once: true });
+            }
+            if (typeof document.addEventListener === 'function') {
+              document.addEventListener('DOMContentLoaded', onLoad, { once: true });
+            }
+          });
+          _scriptPromises[url] = deferPromise;
+          return deferPromise;
+        }
+        // Existing static script tag in HTML (already parsed/executed)
+        if (!existing.dataset || existing.dataset.sempkmLoading !== 'true') {
           _scriptPromises[url] = Promise.resolve();
           return _scriptPromises[url];
         }
@@ -381,8 +426,12 @@
 
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', _installCompatWrappers, { once: true });
+      document.addEventListener('DOMContentLoaded', function () {
+        _domContentLoaded = true;
+        _installCompatWrappers();
+      }, { once: true });
     } else {
+      _domContentLoaded = true;
       _installCompatWrappers();
     }
 

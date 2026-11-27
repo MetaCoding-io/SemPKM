@@ -424,6 +424,143 @@ vm.runInContext(fs.readFileSync({str(JS_DIR / 'lazy-loader.js')!r}, 'utf8'), san
         assert result["driverResult"] == "drv"
         assert result["tourCssHref"] == "/assets/vendor-tour-87654321.min.css"
 
+    def test_lazy_loader_awaits_pending_deferred_script_while_loading(self):
+        """Regression test for Critic #3: static <script defer> while readyState === 'loading'."""
+        result = _run_node(
+            f"""
+const fs = require('fs');
+const vm = require('vm');
+
+const createdScripts = [];
+const docListeners = {{}};
+
+function makeScript(src, isDefer) {{
+  const evs = {{}};
+  return {{
+    tagName: 'SCRIPT',
+    src,
+    defer: Boolean(isDefer),
+    dataset: {{}},
+    attrs: isDefer ? {{ defer: '' }} : {{}},
+    parentNode: null,
+    hasAttribute(k) {{ return k in this.attrs; }},
+    setAttribute(k, v) {{ this.attrs[k] = v; }},
+    addEventListener(name, fn) {{ (evs[name] = evs[name] || []).push(fn); }},
+    removeEventListener(name, fn) {{
+      evs[name] = (evs[name] || []).filter(f => f !== fn);
+    }},
+    trigger(name) {{ (evs[name] || []).slice().forEach(fn => fn()); }},
+  }};
+}}
+
+const existingCm = makeScript('/assets/codemirror-markdown-deadbeef.min.js', true);
+const existingErr = makeScript('/assets/broken-defer.min.js', true);
+const existingByUrl = {{
+  '/assets/codemirror-markdown-deadbeef.min.js': existingCm,
+  '/assets/broken-defer.min.js': existingErr,
+}};
+
+const head = {{
+  children: [],
+  appendChild(el) {{
+    el.parentNode = this;
+    this.children.push(el);
+    createdScripts.push(el);
+  }},
+  removeChild(el) {{
+    this.children = this.children.filter(c => c !== el);
+    el.parentNode = null;
+  }},
+}};
+
+const sandbox = {{
+  console,
+  Promise,
+  Object,
+  Error,
+  JSON,
+  document: {{
+    readyState: 'loading',
+    head,
+    documentElement: head,
+    getElementById(id) {{
+      if (id === 'sempkm-lazy-assets') {{
+        return {{
+          textContent: JSON.stringify({{
+            'codemirror-markdown.js': '/assets/codemirror-markdown-deadbeef.min.js',
+          }}),
+        }};
+      }}
+      return null;
+    }},
+    querySelector(sel) {{
+      const m = sel.match(/script\\[src="([^"]+)"\\]/);
+      return m ? (existingByUrl[m[1]] || null) : null;
+    }},
+    createElement(tag) {{ return makeScript('', false); }},
+    addEventListener(name, fn) {{ (docListeners[name] = docListeners[name] || []).push(fn); }},
+    removeEventListener(name, fn) {{
+      docListeners[name] = (docListeners[name] || []).filter(f => f !== fn);
+    }},
+    trigger(name) {{ (docListeners[name] || []).slice().forEach(fn => fn()); }},
+  }},
+}};
+sandbox.window = sandbox;
+sandbox.globalThis = sandbox;
+vm.createContext(sandbox);
+vm.runInContext(fs.readFileSync({str(JS_DIR / 'lazy-loader.js')!r}, 'utf8'), sandbox);
+
+(async () => {{
+  const ll = sandbox.SemPKM.lazyLoad;
+
+  // 1. Call ensureCodeMirror() twice while document.readyState === 'loading'
+  let settledEarly = false;
+  const p1 = ll.ensureCodeMirror().then(v => {{ settledEarly = true; return v; }});
+  const p2 = ll.ensureCodeMirror();
+
+  // Flush microtasks — must NOT resolve before deferred script executes!
+  await Promise.resolve();
+  await Promise.resolve();
+  const stillPendingBeforeDCL = !settledEarly;
+
+  // 2. Simulate deferred script executing just before DOMContentLoaded
+  const fakeCm = {{ EditorView: function() {{}} }};
+  sandbox.CM_Markdown = fakeCm;
+  sandbox.document.readyState = 'interactive';
+  sandbox.document.trigger('DOMContentLoaded');
+
+  const [r1, r2] = await Promise.all([p1, p2]);
+
+  // 3. Deferred script error rejects cleanly & evicts cache for retry
+  sandbox.document.readyState = 'loading';
+  const errP = ll.loadScript('/assets/broken-defer.min.js');
+  existingErr.trigger('error');
+  let deferErrored = false;
+  try {{ await errP; }} catch (_) {{ deferErrored = true; }}
+
+  // Retry succeeds when load fires on the deferred script
+  const retryP = ll.loadScript('/assets/broken-defer.min.js');
+  existingErr.trigger('load');
+  await retryP;
+
+  console.log(JSON.stringify({{
+    stillPendingBeforeDCL,
+    resolvedSameCm: r1 === fakeCm && r2 === fakeCm,
+    noDuplicateScriptInjected: createdScripts.length === 0,
+    markedLoaded: existingCm.dataset.sempkmLoaded === 'true',
+    deferErrored,
+    errMarkedLoadedOnRetry: existingErr.dataset.sempkmLoaded === 'true',
+  }}));
+}})();
+"""
+        )
+        assert result["stillPendingBeforeDCL"] is True
+        assert result["resolvedSameCm"] is True
+        assert result["noDuplicateScriptInjected"] is True
+        assert result["markedLoaded"] is True
+        assert result["deferErrored"] is True
+        assert result["errMarkedLoadedOnRetry"] is True
+
     def test_island_host_lifecycle_abort_resize_visibility_and_emit(self):
         result = _run_node(
             f"""
@@ -873,6 +1010,8 @@ vm.runInContext(fs.readFileSync({str(JS_DIR / 'ui-chrome.js')!r}, 'utf8'), sandb
     hasHeader: dialogHtml.includes('sempkm-dialog-header'),
     hasBody: dialogHtml.includes('sempkm-dialog-body'),
     hasActions: dialogHtml.includes('sempkm-dialog-actions'),
+    hasBtnSecondary: dialogHtml.includes('btn btn-secondary'),
+    hasBtnDanger: dialogHtml.includes('btn btn-danger'),
     dialogRemovedAfterConfirm,
     promptValue,
     popClass: pop.className,
@@ -902,6 +1041,8 @@ vm.runInContext(fs.readFileSync({str(JS_DIR / 'ui-chrome.js')!r}, 'utf8'), sandb
         assert result["hasHeader"] is True
         assert result["hasBody"] is True
         assert result["hasActions"] is True
+        assert result["hasBtnSecondary"] is True
+        assert result["hasBtnDanger"] is True
         assert result["dialogRemovedAfterConfirm"] is True
         assert result["promptValue"] == "My Layout"
         assert "sempkm-popover" in result["popClass"]

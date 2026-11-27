@@ -644,15 +644,26 @@ html[data-theme="dark"] .yasgui input[type="url"] {
 
 #sempkm-toasts {
     position: fixed;
-    bottom: 20px;
-    right: 20px;
+    inset: auto 20px 20px auto;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    overflow: visible;
     z-index: var(--z-toast);
+    max-width: min(380px, calc(100vw - 32px));
+    pointer-events: none;
+}
+
+#sempkm-toasts:not(:popover-open) {
+    display: none;
+}
+
+#sempkm-toasts:popover-open {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
     gap: 8px;
-    max-width: min(380px, calc(100vw - 32px));
-    pointer-events: none;
 }
 
 .sempkm-toast {
@@ -814,6 +825,12 @@ dialog.sempkm-dialog[open]::backdrop {
     }
 }
 
+.sempkm-dialog-form {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
 .sempkm-dialog-header {
     display: flex;
     align-items: center;
@@ -823,6 +840,14 @@ dialog.sempkm-dialog[open]::backdrop {
     border-bottom: 1px solid var(--color-border-subtle);
     font-size: 0.95rem;
     font-weight: 600;
+    color: var(--color-text);
+}
+
+.sempkm-dialog-title {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 600;
+    line-height: 1.35;
     color: var(--color-text);
 }
 
@@ -843,6 +868,43 @@ dialog.sempkm-dialog[open]::backdrop {
     margin-bottom: 0;
 }
 
+.sempkm-dialog-list {
+    margin: 8px 0 0;
+    padding-left: 18px;
+    max-height: 160px;
+    overflow-y: auto;
+    font-size: 0.84rem;
+    color: var(--color-text-muted);
+}
+
+.sempkm-dialog-list li {
+    margin-bottom: 4px;
+}
+
+.sempkm-dialog-list li:last-child {
+    margin-bottom: 0;
+}
+
+.sempkm-dialog-input {
+    display: block;
+    width: 100%;
+    margin-top: 6px;
+    padding: 8px 10px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: 0.88rem;
+    transition: border-color var(--dur-fast), box-shadow var(--dur-fast);
+}
+
+.sempkm-dialog-input:focus {
+    outline: none;
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 2px var(--color-focus-shadow);
+}
+
 .sempkm-dialog-actions {
     display: flex;
     align-items: center;
@@ -854,10 +916,41 @@ dialog.sempkm-dialog[open]::backdrop {
 }
 
 /* ============================================================
+   Inline Error Card (.sempkm-error-card)
+   ============================================================ */
+
+.sempkm-error-card {
+    margin: 12px;
+    padding: 14px 16px;
+    border: 1px solid var(--color-error-border);
+    border-left: 3px solid var(--color-danger);
+    border-radius: var(--radius-md);
+    background: var(--color-error-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+}
+
+.sempkm-error-card-title {
+    margin: 0 0 4px 0;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--color-error-text);
+}
+
+.sempkm-error-card-message,
+.sempkm-error-card-detail {
+    margin: 0;
+    font-size: 0.84rem;
+    line-height: 1.45;
+    color: var(--color-text-muted);
+}
+
+/* ============================================================
    Shared Native Popover ([popover].sempkm-popover)
    ============================================================ */
 
 [popover].sempkm-popover {
+    inset: auto;
     margin: 0;
     padding: 6px;
     min-width: 180px;
@@ -889,6 +982,14 @@ dialog.sempkm-dialog[open]::backdrop {
     [popover].sempkm-popover:popover-open {
         opacity: 0;
         transform: translateY(-4px) scale(0.98);
+    }
+}
+
+@supports (anchor-name: --a) {
+    [popover].sempkm-popover {
+        top: calc(anchor(bottom) + 4px);
+        left: anchor(left);
+        position-try-fallbacks: flip-block, flip-inline;
     }
 }
 
