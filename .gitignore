@@ -3,7 +3,7 @@
 test-results/.last-run.json*.png
 .claude/worktrees/
 *.zip
-
+.archive/
 # ── GSD baseline (auto-generated) ──
 .gsd/activity/
 .gsd/runtime/
