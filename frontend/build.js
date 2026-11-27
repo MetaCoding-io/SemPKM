@@ -53,16 +53,74 @@ async function build() {
   console.log('Building SemPKM frontend assets...\n');
 
   // =========================================================================
-  // 1. VENDOR JS BUNDLE — concatenated in dependency order
+  // 1. CORE VENDOR JS BUNDLE — lean shell-boot dependencies only
+  //    Heavy domain libraries (cytoscape/dagre/fcose, highlight.js, driver.js)
+  //    are split into dedicated lazy bundles below and loaded on demand via
+  //    window.SemPKM.lazyLoad.
   // =========================================================================
-  console.log('1. Building vendor JS bundle...');
+  console.log('1. Building core-vendor JS bundle...');
 
-  // These are all UMD/IIFE and can be concatenated directly
-  const vendorJsSources = [
+  const coreVendorJsSources = [
     // htmx (IIFE, registers window.htmx)
     'htmx.org/dist/htmx.min.js',
     // split.js (IIFE, registers window.Split)
     'split.js/dist/split.min.js',
+    // marked UMD (registers window.marked)
+    'marked/lib/marked.umd.js',
+    // marked-highlight UMD
+    'marked-highlight/lib/index.umd.js',
+    // DOMPurify (UMD, registers window.DOMPurify)
+    'dompurify/dist/purify.min.js',
+    // lucide UMD (registers window.lucide)
+    'lucide/dist/umd/lucide.min.js',
+  ];
+
+  let coreVendorConcat = '';
+  for (const src of coreVendorJsSources) {
+    const code = readVendor(src);
+    coreVendorConcat += `/* ${src} */\n${code}\n;\n`;
+  }
+
+  // ninja-keys is ESM with decorators — needs esbuild bundling
+  const ninjaEntryContent = `import 'ninja-keys';`;
+  const ninjaTmpEntry = path.join(DIST, '_ninja_entry.js');
+  fs.writeFileSync(ninjaTmpEntry, ninjaEntryContent);
+
+  const ninjaResult = await esbuild.build({
+    entryPoints: [ninjaTmpEntry],
+    bundle: true,
+    format: 'iife',
+    minify: true,
+    write: false,
+    platform: 'browser',
+    target: 'es2020',
+    nodePaths: [NODE_MODULES],
+  });
+  fs.unlinkSync(ninjaTmpEntry);
+  const ninjaCode = ninjaResult.outputFiles[0].text;
+
+  const coreVendorFull = coreVendorConcat +
+    `/* ninja-keys (bundled) */\n${ninjaCode}\n;\n`;
+
+  // Minify with keepNames for htmx compatibility
+  const coreVendorMinified = await esbuild.transform(coreVendorFull, {
+    minify: true,
+    keepNames: true,
+    target: 'es2020',
+  });
+
+  const coreVendorJsFile = writeHashed('core-vendor', '.min.js', coreVendorMinified.code);
+  manifest['core-vendor.js'] = coreVendorJsFile;
+  // Backward-compatible alias for legacy templates (e.g. errors/403.html)
+  manifest['vendor.js'] = coreVendorJsFile;
+  console.log(`   ${coreVendorJsFile} (${(Buffer.byteLength(coreVendorMinified.code) / 1024).toFixed(0)}KB)`);
+
+  // =========================================================================
+  // 1b. LAZY VENDOR-GRAPH BUNDLE — cytoscape + fcose + dagre
+  // =========================================================================
+  console.log('1b. Building lazy vendor-graph JS bundle...');
+
+  const graphVendorSources = [
     // cytoscape (UMD, registers window.cytoscape)
     'cytoscape/dist/cytoscape.min.js',
     // cytoscape layout plugins — must load after cytoscape
@@ -72,27 +130,28 @@ async function build() {
     // dagre + cytoscape-dagre — must load after cytoscape
     'dagre/dist/dagre.min.js',
     'cytoscape-dagre/cytoscape-dagre.js',
-    // marked UMD (registers window.marked)
-    'marked/lib/marked.umd.js',
-    // marked-highlight UMD
-    'marked-highlight/lib/index.umd.js',
-    // DOMPurify (UMD, registers window.DOMPurify)
-    'dompurify/dist/purify.min.js',
-    // lucide UMD (registers window.lucide)
-    'lucide/dist/umd/lucide.min.js',
-    // driver.js IIFE
-    'driver.js/dist/driver.js.iife.js',
   ];
 
-  // Concatenate UMD/IIFE sources with separators
-  let vendorConcat = '';
-  for (const src of vendorJsSources) {
+  let graphVendorConcat = '';
+  for (const src of graphVendorSources) {
     const code = readVendor(src);
-    vendorConcat += `/* ${src} */\n${code}\n;\n`;
+    graphVendorConcat += `/* ${src} */\n${code}\n;\n`;
   }
 
-  // highlight.js needs esbuild bundling (CJS module, not UMD)
-  // Bundle it as IIFE that assigns to window.hljs
+  const graphVendorMinified = await esbuild.transform(graphVendorConcat, {
+    minify: true,
+    target: 'es2020',
+  });
+
+  const graphVendorJsFile = writeHashed('vendor-graph', '.min.js', graphVendorMinified.code);
+  manifest['vendor-graph.js'] = graphVendorJsFile;
+  console.log(`   ${graphVendorJsFile} (${(Buffer.byteLength(graphVendorMinified.code) / 1024).toFixed(0)}KB)`);
+
+  // =========================================================================
+  // 1c. LAZY VENDOR-HIGHLIGHT BUNDLE — highlight.js (window.hljs)
+  // =========================================================================
+  console.log('1c. Building lazy vendor-highlight JS bundle...');
+
   const hljsEntryContent = `
     var hljs = require('highlight.js/lib/common');
     if (typeof window !== 'undefined') { window.hljs = hljs; }
@@ -113,53 +172,34 @@ async function build() {
   fs.unlinkSync(hljsTmpEntry);
   const hljsCode = hljsResult.outputFiles[0].text;
 
-  // ninja-keys is ESM with decorators — needs esbuild bundling
-  const ninjaEntryContent = `import 'ninja-keys';`;
-  const ninjaTmpEntry = path.join(DIST, '_ninja_entry.js');
-  fs.writeFileSync(ninjaTmpEntry, ninjaEntryContent);
-
-  const ninjaResult = await esbuild.build({
-    entryPoints: [ninjaTmpEntry],
-    bundle: true,
-    format: 'iife',
-    minify: true,
-    write: false,
-    platform: 'browser',
-    target: 'es2020',
-    nodePaths: [NODE_MODULES],
-  });
-  fs.unlinkSync(ninjaTmpEntry);
-  const ninjaCode = ninjaResult.outputFiles[0].text;
-
-  // Assemble final vendor bundle: concat + hljs + ninja-keys
-  const vendorFull = vendorConcat +
-    `/* highlight.js (bundled) */\n${hljsCode}\n;\n` +
-    `/* ninja-keys (bundled) */\n${ninjaCode}\n;\n`;
-
-  // Minify the concatenated vendor bundle with keepNames for htmx compatibility
-  const vendorMinified = await esbuild.transform(vendorFull, {
-    minify: true,
-    keepNames: true,
-    target: 'es2020',
-  });
-
-  const vendorJsFile = writeHashed('vendor', '.min.js', vendorMinified.code);
-  manifest['vendor.js'] = vendorJsFile;
-  console.log(`   ${vendorJsFile} (${(Buffer.byteLength(vendorMinified.code) / 1024).toFixed(0)}KB)`);
+  const highlightVendorJsFile = writeHashed('vendor-highlight', '.min.js', hljsCode);
+  manifest['vendor-highlight.js'] = highlightVendorJsFile;
+  console.log(`   ${highlightVendorJsFile} (${(Buffer.byteLength(hljsCode) / 1024).toFixed(0)}KB)`);
 
   // =========================================================================
-  // 2. VENDOR CSS BUNDLE — driver.js CSS
+  // 1d. LAZY VENDOR-TOUR BUNDLES — driver.js JS + CSS
   // =========================================================================
-  console.log('2. Building vendor CSS bundle...');
+  console.log('1d. Building lazy vendor-tour JS/CSS bundles...');
+
+  const driverJs = readVendor('driver.js/dist/driver.js.iife.js');
+  const driverJsMinified = await esbuild.transform(driverJs, {
+    minify: true,
+    target: 'es2020',
+  });
+  const tourVendorJsFile = writeHashed('vendor-tour', '.min.js', driverJsMinified.code);
+  manifest['vendor-tour.js'] = tourVendorJsFile;
+  console.log(`   ${tourVendorJsFile} (${(Buffer.byteLength(driverJsMinified.code) / 1024).toFixed(0)}KB)`);
 
   const driverCss = readVendor('driver.js/dist/driver.css');
   const vendorCssMinified = await esbuild.transform(driverCss, {
     minify: true,
     loader: 'css',
   });
-  const vendorCssFile = writeHashed('vendor', '.min.css', vendorCssMinified.code);
-  manifest['vendor.css'] = vendorCssFile;
-  console.log(`   ${vendorCssFile}`);
+  const tourVendorCssFile = writeHashed('vendor-tour', '.min.css', vendorCssMinified.code);
+  manifest['vendor-tour.css'] = tourVendorCssFile;
+  // Backward-compatible alias for templates referencing vendor.css
+  manifest['vendor.css'] = tourVendorCssFile;
+  console.log(`   ${tourVendorCssFile}`);
 
   // =========================================================================
   // 3. WORKSPACE-VENDOR JS — dockview-core

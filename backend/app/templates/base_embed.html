@@ -17,14 +17,21 @@
     <link rel="stylesheet" href="{{ 'style.css' | asset_url }}">
     <link rel="stylesheet" href="{{ 'workspace.css' | asset_url }}">
     <link rel="stylesheet" href="{{ 'views.css' | asset_url }}">
-    {# Vendor libraries — locally vendored #}
-    <script src="{{ 'vendor.js' | asset_url }}"></script>
+    {# Core vendor libraries — lean bundle (heavy libs lazy-loaded on demand) #}
+    <script src="{{ 'core-vendor.js' | asset_url }}"></script>
+    <script id="sempkm-lazy-assets" type="application/json">{
+      "vendor-graph.js": {{ 'vendor-graph.js' | asset_url | tojson }},
+      "vendor-highlight.js": {{ 'vendor-highlight.js' | asset_url | tojson }},
+      "gridstack.js": {{ 'gridstack.js' | asset_url | tojson }},
+      "gridstack.css": {{ 'gridstack.css' | asset_url | tojson }}
+    }</script>
+    <script src="{{ 'lazy-loader.js' | asset_url }}"></script>
+    <script src="{{ 'markdown-render.js' | asset_url }}"></script>
     {% block head %}{% endblock %}
 </head>
 <body style="margin:0; padding:8px; background:var(--color-bg); color:var(--color-text);">
     {% block content %}{% endblock %}
     <script>if(window.lucide){lucide.createIcons();}</script>
-    <script src="{{ 'markdown-render.js' | asset_url }}"></script>
     {% block scripts %}{% endblock %}
 </body>
 </html>
