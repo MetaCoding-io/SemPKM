@@ -1510,10 +1510,8 @@
     }
   }
 
-  async function saveSessionAs() {
-    if (state.isSaving) return;
-    var name = window.SemPKM.prompt('Session name:', '');
-    if (!name) return;
+  async function _persistSessionAs(name) {
+    if (state.isSaving) return null;
     state.isSaving = true;
     try {
       var response = await apiFetch('/api/canvas/sessions', {
@@ -1522,19 +1520,40 @@
         body: JSON.stringify({ name: name, document: getDocument() }),
         silent: true,
       });
-      var data = await response.json();
+      if (!response.ok) {
+        throw new Error('HTTP ' + response.status);
+      }
       var data = await response.json();
       state.currentSessionId = data.session_id;
       state.canvasId = data.session_id;
       await loadSessionList();
       setStatus('Saved as "' + name + '"');
-      if (window.SemPKM.showToast) window.SemPKM.showToast('Saved as "' + name + '"');
+      if (window.SemPKM && window.SemPKM.showToast) window.SemPKM.showToast('Saved as "' + name + '"');
+      return data.session_id;
     } catch (error) {
       setStatus('Save as failed', true);
-      if (window.SemPKM.showToast) window.SemPKM.showToast('Save as failed');
+      if (window.SemPKM && window.SemPKM.showToast) window.SemPKM.showToast('Save as failed');
+      return null;
     } finally {
       state.isSaving = false;
     }
+  }
+
+  async function saveSessionAs(optionalName) {
+    if (state.isSaving) return null;
+    if (typeof optionalName === 'string' && optionalName.trim()) {
+      return _persistSessionAs(optionalName.trim());
+    }
+    var showInput = (window.SemPKM && window.SemPKM.showInputDialog) || window.showInputDialog;
+    if (typeof showInput === 'function') {
+      showInput('Save Canvas Session', 'Session name', function (enteredName) {
+        _persistSessionAs(enteredName);
+      }, 'Save');
+      return null;
+    }
+    var fallbackName = typeof window.prompt === 'function' ? window.prompt('Session name:', '') : '';
+    if (!fallbackName || !fallbackName.trim()) return null;
+    return _persistSessionAs(fallbackName.trim());
   }
 
   async function saveCanvas() {

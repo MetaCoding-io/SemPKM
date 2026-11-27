@@ -1,9 +1,20 @@
 {% for pv in promoted_views %}
+{% set renderer = pv.renderer_type or 'table' %}
+{% if pv.query_id and pv.query_text %}
+{% set embed_id = 'urn:sempkm:user-view:' ~ pv.id %}
+{% set embed_url = '/browser/views/' ~ (renderer | urlencode) ~ '/' ~ (embed_id | urlencode) ~ '?embed=1' %}
+{% else %}
+{% set embed_id = pv.id %}
+{% set embed_url = '/browser/views/generic/' ~ (renderer | urlencode) ~ '?embed=1' ~ ('&type=' ~ (pv.type_filter | urlencode) if pv.type_filter else '') ~ ('&scope_query=' ~ (pv.scope_query_id | urlencode) if pv.scope_query_id else '') %}
+{% endif %}
 <div class="tree-leaf view-leaf" data-view-id="{{ pv.id }}"
      data-type-filter="{{ pv.type_filter | default('') }}"
      data-scope-query="{{ pv.scope_query_id | default('') }}"
+     data-embed-id="{{ embed_id }}"
+     data-embed-label="{{ pv.display_label }}"
+     data-embed-url="{{ embed_url }}"
      draggable="true"
-     ondragstart="event.dataTransfer.setData('text/plain', '{{ pv.display_label | replace("'", "\\'") }}'); event.dataTransfer.effectAllowed = 'copy';">
+     ondragstart="event.dataTransfer.setData('text/plain', this.dataset.embedLabel); event.dataTransfer.effectAllowed = 'copy'; window.SemPKM.__canvasDragPayload = { type: 'view', id: this.dataset.embedId, label: this.dataset.embedLabel, url: this.dataset.embedUrl };">
     <span class="tree-leaf-icon"><i data-lucide="{% if pv.renderer_type == 'table' %}table{% elif pv.renderer_type == 'card' %}layout-grid{% else %}share-2{% endif %}"></i></span>
     {% if pv.query_id and pv.query_text %}
     <span class="tree-leaf-label" onclick="openViewTab('urn:sempkm:user-view:{{ pv.id }}', '{{ pv.display_label | replace("'", "\\'") }}', '{{ pv.renderer_type }}')">{{ pv.display_label }}</span>
