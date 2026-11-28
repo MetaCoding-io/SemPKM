@@ -236,6 +236,10 @@
         init: function (params) {
           var st = params.params.specialType;
           var url = '/browser/' + st;
+          // Spatial canvas panels — support optional named session_id for multi-tab canvases
+          if (st === 'canvas' && params.params.sessionId) {
+            url = '/browser/canvas?session_id=' + encodeURIComponent(params.params.sessionId);
+          }
           // Dashboard panels need the ID appended
           if (st === 'dashboard' && params.params.dashboardId) {
             url = '/browser/dashboard/' + params.params.dashboardId;
@@ -309,6 +313,142 @@
     // No panels needed; workspace.js will add panels as user navigates.
   }
 
+  // Active Workspace Home watermark element (when no tabs are open)
+  var _activeHomeEl = null;
+  var _homeRefreshTimer = null;
+
+  function _renderWorkspaceHomeSkeleton(el) {
+    el.innerHTML =
+      '<div class="workspace-home-loading" aria-busy="true" aria-label="Loading Workspace Home">' +
+        '<span class="sempkm-skeleton sempkm-skeleton--title"></span>' +
+        '<div class="wh-skeleton-actions">' +
+          '<span class="sempkm-skeleton sempkm-skeleton--card"></span>' +
+          '<span class="sempkm-skeleton sempkm-skeleton--card"></span>' +
+          '<span class="sempkm-skeleton sempkm-skeleton--card"></span>' +
+          '<span class="sempkm-skeleton sempkm-skeleton--card"></span>' +
+        '</div>' +
+        '<div class="wh-skeleton-grid">' +
+          '<span class="sempkm-skeleton sempkm-skeleton--card"></span>' +
+          '<span class="sempkm-skeleton sempkm-skeleton--card"></span>' +
+        '</div>' +
+        '<p class="hint wh-fallback-hint">Select an object from the Explorer or press <kbd>Ctrl+K</kbd> / <kbd>Alt+N</kbd>.</p>' +
+      '</div>';
+  }
+
+  function _handleWorkspaceHomeClick(e) {
+    var target = e.target;
+    if (!target || typeof target.closest !== 'function') return;
+
+    var openBtn = target.closest('[data-wh-open-iri]');
+    if (openBtn) {
+      e.preventDefault();
+      var iri = openBtn.getAttribute('data-wh-open-iri');
+      var title = openBtn.getAttribute('data-wh-open-title') || iri;
+      if (iri && typeof window.SemPKM.openTab === 'function') {
+        window.SemPKM.openTab(iri, title);
+      }
+      return;
+    }
+
+    var canvasBtn = target.closest('[data-wh-canvas-id]');
+    if (canvasBtn) {
+      e.preventDefault();
+      var sessionId = canvasBtn.getAttribute('data-wh-canvas-id');
+      var sessionName = canvasBtn.getAttribute('data-wh-canvas-name') || 'Spatial Canvas';
+      if (typeof window.SemPKM.openCanvasTab === 'function') {
+        window.SemPKM.openCanvasTab(sessionId, sessionName);
+      }
+      return;
+    }
+
+    var actionBtn = target.closest('[data-wh-action]');
+    if (!actionBtn) return;
+    var action = actionBtn.getAttribute('data-wh-action');
+    if (action === 'quick-capture') {
+      e.preventDefault();
+      if (typeof window.SemPKM.openQuickCapture === 'function') {
+        window.SemPKM.openQuickCapture();
+      } else if (typeof window.SemPKM.showTypePicker === 'function') {
+        window.SemPKM.showTypePicker();
+      }
+    } else if (action === 'new-note') {
+      e.preventDefault();
+      var typeIri = actionBtn.getAttribute('data-type-iri') || '';
+      if (typeof window.SemPKM.openQuickCapture === 'function') {
+        window.SemPKM.openQuickCapture(typeIri ? { typeIri: typeIri } : {});
+      } else if (typeof window.SemPKM.showTypePicker === 'function') {
+        window.SemPKM.showTypePicker();
+      }
+    } else if (action === 'open-canvas') {
+      e.preventDefault();
+      if (typeof window.SemPKM.openCanvasTab === 'function') {
+        window.SemPKM.openCanvasTab();
+      }
+    } else if (action === 'import-vault') {
+      e.preventDefault();
+      if (typeof window.SemPKM.openImportTab === 'function') {
+        window.SemPKM.openImportTab();
+      } else if (typeof htmx !== 'undefined') {
+        htmx.ajax('GET', '/browser/import', { target: '#app-content', swap: 'innerHTML' });
+        history.pushState({}, '', '/browser/import');
+      } else {
+        window.location.href = '/browser/import';
+      }
+    }
+  }
+
+  function _loadWorkspaceHomeInto(el) {
+    if (!el || !el.isConnected) return;
+    var finish = function () {
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons({ root: el });
+      }
+    };
+    if (typeof window.htmx !== 'undefined' && typeof window.htmx.ajax === 'function') {
+      window.htmx.ajax('GET', '/browser/home', { target: el, swap: 'innerHTML' })
+        .then(finish)
+        .catch(function () {
+          el.innerHTML =
+            '<p>Select an object from the Explorer to open it here.</p>' +
+            '<p class="hint">Or press <kbd>Ctrl+K</kbd> or <kbd>F1</kbd> to open the command palette.</p>';
+        });
+      return;
+    }
+    var fetchFn = (window.SemPKM && window.SemPKM.apiFetch) || window.apiFetch || window.fetch;
+    fetchFn('/browser/home', { credentials: 'same-origin', silent: true })
+      .then(function (resp) { return resp && resp.ok ? resp.text() : Promise.reject(); })
+      .then(function (html) {
+        if (!el.isConnected) return;
+        el.innerHTML = html;
+        finish();
+      })
+      .catch(function () {
+        if (!el.isConnected) return;
+        el.innerHTML =
+          '<p>Select an object from the Explorer to open it here.</p>' +
+          '<p class="hint">Or press <kbd>Ctrl+K</kbd> or <kbd>F1</kbd> to open the command palette.</p>';
+      });
+  }
+
+  function refreshWorkspaceHome() {
+    if (!_activeHomeEl || !_activeHomeEl.isConnected) return;
+    if (_homeRefreshTimer) clearTimeout(_homeRefreshTimer);
+    _homeRefreshTimer = setTimeout(function () {
+      _homeRefreshTimer = null;
+      if (_activeHomeEl && _activeHomeEl.isConnected) {
+        _loadWorkspaceHomeInto(_activeHomeEl);
+      }
+    }, 200);
+  }
+
+  // Keep Workspace Home fresh when objects, favorites, or canvases change
+  ['sempkm:command-executed', 'sempkm:event-undone', 'sempkm:canvas-saved'].forEach(function (evtName) {
+    document.addEventListener(evtName, refreshWorkspaceHome);
+  });
+  if (document.body) {
+    document.body.addEventListener('favoritesRefreshed', refreshWorkspaceHome);
+  }
+
   // -----------------------------------------------------------------------
   // Initialization
   // -----------------------------------------------------------------------
@@ -340,11 +480,28 @@
       createTabComponent: createTabComponentFn,
       createWatermarkComponent: function () {
         var el = document.createElement('div');
-        el.className = 'editor-empty';
-        el.innerHTML =
-          '<p>Select an object from the Explorer to open it here.</p>' +
-          '<p class="hint">Or press <kbd>Ctrl+K</kbd> or <kbd>F1</kbd> to open the command palette.</p>';
-        return { element: el, init: function () {} };
+        el.className = 'editor-empty workspace-home-host';
+        el.setAttribute('data-testid', 'workspace-home');
+        _renderWorkspaceHomeSkeleton(el);
+        el.addEventListener('click', _handleWorkspaceHomeClick);
+        return {
+          element: el,
+          init: function () {
+            _activeHomeEl = el;
+            // Defer slightly so Dockview attaches `el` to the DOM before htmx swaps into it
+            requestAnimationFrame(function () {
+              if (_activeHomeEl === el && el.isConnected) {
+                _loadWorkspaceHomeInto(el);
+              }
+            });
+          },
+          dispose: function () {
+            el.removeEventListener('click', _handleWorkspaceHomeClick);
+            if (_activeHomeEl === el) {
+              _activeHomeEl = null;
+            }
+          }
+        };
       },
       theme: { className: '' }
     });
@@ -789,7 +946,7 @@
         if (st === 'docs' && typeof S.openDocsTab === 'function') {
           S.openDocsTab();
         } else if (st === 'canvas' && typeof S.openCanvasTab === 'function') {
-          S.openCanvasTab();
+          S.openCanvasTab(p.sessionId, entry.label);
         } else if (st === 'dashboard' && typeof S.openDashboardTab === 'function') {
           S.openDashboardTab(p.dashboardId, entry.label);
         } else if (st === 'dashboard-builder' && typeof S.openDashboardBuilderTab === 'function') {
@@ -843,6 +1000,7 @@
   window.SemPKM.renderGroupTabBar = renderGroupTabBar;
   window.SemPKM.loadTabInGroup = loadTabInGroup;
   window.SemPKM.reopenClosedTab = reopenClosedTab;
+  window.SemPKM.refreshWorkspaceHome = refreshWorkspaceHome;
 
 
 })();

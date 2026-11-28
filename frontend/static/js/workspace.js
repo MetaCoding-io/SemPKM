@@ -951,8 +951,11 @@
   window.SemPKM.openDocsTab = openDocsTab;
 
 
-  function openCanvasTab() {
-    var tabKey = 'special:canvas';
+  function openCanvasTab(sessionId, sessionName) {
+    var hasSession = typeof sessionId === 'string' && sessionId.trim().length > 0;
+    var normalizedId = hasSession ? sessionId.trim() : '';
+    var tabKey = hasSession ? ('special:canvas:' + normalizedId) : 'special:canvas';
+    var title = hasSession ? (sessionName || 'Spatial Canvas') : 'Spatial Canvas';
     var dv = window.SemPKM._dockview;
     if (!dv) return;
 
@@ -960,13 +963,18 @@
     if (existing) { existing.api.setActive(); return; }
 
     if (!window.SemPKM._tabMeta) window.SemPKM._tabMeta = {};
-    window.SemPKM._tabMeta[tabKey] = { label: 'Spatial Canvas', dirty: false };
+    window.SemPKM._tabMeta[tabKey] = { label: title, dirty: false };
+
+    var panelParams = { specialType: 'canvas', isView: false, isSpecial: true };
+    if (hasSession) {
+      panelParams.sessionId = normalizedId;
+    }
 
     dv.api.addPanel({
       id: tabKey,
       component: 'special-panel',
-      params: { specialType: 'canvas', isView: false, isSpecial: true },
-      title: 'Spatial Canvas'
+      params: panelParams,
+      title: title
     });
   }
   window.SemPKM.openCanvasTab = openCanvasTab;
@@ -1314,10 +1322,24 @@
         }
       }
 
-      // Alt+N: New object (open type picker)
-      if (alt && e.key === 'n') {
-        e.preventDefault();
-        showTypePicker();
+      // Alt+N: Quick Capture (when not typing in an editable input; falls back to type picker)
+      if (alt && (e.key === 'n' || e.key === 'N')) {
+        var tgt = e.target;
+        var inInput = tgt && tgt.tagName && (
+          tgt.tagName === 'INPUT' ||
+          tgt.tagName === 'TEXTAREA' ||
+          tgt.tagName === 'SELECT' ||
+          tgt.isContentEditable ||
+          (typeof tgt.closest === 'function' && tgt.closest('.cm-editor'))
+        );
+        if (!inInput) {
+          e.preventDefault();
+          if (typeof window.SemPKM.openQuickCapture === 'function') {
+            window.SemPKM.openQuickCapture();
+          } else {
+            showTypePicker();
+          }
+        }
       }
 
       // Alt+J: Toggle bottom panel
@@ -1759,10 +1781,22 @@
 
       ninja.data = [
         {
+          id: 'quick-capture',
+          title: 'Quick Capture',
+          section: 'Objects',
+          hotkey: 'alt+n',
+          handler: function () {
+            if (typeof window.SemPKM.openQuickCapture === 'function') {
+              window.SemPKM.openQuickCapture();
+            } else {
+              showTypePicker();
+            }
+          }
+        },
+        {
           id: 'new-object',
           title: 'Create new object',
           section: 'Objects',
-          hotkey: 'alt+n',
           handler: function () { showTypePicker(); }
         },
         {
@@ -3228,6 +3262,14 @@
     initPanelDragDrop();
     restorePanelPositions();
 
+    // Refresh CANVASES explorer section when a spatial canvas session is saved
+    document.addEventListener('sempkm:canvas-saved', function () {
+      var canvasesTree = document.getElementById('canvases-tree');
+      if (canvasesTree && canvasesTree.dataset.lazyLoaded === 'true' && typeof htmx !== 'undefined') {
+        htmx.trigger(document.body, 'canvasesRefreshed');
+      }
+    });
+
     // Trigger lazy load for any explorer section that is already expanded on boot
     document.querySelectorAll('.explorer-section.expanded [data-lazy-section]').forEach(function (lazyBody) {
       if (lazyBody.dataset.lazyLoaded !== 'true') {
@@ -3275,16 +3317,23 @@
         // Determine tab type from ID format and open accordingly
         if (tabId.startsWith('special:')) {
           var specialName = tabId.substring(8); // after 'special:'
-          var specialOpeners = {
-            'docs': typeof openDocsTab === 'function' ? openDocsTab : null,
-            'canvas': typeof openCanvasTab === 'function' ? openCanvasTab : null,
-            'vfs': typeof openVfsTab === 'function' ? openVfsTab : null,
-            'import': typeof openImportTab === 'function' ? openImportTab : null,
-            'rdf-import': typeof openRdfImportTab === 'function' ? openRdfImportTab : null,
-            'ontology': typeof openOntologyTab === 'function' ? openOntologyTab : null
-          };
-          if (specialOpeners[specialName]) {
-            specialOpeners[specialName]();
+          if (specialName.indexOf('canvas:') === 0) {
+            var canvasSessionId = specialName.substring(7);
+            if (typeof openCanvasTab === 'function') {
+              openCanvasTab(canvasSessionId);
+            }
+          } else {
+            var specialOpeners = {
+              'docs': typeof openDocsTab === 'function' ? openDocsTab : null,
+              'canvas': typeof openCanvasTab === 'function' ? openCanvasTab : null,
+              'vfs': typeof openVfsTab === 'function' ? openVfsTab : null,
+              'import': typeof openImportTab === 'function' ? openImportTab : null,
+              'rdf-import': typeof openRdfImportTab === 'function' ? openRdfImportTab : null,
+              'ontology': typeof openOntologyTab === 'function' ? openOntologyTab : null
+            };
+            if (specialOpeners[specialName]) {
+              specialOpeners[specialName]();
+            }
           }
         } else if (tabId.startsWith('view:')) {
           var viewId = tabId.substring(5); // after 'view:'

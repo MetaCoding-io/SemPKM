@@ -20,6 +20,8 @@
 <link rel="stylesheet" href="{{ 'copilot.css' | asset_url }}">
 <link rel="stylesheet" href="{{ 'context-indicator.css' | asset_url }}">
 <link rel="stylesheet" href="{{ 'explorer-config.css' | asset_url }}">
+<link rel="stylesheet" href="{{ 'canvas.css' | asset_url }}">
+<link rel="stylesheet" href="{{ 'workspace-home.css' | asset_url }}">
 <script src="{{ 'federation.js' | asset_url }}" defer></script>
 {% endblock %}
 
@@ -29,7 +31,13 @@
     <div class="workspace-pane" id="nav-pane" data-testid="sidebar">
         <div class="pane-header">
             <span class="pane-title">Explorer</span>
-            <button class="panel-btn pane-close-btn" onclick="togglePane('nav-pane')" title="Close Explorer (Alt+[)" aria-label="Close Explorer" style="margin-left:auto;">
+            <button type="button" class="panel-btn explorer-capture-btn" id="quick-capture-btn"
+                    onclick="if(window.SemPKM && window.SemPKM.openQuickCapture){window.SemPKM.openQuickCapture();}"
+                    title="Quick Capture (Alt+N)" aria-label="Quick Capture">
+                <i data-lucide="plus"></i>
+                <span>Capture</span>
+            </button>
+            <button class="panel-btn pane-close-btn" onclick="togglePane('nav-pane')" title="Close Explorer (Alt+[)" aria-label="Close Explorer">
                 <i data-lucide="panel-left-close"></i>
             </button>
         </div>
@@ -86,6 +94,25 @@
                      hx-trigger="explorer:open once"
                      hx-swap="innerHTML">
                     <div class="tree-empty">Loading views...</div>
+                </div>
+            </div>
+            <div class="explorer-section" id="section-canvases" data-panel-name="canvases">
+                <div class="explorer-section-header" draggable="true" role="button" tabindex="0" aria-expanded="false"
+                     onclick="SemPKM.toggleExplorerSection ? SemPKM.toggleExplorerSection(this) : this.parentElement.classList.toggle('expanded')"
+                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
+                    <i data-lucide="grip-vertical" class="panel-grip"></i>
+                    <i data-lucide="chevron-right" class="explorer-section-chevron"></i>
+                    <span class="explorer-section-title">CANVASES</span>
+                    <span class="explorer-header-actions">
+                        <button class="panel-btn explorer-action-btn" onclick="event.stopPropagation(); if(window.SemPKM && window.SemPKM.openCanvasTab){window.SemPKM.openCanvasTab();}" title="New Spatial Canvas" aria-label="New Spatial Canvas"><i data-lucide="plus"></i></button>
+                    </span>
+                </div>
+                <div class="explorer-section-body" id="canvases-tree"
+                     data-lazy-section="canvases"
+                     hx-get="/browser/canvas/explorer"
+                     hx-trigger="explorer:open once, canvasesRefreshed from:body, sempkm:canvas-saved from:document"
+                     hx-swap="innerHTML">
+                    <div class="tree-empty">Loading canvases...</div>
                 </div>
             </div>
             <div class="explorer-section" id="section-queries" data-panel-name="queries">
@@ -358,6 +385,7 @@ document.addEventListener('sempkm:demo-tour-done', function() {
 <script id="chartjs-loader-config" data-chartjs-src="{{ 'chartjs.js' | asset_url }}"></script>
 <script src="{{ 'context-indicator.js' | asset_url }}"></script>
 <script src="{{ 'explorer-config.js' | asset_url }}"></script>
+<script src="{{ 'quick-capture.js' | asset_url }}"></script>
 <script>
 // Load explorer config list on page init
 if (window.SemPKM && window.SemPKM.loadConfigList) {
