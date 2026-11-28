@@ -1878,6 +1878,7 @@ def test_runtime_stage3_canvas_engine_integration() -> None:
   const slashCalls = [];
   const commandCalls = [];
   const subgraphCalls = [];
+  const propertyCalls = [];
 
   global.SemPKM.command = async (cmd, opts) => {
     commandCalls.push({ cmd, opts });
@@ -1885,6 +1886,10 @@ def test_runtime_stage3_canvas_engine_integration() -> None:
   };
 
   global.apiFetch = async (url) => {
+    if (url.startsWith('/api/canvas/properties')) {
+      propertyCalls.push(url);
+      return { ok: true, status: 200, json: async () => ({ properties: [] }) };
+    }
     if (url.startsWith('/api/canvas/subgraph')) {
       subgraphCalls.push(url);
       return { ok: true, status: 200, json: async () => ({ nodes: [], edges: [] }) };
@@ -2053,7 +2058,7 @@ def test_runtime_stage3_canvas_engine_integration() -> None:
     nodes: [
       { id: 'urn:test:rdf1', title: 'RDF One', uri: 'urn:test:rdf1', x: 48, y: 48, shaclChips: [{ label: 'Status', value: 'Active' }] },
       { id: 'urn:test:rdf2', title: 'RDF Two', uri: 'urn:test:rdf2', x: 480, y: 48 },
-      { id: 'eph_sticky', title: 'Quick Sticky', uri: '', x: 48, y: 312, storage: 'ephemeral', nodeType: 'sticky', color: 'amber', markdown: 'Sticky text' },
+      { id: 'eph_sticky', title: 'Quick Sticky', uri: '', x: 48, y: 312, storage: 'ephemeral', nodeType: 'sticky', color: 'amber', markdown: 'Sticky text', showProperties: true },
     ],
     edges: [
       { id: 'e-eph', source: 'eph_sticky', target: 'urn:test:rdf1', edgeKind: 'ephemeral-link', label: '' },
@@ -2085,10 +2090,11 @@ def test_runtime_stage3_canvas_engine_integration() -> None:
   const shaclChipCount = rdf1El.querySelectorAll('.spatial-shacl-chip').length;
   const stickyHasClasses = stickyEl.classList.contains('spatial-node-ephemeral') && stickyEl.classList.contains('spatial-node-sticky');
 
-  // Flip ephemeral card -> Promote CTA visible, no RDF properties slot shown
-  window.SemPKMCanvas.flipNode('eph_sticky');
+  // Flipped ephemeral sticky imported with showProperties: true must NOT call /api/canvas/properties?iri=
+  const propertyCallsAfterEphemeralImport = propertyCalls.slice();
   const ephBackHasPromoteCta = stickyEl.querySelector('.spatial-node-promote-cta').style.display !== 'none';
   const ephBackHidesDemote = stickyEl.querySelector('.spatial-node-demote').style.display === 'none';
+  window.SemPKMCanvas.flipNode('eph_sticky'); // flip back to front so Promote pill is clickable later
 
   // Flip RDF card -> Demote button visible
   window.SemPKMCanvas.flipNode('urn:test:rdf1');
@@ -2235,6 +2241,7 @@ def test_runtime_stage3_canvas_engine_integration() -> None:
     facetExpandedExists: Boolean(facetExpandedNode),
     facetOutEdge: facetOutEdge ? { predicate: facetOutEdge.predicate, label: facetOutEdge.label } : null,
     facetInEdge: facetInEdge ? { predicate: facetInEdge.predicate, label: facetInEdge.label } : null,
+    propertyCallsAfterEphemeralImport,
     activePopoverDismissed,
   }));
 })();
@@ -2287,6 +2294,7 @@ def test_runtime_stage3_canvas_engine_integration() -> None:
     assert res["facetExpandedExists"] is True
     assert res["facetOutEdge"] == {"predicate": "dcterms:references", "label": "references"}
     assert res["facetInEdge"] == {"predicate": "dcterms:isPartOf", "label": "part of"}
+    assert res["propertyCallsAfterEphemeralImport"] == []
     assert res["activePopoverDismissed"] is True
 
 

@@ -397,6 +397,7 @@
     }
 
     function fetchNodeProperties(nodeId, iri) {
+      if (!looksLikeIri(iri)) return;
       getApiFetch()('/api/canvas/properties?iri=' + encodeURIComponent(iri), { silent: true })
         .then(function (r) { return r && r.json ? r.json() : null; })
         .catch(function () { return null; })
@@ -3251,10 +3252,10 @@
 
       var missingMetaIris = [];
       state.nodes.forEach(function (n) {
-        if (n.showProperties && !state.propertyCache[n.id]) {
+        if (n.showProperties && n.storage !== 'ephemeral' && looksLikeIri(n.uri) && !state.propertyCache[n.id]) {
           fetchNodeProperties(n.id, n.uri);
         }
-        if (n.nodeType !== 'embed' && looksLikeIri(n.id) && !n.typeLabel) {
+        if (n.nodeType !== 'embed' && n.storage !== 'ephemeral' && looksLikeIri(n.id) && !n.typeLabel) {
           missingMetaIris.push(n.id);
         }
       });
