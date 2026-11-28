@@ -1,0 +1,903 @@
+/**
+ * SemPKM Spatial Canvas — Smart Frames (Group, SPARQL Pull, Drop-to-Assert Push)
+ *
+ * Exposes window.SemPKMCanvasFrames (and __SemPKMCanvasModules.frames / module.exports):
+ *   - renderFrames(state, framesLayerEl, callbacks)
+ *   - findDropTargetFrame(state, worldX, worldY)
+ *   - highlightDropTarget(state, framesLayerEl, frame, draggedNode)
+ *   - handleDropIntoFrame(state, frame, node, callbacks)
+ *   - refreshPullFrame(state, frame, callbacks)
+ *   - openCreateFramePopover(state, anchorEl, callbacks)
+ */
+(function (root) {
+  'use strict';
+
+  var GRID = 24;
+  var DEFAULT_FRAME_W = 580;
+  var DEFAULT_FRAME_H = 384;
+  var CARD_COL_W = 288;
+  var CARD_ROW_H = 168;
+  var FRAME_HEADER_PAD = 72;
+  var FRAME_SIDE_PAD = 24;
+
+  var SVG_REFRESH = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>';
+  var SVG_X = '<svg class="spatial-icon spatial-icon-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
+
+  var MODE_BADGES = {
+    group: 'GROUP',
+    pull: 'SPARQL PULL',
+    push: 'DROP-TO-ASSERT',
+  };
+
+  function snap(value) {
+    return Math.round(Number(value || 0) / GRID) * GRID;
+  }
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function getApiFetch() {
+    if (typeof root.apiFetch === 'function') return root.apiFetch;
+    if (typeof fetch === 'function') return fetch;
+    return function () { return Promise.reject(new Error('fetch unavailable')); };
+  }
+
+  function looksLikeIri(value) {
+    if (!value || typeof value !== 'string') return false;
+    return value.indexOf('http://') === 0 || value.indexOf('https://') === 0 || value.indexOf('urn:') === 0;
+  }
+
+  function shortPredicateLabel(prop) {
+    if (!prop) return '';
+    var s = String(prop);
+    var hashIdx = s.lastIndexOf('#');
+    if (hashIdx !== -1 && hashIdx < s.length - 1) return s.slice(hashIdx + 1);
+    var colonIdx = s.lastIndexOf(':');
+    var slashIdx = s.lastIndexOf('/');
+    var splitAt = Math.max(colonIdx, slashIdx);
+    if (splitAt !== -1 && splitAt < s.length - 1) return s.slice(splitAt + 1);
+    return s;
+  }
+
+  function buildFrameSubtitle(frame) {
+    if (!frame) return '';
+    if (frame.mode === 'push' && frame.assertConfig) {
+      var cfg = frame.assertConfig;
+      var propLabel = cfg.propertyLabel || cfg.property || '';
+      if (propLabel && cfg.value !== undefined && cfg.value !== '') {
+        return 'Assert ' + propLabel + ' \u2192 "' + cfg.value + '"';
+      }
+      if (cfg.typeLabel || cfg.typeIri) {
+        return 'Promote \u2192 ' + (cfg.typeLabel || shortPredicateLabel(cfg.typeIri));
+      }
+      return 'Drop cards to assert';
+    }
+    if (frame.mode === 'pull' && frame.queryConfig) {
+      var q = frame.queryConfig;
+      if (q.sparql && String(q.sparql).trim()) {
+        return 'Custom SPARQL query';
+      }
+      var parts = [];
+      if (q.filterTypeLabel || q.filterType) {
+        parts.push(q.filterTypeLabel || shortPredicateLabel(q.filterType));
+      }
+      if (q.filterProperty) {
+        var pl = q.filterPropertyLabel || shortPredicateLabel(q.filterProperty);
+        parts.push(q.filterValue ? (pl + ' = "' + q.filterValue + '"') : pl);
+      }
+      return parts.length > 0 ? parts.join(' \u00b7 ') : 'Live SPARQL Pull';
+    }
+    return '';
+  }
+
+  function executeCommand(cmdPayload, opts) {
+    if (root.SemPKM && typeof root.SemPKM.command === 'function') {
+      return root.SemPKM.command(cmdPayload, opts || {});
+    }
+    return getApiFetch()('/api/commands', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cmdPayload),
+    }).then(function (r) {
+      if (!r || !r.ok) {
+        throw new Error('Command failed (' + (r ? r.status : 'network') + ')');
+      }
+      return r.json ? r.json() : {};
+    });
+  }
+
+  function dismissActivePopover() {
+    if (root.__sempkmActiveCanvasPopover && typeof root.__sempkmActiveCanvasPopover.close === 'function') {
+      root.__sempkmActiveCanvasPopover.close();
+    }
+  }
+
+  function registerActivePopover(el, closeFn) {
+    dismissActivePopover();
+    root.__sempkmActiveCanvasPopover = { el: el, close: closeFn };
+  }
+
+  /**
+   * Incrementally render state.frames inside framesLayerEl as glassmorphic Smart Frames.
+   */
+  function renderFrames(state, framesLayerEl, callbacks) {
+    if (!framesLayerEl || !state) return;
+    var cb = callbacks || {};
+    var frames = Array.isArray(state.frames) ? state.frames : [];
+
+    if (!state.frameElements || typeof state.frameElements.get !== 'function') {
+      state.frameElements = new Map();
+    }
+
+    var activeIds = {};
+
+    for (var i = 0; i < frames.length; i++) {
+      var frame = frames[i];
+      if (!frame || !frame.id) continue;
+      activeIds[frame.id] = true;
+
+      var mode = frame.mode || 'group';
+      var badgeText = MODE_BADGES[mode] || 'GROUP';
+      var subtitle = buildFrameSubtitle(frame);
+      var w = Number(frame.width || DEFAULT_FRAME_W);
+      var h = Number(frame.height || DEFAULT_FRAME_H);
+
+      var el = state.frameElements.get(frame.id);
+      if (!el || el.parentNode !== framesLayerEl) {
+        el = document.createElement('section');
+        el.className = 'spatial-frame spatial-frame--' + mode;
+        el.dataset.frameId = frame.id;
+        el.dataset.frameMode = mode;
+        if (frame.color) el.dataset.frameColor = frame.color;
+        el.innerHTML = [
+          '<header class="spatial-frame-header">',
+            '<div class="spatial-frame-header-main">',
+              '<span class="spatial-frame-title"></span>',
+              '<span class="spatial-frame-badge"></span>',
+              '<span class="spatial-frame-subtitle"></span>',
+            '</div>',
+            '<div class="spatial-frame-actions">',
+              '<button type="button" class="spatial-frame-refresh-btn" title="Refresh SPARQL Pull">', SVG_REFRESH, '</button>',
+              '<button type="button" class="spatial-frame-delete-btn" title="Remove frame">', SVG_X, '</button>',
+            '</div>',
+          '</header>',
+          '<div class="spatial-frame-drop-preview" hidden></div>',
+          '<div class="spatial-frame-resize-handle" title="Resize frame"></div>',
+        ].join('');
+
+        // Bind per-frame handlers referencing latest frame object via lookup
+        (function (frameId, frameEl) {
+          function lookupFrame() {
+            var list = Array.isArray(state.frames) ? state.frames : [];
+            for (var k = 0; k < list.length; k++) {
+              if (list[k].id === frameId) return list[k];
+            }
+            return null;
+          }
+
+          var header = frameEl.querySelector('.spatial-frame-header');
+          if (header) {
+            header.addEventListener('pointerdown', function (e) {
+              if (e.target && e.target.closest && e.target.closest('button')) return;
+              var cur = lookupFrame();
+              if (!cur) return;
+              if (typeof cb.onFrameDragStart === 'function') {
+                cb.onFrameDragStart(e, cur, frameEl);
+              }
+            });
+          }
+
+          var refreshBtn = frameEl.querySelector('.spatial-frame-refresh-btn');
+          if (refreshBtn) {
+            refreshBtn.addEventListener('click', function (e) {
+              e.stopPropagation();
+              var cur = lookupFrame();
+              if (!cur) return;
+              if (typeof cb.onRefreshFrame === 'function') {
+                cb.onRefreshFrame(cur);
+              } else {
+                refreshPullFrame(state, cur, cb);
+              }
+            });
+          }
+
+          var deleteBtn = frameEl.querySelector('.spatial-frame-delete-btn');
+          if (deleteBtn) {
+            deleteBtn.addEventListener('click', function (e) {
+              e.stopPropagation();
+              var cur = lookupFrame();
+              if (!cur) return;
+              if (typeof cb.onDeleteFrame === 'function') {
+                cb.onDeleteFrame(cur);
+              } else if (Array.isArray(state.frames)) {
+                state.frames = state.frames.filter(function (item) { return item.id !== frameId; });
+                renderFrames(state, framesLayerEl, cb);
+                if (typeof cb.onMutated === 'function') cb.onMutated('Removed frame');
+              }
+            });
+          }
+
+          var resizeHandle = frameEl.querySelector('.spatial-frame-resize-handle');
+          if (resizeHandle) {
+            resizeHandle.addEventListener('pointerdown', function (e) {
+              e.stopPropagation();
+              var cur = lookupFrame();
+              if (!cur) return;
+              if (typeof cb.onFrameResizeStart === 'function') {
+                cb.onFrameResizeStart(e, cur, frameEl);
+              }
+            });
+          }
+        })(frame.id, el);
+
+        framesLayerEl.appendChild(el);
+        state.frameElements.set(frame.id, el);
+      }
+
+      // Incremental property & position sync
+      el.className = 'spatial-frame spatial-frame--' + mode
+        + (el.classList.contains('is-drop-target') ? ' is-drop-target' : '');
+      el.dataset.frameMode = mode;
+      if (frame.color) {
+        el.dataset.frameColor = frame.color;
+      } else if (el.dataset) {
+        delete el.dataset.frameColor;
+      }
+      el.style.transform = 'translate3d(' + Number(frame.x || 0) + 'px, ' + Number(frame.y || 0) + 'px, 0)';
+      el.style.width = w + 'px';
+      el.style.height = h + 'px';
+
+      var titleEl = el.querySelector('.spatial-frame-title');
+      if (titleEl) {
+        titleEl.textContent = frame.title || 'Untitled Frame';
+        titleEl.style.transform = 'scale(var(--inv-scale, 1))';
+        titleEl.style.transformOrigin = 'left center';
+      }
+
+      var badgeEl = el.querySelector('.spatial-frame-badge');
+      if (badgeEl) {
+        badgeEl.textContent = badgeText;
+      }
+
+      var subEl = el.querySelector('.spatial-frame-subtitle');
+      if (subEl) {
+        subEl.textContent = subtitle;
+        subEl.hidden = !subtitle;
+      }
+
+      var refreshEl = el.querySelector('.spatial-frame-refresh-btn');
+      if (refreshEl) {
+        refreshEl.hidden = mode !== 'pull';
+      }
+    }
+
+    // Prune deleted frames
+    state.frameElements.forEach(function (el, id) {
+      if (!activeIds[id]) {
+        if (el.parentNode) el.parentNode.removeChild(el);
+        state.frameElements.delete(id);
+      }
+    });
+  }
+
+  /**
+   * Find topmost frame containing (worldX, worldY), preferring 'push' frames if nested.
+   */
+  function findDropTargetFrame(state, worldX, worldY) {
+    var frames = (state && Array.isArray(state.frames)) ? state.frames : [];
+    var topPush = null;
+    var topAny = null;
+
+    for (var i = frames.length - 1; i >= 0; i--) {
+      var f = frames[i];
+      if (!f) continue;
+      var fx = Number(f.x || 0);
+      var fy = Number(f.y || 0);
+      var fw = Number(f.width || DEFAULT_FRAME_W);
+      var fh = Number(f.height || DEFAULT_FRAME_H);
+      if (worldX >= fx && worldX <= fx + fw && worldY >= fy && worldY <= fy + fh) {
+        if (!topAny) topAny = f;
+        if (f.mode === 'push' && !topPush) {
+          topPush = f;
+        }
+      }
+    }
+
+    return topPush || topAny || null;
+  }
+
+  function buildDropPreviewText(frame, draggedNode) {
+    if (!frame) return '';
+    var isEphemeral = !!(draggedNode && draggedNode.storage === 'ephemeral');
+    var cfg = frame.assertConfig || {};
+
+    if (frame.mode === 'push') {
+      if (isEphemeral) {
+        var typeText = cfg.typeLabel || shortPredicateLabel(cfg.typeIri) || frame.title || 'RDF Object';
+        return 'Promote + Assert \u2192 ' + typeText;
+      }
+      if (cfg.property) {
+        var propText = cfg.propertyLabel || cfg.property;
+        return 'Assert ' + propText + ' \u2192 "' + (cfg.value != null ? cfg.value : '') + '"';
+      }
+      return 'Drop to assert in ' + (frame.title || 'Frame');
+    }
+
+    return isEphemeral
+      ? ('Place draft in ' + (frame.title || 'Frame'))
+      : ('Group in ' + (frame.title || 'Frame'));
+  }
+
+  /**
+   * Highlight the target frame during card drag and display a crisp bottom preview pill.
+   */
+  function highlightDropTarget(state, framesLayerEl, frame, draggedNode) {
+    if (!framesLayerEl) return;
+    var allFrames = framesLayerEl.querySelectorAll ? framesLayerEl.querySelectorAll('.spatial-frame') : [];
+    for (var i = 0; i < allFrames.length; i++) {
+      var el = allFrames[i];
+      var match = !!(frame && (el.dataset.frameId === frame.id || el.getAttribute('data-frame-id') === frame.id));
+      el.classList.toggle('is-drop-target', match);
+      var pill = el.querySelector ? el.querySelector('.spatial-frame-drop-preview') : null;
+      if (pill) {
+        if (match) {
+          pill.textContent = buildDropPreviewText(frame, draggedNode);
+          pill.hidden = false;
+        } else {
+          pill.textContent = '';
+          pill.hidden = true;
+        }
+      }
+    }
+  }
+
+  /**
+   * Handle dropping a node into a Smart Frame:
+   *  - push + ephemeral -> callbacks.onDropToPromote(node, frame)
+   *  - push + RDF + assertConfig -> object.patch command, optimistic shaclChips update, right-pane refresh
+   */
+  function handleDropIntoFrame(state, frame, node, callbacks) {
+    var cb = callbacks || {};
+    if (!frame || !node) {
+      return Promise.resolve({ handled: false, action: 'none' });
+    }
+
+    if (frame.mode === 'push' && node.storage === 'ephemeral') {
+      if (typeof cb.onDropToPromote === 'function') {
+        cb.onDropToPromote(node, frame);
+      }
+      return Promise.resolve({ handled: true, action: 'promote', node: node, frame: frame });
+    }
+
+    if (frame.mode === 'push' && node.storage !== 'ephemeral' && frame.assertConfig && frame.assertConfig.property) {
+      var cfg = frame.assertConfig;
+      var propKey = cfg.property;
+      var propVal = cfg.value;
+      var propLabel = cfg.propertyLabel || shortPredicateLabel(propKey);
+
+      var props = {};
+      props[propKey] = propVal;
+      var cmdPayload = {
+        command: 'object.patch',
+        params: {
+          iri: node.id,
+          properties: props,
+        },
+      };
+
+      // Optimistic shaclChips update
+      var prevChips = Array.isArray(node.shaclChips) ? node.shaclChips.slice() : null;
+      var nextChips = Array.isArray(node.shaclChips)
+        ? node.shaclChips.map(function (c) { return Object.assign({}, c); })
+        : [];
+      var updatedChip = false;
+      for (var ci = 0; ci < nextChips.length; ci++) {
+        if (nextChips[ci].path === propKey || nextChips[ci].label === propLabel) {
+          nextChips[ci].value = String(propVal != null ? propVal : '');
+          updatedChip = true;
+          break;
+        }
+      }
+      if (!updatedChip) {
+        nextChips.push({ label: propLabel, value: String(propVal != null ? propVal : ''), path: propKey });
+      }
+      node.shaclChips = nextChips;
+
+      return executeCommand(cmdPayload, {
+        undoLabel: 'Assert ' + propLabel + ' \u2192 ' + propVal,
+        successMessage: 'Asserted ' + propLabel + ' \u2192 ' + propVal,
+      })
+        .then(function (resp) {
+          if (typeof cb.onMutated === 'function') {
+            cb.onMutated('Asserted ' + propLabel + ' \u2192 "' + propVal + '"');
+          }
+          if (root.SemPKM && typeof root.SemPKM.refreshRightPane === 'function') {
+            try { root.SemPKM.refreshRightPane(node.id); } catch (_) {}
+          }
+          return { handled: true, action: 'assert', node: node, frame: frame, response: resp };
+        })
+        .catch(function (err) {
+          // Roll back optimistic chip on failure
+          if (prevChips === null) {
+            delete node.shaclChips;
+          } else {
+            node.shaclChips = prevChips;
+          }
+          if (root.SemPKM && typeof root.SemPKM.showToast === 'function') {
+            root.SemPKM.showToast('Failed to assert property: ' + (err && err.message ? err.message : 'error'));
+          }
+          throw err;
+        });
+    }
+
+    return Promise.resolve({ handled: false, action: 'none' });
+  }
+
+  /**
+   * Execute POST /api/canvas/smart-frame/query for a SPARQL Pull frame, place returned
+   * RDF nodes in a neat 2-column grid inside the frame bounds (skipping duplicates),
+   * hydrate edges, and trigger callbacks.onMutated().
+   */
+  function refreshPullFrame(state, frame, callbacks) {
+    var cb = callbacks || {};
+    if (!state || !frame) {
+      return Promise.resolve({ added: 0, updated: 0, total: 0 });
+    }
+
+    var q = frame.queryConfig || {};
+    var body = {
+      filterType: q.filterType || null,
+      filterProperty: q.filterProperty || null,
+      filterValue: q.filterValue || null,
+      sparql: q.sparql || null,
+      limit: q.limit || 20,
+    };
+
+    return getApiFetch()('/api/canvas/smart-frame/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+      .then(function (r) {
+        if (!r || !r.ok) {
+          throw new Error('Smart Frame query failed (' + (r ? r.status : 'network') + ')');
+        }
+        return r.json();
+      })
+      .then(function (data) {
+        var returnedNodes = (data && Array.isArray(data.nodes)) ? data.nodes : [];
+        if (!Array.isArray(state.nodes)) state.nodes = [];
+        if (!Array.isArray(state.edges)) state.edges = [];
+
+        var existingById = {};
+        for (var ei = 0; ei < state.nodes.length; ei++) {
+          existingById[state.nodes[ei].id] = state.nodes[ei];
+        }
+
+        // Count how many existing nodes already sit inside this frame to avoid stacking
+        var fx = Number(frame.x || 0);
+        var fy = Number(frame.y || 0);
+        var fw = Number(frame.width || DEFAULT_FRAME_W);
+        var fh = Number(frame.height || DEFAULT_FRAME_H);
+
+        var placedIndex = 0;
+        var added = 0;
+        var updated = 0;
+
+        for (var i = 0; i < returnedNodes.length; i++) {
+          var item = returnedNodes[i];
+          if (!item || !item.id) continue;
+
+          var existing = existingById[item.id];
+          if (existing) {
+            if (item.title) existing.title = item.title;
+            if (item.typeIri) existing.typeIri = item.typeIri;
+            if (item.typeLabel) existing.typeLabel = item.typeLabel;
+            if (item.typeIcon) existing.typeIcon = item.typeIcon;
+            if (item.typeColor) existing.typeColor = item.typeColor;
+            if (Array.isArray(item.shaclChips)) existing.shaclChips = item.shaclChips;
+            updated++;
+            continue;
+          }
+
+          var col = placedIndex % 2;
+          var row = Math.floor(placedIndex / 2);
+          var nx = snap(fx + FRAME_SIDE_PAD + col * CARD_COL_W);
+          var ny = snap(fy + FRAME_HEADER_PAD + row * CARD_ROW_H);
+          placedIndex++;
+
+          var newNode = {
+            id: String(item.id),
+            uri: String(item.id),
+            title: String(item.title || item.id),
+            x: nx,
+            y: ny,
+            markdown: String(item.markdown || ''),
+            collapsed: false,
+          };
+          if (item.typeIri) newNode.typeIri = item.typeIri;
+          if (item.typeLabel) newNode.typeLabel = item.typeLabel;
+          if (item.typeIcon) newNode.typeIcon = item.typeIcon;
+          if (item.typeColor) newNode.typeColor = item.typeColor;
+          if (Array.isArray(item.shaclChips) && item.shaclChips.length > 0) {
+            newNode.shaclChips = item.shaclChips;
+          }
+
+          state.nodes.push(newNode);
+          existingById[newNode.id] = newNode;
+          added++;
+        }
+
+        // Expand frame dimensions cleanly so newly placed 2-column grid fits inside bounds
+        if (placedIndex > 0) {
+          var rows = Math.ceil(placedIndex / 2);
+          var minNeededW = FRAME_SIDE_PAD * 2 + (placedIndex > 1 ? CARD_COL_W * 2 - 24 : 260);
+          var minNeededH = FRAME_HEADER_PAD + rows * CARD_ROW_H + 24;
+          if (fw < minNeededW) frame.width = snap(minNeededW);
+          if (fh < minNeededH) frame.height = snap(minNeededH);
+        }
+
+        // Hydrate edges among RDF nodes on canvas
+        var hydratePromise;
+        if (typeof cb.onHydrateEdges === 'function') {
+          hydratePromise = Promise.resolve(cb.onHydrateEdges());
+        } else {
+          var allIris = [];
+          for (var ni = 0; ni < state.nodes.length; ni++) {
+            var sn = state.nodes[ni];
+            if (sn.storage !== 'ephemeral' && sn.nodeType !== 'embed' && looksLikeIri(sn.id)) {
+              allIris.push(sn.id);
+            }
+          }
+          if (allIris.length >= 2) {
+            hydratePromise = getApiFetch()('/api/canvas/batch-edges', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ iris: allIris }),
+              silent: true,
+            })
+              .then(function (er) { return er && er.ok ? er.json() : null; })
+              .catch(function () { return null; })
+              .then(function (edgeData) {
+                if (!edgeData || !Array.isArray(edgeData.edges)) return;
+                var seenEdges = {};
+                for (var si = 0; si < state.edges.length; si++) {
+                  seenEdges[state.edges[si].id] = true;
+                }
+                for (var ej = 0; ej < edgeData.edges.length; ej++) {
+                  var edge = edgeData.edges[ej];
+                  if (!edge || !edge.source || !edge.target) continue;
+                  var eid = edge.id || (edge.source + '->' + edge.target + ':' + (edge.predicate || ''));
+                  if (seenEdges[eid]) continue;
+                  seenEdges[eid] = true;
+                  var newEdge = {
+                    id: eid,
+                    source: edge.source,
+                    target: edge.target,
+                    label: edge.label || '',
+                    edgeKind: edge.inferred ? 'rdf-inferred' : 'rdf-asserted',
+                  };
+                  if (edge.predicate) newEdge.predicate = edge.predicate;
+                  if (edge.inferred) newEdge.inferred = true;
+                  if (edge.mirrored) newEdge.mirrored = true;
+                  state.edges.push(newEdge);
+                }
+              });
+          } else {
+            hydratePromise = Promise.resolve();
+          }
+        }
+
+        return hydratePromise.then(function () {
+          if (typeof cb.onMutated === 'function') {
+            cb.onMutated('Synced ' + added + ' card(s) in ' + (frame.title || 'Smart Frame'));
+          }
+          return {
+            added: added,
+            updated: updated,
+            total: typeof data.total === 'number' ? data.total : returnedNodes.length,
+          };
+        });
+      });
+  }
+
+  function positionPopoverNearAnchor(popover, anchorEl) {
+    var rect = (anchorEl && typeof anchorEl.getBoundingClientRect === 'function')
+      ? anchorEl.getBoundingClientRect()
+      : { left: 160, bottom: 80, top: 48, right: 240 };
+    var vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
+    var vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 720;
+    var left = Math.max(12, Math.min(vw - 356, rect.left || 160));
+    var top = Math.max(12, Math.min(vh - 360, (rect.bottom || 80) + 6));
+    popover.style.position = 'fixed';
+    popover.style.left = left + 'px';
+    popover.style.top = top + 'px';
+  }
+
+  function getDefaultFrameCoords(state) {
+    var scale = (state && typeof state.scale === 'number' && state.scale > 0) ? state.scale : 1;
+    var tx = (state && typeof state.translateX === 'number') ? state.translateX : 0;
+    var ty = (state && typeof state.translateY === 'number') ? state.translateY : 0;
+    var vpRect = (state && state.viewport && typeof state.viewport.getBoundingClientRect === 'function')
+      ? state.viewport.getBoundingClientRect()
+      : { width: 900, height: 600 };
+    var cx = ((vpRect.width || 900) / 2 - tx) / scale;
+    var cy = ((vpRect.height || 600) / 2 - ty) / scale;
+    return {
+      x: snap(cx - DEFAULT_FRAME_W / 2),
+      y: snap(cy - DEFAULT_FRAME_H / 2),
+    };
+  }
+
+  /**
+   * Open floating .spatial-popover to create a Group, SPARQL Pull, or Drop-to-Assert Push Smart Frame.
+   * Fetches GET /api/canvas/smart-frame/presets to populate type/property/value pickers.
+   */
+  function openCreateFramePopover(state, anchorEl, callbacks) {
+    var cb = callbacks || {};
+    dismissActivePopover();
+
+    var popover = document.createElement('div');
+    popover.className = 'spatial-popover spatial-frame-popover';
+    popover.setAttribute('role', 'dialog');
+    popover.setAttribute('aria-label', 'Create Smart Frame');
+
+    var activeMode = 'group';
+    var presets = [];
+
+    popover.innerHTML = [
+      '<div class="spatial-popover-header">',
+        '<span class="spatial-popover-title">New Smart Frame</span>',
+        '<button type="button" class="spatial-popover-close" aria-label="Close">', SVG_X, '</button>',
+      '</div>',
+      '<div class="spatial-popover-tabs" role="tablist">',
+        '<button type="button" class="spatial-popover-tab is-active" data-mode="group">Group</button>',
+        '<button type="button" class="spatial-popover-tab" data-mode="pull">SPARQL Pull</button>',
+        '<button type="button" class="spatial-popover-tab" data-mode="push">Drop-to-Assert</button>',
+      '</div>',
+      '<form class="spatial-popover-form">',
+        '<label class="spatial-popover-field">',
+          '<span>Title</span>',
+          '<input type="text" name="title" class="spatial-popover-input" placeholder="Frame title" value="New Frame">',
+        '</label>',
+        '<div class="spatial-frame-config-fields" data-section="semantic" hidden>',
+          '<label class="spatial-popover-field">',
+            '<span>Object Type</span>',
+            '<select name="typeIri" class="spatial-popover-select"><option value="">Any Type</option></select>',
+          '</label>',
+          '<label class="spatial-popover-field">',
+            '<span>Property</span>',
+            '<select name="property" class="spatial-popover-select"><option value="">Select property…</option></select>',
+          '</label>',
+          '<label class="spatial-popover-field">',
+            '<span>Value</span>',
+            '<select name="valueSelect" class="spatial-popover-select" hidden></select>',
+            '<input type="text" name="valueInput" class="spatial-popover-input" placeholder="e.g. In Progress">',
+          '</label>',
+        '</div>',
+        '<div class="spatial-frame-sparql-section" data-section="sparql" hidden>',
+          '<label class="spatial-popover-field">',
+            '<span>Custom SPARQL (optional SELECT)</span>',
+            '<textarea name="sparql" class="spatial-popover-textarea" rows="3" placeholder="SELECT ?s WHERE { ?s a ?type }"></textarea>',
+          '</label>',
+        '</div>',
+        '<div class="spatial-popover-actions">',
+          '<button type="button" class="spatial-popover-btn-secondary" data-action="cancel">Cancel</button>',
+          '<button type="submit" class="spatial-popover-btn-primary">Create Frame</button>',
+        '</div>',
+      '</form>',
+    ].join('');
+
+    positionPopoverNearAnchor(popover, anchorEl);
+    var mountParent = (state && state.hostEl) || document.body;
+    mountParent.appendChild(popover);
+
+    var semanticSection = popover.querySelector('[data-section="semantic"]');
+    var sparqlSection = popover.querySelector('[data-section="sparql"]');
+    var titleInput = popover.querySelector('input[name="title"]');
+    var typeSelect = popover.querySelector('select[name="typeIri"]');
+    var propSelect = popover.querySelector('select[name="property"]');
+    var valueSelect = popover.querySelector('select[name="valueSelect"]');
+    var valueInput = popover.querySelector('input[name="valueInput"]');
+    var sparqlInput = popover.querySelector('textarea[name="sparql"]');
+
+    function close() {
+      if (popover.parentNode) popover.parentNode.removeChild(popover);
+      document.removeEventListener('pointerdown', onOutside, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+      if (root.__sempkmActiveCanvasPopover && root.__sempkmActiveCanvasPopover.el === popover) {
+        root.__sempkmActiveCanvasPopover = null;
+      }
+    }
+
+    function onOutside(e) {
+      if (popover.contains && popover.contains(e.target)) return;
+      if (anchorEl && anchorEl.contains && anchorEl.contains(e.target)) return;
+      close();
+    }
+
+    function onKeyDown(e) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close();
+      }
+    }
+
+    document.addEventListener('pointerdown', onOutside, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    registerActivePopover(popover, close);
+
+    function findTypePreset(iri) {
+      for (var i = 0; i < presets.length; i++) {
+        if (presets[i].iri === iri) return presets[i];
+      }
+      return null;
+    }
+
+    function syncValueField() {
+      var tp = findTypePreset(typeSelect.value);
+      var propPath = propSelect.value;
+      var propDef = null;
+      if (tp && Array.isArray(tp.properties)) {
+        for (var i = 0; i < tp.properties.length; i++) {
+          if (tp.properties[i].path === propPath) {
+            propDef = tp.properties[i];
+            break;
+          }
+        }
+      }
+      if (propDef && Array.isArray(propDef.values) && propDef.values.length > 0) {
+        valueSelect.innerHTML = propDef.values.map(function (v) {
+          return '<option value="' + escapeHtml(v) + '">' + escapeHtml(v) + '</option>';
+        }).join('');
+        valueSelect.hidden = false;
+        valueInput.hidden = true;
+      } else {
+        valueSelect.hidden = true;
+        valueInput.hidden = false;
+      }
+    }
+
+    function syncPropertiesForType() {
+      var tp = findTypePreset(typeSelect.value);
+      var props = (tp && Array.isArray(tp.properties)) ? tp.properties : [];
+      var opts = ['<option value="">Select property\u2026</option>'];
+      for (var i = 0; i < props.length; i++) {
+        opts.push('<option value="' + escapeHtml(props[i].path) + '" data-label="' + escapeHtml(props[i].label || props[i].path) + '">' + escapeHtml(props[i].label || props[i].path) + '</option>');
+      }
+      propSelect.innerHTML = opts.join('');
+      syncValueField();
+    }
+
+    function setMode(mode) {
+      activeMode = mode;
+      var tabs = popover.querySelectorAll('.spatial-popover-tab');
+      for (var i = 0; i < tabs.length; i++) {
+        tabs[i].classList.toggle('is-active', tabs[i].dataset.mode === mode);
+      }
+      semanticSection.hidden = (mode === 'group');
+      sparqlSection.hidden = (mode !== 'pull');
+      if (titleInput && (!titleInput.value || titleInput.value === 'New Frame' || titleInput.value === 'SPARQL Pull' || titleInput.value === 'Drop-to-Assert')) {
+        titleInput.value = mode === 'pull' ? 'SPARQL Pull' : (mode === 'push' ? 'Drop-to-Assert' : 'New Frame');
+      }
+    }
+
+    popover.querySelector('.spatial-popover-close').addEventListener('click', close);
+    popover.querySelector('[data-action="cancel"]').addEventListener('click', close);
+    popover.querySelector('.spatial-popover-tabs').addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('.spatial-popover-tab') : null;
+      if (!btn || !btn.dataset.mode) return;
+      setMode(btn.dataset.mode);
+    });
+
+    typeSelect.addEventListener('change', syncPropertiesForType);
+    propSelect.addEventListener('change', syncValueField);
+
+    popover.querySelector('.spatial-popover-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var coords = (typeof cb.worldX === 'number' && typeof cb.worldY === 'number')
+        ? { x: snap(cb.worldX), y: snap(cb.worldY) }
+        : getDefaultFrameCoords(state);
+
+      var selectedType = findTypePreset(typeSelect.value);
+      var propPath = propSelect.value || '';
+      var propLabel = propPath;
+      if (selectedType && Array.isArray(selectedType.properties)) {
+        for (var pi = 0; pi < selectedType.properties.length; pi++) {
+          if (selectedType.properties[pi].path === propPath) {
+            propLabel = selectedType.properties[pi].label || propPath;
+            break;
+          }
+        }
+      }
+      var propValue = !valueSelect.hidden ? valueSelect.value : (valueInput.value || '').trim();
+      var title = (titleInput.value || '').trim() || (activeMode === 'pull' ? 'SPARQL Pull' : (activeMode === 'push' ? 'Drop-to-Assert' : 'Group'));
+
+      var frameObj = {
+        id: 'frame_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+        title: title,
+        x: coords.x,
+        y: coords.y,
+        width: DEFAULT_FRAME_W,
+        height: DEFAULT_FRAME_H,
+        mode: activeMode,
+        color: activeMode === 'push' ? 'teal' : (activeMode === 'pull' ? 'violet' : 'slate'),
+        collapsed: false,
+      };
+
+      if (activeMode === 'pull') {
+        frameObj.queryConfig = {
+          filterType: typeSelect.value || null,
+          filterTypeLabel: selectedType ? selectedType.label : null,
+          filterProperty: propPath || null,
+          filterPropertyLabel: propPath ? propLabel : null,
+          filterValue: propValue || null,
+          sparql: (sparqlInput.value || '').trim() || null,
+          limit: 20,
+        };
+      } else if (activeMode === 'push') {
+        frameObj.assertConfig = {
+          typeIri: typeSelect.value || null,
+          typeLabel: selectedType ? selectedType.label : null,
+          property: propPath || null,
+          propertyLabel: propPath ? propLabel : null,
+          value: propValue || '',
+        };
+      }
+
+      close();
+      if (typeof cb.onCreateFrame === 'function') {
+        cb.onCreateFrame(frameObj);
+      }
+    });
+
+    // Fetch presets from backend
+    getApiFetch()('/api/canvas/smart-frame/presets', { silent: true })
+      .then(function (r) { return r && r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (data) {
+        if (!data || !Array.isArray(data.types)) return;
+        presets = data.types;
+        var opts = ['<option value="">Any Type</option>'];
+        for (var i = 0; i < presets.length; i++) {
+          opts.push('<option value="' + escapeHtml(presets[i].iri) + '">' + escapeHtml(presets[i].label || presets[i].iri) + '</option>');
+        }
+        typeSelect.innerHTML = opts.join('');
+        if (presets.length > 0) {
+          typeSelect.value = presets[0].iri;
+          syncPropertiesForType();
+        }
+      });
+
+    if (titleInput && typeof titleInput.focus === 'function') {
+      try { titleInput.focus(); } catch (_) {}
+    }
+
+    return popover;
+  }
+
+  var api = {
+    DEFAULT_FRAME_W: DEFAULT_FRAME_W,
+    DEFAULT_FRAME_H: DEFAULT_FRAME_H,
+    renderFrames: renderFrames,
+    findDropTargetFrame: findDropTargetFrame,
+    highlightDropTarget: highlightDropTarget,
+    handleDropIntoFrame: handleDropIntoFrame,
+    refreshPullFrame: refreshPullFrame,
+    openCreateFramePopover: openCreateFramePopover,
+  };
+
+  root.SemPKMCanvasFrames = api;
+  root.__SemPKMCanvasModules = root.__SemPKMCanvasModules || {};
+  root.__SemPKMCanvasModules.frames = api;
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

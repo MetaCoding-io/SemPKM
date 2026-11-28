@@ -400,6 +400,10 @@ async function build() {
     'canvas-edges.js',
     'canvas-nodes.js',
     'canvas-embeds.js',
+    'canvas-lod.js',
+    'canvas-frames.js',
+    'canvas-mindmap.js',
+    'canvas-promote.js',
     'canvas-engine.js',
   ];
 
