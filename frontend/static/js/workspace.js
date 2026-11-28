@@ -3239,8 +3239,9 @@
       }
     });
 
-    // Capture ?tab= before initWorkspaceLayout's replaceState overwrites it
+    // Capture ?tab= and #hash BEFORE initWorkspaceLayout's replaceState overwrites them
     var _deepLinkTabId = new URLSearchParams(window.location.search).get('tab');
+    var _deepLinkHash = window.location.hash;
 
     // Initialize workspace layout (dockview)
     if (typeof window.SemPKM.initWorkspaceLayout === 'function') {
@@ -3335,14 +3336,26 @@
     initCommandPalette();
 
     // --- Handle deep-link hash to auto-open special tabs ---
-    if (window.location.hash === '#ontology-viewer' && typeof openOntologyTab === 'function') {
-      // Small delay to ensure dockview is fully initialized
-      setTimeout(function() { openOntologyTab(); }, 100);
+    // Uses _deepLinkHash captured before initWorkspaceLayout() because
+    // initWorkspaceLayout calls history.replaceState(), stripping window.location.hash.
+    if ((_deepLinkHash === '#ontology-viewer' || window.location.hash === '#ontology-viewer') && typeof openOntologyTab === 'function') {
+      openOntologyTab();
       // Clean hash from URL — preserve search params (e.g. ?tab=)
-      if (history.replaceState) {
+      if (window.location.hash && history.replaceState) {
         var noHashUrl = window.location.pathname + (window.location.search || '');
         history.replaceState(null, '', noHashUrl);
       }
+    }
+    if (!window.SemPKM._ontologyHashListenerBound) {
+      window.SemPKM._ontologyHashListenerBound = true;
+      window.addEventListener('hashchange', function () {
+        if (window.location.hash === '#ontology-viewer' && typeof openOntologyTab === 'function') {
+          openOntologyTab();
+          if (history.replaceState) {
+            history.replaceState(null, '', window.location.pathname + (window.location.search || ''));
+          }
+        }
+      });
     }
 
     // --- Explorer config: composable filter/group/sort system ---
@@ -4120,9 +4133,15 @@
     var params = [];
     if (selectedType) params.push('type=' + encodeURIComponent(selectedType));
     if (queryId) params.push('scope_query=' + encodeURIComponent(queryId));
+    var toolbar = sourceEl && typeof sourceEl.closest === 'function' ? sourceEl.closest('.view-toolbar') : null;
+    var filterInput = toolbar ? toolbar.querySelector('.view-filter-input') : null;
+    if (filterInput && filterInput.value.trim()) {
+      params.push('filter=' + encodeURIComponent(filterInput.value.trim()));
+    }
     if (params.length) url += '?' + params.join('&');
 
-    var target = document.querySelector('.group-editor-area');
+    var target = (sourceEl && typeof sourceEl.closest === 'function' && sourceEl.closest('.group-editor-area'))
+      || document.querySelector('.group-editor-area');
     if (target && typeof htmx !== 'undefined') {
       htmx.ajax('GET', url, { target: target, swap: 'innerHTML' });
     }
