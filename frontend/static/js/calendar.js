@@ -10,9 +10,21 @@
 (function () {
   'use strict';
 
-  // Resolve fullcalendar URL: prefer data attribute from template, fall back to asset path
+  // Resolve fullcalendar URLs: prefer data attributes from template, fall back to asset paths
   var _fcConfig = document.getElementById('fullcalendar-loader-config');
   var CDN = _fcConfig ? _fcConfig.getAttribute('data-fullcalendar-src') : '/js/fullcalendar.js';
+  var CDN_CSS = _fcConfig ? _fcConfig.getAttribute('data-fullcalendar-css-src') : '/css/fullcalendar.css';
+
+  function _ensureFullCalendarCss() {
+    var cfg = document.getElementById('fullcalendar-loader-config');
+    var cssHref = (cfg && cfg.getAttribute('data-fullcalendar-css-src')) || CDN_CSS;
+    if (!cssHref || document.querySelector('link[data-sempkm-fc-css="1"]')) return;
+    var link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = cssHref;
+    link.setAttribute('data-sempkm-fc-css', '1');
+    document.head.appendChild(link);
+  }
 
   // Named handlers for document-level events — stored here so we can
   // removeEventListener with the same reference on cleanup / reinit.
@@ -104,6 +116,22 @@
     });
   }
 
+  function _decorateCalendarEvent(evt) {
+    if (!evt || typeof evt !== 'object') return evt;
+    var ep = evt.extendedProps || {};
+    var classes = Array.isArray(evt.classNames) ? evt.classNames.slice() : [];
+    if ((ep.sourceType === 'Task' || ep.sourceType === 'task') && classes.indexOf('fc-event-task') === -1) {
+      classes.push('fc-event-task');
+    }
+    if ((ep.sourceType === 'Event' || ep.sourceType === 'event') && classes.indexOf('fc-event-event') === -1) {
+      classes.push('fc-event-event');
+    }
+    if (ep.isVirtual && classes.indexOf('fc-event-recurring') === -1) {
+      classes.push('fc-event-recurring');
+    }
+    return Object.assign({}, evt, { classNames: classes });
+  }
+
   /**
    * Boot the FullCalendar instance inside the given container.
    *
@@ -139,7 +167,7 @@
             center: 'title',
             right: 'dayGridMonth,timeGridWeek,timeGridDay'
           },
-          events: data.events || [],
+          events: (data.events || []).map(_decorateCalendarEvent),
           height: '100%',
 
           /* ── Editable / selectable ── */
@@ -152,16 +180,6 @@
           droppable: true,
           drop: function (info) {
             handleExternalDrop(info, cal);
-          },
-
-          /* ── Color-code by sourceType + recurring indicator ── */
-          eventClassNames: function (arg) {
-            var ep = arg.event.extendedProps || {};
-            var classes = [];
-            if (ep.sourceType === 'Task' || ep.sourceType === 'task') classes.push('fc-event-task');
-            if (ep.sourceType === 'Event' || ep.sourceType === 'event') classes.push('fc-event-event');
-            if (ep.isVirtual) classes.push('fc-event-recurring');
-            return classes;
           },
 
           /* ── Click to open object tab (virtual events → master) ── */
@@ -258,7 +276,7 @@
             .then(function (data) {
               cal.removeAllEvents();
               (data.events || []).forEach(function (evt) {
-                cal.addEvent(evt);
+                cal.addEvent(_decorateCalendarEvent(evt));
               });
               SemPKM.debug('calendar', 'scope sync complete:', (data.events || []).length, 'events');
             })
@@ -299,11 +317,14 @@
    * Public entry point — lazy-loads FullCalendar CDN if needed, then initializes.
    */
   window.SemPKM.initCalendar = function (containerId, dataUrl) {
+    _ensureFullCalendarCss();
     if (typeof FullCalendar !== 'undefined') {
       _initCalendar(containerId, dataUrl);
     } else {
+      var cfg = document.getElementById('fullcalendar-loader-config');
+      var jsSrc = (cfg && cfg.getAttribute('data-fullcalendar-src')) || CDN;
       var script = document.createElement('script');
-      script.src = CDN;
+      script.src = jsSrc;
       script.onload = function () { _initCalendar(containerId, dataUrl); };
       script.onerror = function () {
         console.error('[calendar] failed to load FullCalendar CDN');

@@ -30,7 +30,7 @@
 
 {% elif date_fields %}
 <div id="calendar-container" class="calendar-container" data-testid="calendar-view" style="flex:1 1 auto;min-height:0;width:100%;height:100%;"></div>
-<script id="fullcalendar-loader-config" data-fullcalendar-src="{{ 'fullcalendar.js' | asset_url }}"></script>
+<script id="fullcalendar-loader-config" data-fullcalendar-src="{{ 'fullcalendar.js' | asset_url }}" data-fullcalendar-css-src="{{ 'fullcalendar.css' | asset_url }}"></script>
 
 <script>
 (function() {

@@ -19,22 +19,23 @@
     "cytoscape-dagre": "2.5.0",
     "cytoscape-fcose": "2.2.0",
     "dagre": "0.8.5",
-    "dockview-core": "4.11.0",
+    "dockview-core": "8.10.0",
     "dompurify": "3.5.0",
     "driver.js": "1.14.0",
     "frappe-gantt": "1.2.2",
-    "fullcalendar": "6.1.17",
-    "gridstack": "10.3.1",
+    "fullcalendar": "7.1.5",
+    "gridstack": "14.1.1",
     "highlight.js": "11.12.0",
     "htmx.org": "2.0.11",
     "layout-base": "2.0.1",
     "leaflet": "1.9.4",
     "leaflet.markercluster": "1.5.3",
-    "lucide": "0.575.0",
-    "marked": "17.0.5",
-    "marked-highlight": "2.2.4"
+    "lucide": "1.83.0",
+    "marked": "18.3.0",
+    "marked-highlight": "2.2.4",
+    "temporal-polyfill": "1.0.7"
   },
   "devDependencies": {
-    "esbuild": "^0.25.0"
+    "esbuild": "^0.28.2"
   }
 }

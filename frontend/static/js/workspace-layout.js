@@ -379,8 +379,12 @@
     });
 
     // Wire active panel change: dispatch sempkm:tab-activated
-    dv.onDidActivePanelChange(function (panel) {
-      if (!panel) return;
+    // Dockview 8.x emits { panel, ... } (DockviewActivePanelChangeEvent); support both shapes.
+    dv.onDidActivePanelChange(function (evtOrPanel) {
+      var panel = (evtOrPanel && typeof evtOrPanel === 'object' && 'panel' in evtOrPanel)
+        ? evtOrPanel.panel
+        : evtOrPanel;
+      if (!panel || !panel.id) return;
       var params = panel.params || {};
       var isObjectTab = !params.isView && !params.isSpecial;
       var groupId = panel.group ? panel.group.id : null;

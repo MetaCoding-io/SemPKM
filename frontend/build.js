@@ -186,14 +186,13 @@ async function build() {
   console.log(`   ${wsVendorJsFile}`);
 
   // =========================================================================
-  // 4. WORKSPACE-VENDOR CSS — dockview CSS + bridge CSS
+  // 4. WORKSPACE-VENDOR CSS — dockview-sempkm-bridge CSS
+  //    (dockview-core 8.x injects its own core styles via dockview-core.min.js)
   // =========================================================================
-  const dockviewCss = readVendor('dockview-core/dist/styles/dockview.css');
   const bridgeCss = fs.readFileSync(
     path.join(STATIC, 'css', 'dockview-sempkm-bridge.css'), 'utf8'
   );
-  const wsVendorCssConcat = `${dockviewCss}\n${bridgeCss}`;
-  const wsVendorCssMinified = await esbuild.transform(wsVendorCssConcat, {
+  const wsVendorCssMinified = await esbuild.transform(bridgeCss, {
     minify: true,
     loader: 'css',
   });
@@ -225,16 +224,36 @@ async function build() {
   console.log(`   ${gridstackCssFile}`);
 
   // =========================================================================
-  // 5b. FULLCALENDAR BUNDLE — pre-built global IIFE, just content-hash
+  // 5b. FULLCALENDAR 7 BUNDLES — Temporal polyfill + FullCalendar all/global
+  //     + classic theme JS & CSS
   // =========================================================================
-  console.log('4b. Building fullcalendar bundle...');
+  console.log('4b. Building fullcalendar bundles...');
 
-  const fullcalendarJs = fs.readFileSync(
-    path.join(NODE_MODULES, 'fullcalendar/index.global.min.js')
-  );
-  const fullcalendarJsFile = writeHashed('fullcalendar', '.min.js', fullcalendarJs);
+  const temporalGlobal = readVendor('temporal-polyfill/global.js');
+  const fullcalendarAllGlobal = readVendor('fullcalendar/all/global.js');
+  const fullcalendarThemeGlobal = readVendor('fullcalendar/themes/classic/global.js');
+  const fullcalendarConcat =
+    `/* temporal-polyfill */\nif (typeof globalThis.Temporal === 'undefined') {\n${temporalGlobal}\n}\n;\n` +
+    `/* fullcalendar/all/global.js */\n${fullcalendarAllGlobal}\n;\n` +
+    `/* fullcalendar/themes/classic/global.js */\n${fullcalendarThemeGlobal}\n;\n`;
+  const fullcalendarJsMinified = await esbuild.transform(fullcalendarConcat, {
+    minify: true,
+    target: 'es2020',
+  });
+  const fullcalendarJsFile = writeHashed('fullcalendar', '.min.js', fullcalendarJsMinified.code);
   manifest['fullcalendar.js'] = fullcalendarJsFile;
-  console.log(`   ${fullcalendarJsFile} (${(fullcalendarJs.length / 1024).toFixed(0)}KB)`);
+  console.log(`   ${fullcalendarJsFile} (${(Buffer.byteLength(fullcalendarJsMinified.code) / 1024).toFixed(0)}KB)`);
+
+  const fcSkeletonCss = readVendor('fullcalendar/skeleton.css');
+  const fcThemeCss = readVendor('fullcalendar/themes/classic/theme.css');
+  const fcPaletteCss = readVendor('fullcalendar/themes/classic/palette.css');
+  const fcCssMinified = await esbuild.transform(`${fcSkeletonCss}\n${fcThemeCss}\n${fcPaletteCss}`, {
+    minify: true,
+    loader: 'css',
+  });
+  const fullcalendarCssFile = writeHashed('fullcalendar', '.min.css', fcCssMinified.code);
+  manifest['fullcalendar.css'] = fullcalendarCssFile;
+  console.log(`   ${fullcalendarCssFile}`);
 
   // =========================================================================
   // 5c. LEAFLET + MARKERCLUSTER BUNDLES — UMD JS concat + CSS concat
