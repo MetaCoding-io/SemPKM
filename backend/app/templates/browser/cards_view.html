@@ -13,7 +13,7 @@
             hx-swap="innerHTML"
             hx-include="this"
             name="group_by"
-            hx-vals='{"page": "1", "page_size": "{{ page_size }}", "filter": "{{ current_filter }}"{% if selected_type is defined and selected_type %}, "type": "{{ selected_type }}"{% endif %}}'>
+            hx-vals='{"page": "1", "page_size": "{{ page_size }}", "filter": "{{ current_filter }}"{% if selected_type is defined and selected_type %}, "type": "{{ selected_type }}"{% endif %}{% if scope_query is defined and scope_query %}, "scope_query": "{{ scope_query }}"{% endif %}}'>
         <option value="">None</option>
         {% for col in columns %}
         <option value="{{ col.iri }}"{% if group_by == col.iri %} selected{% endif %}>{{ col.name }}</option>
@@ -100,6 +100,10 @@
 <div class="view-empty-state">
     {% if current_filter %}
     <p>No results matching "{{ current_filter }}"</p>
+    {% elif scope_query and selected_type %}
+    <p>No objects match both the selected Type and Scope query. Try setting Type to "All Types" or Scope to "All Objects".</p>
+    {% elif scope_query %}
+    <p>No objects match the selected Scope query.</p>
     {% else %}
     <p>No objects found for this view.</p>
     {% endif %}

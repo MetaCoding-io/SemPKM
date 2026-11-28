@@ -46,9 +46,6 @@
 {% if cls.has_subclasses %}
 <div id="tbox-children-{{ safe_id }}" class="tbox-children"></div>
 {% endif %}
-    {% endif %}
-</div>
-<div id="tbox-children-{{ safe_id }}" class="tree-children"></div>
 {% endfor %}
 {% else %}
 <div class="tree-empty tree-empty-leaf">No subclasses</div>

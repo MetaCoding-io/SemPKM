@@ -661,9 +661,13 @@ class QueryService:
             triples.append(f"<{view}> <{PRED_TYPE_FILTER}> {_lit(type_filter)} .")
         if scope_query_id:
             triples.append(f"<{view}> <{PRED_SCOPE_QUERY}> '{_esc(scope_query_id)}' .")
-            # Link to the saved query if the scope query is a valid UUID
-            query_iri = _query_iri(scope_query_id)
-            triples.append(f"<{view}> <{PRED_FROM_QUERY}> <{query_iri}> .")
+            # Link to the saved query only when scope_query_id is a valid user-query UUID
+            try:
+                uuid.UUID(scope_query_id)
+                query_iri = _query_iri(scope_query_id)
+                triples.append(f"<{view}> <{PRED_FROM_QUERY}> <{query_iri}> .")
+            except ValueError:
+                pass
 
         triples_str = "\n    ".join(triples)
         sparql = f"INSERT DATA {{\n  GRAPH <{QUERIES_GRAPH}> {{\n    {triples_str}\n  }}\n}}"
@@ -829,6 +833,49 @@ class QueryService:
         user_queries = await self.list_user_queries(user_id)
         model_queries = await self.list_model_queries()
         return user_queries + model_queries
+
+    async def resolve_query(
+        self, query_id: str, user_id: uuid.UUID
+    ) -> SavedQueryData | None:
+        """Resolve a saved query by either user UUID or model query slug/IRI.
+
+        Used by view scope filtering so both user saved queries (UUIDs) and
+        installed Mental Model queries (slugs like ``active-projects``) work.
+        """
+        if not query_id:
+            return None
+
+        # 1. Try UUID lookup (owned by user, then shared with user)
+        try:
+            query_uuid = uuid.UUID(query_id)
+        except ValueError:
+            query_uuid = None
+
+        if query_uuid is not None:
+            saved = await self.get_query(query_uuid, user_id)
+            if saved is not None:
+                return saved
+            shared_queries = await self.list_shared_with_me(user_id)
+            for sq in shared_queries:
+                if sq.id == str(query_uuid):
+                    return SavedQueryData(
+                        id=sq.id,
+                        name=sq.name,
+                        description=sq.description,
+                        query_text=sq.query_text,
+                        created_at=sq.created_at,
+                        updated_at=sq.updated_at,
+                        readonly=True,
+                    )
+
+        # 2. Fall back to model queries (matched by slug ID or full IRI suffix)
+        target_slug = _extract_query_uuid(query_id)
+        model_queries = await self.list_model_queries()
+        for mq in model_queries:
+            if mq.id == query_id or mq.id == target_slug:
+                return mq
+
+        return None
 
 
 # ---------- IRI extraction helpers ----------

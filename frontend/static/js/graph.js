@@ -63,10 +63,10 @@
 
     try {
       var el = lucide.createElement(iconDef, {
-        width: 20,
-        height: 20,
+        width: 24,
+        height: 24,
         stroke: strokeColor,
-        'stroke-width': 1.5
+        'stroke-width': 2
       });
       var svgHtml = el.outerHTML;
       var dataUri = 'data:image/svg+xml;utf8,' + encodeURIComponent(svgHtml);
@@ -116,6 +116,7 @@
           'width': 30,
           'height': 30,
           'background-color': nodeBg,
+          'background-image': 'none',
           'border-width': 1,
           'border-color': nodeBorder,
           'shape': 'ellipse',
@@ -223,8 +224,8 @@
         var iconInfo = graphIcons[iri];
         if (iconInfo && iconInfo.icon) {
           if (iconMode) {
-            // Icon mode: render Lucide SVG as background-image, uniform ellipse shape
-            var svgUri = _lucideSvgDataUri(iconInfo.icon, nodeColor);
+            // Icon mode: render high-contrast white Lucide SVG on colored node circles
+            var svgUri = _lucideSvgDataUri(iconInfo.icon, '#ffffff');
             if (svgUri) {
               styles.push({
                 selector: 'node[type = "' + iri + '"]',
@@ -233,8 +234,8 @@
                   'background-image': svgUri,
                   'background-fit': 'contain',
                   'background-clip': 'none',
-                  'background-width': '60%',
-                  'background-height': '60%'
+                  'background-width': '62%',
+                  'background-height': '62%'
                 }
               });
             } else {
@@ -403,6 +404,16 @@
 
     // Update icon toggle button to reflect loaded preference
     _updateIconToggleButton();
+
+    // If icon map hasn't finished loading yet, fetch it on demand and refresh node styles
+    if (!window.SemPKM._sempkmIcons || !window.SemPKM._sempkmIcons.graph || Object.keys(window.SemPKM._sempkmIcons.graph).length === 0) {
+      _ensureIconsLoaded().then(function (loaded) {
+        if (loaded && window.SemPKM._sempkmGraph === cy && !cy.destroyed()) {
+          var darkNow = document.documentElement.getAttribute('data-theme') === 'dark';
+          cy.style().fromJson(buildSemanticStyle(window.SemPKM._sempkmTypeColors || {}, darkNow, _currentIconMode)).update();
+        }
+      });
+    }
 
     // Register cleanup for htmx:beforeCleanupElement
     if (typeof window.SemPKM.registerCleanup === 'function' && container.id) {
@@ -976,6 +987,24 @@
 
   // --- Icon Mode Toggle ---
 
+  function _ensureIconsLoaded() {
+    if (window.SemPKM._sempkmIcons && window.SemPKM._sempkmIcons.graph && Object.keys(window.SemPKM._sempkmIcons.graph).length > 0) {
+      return Promise.resolve(true);
+    }
+    var fetchFn = window.SemPKM.apiFetch || window.apiFetch;
+    if (typeof fetchFn !== 'function') return Promise.resolve(false);
+    return fetchFn('/browser/icons', { credentials: 'include', silent: true })
+      .then(function (r) { return r && r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (data && data.graph) {
+          window.SemPKM._sempkmIcons = data;
+          return true;
+        }
+        return false;
+      })
+      .catch(function () { return false; });
+  }
+
   /**
    * Set icon mode and rebuild the graph stylesheet.
    * @param {string} mode - 'icon' or 'shape'
@@ -985,15 +1014,24 @@
     if (!cy) return;
 
     _currentIconMode = (mode === 'icon');
-    localStorage.setItem('sempkm_graph_icon_mode', mode);
+    try { localStorage.setItem('sempkm_graph_icon_mode', mode); } catch (_) {}
 
     // Clear SVG URI cache when switching modes (stroke color may differ)
     _svgUriCache = {};
 
-    var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    cy.style().fromJson(buildSemanticStyle(window.SemPKM._sempkmTypeColors || {}, isDark, _currentIconMode)).update();
+    var applyStyle = function () {
+      var activeCy = window.SemPKM._sempkmGraph;
+      if (!activeCy || activeCy.destroyed()) return;
+      var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      activeCy.style().fromJson(buildSemanticStyle(window.SemPKM._sempkmTypeColors || {}, isDark, _currentIconMode)).update();
+      _updateIconToggleButton();
+    };
 
-    _updateIconToggleButton();
+    if (_currentIconMode && (!window.SemPKM._sempkmIcons || !window.SemPKM._sempkmIcons.graph || Object.keys(window.SemPKM._sempkmIcons.graph).length === 0)) {
+      _ensureIconsLoaded().then(applyStyle);
+    } else {
+      applyStyle();
+    }
   }
 
   /**
@@ -1005,20 +1043,22 @@
   }
 
   /**
-   * Update the icon toggle button's active state and label.
+   * Update all icon toggle buttons' active state and label.
    */
   function _updateIconToggleButton() {
-    var btn = document.getElementById('graph-icon-toggle');
-    if (!btn) return;
-
-    if (_currentIconMode) {
-      btn.classList.add('active');
-      var span = btn.querySelector('span');
-      if (span) span.textContent = 'Icons On';
-    } else {
-      btn.classList.remove('active');
-      var span = btn.querySelector('span');
-      if (span) span.textContent = 'Icons';
+    var btns = document.querySelectorAll('.graph-icon-toggle-btn');
+    for (var i = 0; i < btns.length; i++) {
+      var btn = btns[i];
+      btn.setAttribute('aria-pressed', _currentIconMode ? 'true' : 'false');
+      if (_currentIconMode) {
+        btn.classList.add('active');
+        var span = btn.querySelector('span');
+        if (span) span.textContent = 'Icons On';
+      } else {
+        btn.classList.remove('active');
+        var span2 = btn.querySelector('span');
+        if (span2) span2.textContent = 'Icons';
+      }
     }
   }
 

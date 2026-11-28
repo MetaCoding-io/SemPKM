@@ -190,8 +190,9 @@ def scope_to_current_graph(
     if re.search(r'\bFROM\s+', stripped_upper):
         return query
 
-    # Already has GRAPH clause referencing current graph
-    if CURRENT_GRAPH in query:
+    # Already has GRAPH clause referencing current graph (ignore FILTERs mentioning the IRI)
+    stripped = _strip_sparql_strings(query)
+    if re.search(rf'\bGRAPH\s+<{re.escape(CURRENT_GRAPH)}>', stripped, re.IGNORECASE):
         return query
 
     # Inject FROM <current> (and optionally FROM <inferred>, <mirrored>, and shared graphs) before WHERE

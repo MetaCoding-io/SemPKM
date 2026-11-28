@@ -411,7 +411,7 @@ WHERE {{
 
         scope_clause = ""
         if scope_filter:
-            scope_clause = f"  {{ SELECT ?s WHERE {{ {scope_filter} }} }}\n"
+            scope_clause = f"  {{ SELECT DISTINCT ?s WHERE {{ {scope_filter} }} }}\n"
 
         return (
             "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\n"
@@ -446,7 +446,7 @@ WHERE {{
 
         scope_clause = ""
         if scope_filter:
-            scope_clause = f"  {{ SELECT ?s WHERE {{ {scope_filter} }} }}\n"
+            scope_clause = f"  {{ SELECT DISTINCT ?s WHERE {{ {scope_filter} }} }}\n"
 
         optionals: list[str] = []
         for shape, col in zip(shapes, columns):
@@ -476,7 +476,7 @@ WHERE {{
 
         scope_clause = ""
         if scope_filter:
-            scope_clause = f"  {{ SELECT ?s WHERE {{ {scope_filter} }} }}\n"
+            scope_clause = f"  {{ SELECT DISTINCT ?s WHERE {{ {scope_filter} }} }}\n"
 
         return (
             "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\n"
@@ -3716,21 +3716,21 @@ def extract_scope_where_body(query_text: str) -> str:
     """Extract WHERE clause body from a saved query, normalizing to ?s.
 
     For views, the scope sub-select must output ``?s`` (the subject variable
-    used in generic view queries).  This function extracts the WHERE body
-    and renames the primary SELECT variable to ``?s`` if it differs.
+    used in generic view queries).  Uses brace-depth extraction so queries with
+    trailing ``ORDER BY`` / ``GROUP BY`` / ``LIMIT`` modifiers work properly,
+    and renames the primary SELECT variable to ``?s`` using word boundaries.
 
     Returns empty string on parse failure.
     """
-    match = re.search(r'WHERE\s*\{(.+)\}\s*$', query_text, re.IGNORECASE | re.DOTALL)
-    if not match:
+    body = _extract_where_body(query_text)
+    if not body:
         return ""
-    body = match.group(1).strip()
     # Find the first SELECT variable to know what to rename
     select_match = re.search(r'SELECT\s+(?:DISTINCT\s+)?(\?\w+)', query_text, re.IGNORECASE)
     if select_match:
         select_var = select_match.group(1)
         if select_var != '?s':
-            body = body.replace(select_var, '?s')
+            body = re.sub(rf'{re.escape(select_var)}\b', '?s', body)
     return body
 
 # Label property IRIs for display label extraction from CONSTRUCT results
