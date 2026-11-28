@@ -59,7 +59,7 @@
     <h3 class="docs-section-title">{{ section.title }}</h3>
     <div class="docs-links">
       {% for link in section['items'] %}
-      <a href="{{ link.url }}" target="_blank" class="docs-link-item">
+      <a href="{{ link.url }}" target="_blank" rel="noopener" class="docs-link-item">
         <i data-lucide="{{ link.icon }}"></i>
         <span>{{ link.title }}</span>
       </a>
