@@ -11,6 +11,8 @@ These shortcuts work from anywhere in the workspace.
 | `Alt+K` (or `F1`) | Open command palette | Opens the command palette for quick access to actions, views, and recently opened objects. |
 | `Alt+S` | Save current object | Saves both form properties and Markdown body content of the active tab. |
 | `Alt+W` | Close current tab | Closes the active tab in the active editor group. |
+| `Ctrl+Shift+T` | Reopen closed tab | Reopens the most recently closed workspace tab. |
+| `Alt+Shift+V` | Run validation | Runs SHACL validation on the knowledge graph. |
 | `Alt+N` | New object | Opens the type picker to create a new object. Available via the command palette. |
 | `Alt+E` | Toggle edit mode | Switches the active object between read mode and edit mode. |
 | `Alt+,` | Open Settings | Opens the Settings tab in the active editor group. |
@@ -46,7 +48,7 @@ The following actions are available through the command palette (`Alt+K`) and ma
 |--------|----------------|----------|
 | New Object | Objects | `Alt+N` |
 | Toggle Edit Mode | Objects | `Alt+E` |
-| Run Validation | Tools | -- |
+| Run Validation | Tools | `Alt+Shift+V` |
 | Split Right | View | `Alt+\` |
 | Close Group | View | -- |
 | Toggle Panel | View | `Alt+J` |

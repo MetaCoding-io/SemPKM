@@ -41,12 +41,12 @@ Without SMTP configured, the setup token and magic link tokens are only visible 
 
 ### Reverse Proxy and HTTPS
 
-The default Docker Compose configuration exposes the frontend on port 3000 (HTTP) and the API on port 8001 (HTTP). For production, place a reverse proxy in front of SemPKM to handle TLS termination.
+The default Docker Compose configuration exposes the frontend on port 4000 (HTTP) and the API on port 8001 (HTTP). For production, place a reverse proxy in front of SemPKM to handle TLS termination.
 
 A common setup uses Nginx, Caddy, or Traefik as the edge proxy:
 
 ```
-Internet -> Reverse Proxy (HTTPS :443) -> SemPKM Frontend (:3000) -> API (:8001)
+Internet -> Reverse Proxy (HTTPS :443) -> SemPKM Frontend (:4000) -> API (:8001)
 ```
 
 Example Nginx reverse proxy configuration:
@@ -69,13 +69,13 @@ server {
 }
 ```
 
-> **Note:** SemPKM's session cookies do not currently set the `Secure` flag automatically. When serving over HTTPS, the reverse proxy handles the encryption layer. Ensure your proxy strips and re-adds headers correctly so the backend receives forwarded protocol information.
+> **Note:** SemPKM sets the `Secure` flag on session cookies by default (`COOKIE_SECURE=true`, see [Security Model](../security-model.md)). Only set `COOKIE_SECURE=false` for local HTTP development without TLS. Ensure your reverse proxy strips and re-adds forwarded protocol headers cleanly.
 
 ### Firewall Considerations
 
 In production, only the reverse proxy port (443) should be exposed to the internet. Lock down direct access to:
 
-- Port 3000 (frontend) -- bind to `127.0.0.1:3000:80` in `docker-compose.yml`
+- Port 4000 (frontend) -- bind to `127.0.0.1:4000:80` in `docker-compose.yml`
 - Port 8001 (API) -- bind to `127.0.0.1:8001:8000`
 - The triplestore has no published ports by default, which is correct for production
 
@@ -88,7 +88,7 @@ services:
       - "127.0.0.1:8001:8000"
   frontend:
     ports:
-      - "127.0.0.1:3000:80"
+      - "127.0.0.1:4000:80"
 ```
 
 ## PostgreSQL

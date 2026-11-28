@@ -98,7 +98,7 @@ If an article has no extracted body content, the reading pane falls back to show
 
 ### Adding a Feed by URL
 
-1. Click the **Subscribe** button in the feed sidebar (or use the command palette: `Ctrl+K` → "Subscribe to Feed...").
+1. Click the **Subscribe** button in the feed sidebar (or use the command palette: `Alt+K` → "Subscribe to Feed...").
 2. Enter the feed URL (RSS, Atom, or JSON Feed) in the dialog.
 3. Click **Subscribe**.
 
@@ -149,7 +149,7 @@ Stars are stored as `rss:isStarred` properties on the article object — they su
 
 Articles are marked as read automatically when opened (if the setting is enabled). You can also:
 
-- **Mark All as Read** — available in the command palette (`Ctrl+K` → "Mark All as Read") or via the reader UI. This marks every unread article in the current feed selection as read.
+- **Mark All as Read** — available in the command palette (`Alt+K` → "Mark All as Read") or via the reader UI. This marks every unread article in the current feed selection as read.
 
 Read state is tracked via the `rss:isRead` property on each article object.
 
@@ -190,7 +190,7 @@ Up to 10 related articles are shown, each clickable to open in the object browse
 
 ### Command Palette
 
-The RSS Reader adds three entries to the command palette (`Ctrl+K`):
+The RSS Reader adds three entries to the command palette (`Alt+K`):
 
 | Command | Action |
 |---------|--------|

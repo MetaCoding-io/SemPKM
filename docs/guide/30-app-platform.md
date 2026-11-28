@@ -264,7 +264,7 @@ Contributions add content to existing workspace areas:
 
 - **`rightPane`** — a tab in the right sidebar panel, showing contextual info about the selected object (receives `?iri=...`).
 - **`views`** — a custom view type in the explorer's view list.
-- **`commandPalette`** — entries in the command palette (Ctrl+K) that open dialogs or trigger actions.
+- **`commandPalette`** — entries in the command palette (`Alt+K` / `F1`) that open dialogs or trigger actions.
 
 #### Level 3: Object Renderer Overrides
 

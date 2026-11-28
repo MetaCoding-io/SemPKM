@@ -27,7 +27,7 @@ const VIEWPORT = { width: 1440, height: 900 };
 async function forceLightMode(page: import('@playwright/test').Page) {
   await page.evaluate(() => {
     document.documentElement.setAttribute('data-theme', 'light');
-    localStorage.setItem('sempkm_theme', 'light');
+    try { localStorage.setItem('sempkm_theme', 'light'); } catch (_) {}
   });
 }
 

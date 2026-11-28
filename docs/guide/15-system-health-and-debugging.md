@@ -157,7 +157,7 @@ Click **Execute** to submit the JSON to the command API.
 
 The SPARQL Console gives you direct read access to the RDF triplestore, letting you run arbitrary SPARQL queries against all your data. This is the most powerful exploration tool in SemPKM.
 
-Access it by navigating to `/sparql`.
+Access it via **Admin → SPARQL Console** in the sidebar (which opens `/browser/?panel=sparql`), or press `Alt+J` in the Object Browser and select the **SPARQL** tab. (Guest users do not have access to the SPARQL Console.)
 
 <!-- Screenshot: SPARQL Console showing the query text area with a sample SELECT query, the Run Query and Add Prefixes buttons, and a results table below -->
 

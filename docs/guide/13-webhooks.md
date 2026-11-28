@@ -78,8 +78,8 @@ Webhook configuration is available to the **owner** only, through the Admin Port
 
 ### Accessing the Webhook Page
 
-1. Click **Admin** in the left sidebar (or navigate to `/admin`).
-2. On the Admin Portal landing page, click **Configure Webhooks** (or go directly to `/admin/webhooks`).
+1. Expand the **Admin** section in the left sidebar.
+2. Click **Webhooks** (or navigate directly to `/admin/webhooks`).
 
 ![Admin portal webhooks configuration page](images/14-admin-webhooks.png)
 

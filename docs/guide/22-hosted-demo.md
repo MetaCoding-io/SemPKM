@@ -22,7 +22,7 @@ To launch a demo instance locally:
 
 ```bash
 # Clone the repository
-git clone https://github.com/your-org/sempkm.git
+git clone https://github.com/MetaCoding-io/SemPKM.git
 cd sempkm
 
 # Deploy the demo stack (builds, starts, seeds data)

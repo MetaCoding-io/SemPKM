@@ -47,4 +47,4 @@ npm run screenshots:headed
 | `20-bottom-panel.png` | Bottom panel open with Event Log |
 | `21-vfs-browser.png` | Virtual Filesystem file browser (markdown projections) |
 | `22-spatial-canvas.png` | Spatial canvas with draggable objects |
-| `23-sparql-console.png` | Interactive SPARQL console (Yasgui) |
+| `23-sparql-console.png` | Interactive SPARQL console (CodeMirror 6) |

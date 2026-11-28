@@ -58,7 +58,7 @@ At the bottom of the sidebar sits the **User Area**, displaying your avatar (an 
 
 ## The Explorer Panel (Left Column)
 
-The left column of the workspace is titled **Explorer** and contains two collapsible sections: Objects and Views.
+The left column of the workspace is titled **Explorer** and contains collapsible sections: **Favorites**, **Objects**, **Views**, **Queries**, **Dashboards**, **Workflows**, **Apps**, and **Shared** (when federated graphs are configured).
 
 ### The Objects Section
 
@@ -293,7 +293,7 @@ The panel's open/closed state, height, active tab, and maximized state are all s
 
 ### Panel Tabs
 
-The bottom panel has three tabs:
+The bottom panel has five tabs: **EVENT LOG**, **INFERENCE**, **AI COPILOT**, **LINT**, and **SPARQL** (for non-guest users):
 
 | Tab | Description |
 |-----|-------------|
