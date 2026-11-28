@@ -130,6 +130,7 @@
       attrs += ' data-wikilink-iri="' + escapeHtml(iri) + '"';
     }
     attrs += ' data-wikilink-title="' + escapeHtml(titleAttr) + '"';
+    attrs += ' title="Click to open · Alt+Click to expand on canvas"';
     return '<a ' + attrs + '>' + escapeHtml(displayText) + '</a>';
   }
 
@@ -239,6 +240,7 @@
         if (!href || href.indexOf('wikilink:') === 0) {
           a.setAttribute('href', '#');
         }
+        a.setAttribute('title', 'Click to open · Alt+Click to expand on canvas');
         continue;
       }
 

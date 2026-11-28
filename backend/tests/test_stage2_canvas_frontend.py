@@ -1557,3 +1557,271 @@ def test_runtime_canvas_markdown_links_and_wikilinks_clickable() -> None:
     assert res["ghostCount"] >= 2
     assert res["markdownEdgeCount"] >= 1
 
+
+def test_runtime_alt_click_wikilink_expand_and_wavy_dashed_edges() -> None:
+    """Verify Alt+Click wikilink canvas expansion, collision nudge, Undo, wavy dashed SVG path & parallel RDF fan-out, while preserving click/Ctrl+Click."""
+    script = DOM_HARNESS_JS + r"""
+(async () => {
+  const bodyCalls = [];
+  const metaCalls = [];
+  const batchEdgeCalls = [];
+  const suggestCalls = [];
+  const resolveCalls = [];
+
+  global.apiFetch = async (url, opts) => {
+    if (url.startsWith('/api/objects/suggest')) {
+      suggestCalls.push(url);
+      if (url.includes('Event%20Sourcing')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ([
+            { iri: 'urn:test:event-sourcing', title: 'Architecture Decision: Event Sourcing', typeLabel: 'Note' },
+          ]),
+        };
+      }
+      if (url.includes('CQRS')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ([
+            { iri: 'urn:test:cqrs', title: 'CQRS Pattern', typeLabel: 'Concept' },
+          ]),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ([]) };
+    }
+    if (url === '/api/canvas/resolve-wikilinks') {
+      const parsed = JSON.parse(opts.body);
+      resolveCalls.push(parsed.titles);
+      return { ok: true, status: 200, json: async () => ({ resolved: {} }) };
+    }
+    if (url.startsWith('/api/canvas/body')) {
+      bodyCalls.push(url);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ iri: 'urn:test:event-sourcing', body: 'Event sourcing stores state transitions as immutable events.' }),
+      };
+    }
+    if (url === '/api/canvas/nodes-meta') {
+      const parsed = JSON.parse(opts.body);
+      metaCalls.push(parsed.iris);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          meta: {
+            'urn:test:event-sourcing': {
+              typeIri: 'urn:bpkm:Note',
+              typeLabel: 'Note',
+              typeIcon: 'file-text',
+              typeColor: '#0f766e',
+            },
+            'urn:test:cqrs': {
+              typeIri: 'urn:bpkm:Concept',
+              typeLabel: 'Concept',
+              typeIcon: 'lightbulb',
+              typeColor: '#d97706',
+            },
+          },
+        }),
+      };
+    }
+    if (url === '/api/canvas/batch-edges') {
+      const parsed = JSON.parse(opts.body);
+      batchEdgeCalls.push(parsed.iris);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          edges: [
+            {
+              source: 'urn:test:source',
+              target: 'urn:test:event-sourcing',
+              predicate: 'urn:bpkm:relatedTo',
+              predicate_label: 'related to',
+            },
+          ],
+        }),
+      };
+    }
+    return { ok: true, status: 200, json: async () => ({ sessions: [], active_session_id: null }) };
+  };
+
+  const host = createCanvasDom('');
+  const inst = window.SemPKMCanvas.mount(host);
+  const rootEl = host.querySelector('#spatial-canvas-root');
+  const viewport = rootEl.querySelector('.spatial-canvas-viewport');
+  const layer = rootEl.querySelector('.spatial-canvas-layer');
+
+  // Verify buildWavyPath geometry directly
+  const { buildWavyPath } = global.__SemPKMCanvasModules.edges;
+  const straightWavy = buildWavyPath(100, 200, 320, 200, 0);
+  const curvedWavy = buildWavyPath(100, 200, 320, 200, 28);
+  const straightWaveSegs = (straightWavy.match(/\bC\b/g) || []).length;
+  const curvedWaveSegs = (curvedWavy.match(/\bC\b/g) || []).length;
+
+  window.SemPKMCanvas.importState({
+    nodes: [
+      {
+        id: 'urn:test:source',
+        title: 'Architecture Notes',
+        uri: 'urn:test:source',
+        x: 96,
+        y: 96,
+        markdown: 'Decisions: [[Architecture Decision: Event Sourcing]] and [[CQRS Pattern]]',
+      },
+    ],
+    edges: [],
+  });
+
+  const sourceEl = rootEl.querySelector('.spatial-node[data-node-id="urn:test:source"]');
+  const wikiLinks = sourceEl.querySelectorAll('.spatial-node-markdown a.sempkm-wikilink');
+  const esLink = wikiLinks.find(a => a.textContent === 'Architecture Decision: Event Sourcing');
+  const cqrsLink = wikiLinks.find(a => a.textContent === 'CQRS Pattern');
+  const tooltip = esLink ? esLink.getAttribute('title') : null;
+
+  // 1. Alt+Click on [[Architecture Decision: Event Sourcing]] expands canvas (no openTab, no inline edit!)
+  const altEvt1 = { type: 'click', target: esLink, altKey: true };
+  layer.dispatchEvent(altEvt1);
+  await new Promise(r => setTimeout(r, 40));
+
+  const nodesAfterFirstAlt = window.SemPKMCanvas.exportState().nodes;
+  const esNode = nodesAfterFirstAlt.find(n => n.id === 'urn:test:event-sourcing');
+  const editingAfterAlt1 = sourceEl.classList.contains('is-editing');
+  const openTabsAfterAlt1 = window.SemPKM._openedTabs.length;
+
+  // Inspect rendered SVG edges: should have 1 RDF edge (curved Q) + 1 Wikilink edge (wavy dashed C) fanned out cleanly!
+  const svg = viewport.querySelector('svg.spatial-edges');
+  const allEdgeEls = svg.querySelectorAll('.spatial-edge-line');
+  const wikiEdgeEls = svg.querySelectorAll('.spatial-edge-wikilink');
+  const rdfEdgeEls = allEdgeEls.filter(el => !el.classList.contains('spatial-edge-wikilink'));
+  const wikiEdgeEl = wikiEdgeEls[0];
+  const rdfEdgeEl = rdfEdgeEls[0];
+  const wikiPillTextEl = svg.querySelector('.spatial-edge-label-wikilink');
+  const rdfLabelEl = svg.querySelectorAll('.spatial-edge-label').find(el => !el.classList.contains('spatial-edge-label-wikilink'));
+
+  const wikiEdgeInfo = wikiEdgeEl ? {
+    tag: wikiEdgeEl.tagName.toLowerCase(),
+    cls: wikiEdgeEl.className,
+    fill: wikiEdgeEl.getAttribute('fill'),
+    dasharray: wikiEdgeEl.getAttribute('stroke-dasharray'),
+    markerEnd: wikiEdgeEl.getAttribute('marker-end'),
+    d: wikiEdgeEl.getAttribute('d'),
+    cCount: ((wikiEdgeEl.getAttribute('d') || '').match(/\bC\b/g) || []).length,
+  } : null;
+
+  const rdfEdgeInfo = rdfEdgeEl ? {
+    tag: rdfEdgeEl.tagName.toLowerCase(),
+    cls: rdfEdgeEl.className,
+    d: rdfEdgeEl.getAttribute('d'),
+  } : null;
+
+  const wikiLabelY = wikiPillTextEl ? Number(wikiPillTextEl.getAttribute('y')) : null;
+  const rdfLabelY = rdfLabelEl ? Number(rdfLabelEl.getAttribute('y')) : null;
+
+  // 2. Second Alt+Click on SAME wikilink -> does NOT duplicate node, selects existing target, no openTab!
+  const esLinkAfterRender = sourceEl.querySelectorAll('.spatial-node-markdown a.sempkm-wikilink')
+    .find(a => a.textContent === 'Architecture Decision: Event Sourcing');
+  layer.dispatchEvent({ type: 'click', target: esLinkAfterRender, altKey: true });
+  await new Promise(r => setTimeout(r, 30));
+  const nodeCountAfterDupAlt = window.SemPKMCanvas.exportState().nodes.length;
+  const selectedAfterDupAlt = inst.state.selectedNodeId;
+
+  // 3. Alt+Click on SECOND wikilink ([[CQRS Pattern]]) -> nudges downward by 120px to avoid stacking!
+  const cqrsLinkCurrent = sourceEl.querySelectorAll('.spatial-node-markdown a.sempkm-wikilink')
+    .find(a => a.textContent === 'CQRS Pattern');
+  layer.dispatchEvent({ type: 'click', target: cqrsLinkCurrent, altKey: true });
+  await new Promise(r => setTimeout(r, 30));
+  const cqrsNode = window.SemPKMCanvas.exportState().nodes.find(n => n.id === 'urn:test:cqrs');
+
+  // 4. Undo (Ctrl+Z) twice cleanly removes CQRS, then removes Event Sourcing back to initial 1-node canvas!
+  const undo1 = inst.undo();
+  const countAfterUndo1 = window.SemPKMCanvas.exportState().nodes.length;
+  const undo2 = inst.undo();
+  const countAfterUndo2 = window.SemPKMCanvas.exportState().nodes.length;
+
+  // 5. Regular click & Ctrl+Click STILL open object tab cleanly!
+  const esLinkFinal = sourceEl.querySelectorAll('.spatial-node-markdown a.sempkm-wikilink')
+    .find(a => a.textContent === 'Architecture Decision: Event Sourcing');
+  layer.dispatchEvent({ type: 'click', target: esLinkFinal });
+  await new Promise(r => setTimeout(r, 20));
+  layer.dispatchEvent({ type: 'click', target: esLinkFinal, ctrlKey: true });
+  await new Promise(r => setTimeout(r, 20));
+
+  console.log(JSON.stringify({
+    straightWaveSegs,
+    curvedWaveSegs,
+    straightDiffersFromCurved: straightWavy !== curvedWavy,
+    tooltip,
+    altPrevented: Boolean(altEvt1.defaultPrevented),
+    altStopped: Boolean(altEvt1._stopped),
+    editingAfterAlt1,
+    openTabsAfterAlt1,
+    esNode,
+    bodyCalls,
+    metaCalls,
+    batchEdgeCalls,
+    wikiEdgeInfo,
+    rdfEdgeInfo,
+    wikiPillText: wikiPillTextEl ? wikiPillTextEl.textContent : null,
+    rdfLabelText: rdfLabelEl ? rdfLabelEl.textContent : null,
+    labelSeparationY: (wikiLabelY !== null && rdfLabelY !== null) ? Math.abs(wikiLabelY - rdfLabelY) : null,
+    nodeCountAfterDupAlt,
+    selectedAfterDupAlt,
+    cqrsNode,
+    undo1,
+    countAfterUndo1,
+    undo2,
+    countAfterUndo2,
+    openedTabsFinal: window.SemPKM._openedTabs,
+  }));
+})();
+"""
+    res = _run_node(script)
+    assert res["straightWaveSegs"] >= 3
+    assert res["curvedWaveSegs"] >= 3
+    assert res["straightDiffersFromCurved"] is True
+    assert res["tooltip"] == "Click to open · Alt+Click to expand on canvas"
+    assert res["altPrevented"] is True
+    assert res["altStopped"] is True
+    assert res["editingAfterAlt1"] is False
+    assert res["openTabsAfterAlt1"] == 0
+    assert res["esNode"] is not None
+    assert res["esNode"]["x"] == 456  # snapToGrid(96 + 260 + 96) = 456
+    assert res["esNode"]["y"] == 96
+    assert "immutable events" in res["esNode"]["markdown"]
+    assert res["esNode"]["typeLabel"] == "Note"
+    assert any("urn%3Atest%3Aevent-sourcing" in u for u in res["bodyCalls"])
+    assert any("urn:test:event-sourcing" in iris for iris in res["metaCalls"])
+    assert len(res["batchEdgeCalls"]) >= 1
+    assert res["wikiEdgeInfo"] is not None
+    assert res["wikiEdgeInfo"]["tag"] == "path"
+    assert "spatial-edge-line" in res["wikiEdgeInfo"]["cls"]
+    assert "spatial-edge-line-markdown" in res["wikiEdgeInfo"]["cls"]
+    assert "spatial-edge-wikilink" in res["wikiEdgeInfo"]["cls"]
+    assert res["wikiEdgeInfo"]["fill"] == "none"
+    assert res["wikiEdgeInfo"]["dasharray"] == "7 5"
+    assert "spatial-edge-arrow-wikilink" in (res["wikiEdgeInfo"]["markerEnd"] or "")
+    assert res["wikiEdgeInfo"]["cCount"] >= 3
+    assert res["rdfEdgeInfo"] is not None
+    assert res["rdfEdgeInfo"]["tag"] == "path"
+    assert "Q " in (res["rdfEdgeInfo"]["d"] or "")
+    assert res["wikiPillText"] == "[[link]]"
+    assert res["rdfLabelText"] == "related to"
+    assert res["labelSeparationY"] is not None and res["labelSeparationY"] >= 36
+    assert res["nodeCountAfterDupAlt"] == 2
+    assert res["selectedAfterDupAlt"] == "urn:test:event-sourcing"
+    assert res["cqrsNode"] is not None
+    assert res["cqrsNode"]["x"] == 456
+    assert res["cqrsNode"]["y"] == 216  # 96 + 120px nudge!
+    assert res["undo1"] is True
+    assert res["countAfterUndo1"] == 2
+    assert res["undo2"] is True
+    assert res["countAfterUndo2"] == 1
+    assert len(res["openedTabsFinal"]) == 2
+    assert res["openedTabsFinal"][0]["iri"] == "urn:test:event-sourcing"
+    assert res["openedTabsFinal"][1]["iri"] == "urn:test:event-sourcing"
+
+

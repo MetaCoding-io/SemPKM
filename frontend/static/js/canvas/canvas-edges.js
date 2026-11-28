@@ -64,6 +64,7 @@
     var arrowId = 'spatial-edge-arrow-' + idSuffix;
     var inferredArrowId = 'spatial-edge-arrow-inferred-' + idSuffix;
     var mirroredArrowId = 'spatial-edge-arrow-mirrored-' + idSuffix;
+    var wikilinkArrowId = 'spatial-edge-arrow-wikilink-' + idSuffix;
 
     var svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('class', 'spatial-edges');
@@ -82,6 +83,9 @@
         '</marker>',
         '<marker id="', mirroredArrowId, '" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">',
           '<path d="M0,0 L0,6 L7,3 z" class="spatial-edge-arrow-path spatial-edge-arrow-mirrored"></path>',
+        '</marker>',
+        '<marker id="', wikilinkArrowId, '" markerWidth="12" markerHeight="10" refX="12" refY="5" orient="auto" markerUnits="userSpaceOnUse">',
+          '<path d="M1,1 L10,5 L1,9 L3.4,5 z" class="spatial-edge-arrow-path spatial-edge-arrow-wikilink"></path>',
         '</marker>',
       '</defs>',
       '<g class="spatial-edges-world" transform="translate(', state.translateX, ' ', state.translateY, ') scale(', state.scale, ')">',
@@ -107,6 +111,7 @@
       asserted: arrowId,
       inferred: inferredArrowId,
       mirrored: mirroredArrowId,
+      wikilink: wikilinkArrowId,
     };
     return svg;
   }
@@ -153,6 +158,118 @@
     };
   }
 
+  function smoothstep01(t) {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    return t * t * (3 - 2 * t);
+  }
+
+  function roundCoord(v) {
+    return Math.round(v * 10) / 10;
+  }
+
+  /**
+   * Build a smooth, gently wavy SVG <path> d-attribute oscillating along the
+   * perpendicular normal of a straight chord or curved quadratic spine.
+   *
+   * - Amplitude: ~4.5px organic wave
+   * - Wavelength: ~28px (26-32px range)
+   * - Smooth C1 cubic Bezier half-waves that taper cleanly to 0 at both
+   *   start and arrow tip so marker-end orient="auto" points straight and
+   *   true into the target card.
+   */
+  function buildWavyPath(x1, y1, x2, y2, curveOffset) {
+    var offset = typeof curveOffset === 'number' && isFinite(curveOffset) ? curveOffset : 0;
+    var dx = x2 - x1;
+    var dy = y2 - y1;
+    var dist = Math.hypot(dx, dy);
+
+    if (dist < 12) {
+      return 'M ' + roundCoord(x1) + ' ' + roundCoord(y1) + ' L ' + roundCoord(x2) + ' ' + roundCoord(y2);
+    }
+
+    var nx = -dy / dist;
+    var ny = dx / dist;
+
+    // Quadratic spine control point: midpoint + 2*offset along normal so t=0.5 sits at `offset`
+    var cx = (x1 + x2) / 2 + nx * offset * 2;
+    var cy = (y1 + y2) / 2 + ny * offset * 2;
+
+    var arcLen = dist + Math.abs(offset) * 1.25;
+    var wavelength = 28;
+    var amplitude = Math.min(4.5, Math.max(2.2, arcLen * 0.08));
+
+    // Reserve a crisp straight lead-out before the arrow tip so orient="auto" points dead straight
+    var leadOut = Math.min(0.16, 12 / arcLen);
+    var waveSpan = Math.max(0.5, 1 - leadOut);
+    var waveArcLen = arcLen * waveSpan;
+    var halfWaves = Math.max(3, Math.round(waveArcLen / (wavelength / 2)));
+
+    // Taper smoothly to exact 0 at start & end of the wavy span
+    var taperStart = Math.min(0.24, 14 / waveArcLen);
+    var taperEnd = Math.min(0.28, 16 / waveArcLen);
+
+    function spineAt(s) {
+      var u = 1 - s;
+      var bx = u * u * x1 + 2 * u * s * cx + s * s * x2;
+      var by = u * u * y1 + 2 * u * s * cy + s * s * y2;
+      var tx = 2 * u * (cx - x1) + 2 * s * (x2 - cx);
+      var ty = 2 * u * (cy - y1) + 2 * s * (y2 - cy);
+      var tLen = Math.hypot(tx, ty) || 1;
+      return {
+        x: bx,
+        y: by,
+        tx: tx,
+        ty: ty,
+        nx: -ty / tLen,
+        ny: tx / tLen,
+      };
+    }
+
+    function envelope(u) {
+      if (u <= 0 || u >= 1) return 0;
+      return smoothstep01(u / taperStart) * smoothstep01((1 - u) / taperEnd);
+    }
+
+    var ds = waveSpan / halfWaves;
+    var segs = ['M ' + roundCoord(x1) + ' ' + roundCoord(y1)];
+
+    for (var k = 0; k < halfWaves; k++) {
+      var u0 = k / halfWaves;
+      var u1 = (k + 1) / halfWaves;
+      var s0 = u0 * waveSpan;
+      var s1 = u1 * waveSpan;
+      var p0 = spineAt(s0);
+      var p1 = spineAt(s1);
+      var sign = (k % 2 === 0) ? 1 : -1;
+      var env0 = envelope(u0);
+      var env1 = envelope(u1);
+
+      // (4/3) * amplitude makes the cubic Bezier crest hit exact +/-amplitude at t=0.5
+      // while matching incoming/outgoing slopes identically at every zero-crossing knot.
+      var h0 = (4 / 3) * amplitude * env0 * sign;
+      var h1 = (4 / 3) * amplitude * env1 * sign;
+
+      var cp1x = p0.x + (ds / 3) * p0.tx + p0.nx * h0;
+      var cp1y = p0.y + (ds / 3) * p0.ty + p0.ny * h0;
+      var cp2x = p1.x - (ds / 3) * p1.tx + p1.nx * h1;
+      var cp2y = p1.y - (ds / 3) * p1.ty + p1.ny * h1;
+
+      segs.push(
+        'C ' + roundCoord(cp1x) + ' ' + roundCoord(cp1y) + ', ' +
+        roundCoord(cp2x) + ' ' + roundCoord(cp2y) + ', ' +
+        roundCoord(p1.x) + ' ' + roundCoord(p1.y)
+      );
+    }
+
+    // Straight tangent-aligned tail into the target card so the arrowhead points straight and true
+    if (leadOut > 0.001) {
+      segs.push('L ' + roundCoord(x2) + ' ' + roundCoord(y2));
+    }
+
+    return segs.join(' ');
+  }
+
   /**
    * Compute zoom-accurate world-coordinate anchor Y for a markdown link inside a card.
    */
@@ -178,6 +295,7 @@
     var scale = state.scale || 1;
 
     var markdownEdges = [];
+    var liveWikilinkPairs = Object.create(null);
     var anchorDotsHtml = [];
     var ghostNodes = [];
 
@@ -226,11 +344,13 @@
               '<circle class="spatial-anchor-dot spatial-anchor-dot-wikilink" cx="' +
               Math.round(anchorX) + '" cy="' + Math.round(anchorY) + '" r="3"></circle>'
             );
+            liveWikilinkPairs[sourceId + '\u0000' + resolvedIri] = true;
             markdownEdges.push({
               id: 'md|' + sourceId + '|' + resolvedIri + '|' + li,
               source: sourceId,
               target: resolvedIri,
               label: linkLabel,
+              wikilink: true,
               anchorX: anchorX,
               anchorY: anchorY,
             });
@@ -257,11 +377,13 @@
             '<circle class="spatial-anchor-dot" cx="' +
             Math.round(anchorX) + '" cy="' + Math.round(anchorY) + '" r="3"></circle>'
           );
+          liveWikilinkPairs[sourceId + '\u0000' + href] = true;
           markdownEdges.push({
             id: 'md|' + sourceId + '|' + href + '|' + li,
             source: sourceId,
             target: href,
             label: linkLabel,
+            wikilink: true,
             anchorX: anchorX,
             anchorY: anchorY,
           });
@@ -269,13 +391,28 @@
       }
     });
 
-    var combinedEdges = state.edges.concat(markdownEdges);
+    // Combine persisted edges + live markdown/wikilink edges, skipping persisted
+    // wikilink edges that already have an active visible anchor-dot edge.
+    var combinedEdges = [];
+    for (var sei = 0; sei < state.edges.length; sei++) {
+      var persistedEdge = state.edges[sei];
+      var isPersistedWiki = !!persistedEdge.wikilink || persistedEdge.id.indexOf('wikilink|') === 0;
+      if (isPersistedWiki && liveWikilinkPairs[persistedEdge.source + '\u0000' + persistedEdge.target]) {
+        continue;
+      }
+      combinedEdges.push(persistedEdge);
+    }
+    for (var mei = 0; mei < markdownEdges.length; mei++) {
+      combinedEdges.push(markdownEdges[mei]);
+    }
+
     var linesHtml = [];
     var labelsHtml = [];
     var arrowIds = state.arrowIds || {
       asserted: 'spatial-edge-arrow',
       inferred: 'spatial-edge-arrow-inferred',
       mirrored: 'spatial-edge-arrow-mirrored',
+      wikilink: 'spatial-edge-arrow-wikilink',
     };
 
     // Group renderable edges by canonical unordered node pair [min(src,tgt), max(src,tgt)]
@@ -318,12 +455,13 @@
         var source = nodeBoxes[edge.source];
         var target = nodeBoxes[edge.target];
 
-        var isMarkdown = edge.id.indexOf('md|') === 0;
+        var isMarkdown = edge.id.indexOf('md|') === 0 || !!edge.wikilink || edge.id.indexOf('wikilink|') === 0;
         var lineClasses = ['spatial-edge-line'];
         var markerAttr = '';
 
         if (isMarkdown) {
-          lineClasses.push('spatial-edge-line-markdown');
+          lineClasses.push('spatial-edge-line-markdown', 'spatial-edge-wikilink');
+          markerAttr = ' marker-end="url(#' + (arrowIds.wikilink || arrowIds.asserted) + ')"';
         } else if (edge.inferred) {
           lineClasses.push('spatial-edge-line-inferred');
           markerAttr = ' marker-end="url(#' + arrowIds.inferred + ')"';
@@ -349,8 +487,9 @@
           mx = Math.round(loopMid.x);
           my = Math.round(loopMid.y) - 6;
 
+          var loopDashAttr = isMarkdown ? ' stroke-dasharray="7 5"' : '';
           linesHtml.push(
-            '<path class="', lineClasses.join(' '), '" fill="none" d="M ',
+            '<path class="', lineClasses.join(' '), '" fill="none"', loopDashAttr, ' d="M ',
             sx1, ' ', sy1, ' Q ', scx, ' ', scy, ' ', sx2, ' ', sy2, '"', markerAttr, '></path>'
           );
         } else {
@@ -363,7 +502,34 @@
           var x2 = Math.round(end.x);
           var y2 = Math.round(end.y);
 
-          if (count === 1) {
+          if (isMarkdown) {
+            var wikiOffset = count > 1 ? computeParallelOffset(idx, count, PARALLEL_EDGE_SPACING) : 0;
+            var edgeDx = x2 - x1;
+            var edgeDy = y2 - y1;
+            var edgeLen = Math.hypot(edgeDx, edgeDy) || 1;
+            var edgeNx = -edgeDy / edgeLen;
+            var edgeNy = edgeDx / edgeLen;
+            var signedOffset = (nx * edgeNx + ny * edgeNy) >= 0 ? wikiOffset : -wikiOffset;
+            var wavyD = buildWavyPath(x1, y1, x2, y2, signedOffset);
+
+            var wChordMidX = (start.x + end.x) / 2;
+            var wChordMidY = (start.y + end.y) / 2;
+            if (count > 1) {
+              var wCx = wChordMidX + edgeNx * signedOffset * 2;
+              var wCy = wChordMidY + edgeNy * signedOffset * 2;
+              var wMid = computeQuadraticMidpoint(x1, y1, wCx, wCy, x2, y2);
+              mx = Math.round(wMid.x);
+              my = Math.round(wMid.y);
+            } else {
+              mx = Math.round(wChordMidX);
+              my = Math.round(wChordMidY) - 18;
+            }
+
+            linesHtml.push(
+              '<path class="', lineClasses.join(' '), '" fill="none" stroke-dasharray="7 5" d="',
+              wavyD, '"', markerAttr, '></path>'
+            );
+          } else if (count === 1) {
             mx = Math.round((start.x + end.x) / 2);
             my = Math.round((start.y + end.y) / 2) - 10;
             linesHtml.push(
@@ -389,7 +555,19 @@
           }
         }
 
-        if (edge.label) {
+        if (isMarkdown) {
+          var pillText = '[[link]]';
+          var pillW = 54;
+          var pillH = 16;
+          var pillX = Math.round(mx - pillW / 2);
+          var pillY = Math.round(my - pillH / 2);
+          labelsHtml.push(
+            '<g class="spatial-edge-pill spatial-edge-pill-wikilink">',
+              '<rect class="spatial-edge-pill-bg" x="', pillX, '" y="', pillY, '" width="', pillW, '" height="', pillH, '" rx="8" ry="8"></rect>',
+              '<text class="spatial-edge-label spatial-edge-label-wikilink" x="', mx, '" y="', my, '">', pillText, '</text>',
+            '</g>'
+          );
+        } else if (edge.label) {
           var labelClass = 'spatial-edge-label' + (edge.inferred ? ' spatial-edge-label-inferred' : (edge.mirrored ? ' spatial-edge-label-mirrored' : ''));
           labelsHtml.push(
             '<text class="', labelClass, '" x="', mx, '" y="', my, '">', escapeHtml(edge.label), '</text>'
@@ -425,9 +603,9 @@
       var ghostCenterX = gx + 40;
       var ghostCenterY = gy + 12;
       linesHtml.push(
-        '<line class="spatial-edge-line spatial-edge-line-markdown" x1="',
-        Math.round(g.anchorX), '" y1="', Math.round(g.anchorY),
-        '" x2="', ghostCenterX, '" y2="', ghostCenterY, '"></line>'
+        '<path class="spatial-edge-line spatial-edge-line-markdown spatial-edge-wikilink" fill="none" stroke-dasharray="7 5" d="',
+        buildWavyPath(Math.round(g.anchorX), Math.round(g.anchorY), ghostCenterX, ghostCenterY, 0),
+        '"></path>'
       );
     }
 
@@ -478,6 +656,7 @@
     edgePoint: edgePoint,
     computeParallelOffset: computeParallelOffset,
     computeQuadraticMidpoint: computeQuadraticMidpoint,
+    buildWavyPath: buildWavyPath,
     ensureSvgLayer: ensureSvgLayer,
     collectNodeBoxes: collectNodeBoxes,
     computeScaledAnchorY: computeScaledAnchorY,

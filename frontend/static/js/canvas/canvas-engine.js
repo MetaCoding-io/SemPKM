@@ -324,7 +324,8 @@
         });
     }
 
-    function fetchBulkEdges() {
+    function fetchBulkEdges(opts) {
+      var options = opts || {};
       var allIris = [];
       for (var i = 0; i < state.nodes.length; i++) {
         if (state.nodes[i].nodeType !== 'embed' && looksLikeIri(state.nodes[i].id)) {
@@ -363,7 +364,11 @@
             added = true;
           });
           if (added) {
-            stateMod.pushHistory(state);
+            if (options.mergeHistory && state.undoStack.length > 0) {
+              state.undoStack[state.undoStack.length - 1] = stateMod.createHistorySnapshot(state);
+            } else {
+              stateMod.pushHistory(state);
+            }
             render();
             stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
           }
@@ -1256,15 +1261,48 @@
       }
     }
 
-    function resolveWikilinkTarget(title) {
+    function resolveWikilinkTarget(stOrTitle, anchorEl) {
+      var st = (stOrTitle && typeof stOrTitle === 'object' && stOrTitle.resolvedWikiLinks) ? stOrTitle : state;
+      var anchor = anchorEl || (stOrTitle && typeof stOrTitle === 'object' && typeof stOrTitle.getAttribute === 'function' ? stOrTitle : null);
+
+      var href = anchor && anchor.getAttribute ? (anchor.getAttribute('href') || '') : '';
+      var directIri = anchor && anchor.getAttribute ? (anchor.getAttribute('data-wikilink-iri') || '') : '';
+      if (!directIri && looksLikeIri(href)) {
+        directIri = href;
+      }
+
+      var title = '';
+      if (anchor && anchor.getAttribute) {
+        title = anchor.getAttribute('data-wikilink-title') || '';
+        if (!title && href.indexOf('wikilink:') === 0) {
+          try { title = decodeURIComponent(href.substring(9)); } catch (_) { title = href.substring(9); }
+        }
+        if (!title) {
+          title = (anchor.textContent || '').trim();
+        }
+      } else if (typeof stOrTitle === 'string') {
+        title = stOrTitle;
+      }
+
       var trimmed = String(title || '').trim();
-      if (!trimmed) return Promise.resolve(null);
+      var label = (anchor && anchor.textContent ? anchor.textContent.trim() : '') || trimmed || directIri;
       var key = trimmed.toLowerCase();
-      var cachedIri = (state.wikiLinkTitleMap && state.wikiLinkTitleMap[key])
-        || (state.resolvedWikiLinks && state.resolvedWikiLinks[key])
+
+      if (directIri) {
+        if (key && st.resolvedWikiLinks) {
+          st.resolvedWikiLinks[key] = directIri;
+        }
+        return Promise.resolve({ iri: directIri, title: trimmed || label, label: label });
+      }
+
+      if (!trimmed) return Promise.resolve(null);
+
+      var cachedIri = (st.wikiLinkTitleMap && st.wikiLinkTitleMap[key])
+        || (st.resolvedWikiLinks && st.resolvedWikiLinks[key])
         || '';
       if (cachedIri) {
-        return Promise.resolve({ iri: cachedIri, title: trimmed });
+        if (anchor && anchor.setAttribute) anchor.setAttribute('data-wikilink-iri', cachedIri);
+        return Promise.resolve({ iri: cachedIri, title: trimmed, label: label });
       }
 
       var fetcher = getApiFetch();
@@ -1277,8 +1315,10 @@
             for (var i = 0; i < items.length; i++) {
               var item = items[i];
               if (item && item.iri && String(item.title || '').trim().toLowerCase() === key) {
-                state.resolvedWikiLinks[key] = item.iri;
-                return { iri: item.iri, title: item.title || trimmed };
+                st.resolvedWikiLinks[key] = item.iri;
+                if (anchor && anchor.setAttribute) anchor.setAttribute('data-wikilink-iri', item.iri);
+                var resolvedTitle = item.title || trimmed;
+                return { iri: item.iri, title: resolvedTitle, label: resolvedTitle };
               }
             }
           }
@@ -1292,10 +1332,21 @@
             .then(function (resp) { return resp && resp.ok ? resp.json() : null; })
             .catch(function () { return null; })
             .then(function (data) {
-              var iri = data && data.resolved ? data.resolved[trimmed] : null;
+              var resolvedMap = data && data.resolved && typeof data.resolved === 'object' ? data.resolved : null;
+              var iri = resolvedMap ? resolvedMap[trimmed] : null;
+              if (!iri && resolvedMap) {
+                var rKeys = Object.keys(resolvedMap);
+                for (var rk = 0; rk < rKeys.length; rk++) {
+                  if (rKeys[rk].toLowerCase() === key && resolvedMap[rKeys[rk]]) {
+                    iri = resolvedMap[rKeys[rk]];
+                    break;
+                  }
+                }
+              }
               if (iri) {
-                state.resolvedWikiLinks[key] = iri;
-                return { iri: iri, title: trimmed };
+                st.resolvedWikiLinks[key] = iri;
+                if (anchor && anchor.setAttribute) anchor.setAttribute('data-wikilink-iri', iri);
+                return { iri: iri, title: trimmed, label: label };
               }
               return null;
             });
@@ -1306,41 +1357,141 @@
       var openTab = root.SemPKM && typeof root.SemPKM.openTab === 'function'
         ? root.SemPKM.openTab
         : null;
-      var href = link.getAttribute('href') || '';
-      var directIri = link.getAttribute('data-wikilink-iri') || '';
-      if (!directIri && looksLikeIri(href)) {
-        directIri = href;
-      }
-      var title = link.getAttribute('data-wikilink-title') || '';
-      if (!title && href.indexOf('wikilink:') === 0) {
-        try { title = decodeURIComponent(href.substring(9)); } catch (_) { title = href.substring(9); }
-      }
-      if (!title) {
-        title = (link.textContent || '').trim();
-      }
-      var label = (link.textContent || '').trim() || title || directIri;
+      var fallbackLabel = (link.textContent || '').trim() || link.getAttribute('data-wikilink-title') || '';
+      if (link.classList && link.classList.contains('is-resolving')) return;
 
+      var directIri = link.getAttribute('data-wikilink-iri') || '';
+      var href = link.getAttribute('href') || '';
+      if (!directIri && looksLikeIri(href)) directIri = href;
       if (directIri) {
-        if (openTab) openTab(directIri, label);
+        if (openTab) openTab(directIri, fallbackLabel || directIri);
         return;
       }
 
-      if (!title || (link.classList && link.classList.contains('is-resolving'))) return;
       if (link.classList) link.classList.add('is-resolving');
-      resolveWikilinkTarget(title)
+      resolveWikilinkTarget(state, link)
         .then(function (match) {
           if (link.classList) link.classList.remove('is-resolving');
           if (match && match.iri) {
-            link.setAttribute('data-wikilink-iri', match.iri);
-            if (openTab) openTab(match.iri, match.title || label);
-          } else if (root.SemPKM && typeof root.SemPKM.showToast === 'function') {
-            root.SemPKM.showToast('Object not found: ' + title);
+            if (openTab) openTab(match.iri, match.title || match.label || fallbackLabel);
+          } else if (fallbackLabel && root.SemPKM && typeof root.SemPKM.showToast === 'function') {
+            root.SemPKM.showToast('Object not found: ' + fallbackLabel);
           }
         })
         .catch(function () {
           if (link.classList) link.classList.remove('is-resolving');
-          if (root.SemPKM && typeof root.SemPKM.showToast === 'function') {
-            root.SemPKM.showToast('Could not open wikilink: ' + title);
+          if (fallbackLabel && root.SemPKM && typeof root.SemPKM.showToast === 'function') {
+            root.SemPKM.showToast('Could not open wikilink: ' + fallbackLabel);
+          }
+        });
+    }
+
+    function expandWikilinkAnchor(link) {
+      if (!link || (link.classList && link.classList.contains('is-resolving'))) return;
+
+      var sourceEl = link.closest ? link.closest('.spatial-node') : null;
+      var sourceNodeId = sourceEl && sourceEl.dataset ? sourceEl.dataset.nodeId : null;
+      var sourceNode = sourceNodeId ? stateMod.findNode(state, sourceNodeId) : null;
+      var fallbackTitle = link.getAttribute('data-wikilink-title') || (link.textContent || '').trim();
+
+      if (link.classList) link.classList.add('is-resolving');
+
+      resolveWikilinkTarget(state, link)
+        .then(function (match) {
+          if (link.classList) link.classList.remove('is-resolving');
+          if (!state.mounted) return;
+          if (!match || !match.iri) {
+            if (fallbackTitle && root.SemPKM && typeof root.SemPKM.showToast === 'function') {
+              root.SemPKM.showToast('Object not found: ' + fallbackTitle);
+            }
+            return;
+          }
+
+          var targetIri = match.iri;
+          var targetTitle = match.title || match.label || fallbackTitle || targetIri;
+          if (fallbackTitle) {
+            state.resolvedWikiLinks[fallbackTitle.toLowerCase()] = targetIri;
+          }
+          if (targetTitle) {
+            state.resolvedWikiLinks[targetTitle.toLowerCase()] = targetIri;
+          }
+          link.setAttribute('data-wikilink-iri', targetIri);
+
+          // Helper to guarantee a persisted wikilink edge exists (renders from
+          // anchor dot when visible, or card edge when source card is collapsed/flipped)
+          function ensureWikilinkEdge() {
+            if (!sourceNodeId || sourceNodeId === targetIri) return false;
+            var wikiEdgeId = 'wikilink|' + sourceNodeId + '|' + targetIri;
+            for (var ei = 0; ei < state.edges.length; ei++) {
+              if (state.edges[ei].id === wikiEdgeId) return false;
+            }
+            state.edges.push({
+              id: wikiEdgeId,
+              source: sourceNodeId,
+              target: targetIri,
+              label: targetTitle,
+              wikilink: true,
+            });
+            return true;
+          }
+
+          var existingTarget = stateMod.findNode(state, targetIri);
+          if (existingTarget) {
+            var edgeAdded = ensureWikilinkEdge();
+            if (edgeAdded) {
+              stateMod.pushHistory(state);
+              stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+            }
+            render();
+            selectNode(targetIri);
+            setStatus('Focused linked card: ' + existingTarget.title);
+            return;
+          }
+
+          // Place to the right of source card, snapped to 24px grid, nudging downward
+          // by 120px increments if another node already occupies that spot.
+          var sourceWidth = (sourceEl && sourceEl.offsetWidth)
+            ? sourceEl.offsetWidth
+            : ((sourceNode && sourceNode.width) ? sourceNode.width : 260);
+          var baseX = sourceNode ? sourceNode.x : 0;
+          var baseY = sourceNode ? sourceNode.y : 0;
+          var targetX = stateMod.snapToGrid(baseX + sourceWidth + 96);
+          var targetY = stateMod.snapToGrid(baseY);
+
+          for (var attempt = 0; attempt < 24; attempt++) {
+            var occupied = false;
+            for (var ni = 0; ni < state.nodes.length; ni++) {
+              var other = state.nodes[ni];
+              if (Math.abs(other.x - targetX) < 180 && Math.abs(other.y - targetY) < 96) {
+                occupied = true;
+                break;
+              }
+            }
+            if (!occupied) break;
+            targetY = stateMod.snapToGrid(targetY + 120);
+          }
+
+          state.nodes.push({
+            id: targetIri,
+            title: targetTitle,
+            uri: targetIri,
+            x: targetX,
+            y: targetY,
+            markdown: '',
+            collapsed: false,
+          });
+          ensureWikilinkEdge();
+
+          commitMutation('Expanded wikilink: ' + targetTitle);
+          selectNode(targetIri);
+          fetchNodeBody(targetIri);
+          hydrateNodesMeta([targetIri]);
+          fetchBulkEdges({ mergeHistory: true });
+        })
+        .catch(function () {
+          if (link.classList) link.classList.remove('is-resolving');
+          if (fallbackTitle && root.SemPKM && typeof root.SemPKM.showToast === 'function') {
+            root.SemPKM.showToast('Could not expand wikilink: ' + fallbackTitle);
           }
         });
     }
@@ -1516,7 +1667,11 @@
         if (isWikilink) {
           event.preventDefault();
           event.stopPropagation();
-          openWikilinkAnchor(link);
+          if (event.altKey) {
+            expandWikilinkAnchor(link);
+          } else {
+            openWikilinkAnchor(link);
+          }
           return;
         }
 

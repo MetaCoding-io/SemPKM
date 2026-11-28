@@ -440,16 +440,53 @@
   fill: var(--color-accent);
 }
 
-/* Markdown / wiki-link edge: dashed emerald */
-.spatial-edge-line-markdown {
+/* Markdown / wiki-link edge: gently wavy dashed emerald */
+.spatial-edge-line-markdown,
+.spatial-edge-wikilink {
   stroke: var(--color-success);
-  stroke-dasharray: 6 3;
-  stroke-width: 1.5;
-  opacity: 0.78;
+  stroke-dasharray: 7 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.75;
+  opacity: 0.86;
 }
 
-html[data-theme="dark"] .spatial-edge-line-markdown {
+.spatial-edge-arrow-wikilink {
+  fill: var(--color-success);
+}
+
+html[data-theme="dark"] .spatial-edge-line-markdown,
+html[data-theme="dark"] .spatial-edge-wikilink {
   stroke: var(--_color-spatial-link);
+}
+
+html[data-theme="dark"] .spatial-edge-arrow-wikilink {
+  fill: var(--_color-spatial-link);
+}
+
+.spatial-edge-pill-bg {
+  fill: var(--color-success-bg);
+  stroke: var(--color-success-border);
+  stroke-width: 1;
+}
+
+.spatial-edge-label-wikilink {
+  fill: var(--color-success-text);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  stroke: none;
+  paint-order: normal;
+  dominant-baseline: central;
+}
+
+html[data-theme="dark"] .spatial-edge-pill-bg {
+  fill: var(--color-surface-elevated);
+  stroke: var(--_color-spatial-link);
+}
+
+html[data-theme="dark"] .spatial-edge-label-wikilink {
+  fill: var(--_color-spatial-link);
 }
 
 .spatial-edge-label {

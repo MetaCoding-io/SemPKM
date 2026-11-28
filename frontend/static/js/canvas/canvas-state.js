@@ -149,6 +149,7 @@
         };
         if (e.inferred) edgeObj.inferred = true;
         if (e.mirrored) edgeObj.mirrored = true;
+        if (e.wikilink) edgeObj.wikilink = true;
         if (e.predicate) edgeObj.predicate = e.predicate;
         return edgeObj;
       }),
@@ -208,6 +209,7 @@
         };
         if (e.inferred) edge.inferred = true;
         if (e.mirrored) edge.mirrored = true;
+        if (e.wikilink) edge.wikilink = true;
         if (e.predicate) edge.predicate = String(e.predicate);
         return edge;
       });
