@@ -1,25 +1,32 @@
-"""Canvas API endpoints for save/load (C1)."""
+"""Canvas API & Explorer endpoints for save/load, semantic enrichment, and sessions."""
 
 import logging
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user
 from app.auth.models import User
+from app.browser._helpers import get_icon_service
 from app.canvas.schemas import (
     BatchEdge,
     BatchEdgesRequest,
     BatchEdgesResponse,
     CanvasPutBody,
     CanvasResponse,
+    NodeMetaEntry,
+    NodesMetaRequest,
+    NodesMetaResponse,
     SessionCreateBody,
     SessionListResponse,
+    SessionRenameBody,
+    SessionRenameResponse,
     WikilinkResolveRequest,
     WikilinkResolveResponse,
 )
-from app.canvas.service import CanvasService
+from app.canvas.service import CanvasService, RevisionConflictError
 from app.db.session import get_db_session
 from app.dependencies import (
     get_label_service,
@@ -27,15 +34,24 @@ from app.dependencies import (
     get_triplestore_client,
     get_view_spec_service,
 )
-from app.services.labels import LabelService
+from app.rdf.namespaces import CURRENT_GRAPH, INFERRED_GRAPH, MIRRORED_GRAPH
+from app.services.icons import IconService
+from app.services.labels import LabelService, humanize_iri, strip_shape_suffix
 from app.services.shapes import NodeShapeForm, PropertyShape, ShapesService
 from app.triplestore.client import TriplestoreClient
 from app.views.service import ViewSpecService
-from app.rdf.namespaces import CURRENT_GRAPH
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/canvas", tags=["canvas"])
+api_router = APIRouter(prefix="/api/canvas", tags=["canvas"])
+browser_router = APIRouter(prefix="/browser/canvas", tags=["canvas-browser"])
+
+# Generic meta-types that should not shadow a concrete domain rdf:type
+_GENERIC_RDF_TYPES = {
+    "http://www.w3.org/2002/07/owl#NamedIndividual",
+    "http://www.w3.org/2002/07/owl#Thing",
+    "http://www.w3.org/2000/01/rdf-schema#Resource",
+}
 
 
 def _is_valid_iri(value: str) -> bool:
@@ -59,21 +75,86 @@ def get_canvas_service() -> CanvasService:
     return CanvasService()
 
 
-@router.get("/subgraph")
+def get_canvas_icon_service(request: Request) -> IconService:
+    """FastAPI dependency returning IconService with user-type overrides."""
+    return get_icon_service(request)
+
+
+def _clean_type_label(type_iri: str, resolved_label: str | None) -> str:
+    """Return a clean human-readable type label with no raw QName or ' Shape' leak."""
+    if resolved_label:
+        cleaned = strip_shape_suffix(resolved_label).strip()
+        if cleaned and ":" not in cleaned and not cleaned.startswith(("http://", "https://", "urn:")):
+            return cleaned
+    return humanize_iri(type_iri)
+
+
+def _select_primary_type(candidates: list[tuple[str, str]]) -> str | None:
+    """Choose the best primary rdf:type from (source_graph, type_iri) pairs.
+
+    Prefers concrete domain types over generic OWL/RDFS meta-types and
+    prefers current > inferred > mirrored graph provenance.
+    """
+    if not candidates:
+        return None
+    priority = {"current": 0, "inferred": 1, "mirrored": 2}
+    sorted_candidates = sorted(
+        candidates,
+        key=lambda item: (
+            1 if item[1] in _GENERIC_RDF_TYPES else 0,
+            priority.get(item[0], 3),
+        ),
+    )
+    return sorted_candidates[0][1]
+
+
+def enrich_node_with_type_meta(
+    node: dict,
+    type_labels: dict[str, str],
+    icon_service: IconService,
+) -> dict:
+    """Attach additive semantic metadata (typeIri, typeLabel, typeIcon, typeColor) to a node dict.
+
+    Preserves every existing field on *node* for 100% backward compatibility.
+    """
+    enriched = dict(node)
+    type_iri = enriched.get("type") or enriched.get("typeIri") or None
+    if type_iri:
+        clean_label = _clean_type_label(
+            type_iri,
+            type_labels.get(type_iri) or enriched.get("type_label"),
+        )
+        icon_info = icon_service.get_type_icon(type_iri, "tree")
+        enriched["type_label"] = clean_label
+        enriched["typeIri"] = type_iri
+        enriched["typeLabel"] = clean_label
+        enriched["typeIcon"] = icon_info["icon"]
+        enriched["typeColor"] = icon_info["color"]
+    else:
+        enriched["typeIri"] = None
+        enriched["typeLabel"] = None
+        enriched["typeIcon"] = None
+        enriched["typeColor"] = None
+    return enriched
+
+
+@api_router.get("/subgraph")
 async def get_canvas_subgraph(
     root_uri: str = Query(..., description="Root resource URI"),
     depth: int = Query(1, ge=1, le=2),
     user: User = Depends(get_current_user),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
+    label_service: LabelService = Depends(get_label_service),
+    icon_service: IconService = Depends(get_canvas_icon_service),
 ):
-    """Return a neighborhood subgraph for canvas expansion."""
+    """Return a neighborhood subgraph for canvas expansion with semantic metadata."""
     if not _is_valid_iri(root_uri):
         raise HTTPException(status_code=400, detail="Invalid root_uri")
 
     frontier = {root_uri}
     expanded: set[str] = set()
     seen_nodes: dict[str, dict] = {}
-    seen_edges: dict[tuple[str, str, str], str] = {}
+    seen_edges: dict[tuple[str, str, str], dict] = {}
 
     for _ in range(depth):
         if not frontier:
@@ -89,7 +170,7 @@ async def get_canvas_subgraph(
             for node in result.get("nodes", []):
                 node_id = node.get("id")
                 if node_id and node_id not in seen_nodes:
-                    seen_nodes[node_id] = node
+                    seen_nodes[node_id] = dict(node)
                 if node_id and node_id not in expanded:
                     next_frontier.add(node_id)
             for edge in result.get("edges", []):
@@ -97,30 +178,167 @@ async def get_canvas_subgraph(
                 target = edge.get("target", "")
                 predicate = edge.get("predicate", "")
                 key = (source, target, predicate)
-                if source and target and key not in seen_edges:
-                    seen_edges[key] = edge.get("predicate_label") or predicate
+                if not (source and target):
+                    continue
+                is_inferred = bool(edge.get("inferred", False))
+                is_mirrored = bool(edge.get("mirrored", False))
+                label = edge.get("predicate_label") or predicate
+                if key not in seen_edges:
+                    seen_edges[key] = {
+                        "predicate_label": label,
+                        "inferred": is_inferred,
+                        "mirrored": is_mirrored,
+                    }
+                else:
+                    # Asserted (not inferred and not mirrored) wins over inferred/mirrored
+                    existing = seen_edges[key]
+                    if not is_inferred and not is_mirrored:
+                        existing["inferred"] = False
+                        existing["mirrored"] = False
+                    elif is_inferred and not existing["inferred"] and existing["mirrored"]:
+                        existing["inferred"] = True
+                        existing["mirrored"] = False
 
         frontier = next_frontier
+
+    # Batch-resolve humanized type labels for all node types
+    type_iris: list[str] = []
+    seen_types: set[str] = set()
+    for node in seen_nodes.values():
+        t_iri = node.get("type") or node.get("typeIri")
+        if t_iri and t_iri not in seen_types:
+            seen_types.add(t_iri)
+            type_iris.append(t_iri)
+
+    type_labels: dict[str, str] = {}
+    if type_iris:
+        try:
+            type_labels = await label_service.resolve_batch(type_iris)
+        except Exception:
+            logger.warning("Failed to resolve subgraph type labels", exc_info=True)
+            type_labels = {}
+
+    nodes_out = [
+        enrich_node_with_type_meta(node, type_labels, icon_service)
+        for node in seen_nodes.values()
+    ]
 
     edges_out = [
         {
             "source": s,
             "target": t,
             "predicate": p,
-            "predicate_label": label,
+            "predicate_label": info["predicate_label"],
+            "inferred": info["inferred"],
+            "mirrored": info["mirrored"],
         }
-        for ((s, t, p), label) in seen_edges.items()
+        for ((s, t, p), info) in seen_edges.items()
     ]
 
     return {
         "root_uri": root_uri,
         "depth": depth,
-        "nodes": list(seen_nodes.values()),
+        "nodes": nodes_out,
         "edges": edges_out,
     }
 
 
-@router.get("/body")
+@api_router.post("/nodes-meta", response_model=NodesMetaResponse)
+async def get_nodes_meta(
+    body: NodesMetaRequest,
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    label_service: LabelService = Depends(get_label_service),
+    icon_service: IconService = Depends(get_canvas_icon_service),
+):
+    """Batch-hydrate semantic type metadata (typeIri/typeLabel/typeIcon/typeColor) for node IRIs."""
+    valid_iris: list[str] = []
+    seen_iris: set[str] = set()
+    for iri in body.iris:
+        if _is_valid_iri(iri) and iri not in seen_iris:
+            seen_iris.add(iri)
+            valid_iris.append(iri)
+
+    if not valid_iris:
+        return NodesMetaResponse(nodes={})
+
+    values_clause = " ".join(f"<{iri}>" for iri in valid_iris)
+    sparql = f"""
+    SELECT ?s ?type ?src WHERE {{
+      VALUES ?s {{ {values_clause} }}
+      {{
+        GRAPH <{CURRENT_GRAPH}> {{
+          ?s <{RDF_TYPE}> ?type .
+        }}
+        BIND("current" AS ?src)
+      }}
+      UNION
+      {{
+        GRAPH <{INFERRED_GRAPH}> {{
+          ?s <{RDF_TYPE}> ?type .
+        }}
+        BIND("inferred" AS ?src)
+      }}
+      UNION
+      {{
+        GRAPH <{MIRRORED_GRAPH}> {{
+          ?s <{RDF_TYPE}> ?type .
+        }}
+        BIND("mirrored" AS ?src)
+      }}
+      FILTER(isIRI(?type))
+    }}
+    """
+
+    candidates_by_iri: dict[str, list[tuple[str, str]]] = {iri: [] for iri in valid_iris}
+    try:
+        result = await client.query(sparql)
+        for binding in result.get("results", {}).get("bindings", []):
+            s_val = binding.get("s", {}).get("value", "")
+            t_val = binding.get("type", {}).get("value", "")
+            src_val = binding.get("src", {}).get("value", "current")
+            if s_val in candidates_by_iri and t_val:
+                candidates_by_iri[s_val].append((src_val, t_val))
+    except Exception:
+        logger.warning("Failed to query node types for /api/canvas/nodes-meta", exc_info=True)
+
+    primary_types: dict[str, str | None] = {}
+    unique_type_iris: list[str] = []
+    seen_types: set[str] = set()
+    for iri in valid_iris:
+        primary = _select_primary_type(candidates_by_iri[iri])
+        primary_types[iri] = primary
+        if primary and primary not in seen_types:
+            seen_types.add(primary)
+            unique_type_iris.append(primary)
+
+    resolved_type_labels: dict[str, str] = {}
+    if unique_type_iris:
+        try:
+            resolved_type_labels = await label_service.resolve_batch(unique_type_iris)
+        except Exception:
+            logger.warning("Failed to resolve type labels for /api/canvas/nodes-meta", exc_info=True)
+
+    nodes_map: dict[str, NodeMetaEntry] = {}
+    for iri in valid_iris:
+        t_iri = primary_types[iri]
+        if t_iri:
+            type_label = _clean_type_label(t_iri, resolved_type_labels.get(t_iri))
+            icon_info = icon_service.get_type_icon(t_iri, "tree")
+            nodes_map[iri] = NodeMetaEntry(
+                iri=iri,
+                typeIri=t_iri,
+                typeLabel=type_label,
+                typeIcon=icon_info["icon"],
+                typeColor=icon_info["color"],
+            )
+        else:
+            nodes_map[iri] = NodeMetaEntry(iri=iri)
+
+    return NodesMetaResponse(nodes=nodes_map)
+
+
+@api_router.get("/body")
 async def get_node_body(
     iri: str = Query(..., description="Object IRI"),
     user: User = Depends(get_current_user),
@@ -289,13 +507,14 @@ def build_property_list(
     return properties
 
 
-@router.get("/properties")
+@api_router.get("/properties")
 async def get_node_properties(
     iri: str = Query(..., description="Object IRI"),
     user: User = Depends(get_current_user),
     client: TriplestoreClient = Depends(get_triplestore_client),
     shapes_service: ShapesService = Depends(get_shapes_service),
     label_service: LabelService = Depends(get_label_service),
+    icon_service: IconService = Depends(get_canvas_icon_service),
 ):
     """Return SHACL-derived property data for an object node."""
     if not _is_valid_iri(iri):
@@ -319,7 +538,7 @@ async def get_node_properties(
     # --- Query inferred graph ---
     inferred_sparql = f"""
     SELECT ?p ?o WHERE {{
-      GRAPH <urn:sempkm:inferred> {{
+      GRAPH <{INFERRED_GRAPH}> {{
         <{iri}> ?p ?o .
       }}
     }}
@@ -346,14 +565,18 @@ async def get_node_properties(
             if form:
                 break
 
-    # --- Resolve type label ---
+    # --- Resolve type label and icon metadata ---
+    primary_type_iri = _select_primary_type([("current", t) for t in type_iris])
     type_label: str | None = None
+    type_icon: str | None = None
+    type_color: str | None = None
     if type_iris:
         type_labels = await label_service.resolve_batch(type_iris)
-        for t_iri in type_iris:
-            if t_iri in type_labels:
-                type_label = type_labels[t_iri]
-                break
+        chosen = primary_type_iri or type_iris[0]
+        type_label = _clean_type_label(chosen, type_labels.get(chosen))
+        icon_info = icon_service.get_type_icon(chosen, "tree")
+        type_icon = icon_info["icon"]
+        type_color = icon_info["color"]
 
     # --- Collect all IRI values for label resolution ---
     all_iri_values: list[str] = []
@@ -368,7 +591,13 @@ async def get_node_properties(
     # --- Build property list ---
     properties = build_property_list(bindings, inferred_bindings, form, ref_labels)
 
-    return {"type_label": type_label, "properties": properties}
+    return {
+        "type_label": type_label,
+        "type_iri": primary_type_iri,
+        "type_icon": type_icon,
+        "type_color": type_color,
+        "properties": properties,
+    }
 
 
 # ------------------------------------------------------------------
@@ -376,7 +605,7 @@ async def get_node_properties(
 # ------------------------------------------------------------------
 
 
-@router.get("/sessions/list", response_model=SessionListResponse)
+@api_router.get("/sessions/list", response_model=SessionListResponse)
 async def list_canvas_sessions(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db_session),
@@ -389,7 +618,7 @@ async def list_canvas_sessions(
     return SessionListResponse(sessions=sessions, active_session_id=active)
 
 
-@router.post("/sessions")
+@api_router.post("/sessions")
 async def create_canvas_session(
     body: SessionCreateBody,
     user: User = Depends(get_current_user),
@@ -401,7 +630,27 @@ async def create_canvas_session(
     return {"session_id": session_id, "name": body.name}
 
 
-@router.delete("/sessions/{session_id}")
+@api_router.patch("/sessions/{session_id}", response_model=SessionRenameResponse)
+async def rename_canvas_session(
+    session_id: str,
+    body: SessionRenameBody,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+):
+    """Rename an existing saved canvas session."""
+    updated = await service.rename_session(user.id, session_id, body.name, db)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return SessionRenameResponse(
+        session_id=updated["id"],
+        id=updated["id"],
+        name=updated["name"],
+        updated_at=updated["updated_at"],
+    )
+
+
+@api_router.delete("/sessions/{session_id}")
 async def delete_canvas_session(
     session_id: str,
     user: User = Depends(get_current_user),
@@ -415,7 +664,7 @@ async def delete_canvas_session(
     return {"deleted": True}
 
 
-@router.put("/sessions/{session_id}/activate")
+@api_router.put("/sessions/{session_id}/activate")
 async def activate_canvas_session(
     session_id: str,
     user: User = Depends(get_current_user),
@@ -432,7 +681,7 @@ async def activate_canvas_session(
 # ------------------------------------------------------------------
 
 
-@router.post("/resolve-wikilinks", response_model=WikilinkResolveResponse)
+@api_router.post("/resolve-wikilinks", response_model=WikilinkResolveResponse)
 async def resolve_wikilinks(
     body: WikilinkResolveRequest,
     user: User = Depends(get_current_user),
@@ -487,13 +736,13 @@ async def resolve_wikilinks(
 # ------------------------------------------------------------------
 
 
-@router.post("/batch-edges", response_model=BatchEdgesResponse)
+@api_router.post("/batch-edges", response_model=BatchEdgesResponse)
 async def batch_edges(
     body: BatchEdgesRequest,
     user: User = Depends(get_current_user),
     client: TriplestoreClient = Depends(get_triplestore_client),
 ):
-    """Find all RDF edges between a given set of IRIs."""
+    """Find all RDF edges between a given set of IRIs with graph provenance flags."""
     # Validate IRIs and build SPARQL VALUES entries
     valid_iris = [iri for iri in body.iris if _is_valid_iri(iri)]
     if not valid_iris:
@@ -502,19 +751,29 @@ async def batch_edges(
     values_clause = " ".join(f"<{iri}>" for iri in valid_iris)
 
     sparql = f"""
-    SELECT DISTINCT ?s ?p ?o ?plabel WHERE {{
+    SELECT DISTINCT ?s ?p ?o ?plabel ?graph_src WHERE {{
       {{
         GRAPH <{CURRENT_GRAPH}> {{
           ?s ?p ?o .
           FILTER(isIRI(?o))
         }}
+        BIND("current" AS ?graph_src)
       }}
       UNION
       {{
-        GRAPH <urn:sempkm:inferred> {{
+        GRAPH <{INFERRED_GRAPH}> {{
           ?s ?p ?o .
           FILTER(isIRI(?o))
         }}
+        BIND("inferred" AS ?graph_src)
+      }}
+      UNION
+      {{
+        GRAPH <{MIRRORED_GRAPH}> {{
+          ?s ?p ?o .
+          FILTER(isIRI(?o))
+        }}
+        BIND("mirrored" AS ?graph_src)
       }}
       VALUES ?s {{ {values_clause} }}
       VALUES ?o {{ {values_clause} }}
@@ -526,8 +785,9 @@ async def batch_edges(
     }}
     """
 
-    seen: set[tuple[str, str, str]] = set()
-    edges: list[BatchEdge] = []
+    edge_order: list[tuple[str, str, str]] = []
+    edge_labels: dict[tuple[str, str, str], str] = {}
+    edge_sources: dict[tuple[str, str, str], set[str]] = {}
 
     try:
         result = await client.query(sparql)
@@ -536,31 +796,49 @@ async def batch_edges(
             s = binding.get("s", {}).get("value", "")
             p = binding.get("p", {}).get("value", "")
             o = binding.get("o", {}).get("value", "")
-            key = (s, p, o)
-            if key in seen:
+            if not (s and p and o):
                 continue
-            seen.add(key)
+            key = (s, p, o)
+            graph_src = binding.get("graph_src", {}).get("value", "current") or "current"
+
+            if key not in edge_sources:
+                edge_order.append(key)
+                edge_sources[key] = set()
+            edge_sources[key].add(graph_src)
 
             plabel = binding.get("plabel", {}).get("value", "")
-            if not plabel:
-                # Fallback: extract local name from predicate IRI
+            if plabel and key not in edge_labels:
+                edge_labels[key] = plabel
+            elif key not in edge_labels:
                 if "#" in p:
-                    plabel = p.rsplit("#", 1)[-1]
+                    edge_labels[key] = p.rsplit("#", 1)[-1]
                 elif "/" in p:
-                    plabel = p.rsplit("/", 1)[-1]
+                    edge_labels[key] = p.rsplit("/", 1)[-1]
                 else:
-                    plabel = p
-
-            edges.append(
-                BatchEdge(
-                    source=s,
-                    target=o,
-                    predicate=p,
-                    predicate_label=plabel,
-                )
-            )
+                    edge_labels[key] = p
     except Exception:
         pass  # Return whatever we collected
+
+    edges: list[BatchEdge] = []
+    for key in edge_order:
+        s, p, o = key
+        sources = edge_sources[key]
+        is_inferred = ("inferred" in sources) and ("current" not in sources)
+        is_mirrored = (
+            ("mirrored" in sources)
+            and ("current" not in sources)
+            and ("inferred" not in sources)
+        )
+        edges.append(
+            BatchEdge(
+                source=s,
+                target=o,
+                predicate=p,
+                predicate_label=edge_labels[key],
+                inferred=is_inferred,
+                mirrored=is_mirrored,
+            )
+        )
 
     return BatchEdgesResponse(edges=edges)
 
@@ -570,7 +848,7 @@ async def batch_edges(
 # ------------------------------------------------------------------
 
 
-@router.get("/{canvas_id}", response_model=CanvasResponse)
+@api_router.get("/{canvas_id}", response_model=CanvasResponse)
 async def get_canvas_document(
     canvas_id: str,
     user: User = Depends(get_current_user),
@@ -578,11 +856,18 @@ async def get_canvas_document(
     service: CanvasService = Depends(get_canvas_service),
 ):
     """Load a user-scoped canvas document by canvas_id."""
-    document, updated_at = await service.load_document(user.id, canvas_id, db)
-    return CanvasResponse(canvas_id=canvas_id, document=document, updated_at=updated_at)
+    document, updated_at, revision = await service.load_document_with_meta(
+        user.id, canvas_id, db
+    )
+    return CanvasResponse(
+        canvas_id=canvas_id,
+        document=document,
+        updated_at=updated_at,
+        revision=revision,
+    )
 
 
-@router.put("/{canvas_id}", response_model=CanvasResponse)
+@api_router.put("/{canvas_id}", response_model=CanvasResponse)
 async def put_canvas_document(
     canvas_id: str,
     body: CanvasPutBody,
@@ -591,5 +876,55 @@ async def put_canvas_document(
     service: CanvasService = Depends(get_canvas_service),
 ):
     """Save a user-scoped canvas document by canvas_id."""
-    updated_at = await service.save_document(user.id, canvas_id, body.document, db)
-    return CanvasResponse(canvas_id=canvas_id, document=body.document, updated_at=updated_at)
+    try:
+        updated_at, revision = await service.save_document_with_meta(
+            user.id,
+            canvas_id,
+            body.document,
+            db,
+            expected_revision=body.revision,
+        )
+    except RevisionConflictError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Revision conflict: expected {exc.expected_revision}, current is {exc.current_revision}",
+        ) from exc
+
+    return CanvasResponse(
+        canvas_id=canvas_id,
+        document=body.document,
+        updated_at=updated_at,
+        revision=revision,
+    )
+
+
+# ------------------------------------------------------------------
+# Browser Explorer HTMX Partial (GET /browser/canvas/explorer)
+# ------------------------------------------------------------------
+
+
+@browser_router.get("/explorer", response_class=HTMLResponse)
+async def canvases_explorer(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+):
+    """Render CANVASES Explorer sidebar section listing saved canvas sessions."""
+    templates = request.app.state.templates
+    sessions = await service.list_sessions_with_stats(user.id, db)
+    return templates.TemplateResponse(
+        request,
+        "browser/canvases_explorer.html",
+        {
+            "request": request,
+            "user": user,
+            "sessions": sessions,
+        },
+    )
+
+
+# Combined router imported as `canvas_router` in app.main
+router = APIRouter()
+router.include_router(api_router)
+router.include_router(browser_router)
