@@ -105,30 +105,62 @@
       && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
+  function buildWikilinkAnchorHtml(target, alias, wikiMap, includeResolvedHref) {
+    var trimmedTarget = (target || '').trim();
+    var displayText = (alias && alias.trim()) ? alias.trim() : trimmedTarget;
+    var iri = '';
+    var titleAttr = trimmedTarget;
+
+    if (looksLikeIri(trimmedTarget)) {
+      iri = trimmedTarget;
+      titleAttr = displayText;
+    } else {
+      var hashIdx = trimmedTarget.indexOf('#');
+      var baseTitle = (hashIdx !== -1 ? trimmedTarget.slice(0, hashIdx) : trimmedTarget).trim();
+      titleAttr = baseTitle || trimmedTarget;
+      var lowerTarget = titleAttr.toLowerCase();
+      if (wikiMap && wikiMap[lowerTarget]) {
+        iri = wikiMap[lowerTarget];
+      }
+    }
+
+    var hrefAttr = (includeResolvedHref && iri) ? escapeHtml(iri) : '#';
+    var attrs = 'href="' + hrefAttr + '" class="sempkm-wikilink"';
+    if (iri) {
+      attrs += ' data-wikilink-iri="' + escapeHtml(iri) + '"';
+    }
+    attrs += ' data-wikilink-title="' + escapeHtml(titleAttr) + '"';
+    return '<a ' + attrs + '>' + escapeHtml(displayText) + '</a>';
+  }
+
   function renderMarkdown(state, markdownText) {
     if (!markdownText) return '';
 
-    var wikiMap = state.wikiLinkTitleMap || {};
-    var preprocessed = markdownText.replace(WIKILINK_RE, function (match, target, alias) {
-      var trimmedTarget = (target || '').trim();
-      var displayText = (alias && alias.trim()) ? alias.trim() : trimmedTarget;
-      // Direct [[iri|Title]] support
-      if (looksLikeIri(trimmedTarget)) {
-        return '[' + displayText + '](' + trimmedTarget + ')';
+    var wikiMap = (state && state.wikiLinkTitleMap) ? state.wikiLinkTitleMap : {};
+
+    // Prefer SemPKM's shared marked + wikilink + DOMPurify renderer when available
+    // (protects inline code, fenced code blocks, and ![[embeds]] automatically).
+    if (root.SemPKM && typeof root.SemPKM.renderMarkdownToHtml === 'function') {
+      try {
+        var sharedHtml = root.SemPKM.renderMarkdownToHtml(markdownText);
+        if (sharedHtml !== null) {
+          return sharedHtml;
+        }
+      } catch (_) {
+        // fall through to marked / fallback path
       }
-      var lowerTarget = trimmedTarget.toLowerCase();
-      var resolvedIri = wikiMap[lowerTarget];
-      if (resolvedIri) {
-        return '[' + displayText + '](' + resolvedIri + ')';
-      }
-      return '[' + displayText + '](wikilink:' + encodeURIComponent(trimmedTarget) + ')';
-    });
+    }
 
     if (typeof globalThis.marked !== 'undefined') {
       try {
+        var preprocessed = markdownText.replace(WIKILINK_RE, function (match, target, alias) {
+          return buildWikilinkAnchorHtml(target, alias, wikiMap, false);
+        });
         var rendered = globalThis.marked.parse(preprocessed);
-        if (typeof DOMPurify !== 'undefined') {
-          rendered = DOMPurify.sanitize(rendered, { ADD_URI_SAFE_PROTOCOLS: ['wikilink'] });
+        if (typeof DOMPurify !== 'undefined' && typeof DOMPurify.sanitize === 'function') {
+          rendered = DOMPurify.sanitize(rendered, {
+            ADD_ATTR: ['data-wikilink-iri', 'data-wikilink-title', 'target', 'rel'],
+          });
         }
         return rendered;
       } catch (_) {
@@ -136,22 +168,91 @@
       }
     }
 
-    // Safe fallback renderer when marked is not loaded: escape everything, then
-    // turn safe [label](url) links into <a> so wiki-link edges still render.
-    var escaped = escapeHtml(preprocessed);
+    // Safe fallback renderer when marked is not loaded: replace [[wikilinks]]
+    // with sentinel tokens, HTML-escape remaining text, turn safe [label](url)
+    // links into <a>, and restore wikilink anchors.
+    var wikiPlaceholders = [];
+    var withSentinels = markdownText.replace(WIKILINK_RE, function (match, target, alias) {
+      var token = '@@SEMPKM_WL_' + wikiPlaceholders.length + '@@';
+      wikiPlaceholders.push(buildWikilinkAnchorHtml(target, alias, wikiMap, true));
+      return token;
+    });
+
+    var escaped = escapeHtml(withSentinels);
     escaped = escaped.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function (m, label, url) {
       var safeUrl = url;
+      if (safeUrl.indexOf('http://') === 0 || safeUrl.indexOf('https://') === 0) {
+        return '<a href="' + safeUrl + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
+      }
       if (
-        safeUrl.indexOf('http://') === 0 ||
-        safeUrl.indexOf('https://') === 0 ||
         safeUrl.indexOf('urn:') === 0 ||
-        safeUrl.indexOf('wikilink:') === 0
+        safeUrl.indexOf('/') === 0 ||
+        safeUrl.indexOf('#') === 0
       ) {
         return '<a href="' + safeUrl + '">' + label + '</a>';
       }
       return m;
     });
+
+    for (var pi = 0; pi < wikiPlaceholders.length; pi++) {
+      escaped = escaped.replace('@@SEMPKM_WL_' + pi + '@@', wikiPlaceholders[pi]);
+    }
     return escaped.replace(/\n/g, '<br>');
+  }
+
+  /**
+   * Post-process rendered Markdown anchors inside a Spatial Canvas card:
+   * - Enrich .sempkm-wikilink anchors with resolved data-wikilink-iri from
+   *   state.wikiLinkTitleMap so clicks & edges work immediately.
+   * - Ensure external http(s):// Markdown links open safely in a new tab
+   *   (target="_blank" rel="noopener noreferrer").
+   */
+  function enhanceRenderedLinks(state, mdEl) {
+    if (!mdEl || !mdEl.querySelectorAll) return;
+    var wikiMap = (state && state.wikiLinkTitleMap) ? state.wikiLinkTitleMap : {};
+    var nodes = (state && Array.isArray(state.nodes)) ? state.nodes : [];
+    var links = mdEl.querySelectorAll('a');
+    for (var i = 0; i < links.length; i++) {
+      var a = links[i];
+      var isWiki = (a.classList && a.classList.contains('sempkm-wikilink'));
+      var href = a.getAttribute('href') || '';
+
+      if (isWiki || href.indexOf('wikilink:') === 0) {
+        if (a.classList) a.classList.add('sempkm-wikilink');
+        var title = a.getAttribute('data-wikilink-title') || '';
+        if (!title && href.indexOf('wikilink:') === 0) {
+          try { title = decodeURIComponent(href.substring(9)); } catch (_) { title = href.substring(9); }
+          a.setAttribute('data-wikilink-title', title);
+        }
+        if (!title) {
+          title = (a.textContent || '').trim();
+          if (title) a.setAttribute('data-wikilink-title', title);
+        }
+        var iri = a.getAttribute('data-wikilink-iri') || '';
+        if (!iri && title) {
+          var mapped = wikiMap[title.toLowerCase()];
+          if (mapped) {
+            iri = mapped;
+            a.setAttribute('data-wikilink-iri', iri);
+          }
+        }
+        if (!href || href.indexOf('wikilink:') === 0) {
+          a.setAttribute('href', '#');
+        }
+        continue;
+      }
+
+      if (/^https?:\/\//i.test(href)) {
+        var matchesCanvasNode = false;
+        for (var ni = 0; ni < nodes.length; ni++) {
+          if (nodes[ni].id === href) { matchesCanvasNode = true; break; }
+        }
+        if (!matchesCanvasNode) {
+          a.setAttribute('target', '_blank');
+          a.setAttribute('rel', 'noopener noreferrer');
+        }
+      }
+    }
   }
 
   /**
@@ -435,6 +536,7 @@
       var mdSig = (node.markdown || '') + '||' + (state._wikiMapVersion || 0);
       if (article._renderedMdSig !== mdSig) {
         mdEl.innerHTML = renderMarkdown(state, node.markdown || '');
+        enhanceRenderedLinks(state, mdEl);
         article._renderedMdSig = mdSig;
       }
       mdEl.style.display = isEditing ? 'none' : '';
@@ -595,6 +697,7 @@
     findWikilinkContext: findWikilinkContext,
     buildWikilinkInsert: buildWikilinkInsert,
     renderMarkdown: renderMarkdown,
+    enhanceRenderedLinks: enhanceRenderedLinks,
     buildPropertyTable: buildPropertyTable,
     cancelFlipPending: cancelFlipPending,
     applyCardFlipState: applyCardFlipState,

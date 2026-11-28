@@ -1101,6 +1101,7 @@
         target.closest('.spatial-node-margin-input') ||
         target.closest('.spatial-node-iri-pill')
       )) {
+        state.nodeDragMoved = false;
         // Still select the owning card if clicked on interactive child
         var owningNode = target.closest('.spatial-node');
         if (owningNode && owningNode.dataset.nodeId) {
@@ -1253,6 +1254,95 @@
         state.isPanning = false;
         if (state.viewport) state.viewport.classList.remove('is-panning');
       }
+    }
+
+    function resolveWikilinkTarget(title) {
+      var trimmed = String(title || '').trim();
+      if (!trimmed) return Promise.resolve(null);
+      var key = trimmed.toLowerCase();
+      var cachedIri = (state.wikiLinkTitleMap && state.wikiLinkTitleMap[key])
+        || (state.resolvedWikiLinks && state.resolvedWikiLinks[key])
+        || '';
+      if (cachedIri) {
+        return Promise.resolve({ iri: cachedIri, title: trimmed });
+      }
+
+      var fetcher = getApiFetch();
+      var suggestUrl = '/api/objects/suggest?q=' + encodeURIComponent(trimmed) + '&limit=10';
+      return Promise.resolve(fetcher(suggestUrl, { credentials: 'same-origin', silent: true }))
+        .then(function (resp) { return resp && resp.ok ? resp.json() : []; })
+        .catch(function () { return []; })
+        .then(function (items) {
+          if (Array.isArray(items) && items.length > 0) {
+            for (var i = 0; i < items.length; i++) {
+              var item = items[i];
+              if (item && item.iri && String(item.title || '').trim().toLowerCase() === key) {
+                state.resolvedWikiLinks[key] = item.iri;
+                return { iri: item.iri, title: item.title || trimmed };
+              }
+            }
+          }
+          return Promise.resolve(fetcher('/api/canvas/resolve-wikilinks', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ titles: [trimmed] }),
+            silent: true,
+          }))
+            .then(function (resp) { return resp && resp.ok ? resp.json() : null; })
+            .catch(function () { return null; })
+            .then(function (data) {
+              var iri = data && data.resolved ? data.resolved[trimmed] : null;
+              if (iri) {
+                state.resolvedWikiLinks[key] = iri;
+                return { iri: iri, title: trimmed };
+              }
+              return null;
+            });
+        });
+    }
+
+    function openWikilinkAnchor(link) {
+      var openTab = root.SemPKM && typeof root.SemPKM.openTab === 'function'
+        ? root.SemPKM.openTab
+        : null;
+      var href = link.getAttribute('href') || '';
+      var directIri = link.getAttribute('data-wikilink-iri') || '';
+      if (!directIri && looksLikeIri(href)) {
+        directIri = href;
+      }
+      var title = link.getAttribute('data-wikilink-title') || '';
+      if (!title && href.indexOf('wikilink:') === 0) {
+        try { title = decodeURIComponent(href.substring(9)); } catch (_) { title = href.substring(9); }
+      }
+      if (!title) {
+        title = (link.textContent || '').trim();
+      }
+      var label = (link.textContent || '').trim() || title || directIri;
+
+      if (directIri) {
+        if (openTab) openTab(directIri, label);
+        return;
+      }
+
+      if (!title || (link.classList && link.classList.contains('is-resolving'))) return;
+      if (link.classList) link.classList.add('is-resolving');
+      resolveWikilinkTarget(title)
+        .then(function (match) {
+          if (link.classList) link.classList.remove('is-resolving');
+          if (match && match.iri) {
+            link.setAttribute('data-wikilink-iri', match.iri);
+            if (openTab) openTab(match.iri, match.title || label);
+          } else if (root.SemPKM && typeof root.SemPKM.showToast === 'function') {
+            root.SemPKM.showToast('Object not found: ' + title);
+          }
+        })
+        .catch(function () {
+          if (link.classList) link.classList.remove('is-resolving');
+          if (root.SemPKM && typeof root.SemPKM.showToast === 'function') {
+            root.SemPKM.showToast('Could not open wikilink: ' + title);
+          }
+        });
     }
 
     // ── Click & Input Delegation ──────────────────────────────────────
@@ -1417,31 +1507,32 @@
 
       var link = target.closest('.spatial-node-markdown a');
       if (link) {
-        event.preventDefault();
         var href = link.getAttribute('href') || '';
-        var sourceEl = link.closest('.spatial-node');
-        var source = sourceEl ? stateMod.findNode(state, sourceEl.dataset.nodeId) : null;
-        if (!href || href.indexOf('wikilink:') === 0) return;
-        if (stateMod.findNode(state, href)) {
-          setStatus('Focused existing node: ' + href);
-          selectNode(href);
+        var isWikilink = (link.classList && link.classList.contains('sempkm-wikilink'))
+          || href.indexOf('wikilink:') === 0
+          || !!link.getAttribute('data-wikilink-iri')
+          || !!link.getAttribute('data-wikilink-title');
+
+        if (isWikilink) {
+          event.preventDefault();
+          event.stopPropagation();
+          openWikilinkAnchor(link);
           return;
         }
-        if (!root.confirm('Add target node to canvas?\n' + href)) return;
-        var baseX = source ? source.x + 320 : 260;
-        var baseY = source ? source.y + 40 : 220;
-        state.nodes.push({
-          id: href,
-          title: 'Linked Resource',
-          uri: href,
-          x: stateMod.snapToGrid(baseX),
-          y: stateMod.snapToGrid(baseY),
-          markdown: '',
-          collapsed: false,
-        });
-        commitMutation('Added linked node: ' + href);
-        fetchNodeBody(href);
-        hydrateNodesMeta([href]);
+
+        // Direct RDF URN or canvas-node IRI link inside markdown opens in a tab
+        if (href && (href.indexOf('urn:') === 0 || stateMod.findNode(state, href))) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (root.SemPKM && typeof root.SemPKM.openTab === 'function') {
+            var linkLabel = (link.textContent || '').trim() || href;
+            root.SemPKM.openTab(href, linkLabel);
+          }
+          return;
+        }
+
+        // Standard external/internal Markdown link: allow native browser click &
+        // Ctrl/Cmd+click navigation without entering inline Markdown edit mode!
         return;
       }
 

@@ -190,7 +190,7 @@
 
       var mdContainer = nodeEl.querySelector('.spatial-node-markdown');
       if (!mdContainer) return;
-      var links = mdContainer.querySelectorAll('a[href]');
+      var links = mdContainer.querySelectorAll('a');
       if (!links || links.length === 0) return;
 
       var nodeRect = nodeEl.getBoundingClientRect
@@ -200,7 +200,11 @@
       for (var li = 0; li < links.length; li++) {
         var linkEl = links[li];
         var href = linkEl.getAttribute('href') || '';
-        if (!href) continue;
+        var isWiki = (linkEl.classList && linkEl.classList.contains('sempkm-wikilink'))
+          || href.indexOf('wikilink:') === 0
+          || !!linkEl.getAttribute('data-wikilink-title')
+          || !!linkEl.getAttribute('data-wikilink-iri');
+        if (!href && !isWiki) continue;
 
         var linkRect = linkEl.getBoundingClientRect
           ? linkEl.getBoundingClientRect()
@@ -209,9 +213,14 @@
         var anchorX = sourceBox.x + sourceBox.width;
         var linkLabel = linkEl.textContent || 'link';
 
-        if (href.indexOf('wikilink:') === 0) {
-          var decodedTarget = decodeURIComponent(href.substring(9));
-          var resolvedIri = state.wikiLinkTitleMap[decodedTarget.toLowerCase()];
+        if (isWiki) {
+          var wikiTitle = linkEl.getAttribute('data-wikilink-title') || '';
+          if (!wikiTitle && href.indexOf('wikilink:') === 0) {
+            try { wikiTitle = decodeURIComponent(href.substring(9)); } catch (_) { wikiTitle = href.substring(9); }
+          }
+          if (!wikiTitle) wikiTitle = (linkEl.textContent || '').trim();
+          var directIri = linkEl.getAttribute('data-wikilink-iri') || '';
+          var resolvedIri = directIri || (wikiTitle ? state.wikiLinkTitleMap[wikiTitle.toLowerCase()] : '');
           if (resolvedIri && findNode(resolvedIri)) {
             anchorDotsHtml.push(
               '<circle class="spatial-anchor-dot spatial-anchor-dot-wikilink" cx="' +
@@ -225,14 +234,14 @@
               anchorX: anchorX,
               anchorY: anchorY,
             });
-          } else {
+          } else if (wikiTitle) {
             anchorDotsHtml.push(
               '<circle class="spatial-anchor-dot spatial-anchor-dot-wikilink" cx="' +
               Math.round(anchorX) + '" cy="' + Math.round(anchorY) + '" r="3"></circle>'
             );
             ghostNodes.push({
-              id: 'ghost:' + decodedTarget,
-              label: decodedTarget,
+              id: 'ghost:' + wikiTitle,
+              label: wikiTitle,
               sourceId: sourceId,
               sourceBox: sourceBox,
               anchorX: anchorX,
@@ -243,11 +252,11 @@
         }
 
         var targetNode = findNode(href);
-        anchorDotsHtml.push(
-          '<circle class="spatial-anchor-dot" cx="' +
-          Math.round(anchorX) + '" cy="' + Math.round(anchorY) + '" r="3"></circle>'
-        );
         if (targetNode) {
+          anchorDotsHtml.push(
+            '<circle class="spatial-anchor-dot" cx="' +
+            Math.round(anchorX) + '" cy="' + Math.round(anchorY) + '" r="3"></circle>'
+          );
           markdownEdges.push({
             id: 'md|' + sourceId + '|' + href + '|' + li,
             source: sourceId,

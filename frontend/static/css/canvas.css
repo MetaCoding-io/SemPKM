@@ -935,6 +935,39 @@ html[data-theme="dark"] .spatial-anchor-dot-wikilink {
 .spatial-node-markdown a {
   color: var(--color-accent);
   text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  transition: color var(--dur-fast), background var(--dur-fast), border-color var(--dur-fast);
+}
+
+.spatial-node-markdown a:hover {
+  color: var(--color-accent-hover);
+  text-decoration: underline;
+}
+
+.spatial-node-markdown a.sempkm-wikilink {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
+  font-weight: 500;
+  text-decoration: none;
+  border-bottom: 1px solid var(--color-accent-border);
+  cursor: pointer;
+}
+
+.spatial-node-markdown a.sempkm-wikilink:hover {
+  background: var(--color-accent-muted);
+  color: var(--color-accent-hover);
+  border-bottom-color: var(--color-accent);
+  text-decoration: underline;
+}
+
+.spatial-node-markdown a.sempkm-wikilink.is-resolving {
+  opacity: 0.65;
+  cursor: wait;
 }
 
 /* ── Back Face: Properties Table, OWL Badges, Margin Notes, IRI Pill ── */

@@ -1366,3 +1366,194 @@ def test_runtime_inline_markdown_edit_and_wikilink_autocomplete() -> None:
     assert res["resolveCalls"] == [["Gamma"]]
     assert res["openedViaPencil"] is True
     assert res["closedViaEsc"] is True
+
+
+def test_runtime_canvas_markdown_links_and_wikilinks_clickable() -> None:
+    """Verify clicking AND Ctrl/Cmd+clicking rendered .sempkm-wikilink and standard Markdown links inside canvas cards."""
+    script = DOM_HARNESS_JS + r"""
+(async () => {
+  const suggestCalls = [];
+  const resolveCalls = [];
+
+  global.apiFetch = async (url, opts) => {
+    if (url.startsWith('/api/objects/suggest')) {
+      suggestCalls.push(url);
+      if (url.includes('Event%20Sourcing')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ([
+            { iri: 'urn:test:event-sourcing', title: 'Architecture Decision: Event Sourcing', typeLabel: 'Note' },
+          ]),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ([]) };
+    }
+    if (url === '/api/canvas/resolve-wikilinks') {
+      const parsed = JSON.parse(opts.body);
+      resolveCalls.push(parsed.titles);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ resolved: { 'Fallback Target': 'urn:test:fallback' } }),
+      };
+    }
+    return { ok: true, status: 200, json: async () => ({ sessions: [], active_session_id: null }) };
+  };
+
+  const host = createCanvasDom('');
+  const inst = window.SemPKMCanvas.mount(host);
+  const rootEl = host.querySelector('#spatial-canvas-root');
+  const viewport = rootEl.querySelector('.spatial-canvas-viewport');
+  const layer = rootEl.querySelector('.spatial-canvas-layer');
+
+  window.SemPKMCanvas.importState({
+    nodes: [
+      {
+        id: 'urn:test:card',
+        title: 'Canvas Card',
+        uri: 'urn:test:card',
+        x: 100,
+        y: 100,
+        markdown: [
+          'Known: [[On Canvas Note]]',
+          'Remote: [[Architecture Decision: Event Sourcing]]',
+          'Fallback: [[Fallback Target]]',
+          'External: [Example](https://example.com)',
+          'Internal: [Guide](/guide/01.md)',
+        ].join('\n'),
+      },
+      {
+        id: 'urn:test:on-canvas',
+        title: 'On Canvas Note',
+        uri: 'urn:test:on-canvas',
+        x: 520,
+        y: 100,
+        markdown: '',
+      },
+    ],
+    edges: [],
+  });
+
+  const cardEl = rootEl.querySelector('.spatial-node[data-node-id="urn:test:card"]');
+  const links = cardEl.querySelectorAll('.spatial-node-markdown a');
+  const knownWiki = links.find(a => a.textContent === 'On Canvas Note');
+  const remoteWiki = links.find(a => a.textContent === 'Architecture Decision: Event Sourcing');
+  const fallbackWiki = links.find(a => a.textContent === 'Fallback Target');
+  const extLink = links.find(a => a.textContent === 'Example');
+  const intLink = links.find(a => a.textContent === 'Guide');
+
+  // 1. Regular click on known wikilink -> opens tab immediately, does NOT drag or edit
+  viewport.dispatchEvent({ type: 'pointerdown', target: knownWiki, clientX: 120, clientY: 160 });
+  const dragStartedOnWiki = Boolean(inst.state.nodeDragId);
+  window.dispatchEvent({ type: 'pointerup', target: knownWiki, clientX: 120, clientY: 160 });
+  const clickKnownEvt = { type: 'click', target: knownWiki };
+  layer.dispatchEvent(clickKnownEvt);
+  const editingAfterKnownClick = cardEl.classList.contains('is-editing');
+
+  // 2. Ctrl+click on known wikilink -> opens tab cleanly, calls preventDefault + stopPropagation, does NOT edit
+  const ctrlClickKnownEvt = { type: 'click', target: knownWiki, ctrlKey: true };
+  layer.dispatchEvent(ctrlClickKnownEvt);
+  const editingAfterCtrlClick = cardEl.classList.contains('is-editing');
+
+  // 3. Cmd+click on remote wikilink -> resolves via /api/objects/suggest, caches data-wikilink-iri, opens tab
+  const cmdClickRemoteEvt = { type: 'click', target: remoteWiki, metaKey: true };
+  layer.dispatchEvent(cmdClickRemoteEvt);
+  await new Promise(r => setTimeout(r, 30));
+  const editingAfterRemoteClick = cardEl.classList.contains('is-editing');
+  const remoteCachedIri = remoteWiki.getAttribute('data-wikilink-iri');
+
+  // 4. Regular click on fallback wikilink -> falls back to /api/canvas/resolve-wikilinks, opens tab
+  layer.dispatchEvent({ type: 'click', target: fallbackWiki });
+  await new Promise(r => setTimeout(r, 30));
+  const fallbackCachedIri = fallbackWiki.getAttribute('data-wikilink-iri');
+
+  // 5. External Markdown link: has target="_blank" & rel="noopener noreferrer",
+  //    neither regular click nor Ctrl+click calls preventDefault(), drags, or enters edit mode
+  viewport.dispatchEvent({ type: 'pointerdown', target: extLink, clientX: 120, clientY: 200 });
+  const dragStartedOnExt = Boolean(inst.state.nodeDragId);
+  window.dispatchEvent({ type: 'pointerup', target: extLink, clientX: 120, clientY: 200 });
+  const extClickEvt = { type: 'click', target: extLink };
+  layer.dispatchEvent(extClickEvt);
+  const extCtrlClickEvt = { type: 'click', target: extLink, ctrlKey: true };
+  layer.dispatchEvent(extCtrlClickEvt);
+  const editingAfterExtClick = cardEl.classList.contains('is-editing');
+
+  // 6. Internal relative link: no target="_blank", not prevented, does NOT enter edit mode
+  const intClickEvt = { type: 'click', target: intLink };
+  layer.dispatchEvent(intClickEvt);
+  const editingAfterIntClick = cardEl.classList.contains('is-editing');
+
+  console.log(JSON.stringify({
+    knownIsWikilink: knownWiki.classList.contains('sempkm-wikilink'),
+    knownIriAttr: knownWiki.getAttribute('data-wikilink-iri'),
+    knownTitleAttr: knownWiki.getAttribute('data-wikilink-title'),
+    remoteIsWikilink: remoteWiki.classList.contains('sempkm-wikilink'),
+    remoteTitleAttr: remoteWiki.getAttribute('data-wikilink-title'),
+    dragStartedOnWiki,
+    knownPrevented: Boolean(clickKnownEvt.defaultPrevented),
+    knownStopped: Boolean(clickKnownEvt._stopped),
+    editingAfterKnownClick,
+    ctrlKnownPrevented: Boolean(ctrlClickKnownEvt.defaultPrevented),
+    ctrlKnownStopped: Boolean(ctrlClickKnownEvt._stopped),
+    editingAfterCtrlClick,
+    cmdRemotePrevented: Boolean(cmdClickRemoteEvt.defaultPrevented),
+    editingAfterRemoteClick,
+    remoteCachedIri,
+    fallbackCachedIri,
+    suggestCalls,
+    resolveCalls,
+    openedTabs: window.SemPKM._openedTabs,
+    extHref: extLink.getAttribute('href'),
+    extTarget: extLink.getAttribute('target'),
+    extRel: extLink.getAttribute('rel'),
+    dragStartedOnExt,
+    extPrevented: Boolean(extClickEvt.defaultPrevented),
+    extCtrlPrevented: Boolean(extCtrlClickEvt.defaultPrevented),
+    editingAfterExtClick,
+    intHref: intLink.getAttribute('href'),
+    intTarget: intLink.getAttribute('target'),
+    intPrevented: Boolean(intClickEvt.defaultPrevented),
+    editingAfterIntClick,
+    ghostCount: rootEl.querySelectorAll('.spatial-ghost-node').length,
+    markdownEdgeCount: rootEl.querySelectorAll('.spatial-edge-line-markdown').length,
+  }));
+})();
+"""
+    res = _run_node(script)
+    assert res["knownIsWikilink"] is True
+    assert res["knownIriAttr"] == "urn:test:on-canvas"
+    assert res["knownTitleAttr"] == "On Canvas Note"
+    assert res["remoteIsWikilink"] is True
+    assert res["remoteTitleAttr"] == "Architecture Decision: Event Sourcing"
+    assert res["dragStartedOnWiki"] is False
+    assert res["knownPrevented"] is True
+    assert res["knownStopped"] is True
+    assert res["editingAfterKnownClick"] is False
+    assert res["ctrlKnownPrevented"] is True
+    assert res["ctrlKnownStopped"] is True
+    assert res["editingAfterCtrlClick"] is False
+    assert res["cmdRemotePrevented"] is True
+    assert res["editingAfterRemoteClick"] is False
+    assert res["remoteCachedIri"] == "urn:test:event-sourcing"
+    assert res["fallbackCachedIri"] == "urn:test:fallback"
+    assert res["openedTabs"] == [
+        {"iri": "urn:test:on-canvas", "title": "On Canvas Note"},
+        {"iri": "urn:test:on-canvas", "title": "On Canvas Note"},
+        {"iri": "urn:test:event-sourcing", "title": "Architecture Decision: Event Sourcing"},
+        {"iri": "urn:test:fallback", "title": "Fallback Target"},
+    ]
+    assert res["extHref"] == "https://example.com"
+    assert res["extTarget"] == "_blank"
+    assert res["extRel"] == "noopener noreferrer"
+    assert res["dragStartedOnExt"] is False
+    assert res["extPrevented"] is False
+    assert res["extCtrlPrevented"] is False
+    assert res["editingAfterExtClick"] is False
+    assert res["intHref"] == "/guide/01.md"
+    assert res["intTarget"] is None
+    assert res["intPrevented"] is False
+    assert res["editingAfterIntClick"] is False
+    assert res["ghostCount"] >= 2
+    assert res["markdownEdgeCount"] >= 1
+
