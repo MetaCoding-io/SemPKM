@@ -60,6 +60,18 @@ def test_canvas_page_template_primary_and_secondary_sessions() -> None:
     assert 'data-role="autosave-pill"' in primary_html
     assert 'data-role="canvas-undo"' in primary_html
     assert 'data-role="canvas-redo"' in primary_html
+    assert 'data-role="canvas-add-draft"' in primary_html
+    assert 'data-role="canvas-add-frame"' in primary_html
+    assert 'data-role="canvas-auto-tidy"' in primary_html
+    assert 'canvas-lod-pill' in primary_html
+    assert 'data-lod-tier="macro"' in primary_html
+    assert 'data-lod-tier="meso"' in primary_html
+    assert 'data-lod-tier="micro"' in primary_html
+    assert 'data-role="canvas-minimap-toggle"' in primary_html
+    assert 'class="spatial-frames-layer"' in primary_html
+    assert 'class="spatial-marquee-rect"' in primary_html
+    assert 'class="spatial-minimap"' in primary_html
+    assert 'data-lod="meso"' in primary_html
     assert 'data-testid="spatial-canvas-page"' in primary_html
     # No inline icon sizes on Lucide <i> tags
     assert not re.search(r'<i\s+data-lucide="[^"]*"\s+style=', primary_html)
@@ -1823,5 +1835,408 @@ def test_runtime_alt_click_wikilink_expand_and_wavy_dashed_edges() -> None:
     assert len(res["openedTabsFinal"]) == 2
     assert res["openedTabsFinal"][0]["iri"] == "urn:test:event-sourcing"
     assert res["openedTabsFinal"][1]["iri"] == "urn:test:event-sourcing"
+
+
+def test_runtime_stage3_canvas_engine_integration() -> None:
+    """Verify Stage 3 Track 3C engine integration: LOD, Smart Frames, Magnetic Ports, Marquee, Dual-State Cards & Scoped Mind-Map Keys."""
+    script = DOM_HARNESS_JS + r"""
+(async () => {
+  const lodCalls = { updateLod: 0, renderMinimap: 0 };
+  const frameCalls = { renderFrames: 0, highlight: [], dropHandled: [], openCreate: 0 };
+  const promoteCalls = { predicatePicker: 0, promote: 0, demote: 0, facetExpand: 0 };
+  const slashCalls = [];
+  const commandCalls = [];
+  const subgraphCalls = [];
+
+  global.SemPKM.command = async (cmd, opts) => {
+    commandCalls.push({ cmd, opts });
+    return { results: [], event_iri: 'urn:event:stage3' };
+  };
+
+  global.apiFetch = async (url) => {
+    if (url.startsWith('/api/canvas/subgraph')) {
+      subgraphCalls.push(url);
+      return { ok: true, status: 200, json: async () => ({ nodes: [], edges: [] }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ sessions: [], active_session_id: null }) };
+  };
+
+  // Mock Track 3B optional module contracts to test Track 3C integration cleanly
+  window.SemPKMCanvasLod = {
+    getLodTier: (s) => (s < 0.5 ? 'macro' : (s < 0.9 ? 'meso' : 'micro')),
+    updateLod: (state, rootEl) => {
+      lodCalls.updateLod++;
+      const tier = state.scale < 0.5 ? 'macro' : (state.scale < 0.9 ? 'meso' : 'micro');
+      state.lod = tier;
+      rootEl.dataset.lod = tier;
+      rootEl.setAttribute('data-lod', tier);
+    },
+    renderMinimap: () => { lodCalls.renderMinimap++; },
+  };
+
+  window.SemPKMCanvasFrames = {
+    renderFrames: (state, framesLayerEl) => {
+      frameCalls.renderFrames++;
+      framesLayerEl.setAttribute('data-frame-count', String((state.frames || []).length));
+    },
+    findDropTargetFrame: (state, wx, wy) => {
+      for (const f of (state.frames || [])) {
+        if (wx >= f.x && wx <= f.x + f.width && wy >= f.y && wy <= f.y + f.height) return f;
+      }
+      return null;
+    },
+    highlightDropTarget: (_state, _layer, frame) => {
+      frameCalls.highlight.push(frame ? frame.id : null);
+    },
+    handleDropIntoFrame: (_state, frame, node) => {
+      frameCalls.dropHandled.push({ frameId: frame.id, nodeId: node.id });
+    },
+    refreshPullFrame: () => {},
+    openCreateFramePopover: () => { frameCalls.openCreate++; },
+  };
+
+  window.SemPKMCanvasPromote = {
+    openPredicatePicker: (_state, src, tgt, _sx, _sy, cb) => {
+      promoteCalls.predicatePicker++;
+      if (cb && cb.onEdgeCreated) {
+        cb.onEdgeCreated({ id: 'rdf-edge|1', source: src.id, target: tgt.id, label: 'references', predicate: 'dcterms:references' });
+      }
+    },
+    openPromotePopover: () => { promoteCalls.promote++; },
+    openDemotePopover: () => { promoteCalls.demote++; },
+    openFacetedExpandPopover: (_state, rdfNode, _anchor, cb) => {
+      promoteCalls.facetExpand++;
+      if (cb && cb.onExpandItems) {
+        cb.onExpandItems(rdfNode, [{ iri: 'urn:test:facet-child', label: 'Facet Child', typeLabel: 'Note' }], { predicate: 'dcterms:references', label: 'references', direction: 'out' });
+      }
+    },
+  };
+
+  window.SemPKMCanvasMindmap = {
+    createEphemeralNode: (state, opts) => {
+      const node = {
+        id: 'eph_' + (state.nodes.length + 1),
+        storage: 'ephemeral',
+        nodeType: (opts && opts.nodeType) || 'mindmap',
+        title: (opts && opts.title) || 'New Idea',
+        uri: '',
+        x: opts ? opts.x : 0,
+        y: opts ? opts.y : 0,
+        markdown: (opts && opts.markdown) || '',
+        parentId: (opts && opts.parentId) || null,
+        collapsed: false,
+        color: (opts && opts.color) || 'slate',
+      };
+      state.nodes.push(node);
+      return node;
+    },
+    spawnChildBranch: (state, parent) => {
+      const child = {
+        id: 'eph_child_' + (state.nodes.length + 1),
+        storage: 'ephemeral',
+        nodeType: 'mindmap',
+        title: 'Child Idea',
+        uri: '',
+        x: parent.x + 360,
+        y: parent.y,
+        markdown: '',
+        parentId: parent.id,
+        collapsed: false,
+        color: 'slate',
+      };
+      parent.collapsed = false;
+      state.nodes.push(child);
+      state.edges.push({ id: 'mm|' + parent.id + '|' + child.id, source: parent.id, target: child.id, edgeKind: 'mindmap-branch', label: '' });
+      return child;
+    },
+    spawnSiblingNode: (state, node) => {
+      const sib = {
+        id: 'eph_sib_' + (state.nodes.length + 1),
+        storage: 'ephemeral',
+        nodeType: 'mindmap',
+        title: 'Sibling Idea',
+        uri: '',
+        x: node.x,
+        y: node.y + 144,
+        markdown: '',
+        parentId: node.parentId || null,
+        collapsed: false,
+        color: 'slate',
+      };
+      state.nodes.push(sib);
+      if (node.parentId) {
+        state.edges.push({ id: 'mm|' + node.parentId + '|' + sib.id, source: node.parentId, target: sib.id, edgeKind: 'mindmap-branch', label: '' });
+      }
+      return sib;
+    },
+    toggleBranchCollapse: (state, nodeId) => {
+      const n = state.nodes.find(x => x.id === nodeId);
+      if (n) n.collapsed = !n.collapsed;
+      return { collapsed: n ? n.collapsed : false, hiddenCount: 1 };
+    },
+    getHiddenNodeIds: (state) => {
+      const hidden = new Set();
+      const byId = Object.fromEntries(state.nodes.map(n => [n.id, n]));
+      for (const n of state.nodes) {
+        let pid = n.parentId;
+        while (pid) {
+          const p = byId[pid];
+          if (!p) break;
+          if (p.collapsed) { hidden.add(n.id); break; }
+          pid = p.parentId;
+        }
+      }
+      return hidden;
+    },
+    getDescendantCount: (state, nodeId) => state.nodes.filter(n => n.parentId === nodeId).length,
+    autoTidyTree: (state) => {
+      for (const n of state.nodes) {
+        if (n.storage === 'ephemeral' && n.parentId) n.x = 480;
+      }
+    },
+    openSlashPalette: (_state, sx, sy, wx, wy) => {
+      slashCalls.push({ sx, sy, wx, wy });
+    },
+  };
+
+  // Mount DOM including Stage 3 elements
+  const host = createCanvasDom('');
+  const vp = host.querySelector('.spatial-canvas-viewport');
+  const mmDiv = document.createElement('div');
+  mmDiv.className = 'spatial-minimap';
+  vp.appendChild(mmDiv);
+  const inst = window.SemPKMCanvas.mount(host);
+  const rootEl = host.querySelector('#spatial-canvas-root');
+  const layer = rootEl.querySelector('.spatial-canvas-layer');
+  const framesLayer = rootEl.querySelector('.spatial-frames-layer');
+
+  // 1. State round-trip: RDF + Ephemeral Mindmap + Sticky + Frame + edgeKind
+  window.SemPKMCanvas.importState({
+    nodes: [
+      { id: 'urn:test:rdf1', title: 'RDF One', uri: 'urn:test:rdf1', x: 48, y: 48, shaclChips: [{ label: 'Status', value: 'Active' }] },
+      { id: 'urn:test:rdf2', title: 'RDF Two', uri: 'urn:test:rdf2', x: 480, y: 48 },
+      { id: 'eph_sticky', title: 'Quick Sticky', uri: '', x: 48, y: 312, storage: 'ephemeral', nodeType: 'sticky', color: 'amber', markdown: 'Sticky text' },
+    ],
+    edges: [
+      { id: 'e-eph', source: 'eph_sticky', target: 'urn:test:rdf1', edgeKind: 'ephemeral-link', label: '' },
+    ],
+    frames: [
+      { id: 'frame_push_1', title: 'Done Tasks', mode: 'push', x: 420, y: 260, width: 420, height: 300, assertConfig: { property: 'bpkm:status', value: 'Done' } },
+    ],
+  });
+
+  const exported = window.SemPKMCanvas.exportState();
+  const rdf2Export = exported.nodes.find(n => n.id === 'urn:test:rdf2');
+  const stickyExport = exported.nodes.find(n => n.id === 'eph_sticky');
+
+  // 2. Semantic zoom LOD tiers + framesLayer sync + minimap toggle
+  window.SemPKMCanvas.setLodTier('macro');
+  const lodAfterMacro = rootEl.getAttribute('data-lod');
+  const scaleAfterMacro = inst.state.scale;
+  const framesTransformSynced = framesLayer.style.transform === layer.style.transform;
+  window.SemPKMCanvas.setLodTier('micro');
+  const lodAfterMicro = rootEl.getAttribute('data-lod');
+  window.SemPKMCanvas.toggleMinimap();
+  const minimapHiddenAfterToggle = Boolean(mmDiv.hidden);
+  window.SemPKMCanvas.toggleMinimap();
+
+  // 3. Dual-state card DOM, 4 magnetic ports, SHACL chips, sticky class, 3D flip CTAs
+  const rdf1El = rootEl.querySelector('.spatial-node[data-node-id="urn:test:rdf1"]');
+  const stickyEl = rootEl.querySelector('.spatial-node[data-node-id="eph_sticky"]');
+  const portCount = rdf1El.querySelectorAll('.spatial-port').length;
+  const shaclChipCount = rdf1El.querySelectorAll('.spatial-shacl-chip').length;
+  const stickyHasClasses = stickyEl.classList.contains('spatial-node-ephemeral') && stickyEl.classList.contains('spatial-node-sticky');
+
+  // Flip ephemeral card -> Promote CTA visible, no RDF properties slot shown
+  window.SemPKMCanvas.flipNode('eph_sticky');
+  const ephBackHasPromoteCta = stickyEl.querySelector('.spatial-node-promote-cta').style.display !== 'none';
+  const ephBackHidesDemote = stickyEl.querySelector('.spatial-node-demote').style.display === 'none';
+
+  // Flip RDF card -> Demote button visible
+  window.SemPKMCanvas.flipNode('urn:test:rdf1');
+  const rdfBackHasDemote = rdf1El.querySelector('.spatial-node-demote').style.display !== 'none';
+  window.SemPKMCanvas.flipNode('urn:test:rdf1'); // flip back to front
+
+  // 4. Double-click empty canvas -> creates ephemeral draft & opens inline edit; saving edits locally without body.set!
+  vp.dispatchEvent({ type: 'dblclick', target: vp, clientX: 220, clientY: 520 });
+  const createdDraftId = inst.state.editingNodeId;
+  const createdDraftEl = rootEl.querySelector('.spatial-node[data-node-id="' + createdDraftId + '"]');
+  const titleEditor = createdDraftEl.querySelector('.spatial-node-title-editor');
+  const mdEditor = createdDraftEl.querySelector('.spatial-node-editor');
+  titleEditor.value = 'Brainstorm Root';
+  mdEditor.value = 'Local scratch note';
+  await inst.saveInlineEdit(createdDraftId);
+  const savedDraft = window.SemPKMCanvas.exportState().nodes.find(n => n.id === createdDraftId);
+
+  // 5. Scoped Keyboard Shortcuts:
+  // 5a. With RDF node selected -> Tab cycles selection (NOT child spawn), Enter expands 1-hop (NOT sibling spawn)
+  inst.selectNode('urn:test:rdf1');
+  const countBeforeRdfKeys = inst.state.nodes.length;
+  document.dispatchEvent({ type: 'keydown', key: 'Tab', target: vp });
+  const selectedAfterRdfTab = inst.state.selectedNodeId;
+  inst.selectNode('urn:test:rdf1');
+  document.dispatchEvent({ type: 'keydown', key: 'Enter', target: vp });
+  await new Promise(r => setTimeout(r, 20));
+  const countAfterRdfKeys = inst.state.nodes.length;
+
+  // 5b. With Ephemeral Draft selected -> Tab spawns child branch, Enter spawns sibling!
+  inst.selectNode(createdDraftId);
+  document.dispatchEvent({ type: 'keydown', key: 'Tab', target: vp });
+  const childId = inst.state.selectedNodeId;
+  inst.cancelInlineEdit(childId);
+  document.dispatchEvent({ type: 'keydown', key: 'Enter', target: vp });
+  const siblingId = inst.state.selectedNodeId;
+  inst.cancelInlineEdit(siblingId);
+
+  const mindmapEdgeCount = vp.querySelectorAll('.spatial-edge-mindmap').length;
+
+  // Collapse branch via .spatial-branch-toggle -> hides children & edges
+  const rootDraftEl = rootEl.querySelector('.spatial-node[data-node-id="' + createdDraftId + '"]');
+  const branchBtn = rootDraftEl.querySelector('.spatial-branch-toggle');
+  const branchBtnLabelOpen = branchBtn.textContent;
+  layer.dispatchEvent({ type: 'click', target: branchBtn });
+  const childHiddenAfterCollapse = rootEl.querySelector('.spatial-node[data-node-id="' + childId + '"]').classList.contains('is-branch-hidden');
+  const mindmapEdgeCountCollapsed = vp.querySelectorAll('.spatial-edge-mindmap').length;
+  layer.dispatchEvent({ type: 'click', target: branchBtn }); // re-expand
+
+  // 5c. Typing `/` opens Slash Palette
+  document.dispatchEvent({ type: 'keydown', key: '/', target: vp });
+
+  // 6. Magnetic Port Drag-to-Connect (RDF -> RDF opens Predicate Picker; Draft -> RDF adds ephemeral-link)
+  // Reset zoom to 1 for exact world=client math
+  inst.state.scale = 1;
+  inst.state.translateX = 0;
+  inst.state.translateY = 0;
+  global.__SemPKMCanvasModules.viewport.applyTransform(inst.state);
+
+  const rdf1RightPort = rdf1El.querySelector('.spatial-port[data-port="right"]');
+  vp.dispatchEvent({ type: 'pointerdown', target: rdf1RightPort, clientX: 308, clientY: 118 });
+  window.dispatchEvent({ type: 'pointermove', target: vp, clientX: 520, clientY: 90 });
+  const previewWireVisible = Boolean(vp.querySelector('.spatial-edge-preview'));
+  window.dispatchEvent({ type: 'pointerup', target: vp, clientX: 520, clientY: 90 });
+  const previewWireCleared = !vp.querySelector('.spatial-edge-preview');
+
+  // 7. Multi-Select Marquee (Shift+drag) & Group Drag
+  vp.dispatchEvent({ type: 'pointerdown', target: vp, shiftKey: true, clientX: 20, clientY: 20 });
+  window.dispatchEvent({ type: 'pointermove', target: vp, shiftKey: true, clientX: 760, clientY: 220 });
+  window.dispatchEvent({ type: 'pointerup', target: vp, shiftKey: true, clientX: 760, clientY: 220 });
+  const marqueeSelectedCount = inst.state.selectedNodeIds.size;
+
+  // Drag rdf1 by (+48, +24) -> moves both rdf1 and rdf2 together!
+  const rdf2BeforeX = inst.state.nodes.find(n => n.id === 'urn:test:rdf2').x;
+  vp.dispatchEvent({ type: 'pointerdown', target: rdf1El, clientX: 100, clientY: 100 });
+  window.dispatchEvent({ type: 'pointermove', target: vp, clientX: 148, clientY: 124 });
+  window.dispatchEvent({ type: 'pointerup', target: vp, clientX: 148, clientY: 124 });
+  const rdf2AfterGroupDragX = inst.state.nodes.find(n => n.id === 'urn:test:rdf2').x;
+
+  // 8. Drag single card into Push Frame -> triggers highlightDropTarget & handleDropIntoFrame
+  inst.state.selectedNodeIds.clear();
+  const stickyElNow = rootEl.querySelector('.spatial-node[data-node-id="eph_sticky"]');
+  vp.dispatchEvent({ type: 'pointerdown', target: stickyElNow, clientX: 80, clientY: 340 });
+  window.dispatchEvent({ type: 'pointermove', target: vp, clientX: 540, clientY: 380 });
+  window.dispatchEvent({ type: 'pointerup', target: vp, clientX: 540, clientY: 380 });
+
+  // 9. Card Action Buttons: Promote, Demote, Faceted Expand, Create Frame
+  layer.dispatchEvent({ type: 'click', target: stickyElNow.querySelector('.spatial-node-promote') });
+  layer.dispatchEvent({ type: 'click', target: rdf1El.querySelector('.spatial-node-demote') });
+  layer.dispatchEvent({ type: 'click', target: rdf1El.querySelector('.spatial-node-expand-facets') });
+  window.SemPKMCanvas.openCreateFramePopover();
+
+  const facetExpandedNode = window.SemPKMCanvas.exportState().nodes.find(n => n.id === 'urn:test:facet-child');
+
+  console.log(JSON.stringify({
+    frameCountExported: (exported.frames || []).length,
+    rdf2PlainOmissions: {
+      hasStorage: 'storage' in rdf2Export,
+      hasNodeType: 'nodeType' in rdf2Export,
+      hasParentId: 'parentId' in rdf2Export,
+      hasColor: 'color' in rdf2Export,
+      hasChips: 'shaclChips' in rdf2Export,
+    },
+    stickyExport: { storage: stickyExport.storage, nodeType: stickyExport.nodeType, color: stickyExport.color },
+    lodAfterMacro,
+    scaleAfterMacro,
+    framesTransformSynced,
+    lodAfterMicro,
+    minimapHiddenAfterToggle,
+    lodCalls,
+    portCount,
+    shaclChipCount,
+    stickyHasClasses,
+    ephBackHasPromoteCta,
+    ephBackHidesDemote,
+    rdfBackHasDemote,
+    savedDraftTitle: savedDraft && savedDraft.title,
+    savedDraftMarkdown: savedDraft && savedDraft.markdown,
+    commandCallsCount: commandCalls.length,
+    countBeforeRdfKeys,
+    countAfterRdfKeys,
+    selectedAfterRdfTabChanged: selectedAfterRdfTab !== 'urn:test:rdf1',
+    subgraphCallsCount: subgraphCalls.length,
+    mindmapEdgeCount,
+    branchBtnLabelOpen,
+    childHiddenAfterCollapse,
+    mindmapEdgeCountCollapsed,
+    slashCallsCount: slashCalls.length,
+    previewWireVisible,
+    previewWireCleared,
+    predicatePickerCalls: promoteCalls.predicatePicker,
+    marqueeSelectedCount,
+    groupDragDeltaX: rdf2AfterGroupDragX - rdf2BeforeX,
+    frameDropHandled: frameCalls.dropHandled,
+    frameHighlightHit: frameCalls.highlight.includes('frame_push_1'),
+    promoteCalls,
+    frameOpenCreate: frameCalls.openCreate,
+    facetExpandedExists: Boolean(facetExpandedNode),
+  }));
+})();
+"""
+    res = _run_node(script)
+    assert res["frameCountExported"] == 1
+    assert res["rdf2PlainOmissions"] == {
+        "hasStorage": False,
+        "hasNodeType": False,
+        "hasParentId": False,
+        "hasColor": False,
+        "hasChips": False,
+    }
+    assert res["stickyExport"] == {"storage": "ephemeral", "nodeType": "sticky", "color": "amber"}
+    assert res["lodAfterMacro"] == "macro"
+    assert abs(res["scaleAfterMacro"] - 0.42) < 0.01
+    assert res["framesTransformSynced"] is True
+    assert res["lodAfterMicro"] == "micro"
+    assert res["minimapHiddenAfterToggle"] is True
+    assert res["lodCalls"]["updateLod"] >= 2
+    assert res["lodCalls"]["renderMinimap"] >= 2
+    assert res["portCount"] == 4
+    assert res["shaclChipCount"] == 1
+    assert res["stickyHasClasses"] is True
+    assert res["ephBackHasPromoteCta"] is True
+    assert res["ephBackHidesDemote"] is True
+    assert res["rdfBackHasDemote"] is True
+    assert res["savedDraftTitle"] == "Brainstorm Root"
+    assert res["savedDraftMarkdown"] == "Local scratch note"
+    assert res["commandCallsCount"] == 0  # Ephemeral save does NOT call body.set
+    assert res["countAfterRdfKeys"] == res["countBeforeRdfKeys"]
+    assert res["selectedAfterRdfTabChanged"] is True
+    assert res["subgraphCallsCount"] == 1  # Enter on RDF node still expands 1-hop
+    assert res["mindmapEdgeCount"] == 2  # Tab child + Enter sibling
+    assert "(2" in res["branchBtnLabelOpen"]
+    assert res["childHiddenAfterCollapse"] is True
+    assert res["mindmapEdgeCountCollapsed"] == 0
+    assert res["slashCallsCount"] == 1
+    assert res["previewWireVisible"] is True
+    assert res["previewWireCleared"] is True
+    assert res["predicatePickerCalls"] == 1
+    assert res["marqueeSelectedCount"] >= 2
+    assert res["groupDragDeltaX"] == 48
+    assert res["frameHighlightHit"] is True
+    assert any(d["frameId"] == "frame_push_1" and d["nodeId"] == "eph_sticky" for d in res["frameDropHandled"])
+    assert res["promoteCalls"]["promote"] == 1
+    assert res["promoteCalls"]["demote"] == 1
+    assert res["promoteCalls"]["facetExpand"] == 1
+    assert res["frameOpenCreate"] == 1
+    assert res["facetExpandedExists"] is True
+
 
 

@@ -28,6 +28,28 @@
       </div>
 
       <div class="canvas-page-actions">
+        <div class="canvas-toolbar-group" role="group" aria-label="Create and tidy">
+          <button class="canvas-tb-btn" data-role="canvas-add-draft" type="button" title="New ephemeral draft card (double-click canvas or press /)" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.createDraft(null, this)">
+            <i data-lucide="file-plus-2"></i><span class="canvas-tb-label">Draft</span>
+          </button>
+          <button class="canvas-tb-btn" data-role="canvas-add-frame" type="button" title="Create Smart Frame (Group / SPARQL Pull / Drop-to-Assert)" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.openCreateFramePopover(this)">
+            <i data-lucide="frame"></i><span class="canvas-tb-label">Frame</span>
+          </button>
+          <button class="canvas-tb-btn" data-role="canvas-auto-tidy" type="button" title="Auto-tidy ephemeral mind-map tree" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.autoTidy(this)">
+            <i data-lucide="network"></i><span class="canvas-tb-label">Tidy</span>
+          </button>
+        </div>
+
+        <div class="canvas-lod-pill" role="group" aria-label="Semantic zoom level">
+          <button class="canvas-lod-btn" type="button" data-lod-tier="macro" title="Macro overview (42%)" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.setLodTier('macro', this)">Macro</button>
+          <button class="canvas-lod-btn is-active" type="button" data-lod-tier="meso" title="Meso type cards (75%)" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.setLodTier('meso', this)">Meso</button>
+          <button class="canvas-lod-btn" type="button" data-lod-tier="micro" title="Micro full prose (105%)" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.setLodTier('micro', this)">Micro</button>
+        </div>
+
+        <button class="canvas-tb-btn canvas-tb-btn-icon is-active" data-role="canvas-minimap-toggle" type="button" title="Toggle minimap" aria-label="Toggle minimap" aria-pressed="true" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.toggleMinimap(this)">
+          <i data-lucide="map"></i>
+        </button>
+
         <div class="canvas-toolbar-group" role="group" aria-label="Zoom">
           <button class="canvas-tb-btn canvas-tb-btn-icon" type="button" title="Zoom out" aria-label="Zoom out" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.zoomOut(this)">-</button>
           <span id="{{ _zoom_id }}" data-role="canvas-zoom" class="canvas-page-zoom">100%</span>
@@ -37,7 +59,7 @@
 
         <span class="canvas-embed-picker-anchor">
           <button class="canvas-tb-btn canvas-embed-picker-btn" type="button" title="Embed a view, dashboard, or query" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.openEmbedPicker(this)">
-            <i data-lucide="layout-grid"></i> Embed
+            <i data-lucide="layout-grid"></i><span class="canvas-tb-label">Embed</span>
           </button>
         </span>
 
@@ -50,12 +72,15 @@
       </div>
     </div>
 
-    <div id="{{ _root_id }}" class="spatial-canvas-root" data-canvas-id="{{ _sid if _sid else 'default' }}" data-session-id="{{ _sid }}">
+    <div id="{{ _root_id }}" class="spatial-canvas-root" data-canvas-id="{{ _sid if _sid else 'default' }}" data-session-id="{{ _sid }}" data-lod="meso">
       <div class="spatial-canvas-viewport">
+        <div class="spatial-frames-layer"></div>
         <div class="spatial-canvas-layer"></div>
         <div class="spatial-canvas-embed-layer"></div>
+        <div class="spatial-marquee-rect" hidden></div>
+        <div class="spatial-minimap" data-role="canvas-minimap" aria-label="Canvas minimap"></div>
         <div class="spatial-canvas-hint" id="{{ _hint_id }}" data-role="canvas-hint">
-          Drag items from the Explorer to map your knowledge graph
+          Drag items from the Explorer or double-click to create a draft
         </div>
       </div>
     </div>

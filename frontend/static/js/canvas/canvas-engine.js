@@ -34,13 +34,39 @@
     var typeLabel = entry.typeLabel || entry.type_label || '';
     var typeIcon = entry.typeIcon || entry.type_icon || entry.icon || '';
     var typeColor = entry.typeColor || entry.type_color || entry.color || '';
-    if (!typeIri && !typeLabel && !typeIcon && !typeColor) return null;
+    var shaclChips = Array.isArray(entry.shaclChips) ? entry.shaclChips : (Array.isArray(entry.shacl_chips) ? entry.shacl_chips : null);
+    if (!typeIri && !typeLabel && !typeIcon && !typeColor && !shaclChips) return null;
     return {
       typeIri: typeIri,
       typeLabel: typeLabel,
       typeIcon: typeIcon,
       typeColor: typeColor,
+      shaclChips: shaclChips,
     };
+  }
+
+  function getLodMod() {
+    return (root && root.SemPKMCanvasLod)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.lod)
+      || null;
+  }
+
+  function getFramesMod() {
+    return (root && root.SemPKMCanvasFrames)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.frames)
+      || null;
+  }
+
+  function getMindmapMod() {
+    return (root && root.SemPKMCanvasMindmap)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.mindmap)
+      || null;
+  }
+
+  function getPromoteMod() {
+    return (root && root.SemPKMCanvasPromote)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.promote)
+      || null;
   }
 
   function createCanvasInstance(hostEl, props, ctx, deps) {
@@ -60,6 +86,22 @@
     var embedLayer = viewport ? viewport.querySelector('.spatial-canvas-embed-layer') : null;
     if (!viewport || !layer) return null;
 
+    var framesLayer = viewport.querySelector('.spatial-frames-layer');
+    if (!framesLayer && typeof document !== 'undefined') {
+      framesLayer = document.createElement('div');
+      framesLayer.className = 'spatial-frames-layer';
+      viewport.insertBefore(framesLayer, layer);
+    }
+    var marqueeEl = viewport.querySelector('.spatial-marquee-rect');
+    if (!marqueeEl && typeof document !== 'undefined') {
+      marqueeEl = document.createElement('div');
+      marqueeEl.className = 'spatial-marquee-rect';
+      marqueeEl.hidden = true;
+      marqueeEl.setAttribute('hidden', '');
+      viewport.appendChild(marqueeEl);
+    }
+    var minimapEl = viewport.querySelector('.spatial-minimap');
+
     var initialSessionId = (props && props.sessionId)
       || rootEl.getAttribute('data-session-id')
       || null;
@@ -70,8 +112,11 @@
     state.hostEl = hostEl;
     state.rootEl = rootEl;
     state.viewport = viewport;
+    state.framesLayer = framesLayer;
     state.layer = layer;
     state.embedLayer = embedLayer;
+    state.marqueeEl = marqueeEl;
+    state.minimapEl = minimapEl;
 
     // AbortController for guaranteed zero-leak teardown
     var localAc = new AbortController();
@@ -135,8 +180,19 @@
       if (redoBtn) redoBtn.disabled = !stateMod.canRedo(state);
     }
 
+    function renderFramesLayer() {
+      var framesMod = getFramesMod();
+      if (framesMod && typeof framesMod.renderFrames === 'function' && state.framesLayer) {
+        framesMod.renderFrames(state, state.framesLayer, buildFrameCallbacks());
+      }
+    }
+
     function render(options) {
       nodesMod.renderAll(state, deps, options);
+      renderFramesLayer();
+      if (viewportMod && typeof viewportMod.updateLodAndMinimap === 'function') {
+        viewportMod.updateLodAndMinimap(state);
+      }
       updateHistoryButtons();
     }
 
@@ -147,9 +203,26 @@
       stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
     }
 
+    function syncMultiSelectDom() {
+      var set = state.selectedNodeIds;
+      state.nodeElements.forEach(function (el, id) {
+        el.classList.toggle('is-multi-selected', !!(set && set.has(id)));
+      });
+      state.embedElements.forEach(function (el, id) {
+        el.classList.toggle('is-multi-selected', !!(set && set.has(id)));
+      });
+    }
+
+    function clearMultiSelection() {
+      if (state.selectedNodeIds && state.selectedNodeIds.size > 0) {
+        state.selectedNodeIds.clear();
+        syncMultiSelectDom();
+      }
+    }
+
     function syncWorkspaceSelection(nodeId) {
       var node = nodeId ? stateMod.findNode(state, nodeId) : null;
-      var iri = (node && node.nodeType !== 'embed' && node.uri) ? node.uri : null;
+      var iri = (node && node.nodeType !== 'embed' && node.storage !== 'ephemeral' && node.uri) ? node.uri : null;
 
       try {
         document.dispatchEvent(new CustomEvent('sempkm:canvas-selection', {
@@ -259,6 +332,7 @@
                 if (metaObj.typeLabel) n.typeLabel = metaObj.typeLabel;
                 if (metaObj.typeIcon) n.typeIcon = metaObj.typeIcon;
                 if (metaObj.typeColor) n.typeColor = metaObj.typeColor;
+                if (metaObj.shaclChips && metaObj.shaclChips.length > 0) n.shaclChips = metaObj.shaclChips;
                 changed = true;
               }
             }
@@ -273,6 +347,7 @@
                 if (meta.typeLabel) targetNode.typeLabel = meta.typeLabel;
                 if (meta.typeIcon) targetNode.typeIcon = meta.typeIcon;
                 if (meta.typeColor) targetNode.typeColor = meta.typeColor;
+                if (meta.shaclChips && meta.shaclChips.length > 0) targetNode.shaclChips = meta.shaclChips;
                 changed = true;
               }
             }
@@ -631,9 +706,11 @@
         .catch(function () {});
     }
 
-    function enterInlineEdit(nodeId) {
+    function enterInlineEdit(nodeId, opts) {
       var model = stateMod.findNode(state, nodeId);
       if (!model || model.nodeType === 'embed') return;
+      var isEphemeral = model.storage === 'ephemeral';
+      var focusTitle = !!(opts && opts.focusTitle && isEphemeral);
 
       closeWikilinkDropdown();
       model.collapsed = false;
@@ -643,10 +720,24 @@
       render();
 
       var article = state.nodeElements.get(nodeId);
+      var titleInput = article ? article.querySelector('.spatial-node-title-editor') : null;
       var textarea = article ? article.querySelector('.spatial-node-editor') : null;
+      if (titleInput && isEphemeral) {
+        titleInput.value = model.title || '';
+        titleInput.disabled = false;
+      }
       if (textarea) {
         textarea.value = model.markdown || '';
         textarea.disabled = false;
+      }
+      if (focusTitle && titleInput) {
+        if (typeof titleInput.focus === 'function') {
+          try { titleInput.focus(); } catch (_) {}
+        }
+        if (typeof titleInput.select === 'function') {
+          try { titleInput.select(); } catch (_) {}
+        }
+      } else if (textarea) {
         if (typeof textarea.focus === 'function') {
           try { textarea.focus(); } catch (_) {}
         }
@@ -658,9 +749,9 @@
         }
       }
 
-      // Fetch raw Markdown body if not yet cached in memory
+      // Fetch raw Markdown body if RDF object and not yet cached in memory
       var targetIri = model.uri || model.id;
-      if (!model.markdown && !state.bodyLoaded[targetIri] && looksLikeIri(targetIri)) {
+      if (!isEphemeral && !model.markdown && !state.bodyLoaded[targetIri] && looksLikeIri(targetIri)) {
         fetchNodeBody(targetIri).then(function (fetchedBody) {
           if (!state.mounted || state.editingNodeId !== nodeId) return;
           if (!fetchedBody) return;
@@ -690,11 +781,29 @@
       if (!model || model.nodeType === 'embed') return false;
 
       var article = state.nodeElements.get(targetNodeId);
+      var titleInput = article ? article.querySelector('.spatial-node-title-editor') : null;
       var textarea = article ? article.querySelector('.spatial-node-editor') : null;
       var saveBtn = article ? article.querySelector('.spatial-node-editor-save') : null;
       if (textarea && textarea.dataset && textarea.dataset.saving === '1') return false;
 
       var newText = textarea ? (textarea.value || '') : (model.markdown || '');
+
+      // Ephemeral Drafts save locally in canvas state with Undo + auto-save (zero triplestore mutation!)
+      if (model.storage === 'ephemeral') {
+        if (titleInput && typeof titleInput.value === 'string') {
+          var trimmedTitle = titleInput.value.trim();
+          if (trimmedTitle) model.title = trimmedTitle;
+        }
+        closeWikilinkDropdown();
+        state.editingNodeId = null;
+        model.markdown = newText;
+        if (article) article._renderedMdSig = '';
+        commitMutation('Updated draft');
+        focusViewport();
+        await resolveWikilinksForText(newText);
+        return true;
+      }
+
       var prevText = model.markdown || '';
       var targetIri = model.uri || model.id;
 
@@ -764,9 +873,544 @@
       stateMod.pushHistory(state);
       render({ animateFlipNodeId: nodeId });
       stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
-      if (model.showProperties && !state.propertyCache[nodeId]) {
+      if (model.showProperties && model.storage !== 'ephemeral' && looksLikeIri(model.uri) && !state.propertyCache[nodeId]) {
         fetchNodeProperties(nodeId, model.uri);
       }
+    }
+
+    // ── Stage 3: Smart Frames, Mind-Map, Promote/Demote & Faceted Expand ──
+
+    function getViewportCenterWorld() {
+      var rect = state.viewport && state.viewport.getBoundingClientRect
+        ? state.viewport.getBoundingClientRect()
+        : { left: 0, top: 0, width: 900, height: 600 };
+      return viewportMod.screenToWorld(state, rect.left + rect.width / 2, rect.top + rect.height / 2);
+    }
+
+    function findFreeSpot(startX, startY) {
+      var tx = stateMod.snapToGrid(startX);
+      var ty = stateMod.snapToGrid(startY);
+      for (var attempt = 0; attempt < 24; attempt++) {
+        var occupied = false;
+        for (var i = 0; i < state.nodes.length; i++) {
+          var o = state.nodes[i];
+          if (Math.abs(o.x - tx) < 180 && Math.abs(o.y - ty) < 96) {
+            occupied = true;
+            break;
+          }
+        }
+        if (!occupied) break;
+        ty = stateMod.snapToGrid(ty + 120);
+      }
+      return { x: tx, y: ty };
+    }
+
+    function createDraftNode(opts) {
+      var o = opts || {};
+      var center = getViewportCenterWorld();
+      var spot = (typeof o.x === 'number' && typeof o.y === 'number')
+        ? { x: stateMod.snapToGrid(o.x), y: stateMod.snapToGrid(o.y) }
+        : findFreeSpot(center.x - 130, center.y - 60);
+      var nodeOpts = {
+        x: spot.x,
+        y: spot.y,
+        title: o.title || (o.nodeType === 'sticky' ? 'Sticky Note' : 'New Idea'),
+        markdown: o.markdown || '',
+        nodeType: o.nodeType || 'mindmap',
+        parentId: o.parentId || null,
+        color: o.color || (o.nodeType === 'sticky' ? 'amber' : 'slate'),
+      };
+      var mmMod = getMindmapMod();
+      var created = null;
+      if (mmMod && typeof mmMod.createEphemeralNode === 'function') {
+        created = mmMod.createEphemeralNode(state, nodeOpts);
+      } else {
+        created = {
+          id: 'eph_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+          storage: 'ephemeral',
+          nodeType: nodeOpts.nodeType,
+          title: nodeOpts.title,
+          uri: '',
+          x: nodeOpts.x,
+          y: nodeOpts.y,
+          markdown: nodeOpts.markdown,
+          parentId: nodeOpts.parentId,
+          collapsed: false,
+          color: nodeOpts.color,
+        };
+        state.nodes.push(created);
+      }
+      if (!created) return null;
+      if (created.uri === undefined) created.uri = '';
+      clearMultiSelection();
+      commitMutation('Created draft');
+      selectNode(created.id);
+      if (o.enterEdit !== false) {
+        enterInlineEdit(created.id, { focusTitle: true });
+      }
+      return created;
+    }
+
+    function spawnChildForNode(parentNode) {
+      if (!parentNode) return null;
+      var mmMod = getMindmapMod();
+      var child = null;
+      if (mmMod && typeof mmMod.spawnChildBranch === 'function') {
+        child = mmMod.spawnChildBranch(state, parentNode, {});
+      } else {
+        var el = state.nodeElements.get(parentNode.id);
+        var w = (el && el.offsetWidth) ? el.offsetWidth : (parentNode.width || 260);
+        var spot = findFreeSpot(parentNode.x + w + 96, parentNode.y);
+        child = {
+          id: 'eph_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+          storage: 'ephemeral',
+          nodeType: 'mindmap',
+          title: 'New Branch',
+          uri: '',
+          x: spot.x,
+          y: spot.y,
+          markdown: '',
+          parentId: parentNode.id,
+          collapsed: false,
+          color: 'slate',
+        };
+        parentNode.collapsed = false;
+        state.nodes.push(child);
+        state.edges.push({
+          id: 'mm|' + parentNode.id + '|' + child.id,
+          source: parentNode.id,
+          target: child.id,
+          edgeKind: 'mindmap-branch',
+          label: '',
+        });
+      }
+      if (!child) return null;
+      if (child.uri === undefined) child.uri = '';
+      clearMultiSelection();
+      commitMutation('Added child branch');
+      selectNode(child.id);
+      enterInlineEdit(child.id, { focusTitle: true });
+      return child;
+    }
+
+    function spawnSiblingForNode(node) {
+      if (!node) return null;
+      var mmMod = getMindmapMod();
+      var sibling = null;
+      if (mmMod && typeof mmMod.spawnSiblingNode === 'function') {
+        sibling = mmMod.spawnSiblingNode(state, node, {});
+      } else {
+        var spot = findFreeSpot(node.x, node.y + 144);
+        sibling = {
+          id: 'eph_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+          storage: 'ephemeral',
+          nodeType: node.nodeType || 'mindmap',
+          title: 'New Idea',
+          uri: '',
+          x: spot.x,
+          y: spot.y,
+          markdown: '',
+          parentId: node.parentId || null,
+          collapsed: false,
+          color: node.color || 'slate',
+        };
+        state.nodes.push(sibling);
+        if (node.parentId) {
+          state.edges.push({
+            id: 'mm|' + node.parentId + '|' + sibling.id,
+            source: node.parentId,
+            target: sibling.id,
+            edgeKind: 'mindmap-branch',
+            label: '',
+          });
+        }
+      }
+      if (!sibling) return null;
+      if (sibling.uri === undefined) sibling.uri = '';
+      clearMultiSelection();
+      commitMutation('Added sibling draft');
+      selectNode(sibling.id);
+      enterInlineEdit(sibling.id, { focusTitle: true });
+      return sibling;
+    }
+
+    function toggleBranchCollapse(nodeId) {
+      var model = stateMod.findNode(state, nodeId);
+      if (!model) return;
+      var mmMod = getMindmapMod();
+      if (mmMod && typeof mmMod.toggleBranchCollapse === 'function') {
+        mmMod.toggleBranchCollapse(state, nodeId);
+      } else {
+        model.collapsed = !model.collapsed;
+      }
+      commitMutation(model.collapsed ? 'Collapsed branch' : 'Expanded branch');
+    }
+
+    function autoTidyTree() {
+      var mmMod = getMindmapMod();
+      if (mmMod && typeof mmMod.autoTidyTree === 'function') {
+        mmMod.autoTidyTree(state);
+        commitMutation('Auto-tidied mind map');
+      } else {
+        setStatus('Mind-map layout module not loaded');
+      }
+    }
+
+    function setLodTier(tier) {
+      if (viewportMod && typeof viewportMod.zoomToTier === 'function') {
+        viewportMod.zoomToTier(state, tier);
+      }
+    }
+
+    function toggleMinimap() {
+      state.minimapVisible = !state.minimapVisible;
+      if (state.minimapEl) {
+        state.minimapEl.hidden = !state.minimapVisible;
+        if (state.minimapVisible) {
+          state.minimapEl.removeAttribute('hidden');
+        } else {
+          state.minimapEl.setAttribute('hidden', '');
+        }
+      }
+      var toggleBtn = state.hostEl ? state.hostEl.querySelector('[data-role="canvas-minimap-toggle"]') : null;
+      if (toggleBtn) {
+        toggleBtn.classList.toggle('is-active', !!state.minimapVisible);
+        toggleBtn.setAttribute('aria-pressed', state.minimapVisible ? 'true' : 'false');
+      }
+      if (state.minimapVisible && viewportMod && typeof viewportMod.updateLodAndMinimap === 'function') {
+        viewportMod.updateLodAndMinimap(state);
+      }
+    }
+
+    function openPromoteForNode(draftNode, targetFrame, anchorEl) {
+      if (!draftNode || draftNode.storage !== 'ephemeral') return;
+      var promoteMod = getPromoteMod();
+      if (!promoteMod || typeof promoteMod.openPromotePopover !== 'function') {
+        setStatus('Promotion module unavailable');
+        return;
+      }
+      var oldId = draftNode.id;
+      var anchor = anchorEl || state.nodeElements.get(oldId) || state.viewport;
+      promoteMod.openPromotePopover(state, draftNode, anchor, targetFrame || null, {
+        onPromoted: function (promotedNode, mintedIri) {
+          var newId = mintedIri || (promotedNode && promotedNode.id) || oldId;
+          if (newId !== oldId) {
+            if (state.selectedNodeId === oldId) state.selectedNodeId = newId;
+            if (state.selectedNodeIds && state.selectedNodeIds.has(oldId)) {
+              state.selectedNodeIds.delete(oldId);
+              state.selectedNodeIds.add(newId);
+            }
+            if (state.editingNodeId === oldId) state.editingNodeId = null;
+          }
+          commitMutation('Promoted to RDF Store');
+          if (looksLikeIri(newId)) {
+            hydrateNodesMeta([newId]);
+            fetchBulkEdges({ mergeHistory: true });
+            syncWorkspaceSelection(newId);
+          }
+        },
+        onMutated: function (msg) {
+          commitMutation(msg || 'Promoted to RDF Store');
+        },
+      });
+    }
+
+    function openDemoteForNode(rdfNode, anchorEl) {
+      if (!rdfNode || rdfNode.storage === 'ephemeral' || rdfNode.nodeType === 'embed') return;
+      var promoteMod = getPromoteMod();
+      if (!promoteMod || typeof promoteMod.openDemotePopover !== 'function') {
+        setStatus('Demote module unavailable');
+        return;
+      }
+      var oldId = rdfNode.id;
+      var anchor = anchorEl || state.nodeElements.get(oldId) || state.viewport;
+      promoteMod.openDemotePopover(state, rdfNode, anchor, {
+        onDemoted: function (demotedNode) {
+          var newId = (demotedNode && demotedNode.id) || oldId;
+          if (state.selectedNodeId === oldId) state.selectedNodeId = newId;
+          if (state.selectedNodeIds && state.selectedNodeIds.has(oldId)) {
+            state.selectedNodeIds.delete(oldId);
+            state.selectedNodeIds.add(newId);
+          }
+          delete state.propertyCache[oldId];
+          commitMutation('Demoted to local draft');
+          syncWorkspaceSelection(null);
+        },
+        onMutated: function (msg) {
+          commitMutation(msg || 'Demoted to local draft');
+        },
+      });
+    }
+
+    function openFacetedExpandForNode(rdfNode, anchorEl) {
+      if (!rdfNode || rdfNode.storage === 'ephemeral' || rdfNode.nodeType === 'embed') return;
+      var promoteMod = getPromoteMod();
+      if (!promoteMod || typeof promoteMod.openFacetedExpandPopover !== 'function') {
+        toggleExpand(rdfNode.id);
+        return;
+      }
+      var anchor = anchorEl || state.nodeElements.get(rdfNode.id) || state.viewport;
+      promoteMod.openFacetedExpandPopover(state, rdfNode, anchor, {
+        onExpandItems: function (sourceNode, items, facet) {
+          if (!Array.isArray(items) || items.length === 0) return;
+          var srcEl = state.nodeElements.get(sourceNode.id);
+          var srcW = (srcEl && srcEl.offsetWidth) ? srcEl.offsetWidth : (sourceNode.width || 260);
+          var existingIds = {};
+          state.nodes.forEach(function (n) { existingIds[n.id] = true; });
+          var existingEdgeIds = {};
+          state.edges.forEach(function (e) { existingEdgeIds[e.id] = true; });
+
+          var addedIris = [];
+          var baseX = sourceNode.x + srcW + 120;
+          var baseY = sourceNode.y;
+
+          for (var i = 0; i < items.length; i++) {
+            var item = items[i];
+            var itemIri = item && (item.iri || item.id);
+            if (!itemIri) continue;
+            if (!existingIds[itemIri]) {
+              var spot = findFreeSpot(baseX, baseY + i * 120);
+              var newNode = {
+                id: itemIri,
+                title: String(item.label || item.title || itemIri),
+                uri: itemIri,
+                x: spot.x,
+                y: spot.y,
+                markdown: '',
+                collapsed: false,
+              };
+              var meta = extractNodeMeta(item);
+              if (meta) {
+                if (meta.typeIri) newNode.typeIri = meta.typeIri;
+                if (meta.typeLabel) newNode.typeLabel = meta.typeLabel;
+                if (meta.typeIcon) newNode.typeIcon = meta.typeIcon;
+                if (meta.typeColor) newNode.typeColor = meta.typeColor;
+                if (meta.shaclChips) newNode.shaclChips = meta.shaclChips;
+              }
+              state.nodes.push(newNode);
+              existingIds[itemIri] = true;
+              addedIris.push(itemIri);
+              fetchNodeBody(itemIri);
+            }
+
+            var pred = (facet && facet.predicate) || item.predicate || 'relatedTo';
+            var predLabel = (facet && facet.label) || item.predicateLabel || pred;
+            var dir = (facet && facet.direction) || item.direction || 'out';
+            var srcId = dir === 'in' ? itemIri : sourceNode.id;
+            var tgtId = dir === 'in' ? sourceNode.id : itemIri;
+            var edgeId = srcId + '|' + pred + '|' + tgtId;
+            if (!existingEdgeIds[edgeId]) {
+              var edgeObj = {
+                id: edgeId,
+                source: srcId,
+                target: tgtId,
+                label: predLabel,
+                predicate: pred,
+              };
+              if (item.inferred) edgeObj.inferred = true;
+              state.edges.push(edgeObj);
+              existingEdgeIds[edgeId] = true;
+            }
+          }
+
+          commitMutation('Expanded ' + addedIris.length + ' ' + ((facet && facet.label) || 'neighbors'));
+          if (addedIris.length > 0) hydrateNodesMeta(addedIris);
+        },
+      });
+    }
+
+    function openCreateFramePopover(anchorEl, worldX, worldY) {
+      var framesMod = getFramesMod();
+      if (!framesMod || typeof framesMod.openCreateFramePopover !== 'function') {
+        setStatus('Smart Frames module unavailable');
+        return;
+      }
+      var anchor = anchorEl
+        || (state.hostEl && state.hostEl.querySelector('[data-role="canvas-add-frame"]'))
+        || state.viewport;
+      var center = getViewportCenterWorld();
+      var wx = typeof worldX === 'number' ? worldX : (center.x - 210);
+      var wy = typeof worldY === 'number' ? worldY : (center.y - 150);
+      framesMod.openCreateFramePopover(state, anchor, buildFrameCallbacks({ worldX: wx, worldY: wy }));
+    }
+
+    function openSlashPaletteAt(screenX, screenY) {
+      var mmMod = getMindmapMod();
+      if (!mmMod || typeof mmMod.openSlashPalette !== 'function') return;
+      var rect = state.viewport && state.viewport.getBoundingClientRect
+        ? state.viewport.getBoundingClientRect()
+        : { left: 0, top: 0, width: 900, height: 600 };
+      var sx = typeof screenX === 'number' ? screenX : (rect.left + rect.width / 2);
+      var sy = typeof screenY === 'number' ? screenY : (rect.top + rect.height / 2);
+      var world = viewportMod.screenToWorld(state, sx, sy);
+
+      function addObjectFromSlash(item, wx, wy) {
+        if (!item || !item.iri) return;
+        if (stateMod.findNode(state, item.iri)) {
+          selectNode(item.iri);
+          setStatus('Already on canvas');
+          return;
+        }
+        var spot = findFreeSpot(typeof wx === 'number' ? wx : world.x, typeof wy === 'number' ? wy : world.y);
+        state.nodes.push({
+          id: item.iri,
+          title: item.title || item.label || item.iri,
+          uri: item.iri,
+          x: spot.x,
+          y: spot.y,
+          markdown: '',
+          collapsed: false,
+        });
+        commitMutation('Added: ' + (item.title || item.iri));
+        fetchNodeBody(item.iri);
+        hydrateNodesMeta([item.iri]);
+        fetchBulkEdges({ mergeHistory: true });
+      }
+
+      function normalizeDraftOpts(optsOrX, maybeY, defaults) {
+        if (optsOrX && typeof optsOrX === 'object') {
+          return Object.assign({}, defaults, optsOrX, { enterEdit: true });
+        }
+        return Object.assign({}, defaults, {
+          x: typeof optsOrX === 'number' ? optsOrX : world.x,
+          y: typeof maybeY === 'number' ? maybeY : world.y,
+          enterEdit: true,
+        });
+      }
+
+      var slashCallbacks = {
+        onCreateDraft: function (optsOrX, maybeY) {
+          createDraftNode(normalizeDraftOpts(optsOrX, maybeY, { nodeType: 'mindmap', title: 'New Idea', color: 'slate' }));
+        },
+        onCreateNote: function (optsOrX, maybeY) {
+          createDraftNode(normalizeDraftOpts(optsOrX, maybeY, { nodeType: 'mindmap', title: 'New Note', color: 'slate' }));
+        },
+        onCreateSticky: function (optsOrX, maybeY) {
+          createDraftNode(normalizeDraftOpts(optsOrX, maybeY, { nodeType: 'sticky', title: 'Sticky Note', color: 'amber' }));
+        },
+        onCreateMindmap: function (optsOrX, maybeY) {
+          createDraftNode(normalizeDraftOpts(optsOrX, maybeY, { nodeType: 'mindmap', title: 'Central Idea', color: 'slate' }));
+        },
+        onOpenCreateFrame: function (wx, wy) {
+          openCreateFramePopover(null, typeof wx === 'number' ? wx : world.x, typeof wy === 'number' ? wy : world.y);
+        },
+        onCreateFrame: function (anchor) {
+          openCreateFramePopover(anchor, world.x, world.y);
+        },
+        onInsertObject: addObjectFromSlash,
+        onAddObject: addObjectFromSlash,
+        onSelectObject: addObjectFromSlash,
+        onMutated: function (msg) {
+          commitMutation(msg || 'Inserted item');
+        },
+      };
+
+      mmMod.openSlashPalette(state, sx, sy, world.x, world.y, slashCallbacks);
+    }
+
+    function buildFrameCallbacks(extraOpts) {
+      var extra = extraOpts || {};
+      return {
+        worldX: extra.worldX,
+        worldY: extra.worldY,
+        onFrameDragStart: function (arg1, arg2) {
+          // Tolerate both (event, frame, frameEl) and (frame, event) argument orders
+          var event = (arg1 && typeof arg1.clientX === 'number') ? arg1 : arg2;
+          var frame = (arg1 && typeof arg1.clientX === 'number') ? arg2 : arg1;
+          if (!frame || !event) return;
+          notifyActive();
+          var world = viewportMod.screenToWorld(state, event.clientX, event.clientY);
+          state.frameDragId = frame.id;
+          state.frameDragStartX = event.clientX;
+          state.frameDragStartY = event.clientY;
+          state.frameDragOffsetX = world.x - frame.x;
+          state.frameDragOffsetY = world.y - frame.y;
+          state.frameDragInitialX = frame.x;
+          state.frameDragInitialY = frame.y;
+          state.frameDragMoved = false;
+          // Capture enclosed cards so dragging a frame moves its contents (hold Alt to move shell only)
+          var enclosed = [];
+          var fw = frame.width || 420;
+          var fh = frame.height || 300;
+          for (var i = 0; i < state.nodes.length; i++) {
+            var n = state.nodes[i];
+            var el = state.nodeElements.get(n.id) || state.embedElements.get(n.id);
+            var nw = n.width !== undefined ? n.width : (el && el.offsetWidth ? el.offsetWidth : 260);
+            var nh = n.height !== undefined ? n.height : (el && el.offsetHeight ? el.offsetHeight : 140);
+            var cx = n.x + nw / 2;
+            var cy = n.y + nh / 2;
+            if (cx >= frame.x && cx <= frame.x + fw && cy >= frame.y && cy <= frame.y + fh) {
+              enclosed.push({ id: n.id, x: n.x, y: n.y });
+            }
+          }
+          state.frameDragEnclosedNodes = enclosed;
+        },
+        onFrameResizeStart: function (arg1, arg2) {
+          var event = (arg1 && typeof arg1.clientX === 'number') ? arg1 : arg2;
+          var frame = (arg1 && typeof arg1.clientX === 'number') ? arg2 : arg1;
+          if (!frame || !event) return;
+          notifyActive();
+          state.resizingFrameId = frame.id;
+          state.frameResizeStartX = event.clientX;
+          state.frameResizeStartY = event.clientY;
+          state.frameResizeStartWidth = frame.width || 420;
+          state.frameResizeStartHeight = frame.height || 300;
+        },
+        onRefreshFrame: function (frame) {
+          var framesMod = getFramesMod();
+          if (framesMod && typeof framesMod.refreshPullFrame === 'function') {
+            framesMod.refreshPullFrame(state, frame, buildFrameCallbacks());
+          }
+        },
+        onFrameRefresh: function (frame) {
+          var framesMod = getFramesMod();
+          if (framesMod && typeof framesMod.refreshPullFrame === 'function') {
+            framesMod.refreshPullFrame(state, frame, buildFrameCallbacks());
+          }
+        },
+        onDeleteFrame: function (frame) {
+          var fid = typeof frame === 'string' ? frame : (frame && frame.id);
+          if (!fid) return;
+          state.frames = (state.frames || []).filter(function (f) { return f.id !== fid; });
+          commitMutation('Removed frame');
+        },
+        onFrameDelete: function (frame) {
+          var fid = typeof frame === 'string' ? frame : (frame && frame.id);
+          if (!fid) return;
+          state.frames = (state.frames || []).filter(function (f) { return f.id !== fid; });
+          commitMutation('Removed frame');
+        },
+        onDropToPromote: function (draftNode, frame) {
+          openPromoteForNode(draftNode, frame, state.nodeElements.get(draftNode.id));
+        },
+        onCreateFrame: function (frameObj) {
+          if (!frameObj) return;
+          if (!Array.isArray(state.frames)) state.frames = [];
+          if (!stateMod.findFrame(state, frameObj.id)) {
+            state.frames.push(frameObj);
+          }
+          commitMutation('Created frame: ' + (frameObj.title || 'Frame'));
+          if (frameObj.mode === 'pull') {
+            var framesMod = getFramesMod();
+            if (framesMod && typeof framesMod.refreshPullFrame === 'function') {
+              framesMod.refreshPullFrame(state, frameObj, buildFrameCallbacks());
+            }
+          }
+        },
+        onHydrateEdges: function () {
+          return fetchBulkEdges({ mergeHistory: true });
+        },
+        onMutated: function (msg) {
+          commitMutation(msg || 'Updated canvas');
+          fetchBulkEdges({ mergeHistory: true });
+        },
+        onRender: function () {
+          render();
+        },
+        hydrateNodesMeta: hydrateNodesMeta,
+        fetchNodeBody: fetchNodeBody,
+        fetchBulkEdges: fetchBulkEdges,
+      };
     }
 
     function removeNode(nodeId, opts) {
@@ -916,7 +1560,7 @@
         return;
       }
       var world = viewportMod.screenToWorld(state, clientX, clientY);
-      state.nodes.push({
+      var newNode = {
         id: iri,
         title: label || 'Resource',
         uri: iri,
@@ -924,11 +1568,21 @@
         y: stateMod.snapToGrid(world.y),
         markdown: '',
         collapsed: false,
-      });
+      };
+      state.nodes.push(newNode);
       commitMutation('Added: ' + (label || iri));
       fetchNodeBody(iri);
       hydrateNodesMeta([iri]);
       fetchBulkEdges();
+
+      // Drop-to-Assert Smart Frame hook for Explorer objects dropped directly into a Push Frame
+      var framesMod = getFramesMod();
+      if (framesMod && typeof framesMod.findDropTargetFrame === 'function' && typeof framesMod.handleDropIntoFrame === 'function') {
+        var hitFrame = framesMod.findDropTargetFrame(state, world.x, world.y);
+        if (hitFrame && hitFrame.mode === 'push') {
+          framesMod.handleDropIntoFrame(state, hitFrame, newNode, buildFrameCallbacks());
+        }
+      }
     }
 
     function addNodesFromBulkDrop(items, clientX, clientY) {
@@ -986,6 +1640,10 @@
       if (!root.SemPKM || !root.SemPKM.__canvasDragPayload) return;
       if (!isOverCanvas(event)) {
         state.viewport.classList.remove('canvas-drop-active');
+        var framesModOut = getFramesMod();
+        if (framesModOut && typeof framesModOut.highlightDropTarget === 'function' && state.framesLayer) {
+          framesModOut.highlightDropTarget(state, state.framesLayer, null, null);
+        }
         return;
       }
       event.preventDefault();
@@ -993,11 +1651,27 @@
       if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
       state.viewport.classList.add('canvas-drop-active');
       state.lastDragOverCanvas = { x: event.clientX, y: event.clientY };
+
+      var framesMod = getFramesMod();
+      if (framesMod && typeof framesMod.findDropTargetFrame === 'function' && typeof framesMod.highlightDropTarget === 'function' && state.framesLayer) {
+        var w = viewportMod.screenToWorld(state, event.clientX, event.clientY);
+        var hit = framesMod.findDropTargetFrame(state, w.x, w.y);
+        var p = root.SemPKM.__canvasDragPayload;
+        framesMod.highlightDropTarget(state, state.framesLayer, hit, {
+          id: p && p.iri ? p.iri : '',
+          title: p && p.label ? p.label : 'Object',
+          storage: 'rdf',
+        });
+      }
     }
 
     function onDragLeave(event) {
       if (!isOverCanvas(event)) {
         state.viewport.classList.remove('canvas-drop-active');
+        var framesMod = getFramesMod();
+        if (framesMod && typeof framesMod.highlightDropTarget === 'function' && state.framesLayer) {
+          framesMod.highlightDropTarget(state, state.framesLayer, null, null);
+        }
       }
     }
 
@@ -1035,6 +1709,10 @@
       event.preventDefault();
       event.stopPropagation();
       state.viewport.classList.remove('canvas-drop-active');
+      var framesMod = getFramesMod();
+      if (framesMod && typeof framesMod.highlightDropTarget === 'function' && state.framesLayer) {
+        framesMod.highlightDropTarget(state, state.framesLayer, null, null);
+      }
       state.lastDragOverCanvas = null;
 
       var payload = root.SemPKM ? root.SemPKM.__canvasDragPayload : null;
@@ -1044,6 +1722,10 @@
 
     function onDragEnd() {
       state.viewport.classList.remove('canvas-drop-active');
+      var framesMod = getFramesMod();
+      if (framesMod && typeof framesMod.highlightDropTarget === 'function' && state.framesLayer) {
+        framesMod.highlightDropTarget(state, state.framesLayer, null, null);
+      }
       if (state.lastDragOverCanvas && root.SemPKM && root.SemPKM.__canvasDragPayload) {
         notifyActive();
         var pos = state.lastDragOverCanvas;
@@ -1065,9 +1747,87 @@
       viewportMod.zoomAtPoint(state, event.clientX, event.clientY, factor);
     }
 
-    function onPointerDown(event) {
+    function findNodeAtWorldPoint(worldX, worldY, excludeId, margin) {
+      var pad = typeof margin === 'number' ? margin : 10;
+      var boxes = edgesMod.collectNodeBoxes(state);
+      for (var i = state.nodes.length - 1; i >= 0; i--) {
+        var n = state.nodes[i];
+        if (n.id === excludeId || n.nodeType === 'embed') continue;
+        var el = state.nodeElements.get(n.id);
+        if (el && el.classList && el.classList.contains('is-branch-hidden')) continue;
+        var b = boxes[n.id];
+        if (!b) continue;
+        if (
+          worldX >= b.x - pad && worldX <= b.x + b.width + pad &&
+          worldY >= b.y - pad && worldY <= b.y + b.height + pad
+        ) {
+          return n;
+        }
+      }
+      return null;
+    }
+
+    function clearPortDropHighlights() {
+      state.nodeElements.forEach(function (el) {
+        el.classList.remove('is-port-drop-target');
+      });
+    }
+
+    function updateMarqueeVisual(marquee) {
+      if (!state.marqueeEl || !state.viewport) return;
+      var rect = state.viewport.getBoundingClientRect
+        ? state.viewport.getBoundingClientRect()
+        : { left: 0, top: 0 };
+      var x1 = marquee.startClientX - rect.left;
+      var y1 = marquee.startClientY - rect.top;
+      var x2 = marquee.currentClientX - rect.left;
+      var y2 = marquee.currentClientY - rect.top;
+      var left = Math.min(x1, x2);
+      var top = Math.min(y1, y2);
+      var width = Math.abs(x2 - x1);
+      var height = Math.abs(y2 - y1);
+      state.marqueeEl.style.left = left + 'px';
+      state.marqueeEl.style.top = top + 'px';
+      state.marqueeEl.style.width = width + 'px';
+      state.marqueeEl.style.height = height + 'px';
+    }
+
+    function onViewportDblClick(event) {
       notifyActive();
       var target = event.target;
+      if (target && target.closest && (
+        target.closest('.spatial-node') ||
+        target.closest('.spatial-frame-header') ||
+        target.closest('.spatial-frame-resize') ||
+        target.closest('.spatial-minimap') ||
+        target.closest('.spatial-popover') ||
+        target.closest('.spatial-ghost-node')
+      )) {
+        return;
+      }
+      var world = viewportMod.screenToWorld(state, event.clientX, event.clientY);
+      createDraftNode({
+        x: world.x - 130,
+        y: world.y - 44,
+        nodeType: 'mindmap',
+        title: 'New Idea',
+        enterEdit: true,
+      });
+    }
+
+    function onPointerDown(event) {
+      notifyActive();
+      state.lastPointerClientX = event.clientX;
+      state.lastPointerClientY = event.clientY;
+      var target = event.target;
+
+      // Ignore clicks inside floating popovers or minimap (they manage their own interaction)
+      if (target && target.closest && (
+        target.closest('.spatial-popover') ||
+        target.closest('.spatial-minimap')
+      )) {
+        return;
+      }
 
       // Never start drag or trigger right-pane sync when clicking Delete (×)
       if (target && target.closest && target.closest('.spatial-node-delete')) {
@@ -1096,13 +1856,47 @@
         return;
       }
 
+      // Magnetic Port Drag-to-Connect — MUST precede node drag & resize!
+      var portEl = target && target.closest ? target.closest('.spatial-port') : null;
+      if (portEl) {
+        event.preventDefault();
+        event.stopPropagation();
+        var pNodeEl = portEl.closest('.spatial-node');
+        if (!pNodeEl || !pNodeEl.dataset.nodeId) return;
+        var pNodeId = pNodeEl.dataset.nodeId;
+        var boxes = edgesMod.collectNodeBoxes(state);
+        var pBox = boxes[pNodeId];
+        if (!pBox) return;
+        var portName = portEl.getAttribute('data-port') || 'right';
+        var portPos = edgesMod.getPortWorldPosition(pBox, portName);
+        state.portDrag = {
+          sourceId: pNodeId,
+          port: portName,
+          startX: portPos.x,
+          startY: portPos.y,
+          nx: portPos.nx,
+          ny: portPos.ny,
+          currentX: portPos.x,
+          currentY: portPos.y,
+          hoverTargetId: null,
+        };
+        if (state.viewport) state.viewport.classList.add('is-port-dragging');
+        edgesMod.renderPortPreview(state);
+        return;
+      }
+
       if (target && target.closest && (
         target.closest('.spatial-node-markdown a') ||
         target.closest('.spatial-node-markdown input') ||
         target.closest('.spatial-node-chevron') ||
+        target.closest('.spatial-branch-toggle') ||
         target.closest('.spatial-node-edit') ||
         target.closest('.spatial-node-expand') ||
+        target.closest('.spatial-node-expand-facets') ||
         target.closest('.spatial-node-flip') ||
+        target.closest('.spatial-node-promote') ||
+        target.closest('.spatial-node-promote-cta') ||
+        target.closest('.spatial-node-demote') ||
         target.closest('.spatial-node-margin-input') ||
         target.closest('.spatial-node-iri-pill')
       )) {
@@ -1112,6 +1906,16 @@
         if (owningNode && owningNode.dataset.nodeId) {
           selectNode(owningNode.dataset.nodeId);
         }
+        return;
+      }
+
+      // Smart Frame resize & header drag (handled via callbacks or fallback delegation)
+      if (target && target.closest && (
+        target.closest('.spatial-frame-resize') ||
+        target.closest('.spatial-frame-resize-handle') ||
+        target.closest('.spatial-frame-header') ||
+        target.closest('.spatial-frame-actions')
+      )) {
         return;
       }
 
@@ -1147,6 +1951,26 @@
       if (nodeEl) {
         var nodeId = nodeEl.dataset.nodeId;
         focusViewport();
+
+        // Shift+Click toggles multi-select membership
+        if (event.shiftKey) {
+          if (state.selectedNodeIds.has(nodeId)) {
+            state.selectedNodeIds.delete(nodeId);
+          } else {
+            if (state.selectedNodeId && state.selectedNodeIds.size === 0) {
+              state.selectedNodeIds.add(state.selectedNodeId);
+            }
+            state.selectedNodeIds.add(nodeId);
+          }
+          syncMultiSelectDom();
+          selectNode(nodeId);
+          return;
+        }
+
+        // If clicking a node NOT in current multi-select set, collapse multi-selection
+        if (state.selectedNodeIds.size > 0 && !state.selectedNodeIds.has(nodeId)) {
+          clearMultiSelection();
+        }
         selectNode(nodeId);
         var model = stateMod.findNode(state, nodeId);
         if (!model) return;
@@ -1160,12 +1984,54 @@
         state.nodeDragInitialModelX = model.x;
         state.nodeDragInitialModelY = model.y;
         state.nodeDragMoved = false;
-        nodeEl.classList.add('dragging');
+
+        // Snapshot initial positions of all multi-selected cards for 60fps group drag
+        if (state.selectedNodeIds.size > 1 && state.selectedNodeIds.has(nodeId)) {
+          var initList = [];
+          state.selectedNodeIds.forEach(function (sid) {
+            var sn = stateMod.findNode(state, sid);
+            if (sn) {
+              initList.push({ id: sid, x: sn.x, y: sn.y });
+              var sEl = state.nodeElements.get(sid) || state.embedElements.get(sid);
+              if (sEl) sEl.classList.add('dragging');
+            }
+          });
+          state.multiDragInitialPositions = initList;
+        } else {
+          state.multiDragInitialPositions = null;
+          nodeEl.classList.add('dragging');
+        }
+        return;
+      }
+
+      // Shift+Drag on empty canvas starts Multi-Select Marquee
+      if (event.shiftKey) {
+        event.preventDefault();
+        focusViewport();
+        var mWorld = viewportMod.screenToWorld(state, event.clientX, event.clientY);
+        state.marquee = {
+          startClientX: event.clientX,
+          startClientY: event.clientY,
+          currentClientX: event.clientX,
+          currentClientY: event.clientY,
+          startWorldX: mWorld.x,
+          startWorldY: mWorld.y,
+          currentWorldX: mWorld.x,
+          currentWorldY: mWorld.y,
+        };
+        clearMultiSelection();
+        if (state.selectedNodeId) selectNode(null);
+        if (state.marqueeEl) {
+          state.marqueeEl.hidden = false;
+          state.marqueeEl.removeAttribute('hidden');
+          updateMarqueeVisual(state.marquee);
+        }
         return;
       }
 
       // Clicking canvas background deselects, moves focus to viewport, and begins pan
       focusViewport();
+      clearMultiSelection();
       if (state.selectedNodeId) {
         selectNode(null);
       }
@@ -1176,6 +2042,115 @@
     }
 
     function onPointerMove(event) {
+      state.lastPointerClientX = event.clientX;
+      state.lastPointerClientY = event.clientY;
+
+      // 1. Magnetic Port Drag-to-Connect preview wire
+      if (state.portDrag) {
+        var pWorld = viewportMod.screenToWorld(state, event.clientX, event.clientY);
+        var hitNode = findNodeAtWorldPoint(pWorld.x, pWorld.y, state.portDrag.sourceId, 14);
+        var prevTargetId = state.portDrag.hoverTargetId;
+        state.portDrag.hoverTargetId = hitNode ? hitNode.id : null;
+        if (prevTargetId !== state.portDrag.hoverTargetId) {
+          clearPortDropHighlights();
+          if (hitNode) {
+            var hitEl = state.nodeElements.get(hitNode.id);
+            if (hitEl) hitEl.classList.add('is-port-drop-target');
+          }
+        }
+        if (hitNode) {
+          var boxes = edgesMod.collectNodeBoxes(state);
+          var tBox = boxes[hitNode.id];
+          if (tBox) {
+            var snapped = edgesMod.edgePoint(tBox, { x: state.portDrag.startX, y: state.portDrag.startY, width: 1, height: 1 });
+            state.portDrag.currentX = snapped.x;
+            state.portDrag.currentY = snapped.y;
+          } else {
+            state.portDrag.currentX = pWorld.x;
+            state.portDrag.currentY = pWorld.y;
+          }
+        } else {
+          state.portDrag.currentX = pWorld.x;
+          state.portDrag.currentY = pWorld.y;
+        }
+        edgesMod.renderPortPreview(state);
+        return;
+      }
+
+      // 2. Multi-Select Marquee (Shift+drag)
+      if (state.marquee) {
+        var mWorld = viewportMod.screenToWorld(state, event.clientX, event.clientY);
+        state.marquee.currentClientX = event.clientX;
+        state.marquee.currentClientY = event.clientY;
+        state.marquee.currentWorldX = mWorld.x;
+        state.marquee.currentWorldY = mWorld.y;
+        updateMarqueeVisual(state.marquee);
+
+        var minX = Math.min(state.marquee.startWorldX, state.marquee.currentWorldX);
+        var maxX = Math.max(state.marquee.startWorldX, state.marquee.currentWorldX);
+        var minY = Math.min(state.marquee.startWorldY, state.marquee.currentWorldY);
+        var maxY = Math.max(state.marquee.startWorldY, state.marquee.currentWorldY);
+
+        state.selectedNodeIds.clear();
+        var mBoxes = edgesMod.collectNodeBoxes(state);
+        for (var mi = 0; mi < state.nodes.length; mi++) {
+          var mn = state.nodes[mi];
+          var mEl = state.nodeElements.get(mn.id);
+          if (mEl && mEl.classList && mEl.classList.contains('is-branch-hidden')) continue;
+          var mb = mBoxes[mn.id];
+          if (!mb) continue;
+          var overlaps = !(mb.x + mb.width < minX || mb.x > maxX || mb.y + mb.height < minY || mb.y > maxY);
+          if (overlaps) state.selectedNodeIds.add(mn.id);
+        }
+        syncMultiSelectDom();
+        return;
+      }
+
+      // 3. Smart Frame Resize
+      if (state.resizingFrameId) {
+        var rf = stateMod.findFrame(state, state.resizingFrameId);
+        if (!rf) return;
+        var fdx = (event.clientX - state.frameResizeStartX) / state.scale;
+        var fdy = (event.clientY - state.frameResizeStartY) / state.scale;
+        rf.width = stateMod.snapToGrid(Math.max(240, state.frameResizeStartWidth + fdx));
+        rf.height = stateMod.snapToGrid(Math.max(160, state.frameResizeStartHeight + fdy));
+        renderFramesLayer();
+        return;
+      }
+
+      // 4. Smart Frame Header Drag
+      if (state.frameDragId) {
+        var df = stateMod.findFrame(state, state.frameDragId);
+        if (!df) return;
+        var fMove = Math.hypot(event.clientX - state.frameDragStartX, event.clientY - state.frameDragStartY);
+        if (!state.frameDragMoved && fMove < 4) return;
+        state.frameDragMoved = true;
+
+        var fWorld = viewportMod.screenToWorld(state, event.clientX, event.clientY);
+        var nextFx = stateMod.snapToGrid(fWorld.x - state.frameDragOffsetX);
+        var nextFy = stateMod.snapToGrid(fWorld.y - state.frameDragOffsetY);
+        var deltaFx = nextFx - state.frameDragInitialX;
+        var deltaFy = nextFy - state.frameDragInitialY;
+        df.x = nextFx;
+        df.y = nextFy;
+        renderFramesLayer();
+
+        // Move enclosed cards alongside frame unless Alt is held (Alt moves frame shell only)
+        if (!event.altKey && Array.isArray(state.frameDragEnclosedNodes) && state.frameDragEnclosedNodes.length > 0) {
+          for (var ei = 0; ei < state.frameDragEnclosedNodes.length; ei++) {
+            var enc = state.frameDragEnclosedNodes[ei];
+            var encNode = stateMod.findNode(state, enc.id);
+            if (!encNode) continue;
+            encNode.x = enc.x + deltaFx;
+            encNode.y = enc.y + deltaFy;
+            nodesMod.updateNodePositionFast(state, enc.id, encNode.x, encNode.y);
+          }
+          edgesMod.scheduleEdgeUpdate(state, deps);
+        }
+        return;
+      }
+
+      // 5. Card Resize
       if (state.resizingNodeId) {
         var rNode = stateMod.findNode(state, state.resizingNodeId);
         if (!rNode) return;
@@ -1194,6 +2169,7 @@
         return;
       }
 
+      // 6. Card Drag (Single or Multi-Select Group) + Smart Frame Drop Target Highlight
       if (state.nodeDragId) {
         var dNode = stateMod.findNode(state, state.nodeDragId);
         if (!dNode) return;
@@ -1204,11 +2180,38 @@
         var world = viewportMod.screenToWorld(state, event.clientX, event.clientY);
         var rawX = world.x - state.nodeDragOffsetX;
         var rawY = world.y - state.nodeDragOffsetY;
-        dNode.x = event.altKey ? Math.round(rawX) : stateMod.snapToGrid(rawX);
-        dNode.y = event.altKey ? Math.round(rawY) : stateMod.snapToGrid(rawY);
+        var snappedX = event.altKey ? Math.round(rawX) : stateMod.snapToGrid(rawX);
+        var snappedY = event.altKey ? Math.round(rawY) : stateMod.snapToGrid(rawY);
+        var deltaX = snappedX - state.nodeDragInitialModelX;
+        var deltaY = snappedY - state.nodeDragInitialModelY;
 
-        // 60fps incremental GPU transform + rAF edge update (ZERO innerHTML rebuild!)
-        nodesMod.updateNodePositionFast(state, state.nodeDragId, dNode.x, dNode.y);
+        if (Array.isArray(state.multiDragInitialPositions) && state.multiDragInitialPositions.length > 1) {
+          for (var gi = 0; gi < state.multiDragInitialPositions.length; gi++) {
+            var initPos = state.multiDragInitialPositions[gi];
+            var gNode = stateMod.findNode(state, initPos.id);
+            if (!gNode) continue;
+            gNode.x = initPos.x + deltaX;
+            gNode.y = initPos.y + deltaY;
+            nodesMod.updateNodePositionFast(state, initPos.id, gNode.x, gNode.y);
+          }
+        } else {
+          dNode.x = snappedX;
+          dNode.y = snappedY;
+          // 60fps incremental GPU transform + rAF edge update (ZERO innerHTML rebuild!)
+          nodesMod.updateNodePositionFast(state, state.nodeDragId, dNode.x, dNode.y);
+        }
+
+        // Highlight drop-target Push Smart Frame under dragged card center
+        var framesMod = getFramesMod();
+        if (framesMod && typeof framesMod.findDropTargetFrame === 'function' && typeof framesMod.highlightDropTarget === 'function' && state.framesLayer) {
+          var dEl = state.nodeElements.get(dNode.id);
+          var dw = dNode.width !== undefined ? dNode.width : (dEl && dEl.offsetWidth ? dEl.offsetWidth : 260);
+          var dh = dNode.height !== undefined ? dNode.height : (dEl && dEl.offsetHeight ? dEl.offsetHeight : 140);
+          var hitFrame = framesMod.findDropTargetFrame(state, dNode.x + dw / 2, dNode.y + dh / 2);
+          state.activeDropTargetFrameId = hitFrame ? hitFrame.id : null;
+          framesMod.highlightDropTarget(state, state.framesLayer, hitFrame, dNode);
+        }
+
         edgesMod.scheduleEdgeUpdate(state, deps);
         return;
       }
@@ -1221,7 +2224,95 @@
       viewportMod.applyTransform(state);
     }
 
-    function onPointerUp() {
+    function onPointerUp(event) {
+      // 1. Finish Magnetic Port Drag-to-Connect
+      if (state.portDrag) {
+        var drag = state.portDrag;
+        state.portDrag = null;
+        if (state.viewport) state.viewport.classList.remove('is-port-dragging');
+        clearPortDropHighlights();
+        edgesMod.renderPortPreview(state);
+
+        var targetId = drag.hoverTargetId;
+        if (!targetId && event && typeof event.clientX === 'number') {
+          var upWorld = viewportMod.screenToWorld(state, event.clientX, event.clientY);
+          var upHit = findNodeAtWorldPoint(upWorld.x, upWorld.y, drag.sourceId, 14);
+          if (upHit) targetId = upHit.id;
+        }
+
+        if (targetId && targetId !== drag.sourceId) {
+          var srcNode = stateMod.findNode(state, drag.sourceId);
+          var tgtNode = stateMod.findNode(state, targetId);
+          if (srcNode && tgtNode) {
+            var bothRdf = srcNode.storage !== 'ephemeral' && tgtNode.storage !== 'ephemeral'
+              && srcNode.nodeType !== 'embed' && tgtNode.nodeType !== 'embed';
+            var promoteMod = getPromoteMod();
+            if (bothRdf && promoteMod && typeof promoteMod.openPredicatePicker === 'function') {
+              var sx = (event && typeof event.clientX === 'number') ? event.clientX : 300;
+              var sy = (event && typeof event.clientY === 'number') ? event.clientY : 200;
+              promoteMod.openPredicatePicker(state, srcNode, tgtNode, sx, sy, {
+                onEdgeCreated: function (edge) {
+                  if (edge && !state.edges.some(function (e) { return e.id === edge.id; })) {
+                    state.edges.push(edge);
+                  }
+                  commitMutation('Connected cards');
+                },
+              });
+            } else {
+              state.edges.push({
+                id: 'eph-link|' + srcNode.id + '|' + tgtNode.id + '|' + Date.now().toString(36),
+                source: srcNode.id,
+                target: tgtNode.id,
+                edgeKind: 'ephemeral-link',
+                label: '',
+              });
+              commitMutation('Connected draft');
+            }
+          }
+        }
+        return;
+      }
+
+      // 2. Finish Multi-Select Marquee
+      if (state.marquee) {
+        state.marquee = null;
+        if (state.marqueeEl) {
+          state.marqueeEl.hidden = true;
+          state.marqueeEl.setAttribute('hidden', '');
+        }
+        if (state.selectedNodeIds.size === 1) {
+          var onlyId = Array.from(state.selectedNodeIds)[0];
+          selectNode(onlyId);
+        } else if (state.selectedNodeIds.size > 1) {
+          var firstId = Array.from(state.selectedNodeIds)[0];
+          state.selectedNodeId = firstId;
+          setStatus('Selected ' + state.selectedNodeIds.size + ' cards');
+        }
+        return;
+      }
+
+      // 3. Finish Smart Frame Resize
+      if (state.resizingFrameId) {
+        state.resizingFrameId = null;
+        commitMutation('Resized frame');
+        return;
+      }
+
+      // 4. Finish Smart Frame Drag
+      if (state.frameDragId) {
+        var movedFrame = state.frameDragMoved;
+        state.frameDragId = null;
+        state.frameDragEnclosedNodes = null;
+        state.frameDragMoved = false;
+        if (movedFrame) {
+          edgesMod.cancelEdgeUpdate(state);
+          edgesMod.renderEdges(state, deps);
+          commitMutation('Moved frame');
+        }
+        return;
+      }
+
+      // 5. Finish Card Resize
       if (state.resizingNodeId) {
         var finishedResizeId = state.resizingNodeId;
         state.resizingNodeId = null;
@@ -1231,17 +2322,34 @@
         if (stateMod.findNode(state, finishedResizeId)) {
           stateMod.pushHistory(state);
           updateHistoryButtons();
+          if (viewportMod && typeof viewportMod.updateLodAndMinimap === 'function') {
+            viewportMod.updateLodAndMinimap(state);
+          }
           stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
         }
         return;
       }
 
+      // 6. Finish Card Drag (Single or Multi-Select) + Drop into Push Frame
       if (state.nodeDragId) {
         var draggedId = state.nodeDragId;
         var draggedModel = stateMod.findNode(state, draggedId);
         var draggedEl = state.nodeElements.get(draggedId) || state.embedElements.get(draggedId);
         if (draggedEl) draggedEl.classList.remove('dragging');
+        if (Array.isArray(state.multiDragInitialPositions)) {
+          state.multiDragInitialPositions.forEach(function (p) {
+            var el = state.nodeElements.get(p.id) || state.embedElements.get(p.id);
+            if (el) el.classList.remove('dragging');
+          });
+        }
         state.nodeDragId = null;
+        state.multiDragInitialPositions = null;
+
+        var framesMod = getFramesMod();
+        if (framesMod && typeof framesMod.highlightDropTarget === 'function' && state.framesLayer) {
+          framesMod.highlightDropTarget(state, state.framesLayer, null, null);
+        }
+        state.activeDropTargetFrameId = null;
 
         if (state.nodeDragMoved) {
           edgesMod.cancelEdgeUpdate(state);
@@ -1249,7 +2357,20 @@
           if (draggedModel && (draggedModel.x !== state.nodeDragInitialModelX || draggedModel.y !== state.nodeDragInitialModelY)) {
             stateMod.pushHistory(state);
             updateHistoryButtons();
+            if (viewportMod && typeof viewportMod.updateLodAndMinimap === 'function') {
+              viewportMod.updateLodAndMinimap(state);
+            }
             stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+
+            // Drop-to-Assert / Drop-to-Promote Smart Frame execution
+            if (framesMod && typeof framesMod.findDropTargetFrame === 'function' && typeof framesMod.handleDropIntoFrame === 'function') {
+              var dw = draggedModel.width !== undefined ? draggedModel.width : (draggedEl && draggedEl.offsetWidth ? draggedEl.offsetWidth : 260);
+              var dh = draggedModel.height !== undefined ? draggedModel.height : (draggedEl && draggedEl.offsetHeight ? draggedEl.offsetHeight : 140);
+              var dropFrame = framesMod.findDropTargetFrame(state, draggedModel.x + dw / 2, draggedModel.y + dh / 2);
+              if (dropFrame && dropFrame.mode === 'push') {
+                framesMod.handleDropIntoFrame(state, dropFrame, draggedModel, buildFrameCallbacks());
+              }
+            }
           }
         }
         return;
@@ -1570,6 +2691,47 @@
         return;
       }
 
+      var branchBtn = target.closest('.spatial-branch-toggle');
+      if (branchBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var brNodeEl = branchBtn.closest('.spatial-node');
+        if (brNodeEl && brNodeEl.dataset.nodeId) {
+          toggleBranchCollapse(brNodeEl.dataset.nodeId);
+        }
+        return;
+      }
+
+      var promoteBtn = target.closest('.spatial-node-promote, .spatial-node-promote-cta');
+      if (promoteBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var prNodeEl = promoteBtn.closest('.spatial-node');
+        var prModel = prNodeEl ? stateMod.findNode(state, prNodeEl.dataset.nodeId) : null;
+        if (prModel) openPromoteForNode(prModel, null, promoteBtn);
+        return;
+      }
+
+      var demoteBtn = target.closest('.spatial-node-demote');
+      if (demoteBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var dmNodeEl = demoteBtn.closest('.spatial-node');
+        var dmModel = dmNodeEl ? stateMod.findNode(state, dmNodeEl.dataset.nodeId) : null;
+        if (dmModel) openDemoteForNode(dmModel, demoteBtn);
+        return;
+      }
+
+      var facetExpandBtn = target.closest('.spatial-node-expand-facets');
+      if (facetExpandBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var feNodeEl = facetExpandBtn.closest('.spatial-node');
+        var feModel = feNodeEl ? stateMod.findNode(state, feNodeEl.dataset.nodeId) : null;
+        if (feModel) openFacetedExpandForNode(feModel, facetExpandBtn);
+        return;
+      }
+
       var expandBtn = target.closest('.spatial-node-expand');
       if (expandBtn) {
         var eNodeEl = expandBtn.closest('.spatial-node');
@@ -1599,11 +2761,15 @@
         return;
       }
 
-      // Clicking .spatial-node-title opens the object tab (when not dragging)
+      // Clicking .spatial-node-title opens the object tab for RDF cards, or edits title for ephemeral drafts
       var titleEl = target.closest('.spatial-node-title');
       if (titleEl && !state.nodeDragMoved) {
         var tNodeEl = titleEl.closest('.spatial-node');
         var tModel = tNodeEl ? stateMod.findNode(state, tNodeEl.dataset.nodeId) : null;
+        if (tModel && tModel.storage === 'ephemeral') {
+          enterInlineEdit(tModel.id, { focusTitle: true });
+          return;
+        }
         if (tModel && tModel.nodeType !== 'embed' && tModel.uri && root.SemPKM && typeof root.SemPKM.openTab === 'function') {
           root.SemPKM.openTab(tModel.uri, tModel.title);
           return;
@@ -1742,7 +2908,35 @@
 
     function onLayerKeyDown(event) {
       var target = event.target;
-      if (!target || !target.classList || !target.classList.contains('spatial-node-editor')) return;
+      if (!target || !target.classList) return;
+      if (target.classList.contains('spatial-node-title-editor')) {
+        var teNodeEl = target.closest('.spatial-node');
+        var teNodeId = teNodeEl ? teNodeEl.dataset.nodeId : state.editingNodeId;
+        if ((event.metaKey || event.ctrlKey) && (event.key === 'Enter' || event.key === 's' || event.key === 'S')) {
+          event.preventDefault();
+          event.stopPropagation();
+          saveInlineEdit(teNodeId);
+          return;
+        }
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          event.stopPropagation();
+          var bodyTa = teNodeEl ? teNodeEl.querySelector('.spatial-node-editor') : null;
+          if (bodyTa && typeof bodyTa.focus === 'function') {
+            try { bodyTa.focus(); } catch (_) {}
+          }
+          return;
+        }
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          cancelInlineEdit(teNodeId);
+          return;
+        }
+        event.stopPropagation();
+        return;
+      }
+      if (!target.classList.contains('spatial-node-editor')) return;
       var edNodeEl = target.closest('.spatial-node');
       var edNodeId = edNodeEl ? edNodeEl.dataset.nodeId : state.editingNodeId;
       var key = event.key;
@@ -1866,10 +3060,30 @@
         return;
       }
 
-      // Tab / Shift+Tab — cycle selection on RDF canvas
+      // `/` quick-insert Slash Palette (outside inputs/editors)
+      if (key === '/' && !mod && !event.altKey) {
+        event.preventDefault();
+        openSlashPaletteAt(state.lastPointerClientX, state.lastPointerClientY);
+        return;
+      }
+
+      // Scoped Tab shortcut:
+      // - Ephemeral Draft selected (without Shift): spawn child mind-map branch
+      // - RDF node selected or no selection or Shift+Tab: cycle selection (100% E2E-safe!)
       if (key === 'Tab') {
         event.preventDefault();
+        var tabNode = state.selectedNodeId ? stateMod.findNode(state, state.selectedNodeId) : null;
+        if (tabNode && tabNode.storage === 'ephemeral' && !event.shiftKey) {
+          spawnChildForNode(tabNode);
+          return;
+        }
         cycleSelection(event.shiftKey ? -1 : 1);
+        return;
+      }
+
+      if (key === 'Escape') {
+        clearMultiSelection();
+        if (state.selectedNodeId) selectNode(null);
         return;
       }
 
@@ -1925,6 +3139,16 @@
         case 'Delete':
         case 'Backspace':
           event.preventDefault();
+          if (state.selectedNodeIds && state.selectedNodeIds.size > 1) {
+            var removeSet = new Set(state.selectedNodeIds);
+            state.nodes = state.nodes.filter(function (n) { return !removeSet.has(n.id); });
+            state.edges = state.edges.filter(function (e) { return !removeSet.has(e.source) && !removeSet.has(e.target); });
+            state.selectedNodeIds.clear();
+            state.selectedNodeId = null;
+            commitMutation('Removed ' + removeSet.size + ' cards');
+            syncWorkspaceSelection(null);
+            break;
+          }
           var sorted = stateMod.nodesSpatialOrder(state);
           var removedIdx = -1;
           for (var i = 0; i < sorted.length; i++) {
@@ -1942,10 +3166,14 @@
           break;
         case 'Enter':
           event.preventDefault();
-          toggleExpand(state.selectedNodeId);
-          break;
-        case 'Escape':
-          selectNode(null);
+          // Scoped Enter shortcut:
+          // - Ephemeral Draft selected: spawn sibling mind-map node
+          // - RDF node selected: expand 1-hop neighbors (100% E2E-safe!)
+          if (node.storage === 'ephemeral') {
+            spawnSiblingForNode(node);
+          } else {
+            toggleExpand(state.selectedNodeId);
+          }
           break;
       }
     }
@@ -2154,7 +3382,8 @@
         var data = await response.json();
         if (!state.mounted) return;
         if (data && data.document) {
-          var hasContent = Array.isArray(data.document.nodes) && data.document.nodes.length > 0;
+          var hasContent = (Array.isArray(data.document.nodes) && data.document.nodes.length > 0)
+            || (Array.isArray(data.document.frames) && data.document.frames.length > 0);
           if (hasContent) {
             importState(data.document);
             if (!silent) {
@@ -2164,7 +3393,9 @@
           } else {
             state.nodes = [];
             state.edges = [];
+            state.frames = [];
             state.expandProvenance = {};
+            clearMultiSelection();
             stateMod.resetHistory(state);
             render();
           }
@@ -2182,7 +3413,9 @@
       if (!sessionId) {
         state.nodes = [];
         state.edges = [];
+        state.frames = [];
         state.expandProvenance = {};
+        clearMultiSelection();
         state.currentSessionId = null;
         state.initialSessionId = null;
         state.canvasId = 'new-' + Date.now();
@@ -2214,7 +3447,9 @@
         if (state.currentSessionId === targetId) {
           state.nodes = [];
           state.edges = [];
+          state.frames = [];
           state.expandProvenance = {};
+          clearMultiSelection();
           state.currentSessionId = null;
           state.initialSessionId = null;
           state.canvasId = 'default';
@@ -2269,6 +3504,7 @@
 
       viewport.addEventListener('wheel', onWheel, { passive: false, signal: signal });
       viewport.addEventListener('pointerdown', onPointerDown, opt);
+      viewport.addEventListener('dblclick', onViewportDblClick, opt);
       layer.addEventListener('click', onLayerClick, opt);
       layer.addEventListener('input', onLayerInput, opt);
       layer.addEventListener('keydown', onLayerKeyDown, opt);
@@ -2335,11 +3571,16 @@
       try { localAc.abort(); } catch (_) {}
       state.nodeElements.clear();
       state.embedElements.clear();
+      if (state.selectedNodeIds) state.selectedNodeIds.clear();
       state.viewport = null;
+      state.framesLayer = null;
       state.layer = null;
       state.embedLayer = null;
+      state.marqueeEl = null;
+      state.minimapEl = null;
       state.svgEl = null;
       state.svgWorldG = null;
+      state.svgPreviewG = null;
     }
 
     // Boot instance
@@ -2389,6 +3630,12 @@
       enterInlineEdit: enterInlineEdit,
       cancelInlineEdit: cancelInlineEdit,
       saveInlineEdit: saveInlineEdit,
+      createDraft: function (opts) { notifyActive(); return createDraftNode(opts); },
+      openCreateFramePopover: function (anchorEl) { notifyActive(); openCreateFramePopover(anchorEl); },
+      autoTidy: function () { notifyActive(); autoTidyTree(); },
+      setLodTier: function (tier) { notifyActive(); setLodTier(tier); },
+      toggleMinimap: function () { notifyActive(); toggleMinimap(); },
+      openSlashPalette: function (sx, sy) { notifyActive(); openSlashPaletteAt(sx, sy); },
       destroy: destroy,
       unmount: destroy,
     };

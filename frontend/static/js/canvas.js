@@ -19,6 +19,10 @@
     '/js/canvas/canvas-edges.js',
     '/js/canvas/canvas-nodes.js',
     '/js/canvas/canvas-embeds.js',
+    '/js/canvas/canvas-lod.js',
+    '/js/canvas/canvas-frames.js',
+    '/js/canvas/canvas-mindmap.js',
+    '/js/canvas/canvas-promote.js',
     '/js/canvas/canvas-engine.js',
   ];
 
@@ -253,6 +257,12 @@
     undo: function (el) { var i = _resolveInstance(el); return i ? i.undo() : false; },
     redo: function (el) { var i = _resolveInstance(el); return i ? i.redo() : false; },
     flipNode: function (nodeId, el) { var i = _resolveInstance(el); if (i) i.flipNode(nodeId); },
+    createDraft: function (opts, el) { var i = _resolveInstance(el); return i ? i.createDraft(opts) : null; },
+    openCreateFramePopover: function (anchorEl) { var i = _resolveInstance(anchorEl); if (i) i.openCreateFramePopover(anchorEl); },
+    autoTidy: function (el) { var i = _resolveInstance(el); if (i) i.autoTidy(); },
+    setLodTier: function (tier, el) { var i = _resolveInstance(el); if (i) i.setLodTier(tier); },
+    toggleMinimap: function (el) { var i = _resolveInstance(el); if (i) i.toggleMinimap(); },
+    openSlashPalette: function (el) { var i = _resolveInstance(el); if (i) i.openSlashPalette(); },
     getActiveInstance: function () { return _resolveInstance(); },
     _getInstances: function () { return _instances; },
   };

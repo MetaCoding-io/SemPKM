@@ -22,10 +22,73 @@
 
   var SVG_CHEVRON = '<svg class="spatial-icon spatial-icon-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"></polyline></svg>';
   var SVG_PLUS = '<svg class="spatial-icon spatial-icon-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>';
+  var SVG_FACETS = '<svg class="spatial-icon spatial-icon-facets" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><line x1="12" y1="8" x2="12" y2="16"></line><line x1="8" y1="12" x2="16" y2="12"></line></svg>';
   var SVG_X = '<svg class="spatial-icon spatial-icon-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
   var SVG_FLIP = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>';
   var SVG_PENCIL = '<svg class="spatial-icon spatial-icon-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>';
   var SVG_COPY = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
+
+  function getMindmapMod() {
+    return (root && root.SemPKMCanvasMindmap)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.mindmap)
+      || null;
+  }
+
+  function getHiddenNodeIdsSafe(state) {
+    var mmMod = getMindmapMod();
+    if (mmMod && typeof mmMod.getHiddenNodeIds === 'function') {
+      try {
+        var set = mmMod.getHiddenNodeIds(state);
+        if (set && typeof set.has === 'function') return set;
+      } catch (_) {}
+    }
+    var hidden = new Set();
+    var nodes = state.nodes || [];
+    var byId = Object.create(null);
+    for (var i = 0; i < nodes.length; i++) byId[nodes[i].id] = nodes[i];
+    for (var j = 0; j < nodes.length; j++) {
+      var cur = nodes[j];
+      var seen = Object.create(null);
+      var pid = cur.parentId;
+      while (pid && !seen[pid]) {
+        seen[pid] = true;
+        var parent = byId[pid];
+        if (!parent) break;
+        if (parent.collapsed) {
+          hidden.add(cur.id);
+          break;
+        }
+        pid = parent.parentId;
+      }
+    }
+    return hidden;
+  }
+
+  function getDescendantCountSafe(state, nodeId) {
+    var mmMod = getMindmapMod();
+    if (mmMod && typeof mmMod.getDescendantCount === 'function') {
+      try {
+        return Number(mmMod.getDescendantCount(state, nodeId)) || 0;
+      } catch (_) {}
+    }
+    var nodes = state.nodes || [];
+    var queue = [nodeId];
+    var visited = Object.create(null);
+    visited[nodeId] = true;
+    var count = 0;
+    while (queue.length > 0) {
+      var curId = queue.shift();
+      for (var i = 0; i < nodes.length; i++) {
+        var cand = nodes[i];
+        if (cand.parentId === curId && !visited[cand.id]) {
+          visited[cand.id] = true;
+          count++;
+          queue.push(cand.id);
+        }
+      }
+    }
+    return count;
+  }
 
   // Wiki-link regex — matches [[target]], [[target|alias]], [[target#heading|alias]], [[iri|Title]]
   var WIKILINK_RE = /(?<!!)\[\[([^\]\|#]+)(?:#[^\]\|]*)?\s*(?:\|([^\]]*))?\]\]/g;
@@ -395,7 +458,9 @@
         '<button class="spatial-node-chevron" type="button" title="Toggle body">', SVG_CHEVRON, '</button>',
         '<span class="spatial-node-type-icon" style="display:none"></span>',
         '<span class="spatial-node-title" role="button" tabindex="0"></span>',
+        '<button class="spatial-branch-toggle" type="button" title="Toggle branch children" style="display:none"></button>',
         '<button class="spatial-node-edit" type="button" title="Edit Markdown body" aria-label="Edit Markdown body">', SVG_PENCIL, '</button>',
+        '<button class="spatial-node-expand-facets" type="button" title="Expand by relation" aria-label="Expand by relation">', SVG_FACETS, '</button>',
         '<button class="spatial-node-expand" type="button" title="Expand neighbors">', SVG_PLUS, '</button>',
         '<button class="spatial-node-flip" type="button" title="Flip card (F)">', SVG_FLIP, '</button>',
         '<button class="spatial-node-delete" type="button" title="Remove from canvas" aria-label="Remove from canvas">', SVG_X, '</button>',
@@ -403,11 +468,15 @@
       '<div class="card-flip-inner">',
         '<div class="card-face card-face-front">',
           '<div class="spatial-node-meta-row" style="display:none">',
-            '<span class="spatial-node-type-badge"></span>',
+            '<span class="spatial-node-type-badge" style="display:none"></span>',
+            '<span class="spatial-draft-badge" style="display:none">Draft</span>',
+            '<button class="spatial-node-promote" type="button" title="Promote draft to RDF Store" style="display:none">↑ Promote</button>',
           '</div>',
+          '<div class="spatial-shacl-chips" style="display:none"></div>',
           '<div class="spatial-node-body">',
             '<div class="spatial-node-markdown"></div>',
             '<div class="spatial-node-editor-wrap" style="display:none">',
+              '<input type="text" class="spatial-node-title-editor" placeholder="Draft title…" style="display:none" />',
               '<textarea class="spatial-node-editor" rows="5" placeholder="Write Markdown… Type [[ to link objects"></textarea>',
               '<div class="spatial-node-editor-footer">',
                 '<span class="spatial-node-editor-hint">⌘/Ctrl+Enter Save · Esc Cancel</span>',
@@ -431,8 +500,16 @@
               '<span class="spatial-node-iri-text"></span>',
             '</button>',
           '</div>',
+          '<div class="spatial-node-back-actions">',
+            '<button type="button" class="spatial-node-demote" title="Detach card to local draft">↓ Demote to Draft</button>',
+            '<button type="button" class="spatial-node-promote-cta" title="Promote draft to RDF Store" style="display:none">↑ Promote to RDF Store</button>',
+          '</div>',
         '</div>',
       '</div>',
+      '<div class="spatial-port spatial-port-top" data-port="top" title="Drag to connect"></div>',
+      '<div class="spatial-port spatial-port-right" data-port="right" title="Drag to connect"></div>',
+      '<div class="spatial-port spatial-port-bottom" data-port="bottom" title="Drag to connect"></div>',
+      '<div class="spatial-port spatial-port-left" data-port="left" title="Drag to connect"></div>',
       '<div class="spatial-node-resize-handle"></div>',
       '<div class="spatial-node-resize-handle-right"></div>',
       '<div class="spatial-node-resize-handle-bottom"></div>',
@@ -447,10 +524,15 @@
    */
   function updateNodeElement(state, article, node, options) {
     var opts = options || {};
+    var isEphemeral = node.storage === 'ephemeral';
+    var isSticky = isEphemeral && node.nodeType === 'sticky';
     var isExpanded = !!(state.expandProvenance && state.expandProvenance[node.id]);
     var isOpen = !node.collapsed;
     var isSelected = state.selectedNodeId === node.id;
+    var isMultiSelected = !!(state.selectedNodeIds && state.selectedNodeIds.has(node.id));
     var isEditing = state.editingNodeId === node.id && !node.showProperties;
+    var isBranchHidden = !!(opts.hiddenIds && opts.hiddenIds.has(node.id));
+    var descendantCount = getDescendantCountSafe(state, node.id);
 
     // GPU-composited position (zero layout thrash)
     article.style.transform = 'translate3d(' + node.x + 'px, ' + node.y + 'px, 0)';
@@ -465,8 +547,8 @@
       article.style.height = '';
     }
 
-    // Type accent color custom property
-    if (node.typeColor) {
+    // Type accent color custom property (RDF cards)
+    if (!isEphemeral && node.typeColor) {
       article.style.setProperty('--node-type-color', node.typeColor);
       article.classList.add('has-type-accent');
     } else {
@@ -474,15 +556,44 @@
       article.classList.remove('has-type-accent');
     }
 
-    article.classList.toggle('is-collapsed', !!node.collapsed);
+    article.classList.toggle('spatial-node-ephemeral', isEphemeral);
+    article.classList.toggle('spatial-node-sticky', isSticky);
+    article.classList.toggle('is-branch-hidden', isBranchHidden);
+    article.classList.toggle('is-collapsed', !!node.collapsed && descendantCount === 0);
+    article.classList.toggle('is-branch-collapsed', !!node.collapsed && descendantCount > 0);
     article.classList.toggle('is-expanded', isExpanded);
     article.classList.toggle('spatial-node-selected', isSelected);
+    article.classList.toggle('is-multi-selected', isMultiSelected);
     article.classList.toggle('is-editing', isEditing);
+    if (article.setAttribute) {
+      article.setAttribute('data-storage', isEphemeral ? 'ephemeral' : 'rdf');
+    }
 
     var chevronBtn = article.querySelector('.spatial-node-chevron');
     if (chevronBtn) chevronBtn.classList.toggle('is-open', isOpen);
     var editBtn = article.querySelector('.spatial-node-edit');
     if (editBtn) editBtn.classList.toggle('is-active', isEditing);
+
+    // RDF-only expand buttons hidden on ephemeral drafts
+    var expandBtn = article.querySelector('.spatial-node-expand');
+    if (expandBtn) expandBtn.style.display = isEphemeral ? 'none' : '';
+    var facetExpandBtn = article.querySelector('.spatial-node-expand-facets');
+    if (facetExpandBtn) facetExpandBtn.style.display = isEphemeral ? 'none' : '';
+
+    // Collapsible Mind-Map Branch Chevron (N ▾ / N ▸)
+    var branchBtn = article.querySelector('.spatial-branch-toggle');
+    if (branchBtn) {
+      if (descendantCount > 0) {
+        branchBtn.style.display = '';
+        var branchLabel = '(' + descendantCount + ' ' + (node.collapsed ? '▸' : '▾') + ')';
+        if (branchBtn.textContent !== branchLabel) {
+          branchBtn.textContent = branchLabel;
+        }
+        branchBtn.classList.toggle('is-collapsed', !!node.collapsed);
+      } else {
+        branchBtn.style.display = 'none';
+      }
+    }
 
     // Title & tooltip (raw IRI tucked cleanly in tooltip, not cluttering front!)
     var titleEl = article.querySelector('.spatial-node-title');
@@ -490,17 +601,19 @@
       if (titleEl.textContent !== node.title) {
         titleEl.textContent = node.title;
       }
-      var titleTip = node.uri ? (node.title + ' — Click to open (' + node.uri + ')') : node.title;
+      var titleTip = isEphemeral
+        ? (node.title + ' — Ephemeral Draft (click to edit)')
+        : (node.uri ? (node.title + ' — Click to open (' + node.uri + ')') : node.title);
       if (titleEl.getAttribute('title') !== titleTip) {
         titleEl.setAttribute('title', titleTip);
       }
     }
 
-    // Type icon & humanized typeLabel badge
+    // Type icon & humanized typeLabel badge / Draft badge + Promote CTA
     var iconWrap = article.querySelector('.spatial-node-type-icon');
     if (iconWrap) {
       var prevIcon = iconWrap.getAttribute('data-icon-name') || '';
-      if (node.typeIcon) {
+      if (!isEphemeral && node.typeIcon) {
         iconWrap.style.display = '';
         if (prevIcon !== node.typeIcon) {
           iconWrap.setAttribute('data-icon-name', node.typeIcon);
@@ -520,20 +633,71 @@
 
     var metaRow = article.querySelector('.spatial-node-meta-row');
     var typeBadge = article.querySelector('.spatial-node-type-badge');
-    if (metaRow && typeBadge) {
-      if (node.typeLabel) {
+    var draftBadge = article.querySelector('.spatial-draft-badge');
+    var promoteBtn = article.querySelector('.spatial-node-promote');
+    if (metaRow) {
+      if (isEphemeral) {
         metaRow.style.display = '';
-        if (typeBadge.textContent !== node.typeLabel) {
-          typeBadge.textContent = node.typeLabel;
+        if (typeBadge) typeBadge.style.display = 'none';
+        if (draftBadge) {
+          draftBadge.style.display = '';
+          draftBadge.textContent = isSticky ? 'Sticky' : 'Draft';
         }
+        if (promoteBtn) promoteBtn.style.display = '';
+      } else if (node.typeLabel) {
+        metaRow.style.display = '';
+        if (typeBadge) {
+          typeBadge.style.display = '';
+          if (typeBadge.textContent !== node.typeLabel) {
+            typeBadge.textContent = node.typeLabel;
+          }
+        }
+        if (draftBadge) draftBadge.style.display = 'none';
+        if (promoteBtn) promoteBtn.style.display = 'none';
       } else {
         metaRow.style.display = 'none';
+      }
+    }
+
+    // Compact SHACL property chips (Meso & Micro view on RDF cards)
+    var chipsEl = article.querySelector('.spatial-shacl-chips');
+    if (chipsEl) {
+      var chips = (!isEphemeral && Array.isArray(node.shaclChips)) ? node.shaclChips : [];
+      if (chips.length > 0) {
+        chipsEl.style.display = '';
+        var chipsSig = JSON.stringify(chips);
+        if (article._renderedChipsSig !== chipsSig) {
+          var chipHtml = [];
+          var limit = Math.min(chips.length, 4);
+          for (var ci = 0; ci < limit; ci++) {
+            var c = chips[ci];
+            if (!c) continue;
+            var cLabel = c.label || c.name || '';
+            var cVal = c.value != null ? String(c.value) : '';
+            if (!cLabel && !cVal) continue;
+            chipHtml.push(
+              '<span class="spatial-shacl-chip" title="', escapeHtml(cLabel + (cVal ? ': ' + cVal : '')), '">',
+                cLabel ? ('<span class="spatial-shacl-chip-key">' + escapeHtml(cLabel) + '</span>') : '',
+                cVal ? ('<span class="spatial-shacl-chip-val">' + escapeHtml(cVal) + '</span>') : '',
+              '</span>'
+            );
+          }
+          chipsEl.innerHTML = chipHtml.join('');
+          article._renderedChipsSig = chipsSig;
+        }
+      } else {
+        chipsEl.style.display = 'none';
+        if (article._renderedChipsSig) {
+          chipsEl.innerHTML = '';
+          article._renderedChipsSig = '';
+        }
       }
     }
 
     // Markdown body & inline Markdown editor toggle
     var mdEl = article.querySelector('.spatial-node-markdown');
     var editorWrap = article.querySelector('.spatial-node-editor-wrap');
+    var titleEditor = article.querySelector('.spatial-node-title-editor');
     if (mdEl) {
       var mdSig = (node.markdown || '') + '||' + (state._wikiMapVersion || 0);
       if (article._renderedMdSig !== mdSig) {
@@ -546,26 +710,38 @@
     if (editorWrap) {
       editorWrap.style.display = isEditing ? '' : 'none';
     }
+    if (titleEditor) {
+      titleEditor.style.display = (isEditing && isEphemeral) ? '' : 'none';
+    }
 
-    // Back face: properties slot (mounted ONLY when showProperties is true so
+    // Back face: properties slot (mounted ONLY when showProperties is true on RDF cards so
     // canvas-property-flip.spec.ts:148 sees !querySelector('.spatial-node-properties') when unflipped!)
     var propSlot = article.querySelector('.spatial-node-properties-slot');
     if (propSlot) {
-      if (node.showProperties) {
-        var propData = state.propertyCache[node.id];
-        if (propData) {
-          var propSig = JSON.stringify(propData);
-          if (article._renderedPropSig !== propSig) {
-            propSlot.innerHTML = buildPropertyTable(propData);
-            article._renderedPropSig = propSig;
-          }
-        } else if (!propSlot.querySelector('.spatial-node-properties-loading')) {
-          propSlot.innerHTML = '<div class="spatial-node-properties-loading">Loading properties…</div>';
-          article._renderedPropSig = '__loading__';
+      if (isEphemeral) {
+        propSlot.style.display = 'none';
+        if (propSlot.innerHTML !== '') {
+          propSlot.innerHTML = '';
+          article._renderedPropSig = '';
         }
-      } else if (propSlot.innerHTML !== '') {
-        propSlot.innerHTML = '';
-        article._renderedPropSig = '';
+      } else {
+        propSlot.style.display = '';
+        if (node.showProperties) {
+          var propData = state.propertyCache[node.id];
+          if (propData) {
+            var propSig = JSON.stringify(propData);
+            if (article._renderedPropSig !== propSig) {
+              propSlot.innerHTML = buildPropertyTable(propData);
+              article._renderedPropSig = propSig;
+            }
+          } else if (!propSlot.querySelector('.spatial-node-properties-loading')) {
+            propSlot.innerHTML = '<div class="spatial-node-properties-loading">Loading properties…</div>';
+            article._renderedPropSig = '__loading__';
+          }
+        } else if (propSlot.innerHTML !== '') {
+          propSlot.innerHTML = '';
+          article._renderedPropSig = '';
+        }
       }
     }
 
@@ -578,16 +754,25 @@
       }
     }
 
-    // Back face: copyable IRI pill
+    // Back face: copyable IRI pill (RDF cards only) & Promote/Demote CTAs
+    var iriRow = article.querySelector('.spatial-node-iri-row');
     var iriText = article.querySelector('.spatial-node-iri-text');
     var iriPill = article.querySelector('.spatial-node-iri-pill');
-    if (iriText && iriPill) {
+    if (iriRow) {
+      iriRow.style.display = isEphemeral ? 'none' : '';
+    }
+    if (!isEphemeral && iriText && iriPill) {
       var iriVal = node.uri || node.id || '';
       if (iriText.textContent !== iriVal) {
         iriText.textContent = iriVal;
         iriPill.setAttribute('data-iri', iriVal);
       }
     }
+
+    var demoteBtn = article.querySelector('.spatial-node-demote');
+    var promoteCta = article.querySelector('.spatial-node-promote-cta');
+    if (demoteBtn) demoteBtn.style.display = isEphemeral ? 'none' : '';
+    if (promoteCta) promoteCta.style.display = isEphemeral ? '' : 'none';
 
     // Apply 3D flip face state
     applyCardFlipState(state, article, node.id, !!node.showProperties, !!opts.animateFlip);
@@ -644,6 +829,9 @@
     }
     state.wikiLinkTitleMap = nextWikiMap;
 
+    // Compute collapsed branch descendants to hide cleanly
+    var hiddenIds = getHiddenNodeIdsSafe(state);
+
     // Track active regular node IDs for orphan pruning
     var activeRegularIds = {};
     for (var i = 0; i < state.nodes.length; i++) {
@@ -660,7 +848,7 @@
         isNew = true;
       }
       var animateThis = !isNew && options && options.animateFlipNodeId === node.id;
-      updateNodeElement(state, existingEl, node, { animateFlip: animateThis });
+      updateNodeElement(state, existingEl, node, { animateFlip: animateThis, hiddenIds: hiddenIds });
     }
 
     // Remove orphaned regular node DOM elements
@@ -686,7 +874,8 @@
     var host = state.hostEl || document;
     var hint = host.querySelector('[data-role="canvas-hint"]') || host.querySelector('.spatial-canvas-hint');
     if (hint) {
-      hint.style.display = state.nodes.length > 0 ? 'none' : '';
+      var hasContent = state.nodes.length > 0 || (Array.isArray(state.frames) && state.frames.length > 0);
+      hint.style.display = hasContent ? 'none' : '';
     }
   }
 

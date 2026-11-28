@@ -65,6 +65,8 @@
     var inferredArrowId = 'spatial-edge-arrow-inferred-' + idSuffix;
     var mirroredArrowId = 'spatial-edge-arrow-mirrored-' + idSuffix;
     var wikilinkArrowId = 'spatial-edge-arrow-wikilink-' + idSuffix;
+    var ephemeralArrowId = 'spatial-edge-arrow-ephemeral-' + idSuffix;
+    var previewArrowId = 'spatial-edge-arrow-preview-' + idSuffix;
 
     var svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('class', 'spatial-edges');
@@ -87,15 +89,22 @@
         '<marker id="', wikilinkArrowId, '" markerWidth="12" markerHeight="10" refX="12" refY="5" orient="auto" markerUnits="userSpaceOnUse">',
           '<path d="M1,1 L10,5 L1,9 L3.4,5 z" class="spatial-edge-arrow-path spatial-edge-arrow-wikilink"></path>',
         '</marker>',
+        '<marker id="', ephemeralArrowId, '" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">',
+          '<path d="M0,0 L0,6 L7,3 z" class="spatial-edge-arrow-path spatial-edge-arrow-ephemeral"></path>',
+        '</marker>',
+        '<marker id="', previewArrowId, '" markerWidth="9" markerHeight="9" refX="8" refY="3.5" orient="auto">',
+          '<path d="M0,0 L0,7 L8,3.5 z" class="spatial-edge-arrow-path spatial-edge-arrow-preview"></path>',
+        '</marker>',
       '</defs>',
       '<g class="spatial-edges-world" transform="translate(', state.translateX, ' ', state.translateY, ') scale(', state.scale, ')">',
         '<g class="spatial-edges-lines"></g>',
         '<g class="spatial-edges-labels"></g>',
         '<g class="spatial-edges-anchors"></g>',
+        '<g class="spatial-edges-preview"></g>',
       '</g>',
     ].join('');
 
-    // Insert before node layer so edges render beneath cards
+    // Insert before node layer so edges render beneath cards (and above frames layer)
     if (state.layer && state.layer.parentNode === state.viewport) {
       state.viewport.insertBefore(svg, state.layer);
     } else {
@@ -107,11 +116,14 @@
     state.svgLinesG = svg.querySelector('.spatial-edges-lines');
     state.svgLabelsG = svg.querySelector('.spatial-edges-labels');
     state.svgAnchorsG = svg.querySelector('.spatial-edges-anchors');
+    state.svgPreviewG = svg.querySelector('.spatial-edges-preview');
     state.arrowIds = {
       asserted: arrowId,
       inferred: inferredArrowId,
       mirrored: mirroredArrowId,
       wikilink: wikilinkArrowId,
+      ephemeral: ephemeralArrowId,
+      preview: previewArrowId,
     };
     return svg;
   }
@@ -279,7 +291,154 @@
   }
 
   /**
-   * Render all RDF edges, markdown/wiki-link edges, anchor dots, and ghost nodes.
+   * Compute world coordinates and outward normal for a card magnetic port.
+   */
+  function getPortWorldPosition(box, portName) {
+    if (!box) return { x: 0, y: 0, nx: 1, ny: 0 };
+    switch (portName) {
+      case 'top':
+        return { x: box.x + box.width / 2, y: box.y, nx: 0, ny: -1 };
+      case 'bottom':
+        return { x: box.x + box.width / 2, y: box.y + box.height, nx: 0, ny: 1 };
+      case 'left':
+        return { x: box.x, y: box.y + box.height / 2, nx: -1, ny: 0 };
+      case 'right':
+      default:
+        return { x: box.x + box.width, y: box.y + box.height / 2, nx: 1, ny: 0 };
+    }
+  }
+
+  /**
+   * Compute hidden descendant node IDs from collapsed mind-map branches (cycle-safe).
+   */
+  function getHiddenIds(state) {
+    var mmMod = (root && root.SemPKMCanvasMindmap)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.mindmap)
+      || null;
+    if (mmMod && typeof mmMod.getHiddenNodeIds === 'function') {
+      try {
+        var res = mmMod.getHiddenNodeIds(state);
+        if (res && typeof res.has === 'function') return res;
+      } catch (_) {}
+    }
+    var hidden = new Set();
+    var nodes = state.nodes || [];
+    var byId = Object.create(null);
+    for (var i = 0; i < nodes.length; i++) byId[nodes[i].id] = nodes[i];
+    for (var j = 0; j < nodes.length; j++) {
+      var cur = nodes[j];
+      var visited = Object.create(null);
+      var pid = cur.parentId;
+      while (pid && !visited[pid]) {
+        visited[pid] = true;
+        var parent = byId[pid];
+        if (!parent) break;
+        if (parent.collapsed) {
+          hidden.add(cur.id);
+          break;
+        }
+        pid = parent.parentId;
+      }
+    }
+    return hidden;
+  }
+
+  /**
+   * Render live magnetic drag-to-connect preview wire in <g class="spatial-edges-preview">.
+   */
+  function renderPortPreview(state) {
+    if (!state.viewport) return;
+    ensureSvgLayer(state);
+    if (!state.svgPreviewG) return;
+    var drag = state.portDrag;
+    if (!drag) {
+      state.svgPreviewG.innerHTML = '';
+      return;
+    }
+    var x1 = roundCoord(drag.startX);
+    var y1 = roundCoord(drag.startY);
+    var x2 = roundCoord(drag.currentX);
+    var y2 = roundCoord(drag.currentY);
+    var dist = Math.hypot(x2 - x1, y2 - y1);
+    var tension = Math.max(40, Math.min(180, dist * 0.45));
+    var nx = typeof drag.nx === 'number' ? drag.nx : 1;
+    var ny = typeof drag.ny === 'number' ? drag.ny : 0;
+    var cx1 = roundCoord(x1 + nx * tension);
+    var cy1 = roundCoord(y1 + ny * tension);
+    var cx2 = roundCoord(x2 - nx * tension * 0.5);
+    var cy2 = roundCoord(y2 - ny * tension * 0.5);
+    var arrowId = (state.arrowIds && state.arrowIds.preview) || 'spatial-edge-arrow-preview';
+    state.svgPreviewG.innerHTML =
+      '<path class="spatial-edge-preview" fill="none" d="M ' +
+      x1 + ' ' + y1 + ' C ' + cx1 + ' ' + cy1 + ', ' + cx2 + ' ' + cy2 + ', ' + x2 + ' ' + y2 +
+      '" marker-end="url(#' + arrowId + ')"></path>';
+  }
+
+  /**
+   * Build a smooth organic cubic Bezier connector for mind-map branch edges.
+   */
+  function buildMindmapBranchPath(sourceBox, targetBox) {
+    var scx = sourceBox.x + sourceBox.width / 2;
+    var scy = sourceBox.y + sourceBox.height / 2;
+    var tcx = targetBox.x + targetBox.width / 2;
+    var tcy = targetBox.y + targetBox.height / 2;
+    var dx = tcx - scx;
+    var dy = tcy - scy;
+
+    var x1, y1, x2, y2, cx1, cy1, cx2, cy2;
+    if (Math.abs(dx) >= Math.abs(dy) * 0.55) {
+      // Horizontal tree flow: parent right -> child left (or left -> right)
+      if (dx >= 0) {
+        x1 = sourceBox.x + sourceBox.width;
+        y1 = scy;
+        x2 = targetBox.x;
+        y2 = tcy;
+      } else {
+        x1 = sourceBox.x;
+        y1 = scy;
+        x2 = targetBox.x + targetBox.width;
+        y2 = tcy;
+      }
+      var hSpan = Math.max(36, Math.abs(x2 - x1) * 0.5);
+      var dir = x2 >= x1 ? 1 : -1;
+      cx1 = x1 + dir * hSpan;
+      cy1 = y1;
+      cx2 = x2 - dir * hSpan;
+      cy2 = y2;
+    } else {
+      // Vertical flow
+      if (dy >= 0) {
+        x1 = scx;
+        y1 = sourceBox.y + sourceBox.height;
+        x2 = tcx;
+        y2 = targetBox.y;
+      } else {
+        x1 = scx;
+        y1 = sourceBox.y;
+        x2 = tcx;
+        y2 = targetBox.y + targetBox.height;
+      }
+      var vSpan = Math.max(36, Math.abs(y2 - y1) * 0.5);
+      var vDir = y2 >= y1 ? 1 : -1;
+      cx1 = x1;
+      cy1 = y1 + vDir * vSpan;
+      cx2 = x2;
+      cy2 = y2 - vDir * vSpan;
+    }
+
+    return {
+      d: 'M ' + roundCoord(x1) + ' ' + roundCoord(y1) +
+        ' C ' + roundCoord(cx1) + ' ' + roundCoord(cy1) + ', ' +
+        roundCoord(cx2) + ' ' + roundCoord(cy2) + ', ' +
+        roundCoord(x2) + ' ' + roundCoord(y2),
+      mx: Math.round((x1 + x2) / 2),
+      my: Math.round((y1 + y2) / 2) - 8,
+    };
+  }
+
+  /**
+   * Render all RDF edges, markdown/wiki-link edges, mind-map branches, ephemeral
+   * links, anchor dots, and ghost nodes.
    * Parallel & bidirectional edges between the same unordered node pair fan out
    * symmetrically as quadratic Bezier curves so neither curves nor labels overlap.
    */
@@ -291,6 +450,7 @@
     var stateMod = deps.state;
     var snapToGrid = stateMod.snapToGrid;
     var findNode = function (id) { return stateMod.findNode(state, id); };
+    var hiddenIds = getHiddenIds(state);
     var nodeBoxes = collectNodeBoxes(state);
     var scale = state.scale || 1;
 
@@ -301,6 +461,7 @@
 
     // Scan visible front-face markdown links for anchor dots, markdown edges, and ghost nodes
     state.nodeElements.forEach(function (nodeEl, sourceId) {
+      if (hiddenIds.has(sourceId)) return;
       var model = findNode(sourceId);
       if (!model || model.collapsed || model.showProperties) return;
       var sourceBox = nodeBoxes[sourceId];
@@ -420,6 +581,7 @@
     var pairOrder = [];
     for (var ei = 0; ei < combinedEdges.length; ei++) {
       var candidate = combinedEdges[ei];
+      if (hiddenIds.has(candidate.source) || hiddenIds.has(candidate.target)) continue;
       if (!nodeBoxes[candidate.source] || !nodeBoxes[candidate.target]) continue;
       var canonA = candidate.source <= candidate.target ? candidate.source : candidate.target;
       var canonB = candidate.source <= candidate.target ? candidate.target : candidate.source;
@@ -455,14 +617,22 @@
         var source = nodeBoxes[edge.source];
         var target = nodeBoxes[edge.target];
 
-        var isMarkdown = edge.id.indexOf('md|') === 0 || !!edge.wikilink || edge.id.indexOf('wikilink|') === 0;
+        var isMindmapBranch = edge.edgeKind === 'mindmap-branch';
+        var isEphemeralLink = edge.edgeKind === 'ephemeral-link';
+        var isMarkdown = !isMindmapBranch && !isEphemeralLink
+          && (edge.id.indexOf('md|') === 0 || !!edge.wikilink || edge.id.indexOf('wikilink|') === 0 || edge.edgeKind === 'wikilink');
         var lineClasses = ['spatial-edge-line'];
         var markerAttr = '';
 
-        if (isMarkdown) {
+        if (isMindmapBranch) {
+          lineClasses.push('spatial-edge-mindmap');
+        } else if (isEphemeralLink) {
+          lineClasses.push('spatial-edge-ephemeral');
+          markerAttr = ' marker-end="url(#' + (arrowIds.ephemeral || arrowIds.asserted) + ')"';
+        } else if (isMarkdown) {
           lineClasses.push('spatial-edge-line-markdown', 'spatial-edge-wikilink');
           markerAttr = ' marker-end="url(#' + (arrowIds.wikilink || arrowIds.asserted) + ')"';
-        } else if (edge.inferred) {
+        } else if (edge.inferred || edge.edgeKind === 'rdf-inferred') {
           lineClasses.push('spatial-edge-line-inferred');
           markerAttr = ' marker-end="url(#' + arrowIds.inferred + ')"';
         } else if (edge.mirrored) {
@@ -491,6 +661,14 @@
           linesHtml.push(
             '<path class="', lineClasses.join(' '), '" fill="none"', loopDashAttr, ' d="M ',
             sx1, ' ', sy1, ' Q ', scx, ' ', scy, ' ', sx2, ' ', sy2, '"', markerAttr, '></path>'
+          );
+        } else if (isMindmapBranch && count === 1) {
+          var mmCurve = buildMindmapBranchPath(source, target);
+          mx = mmCurve.mx;
+          my = mmCurve.my;
+          linesHtml.push(
+            '<path class="', lineClasses.join(' '), '" fill="none" stroke-dasharray="6 4" d="',
+            mmCurve.d, '"></path>'
           );
         } else {
           var start = (typeof edge.anchorX === 'number' && typeof edge.anchorY === 'number')
@@ -612,6 +790,7 @@
     if (state.svgLinesG) state.svgLinesG.innerHTML = linesHtml.join('');
     if (state.svgLabelsG) state.svgLabelsG.innerHTML = labelsHtml.join('');
     if (state.svgAnchorsG) state.svgAnchorsG.innerHTML = anchorDotsHtml.join('');
+    if (state.portDrag) renderPortPreview(state);
   }
 
   /**
@@ -654,12 +833,15 @@
   var api = {
     PARALLEL_EDGE_SPACING: PARALLEL_EDGE_SPACING,
     edgePoint: edgePoint,
+    getPortWorldPosition: getPortWorldPosition,
     computeParallelOffset: computeParallelOffset,
     computeQuadraticMidpoint: computeQuadraticMidpoint,
     buildWavyPath: buildWavyPath,
+    buildMindmapBranchPath: buildMindmapBranchPath,
     ensureSvgLayer: ensureSvgLayer,
     collectNodeBoxes: collectNodeBoxes,
     computeScaledAnchorY: computeScaledAnchorY,
+    renderPortPreview: renderPortPreview,
     renderEdges: renderEdges,
     scheduleEdgeUpdate: scheduleEdgeUpdate,
     cancelEdgeUpdate: cancelEdgeUpdate,

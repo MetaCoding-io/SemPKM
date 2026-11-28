@@ -47,13 +47,40 @@
       resizeHandleType: null,
       nodes: [],
       edges: [],
+      frames: [],
       expandProvenance: {},
       canvasId: canvasId || 'default',
       initialSessionId: sessionId || null,
       isSaving: false,
       currentSessionId: sessionId || null,
       selectedNodeId: null,
+      selectedNodeIds: new Set(),
       editingNodeId: null,
+      lod: 'meso',
+      minimapVisible: true,
+      portDrag: null,
+      marquee: null,
+      // Multi-select drag initial positions
+      multiDragInitialPositions: null,
+      // Smart Frame drag/resize/drop-target state
+      frameDragId: null,
+      frameDragOffsetX: 0,
+      frameDragOffsetY: 0,
+      frameDragStartX: 0,
+      frameDragStartY: 0,
+      frameDragInitialX: 0,
+      frameDragInitialY: 0,
+      frameDragMoved: false,
+      frameDragEnclosedNodes: null,
+      resizingFrameId: null,
+      frameResizeStartX: 0,
+      frameResizeStartY: 0,
+      frameResizeStartWidth: 0,
+      frameResizeStartHeight: 0,
+      activeDropTargetFrameId: null,
+      // Last known pointer position for `/` slash palette
+      lastPointerClientX: null,
+      lastPointerClientY: null,
       propertyCache: {},
       bodyLoaded: {},
       nodeMetaRequested: {},
@@ -65,10 +92,14 @@
       hostEl: null,
       rootEl: null,
       viewport: null,
+      framesLayer: null,
       layer: null,
       embedLayer: null,
+      marqueeEl: null,
+      minimapEl: null,
       svgEl: null,
       svgWorldG: null,
+      svgPreviewG: null,
       // History & autosave
       undoStack: [],
       redoStack: [],
@@ -97,6 +128,31 @@
     return null;
   }
 
+  function findFrame(state, id) {
+    var frames = state.frames || [];
+    for (var i = 0; i < frames.length; i++) {
+      if (frames[i].id === id) return frames[i];
+    }
+    return null;
+  }
+
+  function serializeFrame(f) {
+    var obj = {
+      id: f.id,
+      title: f.title || 'Frame',
+      mode: f.mode || 'group',
+      x: Number(f.x || 0),
+      y: Number(f.y || 0),
+      width: Number(f.width || 420),
+      height: Number(f.height || 300),
+    };
+    if (f.color) obj.color = f.color;
+    if (f.collapsed) obj.collapsed = true;
+    if (f.queryConfig) obj.queryConfig = deepClone(f.queryConfig);
+    if (f.assertConfig) obj.assertConfig = deepClone(f.assertConfig);
+    return obj;
+  }
+
   function nodesSpatialOrder(state) {
     return state.nodes.slice().sort(function (a, b) {
       if (a.y !== b.y) return a.y - b.y;
@@ -108,7 +164,7 @@
    * Serialize canvas state with strict E2E backward-compatibility invariants.
    */
   function getDocument(state) {
-    return {
+    var doc = {
       nodes: state.nodes.map(function (n) {
         var serialized = {
           id: n.id,
@@ -133,6 +189,13 @@
         if (n.embedConfig) serialized.embedConfig = n.embedConfig;
         // Omit storage when default ('rdf')
         if (n.storage && n.storage !== 'rdf') serialized.storage = n.storage;
+        // Stage 3 ephemeral / mind-map / promotion fields (omitted when absent)
+        if (n.parentId) serialized.parentId = n.parentId;
+        if (n.color) serialized.color = n.color;
+        if (n.detachedFromUri) serialized.detachedFromUri = n.detachedFromUri;
+        if (Array.isArray(n.shaclChips) && n.shaclChips.length > 0) {
+          serialized.shaclChips = deepClone(n.shaclChips);
+        }
         // Optional semantic metadata (present only if populated)
         if (n.typeIri) serialized.typeIri = n.typeIri;
         if (n.typeLabel) serialized.typeLabel = n.typeLabel;
@@ -151,6 +214,7 @@
         if (e.mirrored) edgeObj.mirrored = true;
         if (e.wikilink) edgeObj.wikilink = true;
         if (e.predicate) edgeObj.predicate = e.predicate;
+        if (e.edgeKind) edgeObj.edgeKind = e.edgeKind;
         return edgeObj;
       }),
       viewport: {
@@ -160,6 +224,10 @@
       },
       expandProvenance: deepClone(state.expandProvenance || {}),
     };
+    if (Array.isArray(state.frames) && state.frames.length > 0) {
+      doc.frames = state.frames.map(serializeFrame);
+    }
+    return doc;
   }
 
   /**
@@ -169,10 +237,11 @@
     if (!doc || typeof doc !== 'object') return false;
     if (Array.isArray(doc.nodes)) {
       state.nodes = doc.nodes.map(function (n) {
+        var isEphemeral = n.storage === 'ephemeral';
         var node = {
           id: String(n.id || ''),
           title: String(n.title || n.id || 'Untitled'),
-          uri: String(n.uri || n.id || ''),
+          uri: isEphemeral ? String(n.uri || '') : String(n.uri || n.id || ''),
           x: Number(n.x || 0),
           y: Number(n.y || 0),
           markdown: String(n.markdown || ''),
@@ -184,14 +253,25 @@
         if (typeof n.marginNotes === 'string' && n.marginNotes.length > 0) {
           node.marginNotes = n.marginNotes;
         }
-        if (n.nodeType) node.nodeType = n.nodeType;
+        if (n.nodeType) node.nodeType = String(n.nodeType);
         if (n.embedConfig) node.embedConfig = deepClone(n.embedConfig);
-        if (n.storage && n.storage !== 'rdf') node.storage = n.storage;
+        if (n.storage && n.storage !== 'rdf') node.storage = String(n.storage);
+        if (n.parentId) node.parentId = String(n.parentId);
+        if (n.detachedFromUri) node.detachedFromUri = String(n.detachedFromUri);
+        if (Array.isArray(n.shaclChips) && n.shaclChips.length > 0) {
+          node.shaclChips = deepClone(n.shaclChips);
+        }
         // Additive M-C1 metadata (camelCase or snake_case tolerant)
         var typeIri = n.typeIri || n.type_iri;
         var typeLabel = n.typeLabel || n.type_label;
         var typeIcon = n.typeIcon || n.type_icon || n.icon;
-        var typeColor = n.typeColor || n.type_color || n.color;
+        var typeColor = n.typeColor || n.type_color;
+        if (!typeColor && n.color && !isEphemeral && /^(#|rgb|hsl|var\()/i.test(String(n.color))) {
+          typeColor = n.color;
+        }
+        if (n.color && (isEphemeral || !typeColor)) {
+          node.color = String(n.color);
+        }
         if (typeIri) node.typeIri = String(typeIri);
         if (typeLabel) node.typeLabel = String(typeLabel);
         if (typeIcon) node.typeIcon = String(typeIcon);
@@ -211,8 +291,29 @@
         if (e.mirrored) edge.mirrored = true;
         if (e.wikilink) edge.wikilink = true;
         if (e.predicate) edge.predicate = String(e.predicate);
+        if (e.edgeKind) edge.edgeKind = String(e.edgeKind);
         return edge;
       });
+    }
+    if (Array.isArray(doc.frames)) {
+      state.frames = doc.frames.map(function (f) {
+        var frame = {
+          id: String(f.id || ('frame_' + Math.random().toString(36).slice(2, 9))),
+          title: String(f.title || 'Frame'),
+          mode: String(f.mode || 'group'),
+          x: Number(f.x || 0),
+          y: Number(f.y || 0),
+          width: Number(f.width || 420),
+          height: Number(f.height || 300),
+        };
+        if (f.color) frame.color = String(f.color);
+        if (f.collapsed) frame.collapsed = true;
+        if (f.queryConfig) frame.queryConfig = deepClone(f.queryConfig);
+        if (f.assertConfig) frame.assertConfig = deepClone(f.assertConfig);
+        return frame;
+      });
+    } else {
+      state.frames = [];
     }
     if (doc.viewport && typeof doc.viewport === 'object') {
       state.translateX = Number(doc.viewport.x || 0);
@@ -233,13 +334,14 @@
 
   /**
    * Snapshot for undo/redo (excludes transient viewport pan/zoom so Ctrl+Z
-   * undoes actual graph/card mutations rather than small pans).
+   * undoes actual graph/card/frame mutations rather than small pans).
    */
   function createHistorySnapshot(state) {
     var doc = getDocument(state);
     return JSON.stringify({
       nodes: doc.nodes,
       edges: doc.edges,
+      frames: doc.frames || [],
       expandProvenance: doc.expandProvenance,
     });
   }
@@ -325,6 +427,7 @@
     snapToGrid: snapToGrid,
     createState: createState,
     findNode: findNode,
+    findFrame: findFrame,
     nodesSpatialOrder: nodesSpatialOrder,
     getDocument: getDocument,
     normalizeDocument: normalizeDocument,
