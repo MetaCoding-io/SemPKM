@@ -53,7 +53,9 @@
       isSaving: false,
       currentSessionId: sessionId || null,
       selectedNodeId: null,
+      editingNodeId: null,
       propertyCache: {},
+      bodyLoaded: {},
       nodeMetaRequested: {},
       // Incremental DOM element maps
       nodeElements: new Map(),
@@ -78,6 +80,7 @@
       edgeUpdatePending: false,
       // Markdown wikilink lookup cache
       wikiLinkTitleMap: {},
+      resolvedWikiLinks: {},
       // Embed picker per-instance state
       embedPickerEl: null,
       embedPickerActiveTab: 'views',

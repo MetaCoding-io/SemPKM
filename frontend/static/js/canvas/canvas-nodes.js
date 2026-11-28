@@ -24,12 +24,71 @@
   var SVG_PLUS = '<svg class="spatial-icon spatial-icon-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>';
   var SVG_X = '<svg class="spatial-icon spatial-icon-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
   var SVG_FLIP = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>';
+  var SVG_PENCIL = '<svg class="spatial-icon spatial-icon-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>';
   var SVG_COPY = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
 
-  // Wiki-link regex — matches [[target]], [[target|alias]], [[target#heading|alias]]
+  // Wiki-link regex — matches [[target]], [[target|alias]], [[target#heading|alias]], [[iri|Title]]
   var WIKILINK_RE = /(?<!!)\[\[([^\]\|#]+)(?:#[^\]\|]*)?\s*(?:\|([^\]]*))?\]\]/g;
 
   var FLIP_SAFETY_MS = 620;
+
+  function looksLikeIri(value) {
+    if (!value || typeof value !== 'string') return false;
+    return value.indexOf('http://') === 0 || value.indexOf('https://') === 0 || value.indexOf('urn:') === 0;
+  }
+
+  /**
+   * Inspect the current line before cursorPos for an unclosed `[[query` token.
+   * Ignores image embeds (`![[`) and already-closed `[[...]]` spans.
+   */
+  function findWikilinkContext(docText, cursorPos) {
+    if (typeof docText !== 'string' || typeof cursorPos !== 'number' || cursorPos < 2) {
+      return null;
+    }
+    var lineStart = docText.lastIndexOf('\n', cursorPos - 1) + 1;
+    var beforeCursor = docText.slice(lineStart, cursorPos);
+    var openIdx = beforeCursor.lastIndexOf('[[');
+    if (openIdx === -1) return null;
+
+    // Exclude image embeds `![[`
+    if (openIdx > 0 && beforeCursor.charAt(openIdx - 1) === '!') return null;
+
+    var afterOpen = beforeCursor.slice(openIdx + 2);
+    if (afterOpen.indexOf(']]') !== -1 || afterOpen.indexOf('[') !== -1 || afterOpen.indexOf(']') !== -1) {
+      return null;
+    }
+
+    return {
+      from: lineStart + openIdx,
+      queryFrom: lineStart + openIdx + 2,
+      to: cursorPos,
+      query: afterOpen,
+    };
+  }
+
+  /**
+   * Build the clean replacement range & text for a selected wikilink suggestion.
+   * Consumes any immediately trailing `]` or `]]` after the cursor so selecting
+   * a suggestion never leaves stray bracket characters.
+   */
+  function buildWikilinkInsert(docText, context, item) {
+    var title = (item && item.title) ? String(item.title) : ((item && item.iri) ? String(item.iri) : '');
+    var replaceTo = context.to;
+    if (typeof docText === 'string') {
+      if (docText.slice(replaceTo, replaceTo + 2) === ']]') {
+        replaceTo += 2;
+      } else if (docText.charAt(replaceTo) === ']') {
+        replaceTo += 1;
+      }
+    }
+    var insert = '[[' + title + ']]';
+    return {
+      from: context.from,
+      to: replaceTo,
+      insert: insert,
+      anchor: context.from + insert.length,
+    };
+  }
 
   function escapeHtml(value) {
     return String(value == null ? '' : value)
@@ -51,13 +110,18 @@
 
     var wikiMap = state.wikiLinkTitleMap || {};
     var preprocessed = markdownText.replace(WIKILINK_RE, function (match, target, alias) {
-      var displayText = alias || target;
-      var lowerTarget = target.trim().toLowerCase();
+      var trimmedTarget = (target || '').trim();
+      var displayText = (alias && alias.trim()) ? alias.trim() : trimmedTarget;
+      // Direct [[iri|Title]] support
+      if (looksLikeIri(trimmedTarget)) {
+        return '[' + displayText + '](' + trimmedTarget + ')';
+      }
+      var lowerTarget = trimmedTarget.toLowerCase();
       var resolvedIri = wikiMap[lowerTarget];
       if (resolvedIri) {
         return '[' + displayText + '](' + resolvedIri + ')';
       }
-      return '[' + displayText + '](wikilink:' + encodeURIComponent(target.trim()) + ')';
+      return '[' + displayText + '](wikilink:' + encodeURIComponent(trimmedTarget) + ')';
     });
 
     if (typeof globalThis.marked !== 'undefined') {
@@ -72,7 +136,22 @@
       }
     }
 
-    return escapeHtml(preprocessed).replace(/\n/g, '<br>');
+    // Safe fallback renderer when marked is not loaded: escape everything, then
+    // turn safe [label](url) links into <a> so wiki-link edges still render.
+    var escaped = escapeHtml(preprocessed);
+    escaped = escaped.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function (m, label, url) {
+      var safeUrl = url;
+      if (
+        safeUrl.indexOf('http://') === 0 ||
+        safeUrl.indexOf('https://') === 0 ||
+        safeUrl.indexOf('urn:') === 0 ||
+        safeUrl.indexOf('wikilink:') === 0
+      ) {
+        return '<a href="' + safeUrl + '">' + label + '</a>';
+      }
+      return m;
+    });
+    return escaped.replace(/\n/g, '<br>');
   }
 
   /**
@@ -213,16 +292,29 @@
         '<button class="spatial-node-chevron" type="button" title="Toggle body">', SVG_CHEVRON, '</button>',
         '<span class="spatial-node-type-icon" style="display:none"></span>',
         '<span class="spatial-node-title" role="button" tabindex="0"></span>',
+        '<button class="spatial-node-edit" type="button" title="Edit Markdown body" aria-label="Edit Markdown body">', SVG_PENCIL, '</button>',
         '<button class="spatial-node-expand" type="button" title="Expand neighbors">', SVG_PLUS, '</button>',
         '<button class="spatial-node-flip" type="button" title="Flip card (F)">', SVG_FLIP, '</button>',
-        '<button class="spatial-node-delete" type="button" title="Remove from canvas">', SVG_X, '</button>',
+        '<button class="spatial-node-delete" type="button" title="Remove from canvas" aria-label="Remove from canvas">', SVG_X, '</button>',
       '</header>',
       '<div class="card-flip-inner">',
         '<div class="card-face card-face-front">',
           '<div class="spatial-node-meta-row" style="display:none">',
             '<span class="spatial-node-type-badge"></span>',
           '</div>',
-          '<div class="spatial-node-markdown"></div>',
+          '<div class="spatial-node-body">',
+            '<div class="spatial-node-markdown"></div>',
+            '<div class="spatial-node-editor-wrap" style="display:none">',
+              '<textarea class="spatial-node-editor" rows="5" placeholder="Write Markdown… Type [[ to link objects"></textarea>',
+              '<div class="spatial-node-editor-footer">',
+                '<span class="spatial-node-editor-hint">⌘/Ctrl+Enter Save · Esc Cancel</span>',
+                '<div class="spatial-node-editor-actions">',
+                  '<button type="button" class="spatial-node-editor-cancel">Cancel</button>',
+                  '<button type="button" class="spatial-node-editor-save">Save</button>',
+                '</div>',
+              '</div>',
+            '</div>',
+          '</div>',
         '</div>',
         '<div class="card-face card-face-back face-hidden">',
           '<div class="spatial-node-properties-slot"></div>',
@@ -255,6 +347,7 @@
     var isExpanded = !!(state.expandProvenance && state.expandProvenance[node.id]);
     var isOpen = !node.collapsed;
     var isSelected = state.selectedNodeId === node.id;
+    var isEditing = state.editingNodeId === node.id && !node.showProperties;
 
     // GPU-composited position (zero layout thrash)
     article.style.transform = 'translate3d(' + node.x + 'px, ' + node.y + 'px, 0)';
@@ -281,9 +374,12 @@
     article.classList.toggle('is-collapsed', !!node.collapsed);
     article.classList.toggle('is-expanded', isExpanded);
     article.classList.toggle('spatial-node-selected', isSelected);
+    article.classList.toggle('is-editing', isEditing);
 
     var chevronBtn = article.querySelector('.spatial-node-chevron');
     if (chevronBtn) chevronBtn.classList.toggle('is-open', isOpen);
+    var editBtn = article.querySelector('.spatial-node-edit');
+    if (editBtn) editBtn.classList.toggle('is-active', isEditing);
 
     // Title & tooltip (raw IRI tucked cleanly in tooltip, not cluttering front!)
     var titleEl = article.querySelector('.spatial-node-title');
@@ -332,14 +428,19 @@
       }
     }
 
-    // Markdown body (re-render only if markdown or wikilink map changed)
+    // Markdown body & inline Markdown editor toggle
     var mdEl = article.querySelector('.spatial-node-markdown');
+    var editorWrap = article.querySelector('.spatial-node-editor-wrap');
     if (mdEl) {
       var mdSig = (node.markdown || '') + '||' + (state._wikiMapVersion || 0);
       if (article._renderedMdSig !== mdSig) {
         mdEl.innerHTML = renderMarkdown(state, node.markdown || '');
         article._renderedMdSig = mdSig;
       }
+      mdEl.style.display = isEditing ? 'none' : '';
+    }
+    if (editorWrap) {
+      editorWrap.style.display = isEditing ? '' : 'none';
     }
 
     // Back face: properties slot (mounted ONLY when showProperties is true so
@@ -416,17 +517,22 @@
   function renderAll(state, deps, options) {
     if (!state.layer) return;
 
-    // Rebuild wiki-link title map and bump version only if titles changed
+    // Rebuild wiki-link title map (resolved server wikilinks + live canvas node titles)
     var nextWikiMap = {};
-    var keys = [];
+    var resolved = state.resolvedWikiLinks || {};
+    var resolvedKeys = Object.keys(resolved);
+    for (var ri = 0; ri < resolvedKeys.length; ri++) {
+      var rk = resolvedKeys[ri];
+      if (resolved[rk]) nextWikiMap[rk] = resolved[rk];
+    }
     for (var ti = 0; ti < state.nodes.length; ti++) {
       var tn = state.nodes[ti];
       if (tn.title) {
         var lower = tn.title.toLowerCase();
         nextWikiMap[lower] = tn.id;
-        keys.push(lower + '=' + tn.id);
       }
     }
+    var keys = Object.keys(nextWikiMap).map(function (k) { return k + '=' + nextWikiMap[k]; });
     var wikiSig = keys.sort().join('|');
     if (state._wikiMapSig !== wikiSig) {
       state._wikiMapSig = wikiSig;
@@ -484,7 +590,10 @@
     WIKILINK_RE: WIKILINK_RE,
     FLIP_SAFETY_MS: FLIP_SAFETY_MS,
     SVG_X: SVG_X,
+    SVG_PENCIL: SVG_PENCIL,
     escapeHtml: escapeHtml,
+    findWikilinkContext: findWikilinkContext,
+    buildWikilinkInsert: buildWikilinkInsert,
     renderMarkdown: renderMarkdown,
     buildPropertyTable: buildPropertyTable,
     cancelFlipPending: cancelFlipPending,

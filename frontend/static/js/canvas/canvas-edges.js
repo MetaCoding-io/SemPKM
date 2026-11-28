@@ -132,6 +132,27 @@
     return boxes;
   }
 
+  var PARALLEL_EDGE_SPACING = 44;
+
+  /**
+   * Symmetric perpendicular offset for parallel edges sharing an unordered node pair.
+   * For count=3: idx 0 -> -44, idx 1 -> 0, idx 2 -> +44.
+   */
+  function computeParallelOffset(idx, count, spacing) {
+    var step = typeof spacing === 'number' ? spacing : PARALLEL_EDGE_SPACING;
+    return (idx - (count - 1) / 2) * step;
+  }
+
+  /**
+   * Exact midpoint at t = 0.5 on a quadratic Bezier curve M(x1,y1) Q(cx,cy) (x2,y2).
+   */
+  function computeQuadraticMidpoint(x1, y1, cx, cy, x2, y2) {
+    return {
+      x: 0.25 * x1 + 0.5 * cx + 0.25 * x2,
+      y: 0.25 * y1 + 0.5 * cy + 0.25 * y2,
+    };
+  }
+
   /**
    * Compute zoom-accurate world-coordinate anchor Y for a markdown link inside a card.
    */
@@ -142,6 +163,8 @@
 
   /**
    * Render all RDF edges, markdown/wiki-link edges, anchor dots, and ghost nodes.
+   * Parallel & bidirectional edges between the same unordered node pair fan out
+   * symmetrically as quadratic Bezier curves so neither curves nor labels overlap.
    */
   function renderEdges(state, deps) {
     if (!state.viewport || !state.layer) return;
@@ -246,47 +269,123 @@
       mirrored: 'spatial-edge-arrow-mirrored',
     };
 
+    // Group renderable edges by canonical unordered node pair [min(src,tgt), max(src,tgt)]
+    var pairGroups = Object.create(null);
+    var pairOrder = [];
     for (var ei = 0; ei < combinedEdges.length; ei++) {
-      var edge = combinedEdges[ei];
-      var source = nodeBoxes[edge.source];
-      var target = nodeBoxes[edge.target];
-      if (!source || !target) continue;
-
-      var start = (typeof edge.anchorX === 'number' && typeof edge.anchorY === 'number')
-        ? { x: edge.anchorX, y: edge.anchorY }
-        : edgePoint(source, target);
-      var end = edgePoint(target, source);
-      var x1 = Math.round(start.x);
-      var y1 = Math.round(start.y);
-      var x2 = Math.round(end.x);
-      var y2 = Math.round(end.y);
-      var mx = Math.round((start.x + end.x) / 2);
-      var my = Math.round((start.y + end.y) / 2) - 10;
-
-      var isMarkdown = edge.id.indexOf('md|') === 0;
-      var lineClasses = ['spatial-edge-line'];
-      var markerAttr = '';
-
-      if (isMarkdown) {
-        lineClasses.push('spatial-edge-line-markdown');
-      } else if (edge.inferred) {
-        lineClasses.push('spatial-edge-line-inferred');
-        markerAttr = ' marker-end="url(#' + arrowIds.inferred + ')"';
-      } else if (edge.mirrored) {
-        lineClasses.push('spatial-edge-line-mirrored');
-        markerAttr = ' marker-end="url(#' + arrowIds.mirrored + ')"';
-      } else {
-        markerAttr = ' marker-end="url(#' + arrowIds.asserted + ')"';
+      var candidate = combinedEdges[ei];
+      if (!nodeBoxes[candidate.source] || !nodeBoxes[candidate.target]) continue;
+      var canonA = candidate.source <= candidate.target ? candidate.source : candidate.target;
+      var canonB = candidate.source <= candidate.target ? candidate.target : candidate.source;
+      var pairKey = canonA + '\u0000' + canonB;
+      if (!pairGroups[pairKey]) {
+        pairGroups[pairKey] = { canonA: canonA, canonB: canonB, edges: [] };
+        pairOrder.push(pairKey);
       }
+      pairGroups[pairKey].edges.push(candidate);
+    }
 
-      linesHtml.push(
-        '<line class="', lineClasses.join(' '), '" x1="', x1, '" y1="', y1, '" x2="', x2, '" y2="', y2, '"', markerAttr, '></line>'
-      );
-      if (edge.label) {
-        var labelClass = 'spatial-edge-label' + (edge.inferred ? ' spatial-edge-label-inferred' : (edge.mirrored ? ' spatial-edge-label-mirrored' : ''));
-        labelsHtml.push(
-          '<text class="', labelClass, '" x="', mx, '" y="', my, '">', escapeHtml(edge.label), '</text>'
-        );
+    for (var pi = 0; pi < pairOrder.length; pi++) {
+      var group = pairGroups[pairOrder[pi]];
+      var groupEdges = group.edges;
+      var count = groupEdges.length;
+      var isSelfLoop = group.canonA === group.canonB;
+
+      // Normalized perpendicular vector to the canonical A -> B chord
+      var boxA = nodeBoxes[group.canonA];
+      var boxB = nodeBoxes[group.canonB];
+      var acx = boxA.x + (boxA.width / 2);
+      var acy = boxA.y + (boxA.height / 2);
+      var bcx = boxB.x + (boxB.width / 2);
+      var bcy = boxB.y + (boxB.height / 2);
+      var cdx = bcx - acx;
+      var cdy = bcy - acy;
+      var clen = Math.hypot(cdx, cdy);
+      var nx = clen > 0.001 ? (-cdy / clen) : 0;
+      var ny = clen > 0.001 ? (cdx / clen) : -1;
+
+      for (var idx = 0; idx < count; idx++) {
+        var edge = groupEdges[idx];
+        var source = nodeBoxes[edge.source];
+        var target = nodeBoxes[edge.target];
+
+        var isMarkdown = edge.id.indexOf('md|') === 0;
+        var lineClasses = ['spatial-edge-line'];
+        var markerAttr = '';
+
+        if (isMarkdown) {
+          lineClasses.push('spatial-edge-line-markdown');
+        } else if (edge.inferred) {
+          lineClasses.push('spatial-edge-line-inferred');
+          markerAttr = ' marker-end="url(#' + arrowIds.inferred + ')"';
+        } else if (edge.mirrored) {
+          lineClasses.push('spatial-edge-line-mirrored');
+          markerAttr = ' marker-end="url(#' + arrowIds.mirrored + ')"';
+        } else {
+          markerAttr = ' marker-end="url(#' + arrowIds.asserted + ')"';
+        }
+
+        var mx;
+        var my;
+
+        if (isSelfLoop) {
+          var loopSpread = 48 + idx * 32;
+          var sx1 = Math.round(source.x + source.width * 0.72);
+          var sy1 = Math.round(source.y);
+          var sx2 = Math.round(source.x + source.width);
+          var sy2 = Math.round(source.y + Math.min(source.height * 0.35, 36));
+          var scx = Math.round(source.x + source.width + loopSpread);
+          var scy = Math.round(source.y - loopSpread);
+          var loopMid = computeQuadraticMidpoint(sx1, sy1, scx, scy, sx2, sy2);
+          mx = Math.round(loopMid.x);
+          my = Math.round(loopMid.y) - 6;
+
+          linesHtml.push(
+            '<path class="', lineClasses.join(' '), '" fill="none" d="M ',
+            sx1, ' ', sy1, ' Q ', scx, ' ', scy, ' ', sx2, ' ', sy2, '"', markerAttr, '></path>'
+          );
+        } else {
+          var start = (typeof edge.anchorX === 'number' && typeof edge.anchorY === 'number')
+            ? { x: edge.anchorX, y: edge.anchorY }
+            : edgePoint(source, target);
+          var end = edgePoint(target, source);
+          var x1 = Math.round(start.x);
+          var y1 = Math.round(start.y);
+          var x2 = Math.round(end.x);
+          var y2 = Math.round(end.y);
+
+          if (count === 1) {
+            mx = Math.round((start.x + end.x) / 2);
+            my = Math.round((start.y + end.y) / 2) - 10;
+            linesHtml.push(
+              '<line class="', lineClasses.join(' '), '" x1="', x1, '" y1="', y1, '" x2="', x2, '" y2="', y2, '"', markerAttr, '></line>'
+            );
+          } else {
+            // Symmetric perpendicular fan-out across parallel & bidirectional edges.
+            // Control point is placed at 2 * offset so the quadratic Bezier midpoint (t=0.5)
+            // sits at exact perpendicular distance `offset` from the chord.
+            var offset = computeParallelOffset(idx, count, PARALLEL_EDGE_SPACING);
+            var chordMidX = (start.x + end.x) / 2;
+            var chordMidY = (start.y + end.y) / 2;
+            var cx = Math.round(chordMidX + nx * offset * 2);
+            var cy = Math.round(chordMidY + ny * offset * 2);
+            var mid = computeQuadraticMidpoint(x1, y1, cx, cy, x2, y2);
+            mx = Math.round(mid.x);
+            my = Math.round(mid.y);
+
+            linesHtml.push(
+              '<path class="', lineClasses.join(' '), '" fill="none" d="M ',
+              x1, ' ', y1, ' Q ', cx, ' ', cy, ' ', x2, ' ', y2, '"', markerAttr, '></path>'
+            );
+          }
+        }
+
+        if (edge.label) {
+          var labelClass = 'spatial-edge-label' + (edge.inferred ? ' spatial-edge-label-inferred' : (edge.mirrored ? ' spatial-edge-label-mirrored' : ''));
+          labelsHtml.push(
+            '<text class="', labelClass, '" x="', mx, '" y="', my, '">', escapeHtml(edge.label), '</text>'
+          );
+        }
       }
     }
 
@@ -366,7 +465,10 @@
   }
 
   var api = {
+    PARALLEL_EDGE_SPACING: PARALLEL_EDGE_SPACING,
     edgePoint: edgePoint,
+    computeParallelOffset: computeParallelOffset,
+    computeQuadraticMidpoint: computeQuadraticMidpoint,
     ensureSvgLayer: ensureSvgLayer,
     collectNodeBoxes: collectNodeBoxes,
     computeScaledAnchorY: computeScaledAnchorY,

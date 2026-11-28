@@ -346,6 +346,10 @@
   background-size: 24px 24px;
 }
 
+.spatial-canvas-viewport:focus {
+  outline: none;
+}
+
 .spatial-canvas-viewport.is-panning {
   cursor: grabbing;
 }
@@ -395,6 +399,7 @@
 }
 
 .spatial-edge-line {
+  fill: none;
   stroke: var(--color-accent);
   stroke-width: 2;
   opacity: 0.85;
@@ -509,6 +514,10 @@ html[data-theme="dark"] .spatial-anchor-dot-wikilink {
   z-index: 10;
 }
 
+.spatial-node.is-editing {
+  z-index: 30;
+}
+
 .spatial-node.is-collapsed {
   min-height: 44px;
 }
@@ -519,6 +528,8 @@ html[data-theme="dark"] .spatial-anchor-dot-wikilink {
 
 /* ── Card Header & Semantic Type Polish ────────────────────── */
 .spatial-node-header {
+  position: relative;
+  z-index: 4;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -586,6 +597,7 @@ html[data-theme="dark"] .spatial-anchor-dot-wikilink {
 }
 
 .spatial-node-chevron,
+.spatial-node-edit,
 .spatial-node-expand,
 .spatial-node-flip,
 .spatial-node-delete {
@@ -604,11 +616,17 @@ html[data-theme="dark"] .spatial-anchor-dot-wikilink {
 }
 
 .spatial-node-chevron:hover,
+.spatial-node-edit:hover,
 .spatial-node-expand:hover,
 .spatial-node-flip:hover,
 .spatial-node-delete:hover {
   background: var(--color-surface-recessed);
   color: var(--color-text);
+}
+
+.spatial-node-edit.is-active {
+  color: var(--color-accent);
+  background: var(--color-accent-subtle);
 }
 
 .spatial-node-delete:hover {
@@ -620,6 +638,7 @@ html[data-theme="dark"] .spatial-anchor-dot-wikilink {
   height: 14px;
   flex-shrink: 0;
   stroke: currentColor;
+  pointer-events: none;
 }
 
 .spatial-node-chevron .spatial-icon {
@@ -669,6 +688,10 @@ html[data-theme="dark"] .spatial-anchor-dot-wikilink {
   flex-direction: column;
 }
 
+.spatial-node.is-editing .card-face-front {
+  overflow: visible;
+}
+
 .card-face-front {
   transform: rotateY(0deg);
 }
@@ -689,7 +712,15 @@ html[data-theme="dark"] .spatial-anchor-dot-wikilink {
   }
 }
 
-/* ── Front Face Markdown ───────────────────────────────────── */
+/* ── Front Face Body, Markdown & Inline Editor ─────────────── */
+.spatial-node-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 24px;
+  position: relative;
+}
+
 .spatial-node-markdown {
   margin-top: 4px;
   padding-top: 6px;
@@ -699,14 +730,178 @@ html[data-theme="dark"] .spatial-anchor-dot-wikilink {
   color: var(--color-text);
   overflow-y: auto;
   flex: 1;
-  min-height: 0;
+  min-height: 20px;
   user-select: text;
+  cursor: text;
 }
 
 .spatial-node-markdown:empty {
-  margin-top: 0;
-  padding-top: 0;
-  border-top: none;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--color-border-subtle);
+  min-height: 22px;
+}
+
+.spatial-node-markdown:empty::after {
+  content: "Click to write Markdown…";
+  color: var(--color-text-faint);
+  font-size: 11px;
+  font-style: italic;
+}
+
+.spatial-node-editor-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.spatial-node-editor {
+  width: 100%;
+  min-height: 92px;
+  max-height: 260px;
+  resize: vertical;
+  padding: 6px 8px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+  user-select: text;
+}
+
+.spatial-node-editor:focus {
+  outline: 1.5px solid var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+.spatial-node-editor-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.spatial-node-editor-hint {
+  font-size: 10px;
+  color: var(--color-text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spatial-node-editor-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.spatial-node-editor-cancel,
+.spatial-node-editor-save {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid var(--color-border);
+  transition: background var(--dur-fast), border-color var(--dur-fast), color var(--dur-fast);
+}
+
+.spatial-node-editor-cancel {
+  background: var(--color-surface-recessed);
+  color: var(--color-text-muted);
+}
+
+.spatial-node-editor-cancel:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+.spatial-node-editor-save {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.spatial-node-editor-save:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.spatial-node-editor-save:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ── Inline [[wikilink]] Autocomplete Dropdown ─────────────── */
+.spatial-wikilink-dropdown {
+  position: absolute;
+  left: 0;
+  right: 0;
+  min-width: 210px;
+  max-height: 180px;
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--color-surface-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-elevated);
+  z-index: var(--z-popover);
+}
+
+.spatial-wikilink-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 7px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.spatial-wikilink-item:hover,
+.spatial-wikilink-item.is-active {
+  background: var(--color-accent-subtle);
+  color: var(--color-text);
+}
+
+.spatial-wikilink-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.spatial-wikilink-type {
+  font-size: 10px;
+  font-weight: 500;
+  padding: 1px 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-recessed);
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+
+.spatial-wikilink-empty {
+  padding: 6px 8px;
+  font-size: 11px;
+  color: var(--color-text-faint);
 }
 
 .spatial-node-markdown h1,

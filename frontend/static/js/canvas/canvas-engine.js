@@ -82,6 +82,29 @@
       if (typeof onFocusCallback === 'function') onFocusCallback(instance);
     }
 
+    function focusViewport() {
+      if (!state.viewport || typeof state.viewport.focus !== 'function') return;
+      try {
+        state.viewport.focus({ preventScroll: true });
+      } catch (_) {
+        try { state.viewport.focus(); } catch (__) {}
+      }
+    }
+
+    function isEditableElement(el) {
+      if (!el) return false;
+      var tag = el.tagName ? String(el.tagName).toUpperCase() : '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (el.isContentEditable) return true;
+      if (el.getAttribute && el.getAttribute('contenteditable') === 'true') return true;
+      if (el.closest && (
+        el.closest('[contenteditable="true"]') ||
+        el.closest('.cm-editor') ||
+        el.closest('.spatial-node-editor-wrap')
+      )) return true;
+      return false;
+    }
+
     function setStatus(message, isError) {
       var el = state.hostEl.querySelector('[data-role="canvas-status"]')
         || state.hostEl.querySelector('.canvas-page-status');
@@ -161,6 +184,13 @@
       state.embedElements.forEach(function (el, id) {
         el.classList.toggle('spatial-node-selected', id === nodeId);
       });
+      // Move focus out of Dockview tab bar so Delete/Backspace/F shortcuts reach canvas
+      if (nodeId && typeof document !== 'undefined') {
+        var activeEl = document.activeElement;
+        if (!isEditableElement(activeEl) && (!activeEl || (activeEl.closest && activeEl.closest('.dv-tabs-container')))) {
+          focusViewport();
+        }
+      }
       syncWorkspaceSelection(nodeId);
     }
 
@@ -256,19 +286,21 @@
     }
 
     function fetchNodeBody(iri) {
-      if (!looksLikeIri(iri)) return;
-      getApiFetch()('/api/canvas/body?iri=' + encodeURIComponent(iri), { silent: true })
+      if (!looksLikeIri(iri)) return Promise.resolve('');
+      return getApiFetch()('/api/canvas/body?iri=' + encodeURIComponent(iri), { silent: true })
         .then(function (r) { return r && r.json ? r.json() : null; })
         .catch(function () { return null; })
         .then(function (data) {
-          if (!data || !data.body || !state.mounted) return;
+          state.bodyLoaded[iri] = true;
+          if (!data || typeof data.body !== 'string' || !state.mounted) return '';
           var node = stateMod.findNode(state, iri);
           if (node) {
             node.markdown = data.body;
             render();
           }
+          return data.body;
         })
-        .catch(function () {});
+        .catch(function () { return ''; });
     }
 
     function fetchNodeProperties(nodeId, iri) {
@@ -339,11 +371,387 @@
         .catch(function () {});
     }
 
+    // ── Inline Markdown Editor & [[wikilink]] Autocomplete ────────────
+
+    var WIKILINK_DEBOUNCE_MS = 120;
+    var wlState = {
+      open: false,
+      popup: null,
+      items: [],
+      activeIndex: 0,
+      context: null,
+      textarea: null,
+      nodeId: null,
+      debounceTimer: null,
+      abortController: null,
+    };
+
+    function closeWikilinkDropdown() {
+      wlState.open = false;
+      wlState.items = [];
+      wlState.activeIndex = 0;
+      wlState.context = null;
+      if (wlState.debounceTimer) {
+        clearTimeout(wlState.debounceTimer);
+        wlState.debounceTimer = null;
+      }
+      if (wlState.abortController) {
+        try { wlState.abortController.abort(); } catch (_) {}
+        wlState.abortController = null;
+      }
+      if (wlState.popup) {
+        wlState.popup.style.display = 'none';
+        wlState.popup.innerHTML = '';
+        if (wlState.popup.parentNode) {
+          wlState.popup.parentNode.removeChild(wlState.popup);
+        }
+        wlState.popup = null;
+      }
+    }
+
+    function updateWikilinkActiveItem() {
+      if (!wlState.popup) return;
+      var opts = wlState.popup.querySelectorAll('.spatial-wikilink-item');
+      for (var i = 0; i < opts.length; i++) {
+        var active = i === wlState.activeIndex;
+        opts[i].classList.toggle('is-active', active);
+        opts[i].setAttribute('aria-selected', active ? 'true' : 'false');
+        if (active && typeof opts[i].scrollIntoView === 'function') {
+          try { opts[i].scrollIntoView({ block: 'nearest' }); } catch (_) {}
+        }
+      }
+    }
+
+    function acceptWikilinkSuggestion(index) {
+      if (!wlState.textarea || !wlState.items.length) return false;
+      var chosen = wlState.items[index];
+      if (!chosen) return false;
+
+      var textarea = wlState.textarea;
+      var docText = textarea.value || '';
+      var cursorPos = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : docText.length;
+      var ctx = nodesMod.findWikilinkContext(docText, cursorPos) || wlState.context;
+      if (!ctx) {
+        closeWikilinkDropdown();
+        return false;
+      }
+
+      var spec = nodesMod.buildWikilinkInsert(docText, ctx, chosen);
+      textarea.value = docText.slice(0, spec.from) + spec.insert + docText.slice(spec.to);
+      if (typeof textarea.setSelectionRange === 'function') {
+        try { textarea.setSelectionRange(spec.anchor, spec.anchor); } catch (_) {}
+      }
+      textarea.selectionStart = spec.anchor;
+      textarea.selectionEnd = spec.anchor;
+
+      closeWikilinkDropdown();
+      if (typeof textarea.focus === 'function') {
+        try { textarea.focus(); } catch (_) {}
+      }
+      return true;
+    }
+
+    function renderWikilinkDropdown() {
+      var textarea = wlState.textarea;
+      if (!textarea) return;
+      var editorWrap = textarea.closest ? textarea.closest('.spatial-node-editor-wrap') : null;
+      if (!editorWrap) return;
+
+      if (!wlState.popup || wlState.popup.parentNode !== editorWrap) {
+        if (wlState.popup && wlState.popup.parentNode) {
+          wlState.popup.parentNode.removeChild(wlState.popup);
+        }
+        var dropdown = document.createElement('div');
+        dropdown.className = 'spatial-wikilink-dropdown';
+        dropdown.setAttribute('role', 'listbox');
+        dropdown.setAttribute('aria-label', 'Wikilink suggestions');
+        editorWrap.appendChild(dropdown);
+        wlState.popup = dropdown;
+      }
+
+      var popup = wlState.popup;
+      popup.innerHTML = '';
+
+      // Position near active line inside the textarea
+      var docBefore = (textarea.value || '').slice(0, wlState.context ? wlState.context.queryFrom : 0);
+      var lineCount = docBefore.split('\n').length;
+      var approxTop = Math.min(Math.max(26, lineCount * 18 + 10), (textarea.offsetHeight || 110) + 4);
+      popup.style.top = approxTop + 'px';
+      popup.style.left = '0px';
+
+      if (!wlState.items.length) {
+        var emptyEl = document.createElement('div');
+        emptyEl.className = 'spatial-wikilink-empty';
+        emptyEl.textContent = 'No matching objects';
+        popup.appendChild(emptyEl);
+        popup.style.display = '';
+        wlState.open = true;
+        return;
+      }
+
+      for (var i = 0; i < wlState.items.length; i++) {
+        (function (idx, item) {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'spatial-wikilink-item' + (idx === wlState.activeIndex ? ' is-active' : '');
+          btn.setAttribute('role', 'option');
+          btn.setAttribute('aria-selected', idx === wlState.activeIndex ? 'true' : 'false');
+          btn.setAttribute('data-wikilink-index', String(idx));
+
+          var titleSpan = document.createElement('span');
+          titleSpan.className = 'spatial-wikilink-title';
+          titleSpan.textContent = item.title || item.iri || '';
+
+          var typeSpan = document.createElement('span');
+          typeSpan.className = 'spatial-wikilink-type';
+          typeSpan.textContent = item.typeLabel || 'Object';
+
+          btn.appendChild(titleSpan);
+          btn.appendChild(typeSpan);
+          popup.appendChild(btn);
+        })(i, wlState.items[i]);
+      }
+
+      popup.style.display = '';
+      wlState.open = true;
+    }
+
+    function fetchWikilinkSuggestions(query, textarea, nodeId, ctx) {
+      if (wlState.abortController) {
+        try { wlState.abortController.abort(); } catch (_) {}
+        wlState.abortController = null;
+      }
+      var controller = typeof AbortController === 'function' ? new AbortController() : null;
+      wlState.abortController = controller;
+
+      var url = '/api/objects/suggest?q=' + encodeURIComponent(query) + '&limit=10';
+      var fetchOpts = { credentials: 'same-origin', silent: true };
+      if (controller) fetchOpts.signal = controller.signal;
+
+      getApiFetch()(url, fetchOpts)
+        .then(function (resp) {
+          if (!resp || !resp.ok) return [];
+          return resp.json();
+        })
+        .then(function (data) {
+          if (controller && controller.signal && controller.signal.aborted) return;
+          if (!state.mounted || state.editingNodeId !== nodeId) {
+            closeWikilinkDropdown();
+            return;
+          }
+          var curVal = textarea.value || '';
+          var curPos = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : curVal.length;
+          var latestCtx = nodesMod.findWikilinkContext(curVal, curPos);
+          if (!latestCtx || latestCtx.from !== ctx.from) {
+            closeWikilinkDropdown();
+            return;
+          }
+          wlState.context = latestCtx;
+          wlState.textarea = textarea;
+          wlState.nodeId = nodeId;
+          wlState.items = Array.isArray(data) ? data : [];
+          wlState.activeIndex = 0;
+          renderWikilinkDropdown();
+        })
+        .catch(function (err) {
+          if (err && err.name === 'AbortError') return;
+          closeWikilinkDropdown();
+        });
+    }
+
+    function handleEditorWikilinkTrigger(textarea, nodeId) {
+      var val = textarea.value || '';
+      var cursorPos = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : val.length;
+      var ctx = nodesMod.findWikilinkContext(val, cursorPos);
+      if (!ctx) {
+        if (wlState.open || wlState.debounceTimer || wlState.abortController) {
+          closeWikilinkDropdown();
+        }
+        return;
+      }
+      wlState.context = ctx;
+      wlState.textarea = textarea;
+      wlState.nodeId = nodeId;
+      if (wlState.debounceTimer) clearTimeout(wlState.debounceTimer);
+      wlState.debounceTimer = setTimeout(function () {
+        wlState.debounceTimer = null;
+        fetchWikilinkSuggestions(ctx.query, textarea, nodeId, ctx);
+      }, WIKILINK_DEBOUNCE_MS);
+    }
+
+    function resolveWikilinksForText(markdownText) {
+      if (!markdownText) return Promise.resolve();
+      var re = new RegExp(nodesMod.WIKILINK_RE.source, 'g');
+      var titlesToResolve = [];
+      var seen = {};
+      var m;
+      while ((m = re.exec(markdownText)) !== null) {
+        var rawTarget = (m[1] || '').trim();
+        if (!rawTarget || looksLikeIri(rawTarget)) continue;
+        var lower = rawTarget.toLowerCase();
+        if (seen[lower] || state.wikiLinkTitleMap[lower]) continue;
+        seen[lower] = true;
+        titlesToResolve.push(rawTarget);
+      }
+      if (titlesToResolve.length === 0) return Promise.resolve();
+
+      return getApiFetch()('/api/canvas/resolve-wikilinks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ titles: titlesToResolve }),
+        silent: true,
+      })
+        .then(function (r) { return r && r.ok ? r.json() : null; })
+        .catch(function () { return null; })
+        .then(function (data) {
+          if (!state.mounted || !data || !data.resolved || typeof data.resolved !== 'object') return;
+          var changed = false;
+          var keys = Object.keys(data.resolved);
+          for (var i = 0; i < keys.length; i++) {
+            var titleKey = keys[i];
+            var iriVal = data.resolved[titleKey];
+            if (iriVal) {
+              var lk = titleKey.toLowerCase();
+              if (state.resolvedWikiLinks[lk] !== iriVal) {
+                state.resolvedWikiLinks[lk] = iriVal;
+                changed = true;
+              }
+            }
+          }
+          if (changed) {
+            render();
+          }
+        })
+        .catch(function () {});
+    }
+
+    function enterInlineEdit(nodeId) {
+      var model = stateMod.findNode(state, nodeId);
+      if (!model || model.nodeType === 'embed') return;
+
+      closeWikilinkDropdown();
+      model.collapsed = false;
+      model.showProperties = false;
+      state.editingNodeId = nodeId;
+      selectNode(nodeId);
+      render();
+
+      var article = state.nodeElements.get(nodeId);
+      var textarea = article ? article.querySelector('.spatial-node-editor') : null;
+      if (textarea) {
+        textarea.value = model.markdown || '';
+        textarea.disabled = false;
+        if (typeof textarea.focus === 'function') {
+          try { textarea.focus(); } catch (_) {}
+        }
+        var endPos = textarea.value.length;
+        textarea.selectionStart = endPos;
+        textarea.selectionEnd = endPos;
+        if (typeof textarea.setSelectionRange === 'function') {
+          try { textarea.setSelectionRange(endPos, endPos); } catch (_) {}
+        }
+      }
+
+      // Fetch raw Markdown body if not yet cached in memory
+      var targetIri = model.uri || model.id;
+      if (!model.markdown && !state.bodyLoaded[targetIri] && looksLikeIri(targetIri)) {
+        fetchNodeBody(targetIri).then(function (fetchedBody) {
+          if (!state.mounted || state.editingNodeId !== nodeId) return;
+          if (!fetchedBody) return;
+          var art = state.nodeElements.get(nodeId);
+          var ta = art ? art.querySelector('.spatial-node-editor') : null;
+          if (ta && !ta.value) {
+            ta.value = fetchedBody;
+            ta.selectionStart = fetchedBody.length;
+            ta.selectionEnd = fetchedBody.length;
+          }
+        });
+      }
+    }
+
+    function cancelInlineEdit(nodeId) {
+      if (nodeId && state.editingNodeId !== nodeId) return;
+      closeWikilinkDropdown();
+      state.editingNodeId = null;
+      render();
+      focusViewport();
+    }
+
+    async function saveInlineEdit(nodeId) {
+      var targetNodeId = nodeId || state.editingNodeId;
+      if (!targetNodeId) return false;
+      var model = stateMod.findNode(state, targetNodeId);
+      if (!model || model.nodeType === 'embed') return false;
+
+      var article = state.nodeElements.get(targetNodeId);
+      var textarea = article ? article.querySelector('.spatial-node-editor') : null;
+      var saveBtn = article ? article.querySelector('.spatial-node-editor-save') : null;
+      if (textarea && textarea.dataset && textarea.dataset.saving === '1') return false;
+
+      var newText = textarea ? (textarea.value || '') : (model.markdown || '');
+      var prevText = model.markdown || '';
+      var targetIri = model.uri || model.id;
+
+      if (textarea && textarea.dataset) textarea.dataset.saving = '1';
+      if (saveBtn) saveBtn.disabled = true;
+      setStatus('Saving note body…');
+
+      var cmdPayload = {
+        command: 'body.set',
+        params: { iri: targetIri, body: newText },
+      };
+
+      try {
+        if (root.SemPKM && typeof root.SemPKM.command === 'function') {
+          await root.SemPKM.command(cmdPayload, { undoLabel: 'Updated note body' });
+        } else {
+          var resp = await getApiFetch()('/api/commands', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify(cmdPayload),
+            silent: true,
+          });
+          if (!resp || !resp.ok) {
+            throw new Error('HTTP ' + (resp ? resp.status : 'error'));
+          }
+        }
+
+        if (!state.mounted) return true;
+        closeWikilinkDropdown();
+        state.editingNodeId = null;
+        model.markdown = newText;
+        state.bodyLoaded[targetIri] = true;
+        if (article) article._renderedMdSig = '';
+        commitMutation('Updated note body');
+        focusViewport();
+
+        // Re-run wiki-link resolution so newly inserted [[...]] spawn/update canvas edges
+        await resolveWikilinksForText(newText);
+        return true;
+      } catch (_) {
+        model.markdown = prevText;
+        setStatus('Failed to save note body', true);
+        if (root.SemPKM && root.SemPKM.showToast) {
+          root.SemPKM.showToast('Failed to save note body');
+        }
+        return false;
+      } finally {
+        if (textarea && textarea.dataset) delete textarea.dataset.saving;
+        if (saveBtn) saveBtn.disabled = false;
+      }
+    }
+
     // ── Node operations ───────────────────────────────────────────────
 
     function flipNode(nodeId) {
       var model = stateMod.findNode(state, nodeId);
       if (!model || model.nodeType === 'embed') return;
+      if (state.editingNodeId === nodeId) {
+        closeWikilinkDropdown();
+        state.editingNodeId = null;
+      }
       model.showProperties = !model.showProperties;
       if (model.showProperties) {
         model.collapsed = false;
@@ -356,22 +764,37 @@
       }
     }
 
-    function removeNode(nodeId) {
+    function removeNode(nodeId, opts) {
+      if (!nodeId) return false;
+      var beforeCount = state.nodes.length;
+      if (state.editingNodeId === nodeId) {
+        closeWikilinkDropdown();
+        state.editingNodeId = null;
+      }
+
       state.nodes = state.nodes.filter(function (n) { return n.id !== nodeId; });
+      if (state.nodes.length === beforeCount) return false;
+
       state.edges = state.edges.filter(function (e) { return e.source !== nodeId && e.target !== nodeId; });
 
-      var provenanceKeys = Object.keys(state.expandProvenance);
+      var provenanceKeys = Object.keys(state.expandProvenance || {});
       for (var i = 0; i < provenanceKeys.length; i++) {
         var children = state.expandProvenance[provenanceKeys[i]];
+        if (!Array.isArray(children)) continue;
         var idx = children.indexOf(nodeId);
         if (idx !== -1) children.splice(idx, 1);
       }
       delete state.expandProvenance[nodeId];
 
-      if (state.selectedNodeId === nodeId) {
+      var wasSelected = state.selectedNodeId === nodeId;
+      if (wasSelected) {
         state.selectedNodeId = null;
       }
-      commitMutation();
+      commitMutation('Removed card');
+      if (wasSelected && !(opts && opts.skipSelectionSync)) {
+        syncWorkspaceSelection(null);
+      }
+      return true;
     }
 
     function toggleExpand(nodeId) {
@@ -640,12 +1063,41 @@
     function onPointerDown(event) {
       notifyActive();
       var target = event.target;
+
+      // Never start drag or trigger right-pane sync when clicking Delete (×)
+      if (target && target.closest && target.closest('.spatial-node-delete')) {
+        event.stopPropagation();
+        return;
+      }
+
+      // Suppress node drag inside inline Markdown editor & wikilink dropdown
+      if (target && target.closest && (
+        target.closest('.spatial-node-editor-wrap') ||
+        target.closest('.spatial-wikilink-dropdown')
+      )) {
+        var wlItem = target.closest('.spatial-wikilink-item');
+        if (wlItem) {
+          event.preventDefault();
+          event.stopPropagation();
+          var wlIdx = parseInt(wlItem.getAttribute('data-wikilink-index'), 10);
+          if (!isNaN(wlIdx)) acceptWikilinkSuggestion(wlIdx);
+          return;
+        }
+        var editOwner = target.closest('.spatial-node');
+        if (editOwner && editOwner.dataset.nodeId && state.selectedNodeId !== editOwner.dataset.nodeId) {
+          selectNode(editOwner.dataset.nodeId);
+        }
+        event.stopPropagation();
+        return;
+      }
+
       if (target && target.closest && (
         target.closest('.spatial-node-markdown a') ||
+        target.closest('.spatial-node-markdown input') ||
         target.closest('.spatial-node-chevron') ||
+        target.closest('.spatial-node-edit') ||
         target.closest('.spatial-node-expand') ||
         target.closest('.spatial-node-flip') ||
-        target.closest('.spatial-node-delete') ||
         target.closest('.spatial-node-margin-input') ||
         target.closest('.spatial-node-iri-pill')
       )) {
@@ -680,6 +1132,7 @@
         state.resizeStartWidth = rNodeEl.offsetWidth || rModel.width || 260;
         state.resizeStartHeight = rNodeEl.offsetHeight || rModel.height || 140;
         state.resizeHandleType = handleType;
+        focusViewport();
         selectNode(rNodeId);
         return;
       }
@@ -687,6 +1140,7 @@
       var nodeEl = target && target.closest ? target.closest('.spatial-node') : null;
       if (nodeEl) {
         var nodeId = nodeEl.dataset.nodeId;
+        focusViewport();
         selectNode(nodeId);
         var model = stateMod.findNode(state, nodeId);
         if (!model) return;
@@ -704,7 +1158,8 @@
         return;
       }
 
-      // Clicking canvas background deselects and begins pan
+      // Clicking canvas background deselects, moves focus to viewport, and begins pan
+      focusViewport();
       if (state.selectedNodeId) {
         selectNode(null);
       }
@@ -818,8 +1273,59 @@
 
       var deleteBtn = target.closest('.spatial-node-delete');
       if (deleteBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        notifyActive();
         var dNodeEl = deleteBtn.closest('.spatial-node');
-        if (dNodeEl) removeNode(dNodeEl.dataset.nodeId);
+        if (dNodeEl && dNodeEl.dataset.nodeId) {
+          removeNode(dNodeEl.dataset.nodeId);
+        }
+        return;
+      }
+
+      var editBtn = target.closest('.spatial-node-edit');
+      if (editBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var edNodeEl = editBtn.closest('.spatial-node');
+        if (edNodeEl && edNodeEl.dataset.nodeId) {
+          if (state.editingNodeId === edNodeEl.dataset.nodeId) {
+            cancelInlineEdit(edNodeEl.dataset.nodeId);
+          } else {
+            enterInlineEdit(edNodeEl.dataset.nodeId);
+          }
+        }
+        return;
+      }
+
+      var saveEditBtn = target.closest('.spatial-node-editor-save');
+      if (saveEditBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var sNodeEl = saveEditBtn.closest('.spatial-node');
+        if (sNodeEl && sNodeEl.dataset.nodeId) {
+          saveInlineEdit(sNodeEl.dataset.nodeId);
+        }
+        return;
+      }
+
+      var cancelEditBtn = target.closest('.spatial-node-editor-cancel');
+      if (cancelEditBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var ceNodeEl = cancelEditBtn.closest('.spatial-node');
+        if (ceNodeEl && ceNodeEl.dataset.nodeId) {
+          cancelInlineEdit(ceNodeEl.dataset.nodeId);
+        }
+        return;
+      }
+
+      var wlOption = target.closest('.spatial-wikilink-item');
+      if (wlOption) {
+        event.preventDefault();
+        event.stopPropagation();
+        var optIdx = parseInt(wlOption.getAttribute('data-wikilink-index'), 10);
+        if (!isNaN(optIdx)) acceptWikilinkSuggestion(optIdx);
         return;
       }
 
@@ -936,12 +1442,46 @@
         commitMutation('Added linked node: ' + href);
         fetchNodeBody(href);
         hydrateNodesMeta([href]);
+        return;
+      }
+
+      // Clean click on .spatial-node-body (not after drag >4px, not on <a>/checkbox/editor) enters inline Markdown edit mode
+      var bodyEl = target.closest('.spatial-node-body');
+      if (bodyEl && !state.nodeDragMoved) {
+        if (
+          target.closest('.spatial-node-editor-wrap') ||
+          target.closest('a') ||
+          target.closest('input') ||
+          target.closest('button')
+        ) {
+          return;
+        }
+        // Ignore if user dragged to highlight text inside the markdown body
+        if (typeof root.getSelection === 'function') {
+          try {
+            var sel = root.getSelection();
+            if (sel && String(sel).trim().length > 0) return;
+          } catch (_) {}
+        }
+        var bNodeEl = bodyEl.closest('.spatial-node');
+        var bModel = bNodeEl ? stateMod.findNode(state, bNodeEl.dataset.nodeId) : null;
+        if (bModel && bModel.nodeType !== 'embed' && !bModel.showProperties && !bModel.collapsed) {
+          enterInlineEdit(bModel.id);
+        }
       }
     }
 
     function onLayerInput(event) {
       var input = event.target;
-      if (!input || !input.classList || !input.classList.contains('spatial-node-margin-input')) return;
+      if (!input || !input.classList) return;
+      if (input.classList.contains('spatial-node-editor')) {
+        var edNodeEl = input.closest('.spatial-node');
+        if (edNodeEl && edNodeEl.dataset.nodeId) {
+          handleEditorWikilinkTrigger(input, edNodeEl.dataset.nodeId);
+        }
+        return;
+      }
+      if (!input.classList.contains('spatial-node-margin-input')) return;
       var nodeEl = input.closest('.spatial-node');
       var model = nodeEl ? stateMod.findNode(state, nodeEl.dataset.nodeId) : null;
       if (!model) return;
@@ -954,6 +1494,76 @@
       stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
     }
 
+    function onLayerKeyDown(event) {
+      var target = event.target;
+      if (!target || !target.classList || !target.classList.contains('spatial-node-editor')) return;
+      var edNodeEl = target.closest('.spatial-node');
+      var edNodeId = edNodeEl ? edNodeEl.dataset.nodeId : state.editingNodeId;
+      var key = event.key;
+
+      if (wlState.open) {
+        if (key === 'ArrowDown') {
+          event.preventDefault();
+          event.stopPropagation();
+          if (wlState.items.length > 0) {
+            wlState.activeIndex = (wlState.activeIndex + 1) % wlState.items.length;
+            updateWikilinkActiveItem();
+          }
+          return;
+        }
+        if (key === 'ArrowUp') {
+          event.preventDefault();
+          event.stopPropagation();
+          if (wlState.items.length > 0) {
+            wlState.activeIndex = (wlState.activeIndex - 1 + wlState.items.length) % wlState.items.length;
+            updateWikilinkActiveItem();
+          }
+          return;
+        }
+        if (key === 'Enter' || key === 'Tab') {
+          if (wlState.items.length > 0) {
+            event.preventDefault();
+            event.stopPropagation();
+            acceptWikilinkSuggestion(wlState.activeIndex);
+            return;
+          }
+          closeWikilinkDropdown();
+        }
+        if (key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          closeWikilinkDropdown();
+          return;
+        }
+      }
+
+      if ((event.metaKey || event.ctrlKey) && (key === 'Enter' || key === 's' || key === 'S')) {
+        event.preventDefault();
+        event.stopPropagation();
+        saveInlineEdit(edNodeId);
+        return;
+      }
+      if (key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        cancelInlineEdit(edNodeId);
+        return;
+      }
+      // Keep canvas/workspace hotkeys from firing while editing Markdown
+      event.stopPropagation();
+    }
+
+    function onLayerKeyUp(event) {
+      var target = event.target;
+      if (!target || !target.classList || !target.classList.contains('spatial-node-editor')) return;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        var edNodeEl = target.closest('.spatial-node');
+        if (edNodeEl && edNodeEl.dataset.nodeId) {
+          handleEditorWikilinkTrigger(target, edNodeEl.dataset.nodeId);
+        }
+      }
+    }
+
     function onLayerChange(event) {
       var input = event.target;
       if (!input || !input.classList || !input.classList.contains('spatial-node-margin-input')) return;
@@ -964,22 +1574,22 @@
     function onEmbedLayerClick(event) {
       var deleteBtn = event.target && event.target.closest ? event.target.closest('.spatial-node-delete') : null;
       if (deleteBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        notifyActive();
         var nodeEl = deleteBtn.closest('.spatial-node');
-        if (nodeEl) removeNode(nodeEl.dataset.nodeId);
+        if (nodeEl && nodeEl.dataset.nodeId) {
+          removeNode(nodeEl.dataset.nodeId);
+        }
       }
     }
 
     // ── Keyboard Navigation (Preserves E2E RDF Tab/Enter + Adds F & Undo/Redo) ──
 
     function onKeyDown(event) {
-      var activeEl = document.activeElement;
-      var tag = activeEl ? activeEl.tagName : '';
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (activeEl && activeEl.isContentEditable) return;
-      if (activeEl && activeEl.closest && (
-        activeEl.closest('.dv-tabs-container') ||
-        activeEl.closest('.cm-editor')
-      )) return;
+      var activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+      if (isEditableElement(activeEl) || isEditableElement(event.target)) return;
+      if (activeEl && activeEl.closest && activeEl.closest('.dv-tabs-container')) return;
       if (!state.mounted || !state.viewport || !state.visible) return;
       // Only handle keyboard shortcuts for the active focused canvas instance
       if (deps.getActiveInstance && deps.getActiveInstance() !== instance) return;
@@ -1074,14 +1684,14 @@
           for (var i = 0; i < sorted.length; i++) {
             if (sorted[i].id === state.selectedNodeId) { removedIdx = i; break; }
           }
-          removeNode(state.selectedNodeId);
+          removeNode(state.selectedNodeId, { skipSelectionSync: true });
           if (state.nodes.length > 0) {
             var remaining = stateMod.nodesSpatialOrder(state);
             var nextIdx = Math.min(removedIdx, remaining.length - 1);
             if (nextIdx < 0) nextIdx = 0;
             selectNode(remaining[nextIdx].id);
           } else {
-            selectNode(null);
+            syncWorkspaceSelection(null);
           }
           break;
         case 'Enter':
@@ -1098,7 +1708,13 @@
 
     function applyHistorySnapshot(snap) {
       if (!snap) return;
+      closeWikilinkDropdown();
+      state.editingNodeId = null;
       stateMod.normalizeDocument(state, snap);
+      if (state.selectedNodeId && !stateMod.findNode(state, state.selectedNodeId)) {
+        state.selectedNodeId = null;
+        syncWorkspaceSelection(null);
+      }
       render();
       stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
     }
@@ -1400,10 +2016,17 @@
       var opt = { signal: signal };
       var captureOpt = { capture: true, signal: signal };
 
+      // Allow programmatic focus on viewport so clicking cards moves focus out of Dockview tabs
+      if (viewport.setAttribute && !viewport.getAttribute('tabindex')) {
+        viewport.setAttribute('tabindex', '-1');
+      }
+
       viewport.addEventListener('wheel', onWheel, { passive: false, signal: signal });
       viewport.addEventListener('pointerdown', onPointerDown, opt);
       layer.addEventListener('click', onLayerClick, opt);
       layer.addEventListener('input', onLayerInput, opt);
+      layer.addEventListener('keydown', onLayerKeyDown, opt);
+      layer.addEventListener('keyup', onLayerKeyUp, opt);
       layer.addEventListener('change', onLayerChange, opt);
       if (embedLayer) embedLayer.addEventListener('click', onEmbedLayerClick, opt);
 
@@ -1433,7 +2056,9 @@
           state.visible = !!isVisible;
           if (!state.visible) {
             edgesMod.cancelEdgeUpdate(state);
+            closeWikilinkDropdown();
           } else if (state.mounted) {
+            notifyActive();
             viewportMod.applyTransform(state);
             edgesMod.renderEdges(state, deps);
           }
@@ -1452,6 +2077,8 @@
     function destroy() {
       if (!state.mounted) return;
       state.mounted = false;
+      closeWikilinkDropdown();
+      state.editingNodeId = null;
       stateMod.cancelAutoSave(state);
       edgesMod.cancelEdgeUpdate(state);
       embedsMod.closeEmbedPicker(state);
@@ -1511,7 +2138,11 @@
       undo: undo,
       redo: redo,
       flipNode: flipNode,
+      removeNode: removeNode,
       selectNode: selectNode,
+      enterInlineEdit: enterInlineEdit,
+      cancelInlineEdit: cancelInlineEdit,
+      saveInlineEdit: saveInlineEdit,
       destroy: destroy,
       unmount: destroy,
     };

@@ -387,6 +387,13 @@ class MockElement extends MockEventTarget {
   getBoundingClientRect() {
     return this._rect || { left: 0, top: 0, width: this.offsetWidth || 900, height: this.offsetHeight || 600, right: this.offsetWidth || 900, bottom: this.offsetHeight || 600 };
   }
+  focus() {
+    global.document.activeElement = this;
+  }
+  setSelectionRange(start, end) {
+    this.selectionStart = start;
+    this.selectionEnd = end;
+  }
 }
 
 // Lightweight recursive HTML parser sufficient for canvas templates & SVG fragments
@@ -665,14 +672,19 @@ window.SemPKMCanvas.importState({ nodes: [], edges: [] });
 window.SemPKMCanvas.resetView();
 const emptyFit = window.SemPKMCanvas.exportState().viewport;
 
+const firstD = lines[0].getAttribute('d') || '';
+const pathMatch = firstD.match(/^M\s+(-?\d+)\s+(-?\d+)\s+Q\s+(-?\d+)\s+(-?\d+)\s+(-?\d+)\s+(-?\d+)$/);
+const firstLineX1 = pathMatch ? Number(pathMatch[1]) : Number(lines[0].getAttribute('x1'));
+const firstLineX2 = pathMatch ? Number(pathMatch[5]) : Number(lines[0].getAttribute('x2'));
+
 console.log(JSON.stringify({
   svgHasNoFixed5000ViewBox: svg.getAttribute('viewBox') === null,
   worldTransform: worldG.getAttribute('transform'),
   lineCount: lines.length,
   inferredCount: inferredLines.length,
   mirroredCount: mirroredLines.length,
-  firstLineX1: Number(lines[0].getAttribute('x1')),
-  firstLineX2: Number(lines[0].getAttribute('x2')),
+  firstLineX1,
+  firstLineX2,
   sameDomRefDragged: negElBefore === negElAfter,
   sameDomRefSibling: farElBefore === farElAfter,
   draggedTransform: negElAfter.style.transform,
@@ -936,3 +948,421 @@ def test_build_script_bundles_canvas_js_and_canvas_css() -> None:
     bundled_css = (FRONTEND_DIR / "dist" / manifest["canvas.css"]).read_text(encoding="utf-8")
     assert "card-flip-inner" in bundled_css
     assert "1150px" in bundled_css
+
+
+def test_runtime_delete_button_keyboard_undo_and_textarea_guard() -> None:
+    """Verify node/embed deletion via x button AND Delete/Backspace, Undo restore, Dockview focus fix, and textarea guard."""
+    script = DOM_HARNESS_JS + r"""
+global.apiFetch = async () => ({
+  ok: true,
+  status: 200,
+  json: async () => ({ sessions: [], active_session_id: null }),
+});
+
+const host = createCanvasDom('');
+const inst = window.SemPKMCanvas.mount(host);
+const rootEl = host.querySelector('#spatial-canvas-root');
+const viewport = rootEl.querySelector('.spatial-canvas-viewport');
+const layer = rootEl.querySelector('.spatial-canvas-layer');
+const embedLayer = rootEl.querySelector('.spatial-canvas-embed-layer');
+
+// Simulate Dockview tab header holding focus initially (the real live focus trap!)
+const dvTabs = document.createElement('div');
+dvTabs.className = 'dv-tabs-container';
+const dvTab = document.createElement('div');
+dvTab.className = 'dv-tab';
+dvTabs.appendChild(dvTab);
+document.body.appendChild(dvTabs);
+document.activeElement = dvTab;
+
+window.SemPKMCanvas.importState({
+  nodes: [
+    { id: 'urn:test:n1', title: 'Node 1', uri: 'urn:test:n1', x: 120, y: 120 },
+    { id: 'urn:test:n2', title: 'Node 2', uri: 'urn:test:n2', x: 480, y: 120 },
+    { id: 'urn:test:n3', title: 'Node 3', uri: 'urn:test:n3', x: 120, y: 360 },
+  ],
+  edges: [
+    { id: 'e12', source: 'urn:test:n1', target: 'urn:test:n2', label: 'links' },
+    { id: 'e23', source: 'urn:test:n2', target: 'urn:test:n3', label: 'mentions' },
+  ],
+});
+window.SemPKMCanvas.addEmbed({ type: 'view', id: 'v1', url: '/browser/views/generic/table?embed=1', label: 'Table' }, 600, 300);
+
+// 1. Delete RDF node via its x button
+const n1El = rootEl.querySelector('.spatial-node[data-node-id="urn:test:n1"]');
+const n1DelBtn = n1El.querySelector('.spatial-node-delete');
+viewport.dispatchEvent({ type: 'pointerdown', target: n1DelBtn, clientX: 200, clientY: 130 });
+layer.dispatchEvent({ type: 'click', target: n1DelBtn });
+
+const afterBtnDeleteNodes = window.SemPKMCanvas.exportState().nodes.map(n => n.id);
+const afterBtnDeleteEdges = window.SemPKMCanvas.exportState().edges.map(e => e.id);
+const n1DomGone = !rootEl.querySelector('.spatial-node[data-node-id="urn:test:n1"]');
+const undoAfterBtn = inst.undo();
+const restoredAfterBtnNodes = window.SemPKMCanvas.exportState().nodes.map(n => n.id);
+const restoredAfterBtnEdges = window.SemPKMCanvas.exportState().edges.map(e => e.id);
+
+// 2. Delete embed node via its x button (removes embed article + iframe from embedLayer)
+const embedEl = embedLayer.querySelector('.spatial-node-embed');
+const embedId = embedEl.dataset.nodeId;
+const embedDelBtn = embedEl.querySelector('.spatial-node-delete');
+viewport.dispatchEvent({ type: 'pointerdown', target: embedDelBtn, clientX: 620, clientY: 310 });
+embedLayer.dispatchEvent({ type: 'click', target: embedDelBtn });
+const embedRemovedFromDom = !embedLayer.querySelector('.spatial-node-embed');
+const embedRemovedFromState = !window.SemPKMCanvas.exportState().nodes.some(n => n.id === embedId);
+inst.undo();
+const embedRestoredInDom = Boolean(embedLayer.querySelector('.spatial-node-embed'));
+
+// 3. Click card while focus was trapped on .dv-tab -> moves focus to viewport -> Delete key removes node + edges
+document.activeElement = dvTab;
+const n2El = rootEl.querySelector('.spatial-node[data-node-id="urn:test:n2"]');
+viewport.dispatchEvent({ type: 'pointerdown', target: n2El, clientX: 500, clientY: 140 });
+window.dispatchEvent({ type: 'pointerup', target: n2El, clientX: 500, clientY: 140 });
+const focusMovedOffDvTab = document.activeElement === viewport;
+
+document.dispatchEvent({ type: 'keydown', key: 'Delete', target: viewport });
+const afterDelKeyNodes = window.SemPKMCanvas.exportState().nodes.map(n => n.id);
+const afterDelKeyEdges = window.SemPKMCanvas.exportState().edges.map(e => e.id);
+const undoAfterDelKey = inst.undo();
+const restoredAfterDelKeyNodes = window.SemPKMCanvas.exportState().nodes.map(n => n.id);
+const restoredAfterDelKeyEdges = window.SemPKMCanvas.exportState().edges.map(e => e.id);
+
+// 4. Delete/Backspace MUST NOT delete node when focused in <textarea>, <input>, or [contenteditable]
+inst.selectNode('urn:test:n3');
+const n3El = rootEl.querySelector('.spatial-node[data-node-id="urn:test:n3"]');
+const marginTa = n3El.querySelector('.spatial-node-margin-input');
+document.activeElement = marginTa;
+document.dispatchEvent({ type: 'keydown', key: 'Delete', target: marginTa });
+document.dispatchEvent({ type: 'keydown', key: 'Backspace', target: marginTa });
+const countAfterTextareaDelete = window.SemPKMCanvas.exportState().nodes.length;
+
+const ceDiv = document.createElement('div');
+ceDiv.isContentEditable = true;
+document.body.appendChild(ceDiv);
+document.activeElement = ceDiv;
+document.dispatchEvent({ type: 'keydown', key: 'Backspace', target: ceDiv });
+const countAfterContentEditableDelete = window.SemPKMCanvas.exportState().nodes.length;
+
+console.log(JSON.stringify({
+  afterBtnDeleteNodes,
+  afterBtnDeleteEdges,
+  n1DomGone,
+  undoAfterBtn,
+  restoredAfterBtnNodes,
+  restoredAfterBtnEdges,
+  embedRemovedFromDom,
+  embedRemovedFromState,
+  embedRestoredInDom,
+  focusMovedOffDvTab,
+  afterDelKeyNodes,
+  afterDelKeyEdges,
+  undoAfterDelKey,
+  restoredAfterDelKeyNodes,
+  restoredAfterDelKeyEdges,
+  countAfterTextareaDelete,
+  countAfterContentEditableDelete,
+}));
+"""
+    res = _run_node(script)
+    assert "urn:test:n1" not in res["afterBtnDeleteNodes"]
+    assert res["afterBtnDeleteEdges"] == ["e23"]
+    assert res["n1DomGone"] is True
+    assert res["undoAfterBtn"] is True
+    assert "urn:test:n1" in res["restoredAfterBtnNodes"]
+    assert set(res["restoredAfterBtnEdges"]) == {"e12", "e23"}
+    assert res["embedRemovedFromDom"] is True
+    assert res["embedRemovedFromState"] is True
+    assert res["embedRestoredInDom"] is True
+    assert res["focusMovedOffDvTab"] is True
+    assert "urn:test:n2" not in res["afterDelKeyNodes"]
+    assert res["afterDelKeyEdges"] == []
+    assert res["undoAfterDelKey"] is True
+    assert "urn:test:n2" in res["restoredAfterDelKeyNodes"]
+    assert set(res["restoredAfterDelKeyEdges"]) == {"e12", "e23"}
+    assert res["countAfterTextareaDelete"] == 4
+    assert res["countAfterContentEditableDelete"] == 4
+
+
+def test_runtime_parallel_and_bidirectional_edges_bezier_fanout() -> None:
+    """Verify 3 parallel/bidirectional edges between the same two nodes produce 3 distinct Bezier paths and non-overlapping labels."""
+    script = DOM_HARNESS_JS + r"""
+global.apiFetch = async () => ({
+  ok: true,
+  status: 200,
+  json: async () => ({ sessions: [], active_session_id: null }),
+});
+
+const host = createCanvasDom('');
+window.SemPKMCanvas.mount(host);
+const viewport = host.querySelector('.spatial-canvas-viewport');
+
+window.SemPKMCanvas.importState({
+  nodes: [
+    { id: 'urn:test:a', title: 'Alpha', uri: 'urn:test:a', x: 100, y: 200 },
+    { id: 'urn:test:b', title: 'Beta', uri: 'urn:test:b', x: 540, y: 200 },
+    { id: 'urn:test:c', title: 'Gamma', uri: 'urn:test:c', x: 540, y: 480 },
+  ],
+  edges: [
+    { id: 'e1', source: 'urn:test:a', target: 'urn:test:b', label: 'depends on' },
+    { id: 'e2', source: 'urn:test:a', target: 'urn:test:b', label: 'references' },
+    { id: 'e3', source: 'urn:test:b', target: 'urn:test:a', label: 'informs' },
+    { id: 'e4', source: 'urn:test:b', target: 'urn:test:c', label: 'parent of' },
+  ],
+});
+
+const svg = viewport.querySelector('svg.spatial-edges');
+const edgeEls = svg.querySelectorAll('.spatial-edge-line');
+const labelEls = svg.querySelectorAll('.spatial-edge-label');
+
+// First 3 edges are the parallel/bidirectional pair (A <-> B)
+const parallelPaths = edgeEls.slice(0, 3).map(el => ({
+  tag: el.tagName.toLowerCase(),
+  fill: el.getAttribute('fill'),
+  d: el.getAttribute('d'),
+}));
+const singleEdge = {
+  tag: edgeEls[3].tagName.toLowerCase(),
+  cls: edgeEls[3].className,
+};
+
+const parallelLabels = labelEls.slice(0, 3).map(el => ({
+  text: el.textContent,
+  x: Number(el.getAttribute('x')),
+  y: Number(el.getAttribute('y')),
+}));
+
+// Verify each label sits at exact Bezier midpoint t=0.5 of its curve
+const midpointMatches = parallelPaths.map((p, idx) => {
+  const m = p.d.match(/^M\s+(-?\d+)\s+(-?\d+)\s+Q\s+(-?\d+)\s+(-?\d+)\s+(-?\d+)\s+(-?\d+)$/);
+  if (!m) return false;
+  const [, x1, y1, cx, cy, x2, y2] = m.map(Number);
+  const mx = Math.round(0.25 * x1 + 0.5 * cx + 0.25 * x2);
+  const my = Math.round(0.25 * y1 + 0.5 * cy + 0.25 * y2);
+  return parallelLabels[idx].x === mx && parallelLabels[idx].y === my;
+});
+
+const uniqueDs = new Set(parallelPaths.map(p => p.d)).size;
+const uniqueLabelYs = new Set(parallelLabels.map(l => l.y)).size;
+const sortedYs = parallelLabels.map(l => l.y).sort((a, b) => a - b);
+const minVerticalGap = Math.min(sortedYs[1] - sortedYs[0], sortedYs[2] - sortedYs[1]);
+
+console.log(JSON.stringify({
+  totalEdges: edgeEls.length,
+  totalLabels: labelEls.length,
+  parallelTags: parallelPaths.map(p => p.tag),
+  parallelFills: parallelPaths.map(p => p.fill),
+  uniqueDs,
+  uniqueLabelYs,
+  minVerticalGap,
+  midpointMatches,
+  singleEdge,
+}));
+"""
+    res = _run_node(script)
+    assert res["totalEdges"] == 4
+    assert res["totalLabels"] == 4
+    assert res["parallelTags"] == ["path", "path", "path"]
+    assert res["parallelFills"] == ["none", "none", "none"]
+    assert res["uniqueDs"] == 3
+    assert res["uniqueLabelYs"] == 3
+    assert res["minVerticalGap"] >= 40
+    assert res["midpointMatches"] == [True, True, True]
+    assert res["singleEdge"]["tag"] == "line"
+    assert "spatial-edge-line" in res["singleEdge"]["cls"]
+
+
+def test_runtime_inline_markdown_edit_and_wikilink_autocomplete() -> None:
+    """Verify inline Markdown edit mode (click body + pencil button, drag/link guard), body.set save, and [[wikilink]] autocomplete."""
+    script = DOM_HARNESS_JS + r"""
+(async () => {
+  const commandCalls = [];
+  const suggestCalls = [];
+  const bodyFetchCalls = [];
+  const resolveCalls = [];
+
+  global.SemPKM.command = async (cmd, opts) => {
+    commandCalls.push({ cmd, opts });
+    return { results: [{ iri: cmd.params.iri }], event_iri: 'urn:event:1' };
+  };
+
+  global.apiFetch = async (url, opts) => {
+    if (url.startsWith('/api/canvas/body')) {
+      bodyFetchCalls.push(url);
+      return { ok: true, status: 200, json: async () => ({ iri: 'urn:test:alpha', body: 'Initial notes' }) };
+    }
+    if (url.startsWith('/api/objects/suggest')) {
+      suggestCalls.push(url);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ([
+          { iri: 'urn:test:beta', title: 'Architecture', typeLabel: 'Note' },
+          { iri: 'urn:test:other', title: 'Archive Plan', typeLabel: 'Project' },
+        ]),
+      };
+    }
+    if (url === '/api/canvas/resolve-wikilinks') {
+      const parsed = JSON.parse(opts.body);
+      resolveCalls.push(parsed.titles);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ resolved: { Gamma: 'urn:test:gamma' } }),
+      };
+    }
+    return { ok: true, status: 200, json: async () => ({ sessions: [], active_session_id: null }) };
+  };
+
+  const host = createCanvasDom('');
+  const inst = window.SemPKMCanvas.mount(host);
+  const rootEl = host.querySelector('#spatial-canvas-root');
+  const viewport = rootEl.querySelector('.spatial-canvas-viewport');
+  const layer = rootEl.querySelector('.spatial-canvas-layer');
+
+  window.SemPKMCanvas.importState({
+    nodes: [
+      { id: 'urn:test:alpha', title: 'Alpha', uri: 'urn:test:alpha', x: 100, y: 100, markdown: '' },
+      { id: 'urn:test:beta', title: 'Architecture', uri: 'urn:test:beta', x: 520, y: 100, markdown: '' },
+    ],
+    edges: [],
+  });
+
+  const alphaEl = rootEl.querySelector('.spatial-node[data-node-id="urn:test:alpha"]');
+  const alphaBody = alphaEl.querySelector('.spatial-node-body');
+
+  // 1. Dragging >4px on card body MUST NOT open inline editor
+  viewport.dispatchEvent({ type: 'pointerdown', target: alphaBody, clientX: 120, clientY: 140 });
+  window.dispatchEvent({ type: 'pointermove', target: alphaBody, clientX: 168, clientY: 140 });
+  window.dispatchEvent({ type: 'pointerup', target: alphaBody, clientX: 168, clientY: 140 });
+  layer.dispatchEvent({ type: 'click', target: alphaBody });
+  const openedAfterDrag = alphaEl.classList.contains('is-editing');
+
+  // 2. Clean click on .spatial-node-body enters inline edit mode & fetches body
+  viewport.dispatchEvent({ type: 'pointerdown', target: alphaBody, clientX: 168, clientY: 140 });
+  window.dispatchEvent({ type: 'pointerup', target: alphaBody, clientX: 168, clientY: 140 });
+  layer.dispatchEvent({ type: 'click', target: alphaBody });
+  await new Promise(r => setTimeout(r, 20));
+
+  const editor = alphaEl.querySelector('.spatial-node-editor');
+  const openedOnCleanClick = alphaEl.classList.contains('is-editing');
+  const editorFocused = document.activeElement === editor;
+  const fetchedPrefill = editor.value;
+
+  // 3. Canvas keyboard shortcuts (F, Delete, Backspace) MUST be suppressed while editing
+  document.dispatchEvent({ type: 'keydown', key: 'f', target: editor });
+  document.dispatchEvent({ type: 'keydown', key: 'Delete', target: editor });
+  document.dispatchEvent({ type: 'keydown', key: 'Backspace', target: editor });
+  const stillHasBothNodesAfterEditorKeys = window.SemPKMCanvas.exportState().nodes.length === 2;
+  const notFlippedAfterEditorF = !alphaEl.classList.contains('is-flipped');
+
+  // 4. Type [[Arc into editor -> 120ms debounce -> dropdown opens -> ArrowDown/Up + Enter inserts [[Architecture]] cleanly
+  editor.value = 'See [[Arc]] and [[Gamma]]';
+  editor.selectionStart = 9; // right after "[[Arc" and before "]]"
+  editor.selectionEnd = 9;
+  layer.dispatchEvent({ type: 'input', target: editor });
+  await new Promise(r => setTimeout(r, 170));
+
+  const dropdown = alphaEl.querySelector('.spatial-wikilink-dropdown');
+  const suggestionCount = dropdown ? dropdown.querySelectorAll('.spatial-wikilink-item').length : 0;
+
+  // Navigate down to second option, back up to first, then press Enter
+  layer.dispatchEvent({ type: 'keydown', key: 'ArrowDown', target: editor });
+  const activeAfterDown = dropdown.querySelectorAll('.spatial-wikilink-item')[1].classList.contains('is-active');
+  layer.dispatchEvent({ type: 'keydown', key: 'ArrowUp', target: editor });
+  layer.dispatchEvent({ type: 'keydown', key: 'Enter', target: editor });
+
+  const valueAfterAutocomplete = editor.value;
+  const dropdownClosedAfterSelect = !alphaEl.querySelector('.spatial-wikilink-dropdown');
+
+  // Also test buildWikilinkInsert across all bracket edge cases (no stray [ or ])
+  const { findWikilinkContext, buildWikilinkInsert } = global.__SemPKMCanvasModules.nodes;
+  const bracketCases = [
+    ['Hello [[Arc', 11],
+    ['Hello [[Arc]', 11],
+    ['Hello [[Arc]]', 11],
+    ['Hello [[]]', 8],
+  ].map(([text, pos]) => {
+    const ctx = findWikilinkContext(text, pos);
+    const spec = buildWikilinkInsert(text, ctx, { title: 'Architecture' });
+    return text.slice(0, spec.from) + spec.insert + text.slice(spec.to);
+  });
+
+  // 5. Cmd+Enter saves via SemPKM.command('body.set'), re-renders markdown, spawns edge, and resolves [[Gamma]]
+  layer.dispatchEvent({ type: 'keydown', key: 'Enter', metaKey: true, target: editor });
+  await new Promise(r => setTimeout(r, 30));
+
+  const closedAfterSave = !alphaEl.classList.contains('is-editing');
+  const savedMarkdown = window.SemPKMCanvas.exportState().nodes.find(n => n.id === 'urn:test:alpha').markdown;
+  const renderedLinks = alphaEl.querySelectorAll('.spatial-node-markdown a').map(a => ({
+    href: a.getAttribute('href'),
+    text: a.textContent,
+  }));
+  const markdownEdgeCount = rootEl.querySelectorAll('.spatial-edge-line-markdown').length;
+
+  // 6. Pencil button opens inline edit, Esc cancels cleanly
+  const editBtn = alphaEl.querySelector('.spatial-node-edit');
+  layer.dispatchEvent({ type: 'click', target: editBtn });
+  const openedViaPencil = alphaEl.classList.contains('is-editing');
+  layer.dispatchEvent({ type: 'keydown', key: 'Escape', target: editor });
+  const closedViaEsc = !alphaEl.classList.contains('is-editing');
+
+  console.log(JSON.stringify({
+    openedAfterDrag,
+    openedOnCleanClick,
+    editorFocused,
+    bodyFetchCalls,
+    fetchedPrefill,
+    stillHasBothNodesAfterEditorKeys,
+    notFlippedAfterEditorF,
+    suggestCalls,
+    suggestionCount,
+    activeAfterDown,
+    valueAfterAutocomplete,
+    dropdownClosedAfterSelect,
+    bracketCases,
+    commandCalls,
+    closedAfterSave,
+    savedMarkdown,
+    renderedLinks,
+    markdownEdgeCount,
+    resolveCalls,
+    openedViaPencil,
+    closedViaEsc,
+  }));
+})();
+"""
+    res = _run_node(script)
+    assert res["openedAfterDrag"] is False
+    assert res["openedOnCleanClick"] is True
+    assert res["editorFocused"] is True
+    assert any("/api/canvas/body?iri=" in u for u in res["bodyFetchCalls"])
+    assert res["fetchedPrefill"] == "Initial notes"
+    assert res["stillHasBothNodesAfterEditorKeys"] is True
+    assert res["notFlippedAfterEditorF"] is True
+    assert any("/api/objects/suggest?q=Arc" in u for u in res["suggestCalls"])
+    assert res["suggestionCount"] == 2
+    assert res["activeAfterDown"] is True
+    # ZERO stray brackets: "See [[Arc]] and [[Gamma]]" -> "See [[Architecture]] and [[Gamma]]"
+    assert res["valueAfterAutocomplete"] == "See [[Architecture]] and [[Gamma]]"
+    assert res["dropdownClosedAfterSelect"] is True
+    assert res["bracketCases"] == [
+        "Hello [[Architecture]]",
+        "Hello [[Architecture]]",
+        "Hello [[Architecture]]",
+        "Hello [[Architecture]]",
+    ]
+    assert len(res["commandCalls"]) == 1
+    assert res["commandCalls"][0]["cmd"] == {
+        "command": "body.set",
+        "params": {
+            "iri": "urn:test:alpha",
+            "body": "See [[Architecture]] and [[Gamma]]",
+        },
+    }
+    assert res["commandCalls"][0]["opts"] == {"undoLabel": "Updated note body"}
+    assert res["closedAfterSave"] is True
+    assert res["savedMarkdown"] == "See [[Architecture]] and [[Gamma]]"
+    assert any(l["href"] == "urn:test:beta" and l["text"] == "Architecture" for l in res["renderedLinks"])
+    assert res["markdownEdgeCount"] >= 1
+    assert res["resolveCalls"] == [["Gamma"]]
+    assert res["openedViaPencil"] is True
+    assert res["closedViaEsc"] is True
