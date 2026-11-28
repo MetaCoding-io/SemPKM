@@ -11,11 +11,9 @@ import app.template_helpers as th
 @pytest.fixture(autouse=True)
 def _reset_module_state():
     """Reset module-level state before each test."""
-    th._manifest = None
-    th._manifest_loaded = False
+    th._reset_manifest_cache()
     yield
-    th._manifest = None
-    th._manifest_loaded = False
+    th._reset_manifest_cache()
 
 
 # ---------------------------------------------------------------------------
@@ -204,20 +202,90 @@ class TestLoadManifest:
         assert result is None
         assert "not a JSON object" in caplog.text
 
-    def test_caches_after_first_load(self, tmp_path, monkeypatch):
+    def test_caches_when_file_unchanged(self, tmp_path, monkeypatch):
+        """Steady-state calls reuse the cached dict without re-parsing when unchanged."""
         manifest = {"x.js": "x-111.min.js"}
         p = tmp_path / "manifest.json"
         p.write_text(json.dumps(manifest))
 
         monkeypatch.setattr(th, "_MANIFEST_PATH_OVERRIDE", str(p))
         monkeypatch.setattr(th, "_MANIFEST_SEARCH_PATHS", [])
-        th._load_manifest()
+        first = th._load_manifest()
+        second = th._load_manifest()
 
-        # Change file on disk — should not re-read
-        p.write_text(json.dumps({"y.js": "y-222.min.js"}))
-        result = th._load_manifest()
+        assert first == manifest
+        assert second is first  # exact cached dict reused
 
-        assert result == manifest  # still the first load
+    def test_hot_reloads_when_manifest_changes_on_disk(self, tmp_path, monkeypatch):
+        """Simulates frontend updating shared volume after API startup."""
+        old_manifest = {"workspace.js": "workspace-old.min.js"}
+        new_manifest = {
+            "core-vendor.js": "core-vendor-new.min.js",
+            "workspace.js": "workspace-new.min.js",
+        }
+        p = tmp_path / "manifest.json"
+        p.write_text(json.dumps(old_manifest))
+
+        monkeypatch.setattr(th, "_MANIFEST_PATH_OVERRIDE", str(p))
+        monkeypatch.setattr(th, "_MANIFEST_SEARCH_PATHS", [])
+        assert th.asset_url("workspace.js") == "/assets/workspace-old.min.js"
+        assert th.asset_url("core-vendor.js") == "/js/core-vendor.js"
+
+        # Atomic replacement (mirrors frontend/docker-entrypoint.sh mv -f)
+        tmp_file = tmp_path / ".manifest.json.tmp"
+        tmp_file.write_text(json.dumps(new_manifest))
+        tmp_file.replace(p)
+
+        assert th.asset_url("workspace.js") == "/assets/workspace-new.min.js"
+        assert th.asset_url("core-vendor.js") == "/assets/core-vendor-new.min.js"
+
+    def test_preserves_last_good_manifest_on_transient_invalid_json(
+        self, tmp_path, monkeypatch, caplog
+    ):
+        """Transient corrupt write preserves last valid manifest until recovered."""
+        good_manifest = {"workspace.js": "workspace-good.min.js"}
+        p = tmp_path / "manifest.json"
+        p.write_text(json.dumps(good_manifest))
+
+        monkeypatch.setattr(th, "_MANIFEST_PATH_OVERRIDE", str(p))
+        monkeypatch.setattr(th, "_MANIFEST_SEARCH_PATHS", [])
+        assert th.asset_url("workspace.js") == "/assets/workspace-good.min.js"
+
+        # Simulate a transient half-written / invalid JSON file
+        tmp_bad = tmp_path / ".manifest.bad.tmp"
+        tmp_bad.write_text('{"workspace.js": ')
+        tmp_bad.replace(p)
+
+        with caplog.at_level(logging.WARNING):
+            assert th.asset_url("workspace.js") == "/assets/workspace-good.min.js"
+            assert th.is_asset_manifest_available() is True
+        assert "Invalid JSON" in caplog.text
+
+        # Recovery once valid manifest is written
+        recovered = {"workspace.js": "workspace-recovered.min.js"}
+        tmp_ok = tmp_path / ".manifest.ok.tmp"
+        tmp_ok.write_text(json.dumps(recovered))
+        tmp_ok.replace(p)
+
+        assert th.asset_url("workspace.js") == "/assets/workspace-recovered.min.js"
+
+    def test_falls_back_to_dev_mode_when_manifest_disappears(
+        self, tmp_path, monkeypatch
+    ):
+        """Removing manifest.json falls back cleanly to dev paths."""
+        manifest = {"workspace.js": "workspace-aaa.min.js"}
+        p = tmp_path / "manifest.json"
+        p.write_text(json.dumps(manifest))
+
+        monkeypatch.setattr(th, "_MANIFEST_PATH_OVERRIDE", str(p))
+        monkeypatch.setattr(th, "_MANIFEST_SEARCH_PATHS", [])
+        assert th.asset_url("workspace.js") == "/assets/workspace-aaa.min.js"
+        assert th.is_asset_manifest_available() is True
+
+        p.unlink()
+
+        assert th.is_asset_manifest_available() is False
+        assert th.asset_url("workspace.js") == "/js/workspace.js"
 
     def test_env_override_takes_priority_over_search(self, tmp_path, monkeypatch):
         """ASSET_MANIFEST_PATH env override is checked before search paths."""
@@ -268,7 +336,7 @@ class TestInitTemplateHelpers:
 
         assert "asset_url" in app.state.templates.env.filters
         assert app.state.templates.env.filters["asset_url"] is th.asset_url
-        assert app.state.templates.env.globals["asset_manifest_available"] is True
+        assert bool(app.state.templates.env.globals["asset_manifest_available"]) is True
 
     def test_dev_mode_when_no_manifest(self, monkeypatch):
         monkeypatch.setattr(th, "_MANIFEST_PATH_OVERRIDE", None)
@@ -292,4 +360,41 @@ class TestInitTemplateHelpers:
         th.init_template_helpers(app)
 
         assert "asset_url" in app.state.templates.env.filters
-        assert app.state.templates.env.globals["asset_manifest_available"] is False
+        assert bool(app.state.templates.env.globals["asset_manifest_available"]) is False
+
+    def test_dynamic_asset_manifest_available_tracks_disk_changes(
+        self, tmp_path, monkeypatch
+    ):
+        """asset_manifest_available global updates dynamically as manifest appears/disappears."""
+        p = tmp_path / "manifest.json"
+        monkeypatch.setattr(th, "_MANIFEST_PATH_OVERRIDE", str(p))
+        monkeypatch.setattr(th, "_MANIFEST_SEARCH_PATHS", [])
+
+        class FakeEnv:
+            def __init__(self):
+                self.filters = {}
+                self.globals = {}
+
+        class FakeTemplates:
+            env = FakeEnv()
+
+        class FakeState:
+            templates = FakeTemplates()
+
+        class FakeApp:
+            state = FakeState()
+
+        app = FakeApp()
+        th.init_template_helpers(app)
+        flag = app.state.templates.env.globals["asset_manifest_available"]
+
+        # Initially absent
+        assert bool(flag) is False
+
+        # Appears after frontend starts
+        p.write_text(json.dumps({"core-vendor.js": "core-vendor-123.min.js"}))
+        assert bool(flag) is True
+
+        # Removed again
+        p.unlink()
+        assert bool(flag) is False
