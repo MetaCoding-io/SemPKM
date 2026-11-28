@@ -124,7 +124,7 @@
                 <tr>
                     <td>
                         <a href="/admin/models/{{ model.model_id }}" class="model-name-link"
-                           hx-get="/admin/models/{{ model.model_id }}" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true">
+                           hx-get="/admin/models/{{ model.model_id }}" hx-target="#app-content" hx-swap="innerHTML show:window:top" hx-push-url="true">
                             <strong>{{ model.name }}</strong>
                         </a>
                     </td>

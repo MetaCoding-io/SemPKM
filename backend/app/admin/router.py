@@ -614,6 +614,35 @@ async def _fetch_type_counts_fast(
     return counts
 
 
+def _resolve_growth_window(
+    week_counts: dict[str, int], now: datetime
+) -> tuple[list[dict[str, object]], str]:
+    """Build an 8-week growth trend, anchoring to the latest active week if older.
+
+    When objects have been created within the last 8 weeks relative to *now*,
+    returns the standard trailing 8-week window ("last 8 weeks"). When all dated
+    objects predate the trailing window (e.g. bundled seed data or older records),
+    anchors the 8-week window to the most recent creation week so the growth chart
+    displays real historical creation counts instead of a flat zero line.
+    """
+    recent = _pad_weekly_trend(week_counts, now)
+    if sum(int(pt.get("count", 0)) for pt in recent) > 0 or not week_counts:
+        return recent, "last 8 weeks"
+
+    latest_key = max(week_counts.keys())
+    try:
+        year_str, week_str = latest_key.split("-W", 1)
+        anchor_dt = datetime.fromisocalendar(int(year_str), int(week_str), 1).replace(
+            tzinfo=timezone.utc
+        )
+        return (
+            _pad_weekly_trend(week_counts, anchor_dt),
+            f"8 weeks to {anchor_dt.strftime('%b %Y')}",
+        )
+    except (ValueError, TypeError):
+        return recent, "last 8 weeks"
+
+
 async def _fetch_type_analytics_fast(
     client: TriplestoreClient, type_iris: list[str]
 ) -> dict[str, dict]:
@@ -636,6 +665,7 @@ async def _fetch_type_analytics_fast(
             "avg_connections": 0.0,
             "last_modified": None,
             "growth_trend": _pad_weekly_trend({}, now),
+            "growth_window_label": "last 8 weeks",
             "link_distribution": [],
         }
         for iri in type_iris
@@ -652,8 +682,6 @@ async def _fetch_type_analytics_fast(
         return analytics
 
     pop_values = " ".join(f"<{iri}>" for iri in populated_iris)
-    eight_weeks_ago = now - timedelta(weeks=8)
-    cutoff_iso = eight_weeks_ago.strftime("%Y-%m-%dT%H:%M:%S")
 
     async def _batch_last_modified() -> dict[str, str]:
         sparql = f"""SELECT ?type (MAX(?mod) AS ?lastMod) WHERE {{
@@ -679,14 +707,12 @@ async def _fetch_type_analytics_fast(
         return out
 
     async def _batch_event_growth() -> dict[str, dict[str, int]]:
-        sparql = f"""PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
-SELECT ?type ?ts WHERE {{
+        sparql = f"""SELECT ?type ?ts WHERE {{
   GRAPH ?ev {{
     ?ev <urn:sempkm:operationType> ?op ;
         <urn:sempkm:affectedIRI> ?aff ;
         <http://www.w3.org/ns/prov#startedAtTime> ?ts .
     FILTER(CONTAINS(STR(?op), "object.create"))
-    FILTER(?ts >= "{cutoff_iso}"^^xsd:dateTime)
   }}
   FILTER(STRSTARTS(STR(?ev), "urn:sempkm:event:"))
   GRAPH <{CURRENT_GRAPH}> {{
@@ -801,7 +827,9 @@ SELECT ?type ?ts WHERE {{
         merged_weeks = dict(created_weeks)
         for wk, cnt in event_weeks.items():
             merged_weeks[wk] = max(merged_weeks.get(wk, 0), cnt)
-        analytics[iri]["growth_trend"] = _pad_weekly_trend(merged_weeks, now)
+        trend, window_label = _resolve_growth_window(merged_weeks, now)
+        analytics[iri]["growth_trend"] = trend
+        analytics[iri]["growth_window_label"] = window_label
 
     for iri, top_nodes, link_counts in per_type_results:
         inst_count = analytics[iri]["count"]
@@ -953,6 +981,7 @@ async def _prepare_model_detail(
         td["total_links"] = int(round(a["avg_connections"] * a["count"]))
         td["last_modified"] = a["last_modified"]
         td["growth_trend"] = trend
+        td["growth_window_label"] = a.get("growth_window_label") or "last 8 weeks"
         td["growth_total"] = sum(int(pt.get("count", 0)) for pt in trend)
         td["link_distribution"] = a["link_distribution"]
 

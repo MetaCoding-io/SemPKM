@@ -35,8 +35,10 @@ from app.admin.router import (
     _fetch_type_analytics_fast,
     _query_entailment_examples,
     _query_shapes_batched,
+    _resolve_growth_window,
     router as admin_router,
 )
+from app.services.icons import IconService
 from app.auth.dependencies import get_current_user, require_role
 from app.auth.models import User
 from app.context.broadcast import ContextBroadcast
@@ -235,6 +237,23 @@ class TestNginxUnifiedSSE:
         browser_block = _extract_location_block(conf, "/browser/")
         assert 'add_header X-Frame-Options "SAMEORIGIN" always;' in browser_block
         assert "frame-ancestors 'self'" in browser_block
+
+    def test_nginx_preserves_port_on_redirects_and_sidebar_uses_trailing_slash(self):
+        """Regression test: port-mapped deployments (:4000) must never lose port on redirects."""
+        for fname in ("nginx.conf", "nginx.demo.conf"):
+            conf = (REPO_ROOT / "frontend" / fname).read_text(encoding="utf-8")
+            assert "absolute_redirect off;" in conf, f"{fname} missing absolute_redirect off"
+            assert "proxy_set_header Host $host;" not in conf, (
+                f"{fname} still uses Host $host instead of $http_host"
+            )
+            assert "proxy_set_header Host $http_host;" in conf
+
+        sidebar = (TEMPLATES_DIR / "components" / "_sidebar.html").read_text(encoding="utf-8")
+        assert 'href="/browser/?panel=sparql"' in sidebar
+        assert 'href="/browser?' not in sidebar
+
+        inbox = (TEMPLATES_DIR / "browser" / "partials" / "inbox_list.html").read_text(encoding="utf-8")
+        assert 'href="/browser?' not in inbox
 
 
 # ---------------------------------------------------------------------------
@@ -792,3 +811,35 @@ class TestAdminModelDetailFixes:
             # #8 Inference settings list & tooltip enhancement
             assert "enhanceInferenceExamples" in html_out
             assert "entailment-examples-list" in html_out
+            # Chart.js config preserves all 5 link-distribution labels & theme awareness
+            assert "autoSkip: false" in html_out
+            assert "_getChartTheme" in html_out
+
+    def test_resolve_growth_window_anchors_historical_seed_data(self):
+        """When dated objects predate the trailing 8 weeks, anchor the window to the latest active week."""
+        now = datetime(2026, 11, 28, tzinfo=timezone.utc)
+        trend, label = _resolve_growth_window({"2026-W03": 2, "2026-W05": 1}, now)
+        assert len(trend) == 8
+        assert sum(pt["count"] for pt in trend) == 3
+        assert trend[-1] == {"week": "2026-W05", "count": 1}
+        assert "2026" in label
+
+        # Recent activity keeps standard "last 8 weeks" window
+        recent_trend, recent_label = _resolve_growth_window({"2026-W48": 4}, now)
+        assert recent_label == "last 8 weeks"
+        assert recent_trend[-1] == {"week": "2026-W48", "count": 4}
+
+    def test_icon_service_loads_all_models_not_only_last(self):
+        """Regression test: IconService._build_cache must load icons from every model directory."""
+        svc = IconService(models_dir=str(REPO_ROOT / "models"))
+        icon_map = svc.get_icon_map("tree")
+        assert "urn:sempkm:model:basic-pkm:Note" in icon_map
+        assert "urn:sempkm:model:basic-pkm:Concept" in icon_map
+        assert icon_map["urn:sempkm:model:basic-pkm:Concept"]["icon"] != "circle"
+        assert "urn:sempkm:model:crm:Contact" in icon_map
+
+    def test_ontology_diagram_uses_lazy_cytoscape_loader(self):
+        """Regression test: Relationships tab must lazy-load Cytoscape via ensureCytoscape()."""
+        tpl = (TEMPLATES_DIR / "admin" / "model_ontology_diagram.html").read_text(encoding="utf-8")
+        assert "ensureCytoscape" in tpl
+        assert "var cy = cytoscape({" not in tpl

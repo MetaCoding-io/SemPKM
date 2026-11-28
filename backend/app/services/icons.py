@@ -74,49 +74,49 @@ class IconService:
             except OSError:
                 continue
 
-            for model_id in model_ids:
+            for model_id in sorted(model_ids):
                 manifest_path = os.path.join(scan_dir, model_id, "manifest.yaml")
                 if not os.path.exists(manifest_path):
                     continue
-            try:
-                with open(manifest_path) as f:
-                    raw = yaml.safe_load(f)
-                manifest = ManifestSchema.model_validate(raw)
-                prefixes = dict(manifest.prefixes or {})
-                for icon_def in manifest.icons or []:
-                    full_iri = self._expand_prefix(icon_def.type, prefixes)
+                try:
+                    with open(manifest_path) as f:
+                        raw = yaml.safe_load(f)
+                    manifest = ManifestSchema.model_validate(raw)
+                    prefixes = dict(manifest.prefixes or {})
+                    for icon_def in manifest.icons or []:
+                        full_iri = self._expand_prefix(icon_def.type, prefixes)
 
-                    def resolve_ctx(
-                        ctx_def: Any,
-                        top_icon: str | None,
-                        top_color: str | None,
-                        default_size: int | None,
-                    ) -> IconContextDef:
-                        if ctx_def is not None:
+                        def resolve_ctx(
+                            ctx_def: Any,
+                            top_icon: str | None,
+                            top_color: str | None,
+                            default_size: int | None,
+                        ) -> IconContextDef:
+                            if ctx_def is not None:
+                                return IconContextDef(
+                                    icon=ctx_def.icon or top_icon or FALLBACK_ICON,
+                                    color=ctx_def.color or top_color or FALLBACK_COLOR,
+                                    size=ctx_def.size or default_size,
+                                )
+                            if top_icon:
+                                return IconContextDef(
+                                    icon=top_icon,
+                                    color=top_color or FALLBACK_COLOR,
+                                    size=default_size,
+                                )
                             return IconContextDef(
-                                icon=ctx_def.icon or top_icon or FALLBACK_ICON,
-                                color=ctx_def.color or top_color or FALLBACK_COLOR,
-                                size=ctx_def.size or default_size,
-                            )
-                        if top_icon:
-                            return IconContextDef(
-                                icon=top_icon,
-                                color=top_color or FALLBACK_COLOR,
+                                icon=FALLBACK_ICON,
+                                color=FALLBACK_COLOR,
                                 size=default_size,
                             )
-                        return IconContextDef(
-                            icon=FALLBACK_ICON,
-                            color=FALLBACK_COLOR,
-                            size=default_size,
-                        )
 
-                    result[full_iri] = TypeIconMap(
-                        tree=resolve_ctx(icon_def.tree, icon_def.icon, icon_def.color, 16),
-                        graph=resolve_ctx(icon_def.graph, icon_def.icon, icon_def.color, None),
-                        tab=resolve_ctx(icon_def.tab, icon_def.icon, icon_def.color, 14),
-                    )
-            except Exception:
-                continue
+                        result[full_iri] = TypeIconMap(
+                            tree=resolve_ctx(icon_def.tree, icon_def.icon, icon_def.color, 16),
+                            graph=resolve_ctx(icon_def.graph, icon_def.icon, icon_def.color, None),
+                            tab=resolve_ctx(icon_def.tab, icon_def.icon, icon_def.color, 14),
+                        )
+                except Exception:
+                    continue
         return result
 
     def _get_cache(self) -> dict[str, TypeIconMap]:

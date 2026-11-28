@@ -204,6 +204,10 @@
         height: 120px;
     }
 
+    .chart-container-bar {
+        height: 132px;
+    }
+
     /* Inference Settings list separation & tooltip badges inside tab (TOUR #8) */
     #inference-content .admin-page {
         padding: 0;
@@ -391,7 +395,7 @@
                             <h3>{{ td.label }}</h3>
                             <code class="type-local-name">{{ td.local_name }}</code>
                         </div>
-                        <button class="flip-btn" onclick="flipCard('{{ td.local_name }}')" title="Show analytics">
+                        <button class="flip-btn" onclick="flipCard('{{ td.local_name }}')" title="Show analytics" aria-label="Show {{ td.label }} analytics">
                             <i data-lucide="bar-chart-3"></i>
                         </button>
                         {% if td.comment %}
@@ -499,7 +503,7 @@
                             <i data-lucide="{{ td.icon }}" style="color: {{ td.color }}"></i>
                             <h3>{{ td.label }} &mdash; Analytics</h3>
                         </div>
-                        <button class="flip-btn" onclick="flipCard('{{ td.local_name }}')" title="Show schema">
+                        <button class="flip-btn" onclick="flipCard('{{ td.local_name }}')" title="Show schema" aria-label="Show {{ td.label }} schema">
                             <i data-lucide="list"></i>
                         </button>
                     </div>
@@ -536,7 +540,7 @@
                             {% if td.instance_count > 0 %}
                             <div class="chart-section">
                                 <div class="chart-heading-row">
-                                    <h4 class="chart-heading">Growth (last 8 weeks)</h4>
+                                    <h4 class="chart-heading">Growth ({{ td.growth_window_label or 'last 8 weeks' }})</h4>
                                     <span class="chart-meta-pill">
                                         {% if td.growth_total is defined and td.growth_total > 0 %}
                                         +{{ td.growth_total }} created
@@ -751,25 +755,38 @@
             var s = document.createElement('script');
             s.src = CHARTJS_URL;
             s.onload = function() { resolve(); };
-            s.onerror = function(err) { reject(err); };
+            s.onerror = function(err) {
+                _chartJsPromise = null;
+                reject(err);
+            };
             document.head.appendChild(s);
         });
         return _chartJsPromise;
     }
 
+    function _getChartTheme() {
+        var cs = getComputedStyle(document.documentElement);
+        var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        var tickColor = (cs.getPropertyValue('--color-text-muted') || '').trim() ||
+            (isDark ? 'rgba(154, 164, 180, 0.9)' : 'rgba(71, 85, 105, 0.9)');
+        var gridColor = isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(15, 23, 42, 0.08)';
+        var zeroBarColor = isDark ? 'rgba(148, 163, 184, 0.42)' : 'rgba(100, 116, 139, 0.35)';
+        return { tickColor: tickColor, gridColor: gridColor, zeroBarColor: zeroBarColor };
+    }
+
     function _hexToRgba(hex, alpha) {
         if (!hex || typeof hex !== 'string' || hex.charAt(0) !== '#') {
-            return 'rgba(99, 162, 255, ' + alpha + ')';
+            return 'rgba(13, 148, 136, ' + alpha + ')';
         }
         var clean = hex.slice(1);
         if (clean.length === 3) {
             clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
         }
-        if (clean.length !== 6) return 'rgba(99, 162, 255, ' + alpha + ')';
+        if (clean.length !== 6) return 'rgba(13, 148, 136, ' + alpha + ')';
         var r = parseInt(clean.slice(0, 2), 16);
         var g = parseInt(clean.slice(2, 4), 16);
         var b = parseInt(clean.slice(4, 6), 16);
-        if (isNaN(r) || isNaN(g) || isNaN(b)) return 'rgba(99, 162, 255, ' + alpha + ')';
+        if (isNaN(r) || isNaN(g) || isNaN(b)) return 'rgba(13, 148, 136, ' + alpha + ')';
         return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + alpha + ')';
     }
 
@@ -777,6 +794,7 @@
         _ensureChartJs().then(function() {
             var growthCanvas = document.getElementById('chart-growth-' + localName);
             var linksCanvas = document.getElementById('chart-links-' + localName);
+            var theme = _getChartTheme();
 
             // Growth sparkline (TOUR #6: visible points, tooltips, integer axis)
             if (growthCanvas) {
@@ -784,7 +802,7 @@
                 if (existing) existing.destroy();
 
                 var growthData = JSON.parse(growthCanvas.getAttribute('data-growth') || '[]');
-                var accent = growthCanvas.getAttribute('data-color') || '#63a2ff';
+                var accent = growthCanvas.getAttribute('data-color') || '#0d9488';
                 var labels = growthData.map(function(d) { return d.week; });
                 var counts = growthData.map(function(d) { return Number(d.count || 0); });
                 var maxVal = counts.reduce(function(m, v) { return v > m ? v : m; }, 0);
@@ -797,7 +815,7 @@
                             label: 'Created',
                             data: counts,
                             borderColor: _hexToRgba(accent, 0.95),
-                            backgroundColor: _hexToRgba(accent, 0.16),
+                            backgroundColor: _hexToRgba(accent, 0.18),
                             fill: true,
                             tension: 0.3,
                             pointRadius: 3,
@@ -826,8 +844,8 @@
                                 display: true,
                                 ticks: {
                                     maxTicksLimit: 4,
-                                    font: { size: 9 },
-                                    color: 'rgba(148, 163, 184, 0.8)',
+                                    font: { size: 10 },
+                                    color: theme.tickColor,
                                     callback: function(val, idx) {
                                         var lbl = labels[idx] || '';
                                         return lbl.indexOf('-W') >= 0 ? lbl.split('-')[1] : lbl;
@@ -842,10 +860,10 @@
                                 ticks: {
                                     precision: 0,
                                     maxTicksLimit: 4,
-                                    font: { size: 9 },
-                                    color: 'rgba(148, 163, 184, 0.8)'
+                                    font: { size: 10 },
+                                    color: theme.tickColor
                                 },
-                                grid: { color: 'rgba(148, 163, 184, 0.12)' }
+                                grid: { color: theme.gridColor }
                             }
                         },
                         animation: { duration: 350 }
@@ -859,7 +877,7 @@
                 if (existing2) existing2.destroy();
 
                 var linksData = JSON.parse(linksCanvas.getAttribute('data-links') || '[]');
-                var linkAccent = linksCanvas.getAttribute('data-color') || '#63a2ff';
+                var linkAccent = linksCanvas.getAttribute('data-color') || '#0d9488';
                 var bucketLabels = linksData.map(function(d) { return d.bucket; });
                 var bucketCounts = linksData.map(function(d) { return Number(d.count || 0); });
 
@@ -871,14 +889,14 @@
                             label: 'Objects',
                             data: bucketCounts,
                             backgroundColor: [
-                                'rgba(120, 120, 140, 0.45)',
-                                _hexToRgba(linkAccent, 0.48),
-                                _hexToRgba(linkAccent, 0.65),
-                                _hexToRgba(linkAccent, 0.82),
+                                theme.zeroBarColor,
+                                _hexToRgba(linkAccent, 0.52),
+                                _hexToRgba(linkAccent, 0.68),
+                                _hexToRgba(linkAccent, 0.84),
                                 _hexToRgba(linkAccent, 0.96)
                             ],
                             borderRadius: 3,
-                            barPercentage: 0.7
+                            barPercentage: 0.72
                         }]
                     },
                     options: {
@@ -889,13 +907,13 @@
                         scales: {
                             x: {
                                 display: true,
-                                ticks: { color: 'rgba(148,163,184,0.8)', font: { size: 10 }, precision: 0, stepSize: 1 },
-                                grid: { color: 'rgba(148,163,184,0.1)' },
+                                ticks: { color: theme.tickColor, font: { size: 10 }, precision: 0, stepSize: 1 },
+                                grid: { color: theme.gridColor },
                                 beginAtZero: true
                             },
                             y: {
                                 display: true,
-                                ticks: { color: 'rgba(148,163,184,0.8)', font: { size: 10 } },
+                                ticks: { autoSkip: false, color: theme.tickColor, font: { size: 10 } },
                                 grid: { display: false }
                             }
                         },
@@ -990,11 +1008,18 @@
             if (front) front.classList.remove('face-hidden');
             inner.classList.remove('flipped');
             if (front) container.style.height = front.scrollHeight + 'px';
+            var unflipped = false;
+            var finishUnflip = function() {
+                if (unflipped) return;
+                unflipped = true;
+                if (back) back.classList.remove('face-visible');
+            };
             inner.addEventListener('transitionend', function handler(e) {
                 if (e.propertyName !== 'transform') return;
                 inner.removeEventListener('transitionend', handler);
-                if (back) back.classList.remove('face-visible');
+                finishUnflip();
             });
+            setTimeout(finishUnflip, 650);
         } else {
             if (back) back.classList.add('face-visible');
             if (back) container.style.height = back.scrollHeight + 'px';
@@ -1043,6 +1068,29 @@
         var front = container.querySelector('.type-flip-front');
         if (front) container.style.height = front.scrollHeight + 'px';
     });
+
+    // Re-theme active Chart.js instances when user toggles Light / Dark mode
+    if (typeof MutationObserver !== 'undefined') {
+        var rootEl = document.getElementById('model-detail-root');
+        if (rootEl && !rootEl._themeObserver) {
+            var themeObserver = new MutationObserver(function() {
+                if (!document.body.contains(rootEl)) {
+                    themeObserver.disconnect();
+                    return;
+                }
+                if (typeof Chart === 'undefined') return;
+                rootEl.querySelectorAll('.type-flip-inner.flipped').forEach(function(inner) {
+                    var localName = inner.id.replace(/^flip-/, '');
+                    if (localName) initTypeCharts(localName);
+                });
+            });
+            themeObserver.observe(document.documentElement, {
+                attributes: true,
+                attributeFilter: ['data-theme']
+            });
+            rootEl._themeObserver = themeObserver;
+        }
+    }
 
     if (typeof lucide !== 'undefined') {
         lucide.createIcons();

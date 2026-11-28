@@ -41,7 +41,7 @@
             {% elif notif.type == 'Announce' %}
             <button class="primary" onclick="dismissNotification('{{ notif.id }}', 'acted')">Import</button>
             {% if notif.object_iri %}
-            <a href="/browser?iri={{ notif.object_iri }}" class="notification-link-btn">Open</a>
+            <a href="/browser/?iri={{ notif.object_iri }}" class="notification-link-btn">Open</a>
             {% endif %}
             <button onclick="dismissNotification('{{ notif.id }}')">Dismiss</button>
             {% elif notif.type == 'Update' %}
