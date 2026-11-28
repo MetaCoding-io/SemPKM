@@ -14,6 +14,8 @@ import { execSync } from 'child_process';
 import { ApiClient } from '../helpers/api-client';
 
 const BASE_URL = process.env.TEST_BASE_URL || 'http://localhost:3901';
+const TEST_COMPOSE_FILE = process.env.TEST_COMPOSE_FILE || 'docker-compose.test.yml';
+const TEST_COMPOSE_PROJECT = process.env.COMPOSE_PROJECT_NAME || '';
 const OWNER_EMAIL = 'owner@test.local';
 const MEMBER_EMAIL = 'member@example.com';
 
@@ -44,15 +46,17 @@ function repoRoot(): string {
 /** Read the setup token from the Docker API container */
 function readSetupToken(): string {
   const root = repoRoot();
+  const projectFlag = TEST_COMPOSE_PROJECT ? `-p ${TEST_COMPOSE_PROJECT} ` : '';
+  const composePrefix = `docker compose ${projectFlag}-f ${TEST_COMPOSE_FILE}`;
   try {
     return execSync(
-      'docker compose -f docker-compose.test.yml exec -T api cat /app/data/.setup-token',
+      `${composePrefix} exec -T api cat /app/data/.setup-token`,
       { cwd: root, encoding: 'utf-8', timeout: 10000 },
     ).trim();
   } catch {
     // Fallback: grep from logs
     const logs = execSync(
-      'docker compose -f docker-compose.test.yml logs api 2>&1',
+      `${composePrefix} logs api 2>&1`,
       { cwd: root, encoding: 'utf-8', timeout: 10000 },
     );
     const match = logs.match(/Setup token:\s+(\S+)/);
