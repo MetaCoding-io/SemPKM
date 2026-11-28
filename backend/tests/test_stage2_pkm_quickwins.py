@@ -738,6 +738,439 @@ console.log(JSON.stringify({{ c1, c2, c3, c4, c5, insPlain, insAutoClosed }}));
             "anchor": 16,
         }
 
+    def test_editor_wikilink_insertion_all_bracket_states_zero_stray_brackets(self):
+        editor_src = (JS_DIR / "editor.js").read_text(encoding="utf-8")
+        commonjs_src = editor_src.replace("export function ", "function ")
+        script = f"""
+const vm = require('vm');
+const sandbox = {{
+  window: {{ SemPKM: {{}} }},
+  document: {{ body: {{ appendChild: () => {{}} }}, createElement: () => ({{}}) }},
+  console,
+}};
+sandbox.globalThis = sandbox;
+vm.runInNewContext({json.dumps(commonjs_src)}, sandbox);
+
+const findCtx = sandbox.window.SemPKM.findWikilinkContext;
+const buildIns = sandbox.window.SemPKM.buildWikilinkInsert;
+
+function applyCase(doc, cursor, item) {{
+  const ctx = findCtx(doc, cursor);
+  if (!ctx) return {{ ctx: null, result: null }};
+  const spec = buildIns(doc, ctx, item);
+  const result = doc.slice(0, spec.from) + spec.insert + doc.slice(spec.to);
+  return {{ ctx, spec, result }};
+}}
+
+const item = {{ title: 'Architecture Overview', iri: 'urn:sempkm:model:basic-pkm:arch' }};
+console.log(JSON.stringify({{
+  emptyAutoClosed: applyCase('[[]]', 2, item),
+  typedAutoClosed: applyCase('[[Arch]]', 6, item),
+  noAutoClose: applyCase('[[Arch', 6, item),
+  singleTrailingBracket: applyCase('[[Arch]', 6, item),
+  spaceBeforeDoubleClose: applyCase('[[Arch ]]', 6, item),
+  spaceBeforeSingleClose: applyCase('[[ ]', 2, item),
+  cursorInsideExisting: applyCase('See [[Ar|ch]] next'.replace('|', ''), 8, item),
+  preservesFollowingWikilink: applyCase('See [[Arch and [[Other]]', 10, item),
+  preservesOuterBracket: applyCase('[outer [[Arch]]]', 13, item),
+}}));
+"""
+        proc = subprocess.run(
+            ["node", "-e", script],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        out = json.loads(proc.stdout)
+        assert out["emptyAutoClosed"]["result"] == "[[Architecture Overview]]"
+        assert out["typedAutoClosed"]["result"] == "[[Architecture Overview]]"
+        assert out["noAutoClose"]["result"] == "[[Architecture Overview]]"
+        assert out["singleTrailingBracket"]["result"] == "[[Architecture Overview]]"
+        assert out["spaceBeforeDoubleClose"]["result"] == "[[Architecture Overview]]"
+        assert out["spaceBeforeSingleClose"]["result"] == "[[Architecture Overview]]"
+        assert out["cursorInsideExisting"]["result"] == "See [[Architecture Overview]] next"
+        assert out["preservesFollowingWikilink"]["result"] == "See [[Architecture Overview]] and [[Other]]"
+        assert out["preservesOuterBracket"]["result"] == "[outer [[Architecture Overview]]]"
+
+    def test_markdown_render_wikilinks_dompurify_and_click_navigation(self):
+        md_src = (JS_DIR / "markdown-render.js").read_text(encoding="utf-8")
+        script = f"""
+const vm = require('vm');
+
+// Minimal faithful Marked + DOMPurify harness (independent of node_modules)
+class FakeMarked {{
+  constructor() {{ this.extensions = []; }}
+  use(cfg) {{
+    if (cfg && Array.isArray(cfg.extensions)) {{
+      this.extensions.push(...cfg.extensions);
+    }}
+  }}
+  parse(text) {{
+    const ext = this.extensions.find((e) => e.name === 'sempkmWikilink');
+    // Skip fenced code blocks and inline backtick code spans like real Marked
+    const parts = text.split(/(```[\\s\\S]*?```|`[^`]+`)/g);
+    const rendered = parts.map((chunk) => {{
+      if (chunk.startsWith('`')) return '<code>' + chunk.replace(/^`+|`+$/g, '') + '</code>';
+      let out = '';
+      let rest = chunk;
+      while (rest.length > 0) {{
+        const idx = ext ? ext.start(rest) : undefined;
+        if (idx === undefined || idx < 0) {{
+          out += rest;
+          break;
+        }}
+        if (idx > 0) {{
+          out += rest.slice(0, idx);
+          rest = rest.slice(idx);
+        }}
+        const tok = ext.tokenizer(rest);
+        if (tok && tok.type === 'sempkmWikilink') {{
+          out += ext.renderer(tok);
+          rest = rest.slice(tok.raw.length);
+        }} else if (tok && tok.type === 'text') {{
+          out += tok.text;
+          rest = rest.slice(tok.raw.length);
+        }} else {{
+          out += rest[0];
+          rest = rest.slice(1);
+        }}
+      }}
+      return out;
+    }}).join('');
+    return '<p>' + rendered + '</p>';
+  }}
+}}
+
+const dompurifyCalls = [];
+const openedTabs = [];
+const toasts = [];
+let clickHandler = null;
+
+const sandbox = {{
+  window: {{
+    SemPKM: {{
+      openTab: (iri, title) => openedTabs.push({{ iri, title }}),
+      showToast: (msg) => toasts.push(msg),
+    }},
+    fetch: async (url) => {{
+      if (String(url).startsWith('/api/objects/suggest')) {{
+        if (String(url).includes('Architecture%20Overview')) {{
+          return {{
+            ok: true,
+            json: async () => [{{ iri: 'urn:sempkm:note:arch', title: 'Architecture Overview' }}],
+          }};
+        }}
+        return {{ ok: true, json: async () => [] }};
+      }}
+      return {{ ok: true, json: async () => ({{ resolved: {{}} }}) }};
+    }},
+  }},
+  document: {{
+    addEventListener: (evt, fn) => {{ if (evt === 'click') clickHandler = fn; }},
+    getElementById: () => null,
+  }},
+  marked: {{ Marked: FakeMarked }},
+  DOMPurify: {{
+    sanitize: (html, cfg) => {{
+      dompurifyCalls.push({{ html, cfg }});
+      // Simulate DOMPurify stripping inline handlers & javascript: hrefs while preserving data-wikilink-*
+      return html.replace(/\\son\\w+="[^"]*"/gi, '').replace(/href="javascript:[^"]*"/gi, 'href="#"');
+    }},
+  }},
+  console,
+  encodeURIComponent,
+}};
+sandbox.globalThis = sandbox;
+vm.runInNewContext({json.dumps(md_src)}, sandbox);
+
+const renderHtml = sandbox.window.SemPKM.renderMarkdownToHtml;
+const htmlPlain = renderHtml('See [[Architecture Overview]] now');
+const htmlIri = renderHtml('See [[urn:sempkm:model:basic-pkm:note-1|Architecture Overview]]');
+const htmlIriFrag = renderHtml('Ref [[https://example.org/ns#Item|My Item]]');
+const htmlAlias = renderHtml('See [[Architecture Overview|Arch]] and [[Architecture Overview#Decisions]]');
+const htmlProtected = renderHtml('Embed ![[img.png]] and `[[Code Link]]` and ```\\n[[Block Link]]\\n```');
+const htmlXss = renderHtml('[[<img src=x onerror=alert(1)>]]');
+
+function makeLink(attrs) {{
+  const classes = new Set();
+  const map = Object.assign({{}}, attrs);
+  return {{
+    attrs: map,
+    textContent: map._text || '',
+    classList: {{
+      add: (c) => classes.add(c),
+      remove: (c) => classes.delete(c),
+      contains: (c) => classes.has(c),
+    }},
+    getAttribute: (k) => (k in map ? map[k] : null),
+    setAttribute: (k, v) => {{ map[k] = v; }},
+    closest: (sel) => (sel === 'a.sempkm-wikilink' ? thisLink : null),
+  }};
+  var thisLink;
+}}
+
+function makeAnchor(attrs) {{
+  const classes = new Set();
+  const map = Object.assign({{}}, attrs);
+  const el = {{
+    attrs: map,
+    textContent: map._text || '',
+    classList: {{
+      add: (c) => classes.add(c),
+      remove: (c) => classes.delete(c),
+      contains: (c) => classes.has(c),
+    }},
+    getAttribute: (k) => (k in map ? map[k] : null),
+    setAttribute: (k, v) => {{ map[k] = v; }},
+  }};
+  el.closest = (sel) => (sel === 'a.sempkm-wikilink' ? el : null);
+  return el;
+}}
+
+(async () => {{
+  const iriAnchor = makeAnchor({{ 'data-wikilink-iri': 'urn:sempkm:direct', 'data-wikilink-title': 'Direct Note', _text: 'Direct Note' }});
+  clickHandler({{ target: iriAnchor, preventDefault: () => {{}} }});
+
+  const titleAnchor = makeAnchor({{ 'data-wikilink-title': 'Architecture Overview', _text: 'Architecture Overview' }});
+  clickHandler({{ target: titleAnchor, preventDefault: () => {{}} }});
+
+  const missingAnchor = makeAnchor({{ 'data-wikilink-title': 'Does Not Exist', _text: 'Does Not Exist' }});
+  clickHandler({{ target: missingAnchor, preventDefault: () => {{}} }});
+
+  await new Promise((r) => setTimeout(r, 20));
+  console.log(JSON.stringify({{
+    htmlPlain,
+    htmlIri,
+    htmlIriFrag,
+    htmlAlias,
+    htmlProtected,
+    htmlXss,
+    dompurifyAddAttr: dompurifyCalls[0] && dompurifyCalls[0].cfg && dompurifyCalls[0].cfg.ADD_ATTR,
+    openedTabs,
+    toasts,
+    cachedIriOnTitleAnchor: titleAnchor.getAttribute('data-wikilink-iri'),
+  }}));
+}})();
+"""
+        proc = subprocess.run(
+            ["node", "-e", script],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        out = json.loads(proc.stdout)
+        assert (
+            '<a href="#" class="sempkm-wikilink" data-wikilink-title="Architecture Overview">Architecture Overview</a>'
+            in out["htmlPlain"]
+        )
+        assert "[[Architecture Overview]]" not in out["htmlPlain"]
+        assert (
+            '<a href="#" class="sempkm-wikilink" data-wikilink-iri="urn:sempkm:model:basic-pkm:note-1" data-wikilink-title="Architecture Overview">Architecture Overview</a>'
+            in out["htmlIri"]
+        )
+        assert 'data-wikilink-iri="https://example.org/ns#Item"' in out["htmlIriFrag"]
+        assert ">My Item</a>" in out["htmlIriFrag"]
+        assert (
+            '<a href="#" class="sempkm-wikilink" data-wikilink-title="Architecture Overview">Arch</a>'
+            in out["htmlAlias"]
+        )
+        assert (
+            '<a href="#" class="sempkm-wikilink" data-wikilink-title="Architecture Overview">Architecture Overview#Decisions</a>'
+            in out["htmlAlias"]
+        )
+        assert "![[img.png]]" in out["htmlProtected"]
+        assert "sempkm-wikilink" not in out["htmlProtected"]
+        assert "<img" not in out["htmlXss"]
+        assert "&lt;img src=x onerror=alert(1)&gt;" in out["htmlXss"]
+        assert out["dompurifyAddAttr"] == ["data-wikilink-iri", "data-wikilink-title"]
+        assert out["openedTabs"] == [
+            {"iri": "urn:sempkm:direct", "title": "Direct Note"},
+            {"iri": "urn:sempkm:note:arch", "title": "Architecture Overview"},
+        ]
+        assert out["cachedIriOnTitleAnchor"] == "urn:sempkm:note:arch"
+        assert any("Does Not Exist" in msg for msg in out["toasts"])
+
+    def test_workspace_home_watermark_uses_direct_fetch_and_handles_errors(self):
+        layout_src = (JS_DIR / "workspace-layout.js").read_text(encoding="utf-8")
+        script = f"""
+const vm = require('vm');
+
+let capturedWatermarkFactory = null;
+const htmxAjaxCalls = [];
+const htmxProcessCalls = [];
+const lucideCalls = [];
+const fetchCalls = [];
+let fetchMode = 'ok';
+
+function makeElement(tag) {{
+  const attrs = {{}};
+  const listeners = {{}};
+  return {{
+    tagName: tag.toUpperCase(),
+    className: '',
+    innerHTML: '',
+    isConnected: true,
+    style: {{ setProperty: () => {{}} }},
+    dataset: {{}},
+    setAttribute: (k, v) => {{ attrs[k] = v; }},
+    getAttribute: (k) => attrs[k] || null,
+    addEventListener: (evt, fn) => {{ listeners[evt] = fn; }},
+    removeEventListener: (evt, fn) => {{ if (listeners[evt] === fn) delete listeners[evt]; }},
+    appendChild: (node) => {{
+      if (node && node._text !== undefined) this.innerHTML += node._text;
+    }},
+    querySelectorAll: () => [],
+    _listeners: listeners,
+    _attrs: attrs,
+  }};
+}}
+
+class FakeDockview {{
+  constructor(container, opts) {{
+    capturedWatermarkFactory = opts.createWatermarkComponent;
+    this.panels = [];
+  }}
+  onDidLayoutChange() {{}}
+  onDidActivePanelChange() {{}}
+  onDidRemovePanel() {{}}
+  toJSON() {{ return {{ grid: {{}}, panels: [] }}; }}
+  fromJSON() {{}}
+}}
+
+const sandbox = {{
+  window: {{
+    SemPKM: {{}},
+    'dockview-core': {{ DockviewComponent: FakeDockview }},
+    htmx: {{
+      ajax: (...args) => {{ htmxAjaxCalls.push(args); return Promise.resolve(); }},
+      process: (el) => {{ htmxProcessCalls.push(el); }},
+    }},
+    lucide: {{
+      createIcons: (opts) => {{ lucideCalls.push(opts); }},
+    }},
+    fetch: async (url, opts) => {{
+      fetchCalls.push({{ url, opts }});
+      if (fetchMode === 'ok') {{
+        return {{
+          ok: true,
+          status: 200,
+          redirected: false,
+          url: '/browser/home',
+          text: async () => '<div class="workspace-home">Loaded Home</div>',
+        }};
+      }}
+      if (fetchMode === '500') {{
+        return {{ ok: false, status: 500, redirected: false, url: '/browser/home', text: async () => 'err' }};
+      }}
+      if (fetchMode === 'network') {{
+        throw new Error('Network offline');
+      }}
+      return {{ ok: false, status: 401, redirected: false, url: '/browser/home', text: async () => '' }};
+    }},
+    location: {{ href: 'http://localhost:4000/browser/' }},
+    addEventListener: () => {{}},
+  }},
+  document: {{
+    body: {{ addEventListener: () => {{}} }},
+    addEventListener: () => {{}},
+    getElementById: (id) => (id === 'editor-groups-container' ? makeElement('div') : null),
+    createElement: (tag) => {{
+      const el = makeElement(tag);
+      el.appendChild = (node) => {{
+        if (node && node._text !== undefined) {{
+          el.innerHTML = String(node._text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+        }}
+      }};
+      return el;
+    }},
+    createTextNode: (t) => ({{ _text: t }}),
+    querySelectorAll: () => [],
+  }},
+  localStorage: {{ getItem: () => null, setItem: () => {{}}, removeItem: () => {{}} }},
+  sessionStorage: {{ getItem: () => null, removeItem: () => {{}} }},
+  AbortController,
+  setTimeout,
+  clearTimeout,
+  URL,
+  console,
+}};
+sandbox.globalThis = sandbox;
+sandbox.fetch = sandbox.window.fetch;
+vm.runInNewContext({json.dumps(layout_src)}, sandbox);
+sandbox.window.SemPKM.initWorkspaceLayout();
+
+(async () => {{
+  // 1. Two simultaneous empty watermarks both load cleanly via direct fetch (NOT htmx.ajax)
+  const wm1 = capturedWatermarkFactory();
+  const wm2 = capturedWatermarkFactory();
+  wm1.init();
+  wm2.init();
+  await new Promise((r) => setTimeout(r, 20));
+  const wm1HtmlOk = wm1.element.innerHTML;
+  const wm2HtmlOk = wm2.element.innerHTML;
+
+  // 2. HTTP 500 renders actionable error fallback with Retry button (no stuck skeleton)
+  fetchMode = '500';
+  const wmErr = capturedWatermarkFactory();
+  wmErr.init();
+  await new Promise((r) => setTimeout(r, 20));
+  const errHtml = wmErr.element.innerHTML;
+
+  // 3. Clicking Retry button recovers when server comes back
+  fetchMode = 'ok';
+  const retryBtn = {{
+    getAttribute: (k) => (k === 'data-wh-action' ? 'retry-home' : null),
+    closest: (sel) => (sel === '[data-wh-action]' ? retryBtn : null),
+  }};
+  wmErr.element._listeners.click({{
+    target: retryBtn,
+    currentTarget: wmErr.element,
+    preventDefault: () => {{}},
+  }});
+  await new Promise((r) => setTimeout(r, 20));
+  const recoveredHtml = wmErr.element.innerHTML;
+
+  // 4. Clean disposal
+  wm1.dispose();
+  wm2.dispose();
+  wmErr.dispose();
+
+  console.log(JSON.stringify({{
+    htmxAjaxCallsCount: htmxAjaxCalls.length,
+    htmxProcessCallsCount: htmxProcessCalls.length,
+    lucideCallsCount: lucideCalls.length,
+    fetchUrls: fetchCalls.map((c) => c.url),
+    firstFetchHeaders: fetchCalls[0] && fetchCalls[0].opts && fetchCalls[0].opts.headers,
+    firstFetchCreds: fetchCalls[0] && fetchCalls[0].opts && fetchCalls[0].opts.credentials,
+    wm1HtmlOk,
+    wm2HtmlOk,
+    errHtml,
+    recoveredHtml,
+  }}));
+}})();
+"""
+        proc = subprocess.run(
+            ["node", "-e", script],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        out = json.loads(proc.stdout)
+        assert out["htmxAjaxCallsCount"] == 0, "Must use direct fetch, never htmx.ajax on document.body"
+        assert out["firstFetchCreds"] == "same-origin"
+        assert out["firstFetchHeaders"]["HX-Request"] == "true"
+        assert "Loaded Home" in out["wm1HtmlOk"]
+        assert "Loaded Home" in out["wm2HtmlOk"]
+        assert out["htmxProcessCallsCount"] >= 3
+        assert out["lucideCallsCount"] >= 3
+        assert 'data-testid="workspace-home-error"' in out["errHtml"]
+        assert 'data-wh-action="retry-home"' in out["errHtml"]
+        assert "workspace-home-loading" not in out["errHtml"]
+        assert "Loaded Home" in out["recoveredHtml"]
+
     def test_open_canvas_tab_preserves_default_and_supports_named_sessions(self):
         workspace_js = (JS_DIR / "workspace.js").read_text(encoding="utf-8")
         layout_js = (JS_DIR / "workspace-layout.js").read_text(encoding="utf-8")

@@ -313,9 +313,35 @@
     // No panels needed; workspace.js will add panels as user navigates.
   }
 
-  // Active Workspace Home watermark element (when no tabs are open)
-  var _activeHomeEl = null;
+  // Active Workspace Home watermark elements (supports multiple empty groups safely)
+  var _activeHomeEls = typeof Set !== 'undefined' ? new Set() : [];
   var _homeRefreshTimer = null;
+  var _HOME_FETCH_TIMEOUT_MS = 15000;
+
+  function _trackHomeEl(el) {
+    if (!el) return;
+    if (typeof _activeHomeEls.add === 'function') {
+      _activeHomeEls.add(el);
+    } else if (_activeHomeEls.indexOf(el) === -1) {
+      _activeHomeEls.push(el);
+    }
+  }
+
+  function _untrackHomeEl(el) {
+    if (!el) return;
+    if (typeof _activeHomeEls.delete === 'function') {
+      _activeHomeEls.delete(el);
+    } else {
+      var idx = _activeHomeEls.indexOf(el);
+      if (idx !== -1) _activeHomeEls.splice(idx, 1);
+    }
+  }
+
+  function _forEachHomeEl(cb) {
+    if (typeof _activeHomeEls.forEach === 'function') {
+      _activeHomeEls.forEach(cb);
+    }
+  }
 
   function _renderWorkspaceHomeSkeleton(el) {
     el.innerHTML =
@@ -335,9 +361,38 @@
       '</div>';
   }
 
+  function _renderWorkspaceHomeError(el, message, showSignIn) {
+    var safeMsg = _escapeHtml(message || 'Workspace Home could not be loaded right now.');
+    var primaryAction = showSignIn
+      ? '<a class="wh-inline-btn" href="/login.html?next=%2Fbrowser%2F">Sign in</a>'
+      : '<button type="button" class="wh-inline-btn" data-wh-action="retry-home" data-testid="wh-retry-btn">' +
+          '<i data-lucide="refresh-cw"></i>' +
+          '<span>Retry</span>' +
+        '</button>';
+    el.innerHTML =
+      '<div class="workspace-home">' +
+        '<div class="wh-error-state" role="status" data-testid="workspace-home-error">' +
+          '<h2 class="wh-error-title">Workspace Home unavailable</h2>' +
+          '<p class="wh-error-message">' + safeMsg + '</p>' +
+          '<div class="wh-error-actions">' +
+            primaryAction +
+            '<button type="button" class="wh-section-action" data-wh-action="quick-capture">' +
+              '<i data-lucide="zap"></i>' +
+              '<span>Quick Capture</span>' +
+            '</button>' +
+          '</div>' +
+          '<p class="hint wh-fallback-hint">You can still select an object from the Explorer or press <kbd>Ctrl+K</kbd> / <kbd>Alt+N</kbd>.</p>' +
+        '</div>' +
+      '</div>';
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+      window.lucide.createIcons({ root: el });
+    }
+  }
+
   function _handleWorkspaceHomeClick(e) {
     var target = e.target;
     if (!target || typeof target.closest !== 'function') return;
+    var hostEl = e.currentTarget || target.closest('.workspace-home-host');
 
     var openBtn = target.closest('[data-wh-open-iri]');
     if (openBtn) {
@@ -364,7 +419,18 @@
     var actionBtn = target.closest('[data-wh-action]');
     if (!actionBtn) return;
     var action = actionBtn.getAttribute('data-wh-action');
-    if (action === 'quick-capture') {
+    if (action === 'retry-home') {
+      e.preventDefault();
+      if (hostEl) {
+        _renderWorkspaceHomeSkeleton(hostEl);
+        _loadWorkspaceHomeInto(hostEl);
+      }
+    } else if (action === 'refresh-home') {
+      e.preventDefault();
+      if (hostEl) {
+        _loadWorkspaceHomeInto(hostEl);
+      }
+    } else if (action === 'quick-capture') {
       e.preventDefault();
       if (typeof window.SemPKM.openQuickCapture === 'function') {
         window.SemPKM.openQuickCapture();
@@ -398,46 +464,126 @@
   }
 
   function _loadWorkspaceHomeInto(el) {
-    if (!el || !el.isConnected) return;
-    var finish = function () {
-      if (window.lucide && typeof window.lucide.createIcons === 'function') {
-        window.lucide.createIcons({ root: el });
+    if (!el) return;
+    var state = el._whState;
+    if (!state) {
+      state = { disposed: false, abort: null, seq: 0, timeoutId: null };
+      el._whState = state;
+    }
+    if (state.disposed) return;
+
+    // Abort any prior in-flight load for this specific watermark element
+    if (state.abort) {
+      try { state.abort.abort(); } catch (_) {}
+      state.abort = null;
+    }
+    if (state.timeoutId) {
+      clearTimeout(state.timeoutId);
+      state.timeoutId = null;
+    }
+
+    var seq = ++state.seq;
+    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    state.abort = controller;
+
+    if (controller) {
+      state.timeoutId = setTimeout(function () {
+        if (state.seq === seq && state.abort === controller) {
+          try { controller.abort(); } catch (_) {}
+          if (!state.disposed) {
+            _renderWorkspaceHomeError(el, 'Loading Workspace Home timed out. Check your connection and retry.');
+          }
+        }
+      }, _HOME_FETCH_TIMEOUT_MS);
+    }
+
+    var clearTimers = function () {
+      if (state.timeoutId) {
+        clearTimeout(state.timeoutId);
+        state.timeoutId = null;
+      }
+      if (state.abort === controller) {
+        state.abort = null;
       }
     };
-    if (typeof window.htmx !== 'undefined' && typeof window.htmx.ajax === 'function') {
-      window.htmx.ajax('GET', '/browser/home', { target: el, swap: 'innerHTML' })
-        .then(finish)
-        .catch(function () {
-          el.innerHTML =
-            '<p>Select an object from the Explorer to open it here.</p>' +
-            '<p class="hint">Or press <kbd>Ctrl+K</kbd> or <kbd>F1</kbd> to open the command palette.</p>';
-        });
-      return;
+
+    var fetchOpts = {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: {
+        'HX-Request': 'true',
+        'Accept': 'text/html'
+      }
+    };
+    if (controller) {
+      fetchOpts.signal = controller.signal;
     }
-    var fetchFn = (window.SemPKM && window.SemPKM.apiFetch) || window.apiFetch || window.fetch;
-    fetchFn('/browser/home', { credentials: 'same-origin', silent: true })
-      .then(function (resp) { return resp && resp.ok ? resp.text() : Promise.reject(); })
-      .then(function (html) {
-        if (!el.isConnected) return;
-        el.innerHTML = html;
-        finish();
+
+    // Use direct fetch instead of htmx.ajax() so concurrent boot-time htmx.ajax
+    // requests on document.body (which share htmx's single-slot "last" queue)
+    // can never drop /browser/home, and HTTP 4xx/5xx errors always show fallback UI.
+    var fetchFn = typeof window.fetch === 'function' ? window.fetch.bind(window) : fetch;
+    return fetchFn('/browser/home', fetchOpts)
+      .then(function (resp) {
+        if (state.disposed || state.seq !== seq) return null;
+        if (!resp) {
+          throw new Error('No response from server.');
+        }
+        if (resp.status === 401) {
+          clearTimers();
+          _renderWorkspaceHomeError(el, 'Your session has expired. Please sign in again.', true);
+          return null;
+        }
+        if (!resp.ok) {
+          var httpErr = new Error('Server returned HTTP ' + resp.status + '.');
+          httpErr.status = resp.status;
+          throw httpErr;
+        }
+        if (resp.redirected && resp.url && resp.url.indexOf('/login.html') !== -1) {
+          clearTimers();
+          _renderWorkspaceHomeError(el, 'Your session has expired. Please sign in again.', true);
+          return null;
+        }
+        return resp.text();
       })
-      .catch(function () {
-        if (!el.isConnected) return;
-        el.innerHTML =
-          '<p>Select an object from the Explorer to open it here.</p>' +
-          '<p class="hint">Or press <kbd>Ctrl+K</kbd> or <kbd>F1</kbd> to open the command palette.</p>';
+      .then(function (html) {
+        clearTimers();
+        if (html === null || state.disposed || state.seq !== seq) return;
+        var trimmed = String(html || '').trim();
+        if (!trimmed) {
+          _renderWorkspaceHomeError(el, 'Workspace Home returned an empty response.');
+          return;
+        }
+        // Guard against full-page auth redirects being injected into the watermark pane
+        if (/^<!doctype\s+html/i.test(trimmed) || /^<html[\s>]/i.test(trimmed)) {
+          _renderWorkspaceHomeError(el, 'Your session has expired. Please sign in again.', true);
+          return;
+        }
+        el.innerHTML = trimmed;
+        if (window.htmx && typeof window.htmx.process === 'function') {
+          try { window.htmx.process(el); } catch (_) {}
+        }
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons({ root: el });
+        }
+      })
+      .catch(function (err) {
+        clearTimers();
+        if (state.disposed || state.seq !== seq) return;
+        if (err && err.name === 'AbortError') return;
+        _renderWorkspaceHomeError(el, (err && err.message) ? err.message : 'Unable to load Workspace Home.');
       });
   }
 
   function refreshWorkspaceHome() {
-    if (!_activeHomeEl || !_activeHomeEl.isConnected) return;
     if (_homeRefreshTimer) clearTimeout(_homeRefreshTimer);
     _homeRefreshTimer = setTimeout(function () {
       _homeRefreshTimer = null;
-      if (_activeHomeEl && _activeHomeEl.isConnected) {
-        _loadWorkspaceHomeInto(_activeHomeEl);
-      }
+      _forEachHomeEl(function (el) {
+        if (el && el.isConnected && (!el._whState || !el._whState.disposed)) {
+          _loadWorkspaceHomeInto(el);
+        }
+      });
     }, 200);
   }
 
@@ -482,24 +628,33 @@
         var el = document.createElement('div');
         el.className = 'editor-empty workspace-home-host';
         el.setAttribute('data-testid', 'workspace-home');
+        el._whState = { disposed: false, abort: null, seq: 0, timeoutId: null };
         _renderWorkspaceHomeSkeleton(el);
         el.addEventListener('click', _handleWorkspaceHomeClick);
         return {
           element: el,
           init: function () {
-            _activeHomeEl = el;
-            // Defer slightly so Dockview attaches `el` to the DOM before htmx swaps into it
-            requestAnimationFrame(function () {
-              if (_activeHomeEl === el && el.isConnected) {
-                _loadWorkspaceHomeInto(el);
-              }
-            });
+            el._whState.disposed = false;
+            _trackHomeEl(el);
+            // Fetch immediately on mount (no rAF gate so background tabs and
+            // rapid fromJSON()/multi-group layouts never leave skeletons stuck).
+            _loadWorkspaceHomeInto(el);
           },
           dispose: function () {
-            el.removeEventListener('click', _handleWorkspaceHomeClick);
-            if (_activeHomeEl === el) {
-              _activeHomeEl = null;
+            var st = el._whState;
+            if (st) {
+              st.disposed = true;
+              if (st.timeoutId) {
+                clearTimeout(st.timeoutId);
+                st.timeoutId = null;
+              }
+              if (st.abort) {
+                try { st.abort.abort(); } catch (_) {}
+                st.abort = null;
+              }
             }
+            el.removeEventListener('click', _handleWorkspaceHomeClick);
+            _untrackHomeEl(el);
           }
         };
       },

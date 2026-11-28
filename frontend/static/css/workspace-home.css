@@ -950,3 +950,102 @@ dialog.sempkm-dialog.sempkm-quick-capture {
   font-size: 0.78rem;
   color: var(--color-text-faint);
 }
+
+/* --------------------------------------------------------------------------
+   Workspace Home Refresh Button & Error Fallback State
+   -------------------------------------------------------------------------- */
+
+.wh-refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--dur-fast), color var(--dur-fast), background var(--dur-fast);
+}
+
+.wh-refresh-btn:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  background: var(--color-accent-subtle);
+}
+
+.wh-refresh-btn svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+
+.wh-error-state {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  padding: 24px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  box-shadow: var(--shadow-sm);
+}
+
+.wh-error-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.wh-error-message {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--color-text-muted);
+}
+
+.wh-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* --------------------------------------------------------------------------
+   Rendered Markdown [[wikilink]] Anchors (.sempkm-wikilink)
+   -------------------------------------------------------------------------- */
+
+.markdown-body a.sempkm-wikilink,
+a.sempkm-wikilink {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
+  font-weight: 500;
+  text-decoration: none;
+  border-bottom: 1px solid var(--color-accent-border);
+  cursor: pointer;
+  transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast);
+}
+
+.markdown-body a.sempkm-wikilink:hover,
+a.sempkm-wikilink:hover {
+  background: var(--color-accent-muted);
+  color: var(--color-accent-hover);
+  border-bottom-color: var(--color-accent);
+  text-decoration: none;
+}
+
+.markdown-body a.sempkm-wikilink.is-resolving,
+a.sempkm-wikilink.is-resolving {
+  opacity: 0.65;
+  cursor: wait;
+}

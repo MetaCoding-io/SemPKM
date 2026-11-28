@@ -109,26 +109,63 @@ export function findWikilinkContext(docText, cursorPos) {
 
 /**
  * Build the replacement range and inserted text for a selected wikilink item.
- * Consumes auto-closed trailing `]]` immediately following the cursor so we
- * never produce `[[Title]]]]`.
+ * Cleanly replaces from the opening `[[` through any auto-closed or leftover
+ * trailing `]` / `]]` (including spaces before closing brackets or remaining
+ * text inside an already-closed `[[...|...]]` link) so we never emit stray
+ * `[` or `]` brackets.
  *
  * @param {string} docText
  * @param {{ from: number, to: number }} context
- * @param {{ title: string, iri?: string }} item
+ * @param {{ title?: string, iri?: string }} item
  * @returns {{ from: number, to: number, insert: string, anchor: number }}
  */
 export function buildWikilinkInsert(docText, context, item) {
-  var title = (item && item.title) ? String(item.title) : '';
-  var replaceTo = context.to;
-  if (typeof docText === 'string' && docText.slice(replaceTo, replaceTo + 2) === ']]') {
-    replaceTo += 2;
+  var title = (item && item.title) ? String(item.title).trim() : '';
+  if (!title && item && item.iri) {
+    title = String(item.iri).trim();
   }
+
+  var from = context.from;
+  var replaceTo = context.to;
+  if (typeof docText === 'string') {
+    var docLen = docText.length;
+    if (from < 0) from = 0;
+    if (from > docLen) from = docLen;
+    if (replaceTo < from) replaceTo = from;
+    if (replaceTo > docLen) replaceTo = docLen;
+
+    var lineEnd = docText.indexOf('\n', replaceTo);
+    if (lineEnd === -1) lineEnd = docLen;
+    var afterCursor = docText.slice(replaceTo, lineEnd);
+
+    if (afterCursor.slice(0, 2) === ']]') {
+      // Auto-closed `[[]]` or `[[query]]`
+      replaceTo += 2;
+    } else if (afterCursor.charAt(0) === ']') {
+      // Single auto-closed or leftover trailing `[[query]`
+      replaceTo += 1;
+    } else {
+      // Handle whitespace before closing brackets (`[[query ]]` / `[[ ]`) or
+      // cursor positioned inside an already-closed wikilink (`[[Ar|ch]]`),
+      // without ever crossing an opening `[` or newline.
+      var closeDouble = afterCursor.match(/^[^\[\]]*\]\]/);
+      if (closeDouble) {
+        replaceTo += closeDouble[0].length;
+      } else {
+        var closeSingleWithSpace = afterCursor.match(/^[ \t]+\]/);
+        if (closeSingleWithSpace) {
+          replaceTo += closeSingleWithSpace[0].length;
+        }
+      }
+    }
+  }
+
   var insert = '[[' + title + ']]';
   return {
-    from: context.from,
+    from: from,
     to: replaceTo,
     insert: insert,
-    anchor: context.from + insert.length
+    anchor: from + insert.length
   };
 }
 
@@ -221,7 +258,9 @@ function _createWikilinkController() {
     if (!chosen) return false;
 
     var docText = currentView.state.doc.toString();
-    var spec = buildWikilinkInsert(docText, activeContext, chosen);
+    var sel = currentView.state.selection.main;
+    var liveCtx = findWikilinkContext(docText, sel.head) || activeContext;
+    var spec = buildWikilinkInsert(docText, liveCtx, chosen);
     currentView.dispatch({
       changes: { from: spec.from, to: spec.to, insert: spec.insert },
       selection: { anchor: spec.anchor }
@@ -368,6 +407,7 @@ function _createWikilinkController() {
     if (!isOpen) return false;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
+      event.stopPropagation();
       if (items.length > 0) {
         activeIndex = (activeIndex + 1) % items.length;
         _updateActiveClass();
@@ -376,6 +416,7 @@ function _createWikilinkController() {
     }
     if (event.key === 'ArrowUp') {
       event.preventDefault();
+      event.stopPropagation();
       if (items.length > 0) {
         activeIndex = (activeIndex - 1 + items.length) % items.length;
         _updateActiveClass();
@@ -385,6 +426,7 @@ function _createWikilinkController() {
     if (event.key === 'Enter' || event.key === 'Tab') {
       if (items.length > 0) {
         event.preventDefault();
+        event.stopPropagation();
         return _accept(activeIndex);
       }
       close();
@@ -392,6 +434,7 @@ function _createWikilinkController() {
     }
     if (event.key === 'Escape') {
       event.preventDefault();
+      event.stopPropagation();
       close();
       return true;
     }
