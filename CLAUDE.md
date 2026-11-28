@@ -137,9 +137,18 @@ setTimeout(function() {
 
 See memory/MEMORY.md for full details. Short version:
 
-- **No rebuild needed:** Python code, templates, CSS, JS, migrations — all hot-reloaded via volume mounts
+- **No rebuild needed:** Python code, templates, migrations, docs — hot-reloaded via volume mounts
+- **Frontend rebuild needed:** `frontend/static/css/*.css` and `frontend/static/js/*.js` — run `docker compose build frontend && docker compose up -d frontend`
 - **Rebuild needed:** `pyproject.toml` (deps), `Dockerfile` changes
 - **nginx.conf changes:** `docker compose restart frontend` (no rebuild)
+
+**Why CSS/JS need a rebuild:** `frontend/build.js` minifies every file in `static/css/` and `static/js/` into content-hashed files (`workspace-7cd7ff1e.min.css`) plus a `manifest.json`. Templates reference assets through the `asset_url` filter (`{{ 'workspace.css' | asset_url }}`), which resolves to `/assets/<hashed-file>` whenever the manifest lists that name — so the volume-mounted source file is never served to templated pages. The frontend entrypoint copies the build output into the shared `/srv/built-assets` volume on start, and the API hot-reloads the manifest. Only files referenced by raw paths (e.g. `/css/style.css` in the static `login.html`/`setup.html`/`invite.html`, `/js/favicon-active.js`) and top-level static files (favicons) are served straight from the mount.
+
+**Verify a CSS/JS change is live:** check the hashed name changed and the rule is in it:
+```bash
+f=$(docker compose exec -T api python -c "from app.template_helpers import asset_url; print(asset_url('workspace.css'))" | tr -d '\r')
+curl -s localhost:4000$f | grep -o '.my-selector{[^}]*}'
+```
 
 **Volume mounts (docker-compose.yml):**
 - `./backend/app:/app/app` — Python application code

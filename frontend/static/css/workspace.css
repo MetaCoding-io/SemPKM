@@ -3572,7 +3572,8 @@ tr:hover .rbox-edit-btn {
 /* Docs page layout */
 .docs-page {
   padding: 24px 32px;
-  max-width: 800px;
+  max-width: 1280px;
+  margin: 0 auto;
 }
 
 .docs-page-header {
@@ -3608,8 +3609,8 @@ tr:hover .rbox-edit-btn {
 }
 
 .docs-cards {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
   gap: 12px;
 }
 
@@ -3664,9 +3665,9 @@ tr:hover .rbox-edit-btn {
 }
 
 .docs-links {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 4px 16px;
 }
 
 .docs-link-item {
@@ -3694,10 +3695,15 @@ tr:hover .rbox-edit-btn {
 }
 
 /* Docs chapter list */
+/* Multi-column flow keeps numbered chapters reading top-to-bottom per column */
 .docs-chapter-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  column-width: 280px;
+  column-gap: 16px;
+}
+
+.docs-chapter-list > .docs-chapter-item {
+  break-inside: avoid;
+  margin-bottom: 2px;
 }
 
 .docs-chapter-item {
@@ -3736,7 +3742,8 @@ tr:hover .rbox-edit-btn {
 /* Docs viewer (rendered markdown page) */
 .docs-viewer {
   padding: 24px 32px;
-  max-width: 800px;
+  max-width: 1100px;
+  margin: 0 auto;
 }
 
 .docs-viewer-header {
@@ -3770,6 +3777,14 @@ tr:hover .rbox-edit-btn {
 
 .docs-content {
   line-height: 1.6;
+}
+
+/* Guide chapters fill the docs viewer instead of the shared 72ch .markdown-body
+   reading column (the viewer's own max-width caps line length). */
+.docs-viewer .docs-content.markdown-body {
+  max-width: none;
+  margin: 0;
+  padding: 8px 0 24px;
 }
 
 .docs-loading {
