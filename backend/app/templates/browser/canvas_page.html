@@ -1,41 +1,65 @@
-<div class="canvas-page" data-testid="spatial-canvas-page">
-  <div class="canvas-page-toolbar">
-    <div class="canvas-page-title">
-      <strong>Spatial Canvas</strong>
-      <span>Explore your knowledge graph spatially.</span>
-    </div>
-    <div class="canvas-page-actions">
-      <button class="btn-secondary" type="button" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.zoomOut()">-</button>
-      <span id="spatial-canvas-zoom" class="canvas-page-zoom">100%</span>
-      <button class="btn-secondary" type="button" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.zoomIn()">+</button>
-      <button class="btn-secondary" type="button" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.resetView()">Reset view</button>
-      <span class="canvas-embed-picker-anchor" style="position:relative;">
-        <button class="btn-secondary canvas-embed-picker-btn" type="button" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.openEmbedPicker(this)"><i data-lucide="layout-grid"></i> Embed</button>
-      </span>
-      <select id="canvas-session-select" class="canvas-session-select" title="Switch canvas session">
-        <option value="">-- No sessions --</option>
-      </select>
-      <button class="btn-secondary" type="button" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.save()">Save</button>
-      <button class="btn-secondary" type="button" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.saveAs()">Save as...</button>
-    </div>
-  </div>
+{% set _sid = session_id|default('', true) %}
+{% set _is_primary = not _sid %}
+{% set _root_id = 'spatial-canvas-root' if _is_primary else ('spatial-canvas-root-' ~ _sid) %}
+{% set _zoom_id = 'spatial-canvas-zoom' if _is_primary else ('spatial-canvas-zoom-' ~ _sid) %}
+{% set _select_id = 'canvas-session-select' if _is_primary else ('canvas-session-select-' ~ _sid) %}
+{% set _hint_id = 'canvas-hint' if _is_primary else ('canvas-hint-' ~ _sid) %}
+{% set _status_id = 'spatial-canvas-status' if _is_primary else ('spatial-canvas-status-' ~ _sid) %}
+<sempkm-island
+  island="spatial-canvas"
+  class="spatial-canvas-island"
+  data-props='{{ {"sessionId": _sid} | tojson }}'>
+  <div class="canvas-page" data-testid="spatial-canvas-page">
+    <div class="canvas-page-toolbar" role="toolbar" aria-label="Spatial canvas toolbar">
+      <div class="canvas-toolbar-left">
+        <div class="canvas-page-title">
+          <strong>Spatial Canvas</strong>
+        </div>
+        <span class="canvas-autosave-pill" data-role="autosave-pill" data-status="idle" title="Auto-save status">Draft</span>
+        <div class="canvas-toolbar-divider" aria-hidden="true"></div>
+        <div class="canvas-toolbar-group" role="group" aria-label="History">
+          <button class="canvas-tb-btn canvas-tb-btn-icon" data-role="canvas-undo" type="button" title="Undo (Ctrl+Z)" aria-label="Undo" disabled onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.undo(this)">
+            <i data-lucide="undo-2"></i>
+          </button>
+          <button class="canvas-tb-btn canvas-tb-btn-icon" data-role="canvas-redo" type="button" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.redo(this)">
+            <i data-lucide="redo-2"></i>
+          </button>
+        </div>
+      </div>
 
-  <div id="spatial-canvas-root" class="spatial-canvas-root" data-canvas-id="default">
-    <div class="spatial-canvas-viewport">
-      <div class="spatial-canvas-layer"></div>
-      <div class="spatial-canvas-embed-layer"></div>
-      <div class="spatial-canvas-hint" id="canvas-hint">
-        Drag items from the nav tree to start exploring
+      <div class="canvas-page-actions">
+        <div class="canvas-toolbar-group" role="group" aria-label="Zoom">
+          <button class="canvas-tb-btn canvas-tb-btn-icon" type="button" title="Zoom out" aria-label="Zoom out" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.zoomOut(this)">-</button>
+          <span id="{{ _zoom_id }}" data-role="canvas-zoom" class="canvas-page-zoom">100%</span>
+          <button class="canvas-tb-btn canvas-tb-btn-icon" type="button" title="Zoom in" aria-label="Zoom in" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.zoomIn(this)">+</button>
+          <button class="canvas-tb-btn" type="button" title="Zoom to fit all cards" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.resetView(this)">Fit</button>
+        </div>
+
+        <span class="canvas-embed-picker-anchor">
+          <button class="canvas-tb-btn canvas-embed-picker-btn" type="button" title="Embed a view, dashboard, or query" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.openEmbedPicker(this)">
+            <i data-lucide="layout-grid"></i> Embed
+          </button>
+        </span>
+
+        <select id="{{ _select_id }}" data-role="session-select" class="canvas-session-select" title="Switch canvas session" aria-label="Canvas session">
+          <option value="">New canvas</option>
+        </select>
+
+        <button class="canvas-tb-btn canvas-tb-btn-primary" type="button" title="Save canvas (Ctrl+S)" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.save(this)">Save</button>
+        <button class="canvas-tb-btn" type="button" title="Save as new named session" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.saveAs(this)">Save as…</button>
       </div>
     </div>
-  </div>
-  <div id="spatial-canvas-status" class="canvas-page-status" aria-live="polite"></div>
 
-  <script>
-    (function () {
-      if (window.SemPKMCanvas && typeof window.SemPKMCanvas.mount === 'function') {
-        window.SemPKMCanvas.mount();
-      }
-    })();
-  </script>
-</div>
+    <div id="{{ _root_id }}" class="spatial-canvas-root" data-canvas-id="{{ _sid if _sid else 'default' }}" data-session-id="{{ _sid }}">
+      <div class="spatial-canvas-viewport">
+        <div class="spatial-canvas-layer"></div>
+        <div class="spatial-canvas-embed-layer"></div>
+        <div class="spatial-canvas-hint" id="{{ _hint_id }}" data-role="canvas-hint">
+          Drag items from the Explorer to map your knowledge graph
+        </div>
+      </div>
+    </div>
+
+    <div id="{{ _status_id }}" data-role="canvas-status" class="canvas-page-status" aria-live="polite"></div>
+  </div>
+</sempkm-island>

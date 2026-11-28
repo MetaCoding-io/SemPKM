@@ -393,9 +393,36 @@ async function build() {
 
   const jsDir = path.join(STATIC, 'js');
   const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js')).sort();
+  const canvasModulesDir = path.join(jsDir, 'canvas');
+  const CANVAS_MODULE_ORDER = [
+    'canvas-state.js',
+    'canvas-viewport.js',
+    'canvas-edges.js',
+    'canvas-nodes.js',
+    'canvas-embeds.js',
+    'canvas-engine.js',
+  ];
 
   for (const file of jsFiles) {
-    const src = fs.readFileSync(path.join(jsDir, file), 'utf8');
+    let src = fs.readFileSync(path.join(jsDir, file), 'utf8');
+
+    // Bundle modular canvas/ helpers ahead of canvas.js so production builds
+    // serve a single minified content-hashed canvas-<hash>.min.js while dev
+    // mode loads /js/canvas/*.js seamlessly.
+    if (file === 'canvas.js' && fs.existsSync(canvasModulesDir)) {
+      const present = fs.readdirSync(canvasModulesDir).filter(f => f.endsWith('.js')).sort();
+      const ordered = [
+        ...CANVAS_MODULE_ORDER.filter(f => present.includes(f)),
+        ...present.filter(f => !CANVAS_MODULE_ORDER.includes(f)),
+      ];
+      let bundleParts = '';
+      for (const modFile of ordered) {
+        const modSrc = fs.readFileSync(path.join(canvasModulesDir, modFile), 'utf8');
+        bundleParts += `/* canvas/${modFile} */\n${modSrc}\n;\n`;
+      }
+      src = `${bundleParts}/* canvas.js */\n${src}`;
+    }
+
     const result = await esbuild.transform(src, {
       minify: true,
       target: 'esnext',

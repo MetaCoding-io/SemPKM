@@ -1,0 +1,384 @@
+/**
+ * SemPKM Spatial Canvas — Infinite World-Transform SVG Edge Engine
+ *
+ * Replaces fixed 5000x5000 positive-only SVG with a viewport-filling <svg>
+ * containing a world-transformed <g class="spatial-edges-world"> so edges at
+ * negative x/y or >5000px NEVER clip.
+ *
+ * Also fixes zoom-scaled markdown link anchor math (dividing DOM rect deltas
+ * by state.scale), styles asserted / inferred / mirrored / markdown edges,
+ * renders wiki-link ghost nodes, and coalesces drag/resize updates via rAF.
+ */
+(function (root) {
+  'use strict';
+
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function edgePoint(fromBox, toBox) {
+    var cx = fromBox.x + (fromBox.width / 2);
+    var cy = fromBox.y + (fromBox.height / 2);
+    var tx = toBox.x + (toBox.width / 2);
+    var ty = toBox.y + (toBox.height / 2);
+
+    var dx = tx - cx;
+    var dy = ty - cy;
+
+    if (dx === 0 && dy === 0) {
+      return { x: cx, y: cy };
+    }
+
+    var scaleX = (fromBox.width / 2) / Math.max(Math.abs(dx), 0.0001);
+    var scaleY = (fromBox.height / 2) / Math.max(Math.abs(dy), 0.0001);
+    var scale = Math.min(scaleX, scaleY);
+
+    return {
+      x: cx + (dx * scale),
+      y: cy + (dy * scale),
+    };
+  }
+
+  /**
+   * Ensure the infinite world-transform <svg class="spatial-edges"> exists
+   * inside state.viewport with unique per-instance arrow markers.
+   */
+  function ensureSvgLayer(state) {
+    if (!state.viewport) return null;
+    if (state.svgEl && state.svgEl.parentNode === state.viewport && state.svgWorldG) {
+      return state.svgEl;
+    }
+
+    // Remove any stale svg from previous mount
+    var existing = state.viewport.querySelector('svg.spatial-edges');
+    if (existing) existing.remove();
+
+    var idSuffix = state.instanceId || 'default';
+    var arrowId = 'spatial-edge-arrow-' + idSuffix;
+    var inferredArrowId = 'spatial-edge-arrow-inferred-' + idSuffix;
+    var mirroredArrowId = 'spatial-edge-arrow-mirrored-' + idSuffix;
+
+    var svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('class', 'spatial-edges');
+    svg.setAttribute('aria-hidden', 'true');
+    // Viewport-filling infinite canvas (no fixed 5000x5000 viewBox clipping!)
+    svg.setAttribute('width', '100%');
+    svg.setAttribute('height', '100%');
+
+    svg.innerHTML = [
+      '<defs>',
+        '<marker id="', arrowId, '" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">',
+          '<path d="M0,0 L0,6 L7,3 z" class="spatial-edge-arrow-path"></path>',
+        '</marker>',
+        '<marker id="', inferredArrowId, '" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">',
+          '<path d="M0,0 L0,6 L7,3 z" class="spatial-edge-arrow-path spatial-edge-arrow-inferred"></path>',
+        '</marker>',
+        '<marker id="', mirroredArrowId, '" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">',
+          '<path d="M0,0 L0,6 L7,3 z" class="spatial-edge-arrow-path spatial-edge-arrow-mirrored"></path>',
+        '</marker>',
+      '</defs>',
+      '<g class="spatial-edges-world" transform="translate(', state.translateX, ' ', state.translateY, ') scale(', state.scale, ')">',
+        '<g class="spatial-edges-lines"></g>',
+        '<g class="spatial-edges-labels"></g>',
+        '<g class="spatial-edges-anchors"></g>',
+      '</g>',
+    ].join('');
+
+    // Insert before node layer so edges render beneath cards
+    if (state.layer && state.layer.parentNode === state.viewport) {
+      state.viewport.insertBefore(svg, state.layer);
+    } else {
+      state.viewport.appendChild(svg);
+    }
+
+    state.svgEl = svg;
+    state.svgWorldG = svg.querySelector('.spatial-edges-world');
+    state.svgLinesG = svg.querySelector('.spatial-edges-lines');
+    state.svgLabelsG = svg.querySelector('.spatial-edges-labels');
+    state.svgAnchorsG = svg.querySelector('.spatial-edges-anchors');
+    state.arrowIds = {
+      asserted: arrowId,
+      inferred: inferredArrowId,
+      mirrored: mirroredArrowId,
+    };
+    return svg;
+  }
+
+  /**
+   * Collect current bounding boxes in world coordinates for every node.
+   */
+  function collectNodeBoxes(state) {
+    var boxes = {};
+    for (var i = 0; i < state.nodes.length; i++) {
+      var model = state.nodes[i];
+      var el = (state.nodeElements && state.nodeElements.get(model.id))
+        || (state.embedElements && state.embedElements.get(model.id));
+      var w = (el && el.offsetWidth) ? el.offsetWidth : (model.width || 260);
+      var h = (el && el.offsetHeight) ? el.offsetHeight : (model.height || 120);
+      boxes[model.id] = {
+        x: model.x,
+        y: model.y,
+        width: w,
+        height: h,
+      };
+    }
+    return boxes;
+  }
+
+  /**
+   * Compute zoom-accurate world-coordinate anchor Y for a markdown link inside a card.
+   */
+  function computeScaledAnchorY(sourceBox, linkRect, nodeRect, scale) {
+    var safeScale = (typeof scale === 'number' && scale > 0) ? scale : 1;
+    return sourceBox.y + ((linkRect.top - nodeRect.top) + (linkRect.height / 2)) / safeScale;
+  }
+
+  /**
+   * Render all RDF edges, markdown/wiki-link edges, anchor dots, and ghost nodes.
+   */
+  function renderEdges(state, deps) {
+    if (!state.viewport || !state.layer) return;
+    ensureSvgLayer(state);
+    if (!state.svgWorldG) return;
+
+    var stateMod = deps.state;
+    var snapToGrid = stateMod.snapToGrid;
+    var findNode = function (id) { return stateMod.findNode(state, id); };
+    var nodeBoxes = collectNodeBoxes(state);
+    var scale = state.scale || 1;
+
+    var markdownEdges = [];
+    var anchorDotsHtml = [];
+    var ghostNodes = [];
+
+    // Scan visible front-face markdown links for anchor dots, markdown edges, and ghost nodes
+    state.nodeElements.forEach(function (nodeEl, sourceId) {
+      var model = findNode(sourceId);
+      if (!model || model.collapsed || model.showProperties) return;
+      var sourceBox = nodeBoxes[sourceId];
+      if (!sourceBox) return;
+
+      var mdContainer = nodeEl.querySelector('.spatial-node-markdown');
+      if (!mdContainer) return;
+      var links = mdContainer.querySelectorAll('a[href]');
+      if (!links || links.length === 0) return;
+
+      var nodeRect = nodeEl.getBoundingClientRect
+        ? nodeEl.getBoundingClientRect()
+        : { top: 0, left: 0, width: sourceBox.width, height: sourceBox.height };
+
+      for (var li = 0; li < links.length; li++) {
+        var linkEl = links[li];
+        var href = linkEl.getAttribute('href') || '';
+        if (!href) continue;
+
+        var linkRect = linkEl.getBoundingClientRect
+          ? linkEl.getBoundingClientRect()
+          : { top: nodeRect.top + 48, height: 16 };
+        var anchorY = computeScaledAnchorY(sourceBox, linkRect, nodeRect, scale);
+        var anchorX = sourceBox.x + sourceBox.width;
+        var linkLabel = linkEl.textContent || 'link';
+
+        if (href.indexOf('wikilink:') === 0) {
+          var decodedTarget = decodeURIComponent(href.substring(9));
+          var resolvedIri = state.wikiLinkTitleMap[decodedTarget.toLowerCase()];
+          if (resolvedIri && findNode(resolvedIri)) {
+            anchorDotsHtml.push(
+              '<circle class="spatial-anchor-dot spatial-anchor-dot-wikilink" cx="' +
+              Math.round(anchorX) + '" cy="' + Math.round(anchorY) + '" r="3"></circle>'
+            );
+            markdownEdges.push({
+              id: 'md|' + sourceId + '|' + resolvedIri + '|' + li,
+              source: sourceId,
+              target: resolvedIri,
+              label: linkLabel,
+              anchorX: anchorX,
+              anchorY: anchorY,
+            });
+          } else {
+            anchorDotsHtml.push(
+              '<circle class="spatial-anchor-dot spatial-anchor-dot-wikilink" cx="' +
+              Math.round(anchorX) + '" cy="' + Math.round(anchorY) + '" r="3"></circle>'
+            );
+            ghostNodes.push({
+              id: 'ghost:' + decodedTarget,
+              label: decodedTarget,
+              sourceId: sourceId,
+              sourceBox: sourceBox,
+              anchorX: anchorX,
+              anchorY: anchorY,
+            });
+          }
+          continue;
+        }
+
+        var targetNode = findNode(href);
+        anchorDotsHtml.push(
+          '<circle class="spatial-anchor-dot" cx="' +
+          Math.round(anchorX) + '" cy="' + Math.round(anchorY) + '" r="3"></circle>'
+        );
+        if (targetNode) {
+          markdownEdges.push({
+            id: 'md|' + sourceId + '|' + href + '|' + li,
+            source: sourceId,
+            target: href,
+            label: linkLabel,
+            anchorX: anchorX,
+            anchorY: anchorY,
+          });
+        }
+      }
+    });
+
+    var combinedEdges = state.edges.concat(markdownEdges);
+    var linesHtml = [];
+    var labelsHtml = [];
+    var arrowIds = state.arrowIds || {
+      asserted: 'spatial-edge-arrow',
+      inferred: 'spatial-edge-arrow-inferred',
+      mirrored: 'spatial-edge-arrow-mirrored',
+    };
+
+    for (var ei = 0; ei < combinedEdges.length; ei++) {
+      var edge = combinedEdges[ei];
+      var source = nodeBoxes[edge.source];
+      var target = nodeBoxes[edge.target];
+      if (!source || !target) continue;
+
+      var start = (typeof edge.anchorX === 'number' && typeof edge.anchorY === 'number')
+        ? { x: edge.anchorX, y: edge.anchorY }
+        : edgePoint(source, target);
+      var end = edgePoint(target, source);
+      var x1 = Math.round(start.x);
+      var y1 = Math.round(start.y);
+      var x2 = Math.round(end.x);
+      var y2 = Math.round(end.y);
+      var mx = Math.round((start.x + end.x) / 2);
+      var my = Math.round((start.y + end.y) / 2) - 10;
+
+      var isMarkdown = edge.id.indexOf('md|') === 0;
+      var lineClasses = ['spatial-edge-line'];
+      var markerAttr = '';
+
+      if (isMarkdown) {
+        lineClasses.push('spatial-edge-line-markdown');
+      } else if (edge.inferred) {
+        lineClasses.push('spatial-edge-line-inferred');
+        markerAttr = ' marker-end="url(#' + arrowIds.inferred + ')"';
+      } else if (edge.mirrored) {
+        lineClasses.push('spatial-edge-line-mirrored');
+        markerAttr = ' marker-end="url(#' + arrowIds.mirrored + ')"';
+      } else {
+        markerAttr = ' marker-end="url(#' + arrowIds.asserted + ')"';
+      }
+
+      linesHtml.push(
+        '<line class="', lineClasses.join(' '), '" x1="', x1, '" y1="', y1, '" x2="', x2, '" y2="', y2, '"', markerAttr, '></line>'
+      );
+      if (edge.label) {
+        var labelClass = 'spatial-edge-label' + (edge.inferred ? ' spatial-edge-label-inferred' : (edge.mirrored ? ' spatial-edge-label-mirrored' : ''));
+        labelsHtml.push(
+          '<text class="', labelClass, '" x="', mx, '" y="', my, '">', escapeHtml(edge.label), '</text>'
+        );
+      }
+    }
+
+    // Reconcile ghost nodes in state.layer (never clobbering real .spatial-node cards!)
+    var existingGhosts = state.layer.querySelectorAll('.spatial-ghost-node');
+    for (var rgi = 0; rgi < existingGhosts.length; rgi++) {
+      existingGhosts[rgi].remove();
+    }
+
+    var ghostDedup = {};
+    for (var gi = 0; gi < ghostNodes.length; gi++) {
+      var g = ghostNodes[gi];
+      if (ghostDedup[g.id]) continue;
+      ghostDedup[g.id] = true;
+      var gx = snapToGrid(g.sourceBox.x + g.sourceBox.width + 60);
+      var gy = snapToGrid(g.anchorY - 16);
+
+      var ghostEl = document.createElement('article');
+      ghostEl.className = 'spatial-ghost-node';
+      ghostEl.setAttribute('data-ghost-title', g.label);
+      ghostEl.setAttribute('data-ghost-source', g.sourceId);
+      ghostEl.setAttribute('data-ghost-x', String(gx));
+      ghostEl.setAttribute('data-ghost-y', String(gy));
+      ghostEl.style.transform = 'translate3d(' + gx + 'px, ' + gy + 'px, 0)';
+      ghostEl.innerHTML = '<span class="spatial-ghost-label">' + escapeHtml(g.label) + '</span>';
+      state.layer.appendChild(ghostEl);
+
+      var ghostCenterX = gx + 40;
+      var ghostCenterY = gy + 12;
+      linesHtml.push(
+        '<line class="spatial-edge-line spatial-edge-line-markdown" x1="',
+        Math.round(g.anchorX), '" y1="', Math.round(g.anchorY),
+        '" x2="', ghostCenterX, '" y2="', ghostCenterY, '"></line>'
+      );
+    }
+
+    if (state.svgLinesG) state.svgLinesG.innerHTML = linesHtml.join('');
+    if (state.svgLabelsG) state.svgLabelsG.innerHTML = labelsHtml.join('');
+    if (state.svgAnchorsG) state.svgAnchorsG.innerHTML = anchorDotsHtml.join('');
+  }
+
+  /**
+   * Coalesce high-frequency edge updates (drag / resize) to 60fps via rAF.
+   * Respects Dockview visibility pause when state.visible === false.
+   */
+  function scheduleEdgeUpdate(state, deps) {
+    if (!state.mounted || !state.visible) return;
+    if (state.edgeRafId !== null) {
+      state.edgeUpdatePending = true;
+      return;
+    }
+    var raf = typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame
+      : function (cb) { return setTimeout(cb, 0); };
+
+    state.edgeRafId = raf(function () {
+      state.edgeRafId = null;
+      state.edgeUpdatePending = false;
+      if (!state.mounted) return;
+      renderEdges(state, deps);
+      if (state.edgeUpdatePending) {
+        scheduleEdgeUpdate(state, deps);
+      }
+    });
+  }
+
+  function cancelEdgeUpdate(state) {
+    if (state.edgeRafId !== null) {
+      if (typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(state.edgeRafId);
+      } else {
+        clearTimeout(state.edgeRafId);
+      }
+      state.edgeRafId = null;
+      state.edgeUpdatePending = false;
+    }
+  }
+
+  var api = {
+    edgePoint: edgePoint,
+    ensureSvgLayer: ensureSvgLayer,
+    collectNodeBoxes: collectNodeBoxes,
+    computeScaledAnchorY: computeScaledAnchorY,
+    renderEdges: renderEdges,
+    scheduleEdgeUpdate: scheduleEdgeUpdate,
+    cancelEdgeUpdate: cancelEdgeUpdate,
+  };
+
+  root.__SemPKMCanvasModules = root.__SemPKMCanvasModules || {};
+  root.__SemPKMCanvasModules.edges = api;
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);
