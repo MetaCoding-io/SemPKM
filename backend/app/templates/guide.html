@@ -5,6 +5,20 @@
 {% block title %}Docs &amp; Tutorials — SemPKM{% endblock %}
 
 {% block content %}
+{# The docs pages need workspace.css, but htmx swaps only this block, so arriving
+   from a page whose page_css block omits it leaves the docs unstyled (huge
+   Lucide icons, raw markdown). Add it to <head> once if it is missing. #}
+<script>
+(function () {
+  var href = {{ 'workspace.css' | asset_url | tojson }};
+  if (!document.querySelector('link[rel="stylesheet"][href="' + href + '"]')) {
+    var link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = href;
+    document.head.appendChild(link);
+  }
+})();
+</script>
 <div id="docs-page" class="docs-page">
 
   <div class="docs-page-header">
