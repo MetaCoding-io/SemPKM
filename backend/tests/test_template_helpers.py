@@ -335,7 +335,7 @@ class TestInitTemplateHelpers:
         th.init_template_helpers(app)
 
         assert "asset_url" in app.state.templates.env.filters
-        assert app.state.templates.env.filters["asset_url"] is th.asset_url
+        assert app.state.templates.env.filters["asset_url"] is th._asset_url_filter
         assert bool(app.state.templates.env.globals["asset_manifest_available"]) is True
 
     def test_dev_mode_when_no_manifest(self, monkeypatch):
@@ -398,3 +398,40 @@ class TestInitTemplateHelpers:
         # Removed again
         p.unlink()
         assert bool(flag) is False
+
+
+# ---------------------------------------------------------------------------
+# Regression: compiled templates must not bake in hashed asset URLs
+# ---------------------------------------------------------------------------
+
+
+def test_registered_filter_not_constant_folded_into_compiled_template(tmp_path, monkeypatch):
+    """A literal like {{ 'workspace.css' | asset_url }} must re-resolve on each render.
+
+    Jinja constant-folds plain filters on literals at compile time, which baked
+    the hash into cached templates: after a frontend rebuild the manifest
+    hot-reloaded but pages kept requesting the old (pruned, 404) bundle.
+    """
+    import os
+
+    import jinja2
+
+    p = tmp_path / "manifest.json"
+    p.write_text(json.dumps({"workspace.css": "workspace-aaaa1111.min.css"}))
+    monkeypatch.setattr(th, "_MANIFEST_PATH_OVERRIDE", str(p))
+    monkeypatch.setattr(th, "_MANIFEST_SEARCH_PATHS", [])
+
+    class FakeState:
+        templates = type("T", (), {"env": jinja2.Environment()})()
+
+    app = type("A", (), {"state": FakeState()})()
+    th.init_template_helpers(app)
+    tmpl = app.state.templates.env.from_string("{{ 'workspace.css' | asset_url }}")
+    assert tmpl.render() == "/assets/workspace-aaaa1111.min.css"
+
+    # Simulate the frontend entrypoint atomically swapping in a rebuilt manifest
+    tmp = tmp_path / ".manifest.json.tmp"
+    tmp.write_text(json.dumps({"workspace.css": "workspace-bbbb2222.min.css"}))
+    os.replace(tmp, p)
+
+    assert tmpl.render() == "/assets/workspace-bbbb2222.min.css"

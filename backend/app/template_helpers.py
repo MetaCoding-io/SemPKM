@@ -12,6 +12,8 @@ import logging
 import os
 from pathlib import Path
 
+from jinja2 import pass_context
+
 logger = logging.getLogger(__name__)
 
 # Search paths for the asset manifest (checked in order):
@@ -241,6 +243,20 @@ class _DynamicManifestFlag:
 _DYNAMIC_MANIFEST_FLAG = _DynamicManifestFlag()
 
 
+@pass_context
+def _asset_url_filter(_ctx, name: str) -> str:
+    """Jinja filter wrapper for :func:`asset_url`.
+
+    ``pass_context`` is load-bearing: Jinja's compile-time optimizer
+    constant-folds plain filters applied to literals, so
+    ``{{ 'workspace.css' | asset_url }}`` would be evaluated once when the
+    template is first compiled and the hashed URL baked into the cached
+    template — defeating manifest hot-reload after a frontend rebuild (pages
+    keep requesting pruned hashes and 404). Context filters are never folded.
+    """
+    return asset_url(name)
+
+
 def init_template_helpers(app) -> None:
     """Register asset helpers on the app's Jinja2 environment.
 
@@ -249,7 +265,7 @@ def init_template_helpers(app) -> None:
     manifest = _load_manifest()
 
     env = app.state.templates.env
-    env.filters["asset_url"] = asset_url
+    env.filters["asset_url"] = _asset_url_filter
     env.globals["asset_manifest_available"] = _DYNAMIC_MANIFEST_FLAG
 
     mode = "production" if manifest is not None else "development"
