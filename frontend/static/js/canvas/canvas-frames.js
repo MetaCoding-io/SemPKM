@@ -29,6 +29,21 @@
     push: 'DROP-TO-ASSERT',
   };
 
+  var MODE_HINTS = {
+    group: 'Visual box to organize cards \u2014 no graph query or writes.',
+    pull: 'Read from graph \u2014 auto-populates cards matching a filter or SPARQL query.',
+    push: 'Write to graph \u2014 drag cards into this frame to set an RDF property (or promote drafts).',
+  };
+
+  function normalizeIri(value) {
+    if (value == null) return '';
+    var s = String(value).trim();
+    if (s.length >= 2 && s.charAt(0) === '<' && s.charAt(s.length - 1) === '>') {
+      s = s.slice(1, -1).trim();
+    }
+    return s;
+  }
+
   function snap(value) {
     return Math.round(Number(value || 0) / GRID) * GRID;
   }
@@ -475,7 +490,14 @@
 
         var existingById = {};
         for (var ei = 0; ei < state.nodes.length; ei++) {
-          existingById[state.nodes[ei].id] = state.nodes[ei];
+          var en = state.nodes[ei];
+          if (!en) continue;
+          var normEnId = normalizeIri(en.id);
+          if (normEnId) existingById[normEnId] = en;
+          if (en.uri) {
+            var normEnUri = normalizeIri(en.uri);
+            if (normEnUri) existingById[normEnUri] = en;
+          }
         }
 
         // Count how many existing nodes already sit inside this frame to avoid stacking
@@ -490,9 +512,10 @@
 
         for (var i = 0; i < returnedNodes.length; i++) {
           var item = returnedNodes[i];
-          if (!item || !item.id) continue;
+          var normItemId = item ? normalizeIri(item.id || item.iri) : '';
+          if (!item || !normItemId) continue;
 
-          var existing = existingById[item.id];
+          var existing = existingById[normItemId];
           if (existing) {
             if (item.title) existing.title = item.title;
             if (item.typeIri) existing.typeIri = item.typeIri;
@@ -511,9 +534,9 @@
           placedIndex++;
 
           var newNode = {
-            id: String(item.id),
-            uri: String(item.id),
-            title: String(item.title || item.id),
+            id: normItemId,
+            uri: normItemId,
+            title: String(item.title || normItemId),
             x: nx,
             y: ny,
             markdown: String(item.markdown || ''),
@@ -528,7 +551,7 @@
           }
 
           state.nodes.push(newNode);
-          existingById[newNode.id] = newNode;
+          existingById[normItemId] = newNode;
           added++;
         }
 
@@ -659,6 +682,7 @@
         '<button type="button" class="spatial-popover-tab" data-mode="pull">SPARQL Pull</button>',
         '<button type="button" class="spatial-popover-tab" data-mode="push">Drop-to-Assert</button>',
       '</div>',
+      '<p class="spatial-frame-mode-hint" data-role="frame-mode-hint">', escapeHtml(MODE_HINTS.group), '</p>',
       '<form class="spatial-popover-form">',
         '<label class="spatial-popover-field">',
           '<span>Title</span>',
@@ -695,6 +719,7 @@
     positionPopoverNearAnchor(popover, anchorEl);
     document.body.appendChild(popover);
 
+    var modeHintEl = popover.querySelector('[data-role="frame-mode-hint"]');
     var semanticSection = popover.querySelector('[data-section="semantic"]');
     var sparqlSection = popover.querySelector('[data-section="sparql"]');
     var titleInput = popover.querySelector('input[name="title"]');
@@ -777,6 +802,9 @@
       var tabs = popover.querySelectorAll('.spatial-popover-tab');
       for (var i = 0; i < tabs.length; i++) {
         tabs[i].classList.toggle('is-active', tabs[i].dataset.mode === mode);
+      }
+      if (modeHintEl) {
+        modeHintEl.textContent = MODE_HINTS[mode] || MODE_HINTS.group;
       }
       semanticSection.hidden = (mode === 'group');
       sparqlSection.hidden = (mode !== 'pull');

@@ -20,6 +20,15 @@
     return Math.round(value / GRID) * GRID;
   }
 
+  function normalizeIri(value) {
+    if (value == null) return '';
+    var s = String(value).trim();
+    if (s.length >= 2 && s.charAt(0) === '<' && s.charAt(s.length - 1) === '>') {
+      s = s.slice(1, -1).trim();
+    }
+    return s;
+  }
+
   function createState(canvasId, sessionId) {
     return {
       instanceId: 'c' + Math.random().toString(36).slice(2, 9),
@@ -88,6 +97,7 @@
       nodeElements: new Map(),
       embedElements: new Map(),
       flipTimers: new Map(),
+      nodeResizeObserver: null,
       // DOM refs
       hostEl: null,
       rootEl: null,
@@ -116,14 +126,31 @@
       embedPickerEl: null,
       embedPickerActiveTab: 'views',
       embedPickerOutsideHandler: null,
+      embedPickerKeyHandler: null,
+      embedPickerTimerId: null,
       // Drag-and-drop fallback
       lastDragOverCanvas: null,
+      // In-flight expand guard
+      expandingNodes: {},
     };
   }
 
   function findNode(state, id) {
     for (var i = 0; i < state.nodes.length; i++) {
       if (state.nodes[i].id === id) return state.nodes[i];
+    }
+    return null;
+  }
+
+  function findNodeByIri(state, iri) {
+    var target = normalizeIri(iri);
+    if (!target) return null;
+    var nodes = state.nodes || [];
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      if (!n) continue;
+      if (normalizeIri(n.id) === target) return n;
+      if (n.uri && normalizeIri(n.uri) === target) return n;
     }
     return null;
   }
@@ -236,12 +263,27 @@
   function normalizeDocument(state, doc) {
     if (!doc || typeof doc !== 'object') return false;
     if (Array.isArray(doc.nodes)) {
-      state.nodes = doc.nodes.map(function (n) {
+      var seenNodeKeys = Object.create(null);
+      var dedupedNodes = [];
+      for (var ni = 0; ni < doc.nodes.length; ni++) {
+        var n = doc.nodes[ni];
+        if (!n) continue;
         var isEphemeral = n.storage === 'ephemeral';
+        var isEmbed = n.nodeType === 'embed';
+        var rawId = String(n.id || '');
+        var rawUri = isEphemeral ? String(n.uri || '') : String(n.uri || n.id || '');
+        var normId = (isEphemeral || isEmbed) ? rawId : normalizeIri(rawId);
+        var normUri = (isEphemeral || isEmbed) ? rawUri : normalizeIri(rawUri);
+        var dedupKey = (!isEphemeral && !isEmbed && (normUri || normId))
+          ? ('iri:' + (normUri || normId))
+          : ('id:' + rawId);
+        if (rawId && seenNodeKeys[dedupKey]) continue;
+        if (rawId) seenNodeKeys[dedupKey] = true;
+
         var node = {
-          id: String(n.id || ''),
+          id: normId || rawId,
           title: String(n.title || n.id || 'Untitled'),
-          uri: isEphemeral ? String(n.uri || '') : String(n.uri || n.id || ''),
+          uri: normUri,
           x: Number(n.x || 0),
           y: Number(n.y || 0),
           markdown: String(n.markdown || ''),
@@ -276,8 +318,9 @@
         if (typeLabel) node.typeLabel = String(typeLabel);
         if (typeIcon) node.typeIcon = String(typeIcon);
         if (typeColor) node.typeColor = String(typeColor);
-        return node;
-      });
+        dedupedNodes.push(node);
+      }
+      state.nodes = dedupedNodes;
     }
     if (Array.isArray(doc.edges)) {
       state.edges = doc.edges.map(function (e) {
@@ -425,8 +468,10 @@
     MAX_HISTORY: MAX_HISTORY,
     AUTOSAVE_DEBOUNCE_MS: AUTOSAVE_DEBOUNCE_MS,
     snapToGrid: snapToGrid,
+    normalizeIri: normalizeIri,
     createState: createState,
     findNode: findNode,
+    findNodeByIri: findNodeByIri,
     findFrame: findFrame,
     nodesSpatialOrder: nodesSpatialOrder,
     getDocument: getDocument,

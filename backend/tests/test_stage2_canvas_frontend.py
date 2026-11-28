@@ -463,7 +463,13 @@ function parseHtmlInto(parent, html) {
       let am;
       while ((am = attrRe.exec(attrStr)) !== null) {
         const key = am[1];
-        const val = am[2] !== undefined ? am[2] : (am[3] !== undefined ? am[3] : '');
+        const rawVal = am[2] !== undefined ? am[2] : (am[3] !== undefined ? am[3] : '');
+        const val = rawVal
+          .replace(/&quot;/g, '"')
+          .replace(/&#39;/g, "'")
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&amp;/g, '&');
         if (key === 'style') {
           val.split(';').forEach(pair => {
             const idx = pair.indexOf(':');
@@ -2296,6 +2302,347 @@ def test_runtime_stage3_canvas_engine_integration() -> None:
     assert res["facetInEdge"] == {"predicate": "dcterms:isPartOf", "label": "part of"}
     assert res["propertyCallsAfterEphemeralImport"] == []
     assert res["activePopoverDismissed"] is True
+
+
+def test_runtime_stage3_live_bugfix_regressions() -> None:
+    """Regression suite for all 4 live Stage 3 canvas bugs:
+    1. Incident SVG edges re-anchor on 3D card flip (settle + properties + ResizeObserver)
+    2. Right-hand Details pane resets to empty on delete, draft select, and canvas deselect
+    3. Embed Picker mounts on document.body (position: fixed, clamped), spawns & cleans up on destroy
+    4. (+) Faceted Expand deduplicates existing targets by normalized id/uri and sweeps stray ghost DOM nodes
+    """
+    script = DOM_HARNESS_JS + r"""
+(async () => {
+  // Instrument ResizeObserver in Node VM to verify observe / callback / disconnect
+  const roInstances = [];
+  global.ResizeObserver = class MockResizeObserver {
+    constructor(cb) {
+      this._cb = cb;
+      this.observed = [];
+      this.unobserved = [];
+      this.disconnected = false;
+      roInstances.push(this);
+    }
+    observe(el) { this.observed.push(el); }
+    unobserve(el) { this.unobserved.push(el); }
+    disconnect() { this.disconnected = true; }
+    trigger(el) { this._cb([{ target: el }]); }
+  };
+  window.ResizeObserver = global.ResizeObserver;
+
+  const loadedModules = [];
+  const mods = [
+    'canvas-state.js', 'canvas-viewport.js', 'canvas-edges.js',
+    'canvas-nodes.js', 'canvas-embeds.js', 'canvas-lod.js',
+    'canvas-frames.js', 'canvas-mindmap.js', 'canvas-promote.js',
+    'canvas-engine.js',
+  ];
+  for (const m of mods) {
+    require('./frontend/static/js/canvas/' + m);
+    loadedModules.push(m);
+  }
+  require('./frontend/static/js/canvas.js');
+
+  global.apiFetch = async (url) => {
+    if (url.startsWith('/api/canvas/properties')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          type_label: 'Note',
+          properties: [
+            { name: 'Status', values: ['Active'], source: 'asserted' },
+            { name: 'Tags', values: ['#canvas', '#rdf'], source: 'asserted' },
+          ],
+        }),
+      };
+    }
+    if (url.startsWith('/api/canvas/expand-facets')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          iri: 'urn:obj:alpha',
+          total: 2,
+          facets: [
+            {
+              predicate: 'dcterms:references',
+              label: 'References',
+              direction: 'out',
+              count: 2,
+              items: [
+                // Already on canvas (with angle-bracket formatting & id/uri mismatch!)
+                { iri: '<urn:obj:beta>', label: 'Beta', typeLabel: 'Note' },
+                // Brand new neighbor
+                { iri: 'urn:obj:gamma', label: 'Gamma', typeLabel: 'Note' },
+              ],
+            },
+          ],
+        }),
+      };
+    }
+    if (url === '/browser/views/available') {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => [
+          { spec_iri: 'urn:view:notes', label: 'Notes Table', renderer_type: 'table', target_class: 'urn:bpkm:Note' },
+        ],
+      };
+    }
+    if (url === '/api/dashboard') {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => [{ id: 'dash-1', name: 'Workspace Overview' }],
+      };
+    }
+    if (url === '/api/sparql/saved') {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => [{ id: 'q-1', name: 'All Notes' }],
+      };
+    }
+    if (url.startsWith('/api/canvas/body')) {
+      return { ok: true, status: 200, json: async () => ({ body: 'Sample markdown' }) };
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ sessions: [], active_session_id: null, document: { nodes: [], edges: [] } }),
+    };
+  };
+
+  const tabEvents = [];
+  document.addEventListener('sempkm:tab-activated', (e) => tabEvents.push(e.detail));
+
+  const host = createCanvasDom('');
+  const inst = window.SemPKMCanvas.mount(host);
+  const vp = host.querySelector('.spatial-canvas-viewport');
+  const layer = host.querySelector('.spatial-canvas-layer');
+
+  // Seed 2 connected nodes (node beta has custom id != uri to test strict IRI dedup!)
+  inst.importState({
+    nodes: [
+      { id: 'urn:obj:alpha', uri: 'urn:obj:alpha', title: 'Alpha', x: 0, y: 0 },
+      { id: 'legacy-beta-id', uri: 'urn:obj:beta', title: 'Beta', x: 400, y: 0 },
+    ],
+    edges: [
+      { id: 'e1', source: 'urn:obj:alpha', target: 'legacy-beta-id', label: 'links' },
+    ],
+  });
+
+  // ── BUG 1: Flip card front -> back -> front + ResizeObserver edge re-anchor ──
+  const alphaEl = layer.querySelector('.spatial-node[data-node-id="urn:obj:alpha"]');
+  alphaEl.offsetWidth = 260;
+  alphaEl.offsetHeight = 120;
+  const betaEl = layer.querySelector('.spatial-node[data-node-id="legacy-beta-id"]');
+  betaEl.offsetWidth = 260;
+  betaEl.offsetHeight = 120;
+
+  // Initial edge render at height=120 -> y1 should be 60
+  inst.state.svgLinesG.innerHTML = '';
+  window.__SemPKMCanvasModules.edges.renderEdges(inst.state, { state: window.__SemPKMCanvasModules.state });
+  const initialLineY1 = (inst.state.svgLinesG.innerHTML.match(/y1="(\d+)"/) || [])[1];
+
+  // Flip alpha to back -> card grows tall (340px) when properties render & settle
+  inst.flipNode('urn:obj:alpha');
+  alphaEl.offsetHeight = 340;
+  await new Promise(r => setTimeout(r, 30)); // allow fetchNodeProperties + rAF edge update
+  const backLineY1 = (inst.state.svgLinesG.innerHTML.match(/y1="(\d+)"/) || [])[1];
+
+  // Flip alpha back to front -> card stays 340px during CSS transition, then snaps to 120px on transitionend!
+  inst.flipNode('urn:obj:alpha');
+  const innerEl = alphaEl.querySelector('.card-flip-inner');
+  alphaEl.offsetHeight = 120;
+  innerEl.dispatchEvent({ type: 'transitionend', target: innerEl, propertyName: 'transform' });
+  await new Promise(r => setTimeout(r, 25)); // allow rAF edge update after finishFlip
+  const frontAfterSettleY1 = (inst.state.svgLinesG.innerHTML.match(/y1="(\d+)"/) || [])[1];
+
+  // ResizeObserver callback also re-anchors edges when height changes asynchronously
+  alphaEl.offsetHeight = 220;
+  const ro = roInstances[0];
+  const roObservedCount = ro ? ro.observed.length : 0;
+  if (ro) ro.trigger(alphaEl);
+  await new Promise(r => setTimeout(r, 25));
+  const afterResizeObserverY1 = (inst.state.svgLinesG.innerHTML.match(/y1="(\d+)"/) || [])[1];
+
+  // ── BUG 2: Right-hand Details pane clears on delete, draft select, and background click ──
+  window.SemPKM._refreshedRightPane.length = 0;
+  tabEvents.length = 0;
+
+  // Select RDF card -> populates right pane
+  inst.selectNode('urn:obj:alpha');
+  const afterSelectRdf = {
+    lastRefresh: window.SemPKM._refreshedRightPane[window.SemPKM._refreshedRightPane.length - 1],
+    lastTab: tabEvents[tabEvents.length - 1],
+  };
+
+  // Create & select ephemeral draft -> clears right pane (does NOT leave stale RDF object)
+  const draft = inst.createDraft({ title: 'Scratch', enterEdit: false });
+  const afterSelectDraft = {
+    lastRefresh: window.SemPKM._refreshedRightPane[window.SemPKM._refreshedRightPane.length - 1],
+    lastTab: tabEvents[tabEvents.length - 1],
+  };
+
+  // Re-select RDF card, then delete it -> clears right pane cleanly
+  inst.selectNode('urn:obj:alpha');
+  const beforeDeleteLen = window.SemPKM._refreshedRightPane.length;
+  inst.removeNode('urn:obj:alpha');
+  const afterDeleteSelectedRdf = {
+    refreshCountDelta: window.SemPKM._refreshedRightPane.length - beforeDeleteLen,
+    lastRefresh: window.SemPKM._refreshedRightPane[window.SemPKM._refreshedRightPane.length - 1],
+    lastTab: tabEvents[tabEvents.length - 1],
+  };
+
+  // Re-add alpha and test empty canvas click deselect -> clears right pane
+  inst.importState({
+    nodes: [
+      { id: 'urn:obj:alpha', uri: 'urn:obj:alpha', title: 'Alpha', x: 0, y: 0 },
+      { id: 'legacy-beta-id', uri: 'urn:obj:beta', title: 'Beta', x: 400, y: 0 },
+    ],
+    edges: [],
+  });
+  inst.selectNode('urn:obj:alpha');
+  vp.dispatchEvent({ type: 'pointerdown', target: vp, clientX: 600, clientY: 500 });
+  window.dispatchEvent({ type: 'pointerup', target: vp, clientX: 600, clientY: 500 });
+  const afterEmptyCanvasClick = {
+    selectedNodeId: inst.state.selectedNodeId,
+    lastRefresh: window.SemPKM._refreshedRightPane[window.SemPKM._refreshedRightPane.length - 1],
+    lastTab: tabEvents[tabEvents.length - 1],
+  };
+
+  // ── BUG 3: Embed Picker mounts on document.body (position: fixed) & spawns/deletes embed ──
+  const embedBtn = host.querySelector('.canvas-embed-picker-btn');
+  embedBtn.getBoundingClientRect = () => ({ left: 980, right: 1060, top: 44, bottom: 70, width: 80, height: 26 });
+  window.SemPKMCanvas.openEmbedPicker(embedBtn);
+  await new Promise(r => setTimeout(r, 20));
+  const pickerEl = document.body.querySelector('.canvas-embed-picker');
+  const pickerMountedOnBody = Boolean(pickerEl && pickerEl.parentNode === document.body);
+  const pickerPositionFixed = Boolean(pickerEl && pickerEl.style.position === 'fixed');
+  const pickerViewItems = pickerEl ? pickerEl.querySelectorAll('.canvas-embed-picker-item').length : 0;
+
+  // Switch to Dashboards tab
+  const dashTab = pickerEl && pickerEl.querySelector('button[data-tab="dashboards"]');
+  if (dashTab) pickerEl.querySelector('.canvas-embed-picker-tabs').dispatchEvent({ type: 'click', target: dashTab });
+  await new Promise(r => setTimeout(r, 20));
+  const pickerDashItems = pickerEl ? pickerEl.querySelectorAll('.canvas-embed-picker-item').length : 0;
+
+  // Click dashboard item -> spawns embed node
+  const firstDashItem = pickerEl && pickerEl.querySelector('.canvas-embed-picker-item');
+  if (firstDashItem) pickerEl.querySelector('.canvas-embed-picker-body').dispatchEvent({ type: 'click', target: firstDashItem });
+  const spawnedEmbed = inst.state.nodes.find(n => n.nodeType === 'embed');
+  const embedRemoved = spawnedEmbed ? inst.removeNode(spawnedEmbed.id) : false;
+  const remainingEmbeds = inst.state.nodes.filter(n => n.nodeType === 'embed').length;
+
+  // ── BUG 4: (+) Faceted Expand deduplicates existing target & sweeps stray ghost DOM nodes ──
+  const alphaCardNow = layer.querySelector('.spatial-node[data-node-id="urn:obj:alpha"]');
+  const facetBtn = alphaCardNow.querySelector('.spatial-node-expand-facets');
+  layer.dispatchEvent({ type: 'click', target: facetBtn });
+  await new Promise(r => setTimeout(r, 25));
+
+  const facetPopover = document.body.querySelector('.spatial-facets-popover');
+  const firstFacetRow = facetPopover && facetPopover.querySelector('.spatial-popover-item[data-facet-idx="0"]');
+  if (firstFacetRow) {
+    facetPopover.querySelector('.spatial-popover-list').dispatchEvent({ type: 'click', target: firstFacetRow });
+  }
+  await new Promise(r => setTimeout(r, 20));
+
+  const nodeIdsAfterExpand = inst.state.nodes.map(n => n.id);
+  const betaEdgeConnectedToExisting = inst.state.edges.some(
+    e => e.source === 'urn:obj:alpha' && e.target === 'legacy-beta-id' && e.predicate === 'dcterms:references'
+  );
+  const betaDomEl = layer.querySelector('.spatial-node[data-node-id="legacy-beta-id"]');
+  const betaPulsed = Boolean(betaDomEl && betaDomEl.classList.contains('is-node-highlight'));
+
+  // Simulate an orphaned duplicate DOM card (ghost) for legacy-beta-id and verify removeNode clears ALL of them!
+  const strayGhost = document.createElement('article');
+  strayGhost.className = 'spatial-node';
+  strayGhost.dataset.nodeId = 'legacy-beta-id';
+  layer.appendChild(strayGhost);
+  const domCountWithGhost = layer.querySelectorAll('.spatial-node[data-node-id="legacy-beta-id"]').length;
+
+  // Delete every node and verify 0 stuck ghost nodes remain!
+  const idsToDelete = inst.state.nodes.map(n => n.id);
+  idsToDelete.forEach(id => inst.removeNode(id));
+  const domCountAfterDeleteAll = layer.querySelectorAll('.spatial-node').length;
+  const stateCountAfterDeleteAll = inst.state.nodes.length;
+
+  // Destroy cleans up ResizeObserver AND removes body-mounted Embed Picker
+  inst.destroy();
+  const roDisconnectedAfterDestroy = Boolean(ro && ro.disconnected);
+  const pickerRemovedAfterDestroy = !document.body.querySelector('.canvas-embed-picker');
+
+  console.log(JSON.stringify({
+    initialLineY1,
+    backLineY1,
+    frontAfterSettleY1,
+    afterResizeObserverY1,
+    roObservedCount,
+    roDisconnectedAfterDestroy,
+    afterSelectRdf,
+    afterSelectDraft,
+    afterDeleteSelectedRdf,
+    afterEmptyCanvasClick,
+    pickerMountedOnBody,
+    pickerPositionFixed,
+    pickerViewItems,
+    pickerDashItems,
+    spawnedEmbedExists: Boolean(spawnedEmbed),
+    embedRemoved,
+    remainingEmbeds,
+    pickerRemovedAfterDestroy,
+    nodeIdsAfterExpand,
+    betaEdgeConnectedToExisting,
+    betaPulsed,
+    domCountWithGhost,
+    domCountAfterDeleteAll,
+    stateCountAfterDeleteAll,
+  }));
+})();
+"""
+    res = _run_node(script)
+    # Bug 1 assertions: edges track height changes across flip, transitionend settle, and ResizeObserver
+    # alpha(0,0,260xH) -> beta(400,0,260x120): right-edge intersection y1 = cy_a + (60 - cy_a) * (130 / 400)
+    # H=120 -> cy_a=60 -> y1=60; H=340 -> cy_a=170 -> y1=134; H=220 -> cy_a=110 -> y1=94
+    assert res["initialLineY1"] == "60"
+    assert res["backLineY1"] == "134"
+    assert res["frontAfterSettleY1"] == "60"
+    assert res["afterResizeObserverY1"] == "94"
+    assert res["roObservedCount"] >= 2
+    assert res["roDisconnectedAfterDestroy"] is True
+
+    # Bug 2 assertions: right pane populates on RDF select and resets on draft select, delete, & deselect
+    assert res["afterSelectRdf"]["lastRefresh"] == "urn:obj:alpha"
+    assert res["afterSelectRdf"]["lastTab"]["isObjectTab"] is True
+    assert res["afterSelectDraft"]["lastRefresh"] is None
+    assert res["afterSelectDraft"]["lastTab"]["isObjectTab"] is False
+    assert res["afterDeleteSelectedRdf"]["refreshCountDelta"] >= 1
+    assert res["afterDeleteSelectedRdf"]["lastRefresh"] is None
+    assert res["afterDeleteSelectedRdf"]["lastTab"]["isObjectTab"] is False
+    assert res["afterEmptyCanvasClick"]["selectedNodeId"] is None
+    assert res["afterEmptyCanvasClick"]["lastRefresh"] is None
+    assert res["afterEmptyCanvasClick"]["lastTab"]["isObjectTab"] is False
+
+    # Bug 3 assertions: Embed Picker mounts unclipped on document.body, spawns & deletes embeds, cleans up
+    assert res["pickerMountedOnBody"] is True
+    assert res["pickerPositionFixed"] is True
+    assert res["pickerViewItems"] == 1
+    assert res["pickerDashItems"] == 1
+    assert res["spawnedEmbedExists"] is True
+    assert res["embedRemoved"] is True
+    assert res["remainingEmbeds"] == 0
+    assert res["pickerRemovedAfterDestroy"] is True
+
+    # Bug 4 assertions: (+) Faceted Expand deduplicates existing node by normalized IRI & 0 ghost cards
+    assert res["nodeIdsAfterExpand"] == ["urn:obj:alpha", "legacy-beta-id", "urn:obj:gamma"]
+    assert res["betaEdgeConnectedToExisting"] is True
+    assert res["betaPulsed"] is True
+    assert res["domCountWithGhost"] == 2
+    assert res["domCountAfterDeleteAll"] == 0
+    assert res["stateCountAfterDeleteAll"] == 0
+
 
 
 

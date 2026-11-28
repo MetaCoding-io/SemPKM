@@ -388,8 +388,10 @@
    * - If `animate === false` or `prefers-reduced-motion: reduce`, switches immediately.
    * - Rapid re-clicks cancel previous pending timers/listeners before unhiding
    *   the incoming face, guaranteeing both faces are NEVER hidden simultaneously.
+   * - Invokes optional `onFlipSettled()` after `.face-hidden` settles so incident
+   *   SVG edges re-anchor to the card's post-flip height.
    */
-  function applyCardFlipState(state, nodeEl, nodeId, toBack, animate) {
+  function applyCardFlipState(state, nodeEl, nodeId, toBack, animate, onFlipSettled) {
     var inner = nodeEl.querySelector('.card-flip-inner');
     var frontFace = nodeEl.querySelector('.card-face-front');
     var backFace = nodeEl.querySelector('.card-face-back');
@@ -412,6 +414,9 @@
     if (!animate || prefersReducedMotion() || currentlyFlipped === !!toBack) {
       inner.classList.toggle('is-flipped', !!toBack);
       outgoingFace.classList.add('face-hidden');
+      if (currentlyFlipped !== !!toBack && typeof onFlipSettled === 'function') {
+        onFlipSettled(nodeId);
+      }
       return;
     }
 
@@ -428,6 +433,9 @@
       if (stillTarget) {
         outgoingFace.classList.add('face-hidden');
       }
+      if (typeof onFlipSettled === 'function') {
+        onFlipSettled(nodeId);
+      }
     }
 
     var onTransitionEnd = function (e) {
@@ -443,6 +451,46 @@
       inner: inner,
       handler: onTransitionEnd,
     });
+  }
+
+  /**
+   * Lazily create a per-canvas ResizeObserver so any card height/width change
+   * (3D flip settle, async property table/body hydration, inline Markdown edit)
+   * automatically re-anchors incident SVG edges via rAF coalescing.
+   */
+  function ensureNodeResizeObserver(state, deps) {
+    if (!state || !deps || !deps.edges || typeof deps.edges.scheduleEdgeUpdate !== 'function') {
+      return null;
+    }
+    if (state.nodeResizeObserver) return state.nodeResizeObserver;
+    var RO = (typeof ResizeObserver === 'function')
+      ? ResizeObserver
+      : (root && typeof root.ResizeObserver === 'function' ? root.ResizeObserver : null);
+    if (!RO) return null;
+    try {
+      state.nodeResizeObserver = new RO(function () {
+        if (!state.mounted || !state.visible) return;
+        deps.edges.scheduleEdgeUpdate(state, deps);
+      });
+    } catch (_) {
+      state.nodeResizeObserver = null;
+    }
+    return state.nodeResizeObserver;
+  }
+
+  function unobserveNodeElement(state, el) {
+    if (!state || !state.nodeResizeObserver || !el) return;
+    if (typeof state.nodeResizeObserver.unobserve === 'function') {
+      try { state.nodeResizeObserver.unobserve(el); } catch (_) {}
+    }
+  }
+
+  function disconnectNodeResizeObserver(state) {
+    if (!state || !state.nodeResizeObserver) return;
+    if (typeof state.nodeResizeObserver.disconnect === 'function') {
+      try { state.nodeResizeObserver.disconnect(); } catch (_) {}
+    }
+    state.nodeResizeObserver = null;
   }
 
   /**
@@ -775,7 +823,7 @@
     if (promoteCta) promoteCta.style.display = isEphemeral ? '' : 'none';
 
     // Apply 3D flip face state
-    applyCardFlipState(state, article, node.id, !!node.showProperties, !!opts.animateFlip);
+    applyCardFlipState(state, article, node.id, !!node.showProperties, !!opts.animateFlip, opts.onFlipSettled);
   }
 
   /**
@@ -831,6 +879,13 @@
 
     // Compute collapsed branch descendants to hide cleanly
     var hiddenIds = getHiddenNodeIdsSafe(state);
+    var resizeObserver = ensureNodeResizeObserver(state, deps);
+    var onFlipSettled = (deps && deps.edges && typeof deps.edges.scheduleEdgeUpdate === 'function')
+      ? function () {
+        if (!state.mounted) return;
+        deps.edges.scheduleEdgeUpdate(state, deps);
+      }
+      : null;
 
     // Track active regular node IDs for orphan pruning
     var activeRegularIds = {};
@@ -842,23 +897,47 @@
       var existingEl = state.nodeElements.get(node.id);
       var isNew = false;
       if (!existingEl || existingEl.parentNode !== state.layer) {
+        if (existingEl) unobserveNodeElement(state, existingEl);
         existingEl = createNodeElement(state, node);
         state.nodeElements.set(node.id, existingEl);
         state.layer.appendChild(existingEl);
+        if (resizeObserver && typeof resizeObserver.observe === 'function') {
+          try { resizeObserver.observe(existingEl); } catch (_) {}
+        }
         isNew = true;
       }
       var animateThis = !isNew && options && options.animateFlipNodeId === node.id;
-      updateNodeElement(state, existingEl, node, { animateFlip: animateThis, hiddenIds: hiddenIds });
+      updateNodeElement(state, existingEl, node, {
+        animateFlip: animateThis,
+        hiddenIds: hiddenIds,
+        onFlipSettled: onFlipSettled,
+      });
     }
 
-    // Remove orphaned regular node DOM elements
+    // Remove orphaned regular node DOM elements tracked in nodeElements
     state.nodeElements.forEach(function (el, id) {
       if (!activeRegularIds[id]) {
         cancelFlipPending(state, id);
+        unobserveNodeElement(state, el);
         if (el.parentNode) el.parentNode.removeChild(el);
         state.nodeElements.delete(id);
       }
     });
+
+    // Hardened DOM sweep: remove any untracked or duplicate .spatial-node elements
+    // in state.layer so undeletable ghost cards are structurally impossible.
+    if (typeof state.layer.querySelectorAll === 'function') {
+      var domNodes = state.layer.querySelectorAll('.spatial-node');
+      for (var di = 0; di < domNodes.length; di++) {
+        var domEl = domNodes[di];
+        var domId = (domEl.dataset && domEl.dataset.nodeId)
+          || (typeof domEl.getAttribute === 'function' ? domEl.getAttribute('data-node-id') : '');
+        if (!domId || !activeRegularIds[domId] || state.nodeElements.get(domId) !== domEl) {
+          unobserveNodeElement(state, domEl);
+          if (domEl.parentNode) domEl.parentNode.removeChild(domEl);
+        }
+      }
+    }
 
     // Reconcile persistent embed layer
     if (deps.embeds && typeof deps.embeds.syncEmbedLayer === 'function') {
@@ -892,6 +971,9 @@
     buildPropertyTable: buildPropertyTable,
     cancelFlipPending: cancelFlipPending,
     applyCardFlipState: applyCardFlipState,
+    ensureNodeResizeObserver: ensureNodeResizeObserver,
+    unobserveNodeElement: unobserveNodeElement,
+    disconnectNodeResizeObserver: disconnectNodeResizeObserver,
     createNodeElement: createNodeElement,
     updateNodeElement: updateNodeElement,
     updateNodePositionFast: updateNodePositionFast,

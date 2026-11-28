@@ -922,9 +922,15 @@
           var items = Array.isArray(f.items) ? f.items : [];
           for (var ii = 0; ii < items.length; ii++) {
             var it = items[ii];
-            if (!it || !it.iri || seen[it.iri]) continue;
-            seen[it.iri] = true;
+            if (!it || !it.iri) continue;
+            var normIri = String(it.iri).trim();
+            if (normIri.length >= 2 && normIri.charAt(0) === '<' && normIri.charAt(normIri.length - 1) === '>') {
+              normIri = normIri.slice(1, -1).trim();
+            }
+            if (!normIri || seen[normIri]) continue;
+            seen[normIri] = true;
             allItems.push(Object.assign({}, it, {
+              iri: normIri,
               predicate: it.predicate || f.predicate,
               predicateLabel: it.predicateLabel || f.label || f.predicate,
               direction: it.direction || f.direction,

@@ -1259,3 +1259,78 @@ const promoteMod = require('./frontend/static/js/canvas/canvas-promote.js');
             {"iri": "urn:n:3", "predicate": "dcterms:isPartOf", "predicateLabel": "part of", "direction": "in"},
         ],
     }
+
+
+def test_canvas_frames_mode_helper_hints_and_pull_iri_dedup() -> None:
+    """+ Frame creator popover displays plain-English mode hints and refreshPullFrame deduplicates normalized IRIs."""
+    res = _run_node(
+        DOM_HARNESS_JS
+        + r"""
+const framesMod = require('./frontend/static/js/canvas/canvas-frames.js');
+
+(async () => {
+  const state = {
+    scale: 1,
+    translateX: 0,
+    translateY: 0,
+    nodes: [
+      { id: 'legacy-1', uri: 'urn:obj:existing', title: 'Old Title', x: 48, y: 96 },
+    ],
+    edges: [],
+    frames: [],
+  };
+
+  global.apiFetch = async (url) => {
+    if (url === '/api/canvas/smart-frame/presets') {
+      return { ok: true, json: async () => ({ types: [] }) };
+    }
+    if (url === '/api/canvas/smart-frame/query') {
+      return {
+        ok: true,
+        json: async () => ({
+          nodes: [
+            { id: '<urn:obj:existing>', title: 'Updated Existing' },
+            { id: 'urn:obj:fresh', title: 'Fresh Node' },
+          ],
+          total: 2,
+        }),
+      };
+    }
+    return { ok: true, json: async () => ({ edges: [] }) };
+  };
+
+  const anchor = document.createElement('button');
+  document.body.appendChild(anchor);
+  const pop = framesMod.openCreateFramePopover(state, anchor, {});
+  const hintEl = pop.querySelector('[data-role="frame-mode-hint"]');
+  const groupHint = hintEl ? hintEl.textContent : '';
+
+  const tabsEl = pop.querySelector('.spatial-popover-tabs');
+  tabsEl.dispatchEvent({ type: 'click', target: pop.querySelector('button[data-mode="pull"]') });
+  const pullHint = hintEl ? hintEl.textContent : '';
+
+  tabsEl.dispatchEvent({ type: 'click', target: pop.querySelector('button[data-mode="push"]') });
+  const pushHint = hintEl ? hintEl.textContent : '';
+
+  // Pull frame dedup against normalized uri
+  const pullFrame = { id: 'f_pull', title: 'Pull', mode: 'pull', x: 0, y: 0, width: 580, height: 384, queryConfig: {} };
+  const pullRes = await framesMod.refreshPullFrame(state, pullFrame, { onHydrateEdges: () => Promise.resolve() });
+
+  console.log(JSON.stringify({
+    groupHint,
+    pullHint,
+    pushHint,
+    pullRes,
+    nodeIds: state.nodes.map(n => n.id),
+    existingTitle: state.nodes[0].title,
+  }));
+})();
+"""
+    )
+    assert "Visual box to organize cards" in res["groupHint"]
+    assert "Read from graph" in res["pullHint"]
+    assert "Write to graph" in res["pushHint"]
+    assert res["pullRes"] == {"added": 1, "updated": 1, "total": 2}
+    assert res["nodeIds"] == ["legacy-1", "urn:obj:fresh"]
+    assert res["existingTitle"] == "Updated Existing"
+

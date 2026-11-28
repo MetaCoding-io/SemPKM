@@ -262,7 +262,30 @@
         if (root.SemPKM && typeof root.SemPKM.refreshRightPane === 'function') {
           try { root.SemPKM.refreshRightPane(iri); } catch (_) {}
         }
+      } else {
+        try {
+          document.dispatchEvent(new CustomEvent('sempkm:tab-activated', {
+            detail: { tabId: null, isObjectTab: false, source: 'spatial-canvas' },
+          }));
+        } catch (_) {}
+        if (root.SemPKM && typeof root.SemPKM.refreshRightPane === 'function') {
+          try { root.SemPKM.refreshRightPane(null); } catch (_) {}
+        }
       }
+    }
+
+    function pulseExistingNode(nodeId) {
+      if (!nodeId) return;
+      var el = (state.nodeElements && state.nodeElements.get(nodeId))
+        || (state.embedElements && state.embedElements.get(nodeId));
+      if (!el || !el.classList) return;
+      el.classList.remove('is-node-highlight');
+      if (el._pulseTimer) clearTimeout(el._pulseTimer);
+      el.classList.add('is-node-highlight');
+      el._pulseTimer = setTimeout(function () {
+        el._pulseTimer = null;
+        if (el.classList) el.classList.remove('is-node-highlight');
+      }, 900);
     }
 
     function selectNode(nodeId) {
@@ -412,9 +435,13 @@
             }
           }
           render();
+          edgesMod.scheduleEdgeUpdate(state, deps);
         })
         .catch(function () {
-          if (state.mounted) render();
+          if (state.mounted) {
+            render();
+            edgesMod.scheduleEdgeUpdate(state, deps);
+          }
         });
     }
 
@@ -897,6 +924,7 @@
       }
       stateMod.pushHistory(state);
       render({ animateFlipNodeId: nodeId });
+      edgesMod.scheduleEdgeUpdate(state, deps);
       stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
       if (model.showProperties && model.storage !== 'ephemeral' && looksLikeIri(model.uri) && !state.propertyCache[nodeId]) {
         fetchNodeProperties(nodeId, model.uri);
@@ -1180,21 +1208,33 @@
           if (!Array.isArray(items) || items.length === 0) return;
           var srcEl = state.nodeElements.get(sourceNode.id);
           var srcW = (srcEl && srcEl.offsetWidth) ? srcEl.offsetWidth : (sourceNode.width || 260);
-          var existingIds = {};
-          state.nodes.forEach(function (n) { existingIds[n.id] = true; });
           var existingEdgeIds = {};
           state.edges.forEach(function (e) { existingEdgeIds[e.id] = true; });
 
           var addedIris = [];
+          var pulsedIds = [];
+          var addedEdgeCount = 0;
           var baseX = sourceNode.x + srcW + 120;
           var baseY = sourceNode.y;
 
           for (var i = 0; i < items.length; i++) {
             var item = items[i];
-            var itemIri = item && (item.iri || item.id);
+            var rawIri = item && (item.iri || item.id);
+            var itemIri = stateMod.normalizeIri ? stateMod.normalizeIri(rawIri) : String(rawIri || '').trim();
             if (!itemIri) continue;
-            if (!existingIds[itemIri]) {
-              var spot = findFreeSpot(baseX, baseY + i * 120);
+
+            var existingNode = stateMod.findNodeByIri
+              ? stateMod.findNodeByIri(state, itemIri)
+              : stateMod.findNode(state, itemIri);
+            var resolvedNodeId;
+
+            if (existingNode) {
+              resolvedNodeId = existingNode.id;
+              if (pulsedIds.indexOf(existingNode.id) === -1) {
+                pulsedIds.push(existingNode.id);
+              }
+            } else {
+              var spot = findFreeSpot(baseX, baseY + addedIris.length * 120);
               var newNode = {
                 id: itemIri,
                 title: String(item.label || item.title || itemIri),
@@ -1213,7 +1253,7 @@
                 if (meta.shaclChips) newNode.shaclChips = meta.shaclChips;
               }
               state.nodes.push(newNode);
-              existingIds[itemIri] = true;
+              resolvedNodeId = newNode.id;
               addedIris.push(itemIri);
               fetchNodeBody(itemIri);
             }
@@ -1224,8 +1264,9 @@
             var pred = item.predicate || facetPred || 'relatedTo';
             var predLabel = item.predicateLabel || facetLabel || pred;
             var dir = item.direction || facetDir || 'out';
-            var srcId = dir === 'in' ? itemIri : sourceNode.id;
-            var tgtId = dir === 'in' ? sourceNode.id : itemIri;
+            var srcId = dir === 'in' ? resolvedNodeId : sourceNode.id;
+            var tgtId = dir === 'in' ? sourceNode.id : resolvedNodeId;
+            if (srcId === tgtId) continue;
             var edgeId = srcId + '|' + pred + '|' + tgtId;
             if (!existingEdgeIds[edgeId]) {
               var edgeObj = {
@@ -1238,11 +1279,22 @@
               if (item.inferred) edgeObj.inferred = true;
               state.edges.push(edgeObj);
               existingEdgeIds[edgeId] = true;
+              addedEdgeCount++;
             }
           }
 
-          commitMutation('Expanded ' + addedIris.length + ' ' + ((facet && facet.label) || 'neighbors'));
+          if (addedIris.length > 0 || addedEdgeCount > 0) {
+            var msg = addedIris.length > 0
+              ? ('Expanded ' + addedIris.length + ' ' + ((facet && facet.label) || 'neighbors'))
+              : ('Linked ' + addedEdgeCount + ' existing ' + (addedEdgeCount === 1 ? 'card' : 'cards'));
+            commitMutation(msg);
+          } else {
+            setStatus('All neighbors already on canvas');
+          }
           if (addedIris.length > 0) hydrateNodesMeta(addedIris);
+          for (var pi = 0; pi < pulsedIds.length; pi++) {
+            pulseExistingNode(pulsedIds[pi]);
+          }
         },
       });
     }
@@ -1273,25 +1325,28 @@
       var world = viewportMod.screenToWorld(state, sx, sy);
 
       function addObjectFromSlash(item, wx, wy) {
-        if (!item || !item.iri) return;
-        if (stateMod.findNode(state, item.iri)) {
-          selectNode(item.iri);
+        var normIri = item && (stateMod.normalizeIri ? stateMod.normalizeIri(item.iri) : String(item.iri || '').trim());
+        if (!normIri) return;
+        var existing = stateMod.findNodeByIri ? stateMod.findNodeByIri(state, normIri) : stateMod.findNode(state, normIri);
+        if (existing) {
+          selectNode(existing.id);
+          pulseExistingNode(existing.id);
           setStatus('Already on canvas');
           return;
         }
         var spot = findFreeSpot(typeof wx === 'number' ? wx : world.x, typeof wy === 'number' ? wy : world.y);
         state.nodes.push({
-          id: item.iri,
-          title: item.title || item.label || item.iri,
-          uri: item.iri,
+          id: normIri,
+          title: item.title || item.label || normIri,
+          uri: normIri,
           x: spot.x,
           y: spot.y,
           markdown: '',
           collapsed: false,
         });
-        commitMutation('Added: ' + (item.title || item.iri));
-        fetchNodeBody(item.iri);
-        hydrateNodesMeta([item.iri]);
+        commitMutation('Added: ' + (item.title || normIri));
+        fetchNodeBody(normIri);
+        hydrateNodesMeta([normIri]);
         fetchBulkEdges({ mergeHistory: true });
       }
 
@@ -1443,31 +1498,89 @@
 
     function removeNode(nodeId, opts) {
       if (!nodeId) return false;
+      var normId = stateMod.normalizeIri ? stateMod.normalizeIri(nodeId) : String(nodeId).trim();
       var beforeCount = state.nodes.length;
-      if (state.editingNodeId === nodeId) {
+      var removedIds = {};
+      removedIds[nodeId] = true;
+
+      state.nodes = state.nodes.filter(function (n) {
+        var matchExact = n.id === nodeId;
+        var matchNorm = !!(normId && stateMod.normalizeIri && (
+          stateMod.normalizeIri(n.id) === normId ||
+          (n.uri && stateMod.normalizeIri(n.uri) === normId)
+        ));
+        if (matchExact || matchNorm) {
+          removedIds[n.id] = true;
+          return false;
+        }
+        return true;
+      });
+
+      // Sweep any matching DOM elements in layer & embedLayer (including stray/orphaned ghosts)
+      var removedDomCount = 0;
+      var containers = [state.layer, state.embedLayer];
+      for (var ci = 0; ci < containers.length; ci++) {
+        var container = containers[ci];
+        if (!container || typeof container.querySelectorAll !== 'function') continue;
+        var candidates = container.querySelectorAll('.spatial-node');
+        for (var di = 0; di < candidates.length; di++) {
+          var domEl = candidates[di];
+          var domId = (domEl.dataset && domEl.dataset.nodeId)
+            || (typeof domEl.getAttribute === 'function' ? domEl.getAttribute('data-node-id') : '');
+          if (!domId) continue;
+          var domMatch = !!removedIds[domId]
+            || (normId && stateMod.normalizeIri && stateMod.normalizeIri(domId) === normId);
+          if (domMatch) {
+            if (nodesMod && typeof nodesMod.cancelFlipPending === 'function') {
+              nodesMod.cancelFlipPending(state, domId);
+            }
+            if (nodesMod && typeof nodesMod.unobserveNodeElement === 'function') {
+              nodesMod.unobserveNodeElement(state, domEl);
+            }
+            if (domEl.parentNode) domEl.parentNode.removeChild(domEl);
+            if (state.nodeElements && state.nodeElements.get(domId) === domEl) {
+              state.nodeElements.delete(domId);
+            }
+            if (state.embedElements && state.embedElements.get(domId) === domEl) {
+              state.embedElements.delete(domId);
+            }
+            removedDomCount++;
+          }
+        }
+      }
+
+      var removedFromState = state.nodes.length < beforeCount;
+      if (!removedFromState && removedDomCount === 0) return false;
+
+      if (state.editingNodeId && removedIds[state.editingNodeId]) {
         closeWikilinkDropdown();
         state.editingNodeId = null;
       }
 
-      state.nodes = state.nodes.filter(function (n) { return n.id !== nodeId; });
-      if (state.nodes.length === beforeCount) return false;
-
-      state.edges = state.edges.filter(function (e) { return e.source !== nodeId && e.target !== nodeId; });
+      state.edges = state.edges.filter(function (e) { return !removedIds[e.source] && !removedIds[e.target]; });
 
       var provenanceKeys = Object.keys(state.expandProvenance || {});
       for (var i = 0; i < provenanceKeys.length; i++) {
         var children = state.expandProvenance[provenanceKeys[i]];
         if (!Array.isArray(children)) continue;
-        var idx = children.indexOf(nodeId);
-        if (idx !== -1) children.splice(idx, 1);
+        state.expandProvenance[provenanceKeys[i]] = children.filter(function (cid) { return !removedIds[cid]; });
       }
-      delete state.expandProvenance[nodeId];
+      Object.keys(removedIds).forEach(function (rid) {
+        delete state.expandProvenance[rid];
+        if (state.selectedNodeIds && typeof state.selectedNodeIds.delete === 'function') {
+          state.selectedNodeIds.delete(rid);
+        }
+      });
 
-      var wasSelected = state.selectedNodeId === nodeId;
+      var wasSelected = !!(state.selectedNodeId && removedIds[state.selectedNodeId]);
       if (wasSelected) {
         state.selectedNodeId = null;
       }
-      commitMutation('Removed card');
+      if (removedFromState) {
+        commitMutation('Removed card');
+      } else {
+        render();
+      }
       if (wasSelected && !(opts && opts.skipSelectionSync)) {
         syncWorkspaceSelection(null);
       }
@@ -1495,7 +1608,17 @@
         state.nodes = state.nodes.filter(function (n) { return !toRemove[n.id]; });
         state.edges = state.edges.filter(function (e) { return !toRemove[e.source] && !toRemove[e.target]; });
         delete state.expandProvenance[nodeId];
+        var removedSelected = !!(state.selectedNodeId && toRemove[state.selectedNodeId]);
+        if (removedSelected) {
+          state.selectedNodeId = null;
+        }
+        if (state.selectedNodeIds && typeof state.selectedNodeIds.delete === 'function') {
+          Object.keys(toRemove).forEach(function (rid) { state.selectedNodeIds.delete(rid); });
+        }
         commitMutation('Collapsed neighbors');
+        if (removedSelected) {
+          syncWorkspaceSelection(null);
+        }
       } else {
         expandNode(nodeId);
       }
@@ -1504,6 +1627,8 @@
     async function expandNode(nodeId) {
       var model = stateMod.findNode(state, nodeId);
       if (!model || model.nodeType === 'embed') return;
+      if (state.expandingNodes && state.expandingNodes[nodeId]) return;
+      if (state.expandingNodes) state.expandingNodes[nodeId] = true;
 
       try {
         var response = await getApiFetch()(
@@ -1513,17 +1638,32 @@
         var data = await response.json();
         if (!data || !Array.isArray(data.nodes) || !state.mounted) return;
 
-        var existingIds = {};
-        state.nodes.forEach(function (n) { existingIds[n.id] = true; });
-
+        var idMap = {};
         var newNodeIds = [];
-        var newNodes = data.nodes.filter(function (n) {
-          var nid = String(n.id || '');
-          return nid && !existingIds[nid];
+        var newNodes = [];
+        var batchSeen = {};
+        data.nodes.forEach(function (n) {
+          var rawNid = String((n && (n.id || n.iri)) || '');
+          var nid = stateMod.normalizeIri ? stateMod.normalizeIri(rawNid) : rawNid.trim();
+          if (!nid) return;
+          var existing = stateMod.findNodeByIri
+            ? stateMod.findNodeByIri(state, nid)
+            : stateMod.findNode(state, nid);
+          if (existing) {
+            idMap[rawNid] = existing.id;
+            idMap[nid] = existing.id;
+            return;
+          }
+          if (batchSeen[nid]) return;
+          batchSeen[nid] = true;
+          idMap[rawNid] = nid;
+          idMap[nid] = nid;
+          newNodes.push({ raw: n, nid: nid });
         });
 
-        newNodes.forEach(function (node, idx) {
-          var nid = String(node.id || '');
+        newNodes.forEach(function (entry, idx) {
+          var node = entry.raw;
+          var nid = entry.nid;
           var angle = (idx / Math.max(newNodes.length, 1)) * Math.PI * 2;
           var radius = 350;
           var added = {
@@ -1544,7 +1684,6 @@
           }
           state.nodes.push(added);
           newNodeIds.push(nid);
-          existingIds[nid] = true;
           fetchNodeBody(nid);
         });
 
@@ -1552,8 +1691,12 @@
           var existingEdgeIds = {};
           state.edges.forEach(function (e) { existingEdgeIds[e.id] = true; });
           data.edges.forEach(function (edge) {
-            var source = String(edge.source || '');
-            var target = String(edge.target || '');
+            var rawSrc = String(edge.source || '');
+            var rawTgt = String(edge.target || '');
+            var normSrc = stateMod.normalizeIri ? stateMod.normalizeIri(rawSrc) : rawSrc.trim();
+            var normTgt = stateMod.normalizeIri ? stateMod.normalizeIri(rawTgt) : rawTgt.trim();
+            var source = idMap[rawSrc] || idMap[normSrc] || normSrc;
+            var target = idMap[rawTgt] || idMap[normTgt] || normTgt;
             var predicate = String(edge.predicate || 'relatedTo');
             if (!source || !target) return;
             var edgeId = source + '|' + predicate + '|' + target;
@@ -1577,30 +1720,35 @@
         if (newNodeIds.length > 0) hydrateNodesMeta(newNodeIds);
       } catch (_) {
         setStatus('Expand failed', true);
+      } finally {
+        if (state.expandingNodes) delete state.expandingNodes[nodeId];
       }
     }
 
     function addNodeFromDrag(iri, label, clientX, clientY) {
-      if (!iri) return;
-      if (stateMod.findNode(state, iri)) {
+      var normIri = stateMod.normalizeIri ? stateMod.normalizeIri(iri) : String(iri || '').trim();
+      if (!normIri) return;
+      var existing = stateMod.findNodeByIri ? stateMod.findNodeByIri(state, normIri) : stateMod.findNode(state, normIri);
+      if (existing) {
+        pulseExistingNode(existing.id);
         setStatus('Already on canvas');
         if (root.SemPKM && root.SemPKM.showToast) root.SemPKM.showToast('Already on canvas');
         return;
       }
       var world = viewportMod.screenToWorld(state, clientX, clientY);
       var newNode = {
-        id: iri,
+        id: normIri,
         title: label || 'Resource',
-        uri: iri,
+        uri: normIri,
         x: stateMod.snapToGrid(world.x),
         y: stateMod.snapToGrid(world.y),
         markdown: '',
         collapsed: false,
       };
       state.nodes.push(newNode);
-      commitMutation('Added: ' + (label || iri));
-      fetchNodeBody(iri);
-      hydrateNodesMeta([iri]);
+      commitMutation('Added: ' + (label || normIri));
+      fetchNodeBody(normIri);
+      hydrateNodesMeta([normIri]);
       fetchBulkEdges();
 
       // Drop-to-Assert Smart Frame hook for Explorer objects dropped directly into a Push Frame
@@ -1624,20 +1772,23 @@
       var addedIris = [];
       var placed = 0;
       items.forEach(function (item) {
-        if (!item || !item.iri || stateMod.findNode(state, item.iri)) return;
+        var normIri = item && (stateMod.normalizeIri ? stateMod.normalizeIri(item.iri) : String(item.iri || '').trim());
+        if (!normIri) return;
+        var exists = stateMod.findNodeByIri ? stateMod.findNodeByIri(state, normIri) : stateMod.findNode(state, normIri);
+        if (exists) return;
         var col = placed % cols;
         var row = Math.floor(placed / cols);
         state.nodes.push({
-          id: item.iri,
+          id: normIri,
           title: item.label || 'Resource',
-          uri: item.iri,
+          uri: normIri,
           x: stateMod.snapToGrid(baseX + col * colWidth),
           y: stateMod.snapToGrid(baseY + row * rowHeight),
           markdown: '',
           collapsed: false,
         });
-        addedIris.push(item.iri);
-        fetchNodeBody(item.iri);
+        addedIris.push(normIri);
+        fetchNodeBody(normIri);
         placed++;
       });
 
@@ -2556,7 +2707,7 @@
             return;
           }
 
-          var targetIri = match.iri;
+          var targetIri = stateMod.normalizeIri ? stateMod.normalizeIri(match.iri) : String(match.iri || '').trim();
           var targetTitle = match.title || match.label || fallbackTitle || targetIri;
           if (fallbackTitle) {
             state.resolvedWikiLinks[fallbackTitle.toLowerCase()] = targetIri;
@@ -2568,31 +2719,35 @@
 
           // Helper to guarantee a persisted wikilink edge exists (renders from
           // anchor dot when visible, or card edge when source card is collapsed/flipped)
-          function ensureWikilinkEdge() {
-            if (!sourceNodeId || sourceNodeId === targetIri) return false;
-            var wikiEdgeId = 'wikilink|' + sourceNodeId + '|' + targetIri;
+          function ensureWikilinkEdge(resolvedTargetId) {
+            var tgt = resolvedTargetId || targetIri;
+            if (!sourceNodeId || sourceNodeId === tgt) return false;
+            var wikiEdgeId = 'wikilink|' + sourceNodeId + '|' + tgt;
             for (var ei = 0; ei < state.edges.length; ei++) {
               if (state.edges[ei].id === wikiEdgeId) return false;
             }
             state.edges.push({
               id: wikiEdgeId,
               source: sourceNodeId,
-              target: targetIri,
+              target: tgt,
               label: targetTitle,
               wikilink: true,
             });
             return true;
           }
 
-          var existingTarget = stateMod.findNode(state, targetIri);
+          var existingTarget = stateMod.findNodeByIri
+            ? stateMod.findNodeByIri(state, targetIri)
+            : stateMod.findNode(state, targetIri);
           if (existingTarget) {
-            var edgeAdded = ensureWikilinkEdge();
+            var edgeAdded = ensureWikilinkEdge(existingTarget.id);
             if (edgeAdded) {
               stateMod.pushHistory(state);
               stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
             }
             render();
-            selectNode(targetIri);
+            selectNode(existingTarget.id);
+            pulseExistingNode(existingTarget.id);
             setStatus('Focused linked card: ' + existingTarget.title);
             return;
           }
@@ -2821,12 +2976,17 @@
           .catch(function () { return null; })
           .then(function (data) {
             if (!state.mounted) return;
-            var iri = data && data.resolved ? data.resolved[ghostTitle] : null;
+            var rawIri = data && data.resolved ? data.resolved[ghostTitle] : null;
+            var iri = rawIri && (stateMod.normalizeIri ? stateMod.normalizeIri(rawIri) : String(rawIri).trim());
             if (!iri) {
               if (root.SemPKM && root.SemPKM.showToast) root.SemPKM.showToast('Object not found: ' + ghostTitle);
               return;
             }
-            if (stateMod.findNode(state, iri)) {
+            var existingGhostTarget = stateMod.findNodeByIri
+              ? stateMod.findNodeByIri(state, iri)
+              : stateMod.findNode(state, iri);
+            if (existingGhostTarget) {
+              pulseExistingNode(existingGhostTarget.id);
               setStatus('Already on canvas');
               render();
               return;
@@ -3419,13 +3579,16 @@
               if (root.SemPKM && root.SemPKM.showToast) root.SemPKM.showToast('Canvas loaded');
             }
           } else {
+            var hadSelLoad = !!state.selectedNodeId;
             state.nodes = [];
             state.edges = [];
             state.frames = [];
             state.expandProvenance = {};
+            state.selectedNodeId = null;
             clearMultiSelection();
             stateMod.resetHistory(state);
             render();
+            if (hadSelLoad) syncWorkspaceSelection(null);
           }
           updateAutoSavePill(state, 'saved');
         }
@@ -3439,16 +3602,19 @@
 
     async function loadSession(sessionId) {
       if (!sessionId) {
+        var hadSelNew = !!state.selectedNodeId;
         state.nodes = [];
         state.edges = [];
         state.frames = [];
         state.expandProvenance = {};
+        state.selectedNodeId = null;
         clearMultiSelection();
         state.currentSessionId = null;
         state.initialSessionId = null;
         state.canvasId = 'new-' + Date.now();
         stateMod.resetHistory(state);
         render();
+        if (hadSelNew) syncWorkspaceSelection(null);
         updateAutoSavePill(state, 'idle');
         setStatus('New canvas');
         return;
@@ -3473,16 +3639,19 @@
         });
         if (!response || !response.ok) return false;
         if (state.currentSessionId === targetId) {
+          var hadSelDel = !!state.selectedNodeId;
           state.nodes = [];
           state.edges = [];
           state.frames = [];
           state.expandProvenance = {};
+          state.selectedNodeId = null;
           clearMultiSelection();
           state.currentSessionId = null;
           state.initialSessionId = null;
           state.canvasId = 'default';
           stateMod.resetHistory(state);
           render();
+          if (hadSelDel) syncWorkspaceSelection(null);
         }
         await loadSessionList();
         try {
@@ -3596,7 +3765,14 @@
       state.editingNodeId = null;
       stateMod.cancelAutoSave(state);
       edgesMod.cancelEdgeUpdate(state);
-      embedsMod.closeEmbedPicker(state);
+      if (embedsMod && typeof embedsMod.destroyEmbedPicker === 'function') {
+        embedsMod.destroyEmbedPicker(state);
+      } else {
+        embedsMod.closeEmbedPicker(state);
+      }
+      if (nodesMod && typeof nodesMod.disconnectNodeResizeObserver === 'function') {
+        nodesMod.disconnectNodeResizeObserver(state);
+      }
       state.flipTimers.forEach(function (_, id) {
         nodesMod.cancelFlipPending(state, id);
       });
