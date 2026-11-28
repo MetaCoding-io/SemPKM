@@ -73,6 +73,10 @@ def test_canvas_page_template_primary_and_secondary_sessions() -> None:
     assert 'class="spatial-minimap"' in primary_html
     assert 'data-lod="meso"' in primary_html
     assert 'data-testid="spatial-canvas-page"' in primary_html
+    assert 'data-lucide="save"' in primary_html
+    assert '<span class="canvas-tb-label">Save</span>' in primary_html
+    assert 'data-lucide="copy-plus"' in primary_html
+    assert '<span class="canvas-tb-label">Save as…</span>' in primary_html
     # No inline icon sizes on Lucide <i> tags
     assert not re.search(r'<i\s+data-lucide="[^"]*"\s+style=', primary_html)
 
@@ -124,6 +128,33 @@ def test_canvas_css_3d_flip_and_lucide_guardrails() -> None:
     # Lucide icons inside flex buttons must be flex-safe
     assert "flex-shrink: 0" in css
     assert "stroke: currentColor" in css
+
+    # Stage 3 viewport overflow: clip prevents programmatic scroll from shifting minimap
+    vp_blocks = re.findall(r"\.spatial-canvas-viewport\s*\{([^}]*)\}", css)
+    assert vp_blocks and any("overflow: clip" in blk for blk in vp_blocks)
+
+    # Stage 3 Macro Smart Frame title uses font-size calc instead of transform scale
+    assert "font-size: calc(13px * var(--inv-scale, 1))" in css
+
+    # Stage 3 popover search wrap is flex so slash prefix and input sit inline
+    search_wrap_block = re.search(r"\.spatial-popover-search-wrap\s*\{([^}]*)\}", css)
+    assert search_wrap_block is not None
+    assert "display: flex" in search_wrap_block.group(1)
+
+    # Stage 3 popover sub-elements styled cleanly
+    for cls in (
+        ".spatial-demote-option",
+        ".spatial-demote-option--safe",
+        ".spatial-demote-option--archive",
+        ".spatial-promote-section-label",
+        ".spatial-promote-edge-row",
+        ".spatial-facet-dir",
+        ".spatial-slash-prefix",
+        ".spatial-popover-item-cmd",
+        ".spatial-popover-item-hint",
+        ".spatial-popover-item-title",
+    ):
+        assert cls in css, f"Missing CSS rule for {cls}"
 
 
 # ---------------------------------------------------------------------------
@@ -1907,7 +1938,14 @@ def test_runtime_stage3_canvas_engine_integration() -> None:
     openFacetedExpandPopover: (_state, rdfNode, _anchor, cb) => {
       promoteCalls.facetExpand++;
       if (cb && cb.onExpandItems) {
-        cb.onExpandItems(rdfNode, [{ iri: 'urn:test:facet-child', label: 'Facet Child', typeLabel: 'Note' }], { predicate: 'dcterms:references', label: 'references', direction: 'out' });
+        cb.onExpandItems(
+          rdfNode,
+          [
+            { iri: 'urn:test:facet-child', label: 'Facet Child', typeLabel: 'Note', predicate: 'dcterms:references', predicateLabel: 'references', direction: 'out' },
+            { iri: 'urn:test:facet-parent', label: 'Facet Parent', typeLabel: 'Project', predicate: 'dcterms:isPartOf', predicateLabel: 'part of', direction: 'in' },
+          ],
+          { predicate: '*', label: 'Expand All', direction: 'all' }
+        );
       }
     },
   };
@@ -2143,6 +2181,13 @@ def test_runtime_stage3_canvas_engine_integration() -> None:
   window.SemPKMCanvas.openCreateFramePopover();
 
   const facetExpandedNode = window.SemPKMCanvas.exportState().nodes.find(n => n.id === 'urn:test:facet-child');
+  const facetOutEdge = inst.state.edges.find(e => e.target === 'urn:test:facet-child');
+  const facetInEdge = inst.state.edges.find(e => e.source === 'urn:test:facet-parent' && e.target === 'urn:test:rdf1');
+
+  // 10. destroy() dismisses active document.body canvas popover cleanly
+  let activePopoverDismissed = false;
+  window.__sempkmActiveCanvasPopover = { el: document.createElement('div'), close: () => { activePopoverDismissed = true; } };
+  inst.destroy();
 
   console.log(JSON.stringify({
     frameCountExported: (exported.frames || []).length,
@@ -2188,6 +2233,9 @@ def test_runtime_stage3_canvas_engine_integration() -> None:
     promoteCalls,
     frameOpenCreate: frameCalls.openCreate,
     facetExpandedExists: Boolean(facetExpandedNode),
+    facetOutEdge: facetOutEdge ? { predicate: facetOutEdge.predicate, label: facetOutEdge.label } : null,
+    facetInEdge: facetInEdge ? { predicate: facetInEdge.predicate, label: facetInEdge.label } : null,
+    activePopoverDismissed,
   }));
 })();
 """
@@ -2237,6 +2285,9 @@ def test_runtime_stage3_canvas_engine_integration() -> None:
     assert res["promoteCalls"]["facetExpand"] == 1
     assert res["frameOpenCreate"] == 1
     assert res["facetExpandedExists"] is True
+    assert res["facetOutEdge"] == {"predicate": "dcterms:references", "label": "references"}
+    assert res["facetInEdge"] == {"predicate": "dcterms:isPartOf", "label": "part of"}
+    assert res["activePopoverDismissed"] is True
 
 
 

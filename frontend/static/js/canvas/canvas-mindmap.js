@@ -417,7 +417,7 @@
 
     var vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
     var vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 720;
-    var left = Math.max(12, Math.min(vw - 320, Number(screenX || 120)));
+    var left = Math.max(12, Math.min(vw - 356, Number(screenX || 120)));
     var top = Math.max(12, Math.min(vh - 300, Number(screenY || 120)));
     popover.style.position = 'fixed';
     popover.style.left = left + 'px';
@@ -431,8 +431,7 @@
       '<div class="spatial-popover-list" role="listbox"></div>',
     ].join('');
 
-    var mountParent = (state && state.hostEl) || document.body;
-    mountParent.appendChild(popover);
+    document.body.appendChild(popover);
 
     var input = popover.querySelector('.spatial-popover-search');
     var listEl = popover.querySelector('.spatial-popover-list');

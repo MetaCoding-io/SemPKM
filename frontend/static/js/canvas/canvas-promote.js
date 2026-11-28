@@ -139,8 +139,7 @@
     ].join('');
 
     positionAtPoint(popover, screenX, screenY, 340, 320);
-    var mountParent = (state && state.hostEl) || document.body;
-    mountParent.appendChild(popover);
+    document.body.appendChild(popover);
 
     var input = popover.querySelector('.spatial-popover-search');
     var listEl = popover.querySelector('.spatial-popover-list');
@@ -396,9 +395,8 @@
       '</form>',
     ].join('');
 
-    positionNearAnchor(popover, anchorEl, 360, 400);
-    var mountParent = (state && state.hostEl) || document.body;
-    mountParent.appendChild(popover);
+    positionNearAnchor(popover, anchorEl, 340, 420);
+    document.body.appendChild(popover);
 
     var detach = null;
     function close() {
@@ -463,7 +461,11 @@
       availableTypes = Array.isArray(d.availableTypes) && d.availableTypes.length > 0
         ? d.availableTypes
         : (d.suggestedType ? [d.suggestedType] : [{ iri: 'urn:sempkm:model:basic-pkm:Note', label: 'Note', icon: 'file-text', color: '#0d9488' }]);
-      suggestedProperties = Array.isArray(d.suggestedProperties) ? d.suggestedProperties : [];
+      suggestedProperties = (Array.isArray(d.suggestedProperties) ? d.suggestedProperties : []).filter(function (prop) {
+        if (!prop || !prop.path) return false;
+        var p = String(prop.path).trim().toLowerCase();
+        return p !== 'http://purl.org/dc/terms/title' && p !== 'dcterms:title';
+      });
       suggestedEdges = Array.isArray(d.suggestedEdges) ? d.suggestedEdges : [];
 
       var defaultTypeIri = (d.suggestedType && d.suggestedType.iri) || (availableTypes[0] && availableTypes[0].iri) || '';
@@ -779,9 +781,8 @@
       '</div>',
     ].join('');
 
-    positionNearAnchor(popover, anchorEl, 360, 280);
-    var mountParent = (state && state.hostEl) || document.body;
-    mountParent.appendChild(popover);
+    positionNearAnchor(popover, anchorEl, 340, 280);
+    document.body.appendChild(popover);
 
     var detach = null;
     function close() {
@@ -891,8 +892,7 @@
     ].join('');
 
     positionNearAnchor(popover, anchorEl, 320, 320);
-    var mountParent = (state && state.hostEl) || document.body;
-    mountParent.appendChild(popover);
+    document.body.appendChild(popover);
 
     var detach = null;
     function close() {
@@ -918,12 +918,17 @@
         var seen = {};
         var allItems = [];
         for (var fi = 0; fi < loadedFacets.length; fi++) {
-          var items = Array.isArray(loadedFacets[fi].items) ? loadedFacets[fi].items : [];
+          var f = loadedFacets[fi];
+          var items = Array.isArray(f.items) ? f.items : [];
           for (var ii = 0; ii < items.length; ii++) {
             var it = items[ii];
             if (!it || !it.iri || seen[it.iri]) continue;
             seen[it.iri] = true;
-            allItems.push(it);
+            allItems.push(Object.assign({}, it, {
+              predicate: it.predicate || f.predicate,
+              predicateLabel: it.predicateLabel || f.label || f.predicate,
+              direction: it.direction || f.direction,
+            }));
           }
         }
         close();

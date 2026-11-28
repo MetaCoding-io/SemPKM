@@ -127,6 +127,23 @@
       if (typeof onFocusCallback === 'function') onFocusCallback(instance);
     }
 
+    function resetViewportScroll() {
+      if (state.viewport) {
+        if (state.viewport.scrollLeft) state.viewport.scrollLeft = 0;
+        if (state.viewport.scrollTop) state.viewport.scrollTop = 0;
+      }
+      if (state.rootEl) {
+        if (state.rootEl.scrollLeft) state.rootEl.scrollLeft = 0;
+        if (state.rootEl.scrollTop) state.rootEl.scrollTop = 0;
+      }
+    }
+
+    function dismissActiveCanvasPopover() {
+      if (root.__sempkmActiveCanvasPopover && typeof root.__sempkmActiveCanvasPopover.close === 'function') {
+        try { root.__sempkmActiveCanvasPopover.close(); } catch (_) {}
+      }
+    }
+
     function focusViewport() {
       if (!state.viewport || typeof state.viewport.focus !== 'function') return;
       try {
@@ -134,6 +151,7 @@
       } catch (_) {
         try { state.viewport.focus(); } catch (__) {}
       }
+      resetViewportScroll();
     }
 
     function isEditableElement(el) {
@@ -732,14 +750,19 @@
       }
       if (focusTitle && titleInput) {
         if (typeof titleInput.focus === 'function') {
-          try { titleInput.focus(); } catch (_) {}
+          try { titleInput.focus({ preventScroll: true }); } catch (_) {
+            try { titleInput.focus(); } catch (__) {}
+          }
         }
         if (typeof titleInput.select === 'function') {
           try { titleInput.select(); } catch (_) {}
         }
+        resetViewportScroll();
       } else if (textarea) {
         if (typeof textarea.focus === 'function') {
-          try { textarea.focus(); } catch (_) {}
+          try { textarea.focus({ preventScroll: true }); } catch (_) {
+            try { textarea.focus(); } catch (__) {}
+          }
         }
         var endPos = textarea.value.length;
         textarea.selectionStart = endPos;
@@ -747,6 +770,7 @@
         if (typeof textarea.setSelectionRange === 'function') {
           try { textarea.setSelectionRange(endPos, endPos); } catch (_) {}
         }
+        resetViewportScroll();
       }
 
       // Fetch raw Markdown body if RDF object and not yet cached in memory
@@ -1193,9 +1217,12 @@
               fetchNodeBody(itemIri);
             }
 
-            var pred = (facet && facet.predicate) || item.predicate || 'relatedTo';
-            var predLabel = (facet && facet.label) || item.predicateLabel || pred;
-            var dir = (facet && facet.direction) || item.direction || 'out';
+            var facetPred = (facet && facet.predicate && facet.predicate !== '*') ? facet.predicate : null;
+            var facetLabel = (facet && facet.predicate !== '*' && facet.label) ? facet.label : null;
+            var facetDir = (facet && facet.direction && facet.direction !== 'all') ? facet.direction : null;
+            var pred = item.predicate || facetPred || 'relatedTo';
+            var predLabel = item.predicateLabel || facetLabel || pred;
+            var dir = item.direction || facetDir || 'out';
             var srcId = dir === 'in' ? itemIri : sourceNode.id;
             var tgtId = dir === 'in' ? sourceNode.id : itemIri;
             var edgeId = srcId + '|' + pred + '|' + tgtId;
@@ -3505,6 +3532,9 @@
       viewport.addEventListener('wheel', onWheel, { passive: false, signal: signal });
       viewport.addEventListener('pointerdown', onPointerDown, opt);
       viewport.addEventListener('dblclick', onViewportDblClick, opt);
+      viewport.addEventListener('scroll', resetViewportScroll, opt);
+      viewport.addEventListener('focusin', resetViewportScroll, opt);
+      rootEl.addEventListener('scroll', resetViewportScroll, opt);
       layer.addEventListener('click', onLayerClick, opt);
       layer.addEventListener('input', onLayerInput, opt);
       layer.addEventListener('keydown', onLayerKeyDown, opt);
@@ -3539,6 +3569,7 @@
           if (!state.visible) {
             edgesMod.cancelEdgeUpdate(state);
             closeWikilinkDropdown();
+            dismissActiveCanvasPopover();
           } else if (state.mounted) {
             notifyActive();
             viewportMod.applyTransform(state);
@@ -3560,6 +3591,7 @@
       if (!state.mounted) return;
       state.mounted = false;
       closeWikilinkDropdown();
+      dismissActiveCanvasPopover();
       state.editingNodeId = null;
       stateMod.cancelAutoSave(state);
       edgesMod.cancelEdgeUpdate(state);

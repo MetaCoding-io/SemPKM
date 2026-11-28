@@ -611,7 +611,7 @@ const framesMod = require('./frontend/static/js/canvas/canvas-frames.js');
   framesMod.renderFrames(state, framesLayer, cbs);
   const sameDomNode = state.frameElements.get('f_push') === firstPushEl;
   const updatedTitle = firstPushEl.querySelector('.spatial-frame-title').textContent;
-  const titleTransform = firstPushEl.querySelector('.spatial-frame-title').style.transform;
+  const titleTransform = firstPushEl.querySelector('.spatial-frame-title').style.transform || '';
   const badges = state.frames.map(f => state.frameElements.get(f.id).querySelector('.spatial-frame-badge').textContent);
   const pullRefreshVisible = !state.frameElements.get('f_pull').querySelector('.spatial-frame-refresh-btn').hidden;
   const groupRefreshHidden = !!state.frameElements.get('f_group').querySelector('.spatial-frame-refresh-btn').hidden;
@@ -720,6 +720,7 @@ const framesMod = require('./frontend/static/js/canvas/canvas-frames.js');
   const pop = framesMod.openCreateFramePopover(state, anchor, {
     onCreateFrame: (f) => { createdFrame = f; },
   });
+  const framePopoverMountedOnBody = pop.parentNode === document.body;
   await flushMicrotasks();
   const pushTab = pop.querySelector('.spatial-popover-tab[data-mode="push"]');
   pushTab.click();
@@ -759,6 +760,7 @@ const framesMod = require('./frontend/static/js/canvas/canvas-frames.js');
     task1Title: task1Updated.title,
     twoColDistinctX: noteA && noteB && noteB.x > noteA.x && noteA.y === noteB.y,
     hydratedEdgeCount: state.edges.length,
+    framePopoverMountedOnBody,
     createdFrame,
   }));
 })();
@@ -766,7 +768,8 @@ const framesMod = require('./frontend/static/js/canvas/canvas-frames.js');
     )
     assert res["sameDomNode"] is True
     assert res["updatedTitle"] == "Doing Now"
-    assert "var(--inv-scale" in res["titleTransform"]
+    assert res["titleTransform"] == ""
+    assert res["framePopoverMountedOnBody"] is True
     assert res["badges"] == ["GROUP", "DROP-TO-ASSERT", "SPARQL PULL"]
     assert res["pullRefreshVisible"] is True
     assert res["groupRefreshHidden"] is True
@@ -888,6 +891,7 @@ const mindmap = require('./frontend/static/js/canvas/canvas-mindmap.js');
   const pal1 = mindmap.openSlashPalette(state, 200, 150, 300, 400, {
     onCreateSticky: (opts) => { createdStickyOpts = opts; },
   });
+  const slashMountedOnBody = pal1.parentNode === document.body;
   const search1 = pal1.querySelector('.spatial-popover-search');
   // ArrowDown once -> /sticky, then Enter
   search1.dispatchEvent({ type: 'keydown', key: 'ArrowDown' });
@@ -929,10 +933,12 @@ const mindmap = require('./frontend/static/js/canvas/canvas-mindmap.js');
     frameUnmoved,
     createdStickyOpts,
     insertedObj,
+    slashMountedOnBody,
   }));
 })();
 """
     )
+    assert res["slashMountedOnBody"] is True
     assert res["stickyColor"] == "amber"
     assert res["rootColor"] == "slate"
     assert res["rootIdPrefix"] is True
@@ -1036,6 +1042,8 @@ const promoteMod = require('./frontend/static/js/canvas/canvas-promote.js');
             { iri: 'urn:bpkm:Task', label: 'Task', icon: 'check-square', color: '#0d9488' },
           ],
           suggestedProperties: [
+            { path: 'http://purl.org/dc/terms/title', label: 'Title', value: 'Duplicate Title' },
+            { path: 'dcterms:title', label: 'Title', value: 'Duplicate Short Title' },
             { path: 'bpkm:status', label: 'Status', value: 'In Progress', options: ['Todo', 'In Progress', 'Done'] },
           ],
           suggestedEdges: [
@@ -1097,6 +1105,7 @@ const promoteMod = require('./frontend/static/js/canvas/canvas-promote.js');
       createdEdge = Object.assign({}, e);
     },
   });
+  const predPopMountedOnBody = predPop.parentNode === document.body;
   await flushMicrotasks();
   const hasShaclBadge = !!predPop.querySelector('.spatial-badge-shacl');
   predPop.querySelector('.spatial-popover-item').click();
@@ -1109,7 +1118,9 @@ const promoteMod = require('./frontend/static/js/canvas/canvas-promote.js');
   const promPop = promoteMod.openPromotePopover(state, draft, anchor, targetFrame, {
     onPromoted: (node, iri) => { promotedInfo = { id: node.id, iri, storage: node.storage, nodeType: node.nodeType, typeLabel: node.typeLabel, chips: node.shaclChips }; },
   });
+  const promPopMountedOnBody = promPop.parentNode === document.body;
   await flushMicrotasks();
+  const promoteFieldLabels = promPop.querySelectorAll('.spatial-popover-field span').map(el => el.textContent);
   promPop.querySelector('.spatial-popover-form').dispatchEvent({ type: 'submit' });
   await flushMicrotasks();
 
@@ -1123,6 +1134,7 @@ const promoteMod = require('./frontend/static/js/canvas/canvas-promote.js');
   const demPop1 = promoteMod.openDemotePopover(state, rdfA, anchor, {
     onDemoted: (n, meta) => { detachRes = { id: n.id, storage: n.storage, nodeType: n.nodeType, detachedFromUri: n.detachedFromUri, marginNotes: n.marginNotes, meta }; },
   });
+  const demPopMountedOnBody = demPop1.parentNode === document.body;
   await flushMicrotasks();
   const inboundBadgeText = demPop1.querySelector('.spatial-demote-inbound-badge').textContent;
   const sampleText = demPop1.querySelector('.spatial-demote-samples').textContent;
@@ -1140,16 +1152,22 @@ const promoteMod = require('./frontend/static/js/canvas/canvas-promote.js');
   await flushMicrotasks();
   const archiveCmd = commandsLog[commandsLog.length - 1].payload;
 
-  // 4. Faceted Expand (single facet + Expand All dedup)
+  // 4. Faceted Expand (single facet + Expand All dedup with preserved real predicates/directions)
   const facetExpansions = [];
   const facPop1 = promoteMod.openFacetedExpandPopover(state, { id: 'urn:obj:b', title: 'Beta' }, anchor, {
     onExpandItems: (node, items, facet) => facetExpansions.push({ count: items.length, label: facet.label }),
   });
+  const facPopMountedOnBody = facPop1.parentNode === document.body;
   await flushMicrotasks();
   facPop1.querySelector('[data-facet-idx="0"]').click();
 
   const facPop2 = promoteMod.openFacetedExpandPopover(state, { id: 'urn:obj:b', title: 'Beta' }, anchor, {
-    onExpandItems: (node, items, facet) => facetExpansions.push({ count: items.length, label: facet.label, iris: items.map(i => i.iri) }),
+    onExpandItems: (node, items, facet) => facetExpansions.push({
+      count: items.length,
+      label: facet.label,
+      iris: items.map(i => i.iri),
+      itemPredicates: items.map(i => ({ iri: i.iri, predicate: i.predicate, predicateLabel: i.predicateLabel, direction: i.direction })),
+    }),
   });
   await flushMicrotasks();
   facPop2.querySelector('[data-action="expand-all"]').click();
@@ -1157,6 +1175,11 @@ const promoteMod = require('./frontend/static/js/canvas/canvas-promote.js');
   const suggestPromCall = fetchUrls.find(f => f.url === '/api/canvas/suggest-promotion');
 
   console.log(JSON.stringify({
+    predPopMountedOnBody,
+    promPopMountedOnBody,
+    demPopMountedOnBody,
+    facPopMountedOnBody,
+    promoteFieldLabels,
     hasShaclBadge,
     createdEdge,
     postDemoteEdgeKind: createdEdgeRef ? createdEdgeRef.edgeKind : null,
@@ -1177,6 +1200,12 @@ const promoteMod = require('./frontend/static/js/canvas/canvas-promote.js');
 })();
 """
     )
+    assert res["predPopMountedOnBody"] is True
+    assert res["promPopMountedOnBody"] is True
+    assert res["demPopMountedOnBody"] is True
+    assert res["facPopMountedOnBody"] is True
+    # Duplicate dcterms:title / http://purl.org/dc/terms/title skipped in suggestedProperties
+    assert res["promoteFieldLabels"] == ["Title", "RDF Type", "Status"]
     assert res["hasShaclBadge"] is True
     assert res["createdEdge"]["predicate"] == "urn:bpkm:relatesTo"
     assert res["createdEdge"]["edgeKind"] == "rdf-asserted"
@@ -1224,4 +1253,9 @@ const promoteMod = require('./frontend/static/js/canvas/canvas-promote.js');
         "count": 3,
         "label": "Expand All",
         "iris": ["urn:n:1", "urn:n:2", "urn:n:3"],
+        "itemPredicates": [
+            {"iri": "urn:n:1", "predicate": "dcterms:references", "predicateLabel": "references", "direction": "out"},
+            {"iri": "urn:n:2", "predicate": "dcterms:references", "predicateLabel": "references", "direction": "out"},
+            {"iri": "urn:n:3", "predicate": "dcterms:isPartOf", "predicateLabel": "part of", "direction": "in"},
+        ],
     }

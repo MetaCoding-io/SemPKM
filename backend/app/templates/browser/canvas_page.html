@@ -67,8 +67,12 @@
           <option value="">New canvas</option>
         </select>
 
-        <button class="canvas-tb-btn canvas-tb-btn-primary" type="button" title="Save canvas (Ctrl+S)" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.save(this)">Save</button>
-        <button class="canvas-tb-btn" type="button" title="Save as new named session" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.saveAs(this)">Save as…</button>
+        <button class="canvas-tb-btn canvas-tb-btn-primary" type="button" title="Save canvas (Ctrl+S)" aria-label="Save" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.save(this)">
+          <i data-lucide="save"></i><span class="canvas-tb-label">Save</span>
+        </button>
+        <button class="canvas-tb-btn" type="button" title="Save as new named session" aria-label="Save as…" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.saveAs(this)">
+          <i data-lucide="copy-plus"></i><span class="canvas-tb-label">Save as…</span>
+        </button>
       </div>
     </div>
 

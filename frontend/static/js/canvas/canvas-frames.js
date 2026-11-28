@@ -256,8 +256,6 @@
       var titleEl = el.querySelector('.spatial-frame-title');
       if (titleEl) {
         titleEl.textContent = frame.title || 'Untitled Frame';
-        titleEl.style.transform = 'scale(var(--inv-scale, 1))';
-        titleEl.style.transformOrigin = 'left center';
       }
 
       var badgeEl = el.querySelector('.spatial-frame-badge');
@@ -613,8 +611,8 @@
       : { left: 160, bottom: 80, top: 48, right: 240 };
     var vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
     var vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 720;
-    var left = Math.max(12, Math.min(vw - 356, rect.left || 160));
-    var top = Math.max(12, Math.min(vh - 360, (rect.bottom || 80) + 6));
+    var left = Math.max(12, Math.min(vw - 340, rect.left || 160));
+    var top = Math.max(12, Math.min(vh - 460, (rect.bottom || 80) + 6));
     popover.style.position = 'fixed';
     popover.style.left = left + 'px';
     popover.style.top = top + 'px';
@@ -695,8 +693,7 @@
     ].join('');
 
     positionPopoverNearAnchor(popover, anchorEl);
-    var mountParent = (state && state.hostEl) || document.body;
-    mountParent.appendChild(popover);
+    document.body.appendChild(popover);
 
     var semanticSection = popover.querySelector('[data-section="semantic"]');
     var sparqlSection = popover.querySelector('[data-section="sparql"]');
