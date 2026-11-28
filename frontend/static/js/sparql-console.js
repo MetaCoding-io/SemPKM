@@ -471,7 +471,7 @@ async function executeQuery() {
             mirrorBtn.title = 'This endpoint is not in the allowlist \u2014 mirroring may be blocked';
           }
           // Re-render Lucide icons for the button
-          if (window.lucide) window.lucide.createIcons();
+          if (window.lucide) window.lucide.createIcons({ root: mirrorBtn });
         });
 
         mirrorBtn.addEventListener('click', function() {
@@ -480,7 +480,7 @@ async function executeQuery() {
         infoEl.appendChild(mirrorBtn);
 
         // Render Lucide icon immediately (allowlist check may update later)
-        if (window.lucide) window.lucide.createIcons();
+        if (window.lucide) window.lucide.createIcons({ root: mirrorBtn });
       }
     }
 
@@ -514,7 +514,7 @@ async function handleMirrorClick(btn, queryText, endpointUrl) {
   btn.disabled = true;
   var originalHtml = btn.innerHTML;
   btn.innerHTML = '<i data-lucide="loader-2"></i> Mirroring\u2026';
-  if (window.lucide) window.lucide.createIcons();
+  if (window.lucide) window.lucide.createIcons({ root: btn });
 
   try {
     var resp = await apiFetch('/api/sparql/mirror', {
@@ -529,7 +529,7 @@ async function handleMirrorClick(btn, queryText, endpointUrl) {
     var count = data.mirrored_count || 0;
     btn.innerHTML = '<i data-lucide="check"></i> <span class="sparql-mirror-success">Mirrored ' + count + ' triple' + (count !== 1 ? 's' : '') + '</span>';
     btn.classList.add('mirror-success');
-    if (window.lucide) window.lucide.createIcons();
+    if (window.lucide) window.lucide.createIcons({ root: btn });
     // Keep disabled — mirroring is done
   } catch (err) {
     if (err.status === 403) {
@@ -538,7 +538,7 @@ async function handleMirrorClick(btn, queryText, endpointUrl) {
       btn.innerHTML = '<i data-lucide="shield-alert"></i> Not allowed';
       btn.title = errDetail + '. Ask an admin to add it to the federation allowlist.';
       btn.classList.add('mirror-error');
-      if (window.lucide) window.lucide.createIcons();
+      if (window.lucide) window.lucide.createIcons({ root: btn });
       btn.disabled = false;
     } else if (err.status) {
       var errBody = '';
@@ -546,13 +546,13 @@ async function handleMirrorClick(btn, queryText, endpointUrl) {
       btn.innerHTML = '<i data-lucide="alert-triangle"></i> Error';
       btn.title = errBody;
       btn.classList.add('mirror-error');
-      if (window.lucide) window.lucide.createIcons();
+      if (window.lucide) window.lucide.createIcons({ root: btn });
       btn.disabled = false;
     } else {
       btn.innerHTML = '<i data-lucide="alert-triangle"></i> Network error';
       btn.title = err.message;
       btn.classList.add('mirror-error');
-      if (window.lucide) window.lucide.createIcons();
+      if (window.lucide) window.lucide.createIcons({ root: btn });
       btn.disabled = false;
     }
   }

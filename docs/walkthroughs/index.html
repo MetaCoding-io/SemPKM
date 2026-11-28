@@ -36,20 +36,21 @@
 <!-- ── Flow tabs ── -->
 <div class="flow-tabs" role="tablist" aria-label="Choose a walkthrough">
   <div class="flow-tabs-inner">
-    <button class="flow-tab flow-tab-active" data-flow="alice" role="tab" aria-selected="true">
+    <button id="flow-tab-alice" class="flow-tab flow-tab-active" data-flow="alice" role="tab" aria-selected="true" aria-controls="flow-panel-alice" tabindex="0">
       <strong>Alice</strong><span>Project lead</span>
     </button>
-    <button class="flow-tab" data-flow="maya" role="tab" aria-selected="false">
+    <button id="flow-tab-maya" class="flow-tab" data-flow="maya" role="tab" aria-selected="false" aria-controls="flow-panel-maya" tabindex="-1">
       <strong>Maya</strong><span>Researcher</span>
     </button>
-    <button class="flow-tab" data-flow="agents" role="tab" aria-selected="false">
+    <button id="flow-tab-agents" class="flow-tab" data-flow="agents" role="tab" aria-selected="false" aria-controls="flow-panel-agents" tabindex="-1">
       <strong>Agents</strong><span>Coming soon</span>
     </button>
   </div>
 </div>
 
+<main id="walkthroughs-main">
 <!-- ═══════════════ Flow: Alice — project lead ═══════════════ -->
-<main class="flow" data-flow="alice">
+<section id="flow-panel-alice" class="flow" data-flow="alice" role="tabpanel" aria-labelledby="flow-tab-alice">
 <div class="walkthrough">
 
   <div class="stage-col">
@@ -217,10 +218,10 @@
 
   </div>
 </div>
-</main>
+</section>
 
 <!-- ═══════════════ Flow: Maya — researcher ═══════════════ -->
-<main class="flow" data-flow="maya" hidden>
+<section id="flow-panel-maya" class="flow" data-flow="maya" role="tabpanel" aria-labelledby="flow-tab-maya" hidden>
 <div class="walkthrough">
 
   <div class="stage-col">
@@ -361,10 +362,10 @@
 
   </div>
 </div>
-</main>
+</section>
 
 <!-- ═══════════════ Flow: SemPKM-Agents — teaser ═══════════════ -->
-<main class="flow" data-flow="agents" hidden>
+<section id="flow-panel-agents" class="flow" data-flow="agents" role="tabpanel" aria-labelledby="flow-tab-agents" hidden>
   <div class="agents-teaser">
     <span class="agents-chip">Coming soon</span>
     <h2>A day with <span class="gradient">SemPKM-Agents</span></h2>
@@ -385,6 +386,7 @@
     <p class="agents-note">This walkthrough will land here once SemPKM-Agents ships.</p>
     <a href="../index.html#roadmap" class="btn btn-secondary">See the roadmap</a>
   </div>
+</section>
 </main>
 
 <!-- ── Finale ── -->
@@ -444,17 +446,30 @@
       var on = t.getAttribute('data-flow') === id;
       t.classList.toggle('flow-tab-active', on);
       t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.setAttribute('tabindex', on ? '0' : '-1');
     });
     if (scrollUp) window.scrollTo(0, 0);
   }
 
-  tabs.forEach(function (t) {
+  tabs.forEach(function (t, idx) {
     t.addEventListener('click', function () {
       var id = t.getAttribute('data-flow');
       if (currentFlowId() === id) {
         showFlow(id, true);
       } else {
         location.hash = id; /* hashchange handler does the switch */
+      }
+    });
+    t.addEventListener('keydown', function (e) {
+      var nextIdx = -1;
+      if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+      else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+      else if (e.key === 'Home') nextIdx = 0;
+      else if (e.key === 'End') nextIdx = tabs.length - 1;
+      if (nextIdx !== -1) {
+        e.preventDefault();
+        tabs[nextIdx].focus();
+        location.hash = tabs[nextIdx].getAttribute('data-flow');
       }
     });
   });

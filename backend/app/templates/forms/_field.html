@@ -190,6 +190,11 @@
                name="{{ input_name }}"
                id="{{ input_id }}"
                class="form-input {{ css_class }}"
+               role="combobox"
+               aria-autocomplete="list"
+               aria-expanded="false"
+               aria-controls="tag-suggestions-{{ field_id }}{{ '-' ~ index if index is not none else '' }}"
+               aria-describedby="help-{{ field_id }} validation-{{ field_id }}"
                value="{{ current_value | default('', true) }}"
                autocomplete="off"
                placeholder="Type to search tags..."
@@ -199,7 +204,7 @@
                hx-swap="innerHTML"
                {{ 'required' if is_required else '' }}>
         <div id="tag-suggestions-{{ field_id }}{{ '-' ~ index if index is not none else '' }}"
-             class="suggestions-dropdown"></div>
+             class="suggestions-dropdown" role="listbox"></div>
     </div>
 
 {% elif (prop.name and prop.name.lower() == 'body') or prop.path.endswith(':body') or prop.path.endswith('/body') %}

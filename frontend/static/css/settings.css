@@ -782,8 +782,8 @@
   align-items: start;
 }
 
-.context-rule-checkbox-label {
-  flex-direction: row !important;
+.context-rule-conditions-grid .context-rule-checkbox-label {
+  flex-direction: row;
   align-items: center;
   gap: 6px;
   padding-top: 18px;
@@ -870,8 +870,8 @@
   flex-shrink: 0;
 }
 
-.notification-time-input {
-  width: 100px !important;
+.notification-quiet-hours .notification-time-input {
+  width: 100px;
   font-variant-numeric: tabular-nums;
 }
 

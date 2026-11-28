@@ -18,11 +18,21 @@
   function initOKR(boardEl) {
     if (!boardEl) return;
 
-    /* Click-to-edit on current value elements */
+    /* Click-to-edit on current value elements (mouse + keyboard accessible) */
     boardEl.querySelectorAll('.okr-current-value').forEach(function (el) {
+      el.setAttribute('role', 'button');
+      el.setAttribute('tabindex', '0');
+      el.setAttribute('aria-label', 'Edit current value');
       el.addEventListener('click', function (e) {
         e.stopPropagation();
         _startEdit(el);
+      }, false);
+      el.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          e.stopPropagation();
+          _startEdit(el);
+        }
       }, false);
     });
 

@@ -19,10 +19,19 @@
     var table = boardEl.querySelector('.dm-table');
     if (!table) return;
 
-    /* Attach sort handlers to criterion headers and total header */
+    /* Attach sort handlers to criterion headers and total header (mouse + keyboard + aria-sort) */
     table.querySelectorAll('.dm-th-criterion, .dm-th-total').forEach(function (th) {
+      th.setAttribute('tabindex', '0');
+      th.setAttribute('role', 'button');
+      if (!th.hasAttribute('aria-sort')) th.setAttribute('aria-sort', 'none');
       th.addEventListener('click', function () {
         _toggleSort(table, th);
+      }, false);
+      th.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          _toggleSort(table, th);
+        }
       }, false);
     });
 
@@ -51,10 +60,12 @@
     /* Clear all sort indicators */
     allThs.forEach(function (th) {
       th.classList.remove('sort-asc', 'sort-desc', 'sort-active');
+      if (th.hasAttribute('aria-sort')) th.setAttribute('aria-sort', 'none');
     });
 
     /* Set new sort indicator */
     clickedTh.classList.add('sort-' + newDir, 'sort-active');
+    clickedTh.setAttribute('aria-sort', newDir === 'asc' ? 'ascending' : 'descending');
 
     /* Sort tbody rows */
     var tbody = table.querySelector('tbody');

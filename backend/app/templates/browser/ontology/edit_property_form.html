@@ -202,7 +202,7 @@
   });
 
   // Re-init lucide icons
-  if (typeof lucide !== 'undefined') lucide.createIcons();
+  if (typeof lucide !== 'undefined') lucide.createIcons({ root: (document.currentScript && document.currentScript.parentElement) || document });
 
   // htmx needs to process the form since it was dynamically loaded
   var form = document.getElementById('edit-property-form');

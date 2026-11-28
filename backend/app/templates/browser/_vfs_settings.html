@@ -234,7 +234,7 @@ function vfsSubmitTokenForm(e) {
       tbody.appendChild(tr);
     }
     document.getElementById('vfs-token-name').value = '';
-    if (typeof lucide !== 'undefined') lucide.createIcons();
+    if (typeof lucide !== 'undefined') lucide.createIcons({ root: document.getElementById('vfs-settings-container') || (document.currentScript && document.currentScript.parentElement) || document });
   });
   return false;
 }

@@ -1079,13 +1079,16 @@
     init();
   }
 
-  // Also re-init when loaded via htmx
-  document.addEventListener('htmx:afterSwap', function (e) {
-    if (e.detail && e.detail.target && e.detail.target.querySelector &&
-        e.detail.target.querySelector('.vfs-container')) {
-      init();
-    }
-  });
+  // Also re-init when loaded via htmx (register once)
+  if (!window.SemPKM || !window.SemPKM._vfsSwapListenerBound) {
+    if (window.SemPKM) window.SemPKM._vfsSwapListenerBound = true;
+    document.addEventListener('htmx:afterSwap', function (e) {
+      if (e.detail && e.detail.target && e.detail.target.querySelector &&
+          e.detail.target.querySelector('.vfs-container')) {
+        init();
+      }
+    });
+  }
 
 
 })();

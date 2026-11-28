@@ -10,7 +10,7 @@
 
   // --- Layout Registry ---
   var LAYOUT_REGISTRY = {
-    'fcose': { name: 'fcose', animate: true, animationDuration: 500, quality: 'default' },
+    'fcose': { name: 'fcose', animate: true, animationDuration: 500, quality: 'default', idealEdgeLength: 110, nodeRepulsion: 6500 },
     'dagre': { name: 'dagre', animate: true, animationDuration: 500, rankDir: 'TB' },
     'concentric': { name: 'concentric', animate: true, animationDuration: 500 }
   };
@@ -186,6 +186,13 @@
         style: {
           'opacity': 0.08,
           'events': 'no'
+        }
+      },
+      // Hide edge labels at low zoom levels to avoid visual clutter
+      {
+        selector: 'edge.zoom-low',
+        style: {
+          'label': ''
         }
       }
     ];
@@ -444,6 +451,14 @@
       var nodeIri = evt.target.id();
       _expandNode(cy, nodeIri);
     });
+
+    // Hide edge labels below zoom 0.6 to keep zoomed-out graphs legible
+    var _syncEdgeZoomLabels = function () {
+      var low = cy.zoom() < 0.6;
+      cy.edges().toggleClass('zoom-low', low);
+    };
+    cy.on('zoom', _syncEdgeZoomLabels);
+    cy.one('layoutstop', _syncEdgeZoomLabels);
 
     // --- Popover (rich node bubble + simple edge tooltip) ---
     // Appended to document.body so they render above all chrome (dockview tabs, toolbars)
