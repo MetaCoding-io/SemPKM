@@ -1,25 +1,12 @@
 <div class="event-log-container">
   <!-- Header with filter chips and filter controls -->
   <div class="event-log-header">
-    <div class="filter-chips" id="event-filter-chips">
-      {% for chip in active_filters %}
-      <button class="filter-chip"
-              hx-get="/browser/events?{{ current_params | dict_without(chip.param) | urlencode }}"
-              hx-target="#panel-event-log"
-              hx-swap="innerHTML">
-        {{ chip.label }} <span aria-hidden="true">&times;</span>
-      </button>
-      {% endfor %}
-    </div>
-    <label class="event-autorefresh-label">
-      <input type="checkbox" id="event-autorefresh-cb" onchange="SemPKM.sempkmToggleAutoRefresh(this.checked)">
-      Auto-refresh (30s)
-    </label>
     <div class="event-filter-controls">
       <div class="event-autocomplete-wrapper">
         <input type="text" class="event-filter-input" id="event-op-filter" name="op"
                value="{{ current_params.get('op', '') }}"
                placeholder="Filter by operation…"
+               aria-label="Filter by operation"
                autocomplete="off"
                hx-get="/browser/events/suggest-types"
                hx-trigger="focus"
@@ -31,6 +18,7 @@
         <input type="text" class="event-filter-input" id="event-pred-filter" name="q"
                value=""
                placeholder="Filter by property…"
+               aria-label="Filter by property"
                autocomplete="off"
                hx-get="/browser/events/suggest-predicates"
                hx-trigger="keyup changed delay:300ms, focus"
@@ -42,6 +30,7 @@
         <input type="text" class="event-filter-input" id="event-obj-filter" name="q"
                value=""
                placeholder="Filter by object…"
+               aria-label="Filter by object"
                autocomplete="off"
                hx-get="/browser/events/suggest-objects"
                hx-trigger="keyup changed delay:300ms, focus"
@@ -49,25 +38,58 @@
                hx-swap="innerHTML">
         <div class="event-autocomplete-target" id="obj-suggestions"></div>
       </div>
-      <input type="date" class="event-filter-date" id="event-date-from" name="date_from"
-             value="{{ current_params.get('date_from', '') }}"
-             hx-get="/browser/events" hx-target="#panel-event-log" hx-swap="innerHTML"
-             hx-include="#event-date-to" hx-trigger="change"
-             placeholder="From">
-      <input type="date" class="event-filter-date" id="event-date-to" name="date_to"
-             value="{{ current_params.get('date_to', '') }}"
-             hx-get="/browser/events" hx-target="#panel-event-log" hx-swap="innerHTML"
-             hx-include="#event-date-from" hx-trigger="change"
-             placeholder="To">
+      {% set non_date_params = current_params | dict_without('date_from') | dict_without('date_to') | dict_without('cursor') %}
+      {% set date_base_url = '/browser/events' + ('?' + (non_date_params | urlencode) if non_date_params else '') %}
+      <div class="event-date-range">
+        <input type="date" class="event-filter-date" id="event-date-from" name="date_from"
+               value="{{ current_params.get('date_from', '') }}"
+               aria-label="From date"
+               title="From date"
+               hx-get="{{ date_base_url }}"
+               hx-target="closest .event-log-container"
+               hx-swap="outerHTML"
+               hx-include="#event-date-to"
+               hx-trigger="change">
+        <span class="event-date-sep" aria-hidden="true">&ndash;</span>
+        <input type="date" class="event-filter-date" id="event-date-to" name="date_to"
+               value="{{ current_params.get('date_to', '') }}"
+               aria-label="To date"
+               title="To date"
+               hx-get="{{ date_base_url }}"
+               hx-target="closest .event-log-container"
+               hx-swap="outerHTML"
+               hx-include="#event-date-from"
+               hx-trigger="change">
+      </div>
+      <label class="event-autorefresh-label">
+        <input type="checkbox" id="event-autorefresh-cb" onchange="SemPKM.sempkmToggleAutoRefresh(this.checked)">
+        <span>Auto-refresh (30s)</span>
+      </label>
+    </div>
+    <div class="filter-chips" id="event-filter-chips">
+      {% for chip in active_filters %}
+      <button type="button" class="filter-chip"
+              data-param="{{ chip.param }}"
+              data-value="{{ chip.value }}"
+              hx-get="/browser/events?{{ current_params | dict_without(chip.param) | dict_without('cursor') | urlencode }}"
+              hx-target="closest .event-log-container"
+              hx-swap="outerHTML">
+        <span>{{ chip.label }}</span>
+        <span class="filter-chip-remove" aria-hidden="true">&times;</span>
+      </button>
+      {% endfor %}
     </div>
   </div>
 
   <!-- Timeline list -->
   <div class="event-timeline" id="event-timeline">
     {% if not events %}
-    <div class="event-empty">No events recorded yet.</div>
+    <div class="event-empty">
+      {% if active_filters %}No events match the active filters.{% else %}No events recorded yet.{% endif %}
+    </div>
     {% else %}
     {% for event in events %}
+    {% set diff_id = 'diff-' ~ loop.index ~ '-' ~ (event.timestamp | replace(':', '') | replace('-', '') | replace('.', '') | replace('+', '')) %}
     <div class="event-row-wrapper" data-event-iri="{{ event.event_iri }}">
       <div class="event-row">
         {% set ops = event.operation_type.split(',') %}
@@ -77,39 +99,46 @@
           {% for iri in event.affected_iris[:1] %}
             {% set label = labels.get(iri, iri.split(':')[-1] if ':' in iri else iri) %}
             <a class="event-obj-link"
+               role="button"
+               tabindex="0"
                hx-get="/browser/events?obj={{ iri | urlencode }}"
-               hx-target="#panel-event-log"
-               hx-swap="innerHTML"
-               title="Filter by this object">{{ label }}</a>
+               hx-target="closest .event-log-container"
+               hx-swap="outerHTML"
+               title="Filter by {{ label }}">{{ label }}</a>
           {% endfor %}
           {% if event.affected_iris | length > 1 %}
             <span class="event-affected-more">+{{ event.affected_iris | length - 1 }} more</span>
           {% endif %}
         </span>
-        <span class="event-user"
+        {% if event.performed_by %}
+        <span class="event-user event-user-clickable"
+              role="button"
+              tabindex="0"
               hx-get="/browser/events?user={{ event.performed_by | urlencode }}"
-              hx-target="#panel-event-log"
-              hx-swap="innerHTML"
-              style="cursor:pointer"
-              title="Filter by this user">{{ user_names.get(event.performed_by, '') if event.performed_by else 'system' }}</span>
+              hx-target="closest .event-log-container"
+              hx-swap="outerHTML"
+              title="Filter by this user">{{ user_names.get(event.performed_by, event.performed_by) }}</span>
+        {% else %}
+        <span class="event-user event-user-system">system</span>
+        {% endif %}
         <span class="event-timestamp" title="{{ event.timestamp }}">{{ event.timestamp[:19] | replace('T', ' ') }}</span>
         <div class="event-row-actions">
           {% if event.operation_type in ['object.patch', 'body.set', 'body.diff', 'object.create', 'edge.create', 'edge.patch'] or ',' in event.operation_type %}
-          <button class="event-btn-diff"
+          <button type="button" class="event-btn-diff"
                   hx-get="/browser/events/{{ event.event_iri | urlencode }}/detail"
-                  hx-target="#diff-{{ loop.index }}"
+                  hx-target="#{{ diff_id }}"
                   hx-swap="innerHTML">Diff</button>
           {% else %}
-          <button class="event-btn-diff" disabled>Diff</button>
+          <button type="button" class="event-btn-diff" disabled>Diff</button>
           {% endif %}
           {% if event.operation_type in ['object.patch', 'body.set', 'body.diff', 'edge.create', 'edge.patch', 'object.create'] or ',' in event.operation_type %}
-          <button class="event-btn-undo" onclick="SemPKM.sempkmUndoEvent('{{ event.event_iri }}', this)">Undo</button>
+          <button type="button" class="event-btn-undo" onclick="SemPKM.sempkmUndoEvent('{{ event.event_iri }}', this)">Undo</button>
           {% else %}
-          <button class="event-btn-undo" disabled>Undo</button>
+          <button type="button" class="event-btn-undo" disabled>Undo</button>
           {% endif %}
         </div>
       </div>
-      <div class="event-diff-container" id="diff-{{ loop.index }}"></div>
+      <div class="event-diff-container" id="{{ diff_id }}"></div>
     </div>
     {% endfor %}
     {% endif %}
@@ -118,7 +147,7 @@
   <!-- Cursor pagination: "Load more" button -->
   {% if next_cursor %}
   <div class="event-load-more">
-    <button class="btn-load-more"
+    <button type="button" class="btn-load-more"
             hx-get="/browser/events?cursor={{ next_cursor | urlencode }}{% for f in active_filters %}&{{ f.param }}={{ f.value | urlencode }}{% endfor %}"
             hx-target="#event-timeline"
             hx-swap="beforeend"
@@ -127,126 +156,129 @@
     </button>
   </div>
   {% endif %}
-</div>
 
-<script>
-(function () {
-  'use strict';
-  window.SemPKM = window.SemPKM || {};
-  var LS_KEY = 'sempkm_event_autorefresh';
-  var INTERVAL_MS = 30000;
+  <script>
+  (function () {
+    'use strict';
+    window.SemPKM = window.SemPKM || {};
+    var LS_KEY = 'sempkm_event_autorefresh';
+    var INTERVAL_MS = 30000;
 
-  function clearEventRefreshTimer() {
-    if (window.SemPKM._sempkmRefreshTimer) {
-      clearInterval(window.SemPKM._sempkmRefreshTimer);
-      window.SemPKM._sempkmRefreshTimer = null;
-    }
-  }
-
-  /* Register global delegated listeners once across all htmx swaps */
-  if (!window.SemPKM._eventLogGlobalListenersBound) {
-    window.SemPKM._eventLogGlobalListenersBound = true;
-
-    /* ---- Autocomplete suggestion click handler ---- */
-    document.addEventListener('click', function (e) {
-      var item = e.target && e.target.closest ? e.target.closest('.event-suggestion-item') : null;
-      if (!item) return;
-      e.preventDefault();
-      var value = item.getAttribute('data-value');
-      var param = item.getAttribute('data-filter-param');
-      if (!value || !param) return;
-
-      /* Build URL preserving existing filters */
-      var params = new URLSearchParams(window.location.search);
-      /* Read current filter state from the DOM (not URL, since htmx may have changed it) */
-      var panel = document.getElementById('panel-event-log') || document.getElementById('event-log-right');
-      if (panel) {
-        var dateFrom = panel.querySelector('#event-date-from');
-        var dateTo   = panel.querySelector('#event-date-to');
-        if (dateFrom && dateFrom.value) params.set('date_from', dateFrom.value);
-        else params.delete('date_from');
-        if (dateTo && dateTo.value) params.set('date_to', dateTo.value);
-        else params.delete('date_to');
+    function clearEventRefreshTimer() {
+      if (window.SemPKM._sempkmRefreshTimer) {
+        clearInterval(window.SemPKM._sempkmRefreshTimer);
+        window.SemPKM._sempkmRefreshTimer = null;
       }
-      params.set(param, value);
-      params.delete('cursor'); /* reset pagination */
-      var url = '/browser/events?' + params.toString();
-      htmx.ajax('GET', url, { target: '#panel-event-log', swap: 'innerHTML' });
-    });
+    }
 
-    /* Close dropdowns when clicking outside */
-    document.addEventListener('click', function (e) {
-      if (e.target && e.target.closest && e.target.closest('.event-autocomplete-wrapper')) return;
-      document.querySelectorAll('.event-autocomplete-target').forEach(function (el) {
-        el.innerHTML = '';
+    function collectEventParams(container) {
+      var params = new URLSearchParams();
+      if (!container) return params;
+      container.querySelectorAll('.filter-chip[data-param][data-value]').forEach(function (chip) {
+        var p = chip.getAttribute('data-param');
+        var v = chip.getAttribute('data-value');
+        if (p && v) params.set(p, v);
       });
-    });
+      var dateFrom = container.querySelector('#event-date-from');
+      var dateTo   = container.querySelector('#event-date-to');
+      if (dateFrom && dateFrom.value) params.set('date_from', dateFrom.value);
+      else params.delete('date_from');
+      if (dateTo && dateTo.value) params.set('date_to', dateTo.value);
+      else params.delete('date_to');
+      return params;
+    }
 
-    /* Close dropdown on Escape */
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') {
+    /* Register global delegated listeners once across all htmx swaps */
+    if (!window.SemPKM._eventLogGlobalListenersBound) {
+      window.SemPKM._eventLogGlobalListenersBound = true;
+
+      /* ---- Autocomplete suggestion click handler ---- */
+      document.addEventListener('click', function (e) {
+        var item = e.target && e.target.closest ? e.target.closest('.event-suggestion-item') : null;
+        if (!item) return;
+        e.preventDefault();
+        var value = item.getAttribute('data-value');
+        var param = item.getAttribute('data-filter-param');
+        if (!value || !param) return;
+
+        var container = item.closest('.event-log-container');
+        var params = collectEventParams(container);
+        params.set(param, value);
+        params.delete('cursor');
+        var url = '/browser/events?' + params.toString();
+        if (container) {
+          htmx.ajax('GET', url, { target: container, swap: 'outerHTML' });
+        } else {
+          var host = document.getElementById('panel-event-log') || document.getElementById('event-log-right');
+          if (host) htmx.ajax('GET', url, { target: host, swap: 'innerHTML' });
+        }
+      });
+
+      /* Close dropdowns when clicking outside */
+      document.addEventListener('click', function (e) {
+        if (e.target && e.target.closest && e.target.closest('.event-autocomplete-wrapper')) return;
         document.querySelectorAll('.event-autocomplete-target').forEach(function (el) {
           el.innerHTML = '';
         });
+      });
+
+      /* Close dropdown on Escape */
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+          document.querySelectorAll('.event-autocomplete-target').forEach(function (el) {
+            el.innerHTML = '';
+          });
+        }
+      });
+
+      /* Clear timer on page unload */
+      window.addEventListener('beforeunload', clearEventRefreshTimer);
+    }
+
+    /* Refresh function: preserves current filter state */
+    window.SemPKM.sempkmRefreshEventLog = function () {
+      var container = document.querySelector('#panel-event-log .event-log-container, #event-log-right .event-log-container');
+      var host = document.getElementById('panel-event-log') || document.getElementById('event-log-right');
+      var target = container || host;
+      if (!target || !target.isConnected) return;
+      var params = collectEventParams(container);
+      var url = '/browser/events' + (params.toString() ? '?' + params.toString() : '');
+      htmx.ajax('GET', url, { target: target, swap: container ? 'outerHTML' : 'innerHTML' });
+    };
+
+    window.SemPKM.sempkmToggleAutoRefresh = function (enabled) {
+      localStorage.setItem(LS_KEY, enabled ? 'true' : 'false');
+      if (enabled) {
+        if (!window.SemPKM._sempkmRefreshTimer) {
+          window.SemPKM._sempkmRefreshTimer = setInterval(SemPKM.sempkmRefreshEventLog, INTERVAL_MS);
+        }
+      } else {
+        clearEventRefreshTimer();
       }
-    });
+    };
 
-    /* Clear timer on page unload */
-    window.addEventListener('beforeunload', clearEventRefreshTimer);
-  }
+    /* Restore checkbox state and timer on each render */
+    var enabled = localStorage.getItem(LS_KEY) === 'true';
+    var cb = document.getElementById('event-autorefresh-cb');
+    if (cb) cb.checked = enabled;
 
-  /* Refresh function: preserves current filter state */
-  window.SemPKM.sempkmRefreshEventLog = function () {
-    var el = document.getElementById('panel-event-log') ||
-             document.getElementById('event-log-right');
-    if (!el || !el.isConnected) return;
-    var params = new URLSearchParams();
-    var from = el.querySelector('#event-date-from');
-    var to   = el.querySelector('#event-date-to');
-    if (from && from.value) params.set('date_from', from.value);
-    if (to   && to.value)   params.set('date_to',   to.value);
-    /* Preserve active filter chips (read from current URL or chip data) */
-    var chips = el.querySelectorAll('.filter-chip');
-    chips.forEach(function (chip) {
-      var href = chip.getAttribute('hx-get') || '';
-      /* The chip's hx-get removes its own param — so we read from the full set */
-    });
-    var url = '/browser/events' + (params.toString() ? '?' + params.toString() : '');
-    htmx.ajax('GET', url, { target: el, swap: 'innerHTML' });
-  };
-
-  window.SemPKM.sempkmToggleAutoRefresh = function (enabled) {
-    localStorage.setItem(LS_KEY, enabled ? 'true' : 'false');
-    if (enabled) {
-      if (!window.SemPKM._sempkmRefreshTimer) {
-        window.SemPKM._sempkmRefreshTimer = setInterval(SemPKM.sempkmRefreshEventLog, INTERVAL_MS);
-      }
-    } else {
+    if (enabled && !window.SemPKM._sempkmRefreshTimer) {
+      window.SemPKM._sempkmRefreshTimer = setInterval(SemPKM.sempkmRefreshEventLog, INTERVAL_MS);
+    } else if (!enabled && window.SemPKM._sempkmRefreshTimer) {
       clearEventRefreshTimer();
     }
-  };
 
-  /* Restore checkbox state and timer on each render */
-  var enabled = localStorage.getItem(LS_KEY) === 'true';
-  var cb = document.getElementById('event-autorefresh-cb');
-  if (cb) cb.checked = enabled;
+    /* Clean up auto-refresh timer when event log is swapped out or removed */
+    if (typeof window.SemPKM.registerCleanup === 'function') {
+      window.SemPKM.registerCleanup('event-timeline', clearEventRefreshTimer);
+    }
 
-  if (enabled && !window.SemPKM._sempkmRefreshTimer) {
-    window.SemPKM._sempkmRefreshTimer = setInterval(SemPKM.sempkmRefreshEventLog, INTERVAL_MS);
-  } else if (!enabled && window.SemPKM._sempkmRefreshTimer) {
-    clearEventRefreshTimer();
-  }
-
-  /* Clean up auto-refresh timer when event log is swapped out or removed */
-  if (typeof window.SemPKM.registerCleanup === 'function') {
-    window.SemPKM.registerCleanup('event-timeline', clearEventRefreshTimer);
-  }
-
-  /* Refresh immediately after a command is executed */
-  if (window.SemPKM._sempkmCmdListener) {
-    document.removeEventListener('sempkm:command-executed', window.SemPKM._sempkmCmdListener);
-  }
-  window.SemPKM._sempkmCmdListener = SemPKM.sempkmRefreshEventLog;
-  document.addEventListener('sempkm:command-executed', window.SemPKM._sempkmCmdListener);
-})();
-</script>
+    /* Refresh immediately after a command is executed */
+    if (window.SemPKM._sempkmCmdListener) {
+      document.removeEventListener('sempkm:command-executed', window.SemPKM._sempkmCmdListener);
+    }
+    window.SemPKM._sempkmCmdListener = SemPKM.sempkmRefreshEventLog;
+    document.addEventListener('sempkm:command-executed', window.SemPKM._sempkmCmdListener);
+  })();
+  </script>
+</div>

@@ -163,8 +163,9 @@ ORDER BY ?opType"""
     try:
         result = await client.query(sparql)
         for row in result.get("results", {}).get("bindings", []):
-            op = row["opType"]["value"]
-            suggestions.append({"value": op, "label": op})
+            op = row["opType"]["value"].strip()
+            if op:
+                suggestions.append({"value": op, "label": op})
     except Exception:
         logger.warning("Failed to query suggestion types from events", exc_info=True)
 

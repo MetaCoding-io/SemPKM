@@ -3498,10 +3498,17 @@
           method: 'POST',
           silent: true
         }).then(function() {
-          htmx.ajax('GET', '/browser/events', {
-            target: '#panel-event-log',
-            swap: 'innerHTML'
-          });
+          if (typeof window.SemPKM.sempkmRefreshEventLog === 'function') {
+            window.SemPKM.sempkmRefreshEventLog();
+          } else {
+            var target = document.getElementById('panel-event-log') || document.getElementById('event-log-right');
+            if (target) {
+              htmx.ajax('GET', '/browser/events', {
+                target: target,
+                swap: 'innerHTML'
+              });
+            }
+          }
           showToast('Event undone');
         }).catch(function(err) {
           var detail = 'Undo failed: network error';
