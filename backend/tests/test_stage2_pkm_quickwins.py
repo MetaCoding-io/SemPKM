@@ -1179,3 +1179,285 @@ sandbox.window.SemPKM.initWorkspaceLayout();
         assert "params.params.sessionId" in layout_js
         assert "/browser/canvas?session_id=" in layout_js
         assert "S.openCanvasTab(p.sessionId, entry.label)" in layout_js
+
+    def test_editor_wikilink_capture_phase_keydown_precedence_and_teardown(self):
+        editor_src = (JS_DIR / "editor.js").read_text(encoding="utf-8")
+        commonjs_src = editor_src.replace("export function ", "function ")
+        script = f"""
+const vm = require('vm');
+
+function makeNode(tag) {{
+  const listeners = [];
+  const attrs = {{}};
+  const classes = new Set();
+  const children = [];
+  const node = {{
+    tagName: tag.toUpperCase(),
+    className: '',
+    hidden: false,
+    isConnected: false,
+    parentNode: null,
+    style: {{ setProperty: () => {{}} }},
+    offsetWidth: 260,
+    offsetHeight: 160,
+    children,
+    _listeners: listeners,
+    setAttribute(k, v) {{ attrs[k] = v; }},
+    getAttribute(k) {{ return k in attrs ? attrs[k] : null; }},
+    hasAttribute(k) {{ return k in attrs; }},
+    appendChild(child) {{
+      child.parentNode = node;
+      child.isConnected = true;
+      children.push(child);
+      return child;
+    }},
+    removeChild(child) {{
+      const idx = children.indexOf(child);
+      if (idx !== -1) children.splice(idx, 1);
+      child.parentNode = null;
+      child.isConnected = false;
+    }},
+    addEventListener(type, fn, opts) {{
+      const capture = typeof opts === 'boolean' ? opts : Boolean(opts && opts.capture);
+      listeners.push({{ type, fn, capture }});
+    }},
+    removeEventListener(type, fn, opts) {{
+      const capture = typeof opts === 'boolean' ? opts : Boolean(opts && opts.capture);
+      const idx = listeners.findIndex((l) => l.type === type && l.fn === fn && l.capture === capture);
+      if (idx !== -1) listeners.splice(idx, 1);
+    }},
+    querySelectorAll(sel) {{
+      if (sel === '.sempkm-wikilink-option') {{
+        return children.filter((c) => c.className.includes('sempkm-wikilink-option'));
+      }}
+      return [];
+    }},
+    classList: {{
+      toggle(c, force) {{
+        if (force) classes.add(c); else classes.delete(c);
+        const parts = node.className.split(/\\s+/).filter(Boolean).filter((p) => p !== c);
+        if (force) parts.push(c);
+        node.className = parts.join(' ');
+      }},
+    }},
+    dispatchDomKeydown(key) {{
+      const ev = {{
+        key,
+        defaultPrevented: false,
+        propagationStopped: false,
+        immediatePropagationStopped: false,
+        preventDefault() {{ this.defaultPrevented = true; }},
+        stopPropagation() {{ this.propagationStopped = true; }},
+        stopImmediatePropagation() {{ this.immediatePropagationStopped = true; }},
+      }};
+      // WHATWG DOM spec: capture-phase listeners execute before bubble-phase listeners
+      const ordered = [
+        ...listeners.filter((l) => l.type === 'keydown' && l.capture),
+        ...listeners.filter((l) => l.type === 'keydown' && !l.capture),
+      ];
+      for (const l of ordered) {{
+        l.fn(ev);
+        if (ev.immediatePropagationStopped) break;
+      }}
+      return ev;
+    }},
+  }};
+  Object.defineProperty(node, 'innerHTML', {{
+    get() {{ return ''; }},
+    set(val) {{
+      if (val === '') {{
+        children.forEach((c) => {{ c.parentNode = null; c.isConnected = false; }});
+        children.length = 0;
+      }}
+    }},
+  }});
+  return node;
+}}
+
+const body = makeNode('body');
+body.isConnected = true;
+const container = makeNode('div');
+container.isConnected = true;
+
+let capturedDomEventHandlersSpec = null;
+let capturedUpdateListener = null;
+const cmBubbleKeydowns = [];
+
+class FakeEditorView {{
+  constructor(cfg) {{
+    this._doc = cfg.state.doc;
+    this._head = 0;
+    this.contentDOM = makeNode('div');
+    this.dom = makeNode('div');
+    this.destroyed = false;
+    // Mirror @codemirror/view: CM attaches keydown in bubble phase (capture: false)
+    this.contentDOM.addEventListener('keydown', (e) => {{
+      cmBubbleKeydowns.push(e.key);
+    }}, false);
+    this.state = {{
+      doc: {{ toString: () => this._doc }},
+      selection: {{ main: {{ empty: true, head: this._head, from: this._head, to: this._head }} }},
+    }};
+  }}
+  coordsAtPos() {{ return {{ left: 100, top: 100, bottom: 120 }}; }}
+  focus() {{}}
+  destroy() {{ this.destroyed = true; }}
+  dispatch(tr) {{
+    if (tr.changes) {{
+      this._doc = this._doc.slice(0, tr.changes.from) + tr.changes.insert + this._doc.slice(tr.changes.to);
+    }}
+    if (tr.selection) {{
+      this._head = tr.selection.anchor;
+    }}
+    this.state = {{
+      doc: {{ toString: () => this._doc }},
+      selection: {{ main: {{ empty: true, head: this._head, from: this._head, to: this._head }} }},
+    }};
+  }}
+  simulateTyping(doc, head) {{
+    this._doc = doc;
+    this._head = head;
+    this.state = {{
+      doc: {{ toString: () => this._doc }},
+      selection: {{ main: {{ empty: true, head: this._head, from: this._head, to: this._head }} }},
+    }};
+    capturedUpdateListener({{ docChanged: true, selectionSet: true, state: this.state, view: this }});
+  }}
+}}
+FakeEditorView.theme = () => ({{}});
+FakeEditorView.lineWrapping = {{}};
+FakeEditorView.domEventHandlers = (spec) => {{
+  capturedDomEventHandlersSpec = spec;
+  return {{}};
+}};
+FakeEditorView.updateListener = {{
+  of: (fn) => {{
+    capturedUpdateListener = fn;
+    return {{}};
+  }},
+}};
+
+const suggestions = [
+  {{ iri: 'urn:test:arch', title: 'Architecture Overview', typeLabel: 'Note', typeIcon: 'file-text' }},
+  {{ iri: 'urn:test:kickoff', title: 'Meeting: Project Kickoff', typeLabel: 'Note', typeIcon: 'file-text' }},
+];
+
+const sandbox = {{
+  window: {{
+    innerWidth: 1280,
+    innerHeight: 720,
+    SemPKM: {{
+      apiFetch: async () => ({{ ok: true, json: async () => suggestions }}),
+    }},
+    CM_Markdown: {{
+      EditorView: FakeEditorView,
+      EditorState: {{ create: (c) => c }},
+      keymap: {{ of: () => ({{}}) }},
+      basicSetup: {{}},
+      markdown: () => ({{}}),
+    }},
+  }},
+  document: {{
+    body,
+    getElementById: (id) => (id === 'ed-1' ? container : null),
+    createElement: (tag) => makeNode(tag),
+  }},
+  AbortController,
+  setTimeout,
+  clearTimeout,
+  console,
+}};
+sandbox.globalThis = sandbox;
+vm.runInNewContext({json.dumps(commonjs_src)}, sandbox);
+
+(async () => {{
+  const view = sandbox.window.SemPKM.initEditor('ed-1', '', 'urn:test:obj1');
+
+  // 1. Capture listener attached on view.contentDOM; no bubbling keydown in domEventHandlers
+  const captureListenersBeforeDestroy = view.contentDOM._listeners.filter(
+    (l) => l.type === 'keydown' && l.capture === true
+  ).length;
+  const hasDomEventKeydown = Boolean(capturedDomEventHandlersSpec && capturedDomEventHandlersSpec.keydown);
+
+  // 2. When popup is closed, Enter passes straight through to CM bubble keymap
+  view.contentDOM.dispatchDomKeydown('Enter');
+  const cmSawEnterWhenClosed = cmBubbleKeydowns.slice();
+
+  // 3. Type [[ (auto-closed [[]], cursor at 2) and wait for debounce + fetch
+  view.simulateTyping('Test: [[]]', 8);
+  await new Promise((r) => setTimeout(r, 170));
+
+  const openAfterType = view._sempkmWikilinkCtrl.isOpen;
+  // ArrowDown -> select item 1 ('Meeting: Project Kickoff'), must NOT hit CM
+  const evDown = view.contentDOM.dispatchDomKeydown('ArrowDown');
+  // ArrowUp -> back to item 0 ('Architecture Overview'), must NOT hit CM
+  const evUp = view.contentDOM.dispatchDomKeydown('ArrowUp');
+  // Enter -> accept item 0, must NOT hit CM, must produce exact [[Architecture Overview]]
+  const evEnter = view.contentDOM.dispatchDomKeydown('Enter');
+  const docAfterEnter = view.state.doc.toString();
+  const openAfterEnter = view._sempkmWikilinkCtrl.isOpen;
+
+  // 4. Re-open popup and test Escape closes without hitting CM
+  view.simulateTyping('Esc: [[]]', 7);
+  await new Promise((r) => setTimeout(r, 170));
+  const evEsc = view.contentDOM.dispatchDomKeydown('Escape');
+  const openAfterEsc = view._sempkmWikilinkCtrl.isOpen;
+
+  // 5. Re-open popup and test mouse mousedown selection produces exact [[Title]] with zero stray brackets
+  view.simulateTyping('Mouse: [[]]', 9);
+  await new Promise((r) => setTimeout(r, 170));
+  const popupEl = body.children.find((c) => c.className === 'sempkm-wikilink-popup');
+  const secondOption = popupEl.querySelectorAll('.sempkm-wikilink-option')[1];
+  const mdListener = secondOption._listeners.find((l) => l.type === 'mousedown');
+  let mdPrevented = false;
+  mdListener.fn({{ preventDefault: () => {{ mdPrevented = true; }}, stopPropagation: () => {{}} }});
+  const docAfterMouse = view.state.doc.toString();
+
+  // 6. Destroy cleans up capture-phase listener on view.contentDOM
+  sandbox.window.SemPKM.destroyEditor('urn:test:obj1');
+  const captureListenersAfterDestroy = view.contentDOM._listeners.filter(
+    (l) => l.type === 'keydown' && l.capture === true
+  ).length;
+
+  console.log(JSON.stringify({{
+    captureListenersBeforeDestroy,
+    hasDomEventKeydown,
+    cmSawEnterWhenClosed,
+    openAfterType,
+    evDownStopped: evDown.defaultPrevented && evDown.propagationStopped && evDown.immediatePropagationStopped,
+    evUpStopped: evUp.defaultPrevented && evUp.propagationStopped && evUp.immediatePropagationStopped,
+    evEnterStopped: evEnter.defaultPrevented && evEnter.propagationStopped && evEnter.immediatePropagationStopped,
+    evEscStopped: evEsc.defaultPrevented && evEsc.propagationStopped && evEsc.immediatePropagationStopped,
+    cmBubbleKeydowns,
+    docAfterEnter,
+    openAfterEnter,
+    openAfterEsc,
+    mdPrevented,
+    docAfterMouse,
+    captureListenersAfterDestroy,
+  }}));
+}})();
+"""
+        proc = subprocess.run(
+            ["node", "-e", script],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        out = json.loads(proc.stdout)
+        assert out["captureListenersBeforeDestroy"] == 1
+        assert out["hasDomEventKeydown"] is False
+        assert out["cmSawEnterWhenClosed"] == ["Enter"]
+        assert out["openAfterType"] is True
+        assert out["evDownStopped"] is True
+        assert out["evUpStopped"] is True
+        assert out["evEnterStopped"] is True
+        assert out["evEscStopped"] is True
+        # CodeMirror's bubble-phase listener NEVER saw ArrowDown/ArrowUp/Enter/Escape while open
+        assert out["cmBubbleKeydowns"] == ["Enter"]
+        assert out["docAfterEnter"] == "Test: [[Architecture Overview]]"
+        assert out["openAfterEnter"] is False
+        assert out["openAfterEsc"] is False
+        assert out["mdPrevented"] is True
+        assert out["docAfterMouse"] == "Mouse: [[Meeting: Project Kickoff]]"
+        assert out["captureListenersAfterDestroy"] == 0

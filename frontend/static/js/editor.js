@@ -183,6 +183,7 @@ function _createWikilinkController() {
   var activeAbort = null;
   var currentView = null;
   var isOpen = false;
+  var teardownCallbacks = [];
 
   function _ensurePopup() {
     if (popup && popup.isConnected) return popup;
@@ -191,6 +192,11 @@ function _createWikilinkController() {
     popup.setAttribute('role', 'listbox');
     popup.setAttribute('aria-label', 'Wikilink object suggestions');
     popup.hidden = true;
+    if (typeof popup.addEventListener === 'function') {
+      popup.addEventListener('mousedown', function (e) {
+        e.preventDefault();
+      });
+    }
     if (typeof popup.showPopover === 'function') {
       try {
         popup.setAttribute('popover', 'manual');
@@ -312,7 +318,15 @@ function _createWikilinkController() {
 
       btn.addEventListener('mousedown', function (e) {
         e.preventDefault();
+        e.stopPropagation();
         _accept(idx);
+      });
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (isOpen) {
+          _accept(idx);
+        }
       });
       btn.addEventListener('mouseenter', function () {
         activeIndex = idx;
@@ -408,6 +422,9 @@ function _createWikilinkController() {
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       event.stopPropagation();
+      if (typeof event.stopImmediatePropagation === 'function') {
+        event.stopImmediatePropagation();
+      }
       if (items.length > 0) {
         activeIndex = (activeIndex + 1) % items.length;
         _updateActiveClass();
@@ -417,6 +434,9 @@ function _createWikilinkController() {
     if (event.key === 'ArrowUp') {
       event.preventDefault();
       event.stopPropagation();
+      if (typeof event.stopImmediatePropagation === 'function') {
+        event.stopImmediatePropagation();
+      }
       if (items.length > 0) {
         activeIndex = (activeIndex - 1 + items.length) % items.length;
         _updateActiveClass();
@@ -427,6 +447,9 @@ function _createWikilinkController() {
       if (items.length > 0) {
         event.preventDefault();
         event.stopPropagation();
+        if (typeof event.stopImmediatePropagation === 'function') {
+          event.stopImmediatePropagation();
+        }
         return _accept(activeIndex);
       }
       close();
@@ -435,13 +458,26 @@ function _createWikilinkController() {
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
+      if (typeof event.stopImmediatePropagation === 'function') {
+        event.stopImmediatePropagation();
+      }
       close();
       return true;
     }
     return false;
   }
 
+  function registerTeardown(fn) {
+    if (typeof fn === 'function') {
+      teardownCallbacks.push(fn);
+    }
+  }
+
   function destroy() {
+    while (teardownCallbacks.length > 0) {
+      var fn = teardownCallbacks.pop();
+      try { fn(); } catch (_) {}
+    }
     close();
     if (popup && popup.parentNode) {
       popup.parentNode.removeChild(popup);
@@ -451,8 +487,10 @@ function _createWikilinkController() {
   }
 
   return {
+    get isOpen() { return isOpen; },
     onUpdate: onUpdate,
     onKeydown: onKeydown,
+    registerTeardown: registerTeardown,
     close: close,
     destroy: destroy
   };
@@ -533,8 +571,7 @@ export function initEditor(containerId, initialContent, objectIri) {
 
   // Destroy existing editor for this object if present
   if (editors[objectIri]) {
-    editors[objectIri].destroy();
-    delete editors[objectIri];
+    destroyEditor(objectIri);
   }
 
   // Clear container content
@@ -550,9 +587,6 @@ export function initEditor(containerId, initialContent, objectIri) {
     EditorView.lineWrapping,
     _getEditorTheme(EditorView),
     EditorView.domEventHandlers({
-      keydown: function (event) {
-        return wikilinkCtrl.onKeydown(event);
-      },
       blur: function () {
         wikilinkCtrl.close();
         return false;
@@ -601,18 +635,47 @@ export function initEditor(containerId, initialContent, objectIri) {
     parent: container
   });
 
+  // Intercept navigation/accept keys in the capture phase on view.contentDOM so
+  // CodeMirror's basicSetup/markdown() bubble-phase keymaps never steal Enter,
+  // Tab, ArrowUp, ArrowDown, or Escape while the wikilink popup is open.
+  var onCaptureKeydown = function (e) {
+    if (!wikilinkCtrl.isOpen) return;
+    var key = e.key;
+    if (
+      key === 'ArrowDown' ||
+      key === 'ArrowUp' ||
+      key === 'Enter' ||
+      key === 'Tab' ||
+      key === 'Escape'
+    ) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof e.stopImmediatePropagation === 'function') {
+        e.stopImmediatePropagation();
+      }
+      wikilinkCtrl.onKeydown(e);
+    }
+  };
+  if (view.contentDOM && typeof view.contentDOM.addEventListener === 'function') {
+    view.contentDOM.addEventListener('keydown', onCaptureKeydown, true);
+    wikilinkCtrl.registerTeardown(function () {
+      if (view.contentDOM && typeof view.contentDOM.removeEventListener === 'function') {
+        view.contentDOM.removeEventListener('keydown', onCaptureKeydown, true);
+      }
+    });
+  }
+
   view._sempkmWikilinkCtrl = wikilinkCtrl;
   editors[objectIri] = view;
 
   // Register cleanup for htmx:beforeCleanupElement
   if (typeof window.SemPKM.registerCleanup === 'function') {
     window.SemPKM.registerCleanup(containerId, function() {
-      if (editors[objectIri]) {
-        if (editors[objectIri]._sempkmWikilinkCtrl) {
-          editors[objectIri]._sempkmWikilinkCtrl.destroy();
-        }
-        editors[objectIri].destroy();
-        delete editors[objectIri];
+      if (editors[objectIri] === view) {
+        destroyEditor(objectIri);
+      } else if (view && view._sempkmWikilinkCtrl) {
+        view._sempkmWikilinkCtrl.destroy();
+        view._sempkmWikilinkCtrl = null;
       }
     });
   }
@@ -730,6 +793,7 @@ export function destroyEditor(objectIri) {
   if (editors[objectIri]) {
     if (editors[objectIri]._sempkmWikilinkCtrl) {
       editors[objectIri]._sempkmWikilinkCtrl.destroy();
+      editors[objectIri]._sempkmWikilinkCtrl = null;
     }
     editors[objectIri].destroy();
     delete editors[objectIri];
