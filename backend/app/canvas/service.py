@@ -10,6 +10,7 @@ from sqlalchemy import delete as sa_delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import UserSetting
+from app.canvas.schemas import CanvasDocument, CanvasEdge, CanvasFrame, CanvasNode
 
 _SESSIONS_INDEX_KEY = "canvas.sessions.index"
 _ACTIVE_SESSION_KEY = "canvas.active_session"
@@ -36,6 +37,26 @@ class CanvasService:
     @staticmethod
     def _meta_key(canvas_id: str) -> str:
         return f"canvas.{canvas_id}.meta"
+
+    @staticmethod
+    def validate_document(document: dict) -> CanvasDocument:
+        """Validate a canvas document and its Stage 3 nodes, edges, and frames.
+
+        Returns a validated CanvasDocument without mutating *document* so v1
+        optional-key omission invariants are preserved verbatim on persistence.
+        """
+        doc = CanvasDocument.model_validate(document)
+        for node in doc.nodes:
+            if isinstance(node, dict):
+                CanvasNode.model_validate(node)
+        for edge in doc.edges:
+            if isinstance(edge, dict):
+                CanvasEdge.model_validate(edge)
+        if doc.frames:
+            for frame in doc.frames:
+                if isinstance(frame, dict):
+                    CanvasFrame.model_validate(frame)
+        return doc
 
     async def load_document_with_meta(
         self,

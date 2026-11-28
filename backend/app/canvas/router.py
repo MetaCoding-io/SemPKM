@@ -1,6 +1,7 @@
 """Canvas API & Explorer endpoints for save/load, semantic enrichment, and sessions."""
 
 import logging
+import re
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -16,13 +17,32 @@ from app.canvas.schemas import (
     BatchEdgesResponse,
     CanvasPutBody,
     CanvasResponse,
+    ExpandFacetGroup,
+    ExpandFacetItem,
+    ExpandFacetsResponse,
+    InboundCountResponse,
+    InboundSampleSource,
     NodeMetaEntry,
     NodesMetaRequest,
     NodesMetaResponse,
+    PredicateSuggestion,
+    PromotionEdgeSuggestion,
+    PromotionPropertySuggestion,
+    PromotionTypeOption,
     SessionCreateBody,
     SessionListResponse,
     SessionRenameBody,
     SessionRenameResponse,
+    ShaclChip,
+    SmartFrameNodeEntry,
+    SmartFramePresetProperty,
+    SmartFramePresetType,
+    SmartFramePresetsResponse,
+    SmartFrameQueryRequest,
+    SmartFrameQueryResponse,
+    SuggestPredicatesResponse,
+    SuggestPromotionRequest,
+    SuggestPromotionResponse,
     WikilinkResolveRequest,
     WikilinkResolveResponse,
 )
@@ -37,7 +57,14 @@ from app.dependencies import (
 from app.rdf.namespaces import CURRENT_GRAPH, INFERRED_GRAPH, MIRRORED_GRAPH
 from app.services.icons import IconService
 from app.services.labels import LabelService, humanize_iri, strip_shape_suffix
+from app.services.prefixes import PrefixRegistry
 from app.services.shapes import NodeShapeForm, PropertyShape, ShapesService
+from app.sparql.client import (
+    _strip_sparql_strings,
+    check_member_query_safety,
+    inject_prefixes,
+    scope_to_current_graph,
+)
 from app.triplestore.client import TriplestoreClient
 from app.views.service import ViewSpecService
 
@@ -78,6 +105,14 @@ def get_canvas_service() -> CanvasService:
 def get_canvas_icon_service(request: Request) -> IconService:
     """FastAPI dependency returning IconService with user-type overrides."""
     return get_icon_service(request)
+
+
+def get_canvas_prefix_registry(request: Request) -> PrefixRegistry:
+    """FastAPI dependency returning PrefixRegistry from app state with built-in fallback."""
+    reg = getattr(request.app.state, "prefix_registry", None)
+    if reg is not None:
+        return reg
+    return PrefixRegistry()
 
 
 def _clean_type_label(type_iri: str, resolved_label: str | None) -> str:
@@ -841,6 +876,1150 @@ async def batch_edges(
         )
 
     return BatchEdgesResponse(edges=edges)
+
+
+# ------------------------------------------------------------------
+# Stage 3 Spatial Canvas 2.0 + 2.1 endpoints (MUST be before /{canvas_id})
+# ------------------------------------------------------------------
+
+_LABEL_PREDICATES = {
+    "http://purl.org/dc/terms/title",
+    "http://www.w3.org/2000/01/rdf-schema#label",
+    "http://www.w3.org/2004/02/skos/core#prefLabel",
+    "https://schema.org/name",
+    "http://xmlns.com/foaf/0.1/name",
+}
+
+_LITERAL_DEFAULT_PREDICATES = _LABEL_PREDICATES | {
+    "http://www.w3.org/2000/01/rdf-schema#comment",
+    "http://purl.org/dc/terms/description",
+    "http://purl.org/dc/terms/created",
+    "http://purl.org/dc/terms/modified",
+    "https://schema.org/description",
+}
+
+_COMMON_PREDICATE_FALLBACKS: list[tuple[str, str, str]] = [
+    ("http://purl.org/dc/terms/references", "References", "dcterms:references"),
+    ("http://www.w3.org/2000/01/rdf-schema#seeAlso", "See Also", "rdfs:seeAlso"),
+    ("http://www.w3.org/2004/02/skos/core#related", "Related To", "skos:related"),
+    ("http://purl.org/dc/terms/isPartOf", "Is Part Of", "dcterms:isPartOf"),
+    ("http://www.w3.org/ns/prov#wasDerivedFrom", "Derived From", "prov:wasDerivedFrom"),
+]
+
+_SPARQL_MUTATION_RE = re.compile(
+    r"\b(INSERT|DELETE|DROP|CLEAR|LOAD|CREATE|COPY|MOVE|ADD)\b",
+    re.IGNORECASE,
+)
+_SPARQL_SELECT_RE = re.compile(r"\bSELECT\b", re.IGNORECASE)
+_SPARQL_LIMIT_OR_OFFSET_RE = re.compile(r"\b(LIMIT|OFFSET)\b", re.IGNORECASE)
+_HASHTAG_RE = re.compile(r"(?<!\w)#([A-Za-z][A-Za-z0-9_-]{1,32})")
+
+_PREFERRED_SUBJECT_VARS = ("s", "iri", "subject", "item", "node", "uri")
+
+
+def _escape_sparql_literal(value: str) -> str:
+    """Escape a string literal safely for SPARQL double-quoted interpolation."""
+    return (
+        value.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+    )
+
+
+def _clean_predicate_label(pred_iri: str, resolved_label: str | None) -> str:
+    """Return a clean human-readable predicate label with no raw URI or QName leak."""
+    if resolved_label:
+        cleaned = resolved_label.strip()
+        if cleaned and ":" not in cleaned and not cleaned.startswith(("http://", "https://", "urn:")):
+            return cleaned
+    return humanize_iri(pred_iri)
+
+
+def _compact_qname(iri: str, prefix_registry: PrefixRegistry) -> str:
+    """Compact an IRI to a QName using PrefixRegistry, falling back to the raw IRI."""
+    try:
+        return prefix_registry.compact(iri)
+    except Exception:
+        return iri
+
+
+def _is_object_ref_property(prop: PropertyShape) -> bool:
+    """Return True if a SHACL PropertyShape represents an object-to-object RDF link."""
+    if prop.path in _SKIP_PREDICATES or _is_body_property(prop):
+        return False
+    if prop.target_class:
+        return True
+    if prop.datatype is not None or prop.in_values:
+        return False
+    if prop.path in _LITERAL_DEFAULT_PREDICATES:
+        return False
+    return True
+
+
+def _validate_readonly_select_sparql(query: str) -> str:
+    """Validate that *query* is a read-only SELECT SPARQL query with no mutations."""
+    cleaned = (query or "").strip()
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="SPARQL query must not be empty")
+    stripped = _strip_sparql_strings(cleaned)
+    mut_match = _SPARQL_MUTATION_RE.search(stripped)
+    if mut_match:
+        raise HTTPException(
+            status_code=400,
+            detail=f"SPARQL mutation keyword '{mut_match.group(1).upper()}' is not allowed in Smart Frame queries",
+        )
+    if not _SPARQL_SELECT_RE.search(stripped):
+        raise HTTPException(
+            status_code=400,
+            detail="Smart Frame custom queries must be read-only SELECT statements",
+        )
+    return cleaned
+
+
+def _resolve_filter_iri(raw: str, prefix_registry: PrefixRegistry) -> str:
+    """Resolve an IRI or QName for structured Smart Frame filters, raising 400 if invalid."""
+    candidate = (raw or "").strip()
+    if _is_valid_iri(candidate):
+        return candidate
+    if ":" in candidate:
+        expanded = prefix_registry.expand(candidate)
+        if expanded and _is_valid_iri(expanded):
+            return expanded
+    raise HTTPException(status_code=400, detail=f"Invalid IRI: {raw}")
+
+
+async def _fetch_types_for_iris(
+    client: TriplestoreClient, iris: list[str]
+) -> dict[str, list[tuple[str, str]]]:
+    """Query rdf:type provenance pairs across current/inferred/mirrored graphs for *iris*."""
+    candidates_by_iri: dict[str, list[tuple[str, str]]] = {iri: [] for iri in iris}
+    if not iris:
+        return candidates_by_iri
+
+    values_clause = " ".join(f"<{iri}>" for iri in iris)
+    sparql = f"""
+    SELECT ?s ?type ?src WHERE {{
+      VALUES ?s {{ {values_clause} }}
+      {{
+        GRAPH <{CURRENT_GRAPH}> {{
+          ?s <{RDF_TYPE}> ?type .
+        }}
+        BIND("current" AS ?src)
+      }}
+      UNION
+      {{
+        GRAPH <{INFERRED_GRAPH}> {{
+          ?s <{RDF_TYPE}> ?type .
+        }}
+        BIND("inferred" AS ?src)
+      }}
+      UNION
+      {{
+        GRAPH <{MIRRORED_GRAPH}> {{
+          ?s <{RDF_TYPE}> ?type .
+        }}
+        BIND("mirrored" AS ?src)
+      }}
+      FILTER(isIRI(?type))
+    }}
+    """
+    try:
+        result = await client.query(sparql)
+        for binding in result.get("results", {}).get("bindings", []):
+            s_val = binding.get("s", {}).get("value", "")
+            t_val = binding.get("type", {}).get("value", "")
+            src_val = binding.get("src", {}).get("value", "current")
+            if s_val in candidates_by_iri and t_val:
+                candidates_by_iri[s_val].append((src_val, t_val))
+    except Exception:
+        logger.warning("Failed to query node rdf:type metadata", exc_info=True)
+
+    return candidates_by_iri
+
+
+def _build_shacl_chips(
+    prop_literals: dict[str, str],
+    form: NodeShapeForm | None,
+    *,
+    max_chips: int = 3,
+) -> list[ShaclChip]:
+    """Build up to *max_chips* compact scalar SHACL chips for a node."""
+    chips: list[ShaclChip] = []
+    used_paths: set[str] = set()
+
+    if form:
+        ordered_props = sorted(
+            form.properties,
+            key=lambda p: (0 if p.in_values else 1, p.order),
+        )
+        for prop in ordered_props:
+            if len(chips) >= max_chips:
+                break
+            if prop.path in _SKIP_PREDICATES or prop.path in _LABEL_PREDICATES or _is_body_property(prop):
+                continue
+            raw_val = prop_literals.get(prop.path)
+            if not raw_val:
+                continue
+            used_paths.add(prop.path)
+            display_val = raw_val if len(raw_val) <= 48 else raw_val[:45].rstrip() + "..."
+            chips.append(
+                ShaclChip(
+                    label=_clean_predicate_label(prop.path, prop.name),
+                    value=display_val,
+                )
+            )
+
+    if len(chips) < max_chips:
+        for pred, raw_val in prop_literals.items():
+            if len(chips) >= max_chips:
+                break
+            if pred in used_paths or pred in _SKIP_PREDICATES or pred in _LABEL_PREDICATES:
+                continue
+            display_val = raw_val if len(raw_val) <= 48 else raw_val[:45].rstrip() + "..."
+            chips.append(
+                ShaclChip(
+                    label=humanize_iri(pred),
+                    value=display_val,
+                )
+            )
+
+    return chips
+
+
+def _extract_target_frame_hints(
+    target_frame: dict | None,
+) -> tuple[str | None, str | None, str | None]:
+    """Extract optional (type_iri, property_path, property_value) from a Smart Frame payload."""
+    if not isinstance(target_frame, dict):
+        return None, None, None
+    assert_cfg = (
+        target_frame.get("assertConfig")
+        if isinstance(target_frame.get("assertConfig"), dict)
+        else {}
+    )
+    query_cfg = (
+        target_frame.get("queryConfig")
+        if isinstance(target_frame.get("queryConfig"), dict)
+        else {}
+    )
+
+    type_iri = (
+        target_frame.get("typeIri")
+        or assert_cfg.get("typeIri")
+        or query_cfg.get("filterType")
+        or None
+    )
+    prop_path = (
+        target_frame.get("property")
+        or assert_cfg.get("property")
+        or query_cfg.get("filterProperty")
+        or None
+    )
+    prop_val = target_frame.get("value")
+    if prop_val is None:
+        prop_val = assert_cfg.get("value")
+    if prop_val is None:
+        prop_val = query_cfg.get("filterValue")
+
+    return (
+        str(type_iri).strip() if type_iri else None,
+        str(prop_path).strip() if prop_path else None,
+        str(prop_val).strip() if prop_val is not None and str(prop_val).strip() != "" else None,
+    )
+
+
+def _pick_heuristic_type(
+    title: str,
+    markdown: str,
+    available_types: list[PromotionTypeOption],
+) -> PromotionTypeOption:
+    """Select the best matching installed type using lightweight deterministic heuristics."""
+    combined = f"{title}\n{markdown}".lower()
+
+    def _find_type(keywords: tuple[str, ...]) -> PromotionTypeOption | None:
+        for opt in available_types:
+            haystack = f"{opt.label} {_local_name(opt.iri)}".lower()
+            if any(kw in haystack for kw in keywords):
+                return opt
+        return None
+
+    # Checklist / action indicators -> Task / ActionItem
+    if (
+        "- [ ]" in combined
+        or "- [x]" in combined
+        or any(
+            kw in combined
+            for kw in ("todo:", "action item", "due:", "deadline", "next step", "task:")
+        )
+    ):
+        found = _find_type(("task", "action", "todo"))
+        if found:
+            return found
+
+    # Meeting / calendar indicators -> Event / Meeting
+    if any(
+        kw in combined
+        for kw in ("meeting", "agenda", "attendees", "minutes", "standup", "1:1", "sync call")
+    ):
+        found = _find_type(("event", "meeting"))
+        if found:
+            return found
+
+    # Person / contact indicators -> Person / Contact
+    if any(kw in combined for kw in ("email:", "phone:", "role:", "contact:", "ceo", "founder")):
+        found = _find_type(("person", "contact"))
+        if found:
+            return found
+
+    # Project / roadmap indicators -> Project
+    if any(
+        kw in combined
+        for kw in ("milestone", "roadmap", "deliverable", "okr", "project:", "sprint", "epic")
+    ):
+        found = _find_type(("project",))
+        if found:
+            return found
+
+    # Concept / definition indicators -> Concept
+    if any(kw in combined for kw in ("definition:", "principle:", "concept:", "framework", "theory")):
+        found = _find_type(("concept",))
+        if found:
+            return found
+
+    # Default to Note if installed, else first available type
+    default_note = _find_type(("note",))
+    if default_note:
+        return default_note
+    return available_types[0]
+
+
+@api_router.get("/suggest-predicates", response_model=SuggestPredicatesResponse)
+async def suggest_predicates(
+    source_iri: str = Query(..., description="Source node IRI"),
+    target_iri: str | None = Query(None, description="Optional target node IRI"),
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    label_service: LabelService = Depends(get_label_service),
+    prefix_registry: PrefixRegistry = Depends(get_canvas_prefix_registry),
+):
+    """Suggest ranked RDF predicates for linking source_iri -> target_iri."""
+    if not _is_valid_iri(source_iri):
+        raise HTTPException(status_code=400, detail="Invalid source_iri")
+    if target_iri is not None and target_iri != "" and not _is_valid_iri(target_iri):
+        raise HTTPException(status_code=400, detail="Invalid target_iri")
+
+    query_iris = [source_iri]
+    if target_iri and target_iri != source_iri:
+        query_iris.append(target_iri)
+
+    type_candidates = await _fetch_types_for_iris(client, query_iris)
+
+    # Prioritize concrete domain types for source and target
+    source_types_raw = [t for _, t in type_candidates.get(source_iri, [])]
+    source_types = sorted(
+        dict.fromkeys(source_types_raw),
+        key=lambda t: 1 if t in _GENERIC_RDF_TYPES else 0,
+    )
+    target_types = {
+        t
+        for _, t in type_candidates.get(target_iri or "", [])
+        if t not in _GENERIC_RDF_TYPES
+    }
+
+    # Tiered candidates: (predicate_iri, initial_label, source_kind)
+    shacl_target_matches: list[tuple[str, str | None]] = []
+    shacl_general_refs: list[tuple[str, str | None]] = []
+    rbox_candidates: list[tuple[str, str | None]] = []
+
+    for s_type in source_types:
+        if s_type in _GENERIC_RDF_TYPES:
+            continue
+        try:
+            form = await shapes_service.get_form_for_type(s_type)
+        except Exception:
+            logger.warning("Failed to load SHACL form for %s", s_type, exc_info=True)
+            form = None
+        if not form:
+            continue
+        for prop in form.properties:
+            if not _is_object_ref_property(prop):
+                continue
+            if prop.target_class and prop.target_class in target_types:
+                shacl_target_matches.append((prop.path, prop.name))
+            else:
+                shacl_general_refs.append((prop.path, prop.name))
+
+    # Discover additional RBOX predicates from installed shapes matching target type
+    if target_types:
+        try:
+            all_forms = await shapes_service.get_node_shapes()
+            for form in all_forms:
+                if form.target_class in source_types:
+                    continue
+                for prop in form.properties:
+                    if prop.target_class and prop.target_class in target_types:
+                        rbox_candidates.append((prop.path, prop.name))
+        except Exception:
+            pass
+
+    # Discover existing RBOX object predicates used on instances of source's primary type
+    primary_source_type = _select_primary_type(type_candidates.get(source_iri, []))
+    if primary_source_type and primary_source_type not in _GENERIC_RDF_TYPES:
+        rbox_sparql = f"""
+        SELECT DISTINCT ?p WHERE {{
+          GRAPH <{CURRENT_GRAPH}> {{
+            ?x <{RDF_TYPE}> <{primary_source_type}> ;
+               ?p ?y .
+            FILTER(isIRI(?y) && ?p != <{RDF_TYPE}>)
+          }}
+        }} LIMIT 15
+        """
+        try:
+            rbox_res = await client.query(rbox_sparql)
+            for b in rbox_res.get("results", {}).get("bindings", []):
+                p_val = b.get("p", {}).get("value", "")
+                if p_val and _is_valid_iri(p_val) and p_val not in _SKIP_PREDICATES:
+                    rbox_candidates.append((p_val, None))
+        except Exception:
+            logger.warning("Failed to query RBOX predicates for %s", primary_source_type, exc_info=True)
+
+    # Merge with strict precedence and deduplication: SHACL (target match -> general) > RBOX > Common
+    ordered_entries: list[tuple[str, str | None, str, str | None]] = []
+    seen_preds: set[str] = set()
+
+    for pred_iri, raw_label in shacl_target_matches + shacl_general_refs:
+        if pred_iri not in seen_preds:
+            seen_preds.add(pred_iri)
+            ordered_entries.append((pred_iri, raw_label, "shacl", None))
+
+    for pred_iri, raw_label in rbox_candidates:
+        if pred_iri not in seen_preds:
+            seen_preds.add(pred_iri)
+            ordered_entries.append((pred_iri, raw_label, "rbox", None))
+
+    for pred_iri, fallback_label, fallback_qname in _COMMON_PREDICATE_FALLBACKS:
+        if pred_iri not in seen_preds:
+            seen_preds.add(pred_iri)
+            ordered_entries.append((pred_iri, fallback_label, "common", fallback_qname))
+
+    # Batch resolve missing labels via LabelService
+    unresolved_iris = [p for p, lbl, _, _ in ordered_entries if not lbl]
+    resolved_labels: dict[str, str] = {}
+    if unresolved_iris:
+        try:
+            resolved_labels = await label_service.resolve_batch(unresolved_iris)
+        except Exception:
+            logger.warning("Failed to resolve predicate labels", exc_info=True)
+
+    suggestions: list[PredicateSuggestion] = []
+    for pred_iri, initial_label, source_kind, fallback_qname in ordered_entries:
+        label = _clean_predicate_label(
+            pred_iri,
+            initial_label or resolved_labels.get(pred_iri),
+        )
+        qname = _compact_qname(pred_iri, prefix_registry)
+        if qname == pred_iri and fallback_qname:
+            qname = fallback_qname
+        suggestions.append(
+            PredicateSuggestion(
+                predicate=pred_iri,
+                label=label,
+                qname=qname,
+                source=source_kind,
+            )
+        )
+
+    return SuggestPredicatesResponse(predicates=suggestions)
+
+
+@api_router.get("/smart-frame/presets", response_model=SmartFramePresetsResponse)
+async def get_smart_frame_presets(
+    user: User = Depends(get_current_user),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    label_service: LabelService = Depends(get_label_service),
+    icon_service: IconService = Depends(get_canvas_icon_service),
+):
+    """Return installed Mental Model types and key/enum SHACL properties for Smart Frames."""
+    try:
+        forms = await shapes_service.get_node_shapes()
+    except Exception:
+        logger.warning("Failed to load SHACL node shapes for smart-frame presets", exc_info=True)
+        forms = []
+
+    forms_by_type: dict[str, NodeShapeForm] = {}
+    for form in forms:
+        if form.target_class and form.target_class not in forms_by_type:
+            forms_by_type[form.target_class] = form
+
+    type_iris = list(forms_by_type.keys())
+    resolved_labels: dict[str, str] = {}
+    if type_iris:
+        try:
+            resolved_labels = await label_service.resolve_batch(type_iris)
+        except Exception:
+            logger.warning("Failed to resolve type labels for smart-frame presets", exc_info=True)
+
+    preset_types: list[SmartFramePresetType] = []
+    for type_iri, form in forms_by_type.items():
+        clean_label = _clean_type_label(type_iri, resolved_labels.get(type_iri) or form.label)
+        icon_info = icon_service.get_type_icon(type_iri, "tree")
+
+        ordered_props = sorted(
+            form.properties,
+            key=lambda p: (0 if p.in_values else 1, p.order),
+        )
+        props_out: list[SmartFramePresetProperty] = []
+        seen_paths: set[str] = set()
+        for prop in ordered_props:
+            if (
+                prop.path in seen_paths
+                or prop.path in _SKIP_PREDICATES
+                or _is_body_property(prop)
+            ):
+                continue
+            seen_paths.add(prop.path)
+            props_out.append(
+                SmartFramePresetProperty(
+                    path=prop.path,
+                    label=_clean_predicate_label(prop.path, prop.name),
+                    values=list(prop.in_values),
+                )
+            )
+
+        preset_types.append(
+            SmartFramePresetType(
+                iri=type_iri,
+                label=clean_label,
+                icon=icon_info["icon"],
+                color=icon_info["color"],
+                properties=props_out,
+            )
+        )
+
+    preset_types.sort(key=lambda item: item.label.lower())
+    return SmartFramePresetsResponse(types=preset_types)
+
+
+@api_router.post("/smart-frame/query", response_model=SmartFrameQueryResponse)
+async def query_smart_frame(
+    body: SmartFrameQueryRequest,
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    label_service: LabelService = Depends(get_label_service),
+    icon_service: IconService = Depends(get_canvas_icon_service),
+    prefix_registry: PrefixRegistry = Depends(get_canvas_prefix_registry),
+):
+    """Execute a structured or read-only SELECT SPARQL pull query for a Smart Frame."""
+    resolved_filter_type: str | None = None
+
+    if body.sparql is not None and body.sparql.strip():
+        raw_sparql = _validate_readonly_select_sparql(body.sparql)
+        if user.role == "member":
+            check_member_query_safety(raw_sparql)
+        scoped_sparql = scope_to_current_graph(
+            raw_sparql,
+            include_inferred=True,
+            include_mirrored=False,
+        )
+        scoped_sparql = inject_prefixes(scoped_sparql)
+        if not _SPARQL_LIMIT_OR_OFFSET_RE.search(_strip_sparql_strings(scoped_sparql)):
+            scoped_sparql = f"{scoped_sparql}\nLIMIT 200"
+        try:
+            query_result = await client.query(scoped_sparql)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.warning("Custom Smart Frame SPARQL query failed", exc_info=True)
+            raise HTTPException(status_code=400, detail=f"SPARQL query failed: {exc}") from exc
+
+        head_vars = query_result.get("head", {}).get("vars", [])
+        bindings = query_result.get("results", {}).get("bindings", [])
+        all_iris: list[str] = []
+        seen_iris: set[str] = set()
+        for row in bindings:
+            chosen_iri: str | None = None
+            for pref_var in _PREFERRED_SUBJECT_VARS:
+                cell = row.get(pref_var)
+                if cell and cell.get("type") == "uri" and _is_valid_iri(cell.get("value", "")):
+                    chosen_iri = cell["value"]
+                    break
+            if chosen_iri is None:
+                search_keys = head_vars if head_vars else list(row.keys())
+                for key in search_keys:
+                    cell = row.get(key)
+                    if cell and cell.get("type") == "uri" and _is_valid_iri(cell.get("value", "")):
+                        chosen_iri = cell["value"]
+                        break
+            if chosen_iri and chosen_iri not in seen_iris:
+                seen_iris.add(chosen_iri)
+                all_iris.append(chosen_iri)
+    else:
+        if not body.filterType and not body.filterProperty:
+            raise HTTPException(
+                status_code=400,
+                detail="Provide either sparql or at least one of filterType / filterProperty",
+            )
+
+        triple_patterns: list[str] = []
+        if body.filterType:
+            resolved_filter_type = _resolve_filter_iri(body.filterType, prefix_registry)
+            triple_patterns.append(f"?s <{RDF_TYPE}> <{resolved_filter_type}> .")
+
+        if body.filterProperty:
+            resolved_prop = _resolve_filter_iri(body.filterProperty, prefix_registry)
+            triple_patterns.append(f"?s <{resolved_prop}> ?val .")
+            if body.filterValue is not None and str(body.filterValue).strip() != "":
+                escaped_val = _escape_sparql_literal(str(body.filterValue).strip())
+                triple_patterns.append(
+                    f'FILTER(STR(?val) = "{escaped_val}" || LCASE(STR(?val)) = LCASE("{escaped_val}"))'
+                )
+        elif body.filterValue is not None and str(body.filterValue).strip() != "":
+            escaped_val = _escape_sparql_literal(str(body.filterValue).strip())
+            triple_patterns.append("?s ?anyProp ?val .")
+            triple_patterns.append(
+                f'FILTER(STR(?val) = "{escaped_val}" || LCASE(STR(?val)) = LCASE("{escaped_val}"))'
+            )
+
+        patterns_block = "\n          ".join(triple_patterns)
+        structured_sparql = f"""
+        SELECT DISTINCT ?s WHERE {{
+          GRAPH <{CURRENT_GRAPH}> {{
+            {patterns_block}
+          }}
+          FILTER(isIRI(?s))
+        }} LIMIT 200
+        """
+        try:
+            query_result = await client.query(structured_sparql)
+        except Exception as exc:
+            logger.warning("Structured Smart Frame query failed", exc_info=True)
+            raise HTTPException(status_code=400, detail=f"Smart Frame query failed: {exc}") from exc
+
+        all_iris = []
+        seen_iris = set()
+        for row in query_result.get("results", {}).get("bindings", []):
+            s_val = row.get("s", {}).get("value", "")
+            if _is_valid_iri(s_val) and s_val not in seen_iris:
+                seen_iris.add(s_val)
+                all_iris.append(s_val)
+
+    total = len(all_iris)
+    page_iris = all_iris[: body.limit]
+    if not page_iris:
+        return SmartFrameQueryResponse(nodes=[], total=0)
+
+    # Hydrate titles, rdf:type, and scalar properties for returned nodes
+    values_clause = " ".join(f"<{iri}>" for iri in page_iris)
+    details_sparql = f"""
+    SELECT ?s ?p ?o WHERE {{
+      VALUES ?s {{ {values_clause} }}
+      GRAPH <{CURRENT_GRAPH}> {{
+        ?s ?p ?o .
+      }}
+    }}
+    """
+    type_candidates_by_node: dict[str, list[tuple[str, str]]] = {iri: [] for iri in page_iris}
+    literal_props_by_node: dict[str, dict[str, str]] = {iri: {} for iri in page_iris}
+
+    try:
+        details_res = await client.query(details_sparql)
+        for row in details_res.get("results", {}).get("bindings", []):
+            s_val = row.get("s", {}).get("value", "")
+            p_val = row.get("p", {}).get("value", "")
+            o_cell = row.get("o", {})
+            o_val = o_cell.get("value", "")
+            o_type = o_cell.get("type", "literal")
+            if s_val not in type_candidates_by_node or not p_val or not o_val:
+                continue
+            if p_val == RDF_TYPE and o_type == "uri":
+                type_candidates_by_node[s_val].append(("current", o_val))
+            elif o_type != "uri" and p_val not in _SKIP_PREDICATES and p_val not in _LABEL_PREDICATES:
+                literal_props_by_node[s_val].setdefault(p_val, o_val.strip())
+    except Exception:
+        logger.warning("Failed to hydrate Smart Frame node properties", exc_info=True)
+
+    primary_types: dict[str, str | None] = {}
+    unique_type_iris: list[str] = []
+    seen_types: set[str] = set()
+    for iri in page_iris:
+        primary = _select_primary_type(type_candidates_by_node[iri]) or resolved_filter_type
+        primary_types[iri] = primary
+        if primary and primary not in seen_types:
+            seen_types.add(primary)
+            unique_type_iris.append(primary)
+
+    # Resolve titles + type labels via LabelService
+    labels_to_resolve = list(dict.fromkeys(page_iris + unique_type_iris))
+    resolved_labels: dict[str, str] = {}
+    if labels_to_resolve:
+        try:
+            resolved_labels = await label_service.resolve_batch(labels_to_resolve)
+        except Exception:
+            logger.warning("Failed to resolve Smart Frame labels", exc_info=True)
+
+    # Cache SHACL forms per type for chip ordering
+    forms_by_type: dict[str, NodeShapeForm | None] = {}
+    for t_iri in unique_type_iris:
+        try:
+            forms_by_type[t_iri] = await shapes_service.get_form_for_type(t_iri)
+        except Exception:
+            forms_by_type[t_iri] = None
+
+    nodes_out: list[SmartFrameNodeEntry] = []
+    for iri in page_iris:
+        t_iri = primary_types[iri]
+        title = resolved_labels.get(iri) or humanize_iri(iri)
+        if t_iri:
+            type_label = _clean_type_label(t_iri, resolved_labels.get(t_iri))
+            icon_info = icon_service.get_type_icon(t_iri, "tree")
+            type_icon = icon_info["icon"]
+            type_color = icon_info["color"]
+        else:
+            type_label = None
+            type_icon = None
+            type_color = None
+
+        chips = _build_shacl_chips(
+            literal_props_by_node[iri],
+            forms_by_type.get(t_iri) if t_iri else None,
+            max_chips=3,
+        )
+        nodes_out.append(
+            SmartFrameNodeEntry(
+                id=iri,
+                title=title,
+                typeIri=t_iri,
+                typeLabel=type_label,
+                typeIcon=type_icon,
+                typeColor=type_color,
+                shaclChips=chips,
+            )
+        )
+
+    return SmartFrameQueryResponse(nodes=nodes_out, total=total)
+
+
+@api_router.post("/suggest-promotion", response_model=SuggestPromotionResponse)
+async def suggest_promotion(
+    body: SuggestPromotionRequest,
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    label_service: LabelService = Depends(get_label_service),
+    icon_service: IconService = Depends(get_canvas_icon_service),
+):
+    """Suggest RDF type, SHACL properties, and neighbor edges to promote an ephemeral draft."""
+    try:
+        forms = await shapes_service.get_node_shapes()
+    except Exception:
+        logger.warning("Failed to load SHACL shapes for suggest-promotion", exc_info=True)
+        forms = []
+
+    forms_by_type: dict[str, NodeShapeForm] = {}
+    for form in forms:
+        if form.target_class and form.target_class not in forms_by_type:
+            forms_by_type[form.target_class] = form
+
+    frame_type_iri, frame_prop_path, frame_prop_val = _extract_target_frame_hints(
+        body.targetFrame
+    )
+
+    type_iris_to_resolve = list(forms_by_type.keys())
+    if frame_type_iri and frame_type_iri not in forms_by_type:
+        type_iris_to_resolve.append(frame_type_iri)
+
+    resolved_type_labels: dict[str, str] = {}
+    if type_iris_to_resolve:
+        try:
+            resolved_type_labels = await label_service.resolve_batch(type_iris_to_resolve)
+        except Exception:
+            logger.warning("Failed to resolve type labels for suggest-promotion", exc_info=True)
+
+    available_types: list[PromotionTypeOption] = []
+    for type_iri, form in forms_by_type.items():
+        clean_label = _clean_type_label(
+            type_iri, resolved_type_labels.get(type_iri) or form.label
+        )
+        icon_info = icon_service.get_type_icon(type_iri, "tree")
+        available_types.append(
+            PromotionTypeOption(
+                iri=type_iri,
+                label=clean_label,
+                icon=icon_info["icon"],
+                color=icon_info["color"],
+            )
+        )
+    available_types.sort(key=lambda t: t.label.lower())
+
+    if not available_types:
+        fallback_iri = frame_type_iri or "urn:sempkm:model:basic-pkm:Note"
+        fallback_icon = icon_service.get_type_icon(fallback_iri, "tree")
+        available_types.append(
+            PromotionTypeOption(
+                iri=fallback_iri,
+                label=_clean_type_label(fallback_iri, resolved_type_labels.get(fallback_iri)),
+                icon=fallback_icon["icon"],
+                color=fallback_icon["color"],
+            )
+        )
+
+    # Honor targetFrame.typeIri first, otherwise deterministic text heuristics
+    suggested_type: PromotionTypeOption | None = None
+    if frame_type_iri:
+        for opt in available_types:
+            if opt.iri == frame_type_iri:
+                suggested_type = opt
+                break
+        if suggested_type is None:
+            icon_info = icon_service.get_type_icon(frame_type_iri, "tree")
+            suggested_type = PromotionTypeOption(
+                iri=frame_type_iri,
+                label=_clean_type_label(frame_type_iri, resolved_type_labels.get(frame_type_iri)),
+                icon=icon_info["icon"],
+                color=icon_info["color"],
+            )
+            available_types.insert(0, suggested_type)
+    else:
+        suggested_type = _pick_heuristic_type(body.title, body.markdown, available_types)
+
+    # Build suggested SHACL properties for the chosen type
+    chosen_form = forms_by_type.get(suggested_type.iri)
+    if chosen_form is None:
+        try:
+            chosen_form = await shapes_service.get_form_for_type(suggested_type.iri)
+        except Exception:
+            chosen_form = None
+
+    combined_lower = f"{body.title}\n{body.markdown}".lower()
+    extracted_tags = list(dict.fromkeys(_HASHTAG_RE.findall(body.markdown or "")))
+
+    suggested_props: list[PromotionPropertySuggestion] = []
+    seen_prop_paths: set[str] = set()
+
+    if chosen_form:
+        for prop in chosen_form.properties:
+            if (
+                prop.path in seen_prop_paths
+                or prop.path in _SKIP_PREDICATES
+                or _is_body_property(prop)
+            ):
+                continue
+            # Skip object-reference properties here (they belong in suggestedEdges)
+            if prop.target_class:
+                continue
+            seen_prop_paths.add(prop.path)
+
+            prefill = ""
+            if frame_prop_path and prop.path == frame_prop_path and frame_prop_val is not None:
+                prefill = frame_prop_val
+            elif prop.path == "http://purl.org/dc/terms/title":
+                prefill = body.title.strip()
+            elif prop.in_values:
+                matched_opt = next(
+                    (opt for opt in prop.in_values if opt.lower() in combined_lower),
+                    None,
+                )
+                if matched_opt is not None:
+                    prefill = matched_opt
+                elif prop.default_value:
+                    prefill = prop.default_value
+            elif _local_name(prop.path).lower() in ("tags", "tag", "keywords") and extracted_tags:
+                prefill = ", ".join(extracted_tags[:5])
+            elif prop.default_value:
+                prefill = prop.default_value
+
+            suggested_props.append(
+                PromotionPropertySuggestion(
+                    path=prop.path,
+                    label=_clean_predicate_label(prop.path, prop.name),
+                    value=prefill,
+                    options=list(prop.in_values),
+                )
+            )
+
+    # Ensure Drop-to-Promote frame assertion property is always present
+    if frame_prop_path and frame_prop_path not in seen_prop_paths:
+        suggested_props.insert(
+            0,
+            PromotionPropertySuggestion(
+                path=frame_prop_path,
+                label=humanize_iri(frame_prop_path),
+                value=frame_prop_val or "",
+                options=[],
+            ),
+        )
+
+    # Build suggestedEdges for connected RDF neighbor IRIs
+    valid_connected: list[str] = []
+    seen_conn: set[str] = set()
+    for iri in body.connectedRdfIris:
+        if _is_valid_iri(iri) and iri not in seen_conn:
+            seen_conn.add(iri)
+            valid_connected.append(iri)
+
+    suggested_edges: list[PromotionEdgeSuggestion] = []
+    if valid_connected:
+        conn_labels: dict[str, str] = {}
+        try:
+            conn_labels = await label_service.resolve_batch(valid_connected)
+        except Exception:
+            logger.warning("Failed to resolve connected IRI labels for suggest-promotion", exc_info=True)
+
+        conn_types_map = await _fetch_types_for_iris(client, valid_connected)
+        form_ref_props = (
+            [p for p in chosen_form.properties if _is_object_ref_property(p)]
+            if chosen_form
+            else []
+        )
+
+        for target_iri in valid_connected:
+            target_type_set = {
+                t
+                for _, t in conn_types_map.get(target_iri, [])
+                if t not in _GENERIC_RDF_TYPES
+            }
+            matched_prop: PropertyShape | None = None
+            for prop in form_ref_props:
+                if prop.target_class and prop.target_class in target_type_set:
+                    matched_prop = prop
+                    break
+
+            if matched_prop is not None:
+                pred_iri = matched_prop.path
+                pred_label = _clean_predicate_label(matched_prop.path, matched_prop.name)
+            else:
+                pred_iri = "http://purl.org/dc/terms/references"
+                pred_label = "References"
+
+            suggested_edges.append(
+                PromotionEdgeSuggestion(
+                    targetIri=target_iri,
+                    targetLabel=conn_labels.get(target_iri) or humanize_iri(target_iri),
+                    predicate=pred_iri,
+                    predicateLabel=pred_label,
+                )
+            )
+
+    return SuggestPromotionResponse(
+        suggestedType=suggested_type,
+        availableTypes=available_types,
+        suggestedProperties=suggested_props,
+        suggestedEdges=suggested_edges,
+    )
+
+
+@api_router.get("/inbound-count", response_model=InboundCountResponse)
+async def get_inbound_count(
+    iri: str = Query(..., description="Target object IRI"),
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    label_service: LabelService = Depends(get_label_service),
+):
+    """Return distinct inbound referencing object count and up to 5 sample sources."""
+    if not _is_valid_iri(iri):
+        raise HTTPException(status_code=400, detail="Invalid IRI")
+
+    sparql = f"""
+    SELECT DISTINCT ?s WHERE {{
+      GRAPH <{CURRENT_GRAPH}> {{
+        ?s ?p <{iri}> .
+        FILTER(isIRI(?s) && ?s != <{iri}>)
+      }}
+    }}
+    """
+    unique_subjects: list[str] = []
+    seen_subjects: set[str] = set()
+    try:
+        result = await client.query(sparql)
+        for row in result.get("results", {}).get("bindings", []):
+            s_val = row.get("s", {}).get("value", "")
+            if _is_valid_iri(s_val) and s_val != iri and s_val not in seen_subjects:
+                seen_subjects.add(s_val)
+                unique_subjects.append(s_val)
+    except Exception:
+        logger.warning("Failed to query inbound references for %s", iri, exc_info=True)
+
+    sample_iris = unique_subjects[:5]
+    resolved_labels: dict[str, str] = {}
+    if sample_iris:
+        try:
+            resolved_labels = await label_service.resolve_batch(sample_iris)
+        except Exception:
+            logger.warning("Failed to resolve inbound sample labels for %s", iri, exc_info=True)
+
+    sample_sources = [
+        InboundSampleSource(
+            iri=src_iri,
+            label=resolved_labels.get(src_iri) or humanize_iri(src_iri),
+        )
+        for src_iri in sample_iris
+    ]
+
+    return InboundCountResponse(
+        iri=iri,
+        inboundCount=len(unique_subjects),
+        sampleSources=sample_sources,
+    )
+
+
+@api_router.get("/expand-facets", response_model=ExpandFacetsResponse)
+async def get_expand_facets(
+    iri: str = Query(..., description="Root object IRI to inspect 1-hop neighbor facets"),
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    label_service: LabelService = Depends(get_label_service),
+    icon_service: IconService = Depends(get_canvas_icon_service),
+):
+    """Return 1-hop neighbors grouped by (predicate, direction) across current and inferred graphs."""
+    if not _is_valid_iri(iri):
+        raise HTTPException(status_code=400, detail="Invalid IRI")
+
+    sparql = f"""
+    SELECT DISTINCT ?p ?neighbor ?dir ?src WHERE {{
+      {{
+        GRAPH <{CURRENT_GRAPH}> {{
+          <{iri}> ?p ?neighbor .
+          FILTER(isIRI(?neighbor) && ?p != <{RDF_TYPE}> && ?neighbor != <{iri}>)
+        }}
+        BIND("out" AS ?dir)
+        BIND("current" AS ?src)
+      }}
+      UNION
+      {{
+        GRAPH <{INFERRED_GRAPH}> {{
+          <{iri}> ?p ?neighbor .
+          FILTER(isIRI(?neighbor) && ?p != <{RDF_TYPE}> && ?neighbor != <{iri}>)
+        }}
+        BIND("out" AS ?dir)
+        BIND("inferred" AS ?src)
+      }}
+      UNION
+      {{
+        GRAPH <{CURRENT_GRAPH}> {{
+          ?neighbor ?p <{iri}> .
+          FILTER(isIRI(?neighbor) && ?p != <{RDF_TYPE}> && ?neighbor != <{iri}>)
+        }}
+        BIND("in" AS ?dir)
+        BIND("current" AS ?src)
+      }}
+      UNION
+      {{
+        GRAPH <{INFERRED_GRAPH}> {{
+          ?neighbor ?p <{iri}> .
+          FILTER(isIRI(?neighbor) && ?p != <{RDF_TYPE}> && ?neighbor != <{iri}>)
+        }}
+        BIND("in" AS ?dir)
+        BIND("inferred" AS ?src)
+      }}
+    }}
+    """
+
+    # Deduplicate (predicate, direction, neighbor) while preserving provenance
+    triple_sources: dict[tuple[str, str, str], set[str]] = {}
+    try:
+        result = await client.query(sparql)
+        for row in result.get("results", {}).get("bindings", []):
+            p_val = row.get("p", {}).get("value", "")
+            n_val = row.get("neighbor", {}).get("value", "")
+            dir_val = row.get("dir", {}).get("value", "")
+            src_val = row.get("src", {}).get("value", "current") or "current"
+            if (
+                not p_val
+                or p_val == RDF_TYPE
+                or not _is_valid_iri(n_val)
+                or n_val == iri
+                or dir_val not in ("out", "in")
+            ):
+                continue
+            triple_sources.setdefault((p_val, dir_val, n_val), set()).add(src_val)
+    except Exception:
+        logger.warning("Failed to query expand facets for %s", iri, exc_info=True)
+
+    if not triple_sources:
+        return ExpandFacetsResponse(iri=iri, total=0, facets=[])
+
+    unique_neighbors = list(dict.fromkeys(n for _, _, n in triple_sources))
+    unique_predicates = list(dict.fromkeys(p for p, _, _ in triple_sources))
+
+    # Hydrate neighbor rdf:types
+    type_candidates = await _fetch_types_for_iris(client, unique_neighbors)
+    primary_types: dict[str, str | None] = {}
+    unique_types: list[str] = []
+    seen_types: set[str] = set()
+    for n_iri in unique_neighbors:
+        primary = _select_primary_type(type_candidates.get(n_iri, []))
+        primary_types[n_iri] = primary
+        if primary and primary not in seen_types:
+            seen_types.add(primary)
+            unique_types.append(primary)
+
+    # Resolve predicate labels from SHACL shapes first, then batch-resolve all labels
+    shacl_pred_labels: dict[str, str] = {}
+    try:
+        shacl_pred_labels = await shapes_service.get_labels_for_predicates(unique_predicates)
+    except Exception:
+        logger.warning("Failed to resolve SHACL predicate labels for expand-facets", exc_info=True)
+
+    all_label_iris = list(dict.fromkeys(unique_neighbors + unique_types + unique_predicates))
+    resolved_labels: dict[str, str] = {}
+    if all_label_iris:
+        try:
+            resolved_labels = await label_service.resolve_batch(all_label_iris)
+        except Exception:
+            logger.warning("Failed to resolve labels for expand-facets", exc_info=True)
+
+    # Group into (predicate, direction) facets
+    facets_map: dict[tuple[str, str], list[ExpandFacetItem]] = {}
+    for (pred, direction, n_iri), srcs in triple_sources.items():
+        is_inferred = ("inferred" in srcs) and ("current" not in srcs)
+        t_iri = primary_types.get(n_iri)
+        if t_iri:
+            type_label = _clean_type_label(t_iri, resolved_labels.get(t_iri))
+            icon_info = icon_service.get_type_icon(t_iri, "tree")
+            type_icon = icon_info["icon"]
+            type_color = icon_info["color"]
+        else:
+            type_label = None
+            type_icon = None
+            type_color = None
+
+        item = ExpandFacetItem(
+            iri=n_iri,
+            label=resolved_labels.get(n_iri) or humanize_iri(n_iri),
+            typeIri=t_iri,
+            typeLabel=type_label,
+            typeIcon=type_icon,
+            typeColor=type_color,
+            inferred=is_inferred,
+        )
+        facets_map.setdefault((pred, direction), []).append(item)
+
+    facets_out: list[ExpandFacetGroup] = []
+    for (pred, direction), items in facets_map.items():
+        items.sort(key=lambda x: x.label.lower())
+        pred_label = _clean_predicate_label(
+            pred,
+            shacl_pred_labels.get(pred) or resolved_labels.get(pred),
+        )
+        facets_out.append(
+            ExpandFacetGroup(
+                predicate=pred,
+                label=pred_label,
+                direction=direction,
+                count=len(items),
+                items=items,
+            )
+        )
+
+    facets_out.sort(
+        key=lambda f: (-f.count, 0 if f.direction == "out" else 1, f.label.lower())
+    )
+    total = sum(f.count for f in facets_out)
+    return ExpandFacetsResponse(iri=iri, total=total, facets=facets_out)
 
 
 # ------------------------------------------------------------------
