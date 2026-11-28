@@ -43,21 +43,46 @@
 
     /**
      * Apply saved column preferences to the current table.
-     * Hides columns by adding .col-hidden to matching data-col cells.
+     * Hides columns by adding .col-hidden and reorders actual <th>/<td> DOM nodes per row.
      */
-    applyColumnPrefs: function (typeIri) {
+    applyColumnPrefs: function (typeIri, scopeEl) {
       var prefs = this.getVisibleColumns(typeIri);
       if (!prefs) return;
 
-      prefs.forEach(function (pref) {
-        var cells = document.querySelectorAll('.view-table [data-col="' + pref.col + '"]');
-        cells.forEach(function (cell) {
-          if (pref.visible) {
-            cell.classList.remove('col-hidden');
-            cell.style.order = pref.order || '';
-          } else {
-            cell.classList.add('col-hidden');
-          }
+      var escapeCss = (typeof CSS !== 'undefined' && typeof CSS.escape === 'function')
+        ? CSS.escape
+        : function (v) { return String(v).replace(/(["\\])/g, '\\$1'); };
+
+      var root = scopeEl || document;
+      var tables = root.matches && root.matches('.view-table')
+        ? [root]
+        : Array.from(root.querySelectorAll('.view-table'));
+
+      var sorted = prefs.slice().sort(function (a, b) {
+        return (a.order || 0) - (b.order || 0);
+      });
+
+      tables.forEach(function (table) {
+        // 1. Toggle visibility per column
+        sorted.forEach(function (pref) {
+          var sel = '[data-col="' + escapeCss(pref.col) + '"]';
+          table.querySelectorAll(sel).forEach(function (cell) {
+            cell.classList.toggle('col-hidden', !pref.visible);
+          });
+        });
+
+        // 2. Physically reorder cells inside each row according to sorted order
+        var rows = table.querySelectorAll('thead tr, tbody tr');
+        rows.forEach(function (row) {
+          var cellByCol = Object.create(null);
+          Array.from(row.children).forEach(function (cell) {
+            var col = cell.getAttribute('data-col');
+            if (col) cellByCol[col] = cell;
+          });
+          sorted.forEach(function (pref) {
+            var cell = cellByCol[pref.col];
+            if (cell) row.appendChild(cell);
+          });
         });
       });
     },
@@ -159,8 +184,13 @@
 
       dropdown.appendChild(list);
 
-      // Position near the gear button
-      var gearBtn = document.querySelector('.view-columns-btn');
+      // Position near the active view's gear button (prefer visible panel over first DOM match)
+      var allGearBtns = Array.from(document.querySelectorAll('.view-columns-btn'));
+      var gearBtn = allGearBtns.find(function (b) {
+        return b.offsetParent !== null && !b.closest('.dv-inactive-group');
+      }) || allGearBtns.find(function (b) {
+        return b.offsetParent !== null;
+      }) || allGearBtns[0] || null;
       if (gearBtn) {
         gearBtn.parentElement.style.position = 'relative';
         gearBtn.parentElement.appendChild(dropdown);

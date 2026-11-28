@@ -558,10 +558,21 @@ pre.json-output {
 }
 
 .upper-ontology-btn {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin-top: 12px;
   font-size: 0.82rem;
   text-decoration: none;
+  color: var(--color-accent);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+.upper-ontology-btn:hover {
+  background: var(--color-surface-hover);
+  border-color: var(--color-accent);
+  color: var(--color-accent-hover);
 }
 
 /* Available (bundled) models card grid */

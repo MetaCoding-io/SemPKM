@@ -100,6 +100,16 @@ def _compute_changed_properties(
     return changed
 
 
+def _find_body_property_path(form) -> str:
+    """Return the SHACL body property path (e.g. bpkm:body) if present on form."""
+    if not form:
+        return ""
+    for prop in form.properties:
+        if prop.name and prop.name.lower() == "body":
+            return prop.path
+    return ""
+
+
 def _partition_form_properties(
     form,
     body_property_path: str = "",
@@ -1358,9 +1368,9 @@ async def create_object(
         labels = await label_service.resolve_batch([created_iri])
         object_label = labels.get(created_iri, created_iri)
 
-        # Re-render as edit form with success message
+        # Re-render as edit form with success message (exclude SHACL body property owned by body editor)
         form = await shapes_service.get_form_for_type(type_iri)
-        form_parts = _partition_form_properties(form)
+        form_parts = _partition_form_properties(form, body_property_path=_find_body_property_path(form))
         context = {
             "request": request,
             "form": form,
@@ -1509,7 +1519,7 @@ async def save_object(
         }
         save_ref_labels = await label_service.resolve_batch(list(ref_iris)) if ref_iris else {}
 
-        form_parts = _partition_form_properties(form)
+        form_parts = _partition_form_properties(form, body_property_path=_find_body_property_path(form))
         context = {
             "request": request,
             "form": form,
@@ -1544,7 +1554,7 @@ async def save_object(
     except Exception as e:
         logger.exception("Failed to save object %s", decoded_iri)
         form = await shapes_service.get_form_for_type(type_iri)
-        form_parts = _partition_form_properties(form)
+        form_parts = _partition_form_properties(form, body_property_path=_find_body_property_path(form))
         context = {
             "request": request,
             "form": form,

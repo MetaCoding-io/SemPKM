@@ -21,6 +21,7 @@
               id="star-btn-{{ safe_id }}"
               data-iri="{{ object_iri }}"
               onclick="SemPKM.toggleFavorite('{{ object_iri }}')"
+              aria-pressed="{{ 'true' if is_favorite else 'false' }}"
               title="{{ 'Remove from favorites' if is_favorite else 'Add to favorites' }}"
               aria-label="{{ 'Remove from favorites' if is_favorite else 'Add to favorites' }}">
         <i data-lucide="star"></i>

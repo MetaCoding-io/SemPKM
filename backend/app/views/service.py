@@ -423,6 +423,7 @@ WHERE {{
             f"{type_filter}"
             f"{scope_clause}"
             "  ?s rdf:type ?type .\n"
+            "  FILTER(?s != <urn:sempkm:current> && ?type != <urn:sempkm:StateGraph>)\n"
             "  OPTIONAL { ?s rdfs:label|dcterms:title ?label }\n"
             "  OPTIONAL { ?s dcterms:created ?created }\n"
             "  OPTIONAL { ?s dcterms:modified ?modified }\n"

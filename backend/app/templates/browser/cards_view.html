@@ -26,15 +26,17 @@
 <div class="flip-card" data-iri="{{ card.iri }}" data-testid="card-item">
     <div class="flip-card-inner">
         <div class="flip-card-front">
-            <div class="card-title" onclick="SemPKM.openTab('{{ card.iri }}', '{{ card.label | replace("'", "\\'") }}'); return false;">{{ card.label }}</div>
+            <div class="card-title" role="button" tabindex="0"
+                 onclick="SemPKM.openTab('{{ card.iri }}', '{{ card.label | replace("'", "\\'") }}'); return false;"
+                 onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">{{ card.label }}</div>
             <div class="card-snippet">{{ card.snippet }}</div>
-            <button class="card-btn card-btn-focus" onclick="focusCard(this.closest('.flip-card'))" title="Focus card">&#x26F6;</button>
-            <button class="card-btn card-btn-flip" onclick="this.closest('.flip-card').classList.toggle('flipped')" title="Flip card">&#x21BB;</button>
+            <button type="button" class="card-btn card-btn-focus" onclick="focusCard(this.closest('.flip-card'))" title="Focus card" aria-label="Focus card">&#x26F6;</button>
+            <button type="button" class="card-btn card-btn-flip" onclick="this.closest('.flip-card').classList.toggle('flipped')" title="Flip card" aria-label="Flip card">&#x21BB;</button>
         </div>
         <div class="flip-card-back">
             <div class="card-back-header">
                 <span class="card-back-title">{{ card.label }}</span>
-                <button class="card-btn card-btn-flip" onclick="this.closest('.flip-card').classList.toggle('flipped')" title="Flip card">&#x21BB;</button>
+                <button type="button" class="card-btn card-btn-flip" onclick="this.closest('.flip-card').classList.toggle('flipped')" title="Flip card" aria-label="Flip card">&#x21BB;</button>
             </div>
             <div class="card-properties">
                 {% for prop in card.properties %}
@@ -69,7 +71,9 @@
 {# Grouped cards mode — accordion sections #}
 {% for group in groups %}
 <div class="card-group-section">
-    <div class="card-group-header" onclick="toggleCardGroup(this)">
+    <div class="card-group-header" role="button" tabindex="0" aria-expanded="true"
+         onclick="toggleCardGroup(this)"
+         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCardGroup(this);}">
         <span class="card-group-chevron"><i data-lucide="chevron-down"></i></span>
         <span class="card-group-label">{{ group.group_label }}</span>
         <span class="card-group-count">({{ group.cards|length }})</span>
@@ -107,11 +111,17 @@
 <script>
 function toggleCardGroup(header) {
     var body = header.nextElementSibling;
-    body.classList.toggle('collapsed');
-    header.classList.toggle('collapsed');
+    var collapsed = body.classList.toggle('collapsed');
+    header.classList.toggle('collapsed', collapsed);
+    header.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
 }
 
-if (typeof lucide !== 'undefined') { lucide.createIcons(); }
+(function() {
+    if (typeof lucide !== 'undefined') {
+        var root = (document.currentScript && document.currentScript.parentElement) || document;
+        lucide.createIcons({ root: root });
+    }
+})();
 
 function focusCard(card) {
     // Clone the card's inner (front + back) into a portal on body

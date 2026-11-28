@@ -17,6 +17,8 @@
    ============================================ */
 
 :root {
+  color-scheme: light;
+
   /* ============================================
      Primitive Tokens (raw values — never change between themes)
      ============================================ */
@@ -260,6 +262,8 @@
 }
 
 html[data-theme="dark"] {
+  color-scheme: dark;
+
   /* --- Surfaces --- */
   --color-bg: #1e2127;
   --color-surface: #282c34;
@@ -900,9 +904,12 @@ dialog.sempkm-dialog[open]::backdrop {
 }
 
 .sempkm-dialog-input:focus {
-    outline: none;
     border-color: var(--color-accent);
     box-shadow: 0 0 0 2px var(--color-focus-shadow);
+}
+
+.sempkm-dialog-input:focus:not(:focus-visible) {
+    outline: none;
 }
 
 .sempkm-dialog-actions {

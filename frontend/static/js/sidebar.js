@@ -90,10 +90,11 @@
     _syncSidebarToggleAria(layout);
   }
 
-  /** Initialize Lucide icons */
+  /** Initialize Lucide icons scoped to the sidebar */
   function _initLucideIcons() {
     if (typeof lucide !== 'undefined' && lucide.createIcons) {
-      lucide.createIcons();
+      var sidebarRoot = document.querySelector('.sidebar, #sidebar, nav.sidebar-nav');
+      lucide.createIcons({ root: sidebarRoot || document });
     }
   }
 

@@ -824,8 +824,8 @@
 
 .card-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 16px;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 14px;
     padding: 16px;
 }
 
@@ -839,7 +839,8 @@
 
 .flip-card {
     perspective: 1000px;
-    height: 260px;
+    min-height: 200px;
+    height: 230px;
     cursor: default;
 }
 

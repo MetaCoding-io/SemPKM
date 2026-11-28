@@ -85,14 +85,23 @@
                  b.toString(16).padStart(2, '0');
   }
 
+  function _cssToken(name, fallback) {
+    try {
+      var val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      return val || fallback;
+    } catch (_) {
+      return fallback;
+    }
+  }
+
   /**
    * Build Cytoscape stylesheet for the TBox graph.
    */
   function _buildStyle(isDark) {
-    var nodeColor    = isDark ? '#c9d1d9' : '#24292f';
-    var edgeColor    = isDark ? '#3e4452' : '#ccc';
-    var edgeLabelClr = isDark ? '#7d8799' : '#888';
-    var edgeTextBg   = isDark ? '#282c34' : '#fff';
+    var nodeColor    = _cssToken('--color-text', isDark ? '#c9d1d9' : '#24292f');
+    var edgeColor    = _cssToken('--color-border-strong', isDark ? '#3e4452' : '#ccc');
+    var edgeLabelClr = _cssToken('--color-text-muted', isDark ? '#7d8799' : '#888');
+    var edgeTextBg   = _cssToken('--color-bg', isDark ? '#1e2127' : '#ffffff');
     var selectedBdr  = isDark ? '#56b6c2' : '#2d5a9e';
 
     return [
@@ -546,12 +555,10 @@
     }
   }
 
-  // --- Theme change handler ---
-  document.addEventListener('sempkm:theme-changed', function (e) {
+  // --- Theme change handler (custom event + direct data-theme attribute mutations) ---
+  function _applyTboxTheme(isDark) {
     var cy = window.SemPKM._tboxGraph;
     if (!cy) return;
-
-    var isDark = (e.detail && e.detail.theme === 'dark');
 
     // Rebuild model color map for new theme
     var oldMap = Object.assign({}, _modelColorMap);
@@ -574,7 +581,22 @@
 
     // Rebuild stylesheet
     cy.style().fromJson(_buildStyle(isDark)).update();
+  }
+
+  document.addEventListener('sempkm:theme-changed', function (e) {
+    _applyTboxTheme(Boolean(e.detail && e.detail.theme === 'dark'));
   });
+  if (typeof MutationObserver !== 'undefined') {
+    var _tboxThemeObserver = new MutationObserver(function (mutations) {
+      for (var i = 0; i < mutations.length; i++) {
+        if (mutations[i].attributeName === 'data-theme') {
+          _applyTboxTheme(_isDark());
+          break;
+        }
+      }
+    });
+    _tboxThemeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  }
 
   // --- Export ---
   window.SemPKM.initTboxGraph = initTboxGraph;

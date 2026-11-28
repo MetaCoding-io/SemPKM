@@ -65,24 +65,41 @@ export function initCopilotChat() {
   // Init Lucide icons in the container
   if (typeof lucide !== 'undefined') {
     lucide.createIcons({
+      root: container,
       attrs: { class: ['lucide'] },
       nameAttr: 'data-lucide'
+    });
+  }
+
+  // Delegated click handler for IRI pills rendered in assistant messages
+  if (_messagesEl && !_messagesEl.dataset.iriPillBound) {
+    _messagesEl.dataset.iriPillBound = '1';
+    _messagesEl.addEventListener('click', function (e) {
+      var pill = e.target && e.target.closest ? e.target.closest('.copilot-iri-pill[data-iri]') : null;
+      if (!pill) return;
+      e.preventDefault();
+      if (window.SemPKM && typeof window.SemPKM.openTab === 'function') {
+        window.SemPKM.openTab(pill.dataset.iri, pill.dataset.label || pill.textContent || pill.dataset.iri);
+      }
     });
   }
 
   // Focus input
   _inputEl.focus();
 
-  // Track active object IRI via tab-activated events
-  document.addEventListener('sempkm:tab-activated', function (e) {
-    var detail = e.detail || {};
-    if (detail.isObjectTab) {
-      _activeObjectIri = detail.tabId;
-    } else {
-      _activeObjectIri = null;
-    }
-    SemPKM.debug('copilot', 'active object tracking', _activeObjectIri ? 'iri=' + _activeObjectIri : 'null');
-  });
+  // Track active object IRI via tab-activated events (register once)
+  if (!window.SemPKM._copilotTabListenerBound) {
+    window.SemPKM._copilotTabListenerBound = true;
+    document.addEventListener('sempkm:tab-activated', function (e) {
+      var detail = e.detail || {};
+      if (detail.isObjectTab) {
+        _activeObjectIri = detail.tabId;
+      } else {
+        _activeObjectIri = null;
+      }
+      SemPKM.debug('copilot', 'active object tracking', _activeObjectIri ? 'iri=' + _activeObjectIri : 'null');
+    });
+  }
 
   // Load existing conversations
   _loadConversations();
@@ -408,7 +425,7 @@ function _showLlmNotConfigured() {
   _inputEl.disabled = true;
   _sendBtn.disabled = true;
   if (typeof lucide !== 'undefined') {
-    lucide.createIcons({ attrs: { class: ['lucide'] } });
+    lucide.createIcons({ root: _messagesEl, attrs: { class: ['lucide'] } });
   }
 }
 
@@ -421,7 +438,7 @@ function _showEmptyState() {
       '<span style="font-size:0.8rem;opacity:0.7;">e.g. "How many projects do I have?" or "Show me all tasks due this week"</span></p>' +
     '</div>';
   if (typeof lucide !== 'undefined') {
-    lucide.createIcons({ attrs: { class: ['lucide'] } });
+    lucide.createIcons({ root: _messagesEl, attrs: { class: ['lucide'] } });
   }
 }
 
@@ -611,8 +628,7 @@ function _streamCopilotResponse() {
                       assistantEl.style.display = '';
                     }
                     accumulatedContent += token;
-                    _updateAssistantMessage(assistantEl, accumulatedContent);
-                    _scrollToBottom();
+                    _scheduleAssistantRender(assistantEl, function () { return accumulatedContent; });
                   }
                 }
               } catch (e) {
@@ -642,7 +658,22 @@ function _streamCopilotResponse() {
     });
 }
 
+var _streamRafId = null;
+
+function _scheduleAssistantRender(el, getContent) {
+  if (_streamRafId !== null) return;
+  _streamRafId = requestAnimationFrame(function () {
+    _streamRafId = null;
+    _updateAssistantMessage(el, getContent());
+    _scrollToBottom();
+  });
+}
+
 function _finishStream(typingEl, assistantEl, accumulatedContent) {
+  if (_streamRafId !== null) {
+    cancelAnimationFrame(_streamRafId);
+    _streamRafId = null;
+  }
   if (typingEl.parentNode) typingEl.remove();
 
   if (accumulatedContent) {
@@ -699,13 +730,12 @@ function _renderErrorMessage(text) {
 }
 
 function _updateAssistantMessage(el, content) {
-  var html = _renderMarkdown(content);
-  html = _convertIriPills(html);
+  var html = _renderMarkdown(content, true);
   el.innerHTML = html;
 
-  // Init any Lucide icons inside pills
+  // Init any Lucide icons scoped strictly to this message element
   if (typeof lucide !== 'undefined') {
-    lucide.createIcons({ attrs: { class: ['lucide'] }, nameAttr: 'data-lucide' });
+    lucide.createIcons({ root: el, attrs: { class: ['lucide'] }, nameAttr: 'data-lucide' });
   }
 }
 
@@ -713,22 +743,29 @@ function _updateAssistantMessage(el, content) {
 // Markdown rendering
 // ---------------------------------------------------------------------------
 
-function _renderMarkdown(text) {
+function _renderMarkdown(text, withIriPills) {
+  var html;
   // Use marked.js if available (loaded by workspace)
   if (typeof globalThis.marked !== 'undefined') {
     try {
-      var html = globalThis.marked.parse(text);
-      // Sanitize if DOMPurify available
-      if (typeof DOMPurify !== 'undefined') {
-        html = DOMPurify.sanitize(html);
-      }
-      return html;
+      html = globalThis.marked.parse(text);
     } catch (e) {
       console.warn('copilot: markdown parse error, falling back to escaped text', e);
+      html = _escapeHtml(text).replace(/\n/g, '<br>');
     }
+  } else {
+    html = _escapeHtml(text).replace(/\n/g, '<br>');
   }
-  // Fallback: basic escaping with line breaks
-  return _escapeHtml(text).replace(/\n/g, '<br>');
+
+  if (withIriPills) {
+    html = _convertIriPills(html);
+  }
+
+  // Always sanitize AFTER pill transformation (no inline onclick needed; handled via delegated listener)
+  if (typeof DOMPurify !== 'undefined') {
+    html = DOMPurify.sanitize(html, { ADD_ATTR: ['data-iri', 'data-label'] });
+  }
+  return html;
 }
 
 // ---------------------------------------------------------------------------
@@ -744,18 +781,16 @@ function _renderMarkdown(text) {
 function _convertIriPills(html) {
   // Pattern 1: [[iri|label]] markers from CopilotService.execute_and_format()
   html = html.replace(/\[\[([^|]+)\|([^\]]+)\]\]/g, function (match, iri, label) {
-    return '<a class="copilot-iri-pill" href="#" title="' + _escapeAttr(iri) + '" ' +
-      'onclick="event.preventDefault();if(window.SemPKM.openTab){window.SemPKM.openTab(\'' +
-      _escapeJs(iri) + '\',\'' + _escapeJs(label) + '\')}">' +
+    return '<a class="copilot-iri-pill" href="#" data-iri="' + _escapeAttr(iri) +
+      '" data-label="' + _escapeAttr(label) + '" title="' + _escapeAttr(iri) + '">' +
       _escapeHtml(label) + '</a>';
   });
 
   // Pattern 2: [Label](iri:full-iri) links rendered as <a href="iri:...">
   // The markdown renderer may have already converted these to <a> tags
   html = html.replace(/<a\s+href="iri:([^"]+)"[^>]*>([^<]+)<\/a>/g, function (match, iri, label) {
-    return '<a class="copilot-iri-pill" href="#" title="' + _escapeAttr(iri) + '" ' +
-      'onclick="event.preventDefault();if(window.SemPKM.openTab){window.SemPKM.openTab(\'' +
-      _escapeJs(iri) + '\',\'' + _escapeJs(label) + '\')}">' +
+    return '<a class="copilot-iri-pill" href="#" data-iri="' + _escapeAttr(iri) +
+      '" data-label="' + _escapeAttr(label) + '" title="' + _escapeAttr(iri) + '">' +
       _escapeHtml(label) + '</a>';
   });
 

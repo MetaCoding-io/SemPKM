@@ -135,36 +135,35 @@
   /* ── Export ── */
   window.SemPKM.initDecisionMatrix = initDecisionMatrix;
 
-  /* ── Scope sync: re-fetch when a sibling view changes scope ── */
+  /* ── Scope sync: re-fetch each mounted Decision Matrix board when a sibling view changes scope ── */
   document.addEventListener('sempkm:scope-changed', function (e) {
     var detail = e.detail || {};
-    var boardEl = document.querySelector('.dm-board');
-    if (!boardEl) return;
+    document.querySelectorAll('.dm-board').forEach(function (boardEl) {
+      /* Avoid self-triggered re-fetch */
+      var ownPanel = boardEl.closest('.dv-panel');
+      var ownPanelId = ownPanel ? (ownPanel.id || '') : '';
+      if (detail.sourcePanel && detail.sourcePanel === ownPanelId) return;
 
-    /* Avoid self-triggered re-fetch */
-    var ownPanel = boardEl.closest('.dv-panel');
-    var ownPanelId = ownPanel ? (ownPanel.id || '') : '';
-    if (detail.sourcePanel && detail.sourcePanel === ownPanelId) return;
+      SemPKM.debug('decision-matrix', 'scope sync: scopeQuery=' + (detail.scopeQuery || '(none)') +
+        ' from panel=' + (detail.sourcePanel || '(unknown)'));
 
-    SemPKM.debug('decision-matrix', 'scope sync: scopeQuery=' + (detail.scopeQuery || '(none)') +
-      ' from panel=' + (detail.sourcePanel || '(unknown)'));
+      var typeIri = boardEl.dataset.typeIri || detail.selectedType || '';
 
-    var typeIri = boardEl.dataset.typeIri || detail.selectedType || '';
+      var url = '/browser/views/generic/decision-matrix';
+      var params = [];
+      if (detail.scopeQuery) params.push('scope_query=' + encodeURIComponent(detail.scopeQuery));
+      if (typeIri) params.push('type=' + encodeURIComponent(typeIri));
+      if (params.length) url += '?' + params.join('&');
 
-    var url = '/browser/views/generic/decision-matrix';
-    var params = [];
-    if (detail.scopeQuery) params.push('scope_query=' + encodeURIComponent(detail.scopeQuery));
-    if (typeIri) params.push('type=' + encodeURIComponent(typeIri));
-    if (params.length) url += '?' + params.join('&');
+      /* Visual feedback */
+      boardEl.classList.add('scope-syncing');
+      setTimeout(function () { boardEl.classList.remove('scope-syncing'); }, 300);
 
-    /* Visual feedback */
-    boardEl.classList.add('scope-syncing');
-    setTimeout(function () { boardEl.classList.remove('scope-syncing'); }, 300);
-
-    var target = boardEl.closest('.group-editor-area') || boardEl.parentElement;
-    if (target && typeof htmx !== 'undefined') {
-      htmx.ajax('GET', url, { target: target, swap: 'innerHTML' });
-    }
+      var target = boardEl.closest('.group-editor-area') || boardEl.parentElement;
+      if (target && typeof htmx !== 'undefined') {
+        htmx.ajax('GET', url, { target: target, swap: 'innerHTML' });
+      }
+    });
   });
 
 })();

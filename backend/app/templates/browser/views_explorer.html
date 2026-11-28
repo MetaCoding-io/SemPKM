@@ -63,7 +63,9 @@
     <span class="tree-leaf-label">Map View</span>
 </a>
 
-<div class="tree-node view-group-node" onclick="this.classList.toggle('expanded'); var ch = this.nextElementSibling; if(ch) ch.style.display = this.classList.contains('expanded') ? '' : 'none';">
+<div class="tree-node view-group-node" role="button" tabindex="0" aria-expanded="false"
+     onclick="var exp = this.classList.toggle('expanded'); this.setAttribute('aria-expanded', exp ? 'true' : 'false'); var ch = this.nextElementSibling; if(ch) ch.style.display = exp ? '' : 'none';"
+     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
     <span class="tree-toggle">&#9656;</span>
     <span class="tree-icon">&#128193;</span>
     <span class="tree-label">Saved Views</span>

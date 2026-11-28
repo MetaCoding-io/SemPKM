@@ -450,6 +450,19 @@ a:hover {
     text-align: center;
   }
 }
+
+:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
 </style>
 </head>
 <body>
@@ -458,10 +471,10 @@ a:hover {
 <nav class="nav">
   <div class="nav-inner">
     <a href="../index.html" class="nav-logo">Sem<span>PKM</span></a>
-    <button class="nav-toggle" aria-label="Toggle menu">
+    <button class="nav-toggle" aria-label="Toggle menu" aria-expanded="false" aria-controls="guide-nav-links">
       <span></span><span></span><span></span>
     </button>
-    <ul class="nav-links">
+    <ul class="nav-links" id="guide-nav-links">
       <li><a href="#03-installation-and-setup">Getting Started</a></li>
       <li><a href="#04-workspace-interface">Workspace</a></li>
       <li><a href="#09-understanding-mental-models">Mental Models</a></li>

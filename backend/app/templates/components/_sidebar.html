@@ -105,7 +105,7 @@
                     <span class="nav-label">API Keys</span>
                 </a>
                 {% else %}
-                <span class="nav-link disabled nav-hint" data-tooltip="Requires owner role">
+                <span class="nav-link disabled nav-hint" aria-disabled="true" data-tooltip="Requires owner role">
                     <i data-lucide="brain" class="nav-icon"></i>
                     <span class="nav-label">Mental Models</span>
                     <i data-lucide="lock" class="nav-lock-icon"></i>
@@ -153,7 +153,7 @@
         </div>
     </nav>
     <div class="sidebar-user" id="sidebar-user-area">
-        <button popovertarget="user-popover" class="user-area-btn" aria-label="User menu and workspace profiles">
+        <button popovertarget="user-popover" class="user-area-btn" aria-haspopup="menu" aria-controls="user-popover" aria-expanded="false" aria-label="User menu and workspace profiles">
             <span class="user-avatar" id="user-avatar"></span>
             <span class="user-name">{{ (user.display_name or user.email or 'User') if user is defined else 'User' }}</span>
         </button>

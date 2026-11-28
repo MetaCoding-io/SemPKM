@@ -90,8 +90,17 @@
         checkAuthStatus();
 
         function loadDocsIframe(url, linkEl) {
+            if (!/^(\/|https?:\/\/)/.test(String(url || ''))) {
+                console.warn('Blocked disallowed docs iframe URL:', url);
+                return false;
+            }
             var content = document.getElementById('app-content');
-            content.innerHTML = '<iframe src="' + url + '" class="docs-iframe"></iframe>';
+            var iframe = document.createElement('iframe');
+            iframe.src = url;
+            iframe.className = 'docs-iframe';
+            iframe.title = (linkEl && linkEl.textContent ? linkEl.textContent.trim() : 'Documentation');
+            content.innerHTML = '';
+            content.appendChild(iframe);
             history.pushState(null, '', url);
             // Update active nav manually
             document.querySelectorAll('.sidebar-nav .nav-link').forEach(function(l) {

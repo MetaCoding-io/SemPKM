@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block page_css %}{% endblock %}
+
+{% block title %}SemPKM - {{ model_id }} Ontology Diagram{% endblock %}
+
+{% block content %}
+<div class="admin-page model-detail-page is-wide-tab">
+    <div class="model-detail-header">
+        <a href="/admin/models/{{ model_id }}" class="back-link">
+            <i data-lucide="arrow-left" aria-hidden="true"></i> Back to {{ model_id }}
+        </a>
+        <h1>Ontology Diagram — {{ model_id }}</h1>
+    </div>
+    <div style="height: calc(100vh - 180px); min-height: 520px; display: flex; flex-direction: column;">
+        {% include "admin/model_ontology_diagram.html" %}
+    </div>
+</div>
+{% endblock %}

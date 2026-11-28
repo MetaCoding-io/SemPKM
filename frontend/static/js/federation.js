@@ -15,8 +15,15 @@
         type = type || 'info';
         duration = duration || 4000;
 
+        if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+            window.SemPKM.showToast(message, type, duration);
+            return;
+        }
+
         var toast = document.createElement('div');
         toast.className = 'federation-toast federation-toast-' + type;
+        toast.setAttribute('role', 'status');
+        toast.setAttribute('aria-live', 'polite');
         toast.textContent = message;
         document.body.appendChild(toast);
 

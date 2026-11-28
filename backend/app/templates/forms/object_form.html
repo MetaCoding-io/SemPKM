@@ -33,7 +33,7 @@
             {% endif %}
         </h2>
         <button type="button" class="btn btn-sm collapse-toggle" onclick="SemPKM.toggleAllSections(this)"
-                title="Expand All">&#9655;&#9665;</button>
+                title="Expand All" aria-label="Expand all sections"><i data-lucide="chevrons-up-down" aria-hidden="true"></i></button>
     </div>
 
     {% if form.helptext %}
@@ -159,8 +159,11 @@
             var details = container.querySelectorAll('details.form-group');
             var anyOpen = Array.from(details).some(function(d) { return d.open; });
             details.forEach(function(d) { d.open = !anyOpen; });
-            btn.innerHTML = anyOpen ? '\u25B7\u25C1' : '\u25BD\u25B3';
+            var iconName = anyOpen ? 'chevrons-up-down' : 'chevrons-down-up';
+            btn.innerHTML = '<i data-lucide="' + iconName + '" aria-hidden="true"></i>';
             btn.title = anyOpen ? 'Expand All' : 'Collapse All';
+            btn.setAttribute('aria-label', anyOpen ? 'Expand all sections' : 'Collapse all sections');
+            if (window.lucide) { lucide.createIcons({ root: btn }); }
         };
 
         // Multi-value add/remove functions
@@ -245,6 +248,7 @@
             removeBtn.type = 'button';
             removeBtn.className = 'btn-remove-value';
             removeBtn.title = 'Remove';
+            removeBtn.setAttribute('aria-label', 'Remove value');
             removeBtn.textContent = '\u00D7';
             removeBtn.onclick = function() { SemPKM.removeMultiValue(removeBtn); };
             newItem.appendChild(removeBtn);

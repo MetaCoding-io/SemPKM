@@ -99,9 +99,9 @@
       document.querySelectorAll('.theme-btn').forEach(function (btn) {
         btn.classList.toggle('active', btn.dataset.themeValue === currentPref);
       });
-      // Re-create Lucide icons inside popover
+      // Re-create Lucide icons scoped strictly to the user popover
       if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
-        lucide.createIcons();
+        lucide.createIcons({ root: e.target });
       }
     }
   }, true);

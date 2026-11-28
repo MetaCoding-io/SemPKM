@@ -17,19 +17,23 @@
      ondragstart="event.dataTransfer.setData('text/plain', this.dataset.embedLabel); event.dataTransfer.effectAllowed = 'copy'; window.SemPKM.__canvasDragPayload = { type: 'view', id: this.dataset.embedId, label: this.dataset.embedLabel, url: this.dataset.embedUrl };">
     <span class="tree-leaf-icon"><i data-lucide="{% if pv.renderer_type == 'table' %}table{% elif pv.renderer_type == 'card' %}layout-grid{% else %}share-2{% endif %}"></i></span>
     {% if pv.query_id and pv.query_text %}
-    <span class="tree-leaf-label" onclick="openViewTab('urn:sempkm:user-view:{{ pv.id }}', '{{ pv.display_label | replace("'", "\\'") }}', '{{ pv.renderer_type }}')">{{ pv.display_label }}</span>
+    <span class="tree-leaf-label" role="button" tabindex="0"
+          onclick="openViewTab('urn:sempkm:user-view:{{ pv.id }}', '{{ pv.display_label | replace("'", "\\'") }}', '{{ pv.renderer_type }}')"
+          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">{{ pv.display_label }}</span>
     {% else %}
-    <span class="tree-leaf-label" onclick="openGenericViewTab('{{ pv.renderer_type }}', '{{ pv.scope_query_id | default('') }}', '{{ pv.display_label | replace("'", "\\'") }}', '{{ pv.type_filter | default('') }}')">{{ pv.display_label }}</span>
+    <span class="tree-leaf-label" role="button" tabindex="0"
+          onclick="openGenericViewTab('{{ pv.renderer_type }}', '{{ pv.scope_query_id | default('') }}', '{{ pv.display_label | replace("'", "\\'") }}', '{{ pv.type_filter | default('') }}')"
+          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">{{ pv.display_label }}</span>
     {% endif %}
     {% if pv.query_id %}
-    <button class="panel-btn tree-leaf-action sparql-demote-btn" title="Remove from views"
+    <button type="button" class="panel-btn tree-leaf-action sparql-demote-btn" title="Remove from views" aria-label="Remove {{ pv.display_label }} from views"
             onclick="event.stopPropagation(); demoteView('{{ pv.query_id }}')">
-        <i data-lucide="pin-off"></i>
+        <i data-lucide="pin-off" aria-hidden="true"></i>
     </button>
     {% else %}
-    <button class="panel-btn tree-leaf-action sparql-demote-btn" title="Remove saved view"
+    <button type="button" class="panel-btn tree-leaf-action sparql-demote-btn" title="Remove saved view" aria-label="Remove saved view {{ pv.display_label }}"
             onclick="event.stopPropagation(); deleteSavedView('{{ pv.id }}')">
-        <i data-lucide="pin-off"></i>
+        <i data-lucide="pin-off" aria-hidden="true"></i>
     </button>
     {% endif %}
 </div>

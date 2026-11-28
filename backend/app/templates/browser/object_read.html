@@ -180,20 +180,21 @@
   var hideTimer = null;
   var cache = {};
 
-  popover.addEventListener('mouseenter', function() {
+  function hideNow() {
+    if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
     if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
-  });
-  popover.addEventListener('mouseleave', function() {
     popover.style.display = 'none';
-  });
-  popover.addEventListener('click', function(e) {
-    var btn = e.target.closest('.graph-popover-open-btn');
-    if (btn) popover.style.display = 'none';
-  });
+  }
 
-  document.addEventListener('mouseenter', function(e) {
-    if (!e.target || typeof e.target.closest !== 'function') return;
-    var pill = e.target.closest('.ref-pill[data-ref-iri]');
+  function scheduleHide() {
+    if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+    if (hideTimer) clearTimeout(hideTimer);
+    hideTimer = setTimeout(function() {
+      popover.style.display = 'none';
+    }, 150);
+  }
+
+  function showForPill(pill) {
     if (!pill) return;
     if (hoverTimer) clearTimeout(hoverTimer);
     if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
@@ -228,16 +229,49 @@
           });
       }
     }, 250);
+  }
+
+  popover.addEventListener('mouseenter', function() {
+    if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+  });
+  popover.addEventListener('mouseleave', hideNow);
+  popover.addEventListener('click', function(e) {
+    var btn = e.target.closest('.graph-popover-open-btn');
+    if (btn) hideNow();
+  });
+
+  document.addEventListener('mouseenter', function(e) {
+    if (!e.target || typeof e.target.closest !== 'function') return;
+    var pill = e.target.closest('.ref-pill[data-ref-iri]');
+    if (pill) showForPill(pill);
   }, true);
 
   document.addEventListener('mouseleave', function(e) {
     if (!e.target || typeof e.target.closest !== 'function') return;
     var pill = e.target.closest('.ref-pill[data-ref-iri]');
-    if (!pill) return;
-    if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
-    hideTimer = setTimeout(function() {
-      popover.style.display = 'none';
-    }, 150);
+    if (pill) scheduleHide();
+  }, true);
+
+  document.addEventListener('focusin', function(e) {
+    if (!e.target || typeof e.target.closest !== 'function') return;
+    var pill = e.target.closest('.ref-pill[data-ref-iri]');
+    if (pill) showForPill(pill);
+  });
+
+  document.addEventListener('focusout', function(e) {
+    if (!e.target || typeof e.target.closest !== 'function') return;
+    var pill = e.target.closest('.ref-pill[data-ref-iri]');
+    if (pill) scheduleHide();
+  });
+
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && popover.style.display === 'block') {
+      hideNow();
+    }
+  });
+
+  window.addEventListener('scroll', function() {
+    if (popover.style.display === 'block') hideNow();
   }, true);
 
   function adjustPosition(pillRect) {

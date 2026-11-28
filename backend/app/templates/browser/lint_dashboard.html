@@ -149,7 +149,9 @@
             <tbody>
               {% for item in results.results %}
               <tr class="lint-dashboard-row lint-severity-{{ item.severity | lower }}"
+                  tabindex="0"
                   onclick="SemPKM.openTab('{{ item.focus_node }}', '{{ item.object_label | e }}')"
+                  onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();SemPKM.openTab('{{ item.focus_node }}', '{{ item.object_label | e }}');}"
                   title="{{ item.message | e }}">
                 <td class="severity-icon">
                   {% if item.severity == 'Violation' %}
@@ -173,8 +175,9 @@
                   <button class="lint-suppress-btn" type="button"
                           data-source-shape="{{ item.source_shape }}"
                           onclick="event.stopPropagation(); suppressLintRule('{{ item.source_shape | e }}')"
-                          title="Suppress this rule">
-                    <i data-lucide="eye-off"></i>
+                          title="Suppress this rule"
+                          aria-label="Suppress rule">
+                    <i data-lucide="eye-off" aria-hidden="true"></i>
                   </button>
                   {% endif %}
                 </td>

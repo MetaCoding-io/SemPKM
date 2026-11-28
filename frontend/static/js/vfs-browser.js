@@ -858,11 +858,18 @@
   // ── Toast notifications ───────────────────────────────────────────
 
   function showVfsToast(message, type) {
+    if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+      window.SemPKM.showToast(message, type || 'info');
+      return;
+    }
+
     var container = $id('vfs-editor-pane') || $id('vfs-container');
     if (!container) return;
 
     var toast = document.createElement('div');
     toast.className = 'vfs-toast vfs-toast--' + (type || 'info');
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
     toast.textContent = message;
     container.appendChild(toast);
 
@@ -897,10 +904,12 @@
     // Preview toggle button (markdown files only)
     if (isMarkdown) {
       var previewBtn = document.createElement('button');
+      previewBtn.type = 'button';
       previewBtn.className = 'vfs-tab-preview-btn';
       previewBtn.id = 'vfs-preview-toggle-' + pid;
       previewBtn.title = 'Toggle preview';
-      previewBtn.innerHTML = '<i data-lucide="book-open"></i>';
+      previewBtn.setAttribute('aria-label', 'Toggle preview for ' + label);
+      previewBtn.innerHTML = '<i data-lucide="book-open" aria-hidden="true"></i>';
       previewBtn.addEventListener('click', function (e) {
         e.stopPropagation();
         togglePreview(path);
@@ -909,8 +918,11 @@
     }
 
     var closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
     closeBtn.className = 'vfs-tab-close';
-    closeBtn.innerHTML = '<i data-lucide="x"></i>';
+    closeBtn.title = 'Close file';
+    closeBtn.setAttribute('aria-label', 'Close ' + label);
+    closeBtn.innerHTML = '<i data-lucide="x" aria-hidden="true"></i>';
     closeBtn.addEventListener('click', function (e) {
       e.stopPropagation();
       closeFile(path);

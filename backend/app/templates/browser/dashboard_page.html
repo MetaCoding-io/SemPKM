@@ -68,13 +68,14 @@
         htmx.process(gridEl);
     }
 
-    // Initialize Lucide icons in the header
+    var wrap = document.querySelector('.dashboard-grid-wrap[data-dashboard-id="{{ dashboard_id }}"]');
+
+    // Initialize Lucide icons scoped to this dashboard panel
     if (typeof lucide !== 'undefined') {
-        lucide.createIcons();
+        lucide.createIcons({ root: (wrap && wrap.parentElement) || gridEl });
     }
 
     // --- Cross-block context passing ---
-    var wrap = document.querySelector('.dashboard-grid-wrap[data-dashboard-id="{{ dashboard_id }}"]');
     if (!wrap) return;
 
     // htmx:configRequest — inject context_iri and context_var into block re-fetches
@@ -95,11 +96,17 @@
         }
     });
 
-    // dashboardContextChanged — update stored context IRI
-    document.body.addEventListener('dashboardContextChanged', function(evt) {
+    // dashboardContextChanged — update stored context IRI (cleaned up on panel teardown)
+    function _onDashboardContextChanged(evt) {
         var detail = evt.detail || {};
         if (detail.dashboardId !== '{{ dashboard_id }}') return;
         wrap.dataset.currentContextIri = detail.iri || '';
-    });
+    }
+    document.body.addEventListener('dashboardContextChanged', _onDashboardContextChanged);
+    if (window.SemPKM && typeof window.SemPKM.registerCleanup === 'function') {
+        window.SemPKM.registerCleanup('dashboard-{{ dashboard_id }}', function() {
+            document.body.removeEventListener('dashboardContextChanged', _onDashboardContextChanged);
+        });
+    }
 })();
 </script>

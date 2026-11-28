@@ -81,17 +81,26 @@
 
   // --- Semantic Style Builder ---
 
+  function _cssToken(name, fallback) {
+    try {
+      var val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      return val || fallback;
+    } catch (_) {
+      return fallback;
+    }
+  }
+
   function buildSemanticStyle(typeColors, isDark, iconMode) {
     isDark = isDark || false;
     iconMode = iconMode || false;
 
-    var nodeColor = isDark ? '#abb2bf' : '#333';
-    var nodeBg = isDark ? '#5c6370' : '#bab0ab';
-    var nodeBorder = isDark ? '#3e4452' : '#999';
-    var edgeLineColor = isDark ? '#3e4452' : '#ccc';
-    var edgeLabelColor = isDark ? '#7d8799' : '#888';
-    var edgeTextBg = isDark ? '#282c34' : '#fff';
-    var selectedBorder = isDark ? '#56b6c2' : '#2d5a9e';
+    var nodeColor = _cssToken('--color-text', isDark ? '#abb2bf' : '#333');
+    var nodeBg = _cssToken('--color-text-muted', isDark ? '#5c6370' : '#bab0ab');
+    var nodeBorder = _cssToken('--color-border', isDark ? '#3e4452' : '#999');
+    var edgeLineColor = _cssToken('--color-border-strong', isDark ? '#3e4452' : '#ccc');
+    var edgeLabelColor = _cssToken('--color-text-muted', isDark ? '#7d8799' : '#888');
+    var edgeTextBg = _cssToken('--color-bg', isDark ? '#1e2127' : '#ffffff');
+    var selectedBorder = _cssToken('--color-accent', isDark ? '#56b6c2' : '#0f766e');
 
     var styles = [
       // Default node style
@@ -949,10 +958,21 @@
     cy.style().fromJson(styles).update();
   }
 
-  // Backup integration: listen for sempkm:theme-changed event
+  // Backup integration: listen for sempkm:theme-changed event AND direct data-theme mutations
   document.addEventListener('sempkm:theme-changed', function (e) {
     switchGraphTheme(e.detail.theme === 'dark');
   });
+  if (typeof MutationObserver !== 'undefined') {
+    var _graphThemeObserver = new MutationObserver(function (mutations) {
+      for (var i = 0; i < mutations.length; i++) {
+        if (mutations[i].attributeName === 'data-theme') {
+          switchGraphTheme(document.documentElement.getAttribute('data-theme') === 'dark');
+          break;
+        }
+      }
+    });
+    _graphThemeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  }
 
   // --- Icon Mode Toggle ---
 

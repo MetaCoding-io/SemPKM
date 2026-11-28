@@ -32,12 +32,13 @@
     stroke: currentColor;
 }
 
-/* --- Config selector row (above builder) --- */
+/* --- Config selector row (wraps cleanly into 2 compact rows in narrow Explorer pane) --- */
 .explorer-config-selector {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 4px;
-    padding: 4px 8px;
+    padding: 5px 8px;
     background: var(--color-surface-recessed);
     border-bottom: 1px solid var(--color-border);
     font-size: 0.7rem;
@@ -48,19 +49,20 @@
 }
 
 .explorer-config-selector-dropdown {
-    flex: 1;
+    flex: 1 0 100%;
     min-width: 0;
 }
 
 .explorer-config-name-input {
-    width: 80px;
-    min-width: 60px;
+    flex: 1 1 100px;
+    width: auto;
+    min-width: 0;
     font-size: 0.68rem;
     color: var(--color-text);
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: 3px;
-    padding: 3px 5px;
+    padding: 3px 6px;
     transition: border-color 0.15s, box-shadow 0.15s;
 }
 

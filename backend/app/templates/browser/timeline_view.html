@@ -29,14 +29,16 @@
 </div>
 
 {% elif date_fields %}
-<div id="timeline-container" class="timeline-container" data-testid="timeline-view" style="flex:1 1 auto;min-height:0;width:100%;height:100%;"></div>
+{% set timeline_uid = 'timeline-' ~ (range(100000, 999999) | random) %}
+<div id="{{ timeline_uid }}" class="timeline-container" data-testid="timeline-view" style="flex:1 1 auto;min-height:0;width:100%;height:100%;"></div>
 
 <script>
 (function () {
     var dataUrl = {{ timeline_data_url | tojson }};
+    var containerId = {{ timeline_uid | tojson }};
     var CDN_JS = {{ 'frappe-gantt.js' | asset_url | tojson }};
     var CDN_CSS = {{ 'frappe-gantt.css' | asset_url | tojson }};
-    var timelineEl = document.getElementById('timeline-container');
+    var timelineEl = document.getElementById(containerId);
     var timelineRoot = timelineEl ? timelineEl.closest('.view-flex-column') : null;
 
     /**
@@ -87,7 +89,7 @@
         apiFetch(dataUrl, { credentials: 'include', silent: true })
             .then(function (r) { return r.json(); })
             .then(function (data) {
-                var el = document.getElementById('timeline-container');
+                var el = document.getElementById(containerId);
                 if (!el) return;
 
                 var tasks = data.tasks || [];
@@ -112,7 +114,7 @@
                 });
 
                 var availableHeight = el.clientHeight > 120 ? el.clientHeight : 'auto';
-                var gantt = new Gantt('#timeline-container', ganttTasks, {
+                var gantt = new Gantt('#' + containerId, ganttTasks, {
                     view_mode: 'Week',
                     view_mode_select: true,
                     bar_height: 30,
@@ -151,8 +153,8 @@
                 document.addEventListener('click', onDocClick);
                 document.addEventListener('keydown', onDocKeydown);
 
-                if (typeof window.registerCleanup === 'function') {
-                    window.registerCleanup('timeline-container', function() {
+                if (window.SemPKM && typeof window.SemPKM.registerCleanup === 'function') {
+                    window.SemPKM.registerCleanup(containerId, function() {
                         document.removeEventListener('click', onDocClick);
                         document.removeEventListener('keydown', onDocKeydown);
                     });

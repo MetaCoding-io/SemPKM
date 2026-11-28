@@ -59,10 +59,10 @@
 <nav class="nav">
   <div class="nav-inner">
     <a href="#" class="nav-logo">Sem<span>PKM</span></a>
-    <button class="nav-toggle" aria-label="Toggle menu">
+    <button class="nav-toggle" aria-label="Toggle menu" aria-expanded="false" aria-controls="site-nav-links">
       <span></span><span></span><span></span>
     </button>
-    <ul class="nav-links">
+    <ul class="nav-links" id="site-nav-links">
       <li><a href="#why">Why SemPKM</a></li>
       <li><a href="#features">Features</a></li>
       <li><a href="walkthroughs/index.html">Walkthroughs</a></li>
@@ -966,20 +966,36 @@
 // ── Showcase tabs (features + mental models) ──
 (function() {
   document.querySelectorAll('.features-showcase').forEach(function(section) {
-    var tabs = section.querySelectorAll('.feature-tab');
-    function activate(tab) {
+    var tabs = Array.prototype.slice.call(section.querySelectorAll('.feature-tab'));
+    function activate(tab, moveFocus) {
       tabs.forEach(function(t) {
         var active = t === tab;
         t.classList.toggle('feature-tab-active', active);
         t.setAttribute('aria-selected', active ? 'true' : 'false');
+        t.setAttribute('tabindex', active ? '0' : '-1');
         var pane = document.getElementById(t.getAttribute('aria-controls'));
         if (pane) pane.hidden = !active;
       });
+      if (moveFocus) tab.focus();
     }
-    tabs.forEach(function(t) {
-      t.addEventListener('click', function() { activate(t); });
-      t.addEventListener('mouseenter', function() { activate(t); });
-      t.addEventListener('focus', function() { activate(t); });
+    tabs.forEach(function(t, idx) {
+      t.setAttribute('tabindex', t.classList.contains('feature-tab-active') ? '0' : '-1');
+      t.addEventListener('click', function() { activate(t, false); });
+      t.addEventListener('keydown', function(e) {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          activate(tabs[(idx + 1) % tabs.length], true);
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          activate(tabs[(idx - 1 + tabs.length) % tabs.length], true);
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          activate(tabs[0], true);
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          activate(tabs[tabs.length - 1], true);
+        }
+      });
     });
   });
 })();
@@ -989,7 +1005,8 @@
   var toggle = document.querySelector('.nav-toggle');
   var links = document.querySelector('.nav-links');
   toggle.addEventListener('click', function() {
-    links.classList.toggle('open');
+    var open = links.classList.toggle('open');
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
   });
 
   var dropdown = document.querySelector('.nav-dropdown');
