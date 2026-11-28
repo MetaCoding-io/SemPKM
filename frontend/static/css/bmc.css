@@ -253,7 +253,7 @@
 }
 
 .bmc-item-textarea::placeholder {
-    color: var(--color-text-faint, #999);
+    color: var(--color-text-faint);
     font-style: italic;
 }
 
@@ -290,7 +290,7 @@
 
 .bmc-empty-hint {
     font-size: 0.78rem;
-    color: var(--color-text-faint, #999);
+    color: var(--color-text-faint);
     font-style: italic;
     text-align: center;
     padding: 12px 8px;

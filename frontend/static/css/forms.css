@@ -311,7 +311,7 @@ details.form-group[open] > .form-group-summary::before {
     top: 100%;
     left: 0;
     right: 0;
-    z-index: 9999;
+    z-index: var(--z-dropdown);
     background: var(--color-surface-elevated);
     border: 1px solid var(--color-border);
     border-radius: 0 0 var(--radius-md) var(--radius-md);

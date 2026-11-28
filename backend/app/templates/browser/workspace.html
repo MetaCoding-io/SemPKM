@@ -4,6 +4,14 @@
 
 {% block layout_class %}workspace-layout{% endblock %}
 
+{% block page_css %}
+<link rel="stylesheet" href="{{ 'workspace.css' | asset_url }}">
+<link rel="stylesheet" href="{{ 'forms.css' | asset_url }}">
+<link rel="stylesheet" href="{{ 'views.css' | asset_url }}">
+<link rel="stylesheet" href="{{ 'settings.css' | asset_url }}">
+<link rel="stylesheet" href="{{ 'gridstack.css' | asset_url }}" media="print" onload="this.media='all'">
+{% endblock page_css %}
+
 {% block head %}
 {{ super() }}
 {% if asset_manifest_available %}
@@ -34,11 +42,11 @@
         <div class="explorer-search-bar">
             <button type="button" class="cmdk-trigger" id="cmdk-trigger-btn"
                     onclick="var n = document.querySelector('ninja-keys'); if (n) n.open();"
-                    title="Search objects &amp; commands (Ctrl+K / F1)"
+                    title="Search objects &amp; commands (Alt+K / F1)"
                     aria-label="Open command palette and search">
                 <i data-lucide="search"></i>
                 <span class="cmdk-trigger-label">Search &amp; commands&hellip;</span>
-                <kbd class="cmdk-trigger-kbd">&#8984;K</kbd>
+                <kbd class="cmdk-trigger-kbd">Alt+K</kbd>
             </button>
         </div>
         <div class="context-indicator context-stale" id="context-indicator">
@@ -348,6 +356,22 @@ document.addEventListener('sempkm:demo-tour-done', function() {
 </script>
 {% endif %}
 {% endblock %}
+
+{% block workspace_scripts %}
+<script src="{{ 'command-palette.js' | asset_url }}"></script>
+<script src="{{ 'workspace-layout.js' | asset_url }}"></script>
+<script src="{{ 'named-layouts.js' | asset_url }}"></script>
+<script src="{{ 'workspace.js' | asset_url }}"></script>
+<script src="{{ 'graph.js' | asset_url }}"></script>
+<script src="{{ 'ontology-graph.js' | asset_url }}"></script>
+<script src="{{ 'kanban.js' | asset_url }}"></script>
+<script src="{{ 'canvas.js' | asset_url }}"></script>
+<script src="{{ 'column-prefs.js' | asset_url }}"></script>
+<script src="{{ 'gridstack.js' | asset_url }}" defer></script>
+<script src="{{ 'codemirror-core.js' | asset_url }}" defer></script>
+<script src="{{ 'codemirror-markdown.js' | asset_url }}" defer></script>
+<script type="module" src="{{ 'editor.js' | asset_url }}"></script>
+{% endblock workspace_scripts %}
 
 {% block scripts %}
 <script data-cm-sparql-src="{{ 'codemirror-sparql.js' | asset_url }}"

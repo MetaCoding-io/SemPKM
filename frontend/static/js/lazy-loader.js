@@ -303,18 +303,64 @@
   }
 
   /**
+   * Ensure shared CodeMirror 6 core (window.CM_Core) is loaded.
+   * @returns {Promise<Object>} window.CM_Core
+   */
+  function ensureCodeMirrorCore() {
+    if (typeof window.CM_Core !== 'undefined') {
+      return Promise.resolve(window.CM_Core);
+    }
+    return loadScript('codemirror-core.js').then(function () {
+      if (typeof window.CM_Core === 'undefined') {
+        throw new Error('[SemPKM.lazyLoad] CM_Core global unavailable after loading codemirror-core.js');
+      }
+      return window.CM_Core;
+    });
+  }
+
+  /**
    * Ensure CodeMirror 6 Markdown bundle (window.CM_Markdown) is loaded.
+   * Automatically loads shared codemirror-core.js first when configured.
    * @returns {Promise<Object>} window.CM_Markdown
    */
   function ensureCodeMirror() {
     if (typeof window.CM_Markdown !== 'undefined') {
       return Promise.resolve(window.CM_Markdown);
     }
-    return loadScript('codemirror-markdown.js').then(function () {
+    var cfg = _getAssetMap();
+    var corePromise = (typeof window.CM_Core === 'undefined' && cfg && cfg['codemirror-core.js'])
+      ? ensureCodeMirrorCore()
+      : Promise.resolve();
+    return corePromise.then(function () {
+      return loadScript('codemirror-markdown.js');
+    }).then(function () {
       if (typeof window.CM_Markdown === 'undefined') {
         throw new Error('[SemPKM.lazyLoad] CM_Markdown global unavailable after loading codemirror-markdown.js');
       }
       return window.CM_Markdown;
+    });
+  }
+
+  /**
+   * Ensure CodeMirror 6 SPARQL bundle (window.CM_Sparql) is loaded.
+   * Automatically loads shared codemirror-core.js first when configured.
+   * @returns {Promise<Object>} window.CM_Sparql
+   */
+  function ensureCodeMirrorSparql() {
+    if (typeof window.CM_Sparql !== 'undefined') {
+      return Promise.resolve(window.CM_Sparql);
+    }
+    var cfg = _getAssetMap();
+    var corePromise = (typeof window.CM_Core === 'undefined' && cfg && cfg['codemirror-core.js'])
+      ? ensureCodeMirrorCore()
+      : Promise.resolve();
+    return corePromise.then(function () {
+      return loadScript('codemirror-sparql.js');
+    }).then(function () {
+      if (typeof window.CM_Sparql === 'undefined') {
+        throw new Error('[SemPKM.lazyLoad] CM_Sparql global unavailable after loading codemirror-sparql.js');
+      }
+      return window.CM_Sparql;
     });
   }
 
@@ -453,7 +499,9 @@
     registerAsset: registerAsset,
     ensureCytoscape: ensureCytoscape,
     ensureGridStack: ensureGridStack,
+    ensureCodeMirrorCore: ensureCodeMirrorCore,
     ensureCodeMirror: ensureCodeMirror,
+    ensureCodeMirrorSparql: ensureCodeMirrorSparql,
     ensureHighlight: ensureHighlight,
     ensureDriver: ensureDriver
   };

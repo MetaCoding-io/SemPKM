@@ -60,8 +60,6 @@ async function build() {
   const coreVendorJsSources = [
     // htmx (IIFE, registers window.htmx)
     'htmx.org/dist/htmx.min.js',
-    // split.js (IIFE, registers window.Split)
-    'split.js/dist/split.min.js',
     // marked UMD (registers window.marked)
     'marked/lib/marked.umd.js',
     // marked-highlight UMD
@@ -78,29 +76,8 @@ async function build() {
     coreVendorConcat += `/* ${src} */\n${code}\n;\n`;
   }
 
-  // ninja-keys is ESM with decorators — needs esbuild bundling
-  const ninjaEntryContent = `import 'ninja-keys';`;
-  const ninjaTmpEntry = path.join(DIST, '_ninja_entry.js');
-  fs.writeFileSync(ninjaTmpEntry, ninjaEntryContent);
-
-  const ninjaResult = await esbuild.build({
-    entryPoints: [ninjaTmpEntry],
-    bundle: true,
-    format: 'iife',
-    minify: true,
-    write: false,
-    platform: 'browser',
-    target: 'es2020',
-    nodePaths: [NODE_MODULES],
-  });
-  fs.unlinkSync(ninjaTmpEntry);
-  const ninjaCode = ninjaResult.outputFiles[0].text;
-
-  const coreVendorFull = coreVendorConcat +
-    `/* ninja-keys (bundled) */\n${ninjaCode}\n;\n`;
-
   // Minify with keepNames for htmx compatibility
-  const coreVendorMinified = await esbuild.transform(coreVendorFull, {
+  const coreVendorMinified = await esbuild.transform(coreVendorConcat, {
     minify: true,
     keepNames: true,
     target: 'es2020',
@@ -311,10 +288,62 @@ async function build() {
   console.log(`   ${frappeGanttCssFile}`);
 
   // =========================================================================
-  // 5e. CODEMIRROR BUNDLES — ESM, bundled via esbuild
-  //     Two bundles: markdown (editor.js, vfs-browser.js) and sparql (sparql-console.js)
+  // 5e. CODEMIRROR BUNDLES — ESM, bundled via esbuild with shared CM6 core
+  //     codemirror-core.js holds @codemirror/{state,view,language,autocomplete,
+  //     commands,search,lint}, @lezer/{common,highlight,lr}, and codemirror once.
+  //     Language bundles (markdown, sparql) reference window.CM_Core.packages
+  //     so @codemirror/state remains a single instance and ~400KB+ is deduplicated.
   // =========================================================================
-  console.log('4e. Building CodeMirror bundles...');
+  console.log('4e. Building CodeMirror bundles (shared core + language packs)...');
+
+  const CM_CORE_PACKAGES = new Set([
+    '@codemirror/state',
+    '@codemirror/view',
+    '@codemirror/language',
+    '@codemirror/autocomplete',
+    '@codemirror/commands',
+    '@codemirror/search',
+    '@codemirror/lint',
+    '@lezer/common',
+    '@lezer/highlight',
+    '@lezer/lr',
+    'codemirror',
+  ]);
+
+  const cmCoreExternalPlugin = {
+    name: 'sempkm-cm-core-external',
+    setup(build) {
+      build.onResolve({ filter: /^(@codemirror\/|@lezer\/|codemirror$)/ }, (args) => {
+        if (CM_CORE_PACKAGES.has(args.path)) {
+          return { path: args.path, namespace: 'cm-core-shim' };
+        }
+        return null;
+      });
+      build.onLoad({ filter: /.*/, namespace: 'cm-core-shim' }, (args) => {
+        return {
+          contents: `module.exports = window.CM_Core.packages[${JSON.stringify(args.path)}];`,
+          loader: 'js',
+        };
+      });
+    },
+  };
+
+  // Shared CodeMirror 6 core bundle — IIFE, exposes window.CM_Core
+  const cmCoreResult = await esbuild.build({
+    entryPoints: [path.join(__dirname, 'src', 'codemirror-core-entry.js')],
+    bundle: true,
+    format: 'iife',
+    globalName: 'CM_Core',
+    minify: true,
+    write: false,
+    platform: 'browser',
+    target: 'es2020',
+    nodePaths: [NODE_MODULES],
+  });
+  const cmCoreCode = cmCoreResult.outputFiles[0].text;
+  const cmCoreFile = writeHashed('codemirror-core', '.min.js', cmCoreCode);
+  manifest['codemirror-core.js'] = cmCoreFile;
+  console.log(`   ${cmCoreFile} (${(Buffer.byteLength(cmCoreCode) / 1024).toFixed(0)}KB)`);
 
   // CodeMirror Markdown bundle — IIFE, exposes window.CM_Markdown
   const cmMarkdownResult = await esbuild.build({
@@ -327,6 +356,7 @@ async function build() {
     platform: 'browser',
     target: 'es2020',
     nodePaths: [NODE_MODULES],
+    plugins: [cmCoreExternalPlugin],
   });
   const cmMarkdownCode = cmMarkdownResult.outputFiles[0].text;
   const cmMarkdownFile = writeHashed('codemirror-markdown', '.min.js', cmMarkdownCode);
@@ -344,6 +374,7 @@ async function build() {
     platform: 'browser',
     target: 'es2020',
     nodePaths: [NODE_MODULES],
+    plugins: [cmCoreExternalPlugin],
   });
   const cmSparqlCode = cmSparqlResult.outputFiles[0].text;
   const cmSparqlFile = writeHashed('codemirror-sparql', '.min.js', cmSparqlCode);

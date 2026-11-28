@@ -40,6 +40,11 @@ ALLOWED_RUNTIME_VARS: frozenset[str] = frozenset({
 
 DEF_RE = re.compile(r"(--[a-zA-Z0-9_-]+)\s*:")
 VAR_RE = re.compile(r"var\(\s*(--[a-zA-Z0-9_-]+)")
+VAR_FALLBACK_RE = re.compile(
+    r"var\(\s*(--[a-zA-Z0-9_-]+)\s*,\s*((?:[^()]+|\([^()]*\))+)\s*\)"
+)
+HEX_RGBA_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b|rgba?\(")
+CANVAS_SELECTOR_RE = re.compile(r"\.canvas[-_ .:{]|#canvas[-_ .:{]")
 
 
 def strip_css_comments(text: str) -> str:
@@ -87,6 +92,46 @@ def scan_file(
     return violations
 
 
+def scan_hex_fallbacks(
+    file_path: Path,
+    global_defs: set[str],
+    local_defs: set[str],
+) -> list[tuple[int, str, str]]:
+    """Return (line_number, token_name, raw_line) for hex/rgba fallbacks on defined tokens."""
+    if file_path.name == "theme.css":
+        return []
+    raw_lines = file_path.read_text(encoding="utf-8").splitlines()
+    cleaned_text = strip_css_comments("\n".join(raw_lines))
+    cleaned_lines = cleaned_text.splitlines()
+    known = global_defs | local_defs
+
+    violations: list[tuple[int, str, str]] = []
+    in_canvas = False
+    brace_depth = 0
+    for lineno, (clean_line, raw_line) in enumerate(
+        zip(cleaned_lines, raw_lines), start=1
+    ):
+        if file_path.name == "workspace.css":
+            if not in_canvas and CANVAS_SELECTOR_RE.search(clean_line):
+                in_canvas = True
+                brace_depth = clean_line.count("{") - clean_line.count("}")
+                if brace_depth <= 0 and "{" in clean_line:
+                    in_canvas = False
+                continue
+            elif in_canvas:
+                brace_depth += clean_line.count("{") - clean_line.count("}")
+                if brace_depth <= 0:
+                    in_canvas = False
+                continue
+
+        for match in VAR_FALLBACK_RE.finditer(clean_line):
+            token = match.group(1)
+            fallback = match.group(2)
+            if token in known and HEX_RGBA_RE.search(fallback):
+                violations.append((lineno, token, raw_line.strip()))
+    return violations
+
+
 def run_check(repo_root: Path = REPO_ROOT) -> tuple[int, int, list[str]]:
     """Run token lint across all CSS files and ``base_embed.html``.
 
@@ -119,6 +164,10 @@ def run_check(repo_root: Path = REPO_ROOT) -> tuple[int, int, list[str]]:
         rel = target_path.relative_to(repo_root)
         for lineno, token, raw_line in violations:
             errors.append(f"{rel}:{lineno}: undefined CSS token {token} -> {raw_line}")
+        if is_css:
+            fb_violations = scan_hex_fallbacks(target_path, global_defs, local_defs)
+            for lineno, token, raw_line in fb_violations:
+                errors.append(f"{rel}:{lineno}: hardcoded hex/rgba fallback on defined token {token} -> {raw_line}")
 
     return (len(targets), total_refs, errors)
 

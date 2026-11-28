@@ -29,7 +29,9 @@
       "vendor-tour.css": {{ 'vendor-tour.css' | asset_url | tojson }},
       "gridstack.js": {{ 'gridstack.js' | asset_url | tojson }},
       "gridstack.css": {{ 'gridstack.css' | asset_url | tojson }},
+      "codemirror-core.js": {{ 'codemirror-core.js' | asset_url | tojson }},
       "codemirror-markdown.js": {{ 'codemirror-markdown.js' | asset_url | tojson }},
+      "codemirror-sparql.js": {{ 'codemirror-sparql.js' | asset_url | tojson }},
       "editor.js": {{ 'editor.js' | asset_url | tojson }},
       "copilot.js": {{ 'copilot.js' | asset_url | tojson }}
     }</script>
@@ -37,17 +39,10 @@
           href="{{ 'hljs-github.css' | asset_url }}"
           data-light-href="{{ 'hljs-github.css' | asset_url }}"
           data-dark-href="{{ 'hljs-github-dark.css' | asset_url }}">
-    <link rel="stylesheet" href="{{ 'gridstack.css' | asset_url }}" media="print" onload="this.media='all'">
     <script src="{{ 'api-fetch.js' | asset_url }}"></script>
     <script src="{{ 'posthog.js' | asset_url }}"></script>
     <script src="{{ 'auth.js' | asset_url }}"></script>
-    {% block page_css %}
-    <link rel="stylesheet" href="{{ 'workspace.css' | asset_url }}">
-    <link rel="stylesheet" href="{{ 'forms.css' | asset_url }}">
-    <link rel="stylesheet" href="{{ 'views.css' | asset_url }}">
-    <link rel="stylesheet" href="{{ 'settings.css' | asset_url }}">
-    <link rel="stylesheet" href="{{ 'vfs-browser.css' | asset_url }}">
-    {% endblock page_css %}
+    {% block page_css %}{% endblock page_css %}
     <script src="{{ 'tutorials.js' | asset_url }}"></script>
     {% block head %}{% endblock %}
 </head>
@@ -124,20 +119,9 @@
     <script src="{{ 'sidebar.js' | asset_url }}"></script>
     <script src="{{ 'theme.js' | asset_url }}"></script>
     <script src="{{ 'settings.js' | asset_url }}"></script>
-    <script src="{{ 'workspace-layout.js' | asset_url }}"></script>
-    <script src="{{ 'named-layouts.js' | asset_url }}"></script>
-    <script src="{{ 'workspace.js' | asset_url }}"></script>
-    <script src="{{ 'graph.js' | asset_url }}"></script>
-    <script src="{{ 'ontology-graph.js' | asset_url }}"></script>
-    <script src="{{ 'kanban.js' | asset_url }}"></script>
-    <script src="{{ 'canvas.js' | asset_url }}"></script>
-    <script src="{{ 'column-prefs.js' | asset_url }}"></script>
     <script src="{{ 'dropdown-dismiss.js' | asset_url }}"></script>
+    {% block workspace_scripts %}{% endblock workspace_scripts %}
     <script src="{{ 'sempkm-shims.js' | asset_url }}"></script>
-    {# Non-blocking deferred heavy dependencies (kept backward-compatible for dashboards & editors) #}
-    <script src="{{ 'gridstack.js' | asset_url }}" defer></script>
-    <script src="{{ 'codemirror-markdown.js' | asset_url }}" defer></script>
-    <script type="module" src="{{ 'editor.js' | asset_url }}"></script>
     {% block scripts %}{% endblock %}
 </body>
 </html>

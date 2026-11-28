@@ -420,9 +420,9 @@ Complete disposition of all 44 findings from the M042 security audit (conducted 
 | F-028 | High | A09 | Magic link tokens logged in plaintext | **Fixed (M043/S03)** | Token truncated to first 8 characters in log output |
 | F-029 | High | A09 | No security event audit trail | **Fixed (M043/S04 + M045/S01)** | `SecurityAuditLog` table with `log_security_event()` for 8 event types including model install/uninstall |
 | F-030 | Medium | A09 | Failed auth attempts not logged | **Fixed (M043/S04)** | Failed verification logged at WARNING with source IP; rate limit triggers logged |
-| F-031 | High | A06 | Zero SRI on CDN dependencies | **Open** | Requires SRI hash generation for all CDN-loaded scripts; tracked for future work |
-| F-032 | High | A06 | Three CDN deps loaded without version pin | **Open** | marked, marked-highlight, DOMPurify need exact version pins + SRI hashes |
-| F-033 | Medium | A06 | Always-CDN deps not covered by vendor pipeline | **Open** | 7 libraries remain CDN-only in production; vendor pipeline extension tracked |
+| F-031 | High | A06 | Zero SRI on CDN dependencies | **Fixed (P2)** | Production app serves all libraries locally from vendored bundles; static GitHub Pages `docs/guide/index.html` pins exact versions with `integrity` SRI hashes |
+| F-032 | High | A06 | Three CDN deps loaded without version pin | **Fixed (P2)** | `marked`, `marked-highlight`, and `DOMPurify` are vendored in `core-vendor.js` for the app and version-pinned with SRI in `docs/guide/index.html` |
+| F-033 | Medium | A06 | Always-CDN deps not covered by vendor pipeline | **Fixed (P0/P2)** | All app dependencies (including `chart.js` in `admin/performance.html`) are vendored via `frontend/build.js`; `split.js` and `ninja-keys` retired |
 | F-034 | Medium | A06 | No automated dependency vulnerability scanning | **Documented** | Manual `pip-audit` and `npm audit` commands documented; Dependabot config provided |
 | F-035 | Medium | A08 | ZIP extraction without zip-bomb protection | **Fixed (M045/S02)** | `validate_zip_contents()` checks size (2GB), count (50k), ratio (100:1) before extraction |
 | F-036 | Medium | A08 | Federation patches not cryptographically signed | **Fixed (M045/S01)** | SHA-256 content hash on exports; verification on imports |
@@ -439,9 +439,9 @@ Complete disposition of all 44 findings from the M042 security audit (conducted 
 
 | Status | Count | Finding IDs |
 |--------|-------|-------------|
-| **Fixed** | 33 | F-001, F-003, F-004, F-006–F-010, F-012, F-013, F-015–F-018, F-021–F-030, F-035–F-038, F-040, F-042–F-044 |
+| **Fixed** | 36 | F-001, F-003, F-004, F-006–F-010, F-012, F-013, F-015–F-018, F-021–F-033, F-035–F-038, F-040, F-042–F-044 |
 | **By Design / Documented** | 5 | F-002, F-005, F-011, F-019, F-041 |
 | **No Action (Positive)** | 2 | F-014, F-020 |
-| **Open** | 4 | F-031, F-032, F-033, F-039 |
+| **Open** | 1 | F-039 |
 
 The 4 open findings (F-031, F-032, F-033, F-039) are all in the supply chain integrity category (SRI hashes, version pinning, vendor pipeline coverage) and Fernet key rotation. These require CDN dependency management infrastructure and are tracked as future work.

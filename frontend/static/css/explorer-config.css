@@ -76,7 +76,7 @@
 }
 
 .explorer-config-name-input.input-error {
-    border-color: var(--color-error, #e53e3e);
+    border-color: var(--color-error);
     animation: cfg-shake 0.3s ease-in-out;
 }
 
@@ -274,7 +274,7 @@
 }
 
 .explorer-section-close-btn:hover {
-    color: var(--color-error, #e53e3e);
+    color: var(--color-error);
 }
 
 .explorer-section-close-btn svg {

@@ -4,6 +4,10 @@
 
 {% block layout_class %}workspace-layout{% endblock %}
 
+{% block page_css %}
+<link rel="stylesheet" href="{{ 'vfs-browser.css' | asset_url }}">
+{% endblock page_css %}
+
 {% block head %}
 {{ super() }}
 {% endblock %}
@@ -62,5 +66,7 @@
     </div>
 </div>
 
+<script src="{{ 'codemirror-core.js' | asset_url }}" defer></script>
+<script src="{{ 'codemirror-markdown.js' | asset_url }}" defer></script>
 <script src="{{ 'vfs-browser.js' | asset_url }}"></script>
 {% endblock %}

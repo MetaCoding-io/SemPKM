@@ -651,9 +651,9 @@
 }
 
 .graph-icon-toggle-btn.active {
-    background: var(--color-primary-subtle, rgba(45, 90, 158, 0.12));
-    border-color: var(--color-primary, #2d5a9e);
-    color: var(--color-primary, #2d5a9e);
+    background: var(--color-primary-subtle);
+    border-color: var(--color-primary);
+    color: var(--color-primary);
 }
 
 .graph-icon-toggle-btn svg {
@@ -1473,7 +1473,7 @@ select.cards-group-select {
     justify-content: center;
     height: 100%;
     min-height: 200px;
-    color: var(--color-error, #dc3545);
+    color: var(--color-error);
     font-size: 0.9rem;
     padding: 16px;
 }
@@ -1513,11 +1513,11 @@ select.cards-group-select {
 
 /* ── Scope sync visual feedback ── */
 @keyframes scope-sync-flash {
-    0%   { outline-color: var(--color-accent, #0078d4); outline-offset: 0; }
+    0%   { outline-color: var(--color-accent); outline-offset: 0; }
     100% { outline-color: transparent; outline-offset: 2px; }
 }
 .scope-syncing {
-    outline: 2px solid var(--color-accent, #0078d4);
+    outline: 2px solid var(--color-accent);
     outline-offset: 0;
     animation: scope-sync-flash 300ms ease-out forwards;
 }
@@ -1558,7 +1558,7 @@ select.cards-group-select {
 
 /* Selection highlight for click-to-create */
 .fc .fc-highlight {
-    background: var(--color-primary-subtle, rgba(0, 120, 212, 0.15));
+    background: var(--color-primary-subtle);
 }
 
 /* Light mode accent overrides */
@@ -1962,7 +1962,7 @@ select.cards-group-select {
     transition: color 0.12s, background 0.12s;
 }
 .exdate-remove-btn:hover {
-    color: var(--color-danger, #e53e3e);
+    color: var(--color-danger);
     background: var(--color-surface-hover);
 }
 .exdate-empty {

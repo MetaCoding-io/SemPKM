@@ -54,17 +54,23 @@
 
   function loadCodeMirror() {
     if (_cmModules) return Promise.resolve(_cmModules);
+    function _wrap(cm) {
+      _cmModules = {
+        EditorView: cm.EditorView,
+        keymap: cm.keymap,
+        EditorState: cm.EditorState,
+        Compartment: cm.Compartment,
+        basicSetup: cm.basicSetup,
+        markdown: cm.markdown
+      };
+      return _cmModules;
+    }
     // CM_Markdown is set by the codemirror-markdown IIFE bundle
     if (window.CM_Markdown) {
-      _cmModules = {
-        EditorView: window.CM_Markdown.EditorView,
-        keymap: window.CM_Markdown.keymap,
-        EditorState: window.CM_Markdown.EditorState,
-        Compartment: window.CM_Markdown.Compartment,
-        basicSetup: window.CM_Markdown.basicSetup,
-        markdown: window.CM_Markdown.markdown
-      };
-      return Promise.resolve(_cmModules);
+      return Promise.resolve(_wrap(window.CM_Markdown));
+    }
+    if (window.SemPKM && window.SemPKM.lazyLoad && typeof window.SemPKM.lazyLoad.ensureCodeMirror === 'function') {
+      return window.SemPKM.lazyLoad.ensureCodeMirror().then(_wrap);
     }
     return Promise.reject(new Error('CM_Markdown bundle not loaded'));
   }
