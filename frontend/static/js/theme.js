@@ -41,11 +41,11 @@
       var lightHref = hljsLink.getAttribute('data-light-href');
       var darkHref = hljsLink.getAttribute('data-dark-href');
       if (lightHref && darkHref) {
-        hljsLink.href = (resolved === 'dark') ? darkHref : lightHref;
-      } else {
-        // Fallback to local paths (dev mode without build manifest)
-        var base = '/css/';
-        hljsLink.href = base + (resolved === 'dark' ? 'github-dark.min.css' : 'github.min.css');
+        var nextHref = (resolved === 'dark') ? darkHref : lightHref;
+        // Skip nonexistent dev-mode /css/hljs-github*.css fallback when no manifest is loaded
+        if (nextHref.indexOf('/assets/') === 0 || nextHref.indexOf('http') === 0) {
+          hljsLink.href = nextHref;
+        }
       }
     }
 

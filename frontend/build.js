@@ -44,10 +44,7 @@ async function build() {
   const startTime = Date.now();
   const manifest = {};
 
-  // Clean dist/
-  if (fs.existsSync(DIST)) {
-    fs.rmSync(DIST, { recursive: true });
-  }
+  // Ensure dist/ exists in-place (preserving directory inode for Docker bind mounts)
   fs.mkdirSync(DIST, { recursive: true });
 
   console.log('Building SemPKM frontend assets...\n');
@@ -433,16 +430,10 @@ async function build() {
   // =========================================================================
   // 10. WRITE MANIFEST
   // =========================================================================
-  console.log('\n9. Writing manifest.json...');
-
-  const manifestJson = JSON.stringify(manifest, null, 2);
-  fs.writeFileSync(path.join(DIST, 'manifest.json'), manifestJson);
-  console.log(`   ${Object.keys(manifest).length} entries`);
-
   // =========================================================================
   // 10a. STABLE-NAMED COPIES — for static HTML files that can't use manifest
   // =========================================================================
-  console.log('9a. Creating stable-named copies for static HTML...');
+  console.log('\n9. Creating stable-named copies for static HTML...');
 
   // vendor.min.js — used by frontend/static/index.html (dev console)
   fs.copyFileSync(
@@ -452,21 +443,49 @@ async function build() {
   console.log('   vendor.min.js');
 
   // =========================================================================
-  // 11. GENERATE .gz PRE-COMPRESSED SIBLINGS (D269)
+  // 10b. ATOMIC MANIFEST SWAP — write temp then rename so live readers never
+  //      see a partial manifest or missing referenced asset
+  // =========================================================================
+  console.log('9a. Writing manifest.json...');
+
+  const manifestJson = JSON.stringify(manifest, null, 2);
+  const manifestTmp = path.join(DIST, '.manifest.json.tmp');
+  fs.writeFileSync(manifestTmp, manifestJson);
+  fs.renameSync(manifestTmp, path.join(DIST, 'manifest.json'));
+  console.log(`   ${Object.keys(manifest).length} entries`);
+
+  // =========================================================================
+  // 11. GENERATE .gz PRE-COMPRESSED SIBLINGS (D269) & PRUNE STALE ASSETS
   // =========================================================================
   console.log('10. Generating .gz pre-compressed files...');
 
-  const distFiles = fs.readdirSync(DIST).filter(f =>
-    f.endsWith('.js') || f.endsWith('.css') || f.endsWith('.json')
-  );
+  const currentOutputs = new Set([
+    ...Object.values(manifest),
+    'vendor.min.js',
+    'manifest.json',
+  ]);
 
   let gzCount = 0;
-  for (const file of distFiles) {
+  for (const file of currentOutputs) {
     const filePath = path.join(DIST, file);
-    execSync(`gzip -k -9 "${filePath}"`);
-    gzCount++;
+    if (fs.existsSync(filePath)) {
+      execSync(`gzip -f -k -9 "${filePath}"`);
+      gzCount++;
+    }
   }
   console.log(`   ${gzCount} .gz files created`);
+
+  // Prune stale hashed files left over from prior builds while keeping dist/ inode intact
+  const keepFiles = new Set();
+  for (const file of currentOutputs) {
+    keepFiles.add(file);
+    keepFiles.add(`${file}.gz`);
+  }
+  for (const existing of fs.readdirSync(DIST)) {
+    if (!keepFiles.has(existing)) {
+      fs.rmSync(path.join(DIST, existing), { recursive: true, force: true });
+    }
+  }
 
   // =========================================================================
   // DONE

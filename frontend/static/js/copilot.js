@@ -403,7 +403,7 @@ function _showLlmNotConfigured() {
     '<div class="copilot-not-configured">' +
       '<i data-lucide="bot-off"></i>' +
       '<p>AI Copilot requires an LLM provider.<br>' +
-      'Go to <a href="/settings">Settings → AI</a> to configure one.</p>' +
+      'Go to <a href="/browser/settings">Settings → AI</a> to configure one.</p>' +
     '</div>';
   _inputEl.disabled = true;
   _sendBtn.disabled = true;

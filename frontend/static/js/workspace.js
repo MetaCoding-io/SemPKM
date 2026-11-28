@@ -599,7 +599,8 @@
     if (panelState.open && panelState.activeTab === 'ai-copilot') {
       if (!window.SemPKM._copilotInit) {
         window.SemPKM._copilotInit = true;
-        import('/js/copilot.js').then(function(mod) {
+        var copilotUrl = (window.SemPKM && window.SemPKM.lazyLoad && window.SemPKM.lazyLoad.resolveAsset('copilot.js')) || '/js/copilot.js';
+        import(copilotUrl).then(function(mod) {
           mod.initCopilotChat();
         }).catch(function(err) {
           console.error('Failed to load copilot:', err);

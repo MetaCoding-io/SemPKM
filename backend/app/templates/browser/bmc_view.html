@@ -1,4 +1,4 @@
-<link rel="stylesheet" href="/css/bmc.css">
+<link rel="stylesheet" href="{{ 'bmc.css' | asset_url }}">
 <div class="view-flex-column">
 {% if is_generic | default(false) %}
 {% include "browser/type_filter_dropdown.html" %}
@@ -63,7 +63,7 @@
         _boot();
     } else {
         var s = document.createElement('script');
-        s.src = '/js/bmc.js';
+        s.src = {{ 'bmc.js' | asset_url | tojson }};
         s.onload = _boot;
         document.head.appendChild(s);
     }

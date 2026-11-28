@@ -40,14 +40,16 @@
 <noscript><link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;0,9..40,800;1,9..40,400&display=swap" rel="stylesheet"></noscript>
 <link rel="stylesheet" href="styles.css">
 <style>
-  /* Critical: prevent FOUC on hero while font loads */
-  .hero-title { opacity: 0; animation: fadeUp 0.7s 0.1s forwards; }
-  .hero-subtitle { opacity: 0; animation: fadeUp 0.7s 0.25s forwards; }
-  .hero-actions { opacity: 0; animation: fadeUp 0.7s 0.4s forwards; }
-  .hero-note { opacity: 0; animation: fadeUp 0.7s 0.55s forwards; }
+  /* Subtle entrance transform without opacity:0 so LCP text renders immediately */
+  @media (prefers-reduced-motion: no-preference) {
+    .hero-title { animation: fadeUp 0.5s ease-out both; }
+    .hero-subtitle { animation: fadeUp 0.5s 0.08s ease-out both; }
+    .hero-actions { animation: fadeUp 0.5s 0.16s ease-out both; }
+    .hero-note { animation: fadeUp 0.5s 0.24s ease-out both; }
+  }
   @keyframes fadeUp {
-    from { opacity: 0; transform: translateY(20px); }
-    to { opacity: 1; transform: translateY(0); }
+    from { transform: translateY(12px); }
+    to { transform: translateY(0); }
   }
 </style>
 </head>

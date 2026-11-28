@@ -115,7 +115,7 @@
             var graphId = targetGraphIri.replace('urn:sempkm:shared:', '');
             await window.SemPKM.syncSharedGraph(graphId);
         }
-        await dismissNotification(notifId, 'acted');
+        await window.SemPKM.dismissNotification(notifId, 'acted');
     };
 
     // -----------------------------------------------------------------------
@@ -152,7 +152,7 @@
             });
 
             showToast('Shared graph "' + name + '" created', 'success');
-            hideCreateSharedGraph();
+            window.SemPKM.hideCreateSharedGraph();
             if (nameEl) nameEl.value = '';
             if (descEl) descEl.value = '';
 

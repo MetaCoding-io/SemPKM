@@ -51,7 +51,7 @@
     max-width: 760px;
     margin: 2rem auto 0;
     padding: 1rem 1.15rem;
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--border-subtle);
     border-radius: 14px;
     background: rgba(255,255,255,.025);
     color: var(--text-secondary);
@@ -69,9 +69,9 @@
   }
   .research-card {
     padding: 1.35rem;
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--border-subtle);
     border-radius: 16px;
-    background: var(--card-bg);
+    background: var(--bg-card);
   }
   .research-card h3 {
     margin: 0 0 .55rem;
@@ -103,9 +103,9 @@
     gap: .8rem;
     align-items: flex-start;
     padding: 1rem 1.05rem;
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--border-subtle);
     border-radius: 14px;
-    background: var(--card-bg);
+    background: var(--bg-card);
     color: var(--text-secondary);
     line-height: 1.55;
   }
@@ -149,9 +149,9 @@
   }
   .call-detail {
     padding: 1rem;
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--border-subtle);
     border-radius: 14px;
-    background: var(--card-bg);
+    background: var(--bg-card);
     text-align: center;
   }
   .call-detail strong {
@@ -172,18 +172,20 @@
   }
   .research-cta-note code {
     padding: .15rem .4rem;
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--border-subtle);
     border-radius: 6px;
     background: rgba(255,255,255,.04);
     color: var(--text-primary);
   }
-  .hero-title { opacity: 0; animation: fadeUp 0.7s 0.1s forwards; }
-  .hero-subtitle { opacity: 0; animation: fadeUp 0.7s 0.25s forwards; }
-  .hero-actions { opacity: 0; animation: fadeUp 0.7s 0.4s forwards; }
-  .research-note { opacity: 0; animation: fadeUp 0.7s 0.55s forwards; }
+  @media (prefers-reduced-motion: no-preference) {
+    .hero-title { animation: fadeUp 0.5s ease-out both; }
+    .hero-subtitle { animation: fadeUp 0.5s 0.08s ease-out both; }
+    .hero-actions { animation: fadeUp 0.5s 0.16s ease-out both; }
+    .research-note { animation: fadeUp 0.5s 0.24s ease-out both; }
+  }
   @keyframes fadeUp {
-    from { opacity: 0; transform: translateY(20px); }
-    to { opacity: 1; transform: translateY(0); }
+    from { transform: translateY(12px); }
+    to { transform: translateY(0); }
   }
   @media (max-width: 900px) {
     .fit-grid, .conversation-grid, .interest-grid { grid-template-columns: 1fr 1fr; }
