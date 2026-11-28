@@ -943,3 +943,25 @@ class TestCanvasesExplorer:
 
         # Apostrophe in session name safely HTML-escaped in attribute
         assert "Alice&#39;s Research Map" in html
+
+    @pytest.mark.asyncio
+    async def test_explorer_uses_ui_prompt_and_confirm_dialogs(self, db_session):
+        """Regression guard: CANVASES explorer routes prompt/confirm through SemPKM.ui dialogs,
+        not Promise.resolve(showInputDialog(...)) or raw window.confirm(...).
+        """
+        user = _make_user()
+        app = _build_test_app(user=user, db_session=db_session)
+
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as ac:
+            resp = await ac.get("/browser/canvas/explorer")
+
+        assert resp.status_code == 200
+        html = resp.text
+
+        assert "window.SemPKM.ui.prompt(" in html
+        assert "window.SemPKM.ui.confirm(" in html
+        assert "Promise.resolve(window.SemPKM.showInputDialog" not in html
+        assert "window.confirm(" not in html
+        # Fallback around callback-based showInputDialog must wrap in a real Promise
+        assert "new Promise(" in html

@@ -148,11 +148,67 @@
   }
 
   function _promptName(title, defaultValue) {
-    if (window.SemPKM && typeof window.SemPKM.showInputDialog === 'function') {
-      return Promise.resolve(window.SemPKM.showInputDialog(title, defaultValue || ''));
+    var initial = defaultValue || '';
+    if (window.SemPKM && window.SemPKM.ui && typeof window.SemPKM.ui.prompt === 'function') {
+      return window.SemPKM.ui.prompt({
+        title: title,
+        defaultValue: initial,
+        confirmText: 'Save'
+      });
     }
-    var val = window.prompt(title, defaultValue || '');
+    if (window.SemPKM && typeof window.SemPKM.showInputDialog === 'function') {
+      return new Promise(function(resolve) {
+        var settled = false;
+        function finish(val) {
+          if (settled) return;
+          settled = true;
+          resolve(val);
+        }
+        window.SemPKM.showInputDialog(title, initial, function(val) {
+          finish(val);
+        }, 'Save');
+        var dialogs = document.querySelectorAll('dialog.sempkm-dialog');
+        var dlg = dialogs.length ? dialogs[dialogs.length - 1] : null;
+        if (dlg) {
+          dlg.addEventListener('close', function() { finish(null); }, { once: true });
+          dlg.addEventListener('cancel', function() { finish(null); }, { once: true });
+        }
+      });
+    }
+    var val = window.prompt(title, initial);
     return Promise.resolve(val);
+  }
+
+  function _confirmDelete(name) {
+    var message = 'Delete canvas "' + name + '"? This cannot be undone.';
+    if (window.SemPKM && window.SemPKM.ui && typeof window.SemPKM.ui.confirm === 'function') {
+      return window.SemPKM.ui.confirm({
+        title: 'Delete Canvas',
+        message: message,
+        confirmText: 'Delete',
+        danger: true
+      });
+    }
+    if (window.SemPKM && typeof window.SemPKM.showConfirmDialog === 'function') {
+      return new Promise(function(resolve) {
+        var settled = false;
+        function finish(confirmed) {
+          if (settled) return;
+          settled = true;
+          resolve(confirmed);
+        }
+        window.SemPKM.showConfirmDialog('Delete Canvas', message, null, function() {
+          finish(true);
+        }, 'Delete');
+        var dialogs = document.querySelectorAll('dialog.sempkm-dialog');
+        var dlg = dialogs.length ? dialogs[dialogs.length - 1] : null;
+        if (dlg) {
+          dlg.addEventListener('close', function() { finish(false); }, { once: true });
+          dlg.addEventListener('cancel', function() { finish(false); }, { once: true });
+        }
+      });
+    }
+    return Promise.resolve(false);
   }
 
   function _fetchJson(url, opts) {
@@ -205,12 +261,14 @@
   };
 
   window.SemPKM._deleteCanvasSession = function(id, name) {
-    if (!window.confirm('Delete canvas "' + name + '"? This cannot be undone.')) return;
-    _fetchJson('/api/canvas/sessions/' + encodeURIComponent(id), {
-      method: 'DELETE',
-      silent: true
-    }).then(function() {
-      _notifyCanvasesChanged();
+    _confirmDelete(name).then(function(confirmed) {
+      if (!confirmed) return;
+      return _fetchJson('/api/canvas/sessions/' + encodeURIComponent(id), {
+        method: 'DELETE',
+        silent: true
+      }).then(function() {
+        _notifyCanvasesChanged();
+      });
     }).catch(function(err) {
       console.error('Delete canvas session error:', err);
     });

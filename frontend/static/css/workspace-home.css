@@ -7,10 +7,13 @@
    Explorer Header "+ Capture" Button
    -------------------------------------------------------------------------- */
 
-.explorer-capture-btn {
+.explorer-capture-btn,
+.panel-btn.explorer-capture-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  width: auto;
+  flex-shrink: 0;
   margin-left: auto;
   margin-right: 4px;
   padding: 3px 8px;
