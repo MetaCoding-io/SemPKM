@@ -18,7 +18,7 @@
        class="tree-node-icon"
        style="color: {{ obj.icon.color }}; width: {{ obj.icon.size or 16 }}px; height: {{ obj.icon.size or 16 }}px; flex-shrink: 0;"></i>
     <span class="tree-label"
-          onclick="event.stopPropagation(); handleTreeLeafClick(event, '{{ obj.iri }}', '{{ obj.label }}')">{{ obj.label }}</span>
+          data-action="tree-leaf-click" data-stop-propagation="true" data-iri="{{ obj.iri }}" data-label="{{ obj.label }}">{{ obj.label }}</span>
 </div>
 <div id="hierarchy-children-{{ safe_id }}" class="tree-children"></div>
 {% endfor %}

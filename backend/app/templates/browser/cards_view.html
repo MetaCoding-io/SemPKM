@@ -27,16 +27,15 @@
     <div class="flip-card-inner">
         <div class="flip-card-front">
             <div class="card-title" role="button" tabindex="0"
-                 onclick="SemPKM.openTab('{{ card.iri }}', '{{ card.label | replace("'", "\\'") }}'); return false;"
-                 onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">{{ card.label }}</div>
+                 data-action="open-tab" data-iri="{{ card.iri }}" data-label="{{ card.label }}">{{ card.label }}</div>
             <div class="card-snippet">{{ card.snippet }}</div>
-            <button type="button" class="card-btn card-btn-focus" onclick="focusCard(this.closest('.flip-card'))" title="Focus card" aria-label="Focus card">&#x26F6;</button>
-            <button type="button" class="card-btn card-btn-flip" onclick="this.closest('.flip-card').classList.toggle('flipped')" title="Flip card" aria-label="Flip card">&#x21BB;</button>
+            <button type="button" class="card-btn card-btn-focus" data-action="focus-card" title="Focus card" aria-label="Focus card">&#x26F6;</button>
+            <button type="button" class="card-btn card-btn-flip" data-action="flip-card" title="Flip card" aria-label="Flip card">&#x21BB;</button>
         </div>
         <div class="flip-card-back">
             <div class="card-back-header">
                 <span class="card-back-title">{{ card.label }}</span>
-                <button type="button" class="card-btn card-btn-flip" onclick="this.closest('.flip-card').classList.toggle('flipped')" title="Flip card" aria-label="Flip card">&#x21BB;</button>
+                <button type="button" class="card-btn card-btn-flip" data-action="flip-card" title="Flip card" aria-label="Flip card">&#x21BB;</button>
             </div>
             <div class="card-properties">
                 {% for prop in card.properties %}
@@ -51,14 +50,14 @@
                 <div class="card-rel">
                     <span class="card-rel-dir">&#x2192;</span>
                     <span class="card-rel-predicate">{{ rel.predicate_label }}</span>
-                    <a href="#" onclick="SemPKM.openTab('{{ rel.target_iri }}', '{{ rel.target_label | replace("'", "\\'") }}'); return false;">{{ rel.target_label }}</a>
+                    <a href="#" data-action="open-tab" data-iri="{{ rel.target_iri }}" data-label="{{ rel.target_label }}">{{ rel.target_label }}</a>
                 </div>
                 {% endfor %}
                 {% for rel in card.inbound_relations %}
                 <div class="card-rel">
                     <span class="card-rel-dir">&#x2190;</span>
                     <span class="card-rel-predicate">{{ rel.predicate_label }}</span>
-                    <a href="#" onclick="SemPKM.openTab('{{ rel.target_iri }}', '{{ rel.target_label | replace("'", "\\'") }}'); return false;">{{ rel.target_label }}</a>
+                    <a href="#" data-action="open-tab" data-iri="{{ rel.target_iri }}" data-label="{{ rel.target_label }}">{{ rel.target_label }}</a>
                 </div>
                 {% endfor %}
             </div>
@@ -72,8 +71,7 @@
 {% for group in groups %}
 <div class="card-group-section">
     <div class="card-group-header" role="button" tabindex="0" aria-expanded="true"
-         onclick="toggleCardGroup(this)"
-         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleCardGroup(this);}">
+         data-action="toggle-card-group">
         <span class="card-group-chevron"><i data-lucide="chevron-down"></i></span>
         <span class="card-group-label">{{ group.group_label }}</span>
         <span class="card-group-count">({{ group.cards|length }})</span>

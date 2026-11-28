@@ -8,16 +8,7 @@
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <script src="{{ 'favicon-active.js' | asset_url }}" defer></script>
-    <script>
-    (function(){
-      var s=localStorage.getItem('sempkm_theme');
-      var t='light';
-      if(s==='dark'){t='dark';}
-      else if(s==='system'||!s){t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}
-      document.documentElement.setAttribute('data-theme',t);
-      document.documentElement.classList.add('no-transition');
-    })();
-    </script>
+    <script src="{{ 'theme-init.js' | asset_url }}"></script>
     <link rel="stylesheet" href="{{ 'theme.css' | asset_url }}">
     <link rel="stylesheet" href="{{ 'style.css' | asset_url }}">
     {# Core vendor libraries — lean shell-boot bundle (heavy libs lazy-loaded via lazy-loader.js) #}
@@ -61,53 +52,6 @@
     {# Unified single top-layer toast stack managed by ui-chrome.js #}
     <div id="sempkm-toasts" popover="manual" role="status" aria-live="polite" aria-atomic="false"></div>
 
-    <script>
-        // Highlight the active sidebar link based on current URL
-        function updateActiveNav() {
-            var path = window.location.pathname;
-            var bestLink = null;
-            var bestLen = 0;
-            var links = document.querySelectorAll('.sidebar-nav .nav-link');
-            links.forEach(function(link) {
-                link.classList.remove('active');
-                var href = link.getAttribute('href');
-                if (!href || href === '#') return;
-                var match = (path === '/' && href === '/') ||
-                            (href !== '/' && path.startsWith(href));
-                if (match && href.length > bestLen) {
-                    bestLen = href.length;
-                    bestLink = link;
-                }
-            });
-            if (bestLink) bestLink.classList.add('active');
-        }
-        updateActiveNav();
-        checkAuthStatus();
-
-        function loadDocsIframe(url, linkEl) {
-            if (!/^(\/|https?:\/\/)/.test(String(url || ''))) {
-                console.warn('Blocked disallowed docs iframe URL:', url);
-                return false;
-            }
-            var content = document.getElementById('app-content');
-            var iframe = document.createElement('iframe');
-            iframe.src = url;
-            iframe.className = 'docs-iframe';
-            iframe.title = (linkEl && linkEl.textContent ? linkEl.textContent.trim() : 'Documentation');
-            content.innerHTML = '';
-            content.appendChild(iframe);
-            history.pushState(null, '', url);
-            // Update active nav manually
-            document.querySelectorAll('.sidebar-nav .nav-link').forEach(function(l) {
-                l.classList.remove('active');
-            });
-            if (linkEl) linkEl.classList.add('active');
-            return false;
-        }
-        // Update active state after htmx navigation
-        document.body.addEventListener('htmx:pushedIntoHistory', updateActiveNav);
-        document.body.addEventListener('htmx:historyRestore', updateActiveNav);
-    </script>
     {# Stage 1 shared client primitives — initialize SemPKM namespace before workspace.js #}
     <script src="{{ 'lazy-loader.js' | asset_url }}"></script>
     <script src="{{ 'ui-chrome.js' | asset_url }}"></script>
@@ -115,13 +59,13 @@
     <script src="{{ 'island-host.js' | asset_url }}"></script>
     <script src="{{ 'event-bus.js' | asset_url }}"></script>
     <script src="{{ 'cleanup.js' | asset_url }}"></script>
+    <script src="{{ 'actions.js' | asset_url }}"></script>
     <script src="{{ 'markdown-render.js' | asset_url }}"></script>
     <script src="{{ 'sidebar.js' | asset_url }}"></script>
     <script src="{{ 'theme.js' | asset_url }}"></script>
     <script src="{{ 'settings.js' | asset_url }}"></script>
     <script src="{{ 'dropdown-dismiss.js' | asset_url }}"></script>
     {% block workspace_scripts %}{% endblock workspace_scripts %}
-    <script src="{{ 'sempkm-shims.js' | asset_url }}"></script>
     {% block scripts %}{% endblock %}
 </body>
 </html>

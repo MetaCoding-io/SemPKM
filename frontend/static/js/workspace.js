@@ -2019,19 +2019,19 @@
           id: 'theme-light',
           title: 'Theme: Light',
           section: 'Appearance',
-          handler: function () { setTheme('light'); }
+          handler: function () { SemPKM.setTheme('light'); }
         },
         {
           id: 'theme-dark',
           title: 'Theme: Dark',
           section: 'Appearance',
-          handler: function () { setTheme('dark'); }
+          handler: function () { SemPKM.setTheme('dark'); }
         },
         {
           id: 'theme-system',
           title: 'Theme: System Default',
           section: 'Appearance',
-          handler: function () { setTheme('system'); }
+          handler: function () { SemPKM.setTheme('system'); }
         },
         {
           id: 'toggle-edit-mode',

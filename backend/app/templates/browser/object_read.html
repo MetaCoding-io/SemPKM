@@ -63,8 +63,7 @@
                 {# Reference property: render as clickable pills with lazy popover #}
                 {% for item in vals %}
                 <span class="ref-pill" role="button" tabindex="0" data-ref-iri="{{ item.value }}"
-                      onclick="SemPKM.openTab('{{ item.value }}', '{{ ref_labels.get(item.value, item.value) | e }}')"
-                      onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
+                      data-action="open-tab" data-iri="{{ item.value }}" data-label="{{ ref_labels.get(item.value, item.value) }}">
                   <span class="ref-pill-dot"></span>
                   {{ ref_labels.get(item.value, item.value) }}
                   {% if item.source == "inferred" %}
@@ -107,8 +106,7 @@
                 {% for item in extra_items %}
                   {% if item.value.startswith('http') or item.value.startswith('urn:') %}
                   <span class="ref-pill" role="button" tabindex="0" data-ref-iri="{{ item.value }}"
-                        onclick="SemPKM.openTab('{{ item.value }}', '{{ ref_labels.get(item.value, item.value) | e }}')"
-                        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
+                        data-action="open-tab" data-iri="{{ item.value }}" data-label="{{ ref_labels.get(item.value, item.value) }}">
                     <span class="ref-pill-dot"></span>
                     {{ ref_labels.get(item.value, item.value) }}
                     {% if item.source == "inferred" %}

@@ -46,4 +46,4 @@
 {% endif %}
 </div>
 
-<script>if (typeof initKanban === 'function') { initKanban(document.querySelector('.kanban-board')); }</script>
+<script>if (window.SemPKM && typeof SemPKM.initKanban === 'function') { SemPKM.initKanban(document.querySelector('.kanban-board')); }</script>

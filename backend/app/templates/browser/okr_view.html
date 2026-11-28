@@ -91,7 +91,7 @@
     function _boot() {
         var board = document.querySelector('.okr-board');
         if (board && typeof initOKR === 'function') {
-            initOKR(board);
+            SemPKM.initOKR(board);
         }
     }
     if (typeof initOKR === 'function') {

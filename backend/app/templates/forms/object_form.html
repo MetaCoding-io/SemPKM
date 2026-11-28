@@ -50,7 +50,7 @@
         var srcId = 'helptext-form-src-{{ form_uid }}';
         var renderedId = 'helptext-form-rendered-{{ form_uid }}';
         if (typeof renderMarkdownBody === 'function') {
-            renderMarkdownBody(srcId, renderedId);
+            SemPKM.renderMarkdownBody(srcId, renderedId);
         }
         // Backward-compat: expose #helptext-form-rendered when only one form helptext is mounted
         if (!document.getElementById('helptext-form-rendered')) {
@@ -291,7 +291,7 @@
                 var srcId = 'helptext-src-' + fieldId;
                 var renderedId = 'helptext-rendered-' + fieldId;
                 if (typeof renderMarkdownBody === 'function') {
-                    renderMarkdownBody(srcId, renderedId);
+                    SemPKM.renderMarkdownBody(srcId, renderedId);
                 }
                 el.dataset.rendered = 'true';
             }

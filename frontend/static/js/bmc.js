@@ -108,8 +108,8 @@
         console.error('bmc: failed to patch section content for', iri, err);
         textarea.classList.add('bmc-save-error');
         setTimeout(function () { textarea.classList.remove('bmc-save-error'); }, 1500);
-        if (typeof showToast === 'function') {
-          showToast('Failed to save section: ' + err.message);
+        if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+          window.SemPKM.showToast('Failed to save section: ' + err.message);
         }
       });
   }

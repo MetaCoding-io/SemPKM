@@ -35,13 +35,13 @@
     <div class="workspace-pane" id="nav-pane" data-testid="sidebar">
         <div class="pane-header">
             <span class="pane-title">Explorer</span>
-            <button class="panel-btn pane-close-btn" onclick="togglePane('nav-pane')" title="Close Explorer (Alt+[)" aria-label="Close Explorer" style="margin-left:auto;">
+            <button class="panel-btn pane-close-btn" data-action="toggle-pane" data-pane-id="nav-pane" title="Close Explorer (Alt+[)" aria-label="Close Explorer" style="margin-left:auto;">
                 <i data-lucide="panel-left-close"></i>
             </button>
         </div>
         <div class="explorer-search-bar">
             <button type="button" class="cmdk-trigger" id="cmdk-trigger-btn"
-                    onclick="var n = document.querySelector('ninja-keys'); if (n) n.open();"
+                    data-action="open-command-palette"
                     title="Search objects &amp; commands (Alt+K / F1)"
                     aria-label="Open command palette and search">
                 <i data-lucide="search"></i>
@@ -57,18 +57,17 @@
             {% include "browser/partials/favorites_section.html" %}
             <div class="explorer-section expanded" id="section-objects" data-panel-name="objects">
                 <div class="explorer-section-header" draggable="true" role="button" tabindex="0" aria-expanded="true"
-                     onclick="SemPKM.toggleExplorerSection ? SemPKM.toggleExplorerSection(this) : this.parentElement.classList.toggle('expanded')"
-                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
+                     data-action="toggle-explorer-section">
                     <i data-lucide="grip-vertical" class="panel-grip"></i>
                     <i data-lucide="chevron-right" class="explorer-section-chevron"></i>
                     <span class="explorer-section-title">OBJECTS</span>
                     <span class="explorer-header-actions">
                         <span class="selection-badge" id="selection-badge" style="display:none"><span id="selection-count"></span></span>
-                        <button class="panel-btn explorer-action-btn" id="bulk-delete-btn" style="display:none" onclick="event.stopPropagation(); bulkDeleteSelected()" title="Delete selected" aria-label="Delete selected objects"><i data-lucide="trash-2"></i></button>
-                        <button class="panel-btn explorer-action-btn" onclick="event.stopPropagation(); if(window.SemPKM.toggleExplorerConfig) window.SemPKM.toggleExplorerConfig();" title="Configure explorer" aria-label="Configure explorer" id="explorer-config-btn"><i data-lucide="settings-2"></i></button>
-                        <button class="panel-btn explorer-action-btn" onclick="event.stopPropagation(); if(window.SemPKM.duplicateExplorerSection) window.SemPKM.duplicateExplorerSection();" title="Duplicate OBJECTS section" aria-label="Duplicate OBJECTS section"><i data-lucide="copy-plus"></i></button>
-                        <button class="panel-btn explorer-action-btn" onclick="event.stopPropagation(); refreshNavTree()" title="Refresh" aria-label="Refresh objects tree"><i data-lucide="refresh-cw"></i></button>
-                        <button class="panel-btn explorer-action-btn" onclick="event.stopPropagation(); document.querySelector('ninja-keys').open()" title="New Object" aria-label="Create new object"><i data-lucide="plus"></i></button>
+                        <button class="panel-btn explorer-action-btn" id="bulk-delete-btn" style="display:none" data-action="bulk-delete-selected" data-stop-propagation="true" title="Delete selected" aria-label="Delete selected objects"><i data-lucide="trash-2"></i></button>
+                        <button class="panel-btn explorer-action-btn" data-action="toggle-explorer-config" data-stop-propagation="true" title="Configure explorer" aria-label="Configure explorer" id="explorer-config-btn"><i data-lucide="settings-2"></i></button>
+                        <button class="panel-btn explorer-action-btn" data-action="duplicate-explorer-section" data-stop-propagation="true" title="Duplicate OBJECTS section" aria-label="Duplicate OBJECTS section"><i data-lucide="copy-plus"></i></button>
+                        <button class="panel-btn explorer-action-btn" data-action="refresh-nav-tree" data-stop-propagation="true" title="Refresh" aria-label="Refresh objects tree"><i data-lucide="refresh-cw"></i></button>
+                        <button class="panel-btn explorer-action-btn" data-action="open-command-palette" data-stop-propagation="true" title="New Object" aria-label="Create new object"><i data-lucide="plus"></i></button>
                     </span>
                 </div>
                 <div class="explorer-section-body">
@@ -80,8 +79,7 @@
             </div>
             <div class="explorer-section" id="section-views" data-panel-name="views">
                 <div class="explorer-section-header" draggable="true" role="button" tabindex="0" aria-expanded="false"
-                     onclick="SemPKM.toggleExplorerSection ? SemPKM.toggleExplorerSection(this) : this.parentElement.classList.toggle('expanded')"
-                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
+                     data-action="toggle-explorer-section">
                     <i data-lucide="grip-vertical" class="panel-grip"></i>
                     <i data-lucide="chevron-right" class="explorer-section-chevron"></i>
                     <span class="explorer-section-title">VIEWS</span>
@@ -96,8 +94,7 @@
             </div>
             <div class="explorer-section" id="section-queries" data-panel-name="queries">
                 <div class="explorer-section-header" draggable="true" role="button" tabindex="0" aria-expanded="false"
-                     onclick="SemPKM.toggleExplorerSection ? SemPKM.toggleExplorerSection(this) : this.parentElement.classList.toggle('expanded')"
-                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
+                     data-action="toggle-explorer-section">
                     <i data-lucide="grip-vertical" class="panel-grip"></i>
                     <i data-lucide="chevron-right" class="explorer-section-chevron"></i>
                     <span class="explorer-section-title">QUERIES</span>
@@ -112,13 +109,12 @@
             </div>
             <div class="explorer-section" id="section-dashboards" data-panel-name="dashboards">
                 <div class="explorer-section-header" draggable="true" role="button" tabindex="0" aria-expanded="false"
-                     onclick="SemPKM.toggleExplorerSection ? SemPKM.toggleExplorerSection(this) : this.parentElement.classList.toggle('expanded')"
-                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
+                     data-action="toggle-explorer-section">
                     <i data-lucide="grip-vertical" class="panel-grip"></i>
                     <i data-lucide="chevron-right" class="explorer-section-chevron"></i>
                     <span class="explorer-section-title">DASHBOARDS</span>
                     <span class="explorer-header-actions">
-                        <button class="panel-btn explorer-action-btn" onclick="event.stopPropagation(); openDashboardBuilderTab()" title="New Dashboard" aria-label="New Dashboard"><i data-lucide="plus"></i></button>
+                        <button class="panel-btn explorer-action-btn" data-action="open-dashboard-builder" data-stop-propagation="true" title="New Dashboard" aria-label="New Dashboard"><i data-lucide="plus"></i></button>
                     </span>
                 </div>
                 <div class="explorer-section-body" id="dashboards-tree"
@@ -131,13 +127,12 @@
             </div>
             <div class="explorer-section" id="section-workflows" data-panel-name="workflows">
                 <div class="explorer-section-header" draggable="true" role="button" tabindex="0" aria-expanded="false"
-                     onclick="SemPKM.toggleExplorerSection ? SemPKM.toggleExplorerSection(this) : this.parentElement.classList.toggle('expanded')"
-                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
+                     data-action="toggle-explorer-section">
                     <i data-lucide="grip-vertical" class="panel-grip"></i>
                     <i data-lucide="chevron-right" class="explorer-section-chevron"></i>
                     <span class="explorer-section-title">WORKFLOWS</span>
                     <span class="explorer-header-actions">
-                        <button class="panel-btn explorer-action-btn" onclick="event.stopPropagation(); openWorkflowBuilderTab()" title="New Workflow" aria-label="New Workflow"><i data-lucide="plus"></i></button>
+                        <button class="panel-btn explorer-action-btn" data-action="open-workflow-builder" data-stop-propagation="true" title="New Workflow" aria-label="New Workflow"><i data-lucide="plus"></i></button>
                     </span>
                 </div>
                 <div class="explorer-section-body" id="workflows-tree"
@@ -150,8 +145,7 @@
             </div>
             <div class="explorer-section" id="section-apps" data-panel-name="apps">
                 <div class="explorer-section-header" draggable="true" role="button" tabindex="0" aria-expanded="false"
-                     onclick="SemPKM.toggleExplorerSection ? SemPKM.toggleExplorerSection(this) : this.parentElement.classList.toggle('expanded')"
-                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
+                     data-action="toggle-explorer-section">
                     <i data-lucide="grip-vertical" class="panel-grip"></i>
                     <i data-lucide="chevron-right" class="explorer-section-chevron"></i>
                     <span class="explorer-section-title">APPS</span>
@@ -238,7 +232,7 @@
     <div class="workspace-pane" id="right-pane" data-testid="properties-panel">
         <div class="pane-header">
             <span class="pane-title">Details</span>
-            <button class="panel-btn pane-close-btn" onclick="togglePane('right-pane')" title="Close Details (Alt+])" aria-label="Close Details" style="margin-left:auto;">
+            <button class="panel-btn pane-close-btn" data-action="toggle-pane" data-pane-id="right-pane" title="Close Details (Alt+])" aria-label="Close Details" style="margin-left:auto;">
                 <i data-lucide="panel-right-close"></i>
             </button>
         </div>
@@ -287,11 +281,10 @@
 {% if demo_mode %}
 {# Demo tour auto-start and manual restart button #}
 <button id="demo-tour-restart-btn"
-        onclick="if(typeof SemPKM.startDemoTour==='function'){SemPKM.startDemoTour();}"
+        data-action="start-demo-tour"
         title="Restart Demo Tour"
-        style="position:fixed;bottom:80px;right:20px;z-index:50;width:44px;height:44px;border-radius:50%;border:1px solid var(--color-border,#444);background:var(--color-surface-elevated,#1e1e2e);color:var(--color-text-muted,#aaa);cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.3);transition:background .15s,color .15s;"
-        onmouseenter="this.style.background='var(--color-primary,#60a5fa)';this.style.color='#fff';"
-        onmouseleave="this.style.background='var(--color-surface-elevated,#1e1e2e)';this.style.color='var(--color-text-muted,#aaa)';">
+        aria-label="Restart Demo Tour"
+        style="position:fixed;bottom:80px;right:20px;z-index:50;width:44px;height:44px;border-radius:50%;border:1px solid var(--color-border);background:var(--color-surface-elevated);color:var(--color-text-muted);cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.3);transition:background .15s,color .15s;">
   <i data-lucide="play-circle"></i>
 </button>
 {# CTA banner — shown after demo tour completes or on returning visits #}
@@ -302,11 +295,11 @@
       <strong>Ready to try SemPKM?</strong>
       <span>Install with Docker in 2 minutes. Self-hosted, privacy-first personal knowledge management.</span>
     </div>
-    <a href="https://github.com/SemPKM/SemPKM" target="_blank" rel="noopener" class="demo-cta-button">
+    <a href="https://github.com/MetaCoding-io/SemPKM" target="_blank" rel="noopener" class="demo-cta-button">
       <i data-lucide="github"></i>
       Get Started
     </a>
-    <button class="demo-cta-dismiss" onclick="dismissDemoCta()" title="Dismiss" aria-label="Dismiss demo banner">
+    <button class="demo-cta-dismiss" data-action="dismiss-demo-cta" title="Dismiss" aria-label="Dismiss demo banner">
       <i data-lucide="x"></i>
     </button>
   </div>

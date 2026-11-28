@@ -5,7 +5,7 @@
 {% for obj in objects %}
 <div class="tree-leaf" data-testid="favorites-item"
      data-iri="{{ obj.iri }}"
-     onclick="handleTreeLeafClick(event, '{{ obj.iri }}', '{{ obj.label }}')">
+     data-action="tree-leaf-click" data-iri="{{ obj.iri }}" data-label="{{ obj.label }}">
     <i data-lucide="{{ obj.icon.icon }}"
        class="tree-leaf-icon"
        style="color: {{ obj.icon.color }}; width: {{ obj.icon.size or 14 }}px; height: {{ obj.icon.size or 14 }}px; flex-shrink: 0;"></i>

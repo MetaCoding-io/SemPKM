@@ -56,7 +56,7 @@
     function _boot() {
         var board = document.querySelector('.bmc-board');
         if (board && typeof initBMC === 'function') {
-            initBMC(board);
+            SemPKM.initBMC(board);
         }
     }
     if (typeof initBMC === 'function') {

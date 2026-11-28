@@ -16,22 +16,9 @@
             <label class="view-filter-group">
                 <span class="view-filter-label">Type</span>
                 <select class="type-filter-select" aria-label="Filter by type"
-                        onchange="(function(sel){
-                            var renderer = '{{ renderer | default('table') }}';
-                            var url = '/browser/views/generic/' + encodeURIComponent(renderer) + '?type=' + encodeURIComponent(sel.value);
-                            var toolbar = sel.closest('.view-toolbar');
-                            var scopeSelect = toolbar ? toolbar.querySelector('.view-scope-select') : null;
-                            var scopeQuery = scopeSelect ? scopeSelect.value : '{{ scope_query | default('') }}';
-                            if (scopeQuery) url += '&scope_query=' + encodeURIComponent(scopeQuery);
-                            var filterInput = toolbar ? toolbar.querySelector('.view-filter-input') : null;
-                            var filterVal = filterInput ? filterInput.value.trim() : '';
-                            if (filterVal) url += '&filter=' + encodeURIComponent(filterVal);
-                            try { localStorage.setItem('sempkm_generic_type_' + renderer, sel.value); } catch(_) {}
-                            var target = sel.closest('.group-editor-area') || document.querySelector('.group-editor-area');
-                            if (target && typeof htmx !== 'undefined') {
-                                htmx.ajax('GET', url, {target: target, swap: 'innerHTML'});
-                            }
-                        })(this)">
+                        data-change-action="view-type-filter"
+                        data-renderer="{{ renderer | default('table') }}"
+                        data-scope-query="{{ scope_query | default('') }}">
                     <option value="">All Types</option>
                     {% for t in types %}
                     <option value="{{ t.iri }}"{% if selected_type == t.iri %} selected{% endif %}>{{ t.label }}</option>
@@ -44,7 +31,9 @@
                 <span class="view-filter-label">Scope</span>
                 <select class="view-scope-select" aria-label="Filter by saved query"
                         title="Narrow results to objects matching a saved SPARQL query"
-                        onchange="SemPKM.applyScopeQuery(this.value, '{{ renderer | default('table') }}', '{{ selected_type | default('') }}', this)">
+                        data-change-action="view-scope-query"
+                        data-renderer="{{ renderer | default('table') }}"
+                        data-selected-type="{{ selected_type | default('') }}">
                     <option value="">All Objects</option>
                     {% if user_saved_queries is defined and user_saved_queries %}
                     <optgroup label="My Queries">
@@ -71,7 +60,7 @@
                    aria-label="Filter {{ display_type_label }}"
                    placeholder="Filter {{ display_type_label }}..."
                    value="{{ current_filter }}"
-                   oninput="if(window.SemPKM && typeof window.SemPKM.filterGraph==='function'){window.SemPKM.filterGraph(this.value);}else if(typeof filterGraph==='function'){filterGraph(this.value);}">
+                   data-input-action="filter-graph">
             {% else %}
             <input type="search"
                    class="view-filter-input"
@@ -89,12 +78,12 @@
         </div>
         <div class="view-toolbar-actions">
             {% if spec.renderer_type == 'table' %}
-            <button type="button" class="view-columns-btn panel-btn" onclick='SemPKM.ColumnPrefs.openColumnSettings("{{ type_iri }}", {{ columns | tojson }})' title="Column settings" aria-label="Column settings">
+            <button type="button" class="view-columns-btn panel-btn" data-action="open-column-settings" data-type-iri="{{ type_iri }}" data-columns='{{ columns | tojson }}' title="Column settings" aria-label="Column settings">
                 <i data-lucide="settings-2" aria-hidden="true"></i>
             </button>
             {% endif %}
             {% if is_generic is defined and is_generic %}
-            <button type="button" class="panel-btn save-view-btn" onclick="SemPKM.saveCurrentView ? SemPKM.saveCurrentView(this) : saveCurrentView(this)" title="Save View" aria-label="Save current view">
+            <button type="button" class="panel-btn save-view-btn" data-action="save-current-view" title="Save View" aria-label="Save current view">
                 <i data-lucide="bookmark-plus" aria-hidden="true"></i>
             </button>
             {% endif %}

@@ -7,9 +7,10 @@
 {% for obj in objects %}
 <div class="tree-leaf" data-testid="config-child"
      data-iri="{{ obj.iri }}"
+     data-label="{{ obj.label }}"
      draggable="true"
-     ondragstart="event.dataTransfer.setData('text/iri', '{{ obj.iri }}'); event.dataTransfer.setData('text/label', '{{ obj.label }}'); event.dataTransfer.effectAllowed = 'copy'; window.SemPKM.__canvasDragPayload = { iri: '{{ obj.iri }}', label: '{{ obj.label }}' };"
-     onclick="handleTreeLeafClick(event, '{{ obj.iri }}', '{{ obj.label }}')">
+     data-drag-action="object-leaf"
+     data-action="tree-leaf-click">
     <i data-lucide="{{ obj.icon.icon }}"
        class="tree-leaf-icon"
        style="color: {{ obj.icon.color }}; width: {{ obj.icon.size or 14 }}px; height: {{ obj.icon.size or 14 }}px; flex-shrink: 0;"></i>

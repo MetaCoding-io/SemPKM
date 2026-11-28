@@ -74,14 +74,14 @@
         <label>Preset</label>
         <div class="lint-preset-actions">
           <select class="lint-dashboard-filter-preset" id="lint-preset-select"
-                  onchange="applyLintPreset(this.value)">
+                  data-change-action="apply-lint-preset">
             <option value="">No preset</option>
             {% for p in active_presets %}
             <option value="{{ p.id }}">{{ p.name }}</option>
             {% endfor %}
           </select>
           <button class="lint-preset-save-btn" type="button"
-                  onclick="saveLintPreset()"
+                  data-action="save-lint-preset"
                   title="Save current suppressions as preset">
             <i data-lucide="save"></i>
           </button>
@@ -174,7 +174,7 @@
                   {% if item.source_shape %}
                   <button class="lint-suppress-btn" type="button"
                           data-source-shape="{{ item.source_shape }}"
-                          onclick="event.stopPropagation(); suppressLintRule('{{ item.source_shape | e }}')"
+                          data-action="suppress-lint-rule" data-stop-propagation="true" data-rule-iri="{{ item.source_shape }}"
                           title="Suppress this rule"
                           aria-label="Suppress rule">
                     <i data-lucide="eye-off" aria-hidden="true"></i>

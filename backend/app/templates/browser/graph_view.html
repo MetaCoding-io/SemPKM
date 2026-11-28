@@ -6,7 +6,7 @@
 
 <div class="graph-toolbar">
     <label class="layout-picker-label" for="layout-picker">Layout:</label>
-    <select id="layout-picker" class="layout-picker" onchange="changeLayout(this.value)">
+    <select id="layout-picker" class="layout-picker" data-change-action="graph-layout">
         {% for layout in available_layouts %}
         {% if loop.index0 == 4 and available_layouts | length > 4 %}
         <option disabled>--- Model Layouts ---</option>

@@ -219,8 +219,10 @@ class TestBaseTemplates:
         assert 'id="sempkm-toasts"' in html
         assert 'popover="manual"' in html
 
-        # Stage 1 shared scripts load in base.html BEFORE sempkm-shims.js
-        shims_pos = html.index('/js/sempkm-shims.js')
+        # Stage 1 shared scripts load in base.html BEFORE actions.js (which replaced sempkm-shims.js)
+        actions_pos = html.index('/js/actions.js')
+        assert '/js/theme-init.js' in html
+        assert '/js/sempkm-shims.js' not in html
         for script_name in (
             "/js/lazy-loader.js",
             "/js/ui-chrome.js",
@@ -229,8 +231,8 @@ class TestBaseTemplates:
             "/js/event-bus.js",
         ):
             assert script_name in html, f"{script_name} missing from base.html"
-            assert html.index(script_name) < shims_pos, (
-                f"{script_name} must load before sempkm-shims.js"
+            assert html.index(script_name) < actions_pos, (
+                f"{script_name} must load before actions.js"
             )
 
         # Route-split: non-workspace pages using base.html stay lean (no workspace/editor/gridstack bundles)

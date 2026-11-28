@@ -34,7 +34,7 @@
               <span class="lint-settings-item-date">{{ s.created_at[:10] if s.created_at else '' }}</span>
             </div>
             <button class="lint-settings-remove-btn" type="button"
-                    onclick="removeSuppression('{{ s.id }}')"
+                    data-action="remove-suppression" data-suppression-id="{{ s.id }}"
                     title="Remove suppression">
               <i data-lucide="x"></i>
             </button>
@@ -42,7 +42,7 @@
           {% endfor %}
         </div>
         <button class="lint-settings-clear-btn" type="button"
-                onclick="clearAllSuppressions()">
+                data-action="clear-all-suppressions">
           Clear All Suppressions
         </button>
       {% else %}
@@ -68,7 +68,7 @@
               <span class="lint-settings-item-date">{{ d.created_at[:10] if d.created_at else '' }}</span>
             </div>
             <button class="lint-settings-remove-btn" type="button"
-                    onclick="removeDismissal('{{ d.id }}')"
+                    data-action="remove-dismissal" data-dismissal-id="{{ d.id }}"
                     title="Remove dismissal">
               <i data-lucide="x"></i>
             </button>
@@ -76,7 +76,7 @@
           {% endfor %}
         </div>
         <button class="lint-settings-clear-btn" type="button"
-                onclick="clearAllDismissals()">
+                data-action="clear-all-dismissals">
           Clear All Dismissals
         </button>
       {% else %}
@@ -103,17 +103,17 @@
             </div>
             <div class="lint-settings-preset-actions">
               <button class="lint-settings-action-btn" type="button"
-                      onclick="applyLintPreset('{{ p.id }}')"
+                      data-action="apply-lint-preset" data-preset-id="{{ p.id }}"
                       title="Apply this preset">
                 <i data-lucide="play"></i>
               </button>
               <button class="lint-settings-action-btn" type="button"
-                      onclick="renameLintPreset('{{ p.id }}', '{{ p.name | e }}')"
+                      data-action="rename-lint-preset" data-preset-id="{{ p.id }}" data-preset-name="{{ p.name }}"
                       title="Rename preset">
                 <i data-lucide="pencil"></i>
               </button>
               <button class="lint-settings-remove-btn" type="button"
-                      onclick="deleteLintPreset('{{ p.id }}')"
+                      data-action="delete-lint-preset" data-preset-id="{{ p.id }}"
                       title="Delete preset">
                 <i data-lucide="trash-2"></i>
               </button>

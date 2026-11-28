@@ -303,7 +303,7 @@ function closePropertyEditForm() {
 document.body.addEventListener('propertyEdited', function() {
   closePropertyEditForm();
   if (typeof showToast === 'function') {
-    showToast('Property updated');
+    SemPKM.showToast('Property updated');
   }
 });
 

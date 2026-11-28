@@ -10,7 +10,7 @@
     <span class="object-toolbar-title">{{ object_label }}</span>
     {% if object_type_label %}
     <span class="object-toolbar-type" role="button" tabindex="0" title="Click to copy IRI: {{ object_iri }}" aria-label="Object type {{ object_type_label }}, click to copy IRI" data-iri="{{ object_iri }}"
-          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}"
+          data-kbd-click="true"
           style="--type-color: {{ type_icon.color if type_icon else '' }}">
       {% if type_icon %}<i data-lucide="{{ type_icon.icon }}"></i>{% endif %}<span class="object-toolbar-type-label">{{ object_type_label }}</span>
     </span>
@@ -20,7 +20,7 @@
       <button class="star-btn{% if is_favorite %} is-favorited{% endif %}"
               id="star-btn-{{ safe_id }}"
               data-iri="{{ object_iri }}"
-              onclick="SemPKM.toggleFavorite('{{ object_iri }}')"
+              data-action="toggle-favorite"
               aria-pressed="{{ 'true' if is_favorite else 'false' }}"
               title="{{ 'Remove from favorites' if is_favorite else 'Add to favorites' }}"
               aria-label="{{ 'Remove from favorites' if is_favorite else 'Add to favorites' }}">
@@ -28,14 +28,18 @@
       </button>
 
       <button class="refresh-btn"
-              onclick="SemPKM.refreshObjectTab('{{ object_iri }}')"
+              data-action="refresh-object-tab"
+              data-iri="{{ object_iri }}"
               title="Refresh object"
               aria-label="Refresh object">
         <i data-lucide="refresh-cw"></i>
       </button>
 
       <button class="delete-btn"
-              onclick="event.stopPropagation(); SemPKM.deleteObject('{{ object_iri }}', '{{ object_label | e }}')"
+              data-action="delete-object"
+              data-stop-propagation="true"
+              data-iri="{{ object_iri }}"
+              data-label="{{ object_label }}"
               title="Delete object"
               aria-label="Delete object">
         <i data-lucide="trash-2"></i>
@@ -45,10 +49,12 @@
       <button class="btn btn-sm properties-toggle-badge"
               id="props-toggle-{{ safe_id }}"
               data-object-iri="{{ object_iri }}"
+              data-iri="{{ object_iri }}"
+              data-safe-id="{{ safe_id }}"
               data-has-body="{{ 'true' if body_text and body_text.strip() else 'false' }}"
               data-property-count="{{ property_count }}"
               aria-expanded="false"
-              onclick="SemPKM.toggleProperties('{{ safe_id }}', '{{ object_iri }}')"
+              data-action="toggle-properties"
               title="Show or hide object metadata ({{ property_count }} propert{{ 'y' if property_count == 1 else 'ies' }})">
         <span class="props-badge-icon" aria-hidden="true"><i data-lucide="chevron-right"></i></span>
         <span class="props-badge-action">Show</span> {{ property_count }} propert{{ 'y' if property_count == 1 else 'ies' }}
@@ -56,12 +62,14 @@
       {% endif %}
 
       <button class="btn btn-sm mode-toggle" id="mode-toggle-{{ safe_id }}"
-              onclick="SemPKM.toggleObjectMode('{{ safe_id }}', '{{ object_iri }}')"
+              data-action="toggle-object-mode"
+              data-safe-id="{{ safe_id }}"
+              data-iri="{{ object_iri }}"
               title="Toggle Edit (Alt+E)">
         Edit
       </button>
       <button class="btn btn-sm btn-save" id="save-btn-{{ safe_id }}"
-              onclick="SemPKM.saveCurrentObject(this)" title="Save (Alt+S)" style="display: none;">
+              data-action="save-current-object" title="Save (Alt+S)" style="display: none;">
         Save
       </button>
     </div>
@@ -91,13 +99,13 @@
         </div>
         <div class="object-editor-section" id="editor-section-{{ safe_id }}">
           <div class="editor-toolbar" role="toolbar" aria-label="Markdown formatting">
-            <button type="button" class="editor-btn" onclick="SemPKM.editorAction('bold', this)" title="Bold (Ctrl+B)" aria-label="Bold"><i data-lucide="bold"></i></button>
-            <button type="button" class="editor-btn" onclick="SemPKM.editorAction('italic', this)" title="Italic (Ctrl+I)" aria-label="Italic"><i data-lucide="italic"></i></button>
-            <button type="button" class="editor-btn" onclick="SemPKM.editorAction('heading', this)" title="Heading" aria-label="Heading"><i data-lucide="heading-2"></i></button>
-            <button type="button" class="editor-btn" onclick="SemPKM.editorAction('list', this)" title="Bullet list" aria-label="Bullet list"><i data-lucide="list"></i></button>
-            <button type="button" class="editor-btn" onclick="SemPKM.editorAction('quote', this)" title="Blockquote" aria-label="Blockquote"><i data-lucide="quote"></i></button>
-            <button type="button" class="editor-btn" onclick="SemPKM.editorAction('code', this)" title="Inline code" aria-label="Inline code"><i data-lucide="code"></i></button>
-            <button type="button" class="editor-btn" onclick="SemPKM.editorAction('link', this)" title="Insert link" aria-label="Insert link"><i data-lucide="link"></i></button>
+            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="bold" title="Bold (Ctrl+B)" aria-label="Bold"><i data-lucide="bold"></i></button>
+            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i data-lucide="italic"></i></button>
+            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="heading" title="Heading" aria-label="Heading"><i data-lucide="heading-2"></i></button>
+            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="list" title="Bullet list" aria-label="Bullet list"><i data-lucide="list"></i></button>
+            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="quote" title="Blockquote" aria-label="Blockquote"><i data-lucide="quote"></i></button>
+            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="code" title="Inline code" aria-label="Inline code"><i data-lucide="code"></i></button>
+            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="link" title="Insert link" aria-label="Insert link"><i data-lucide="link"></i></button>
             <span class="editor-toolbar-separator"></span>
             <span class="editor-status" id="editor-status-{{ safe_id }}"></span>
           </div>

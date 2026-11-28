@@ -4,7 +4,7 @@
 <div class="collab-section">
     <div class="collab-section-header">
         <span class="collab-section-title">Shared Graphs</span>
-        <button class="panel-btn collab-action-btn" onclick="showCreateSharedGraph()" title="New Shared Graph">
+        <button class="panel-btn collab-action-btn" data-action="show-create-shared-graph" title="New Shared Graph" aria-label="New Shared Graph">
             <i data-lucide="plus"></i>
         </button>
     </div>
@@ -12,8 +12,8 @@
         <input type="text" id="new-graph-name" placeholder="Graph name" class="collab-input">
         <textarea id="new-graph-desc" placeholder="Description (optional)" class="collab-input collab-textarea" rows="2"></textarea>
         <div class="collab-form-actions">
-            <button class="primary" onclick="submitCreateSharedGraph()">Create</button>
-            <button onclick="hideCreateSharedGraph()">Cancel</button>
+            <button class="primary" data-action="submit-create-shared-graph">Create</button>
+            <button data-action="hide-create-shared-graph">Cancel</button>
         </div>
     </div>
     {% if shared_graphs %}
@@ -40,10 +40,10 @@
                 {% endif %}
             </div>
             <div class="shared-graph-actions">
-                <button class="primary" onclick="syncSharedGraph('{{ graph.graph_id }}')">
+                <button class="primary" data-action="sync-shared-graph" data-graph-id="{{ graph.graph_id }}">
                     <i data-lucide="refresh-cw"></i> Sync Now
                 </button>
-                <button onclick="showInviteForm('{{ graph.graph_iri }}')">
+                <button data-action="show-invite-form" data-graph-iri="{{ graph.graph_iri }}">
                     <i data-lucide="user-plus"></i> Invite
                 </button>
             </div>
@@ -51,8 +51,8 @@
                 <input type="text" placeholder="user@domain or WebID URL" class="collab-input invite-input"
                        id="invite-handle-{{ graph.graph_id }}">
                 <div class="collab-form-actions">
-                    <button class="primary" onclick="submitInvite('{{ graph.graph_iri }}', '{{ graph.graph_id }}')">Send</button>
-                    <button onclick="document.getElementById('invite-form-{{ graph.graph_id }}').style.display='none'">Cancel</button>
+                    <button class="primary" data-action="submit-invite" data-graph-iri="{{ graph.graph_iri }}" data-graph-id="{{ graph.graph_id }}">Send</button>
+                    <button data-action="hide-element" data-target-id="invite-form-{{ graph.graph_id }}">Cancel</button>
                 </div>
             </div>
         </div>

@@ -134,8 +134,8 @@
           _updateCellCounts(boardEl);
         }
         // Show toast if available
-        if (typeof showToast === 'function') {
-          showToast('Failed to update quadrant: ' + err.message);
+        if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+          window.SemPKM.showToast('Failed to update quadrant: ' + err.message);
         }
       });
   }

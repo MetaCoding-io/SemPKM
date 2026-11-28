@@ -13,7 +13,7 @@
 <div class="view-group-children" style="display:none">
   {% for entry in app_views %}
   <div class="tree-leaf" role="button" tabindex="0"
-       onclick="openAppViewTab('{{ entry.app_id }}', '{{ entry.view.id }}', '{{ entry.view.label | e }}')"
+       data-action="open-app-view-tab" data-app-id="{{ entry.app_id }}" data-view-id="{{ entry.view.id }}" data-label="{{ entry.view.label }}"
        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
     <i data-lucide="{{ entry.view.icon }}" class="tree-icon" aria-hidden="true"></i>
     <span class="tree-label" title="{{ entry.app_name | e }} — {{ entry.view.label | e }}">{{ entry.view.label }}</span>

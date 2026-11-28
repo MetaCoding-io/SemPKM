@@ -12,7 +12,7 @@
         {% if tab.dirty %}
         <span class="tab-dirty" title="Unsaved changes"></span>
         {% endif %}
-        <button class="tab-close" onclick="event.stopPropagation(); closeTab('{{ tab.iri }}')"
+        <button class="tab-close" data-action="close-tab" data-stop-propagation="true" data-tab-id="{{ tab.iri }}"
                 title="Close tab">&times;</button>
     </div>
     {% endfor %}

@@ -4,68 +4,95 @@
 #}
 
 <a class="tree-leaf view-leaf" href="#"
-   onclick="openCanvasTab(); return false;">
+   data-action="open-canvas-tab">
     <span class="tree-leaf-icon" style="color: color-mix(in srgb, var(--_color-blue-500) 80%, transparent)"><i data-lucide="layout-grid"></i></span>
     <span class="tree-leaf-label">Spatial Canvas (Beta)</span>
 </a>
 <a class="tree-leaf view-leaf view-leaf--accent" href="#"
-   onclick="openOntologyTab(); return false;">
+   data-action="open-ontology-tab">
     <span class="tree-leaf-icon" style="color: color-mix(in srgb, var(--_color-violet-500) 80%, transparent)"><i data-lucide="gem"></i></span>
     <span class="tree-leaf-label">Ontology Viewer</span>
 </a>
 <a class="tree-leaf view-leaf" href="#"
    draggable="true"
-   ondragstart="event.dataTransfer.setData('text/plain', 'Table View'); event.dataTransfer.effectAllowed = 'copy'; window.SemPKM.__canvasDragPayload = {type:'view', id:'generic-table', label:'Table View', url:'/browser/views/generic/table?embed=1'};"
-   onclick="openGenericViewTab('table'); return false;">
+   data-drag-action="view-embed"
+   data-embed-id="generic-table"
+   data-embed-label="Table View"
+   data-embed-url="/browser/views/generic/table?embed=1"
+   data-action="open-generic-view"
+   data-renderer="table">
     <span class="tree-leaf-icon" style="color: color-mix(in srgb, var(--_color-emerald-500) 80%, transparent)"><i data-lucide="table-2"></i></span>
     <span class="tree-leaf-label">Table View</span>
 </a>
 <a class="tree-leaf view-leaf" href="#"
    draggable="true"
-   ondragstart="event.dataTransfer.setData('text/plain', 'Cards View'); event.dataTransfer.effectAllowed = 'copy'; window.SemPKM.__canvasDragPayload = {type:'view', id:'generic-card', label:'Cards View', url:'/browser/views/generic/card?embed=1'};"
-   onclick="openGenericViewTab('card'); return false;">
+   data-drag-action="view-embed"
+   data-embed-id="generic-card"
+   data-embed-label="Cards View"
+   data-embed-url="/browser/views/generic/card?embed=1"
+   data-action="open-generic-view"
+   data-renderer="card">
     <span class="tree-leaf-icon" style="color: color-mix(in srgb, var(--_color-amber-500) 80%, transparent)"><i data-lucide="grid-2x2"></i></span>
     <span class="tree-leaf-label">Cards View</span>
 </a>
 <a class="tree-leaf view-leaf" href="#"
    draggable="true"
-   ondragstart="event.dataTransfer.setData('text/plain', 'Graph View'); event.dataTransfer.effectAllowed = 'copy'; window.SemPKM.__canvasDragPayload = {type:'view', id:'generic-graph', label:'Graph View', url:'/browser/views/generic/graph?embed=1'};"
-   onclick="openGenericViewTab('graph'); return false;">
+   data-drag-action="view-embed"
+   data-embed-id="generic-graph"
+   data-embed-label="Graph View"
+   data-embed-url="/browser/views/generic/graph?embed=1"
+   data-action="open-generic-view"
+   data-renderer="graph">
     <span class="tree-leaf-icon" style="color: color-mix(in srgb, var(--_color-blue-500) 80%, transparent)"><i data-lucide="network"></i></span>
     <span class="tree-leaf-label">Graph View</span>
 </a>
 <a class="tree-leaf view-leaf" href="#"
    draggable="true"
-   ondragstart="event.dataTransfer.setData('text/plain', 'Kanban View'); event.dataTransfer.effectAllowed = 'copy'; window.SemPKM.__canvasDragPayload = {type:'view', id:'generic-kanban', label:'Kanban View', url:'/browser/views/generic/kanban?embed=1'};"
-   onclick="openGenericViewTab('kanban'); return false;">
+   data-drag-action="view-embed"
+   data-embed-id="generic-kanban"
+   data-embed-label="Kanban View"
+   data-embed-url="/browser/views/generic/kanban?embed=1"
+   data-action="open-generic-view"
+   data-renderer="kanban">
     <span class="tree-leaf-icon" style="color: color-mix(in srgb, var(--_color-orange-600) 80%, transparent)"><i data-lucide="columns-3"></i></span>
     <span class="tree-leaf-label">Kanban View</span>
 </a>
 <a class="tree-leaf view-leaf" href="#"
    draggable="true"
-   ondragstart="event.dataTransfer.setData('text/plain', 'Calendar View'); event.dataTransfer.effectAllowed = 'copy'; window.SemPKM.__canvasDragPayload = {type:'view', id:'generic-calendar', label:'Calendar View', url:'/browser/views/generic/calendar?embed=1'};"
-   onclick="openGenericViewTab('calendar'); return false;">
+   data-drag-action="view-embed"
+   data-embed-id="generic-calendar"
+   data-embed-label="Calendar View"
+   data-embed-url="/browser/views/generic/calendar?embed=1"
+   data-action="open-generic-view"
+   data-renderer="calendar">
     <span class="tree-leaf-icon" style="color: color-mix(in srgb, var(--_color-red-500) 80%, transparent)"><i data-lucide="calendar"></i></span>
     <span class="tree-leaf-label">Calendar View</span>
 </a>
 <a class="tree-leaf view-leaf" href="#"
    draggable="true"
-   ondragstart="event.dataTransfer.setData('text/plain', 'Timeline View'); event.dataTransfer.effectAllowed = 'copy'; window.SemPKM.__canvasDragPayload = {type:'view', id:'generic-timeline', label:'Timeline View', url:'/browser/views/generic/timeline?embed=1'};"
-   onclick="openGenericViewTab('timeline'); return false;">
+   data-drag-action="view-embed"
+   data-embed-id="generic-timeline"
+   data-embed-label="Timeline View"
+   data-embed-url="/browser/views/generic/timeline?embed=1"
+   data-action="open-generic-view"
+   data-renderer="timeline">
     <span class="tree-leaf-icon" style="color: color-mix(in srgb, var(--_color-green-500) 80%, transparent)"><i data-lucide="gantt-chart"></i></span>
     <span class="tree-leaf-label">Timeline View</span>
 </a>
 <a class="tree-leaf view-leaf" href="#"
    draggable="true"
-   ondragstart="event.dataTransfer.setData('text/plain', 'Map View'); event.dataTransfer.effectAllowed = 'copy'; window.SemPKM.__canvasDragPayload = {type:'view', id:'generic-map', label:'Map View', url:'/browser/views/generic/map?embed=1'};"
-   onclick="openGenericViewTab('map'); return false;">
+   data-drag-action="view-embed"
+   data-embed-id="generic-map"
+   data-embed-label="Map View"
+   data-embed-url="/browser/views/generic/map?embed=1"
+   data-action="open-generic-view"
+   data-renderer="map">
     <span class="tree-leaf-icon" style="color: color-mix(in srgb, var(--_color-amber-400) 80%, transparent)"><i data-lucide="map-pin"></i></span>
     <span class="tree-leaf-label">Map View</span>
 </a>
 
 <div class="tree-node view-group-node" role="button" tabindex="0" aria-expanded="false"
-     onclick="var exp = this.classList.toggle('expanded'); this.setAttribute('aria-expanded', exp ? 'true' : 'false'); var ch = this.nextElementSibling; if(ch) ch.style.display = exp ? '' : 'none';"
-     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
+     data-action="toggle-tree-group">
     <span class="tree-toggle">&#9656;</span>
     <span class="tree-icon">&#128193;</span>
     <span class="tree-label">Saved Views</span>

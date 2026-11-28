@@ -29,7 +29,7 @@
            data-predicate-iri="{{ obj.predicate_iri | e }}"
            data-target-iri="{{ obj.iri | e }}"
            data-source="{{ obj.source | e }}"
-           onclick="toggleEdgeDetail(this)"
+           data-action="toggle-edge-detail"
            title="{{ obj.iri }}">
         <span class="relation-arrow">&#8594;</span>
         <span class="relation-item-label">{{ obj.label }}</span>
@@ -39,8 +39,8 @@
         <span class="mirrored-badge" title="Mirrored from external SPARQL endpoint">mirrored</span>
         {% endif %}
         <button class="relation-open-btn panel-btn"
-                onclick="event.stopPropagation(); openTab('{{ obj.iri | e }}', '{{ obj.label | e }}')"
-                title="Open in tab">
+                data-action="open-tab" data-stop-propagation="true" data-iri="{{ obj.iri }}" data-label="{{ obj.label }}"
+                title="Open in tab" aria-label="Open {{ obj.label }} in tab">
           <i data-lucide="external-link"></i>
         </button>
       </div>
@@ -67,7 +67,7 @@
            data-predicate-iri="{{ obj.predicate_iri | e }}"
            data-target-iri="{{ object_iri | e }}"
            data-source="{{ obj.source | e }}"
-           onclick="toggleEdgeDetail(this)"
+           data-action="toggle-edge-detail"
            title="{{ obj.iri }}">
         <span class="relation-arrow">&#8592;</span>
         <span class="relation-item-label">{{ obj.label }}</span>
@@ -77,8 +77,8 @@
         <span class="mirrored-badge" title="Mirrored from external SPARQL endpoint">mirrored</span>
         {% endif %}
         <button class="relation-open-btn panel-btn"
-                onclick="event.stopPropagation(); openTab('{{ obj.iri | e }}', '{{ obj.label | e }}')"
-                title="Open in tab">
+                data-action="open-tab" data-stop-propagation="true" data-iri="{{ obj.iri }}" data-label="{{ obj.label }}"
+                title="Open in tab" aria-label="Open {{ obj.label }} in tab">
           <i data-lucide="external-link"></i>
         </button>
       </div>

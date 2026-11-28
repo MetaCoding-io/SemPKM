@@ -75,7 +75,7 @@
 
   <div id="mount-form-error" class="mount-form-error"></div>
 
-  <form id="mount-form" onsubmit="return mountSubmitForm(event)">
+  <form id="mount-form" data-submit-action="mount-submit">
     <!-- Hidden field for edit mode -->
     <input type="hidden" id="mount-edit-id" value="">
 
@@ -97,14 +97,14 @@
     <div class="mount-form-row">
       <label class="mount-form-label" for="mount-strategy">Strategy</label>
       <div class="strategy-chain-row">
-        <select id="mount-strategy" class="settings-select" onchange="mountStrategyChanged(this.value)">
+        <select id="mount-strategy" class="settings-select" data-change-action="mount-strategy">
           <option value="flat">Flat (all files in one folder)</option>
           <option value="by-type">By Type (one folder per object type)</option>
           <option value="by-date">By Date (year/month folders)</option>
           <option value="by-tag">By Tag (one folder per tag value)</option>
           <option value="by-property">By Property (group by any property)</option>
         </select>
-        <button type="button" id="add-chain-level-btn" class="btn-sm btn-secondary" onclick="addChainLevel()" title="Add another nesting level (max 3)">+ Add level</button>
+        <button type="button" id="add-chain-level-btn" class="btn-sm btn-secondary" data-action="mount-add-chain-level" title="Add another nesting level (max 3)">+ Add level</button>
       </div>
     </div>
 
@@ -115,9 +115,9 @@
     <div class="mount-form-row" id="chain-presets-row">
       <label class="mount-form-label">Quick presets</label>
       <div class="chain-presets">
-        <button type="button" class="btn-sm btn-secondary" onclick="applyChainPreset(['by-tag','by-date'])">Tag → Date</button>
-        <button type="button" class="btn-sm btn-secondary" onclick="applyChainPreset(['by-type','by-tag'])">Type → Tag</button>
-        <button type="button" class="btn-sm btn-secondary" onclick="applyChainPreset(['by-type','by-date'])">Type → Date</button>
+        <button type="button" class="btn-sm btn-secondary" data-action="mount-apply-chain-preset" data-preset='["by-tag","by-date"]'>Tag → Date</button>
+        <button type="button" class="btn-sm btn-secondary" data-action="mount-apply-chain-preset" data-preset='["by-type","by-tag"]'>Type → Tag</button>
+        <button type="button" class="btn-sm btn-secondary" data-action="mount-apply-chain-preset" data-preset='["by-type","by-date"]'>Type → Date</button>
       </div>
     </div>
 
@@ -147,7 +147,7 @@
 
     <div class="mount-form-row">
       <label class="mount-form-label" for="mount-scope">Scope</label>
-      <select id="mount-scope" class="settings-select" onchange="mountScopeChanged(this.value)">
+      <select id="mount-scope" class="settings-select" data-change-action="mount-scope">
         <option value="all">All objects</option>
         <!-- Populated from saved queries API -->
       </select>
@@ -185,9 +185,9 @@
     </div>
 
     <div class="mount-form-actions">
-      <button type="button" class="btn-secondary" onclick="mountPreview()">Preview</button>
+      <button type="button" class="btn-secondary" data-action="mount-preview">Preview</button>
       <button type="submit" class="btn-primary" id="mount-submit-btn">Create Mount</button>
-      <button type="button" class="btn-secondary" id="mount-cancel-btn" style="display:none" onclick="mountCancelEdit()">Cancel</button>
+      <button type="button" class="btn-secondary" id="mount-cancel-btn" style="display:none" data-action="mount-cancel-edit">Cancel</button>
     </div>
   </form>
 

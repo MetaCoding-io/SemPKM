@@ -70,7 +70,7 @@
     function _boot() {
         var board = document.querySelector('.dm-board');
         if (board && typeof initDecisionMatrix === 'function') {
-            initDecisionMatrix(board);
+            SemPKM.initDecisionMatrix(board);
         }
     }
     if (typeof initDecisionMatrix === 'function') {

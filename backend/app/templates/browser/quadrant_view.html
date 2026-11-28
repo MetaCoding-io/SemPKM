@@ -87,7 +87,7 @@
     function _boot() {
         var board = document.querySelector('.quadrant-board');
         if (board && typeof initQuadrant === 'function') {
-            initQuadrant(board);
+            SemPKM.initQuadrant(board);
         }
     }
     if (typeof initQuadrant === 'function') {

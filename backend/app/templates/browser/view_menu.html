@@ -6,7 +6,7 @@
         {% for spec in spec_list %}
         <a class="view-menu-item"
            href="#"
-           onclick="openViewTab('{{ spec.spec_iri }}', '{{ spec.label }}', '{{ rtype }}'); return false;">
+           data-action="open-view-tab" data-view-id="{{ spec.spec_iri }}" data-label="{{ spec.label }}" data-renderer="{{ rtype }}">
             <span class="view-menu-icon">
                 {% if rtype == 'table' %}&#9638;{% elif rtype == 'card' %}&#9641;{% elif rtype == 'graph' %}&#9672;{% else %}&#9654;{% endif %}
             </span>

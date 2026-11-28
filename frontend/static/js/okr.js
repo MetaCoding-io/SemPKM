@@ -141,8 +141,8 @@
           row.classList.add('okr-save-error');
           setTimeout(function () { row.classList.remove('okr-save-error'); }, 1500);
         }
-        if (typeof showToast === 'function') {
-          showToast('Failed to update value: ' + err.message);
+        if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+          window.SemPKM.showToast('Failed to update value: ' + err.message);
         }
       });
   }

@@ -14,7 +14,7 @@
     <div class="comment-actions">
         {% if comment.body != '[deleted]' %}
         <button class="comment-action-btn comment-reply-btn" type="button"
-                onclick="toggleReplyForm(this)">
+                data-action="toggle-reply-form">
             <i data-lucide="reply"></i> Reply
         </button>
         {% endif %}
