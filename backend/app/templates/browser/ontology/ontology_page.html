@@ -302,7 +302,7 @@ function closePropertyEditForm() {
 // Listen for propertyEdited event — close modal, show toast, RBox refreshes via hx-trigger
 document.body.addEventListener('propertyEdited', function() {
   closePropertyEditForm();
-  if (typeof showToast === 'function') {
+  if (window.SemPKM && typeof SemPKM.showToast === 'function') {
     SemPKM.showToast('Property updated');
   }
 });

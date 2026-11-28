@@ -86,11 +86,11 @@
 (function() {
     function _boot() {
         var board = document.querySelector('.quadrant-board');
-        if (board && typeof initQuadrant === 'function') {
+        if (board && window.SemPKM && typeof SemPKM.initQuadrant === 'function') {
             SemPKM.initQuadrant(board);
         }
     }
-    if (typeof initQuadrant === 'function') {
+    if (window.SemPKM && typeof SemPKM.initQuadrant === 'function') {
         _boot();
     } else {
         var s = document.createElement('script');

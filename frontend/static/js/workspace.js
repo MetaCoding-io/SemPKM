@@ -1477,7 +1477,7 @@
       }
 
       // Ctrl+Shift+T: Reopen last closed tab
-      if (e.ctrlKey && e.shiftKey && e.key === 'T' && !e.altKey && !e.metaKey) {
+      if (e.ctrlKey && e.shiftKey && (e.key === 'T' || e.key === 't') && !e.altKey && !e.metaKey) {
         e.preventDefault();
         if (typeof window.SemPKM.reopenClosedTab === 'function') {
           window.SemPKM.reopenClosedTab();

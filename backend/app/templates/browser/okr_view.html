@@ -90,11 +90,11 @@
 (function() {
     function _boot() {
         var board = document.querySelector('.okr-board');
-        if (board && typeof initOKR === 'function') {
+        if (board && window.SemPKM && typeof SemPKM.initOKR === 'function') {
             SemPKM.initOKR(board);
         }
     }
-    if (typeof initOKR === 'function') {
+    if (window.SemPKM && typeof SemPKM.initOKR === 'function') {
         _boot();
     } else {
         var s = document.createElement('script');

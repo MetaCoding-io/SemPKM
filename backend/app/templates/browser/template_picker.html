@@ -36,7 +36,7 @@ async function instantiateTemplate(templateId, title) {
         });
         const data = await resp.json();
         const mainIri = data.created_iris && data.created_iris[0];
-        if (mainIri && typeof openTab === 'function') {
+        if (mainIri && window.SemPKM && typeof SemPKM.openTab === 'function') {
             SemPKM.openTab(mainIri, title || 'New Object');
         }
     } catch (e) {

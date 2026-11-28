@@ -81,7 +81,7 @@
 
                     /* Click marker to open object tab */
                     marker.on('click', function () {
-                        if (typeof openTab === 'function') {
+                        if (window.SemPKM && typeof SemPKM.openTab === 'function') {
                             SemPKM.openTab(m.iri, m.title || m.iri);
                         }
                     });

@@ -106,7 +106,7 @@
         start: scheduledStart,
         end: scheduledEnd,
         extendedProps: { iri: iri, sourceType: 'Task' },
-        classNames: ['fc-event-task']
+        className: 'fc-event fc-event-task'
       });
       if (typeof SemPKM !== 'undefined' && typeof SemPKM.showToast === 'function') SemPKM.showToast('Task scheduled');
       document.dispatchEvent(new CustomEvent('sempkm:command-executed'));
@@ -119,7 +119,15 @@
   function _decorateCalendarEvent(evt) {
     if (!evt || typeof evt !== 'object') return evt;
     var ep = evt.extendedProps || {};
-    var classes = Array.isArray(evt.classNames) ? evt.classNames.slice() : [];
+    var classes = [];
+    if (typeof evt.className === 'string' && evt.className.trim()) {
+      classes = evt.className.trim().split(/\s+/);
+    } else if (Array.isArray(evt.classNames)) {
+      classes = evt.classNames.slice();
+    }
+    if (classes.indexOf('fc-event') === -1) {
+      classes.push('fc-event');
+    }
     if ((ep.sourceType === 'Task' || ep.sourceType === 'task') && classes.indexOf('fc-event-task') === -1) {
       classes.push('fc-event-task');
     }
@@ -129,7 +137,9 @@
     if (ep.isVirtual && classes.indexOf('fc-event-recurring') === -1) {
       classes.push('fc-event-recurring');
     }
-    return Object.assign({}, evt, { classNames: classes });
+    var out = Object.assign({}, evt, { className: classes.join(' ') });
+    delete out.classNames;
+    return out;
   }
 
   /**
@@ -220,6 +230,7 @@
         });
 
         cal.render();
+        el.classList.add('fc');
         window.SemPKM._sempkmCalendar = cal;
 
         SemPKM.debug('calendar', 'rendered with',

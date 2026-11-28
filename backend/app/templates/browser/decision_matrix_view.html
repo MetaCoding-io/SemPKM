@@ -69,11 +69,11 @@
 (function() {
     function _boot() {
         var board = document.querySelector('.dm-board');
-        if (board && typeof initDecisionMatrix === 'function') {
+        if (board && window.SemPKM && typeof SemPKM.initDecisionMatrix === 'function') {
             SemPKM.initDecisionMatrix(board);
         }
     }
-    if (typeof initDecisionMatrix === 'function') {
+    if (window.SemPKM && typeof SemPKM.initDecisionMatrix === 'function') {
         _boot();
     } else {
         var s = document.createElement('script');

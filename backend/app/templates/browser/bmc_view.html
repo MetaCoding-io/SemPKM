@@ -55,11 +55,11 @@
 (function() {
     function _boot() {
         var board = document.querySelector('.bmc-board');
-        if (board && typeof initBMC === 'function') {
+        if (board && window.SemPKM && typeof SemPKM.initBMC === 'function') {
             SemPKM.initBMC(board);
         }
     }
-    if (typeof initBMC === 'function') {
+    if (window.SemPKM && typeof SemPKM.initBMC === 'function') {
         _boot();
     } else {
         var s = document.createElement('script');

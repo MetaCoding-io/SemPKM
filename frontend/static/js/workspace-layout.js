@@ -588,7 +588,10 @@
     if (!dv) return;
     var activePanel = dv.activePanel;
     if (!activePanel) {
-      // No active panel: create an empty group to the right
+      // No active panel: ensure a left group exists, then create a split group to the right
+      if (dv.groups.length === 0) {
+        dv.addGroup();
+      }
       dv.addGroup({ direction: 'right' });
       return;
     }
