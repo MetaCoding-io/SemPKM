@@ -148,8 +148,12 @@ test.describe('Marketing screenshots', () => {
   test('04 — type picker overlay', async ({ ownerPage: page }) => {
     await openWorkspace(page);
 
-    // Open type picker via Alt+N (or click "New" button)
-    await page.keyboard.press('Alt+n');
+    // Open full type picker (Alt+N now opens Quick Capture in Stage 2)
+    await page.evaluate(() => {
+      if ((window as any).SemPKM && typeof (window as any).SemPKM.showTypePicker === 'function') {
+        (window as any).SemPKM.showTypePicker();
+      }
+    });
     await waitForElement(page, '[data-testid="type-picker"]');
     await page.waitForTimeout(600);
 
@@ -161,8 +165,12 @@ test.describe('Marketing screenshots', () => {
   test('05 — create new object form (Note)', async ({ ownerPage: page }) => {
     await openWorkspace(page);
 
-    // Open type picker and select Note
-    await page.keyboard.press('Alt+n');
+    // Open full type picker and select Note
+    await page.evaluate(() => {
+      if ((window as any).SemPKM && typeof (window as any).SemPKM.showTypePicker === 'function') {
+        (window as any).SemPKM.showTypePicker();
+      }
+    });
     await waitForElement(page, '[data-testid="type-picker"]');
     await page.waitForTimeout(400);
 
