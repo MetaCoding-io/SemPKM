@@ -1,0 +1,46 @@
+<div class="view-flex-column">
+{% include "browser/view_toolbar.html" %}
+
+<div class="graph-toolbar">
+    <label class="layout-picker-label" for="layout-picker-3d">Layout:</label>
+    <select id="layout-picker-3d" class="layout-picker" data-change-action="graph-3d-layout">
+        {% for layout in available_layouts %}
+        {% if loop.index0 == 2 and available_layouts | length > 2 %}
+        <option disabled>--- Model Layouts ---</option>
+        {% endif %}
+        <option value="{{ layout.name }}"{% if loop.first %} selected{% endif %}>{{ layout.label }}</option>
+        {% endfor %}
+    </select>
+    <button type="button" class="graph-fit-btn" data-action="graph-3d-fit" title="Fit graph to view">Fit</button>
+</div>
+
+<div class="graph-3d-wrapper" id="fg3d-wrapper">
+    <div id="fg3d-container" class="graph-3d-container" data-testid="graph-3d-view"></div>
+</div>
+</div>
+
+<script>
+(function() {
+    var specIri = '{{ spec_iri_encoded }}';
+    var typeColors = {{ type_colors | tojson }};
+    var availableLayouts = {{ available_layouts | tojson }};
+    var customDataUrl = {{ graph_data_url | tojson if graph_data_url is defined and graph_data_url else 'null' }};
+    var initialFilter = '{{ current_filter | e }}';
+
+    // Wait for graph-3d.js to register SemPKM.initGraph3D, which lazily loads vendor-graph-3d.js
+    function tryInit() {
+        if (window.SemPKM && typeof window.SemPKM.initGraph3D === 'function') {
+            Promise.resolve(
+                window.SemPKM.initGraph3D('fg3d-container', specIri, typeColors, availableLayouts, customDataUrl)
+            ).then(function() {
+                if (initialFilter && typeof window.SemPKM.filterGraph3D === 'function') {
+                    setTimeout(function() { window.SemPKM.filterGraph3D(initialFilter); }, 500);
+                }
+            });
+        } else {
+            setTimeout(tryInit, 50);
+        }
+    }
+    tryInit();
+})();
+</script>

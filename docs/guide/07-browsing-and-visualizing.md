@@ -1,6 +1,6 @@
 # Chapter 7: Browsing and Visualizing Data
 
-SemPKM provides several ways to browse your knowledge base: **Table View** for structured scanning and sorting, **Card View** for visual overviews, **Graph View** for exploring how objects connect, **Kanban View** for status-based workflows, **Calendar View** for time-based planning, **Timeline/Gantt View** for dependency-aware scheduling, and **Map View** for geographic data. Each view is defined by a view specification shipped with a Mental Model, so the views you see depend on which models you have installed. The Basic PKM model includes table, card, and graph views for all four types -- Notes, Concepts, Projects, and People.
+SemPKM provides several ways to browse your knowledge base: **Table View** for structured scanning and sorting, **Card View** for visual overviews, **Graph View** for exploring how objects connect in 2D, **3D Graph View** for interactive WebGL 3D graph exploration, **Kanban View** for status-based workflows, **Calendar View** for time-based planning, **Timeline/Gantt View** for dependency-aware scheduling, and **Map View** for geographic data. Each view is defined by a view specification shipped with a Mental Model, so the views you see depend on which models you have installed. The Basic PKM model includes table, card, and graph views for all four types -- Notes, Concepts, Projects, and People.
 
 This chapter covers how to open views, what each renderer offers, the view toolbar with scope binding and variant selection, and how to manage saved views and multiple view instances.
 
@@ -10,7 +10,7 @@ There are three ways to open a view in SemPKM.
 
 ### From the Views Explorer Sidebar
 
-The left sidebar contains a **VIEWS** Explorer section that lists the generic views (Table View, Cards View, Graph View, Kanban View, Calendar View, Timeline View, Map View, and any saved or app-contributed views). Click any view name to open it as a new tab in the editor area.
+The left sidebar contains a **VIEWS** Explorer section that lists the generic views (Table View, Cards View, Graph View, 3D Graph View, Kanban View, Calendar View, Timeline View, Map View, and any saved or app-contributed views). Click any view name to open it as a new tab in the editor area.
 
 ### From the View Menu
 
@@ -453,12 +453,34 @@ Use the filter text box in the graph toolbar to filter nodes by label. Nodes who
 
 Graph View adapts to light and dark themes automatically. When you switch themes, the graph updates its color scheme -- node borders, edge colors, label colors, and backgrounds all adjust without losing your current graph state or layout positions.
 
+## 3D Graph View
+
+3D Graph View renders your knowledge graph as an interactive WebGL 3D force-directed network powered by `3d-force-graph` and Three.js. It shares the same server-side CONSTRUCT query, type color resolution, label precedence, and inferred/mirrored edge semantics as the 2D Graph View, while letting you orbit and inspect dense graphs in three dimensions.
+
+The 3D renderer bundle (`vendor-graph-3d`) is self-hosted and loaded lazily on demand when you first open a 3D Graph View, so workspace startup stays fast and works offline under strict Content-Security-Policy rules.
+
+### Opening the 3D Graph View
+
+Open **3D Graph View** from the **VIEWS** section in the Explorer sidebar. Like other generic views, you can narrow results using the **Type** dropdown, scope by a saved SPARQL query, save the configuration with **Save View**, or drag **3D Graph View** from the Explorer onto a **Spatial Canvas** to embed it.
+
+### Controls and Interaction
+
+- **Orbit:** Left-click and drag to rotate the camera around the graph.
+- **Pan:** Right-click and drag on empty space to pan.
+- **Zoom:** Scroll the mouse wheel to zoom in and out.
+- **Inspect a node:** Click a node to load its relations, lint status, and comments in the right Details pane. Hover over any node to display its label and type tooltip.
+- **Expand neighbors:** Right-click a node to fetch and merge its connected neighbors from the triplestore into the 3D scene.
+- **Layout physics:** Switch between **Force-Directed 3D** (`d3-force-3d`) and the tighter **ngraph 3D** force tuning from the **Layout** selector in the graph toolbar.
+- **Fit to view:** Click **Fit** to smoothly animate the camera so all visible nodes fit inside the viewport.
+- **Filter:** Type in the toolbar filter box to show only nodes whose labels match your query and edges connecting matching nodes.
+- **Theme sync:** Switching between light and dark mode automatically updates the 3D canvas background, link colors, and floating sprite labels.
+
 ## View Specifications
 
 Each view you see in SemPKM is backed by a **view specification** stored as part of a Mental Model. A view specification defines:
 
 - **Target class** -- what type of object the view displays (e.g., `bpkm:Project`).
-- **Renderer type** -- how to render the data: `table`, `card`, or `graph`.
+- **Renderer type** -- how to render the data: `table`, `card`, `graph`, or `graph-3d`.
 - **SPARQL query** -- the query used to fetch data. Table and card views use SELECT queries; graph views use CONSTRUCT queries.
 - **Columns** -- for table views, the ordered list of SPARQL variables to display as columns.
 - **Sort default** -- for table views, which column to sort by initially.

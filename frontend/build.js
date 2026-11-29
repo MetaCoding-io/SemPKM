@@ -122,6 +122,26 @@ async function build() {
   console.log(`   ${graphVendorJsFile} (${(Buffer.byteLength(graphVendorMinified.code) / 1024).toFixed(0)}KB)`);
 
   // =========================================================================
+  // 1b2. LAZY VENDOR-GRAPH-3D BUNDLE — 3d-force-graph + three-spritetext + three
+  // =========================================================================
+  console.log('1b2. Building lazy vendor-graph-3d JS bundle...');
+
+  const graph3dResult = await esbuild.build({
+    entryPoints: [path.join(__dirname, 'src', 'vendor-graph-3d-entry.js')],
+    bundle: true,
+    format: 'iife',
+    minify: true,
+    write: false,
+    platform: 'browser',
+    target: 'es2020',
+    nodePaths: [NODE_MODULES],
+  });
+  const graph3dCode = graph3dResult.outputFiles[0].text;
+  const graph3dVendorJsFile = writeHashed('vendor-graph-3d', '.min.js', graph3dCode);
+  manifest['vendor-graph-3d.js'] = graph3dVendorJsFile;
+  console.log(`   ${graph3dVendorJsFile} (${(Buffer.byteLength(graph3dCode) / 1024).toFixed(0)}KB)`);
+
+  // =========================================================================
   // 1c. LAZY VENDOR-HIGHLIGHT BUNDLE — highlight.js (window.hljs)
   // =========================================================================
   console.log('1c. Building lazy vendor-highlight JS bundle...');

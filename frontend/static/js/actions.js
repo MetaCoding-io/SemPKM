@@ -266,6 +266,10 @@
     'graph-fit': function () {
       if (SemPKM._sempkmGraph && typeof SemPKM._sempkmGraph.fit === 'function') SemPKM._sempkmGraph.fit();
     },
+    'graph-3d-fit': function () {
+      var fg = SemPKM._sempkmGraph3D || window._sempkmGraph3D;
+      if (fg && typeof fg.zoomToFit === 'function') fg.zoomToFit(500);
+    },
     'toggle-graph-icons': function () { _call('_toggleGraphIcons'); },
     'undo-event': function (el) { _call('sempkmUndoEvent', el.dataset.eventIri, el); },
     'emit-dashboard-context': function (el) { _call('emitDashboardContext', el.dataset.iri, el); },
@@ -374,6 +378,7 @@
     },
     'config-selector': function (el) { _call('onConfigSelectorChange', el); },
     'graph-layout': function (el) { _call('changeLayout', el.value); },
+    'graph-3d-layout': function (el) { _call('changeLayout3D', el.value); },
     'mount-strategy': function (el) { _call('mountStrategyChanged', el.value); },
     'mount-scope': function (el) { _call('mountScopeChanged', el.value); },
     'apply-lint-preset': function (el) { _call('applyLintPreset', el.value); },
@@ -400,6 +405,7 @@
   // --- Built-in Input Actions ---
   var inputActions = SemPKM.inputActions = SemPKM.inputActions || {
     'filter-graph': function (el) { _call('filterGraph', el.value); },
+    'filter-graph-3d': function (el) { _call('filterGraph3D', el.value); },
     'catalog-filter': function (el) {
       var q = (el.value || '').toLowerCase();
       document.querySelectorAll('.catalog-card').forEach(function (c) {

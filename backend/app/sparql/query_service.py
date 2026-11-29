@@ -48,7 +48,7 @@ PRED_EXECUTED_BY = "http://www.w3.org/ns/prov#wasAssociatedWith"  # was VOCAB + 
 PRED_SOURCE = VOCAB + "source"
 
 MAX_HISTORY_ENTRIES = 100
-VALID_RENDERERS = {"table", "card", "graph"}
+VALID_RENDERERS = {"table", "card", "graph", "graph-3d"}
 
 
 def _user_iri(user_id: uuid.UUID) -> str:
