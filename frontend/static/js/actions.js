@@ -236,6 +236,9 @@
       else if (typeof c[op] === 'function') c[op](el);
     },
     'open-quick-capture': function () { _call('openQuickCapture'); },
+    'open-daily-note': function () { _call('openTodayDailyNote'); },
+    'daily-note-prev': function (el) { _call('navigateDailyNote', el.dataset.date, 'prev'); },
+    'daily-note-next': function (el) { _call('navigateDailyNote', el.dataset.date, 'next'); },
     'create-canvas-session': function () { _call('_createCanvasSession'); },
     'open-canvas-session': function (el) { _call('openCanvasTab', el.dataset.sessionId, el.dataset.sessionName); },
     'rename-canvas-session': function (el) { _call('_renameCanvasSession', el.dataset.sessionId, el.dataset.sessionName); },

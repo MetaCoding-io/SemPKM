@@ -58,7 +58,7 @@ At the bottom of the sidebar sits the **User Area**, displaying your avatar (an 
 
 ## The Explorer Panel (Left Column)
 
-The left column of the workspace is titled **Explorer**. Its header includes a **`+ Capture`** button (opening [Global Quick Capture](#global-quick-capture)) and a pane collapse toggle (`Alt+[`), followed by a **Search & commands…** bar that opens the Command Palette.
+The left column of the workspace is titled **Explorer**. Its header includes a **Today's Daily Note** calendar button (`Alt+D`), a **`+ Capture`** button (opening [Global Quick Capture](#global-quick-capture)), and a pane collapse toggle (`Alt+[`), followed by a **Search & commands…** bar that opens the Command Palette.
 
 Below the header, the Explorer organizes workspace resources into collapsible, lazy-loaded sections: **FAVORITES**, **OBJECTS**, **VIEWS**, **CANVASES**, **QUERIES**, **DASHBOARDS**, **WORKFLOWS**, **APPS**, and **SHARED** (when federated graphs are configured). Click any section header to expand or collapse it; the **CANVASES** section lets you open, create, rename, or delete saved Spatial Canvas sessions directly (see [Chapter 28: Spatial Canvas](28-spatial-canvas.md)).
 
@@ -162,8 +162,8 @@ When no tabs are open in the editor area, SemPKM renders the actionable **Worksp
 
 Workspace Home gives you one-click access to everything you need to start or resume a session:
 
-- **Header & Shortcuts** — Displays shortcut hints (`Alt+N` Quick Capture, `⌘K` Search & Commands) and a **Refresh** button to reload live counts and lists.
-- **Quick Actions strip** — Five action cards across the top: **Quick Capture**, **New Note** (or your installed model's default note type), **Spatial Canvas**, **Import Vault**, and **Mental Models** (showing the number of installed types).
+- **Header & Shortcuts** — Displays shortcut hints (`Alt+D` Today's Note, `Alt+N` Quick Capture, `⌘K` Search & Commands) and a **Refresh** button to reload live counts and lists.
+- **Quick Actions strip** — Six action cards across the top: **Quick Capture**, **Today's Note**, **New Note** (or your installed model's default note type), **Spatial Canvas**, **Import Vault**, and **Mental Models** (showing the number of installed types).
 - **Get Started onboarding card** — Shown automatically when your knowledge base has fewer than 3 objects, guiding you through capturing your first note, importing an existing vault, and arranging ideas on a Spatial Canvas.
 - **Recent Objects** — Your 8 most recently updated objects with type icons, timestamps, and type badges. Click any row to open it in a tab.
 - **Starred Favorites** — Up to 6 pinned favorites for immediate access.
@@ -372,7 +372,7 @@ The palette is powered by the `ninja-keys` web component and supports fuzzy sear
 
 | Section | Commands |
 |---------|----------|
-| **Objects** | Quick Capture (`Alt+N`), Create new object, Toggle Edit Mode (`Alt+E`), Delete Object, Create from Template, and recently opened objects |
+| **Objects** | Open Today's Daily Note (`Alt+D`), Daily Note: Previous/Next Day, Quick Capture (`Alt+N`), Create new object, Toggle Edit Mode (`Alt+E`), Delete Object, Create from Template, and recently opened objects |
 | **Tools** | Run Validation (`Alt+Shift+V`) |
 | **View** | Split Right (`Alt+\`), Close Group, Reopen Closed Tab (`Ctrl+Shift+T`), Toggle Panel (`Alt+J`), Maximize Panel, Toggle Lint Dashboard, Toggle Explorer Panel (`Alt+[`), Toggle Details Panel (`Alt+]`) |
 | **Layout** | Save Pane Arrangement As..., Restore Pane Arrangement..., Delete Saved Arrangement... |
@@ -430,6 +430,7 @@ Here is a quick reference for all workspace-level shortcuts discussed in this ch
 | Shortcut | Action |
 |----------|--------|
 | `Alt+K` (or `F1`) | Open command palette |
+| `Alt+D` | Open Today's Daily Note |
 | `Alt+N` (or `Ctrl+Shift+N`) | Open Global Quick Capture |
 | `Alt+J` | Toggle bottom panel |
 | `Alt+\` | Split editor right |

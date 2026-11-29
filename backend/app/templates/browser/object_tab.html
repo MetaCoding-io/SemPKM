@@ -16,6 +16,29 @@
     </span>
     {% endif %}
     <div class="object-toolbar-actions">
+      {% if daily_note_date %}
+      <div class="daily-note-nav" data-testid="daily-note-nav" data-daily-date="{{ daily_note_date }}">
+        <button type="button"
+                class="daily-nav-btn"
+                data-action="daily-note-prev"
+                data-date="{{ daily_note_date }}"
+                data-testid="daily-note-prev"
+                title="Previous day ({{ daily_prev_date }})"
+                aria-label="Previous day ({{ daily_prev_date }})">
+          <i data-lucide="chevron-left"></i>
+        </button>
+        <span class="daily-nav-date" data-testid="daily-note-date" title="Daily Note date">{{ daily_note_date }}</span>
+        <button type="button"
+                class="daily-nav-btn"
+                data-action="daily-note-next"
+                data-date="{{ daily_note_date }}"
+                data-testid="daily-note-next"
+                title="Next day ({{ daily_next_date }})"
+                aria-label="Next day ({{ daily_next_date }})">
+          <i data-lucide="chevron-right"></i>
+        </button>
+      </div>
+      {% endif %}
       {# Star / favorite button #}
       <button class="star-btn{% if is_favorite %} is-favorited{% endif %}"
               id="star-btn-{{ safe_id }}"

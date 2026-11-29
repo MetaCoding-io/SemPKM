@@ -81,9 +81,11 @@
 - [x] **3.12** Dark mode toggle (system/light/dark)
 - [x] **3.13** Sidebar sections collapse/expand
 - [x] **3.14** Bottom panel toggle (Ctrl+J) — SPARQL, Event Log, Copilot tabs
+- [x] **3.15** Daily Notes (`Alt+D`, Command Palette, Workspace Home/Explorer quick access, and `<` / `>` prev/next day navigation on journal notes)
 
 **Notes:**
 ```
+Daily Notes (GH #81): idempotent per-date lookup/create (`bpkm:Note`, `bpkm:noteType = "journal"`, typed `dcterms:date` `^^xsd:date`) via `backend/app/browser/daily_notes.py` and `frontend/static/js/daily-notes.js`.
 ```
 
 ---

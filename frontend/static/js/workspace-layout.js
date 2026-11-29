@@ -430,6 +430,11 @@
       if (hostEl) {
         _loadWorkspaceHomeInto(hostEl);
       }
+    } else if (action === 'open-daily-note') {
+      e.preventDefault();
+      if (typeof window.SemPKM.openTodayDailyNote === 'function') {
+        window.SemPKM.openTodayDailyNote();
+      }
     } else if (action === 'quick-capture') {
       e.preventDefault();
       if (typeof window.SemPKM.openQuickCapture === 'function') {

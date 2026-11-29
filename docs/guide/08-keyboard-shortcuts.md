@@ -23,6 +23,7 @@ These shortcuts work anywhere in the workspace, regardless of which pane or pane
 | Shortcut | Action | Description |
 |----------|--------|-------------|
 | `Alt+S` | Save | Saves the current object -- both form properties and body content. After saving, the lint panel updates automatically over SSE. |
+| `Alt+D` | Open Today's Daily Note | Opens today's Daily Note (`bpkm:noteType = "journal"`, `dcterms:date`) in a tab, creating it idempotently if it does not yet exist. |
 | `Alt+E` | Toggle Edit Mode | Switches the current object between read mode and edit mode. In read mode, you see rendered properties and formatted markdown. In edit mode, you get the editable form and the code editor. |
 | `Alt+W` | Close Tab | Closes the currently active tab. |
 | `Ctrl+Shift+T` | Reopen Closed Tab | Reopens the most recently closed workspace tab. |
@@ -74,6 +75,9 @@ The command palette organizes commands into sections. Here is the complete list 
 
 | Command | Shortcut | Description |
 |---------|----------|-------------|
+| Open Today's Daily Note | `Alt+D` | Opens or creates today's Daily Note idempotently. |
+| Daily Note: Previous Day | -- | Opens or creates the previous day's Daily Note (relative to the active Daily Note tab or today). |
+| Daily Note: Next Day | -- | Opens or creates the next day's Daily Note (relative to the active Daily Note tab or today). |
 | Quick Capture | `Alt+N` | Opens the Global Quick Capture modal to create a typed object with an optional Markdown body. |
 | Create new object | -- | Opens the full SHACL type picker to create a new object. |
 | Toggle Edit Mode | `Alt+E` | Switches the active object between read and edit mode. |

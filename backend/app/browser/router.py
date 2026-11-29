@@ -11,6 +11,7 @@ from app.ontology.router import ontology_router
 
 from .apps import apps_router
 from .comments import comments_router
+from .daily_notes import daily_notes_router
 from .events import events_router
 from .favorites import favorites_router
 from .objects import objects_router
@@ -32,6 +33,7 @@ _browser_router.include_router(comments_router)
 _browser_router.include_router(sparql_result_router)
 _browser_router.include_router(apps_router)
 _browser_router.include_router(quickwins_router)
+_browser_router.include_router(daily_notes_router)
 _browser_router.include_router(objects_router)
 _browser_router.include_router(pages_router)
 _browser_router.include_router(workspace_router)

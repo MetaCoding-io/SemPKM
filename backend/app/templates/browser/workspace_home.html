@@ -10,6 +10,7 @@
       </p>
     </div>
     <div class="workspace-home-shortcuts" aria-label="Keyboard shortcuts">
+      <span class="wh-shortcut-chip"><kbd>Alt+D</kbd> Today's Note</span>
       <span class="wh-shortcut-chip"><kbd>Alt+N</kbd> Quick Capture</span>
       <span class="wh-shortcut-chip"><kbd>&#8984;K</kbd> Search &amp; Commands</span>
       <button type="button"
@@ -34,6 +35,17 @@
       <span class="wh-action-text">
         <span class="wh-action-label">Quick Capture</span>
         <span class="wh-action-hint">Capture note &amp; body</span>
+      </span>
+    </button>
+
+    <button type="button"
+            class="wh-action-card"
+            data-wh-action="open-daily-note"
+            data-testid="wh-action-daily-note">
+      <span class="wh-action-icon"><i data-lucide="calendar-days"></i></span>
+      <span class="wh-action-text">
+        <span class="wh-action-label">Today's Note</span>
+        <span class="wh-action-hint">Open daily journal</span>
       </span>
     </button>
 
