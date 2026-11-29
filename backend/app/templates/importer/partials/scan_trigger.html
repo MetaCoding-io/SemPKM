@@ -42,8 +42,11 @@
                 target.innerHTML = html;
                 {% if importer_name == 'Notion workspace' %}
                 // Execute inline scripts (innerHTML doesn't auto-execute them)
+                var cspMeta = document.querySelector('meta[name="csp-nonce"]');
+                var cspNonce = cspMeta ? cspMeta.getAttribute('content') : '';
                 target.querySelectorAll('script').forEach(function(oldScript) {
                     var newScript = document.createElement('script');
+                    if (cspNonce) newScript.nonce = cspNonce;
                     newScript.textContent = oldScript.textContent;
                     oldScript.parentNode.replaceChild(newScript, oldScript);
                 });

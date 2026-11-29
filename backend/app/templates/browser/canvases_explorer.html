@@ -87,7 +87,7 @@
     <button type="button"
             class="canvas-explorer-new-btn"
             data-testid="canvases-new-btn"
-            onclick="window.SemPKM._createCanvasSession()">
+            data-action="create-canvas-session">
       <i data-lucide="plus"></i>
       <span>New Canvas</span>
     </button>
@@ -99,7 +99,7 @@
          data-testid="canvas-session-item"
          data-session-id="{{ session.id }}"
          data-session-name="{{ session.name }}"
-         onclick="window.SemPKM.openCanvasTab(this.dataset.sessionId, this.dataset.sessionName)">
+         data-action="open-canvas-session">
       <span class="tree-leaf-icon canvas-explorer-icon">
         <i data-lucide="layout-dashboard"></i>
       </span>
@@ -113,7 +113,7 @@
                 aria-label="Rename canvas"
                 data-session-id="{{ session.id }}"
                 data-session-name="{{ session.name }}"
-                onclick="event.stopPropagation(); window.SemPKM._renameCanvasSession(this.dataset.sessionId, this.dataset.sessionName)">
+                data-action="rename-canvas-session" data-stop-propagation="true">
           <i data-lucide="pencil"></i>
         </button>
         <button type="button"
@@ -122,7 +122,7 @@
                 aria-label="Delete canvas"
                 data-session-id="{{ session.id }}"
                 data-session-name="{{ session.name }}"
-                onclick="event.stopPropagation(); window.SemPKM._deleteCanvasSession(this.dataset.sessionId, this.dataset.sessionName)">
+                data-action="delete-canvas-session" data-stop-propagation="true">
           <i data-lucide="trash-2"></i>
         </button>
       </span>

@@ -3,6 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csp-nonce" content="{{ csp_nonce() }}">
+    <meta name="htmx-config" content='{"inlineScriptNonce":"{{ csp_nonce() }}","allowEval":false}'>
     <title>{% block title %}SemPKM Embed{% endblock %}</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png">
@@ -64,6 +66,7 @@
       "gridstack.css": {{ 'gridstack.css' | asset_url | tojson }}
     }</script>
     <script src="{{ 'lazy-loader.js' | asset_url }}"></script>
+    <script src="{{ 'actions.js' | asset_url }}"></script>
     <script src="{{ 'markdown-render.js' | asset_url }}"></script>
     <script>
     (function(){

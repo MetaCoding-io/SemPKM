@@ -40,7 +40,7 @@
                 </td>
                 <td class="dm-cell-alternative">
                     <span class="dm-alt-title"
-                          onclick="SemPKM.openTab('{{ alt['iri'] }}', '{{ alt['title'] | replace("'", "\\'") }}'); return false;">
+                          data-action="open-tab" data-iri="{{ alt['iri'] }}" data-label="{{ alt['title'] }}">
                         {{ alt['title'] }}
                     </span>
                 </td>

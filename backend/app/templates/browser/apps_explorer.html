@@ -5,8 +5,7 @@
 {% if app_pages %}
   {% for entry in app_pages %}
   <div class="tree-leaf" role="button" tabindex="0"
-       data-action="open-app-page-tab" data-app-id="{{ entry.app_id }}" data-page-id="{{ entry.page.id }}" data-label="{{ entry.page.label }}"
-       onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
+       data-action="open-app-page-tab" data-app-id="{{ entry.app_id }}" data-page-id="{{ entry.page.id }}" data-label="{{ entry.page.label }}">
     <i data-lucide="{{ entry.page.icon }}" class="tree-icon" aria-hidden="true"></i>
     <span class="tree-label" title="{{ entry.app_name | e }} — {{ entry.page.label | e }}">{{ entry.page.label }}</span>
   </div>
@@ -16,7 +15,6 @@
 {% endif %}
 
 <div class="tree-leaf" role="button" tabindex="0" data-action="open-catalog-tab"
-     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}"
      title="Browse all available apps">
   <i data-lucide="layout-grid" class="tree-icon" aria-hidden="true"></i>
   <span class="tree-label">Browse Catalog</span>

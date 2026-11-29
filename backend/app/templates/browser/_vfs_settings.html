@@ -9,7 +9,7 @@
   <span class="settings-description">Connect any WebDAV client (Finder, Explorer, Nautilus) to this URL using your SemPKM email and an API token as the password.</span>
   <div class="vfs-endpoint-display">
     <code class="vfs-endpoint-url" id="vfs-endpoint-url">{{ webdav_endpoint }}</code>
-    <button class="btn-icon" onclick="navigator.clipboard.writeText('{{ webdav_endpoint }}'); this.textContent='Copied!';" title="Copy endpoint URL">
+    <button class="btn-icon" data-action="copy-text" data-copy-text="{{ webdav_endpoint }}" data-copied-label="Copied!" title="Copy endpoint URL">
       <i data-lucide="copy"></i>
     </button>
   </div>
@@ -20,7 +20,7 @@
   <span class="settings-label">Generate API Token</span>
   <span class="settings-description">Tokens are used as the WebDAV password. The token value is shown only once — copy it immediately.</span>
   <form id="vfs-token-form"
-        onsubmit="return vfsSubmitTokenForm(event)">
+        data-submit-action="call" data-submit-fn="vfsSubmitTokenForm" data-pass-event="true">
     <div class="vfs-token-form-row">
       <input type="text" id="vfs-token-name" name="name" placeholder="e.g. My MacBook"
              class="settings-text-input" required maxlength="255">
@@ -49,7 +49,7 @@
         <td>{{ token.created_at.strftime('%Y-%m-%d') if token.created_at else '—' }}</td>
         <td>
           <button class="btn-danger-sm"
-                  onclick="vfsRevokeToken('{{ token.id }}', this)">
+                  data-action="call" data-fn="vfsRevokeToken" data-arg0="{{ token.id }}" data-pass-el-last="true">
             Revoke
           </button>
         </td>
@@ -214,7 +214,7 @@ function vfsSubmitTokenForm(e) {
       '<p class="vfs-token-warning"><strong>Copy this token now.</strong> It will not be shown again.</p>' +
       '<div class="vfs-token-value-row">' +
       '<code class="vfs-token-value" id="vfs-new-token-value">' + data.token + '</code>' +
-      '<button class="btn-icon" onclick="navigator.clipboard.writeText(\'' + data.token + '\'); this.textContent=\'Copied!\';" title="Copy token">' +
+      '<button class="btn-icon" data-action="copy-text" data-copy-text="' + data.token + '" data-copied-label="Copied!" title="Copy token">' +
       '<i data-lucide="copy"></i></button>' +
       '</div></div>';
     // Show the tokens table if it was hidden (empty state)
@@ -230,7 +230,7 @@ function vfsSubmitTokenForm(e) {
       var tr = document.createElement('tr');
       tr.setAttribute('id', 'vfs-token-row-' + data.id);
       tr.innerHTML = '<td>' + data.name + '</td><td>' + new Date(data.created_at).toLocaleDateString() + '</td>' +
-        '<td><button class="btn-danger-sm" onclick="vfsRevokeToken(\'' + data.id + '\', this)">Revoke</button></td>';
+        '<td><button class="btn-danger-sm" data-action="call" data-fn="vfsRevokeToken" data-arg0="' + data.id + '" data-pass-el-last="true">Revoke</button></td>';
       tbody.appendChild(tr);
     }
     document.getElementById('vfs-token-name').value = '';

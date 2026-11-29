@@ -64,7 +64,7 @@
             <tr>
                 <th style="width: 2.5rem;">
                     <input type="checkbox" id="rdf-select-all" checked
-                           onchange="document.querySelectorAll('.rdf-subject-cb').forEach(function(cb) { cb.checked = this.checked; }.bind(this));"
+                           data-change-action="select-all-checkboxes" data-target-selector=".rdf-subject-cb"
                            title="Select / Deselect All">
                 </th>
                 <th>IRI</th>

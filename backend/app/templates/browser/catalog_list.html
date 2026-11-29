@@ -8,12 +8,7 @@
     <input type="text"
            class="catalog-search"
            placeholder="Search apps…"
-           oninput="(function(v){
-             document.querySelectorAll('.catalog-card').forEach(function(c){
-               var text = (c.dataset.name + ' ' + c.dataset.desc).toLowerCase();
-               c.style.display = text.includes(v.toLowerCase()) ? '' : 'none';
-             });
-           })(this.value)">
+           data-input-action="catalog-filter">
   </div>
 
   {% if apps %}

@@ -8,15 +8,7 @@
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <script src="/js/favicon-active.js" defer></script>
-    <script>
-      (function(){
-        var s=localStorage.getItem('sempkm_theme');
-        var t='light';
-        if(s==='dark'){t='dark';}
-        else if(s==='system'||!s){t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}
-        document.documentElement.setAttribute('data-theme',t);
-      })();
-    </script>
+    <script src="/js/theme-init.js"></script>
     <link rel="stylesheet" href="/css/theme.css">
     <link rel="stylesheet" href="/css/style.css">
     <script src="/js/posthog.js"></script>
@@ -24,7 +16,7 @@
     <script src="/js/auth.js"></script>
     <script src="/js/theme.js"></script>
 </head>
-<body>
+<body data-boot="setup">
     <div class="auth-container">
         <div class="auth-card card" style="max-width: 480px;">
             <div class="auth-brand">SemPKM</div>
@@ -110,9 +102,5 @@
             <div id="setup-message"></div>
         </div>
     </div>
-
-    <script>
-        initSetupWizard();
-    </script>
 </body>
 </html>

@@ -222,8 +222,130 @@
     },
 
     // Settings
-    'show-settings-category': function (el) { _call('showSettingsCategory', el.dataset.category); }
+    'show-settings-category': function (el) { _call('showSettingsCategory', el.dataset.category); },
+
+    // Spatial Canvas toolbar & sessions
+    'canvas': function (el) {
+      var c = window.SemPKMCanvas;
+      if (!c) return;
+      var op = el.dataset.canvasOp;
+      if (op === 'createDraft') c.createDraft(null, el);
+      else if (op === 'createSticky') c.createSticky(null, el);
+      else if (op === 'createAiConvo') c.createAiConvo(null, el);
+      else if (op === 'setLodTier') c.setLodTier(el.dataset.lodTier, el);
+      else if (typeof c[op] === 'function') c[op](el);
+    },
+    'open-quick-capture': function () { _call('openQuickCapture'); },
+    'create-canvas-session': function () { _call('_createCanvasSession'); },
+    'open-canvas-session': function (el) { _call('openCanvasTab', el.dataset.sessionId, el.dataset.sessionName); },
+    'rename-canvas-session': function (el) { _call('_renameCanvasSession', el.dataset.sessionId, el.dataset.sessionName); },
+    'delete-canvas-session': function (el) { _call('_deleteCanvasSession', el.dataset.sessionId, el.dataset.sessionName); },
+
+    // Tabs, views, tours, pagination, dialogs & generic DOM helpers
+    'switch-tab': function (el) { _call('switchTab', el.dataset.tabIri); },
+    'start-welcome-tour': function () { _call('startWelcomeTour'); },
+    'start-create-object-tour': function () { _call('startCreateObjectTour'); },
+    'clear-closest': function (el) {
+      var target = el.dataset.target ? el.closest(el.dataset.target) : null;
+      if (target) target.innerHTML = '';
+    },
+    'close-dialog': function (el) {
+      var dlg = el.closest('dialog');
+      if (dlg && typeof dlg.close === 'function') dlg.close();
+    },
+    'toggle-parent-class': function (el) {
+      if (!el.parentElement) return;
+      var cls = el.dataset.toggleClass || 'expanded';
+      var active = el.parentElement.classList.toggle(cls);
+      if (el.dataset.ariaMode === 'inverted') {
+        el.setAttribute('aria-expanded', active ? 'false' : 'true');
+      } else if (el.dataset.ariaMode === 'normal') {
+        el.setAttribute('aria-expanded', active ? 'true' : 'false');
+      }
+    },
+    'graph-fit': function () {
+      if (SemPKM._sempkmGraph && typeof SemPKM._sempkmGraph.fit === 'function') SemPKM._sempkmGraph.fit();
+    },
+    'toggle-graph-icons': function () { _call('_toggleGraphIcons'); },
+    'undo-event': function (el) { _call('sempkmUndoEvent', el.dataset.eventIri, el); },
+    'emit-dashboard-context': function (el) { _call('emitDashboardContext', el.dataset.iri, el); },
+    'select-reference': function (el) {
+      var idx = (el.dataset.index === '' || el.dataset.index === undefined) ? null : Number(el.dataset.index);
+      _call('selectReference', el.dataset.fieldId, el.dataset.iri, el.dataset.label, idx);
+    },
+    'select-tag-suggestion': function (el) {
+      var field = el.closest('.tag-autocomplete-field');
+      if (field) {
+        var input = field.querySelector('input[type="text"]');
+        if (input) input.value = el.dataset.tagValue || '';
+        var dropdown = field.querySelector('.suggestions-dropdown');
+        if (dropdown) dropdown.innerHTML = '';
+      }
+    },
+    'instantiate-template': function (el) { _call('instantiateTemplate', el.dataset.templateId, el.dataset.templateTitle); },
+    'pagination-go': function (el) {
+      var inp = el.tagName === 'INPUT' ? el : el.previousElementSibling;
+      if (!inp) return;
+      var p = Number(inp.value);
+      var max = Number(inp.dataset.totalPages || inp.max || 0);
+      var template = inp.dataset.pagUrl || '';
+      if (p >= 1 && p <= max && template && typeof window.htmx !== 'undefined') {
+        var url = template.replace('__PAGE__', String(p));
+        window.htmx.ajax('GET', url, { target: inp.closest('.group-editor-area'), swap: 'innerHTML' });
+      }
+    },
+    'show-event-in-log': function () { _call('showEventInLog'); },
+    'delete-edge': function (el) { _call('deleteEdge', el.dataset.subjectIri, el.dataset.predicateIri, el.dataset.targetIri); },
+    'mount-edit': function (el) { _call('mountEdit', el.dataset.mountId); },
+    'mount-delete': function (el) { _call('mountDelete', el.dataset.mountId, el.dataset.mountName); },
+    'remove-property-row': function (el) { _call('removePropertyRow', el.dataset.rowId); },
+    'toggle-all-sections': function (el) { _call('toggleAllSections', el); },
+    'submit-form-group': function (el) { _call('_submitFormGroup', el.closest('.form-group-block')); },
+    'reload-page': function () { window.location.reload(); },
+    'history-back': function () { window.history.back(); },
+    'navigate-url': function (el) { if (el.dataset.url) window.location.href = el.dataset.url; },
+    'open-explorer-and-refresh': function () {
+      document.dispatchEvent(new CustomEvent('sempkm:nav-refresh'));
+      if (typeof window.openExplorerAndRefresh === 'function') window.openExplorerAndRefresh();
+      else window.location.href = '/browser/';
+    },
+    'remove-parent': function (el) {
+      var target = el.dataset.target ? el.closest(el.dataset.target) : el.parentElement;
+      if (target) target.remove();
+      if (el.dataset.afterFn) _call(el.dataset.afterFn);
+    },
+    'workflow-navigate': function (el) {
+      _call('workflowNavigate', el.dataset.workflowId, Number(el.dataset.delta || 0));
+    },
+    'toggle-self-class': function (el) {
+      el.classList.toggle(el.dataset.toggleClass || 'expanded');
+    },
+    // Generic declarative page-local function caller (CSP-safe lookup, no eval)
+    'call': function (el, evt) {
+      if (el.dataset.selfOnly === 'true' && evt && evt.target !== el) return;
+      _invokeDeclarative(el, evt, el.dataset.fn);
+    }
   };
+
+  function _invokeDeclarative(el, evt, fnName) {
+    if (!fnName) return;
+    var fn = (el.dataset.scope === 'window') ? window[fnName] : (SemPKM[fnName] || window[fnName]);
+    if (typeof fn !== 'function') return;
+    var args = [];
+    if (el.dataset.passEvent === 'true') args.push(evt);
+    if (el.dataset.passEl === 'true') args.push(el);
+    if (el.dataset.arg0 !== undefined) args.push(el.dataset.arg0);
+    if (el.dataset.arg1 !== undefined) args.push(el.dataset.arg1);
+    if (el.dataset.arg2 !== undefined) args.push(el.dataset.arg2);
+    if (el.dataset.passChecked === 'true') args.push(el.checked);
+    if (el.dataset.passValue === 'true') args.push(el.value);
+    if (el.dataset.passElLast === 'true') args.push(el);
+    var res = fn.apply(el.dataset.scope === 'window' ? window : SemPKM, args);
+    if (res === false && evt && typeof evt.preventDefault === 'function') {
+      evt.preventDefault();
+    }
+    return res;
+  }
 
   Object.keys(builtInClick).forEach(function (k) {
     if (!actions[k]) actions[k] = builtInClick[k];
@@ -256,19 +378,52 @@
     'mount-scope': function (el) { _call('mountScopeChanged', el.value); },
     'apply-lint-preset': function (el) { _call('applyLintPreset', el.value); },
     'setting-bool': function (el) { _call('settingChanged', el.dataset.key, el.checked ? 'true' : 'false'); },
-    'setting-value': function (el) { _call('settingChanged', el.dataset.key, el.value); }
+    'setting-value': function (el) { _call('settingChanged', el.dataset.key, el.value); },
+    'event-autorefresh': function (el) { _call('sempkmToggleAutoRefresh', el.checked); },
+    'handle-predicate-change': function (el) { _call('handlePredicateChange', el); },
+    'sync-select-label': function (el) {
+      var target = el.dataset.labelTarget ? (el.parentElement && el.parentElement.querySelector(el.dataset.labelTarget)) : el.nextElementSibling;
+      if (target && el.options && el.selectedIndex >= 0) target.value = el.options[el.selectedIndex].text;
+      if (el.dataset.alsoFn) _call(el.dataset.alsoFn, el);
+    },
+    'select-all-checkboxes': function (el) {
+      var sel = el.dataset.targetSelector;
+      if (sel) document.querySelectorAll(sel).forEach(function (cb) { cb.checked = el.checked; });
+    },
+    'show-file-name': function (el) {
+      var target = el.dataset.targetId ? document.getElementById(el.dataset.targetId) : null;
+      if (target) target.textContent = (el.files && el.files[0]) ? el.files[0].name : '';
+    },
+    'call': function (el, evt) { _invokeDeclarative(el, evt, el.dataset.changeFn || el.dataset.fn); }
   };
 
   // --- Built-in Input Actions ---
   var inputActions = SemPKM.inputActions = SemPKM.inputActions || {
-    'filter-graph': function (el) { _call('filterGraph', el.value); }
+    'filter-graph': function (el) { _call('filterGraph', el.value); },
+    'catalog-filter': function (el) {
+      var q = (el.value || '').toLowerCase();
+      document.querySelectorAll('.catalog-card').forEach(function (c) {
+        var text = ((c.dataset.name || '') + ' ' + (c.dataset.desc || '')).toLowerCase();
+        c.style.display = text.includes(q) ? '' : 'none';
+      });
+    },
+    'sanitize-slug': function (el) {
+      el.value = el.value.toLowerCase().replace(/[^a-z0-9-]/g, '');
+    },
+    'call': function (el, evt) { _invokeDeclarative(el, evt, el.dataset.inputFn || el.dataset.fn); }
   };
 
   // --- Built-in Submit Actions ---
   var submitActions = SemPKM.submitActions = SemPKM.submitActions || {
     'create-shared-graph': function (el, evt) { _call('submitCreateSharedGraph', evt); },
     'invite-shared-graph': function (el, evt) { _call('submitInvite', evt, el.dataset.graphId); },
-    'mount-submit': function (el, evt) { _call('mountSubmitForm', evt); }
+    'mount-submit': function (el, evt) { _call('mountSubmitForm', evt); },
+    'confirm-submit': function (el, evt) {
+      if (!window.confirm(el.dataset.confirmMessage || 'Are you sure?')) {
+        evt.preventDefault();
+      }
+    },
+    'call': function (el, evt) { _invokeDeclarative(el, evt, el.dataset.submitFn || el.dataset.fn); }
   };
 
   // --- Built-in Dragstart Actions ---
@@ -319,9 +474,14 @@
   });
 
   document.addEventListener('keydown', function (evt) {
-    if (evt.key !== 'Enter' && evt.key !== ' ') return;
     var el = evt.target;
     if (!el || !el.getAttribute) return;
+    if (evt.key === 'Enter' && el.dataset && el.dataset.enterAction) {
+      var enterHandler = actions[el.dataset.enterAction];
+      if (typeof enterHandler === 'function') enterHandler(el, evt);
+      return;
+    }
+    if (evt.key !== 'Enter' && evt.key !== ' ') return;
     // Only synthesize click for non-native interactive elements (role="button" on div/span)
     var tag = el.tagName;
     if (tag === 'BUTTON' || tag === 'A' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -413,6 +573,33 @@
     if (document.body) {
       document.body.addEventListener('htmx:pushedIntoHistory', updateActiveNav);
       document.body.addEventListener('htmx:historyRestore', updateActiveNav);
+      // CSP-safe replacements for hx-on::* attributes
+      document.body.addEventListener('htmx:afterRequest', function (evt) {
+        var el = evt.detail && evt.detail.elt;
+        if (!el || !el.dataset || !evt.detail.successful) return;
+        if (el.dataset.htmxReload === 'true') window.location.reload();
+        if (el.dataset.htmxCloseDeleteConfirm === 'true') _call('closeDeleteConfirm');
+      });
+      document.body.addEventListener('htmx:afterSettle', function (evt) {
+        var el = evt.detail && evt.detail.elt;
+        if (!el || !el.dataset) return;
+        if (el.dataset.htmxLucide === 'true' && typeof window.lucide !== 'undefined') {
+          window.lucide.createIcons({ root: el, attrs: { class: ['lucide'] } });
+        }
+      });
+      document.body.addEventListener('htmx:configRequest', function (evt) {
+        var el = evt.detail && evt.detail.elt;
+        if (!el || !el.dataset) return;
+        if (el.dataset.htmxSerializeProps === 'create') {
+          _call('serializeProperties');
+          var inp = document.getElementById('ccf-properties');
+          if (inp) evt.detail.parameters['properties'] = inp.value;
+        } else if (el.dataset.htmxSerializeProps === 'edit') {
+          _call('serializeEditProperties');
+          var einp = document.getElementById('ecf-properties');
+          if (einp) evt.detail.parameters['properties'] = einp.value;
+        }
+      });
     }
   }
 

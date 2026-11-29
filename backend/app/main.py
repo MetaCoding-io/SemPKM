@@ -44,6 +44,7 @@ from app.context.rules_router import router as context_rules_router
 from app.context.zone_router import router as context_zones_router
 from app.context.notification_router import router as notification_router
 from app.debug.router import router as debug_router
+from app.middleware.csp import CSPMiddleware
 from app.middleware.etag import ConditionalGetMiddleware
 from app.middleware.timing import TimingMiddleware, timing_router
 from app.auth.service import AuthService
@@ -805,6 +806,9 @@ class _WellKnownCORSMiddleware(BaseHTTPMiddleware):
         return response
 
 app.add_middleware(_WellKnownCORSMiddleware)
+
+# Strict CSP middleware with per-request nonces for inline scripts.
+app.add_middleware(CSPMiddleware)
 
 # ETag conditional GET middleware — added before TimingMiddleware so timing
 # wraps ETag processing and captures total time including 304 responses.

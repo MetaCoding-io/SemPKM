@@ -9,7 +9,7 @@
 <div class="property-creation-form" data-testid="property-edit-form">
   <div class="ccf-header">
     <h4 class="ccf-title">Edit Property</h4>
-    <button type="button" class="btn-sm ccf-close" onclick="closePropertyEditForm()" title="Close">
+    <button type="button" class="btn-sm ccf-close" data-action="call" data-fn="closePropertyEditForm" title="Close">
       <i data-lucide="x"></i>
     </button>
   </div>
@@ -77,7 +77,7 @@
         <div id="epf-domain-selected" class="ccf-selected-item"
              {% if not prop.domain_iri %}style="display:none;"{% endif %}>
           <span class="ccf-selected-label">{{ prop.domain_label or prop.domain_iri or '' }}</span>
-          <button type="button" class="ccf-selected-clear" onclick="epfClearField('domain')">&times;</button>
+          <button type="button" class="ccf-selected-clear" data-action="call" data-fn="epfClearField" data-arg0="domain">&times;</button>
         </div>
       </div>
 
@@ -101,7 +101,7 @@
         <div id="epf-range-object-selected" class="ccf-selected-item"
              {% if not (prop.prop_type == 'object' and prop.range_iri) %}style="display:none;"{% endif %}>
           <span class="ccf-selected-label">{{ prop.range_label or prop.range_iri or '' }}</span>
-          <button type="button" class="ccf-selected-clear" onclick="epfClearField('range-object')">&times;</button>
+          <button type="button" class="ccf-selected-clear" data-action="call" data-fn="epfClearField" data-arg0="range-object">&times;</button>
         </div>
       </div>
 
@@ -141,7 +141,7 @@
 
     <div class="ccf-actions">
       <div id="epf-result"></div>
-      <button type="button" class="btn-sm" onclick="closePropertyEditForm()">Cancel</button>
+      <button type="button" class="btn-sm" data-action="call" data-fn="closePropertyEditForm">Cancel</button>
       <button type="submit" class="btn-sm btn-primary">Save Changes</button>
     </div>
   </form>

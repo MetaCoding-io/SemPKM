@@ -40,7 +40,7 @@
                    id="rdf-file-input"
                    accept=".jsonld,.json,.ttl,.nt,.nq,.rdf,.xml"
                    style="display: none;"
-                   onchange="document.getElementById('rdf-file-name').textContent = this.files[0] ? this.files[0].name : '';">
+                   data-change-action="show-file-name" data-target-id="rdf-file-name">
             <span id="rdf-file-name" style="font-size: 0.85rem; color: var(--color-text); font-weight: 600;"></span>
         </label>
     </div>

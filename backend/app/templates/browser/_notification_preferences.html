@@ -11,7 +11,7 @@
     <label class="settings-toggle" title="Master enable/disable">
       <input type="checkbox" class="settings-toggle-input" id="notif-master-toggle"
              {% if prefs.enabled %}checked{% endif %}
-             onchange="notifUpdatePref('enabled', this.checked)">
+             data-change-action="call" data-change-fn="notifUpdatePref" data-arg0="enabled" data-pass-checked="true">
       <span class="settings-toggle-slider"></span>
     </label>
   </div>
@@ -26,12 +26,12 @@
       <input type="time" id="notif-quiet-start"
              value="{{ prefs.quiet_hours_start or '' }}"
              class="settings-text-input notification-time-input"
-             onchange="notifUpdateQuietHours()">
+             data-change-action="call" data-change-fn="notifUpdateQuietHours">
       <span class="notification-quiet-sep">to</span>
       <input type="time" id="notif-quiet-end"
              value="{{ prefs.quiet_hours_end or '' }}"
              class="settings-text-input notification-time-input"
-             onchange="notifUpdateQuietHours()">
+             data-change-action="call" data-change-fn="notifUpdateQuietHours">
     </div>
   </div>
 
@@ -44,7 +44,7 @@
     <label class="settings-toggle" title="Suppress during calendar busy">
       <input type="checkbox" class="settings-toggle-input" id="notif-suppress-busy"
              {% if prefs.suppress_when_busy %}checked{% endif %}
-             onchange="notifUpdatePref('suppress_when_busy', this.checked)">
+             data-change-action="call" data-change-fn="notifUpdatePref" data-arg0="suppress_when_busy" data-pass-checked="true">
       <span class="settings-toggle-slider"></span>
     </label>
   </div>
@@ -63,7 +63,7 @@
         <input type="checkbox" class="notification-type-checkbox"
                value="{{ type_id }}"
                {% if type_id in prefs.enabled_types %}checked{% endif %}
-               onchange="notifUpdateTypes()">
+               data-change-action="call" data-change-fn="notifUpdateTypes">
         <div class="notification-type-info">
           <span class="notification-type-label">{{ type_label }}</span>
           <span class="notification-type-desc">{{ type_desc }}</span>
@@ -76,7 +76,7 @@
   {# ── Test notification ─────────────────────────────────────── #}
   <div class="notification-test-section">
     <button class="settings-action-btn" id="notif-test-btn"
-            onclick="notifSendTest()">
+            data-action="call" data-fn="notifSendTest">
       <i data-lucide="send"></i>
       Send Test Notification
     </button>

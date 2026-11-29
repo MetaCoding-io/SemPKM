@@ -1,6 +1,5 @@
 {# Persona selector partial — rendered inside user popover via hx-get #}
-<div class="persona-selector"
-     hx-on::after-settle="if (typeof lucide !== 'undefined') lucide.createIcons({attrs: {class: ['lucide']}})">
+<div class="persona-selector" data-htmx-lucide="true">
     <div class="persona-selector-header">
         <span class="persona-selector-title">Personas</span>
         <button class="persona-selector-action" data-action="create-persona" title="New Persona" aria-label="New Persona">

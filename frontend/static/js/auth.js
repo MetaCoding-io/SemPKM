@@ -496,3 +496,38 @@ function showAuthMessage(el, message, type) {
 
   el.innerHTML = '<div class="' + className + '">' + message + "</div>";
 }
+
+/* -- Auto-boot for static standalone HTML pages (strict CSP, zero inline scripts) -- */
+(function () {
+  function bootStaticPage() {
+    var mode = document.body && document.body.dataset ? document.body.dataset.boot : "";
+    if (!mode) return;
+    if (mode === "login") {
+      checkAuthStatus();
+      handleVerifyToken();
+      handleLoginForm();
+    } else if (mode === "setup") {
+      initSetupWizard();
+    } else if (mode === "invite") {
+      handleInviteAccept();
+    } else if (mode === "dev-health") {
+      checkAuthStatus();
+      document.body.addEventListener("htmx:afterRequest", function (event) {
+        if (event.detail && event.detail.pathInfo && event.detail.pathInfo.requestPath === "/api/health") {
+          try {
+            var data = JSON.parse(event.detail.xhr.responseText);
+            if (typeof renderHealthData === "function") renderHealthData(data);
+          } catch (e) {
+            var el = document.getElementById("health-data");
+            if (el) el.innerHTML = '<div class="error-box">Failed to load health data: ' + e.message + "</div>";
+          }
+        }
+      });
+    }
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bootStaticPage);
+  } else {
+    bootStaticPage();
+  }
+})();

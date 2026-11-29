@@ -46,14 +46,14 @@
     {# ── Navigation buttons ── #}
     <div class="workflow-nav">
         <button class="workflow-nav-btn workflow-prev-btn" disabled
-                onclick="SemPKM.workflowNavigate('{{ workflow_id }}', -1)">
+                data-action="workflow-navigate" data-workflow-id="{{ workflow_id }}" data-delta="-1">
             ← Previous
         </button>
         <span class="workflow-step-counter">
             Step <span id="workflow-current-{{ workflow_id }}">1</span> of {{ total_steps }}
         </span>
         <button class="workflow-nav-btn workflow-next-btn"
-                onclick="SemPKM.workflowNavigate('{{ workflow_id }}', 1)"
+                data-action="workflow-navigate" data-workflow-id="{{ workflow_id }}" data-delta="1"
                 {% if total_steps <= 1 %}disabled{% endif %}>
             Next →
         </button>

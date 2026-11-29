@@ -19,7 +19,7 @@
      data-iri="{{ item.iri }}"
      data-label="{{ item.label }}"
      data-index="{{ index if index is not none else '' }}"
-     onclick="SemPKM.selectReference(this.dataset.fieldId, this.dataset.iri, this.dataset.label, this.dataset.index === '' ? null : Number(this.dataset.index))">
+     data-action="select-reference">
     <span class="suggestion-icon" style="color: {{ type_icon.color if type_icon else 'var(--color-text-muted)' }}">
         <i data-lucide="{{ type_icon.icon if type_icon else 'circle-dot' }}"></i>
     </span>

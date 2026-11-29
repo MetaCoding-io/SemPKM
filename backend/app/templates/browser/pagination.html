@@ -73,9 +73,11 @@
                    min="1"
                    max="{{ total_pages }}"
                    placeholder="#"
-                   onkeydown="if(event.key==='Enter'){var p=this.value;if(p>=1&&p<={{ total_pages }}){htmx.ajax('GET','{{ pag_base }}?page='+p+'&sort={{ sort_col | default('') }}&dir={{ sort_dir | default('asc') }}&filter={{ current_filter | urlencode }}&page_size={{ page_size }}{{ pag_extra }}',{target:this.closest('.group-editor-area'),swap:'innerHTML'})}}">
+                   data-total-pages="{{ total_pages }}"
+                   data-pag-url="{{ pag_base }}?page=__PAGE__&sort={{ sort_col | default('') }}&dir={{ sort_dir | default('asc') }}&filter={{ current_filter | urlencode }}&page_size={{ page_size }}{{ pag_extra }}"
+                   data-enter-action="pagination-go">
             <button class="pagination-btn btn-sm"
-                    onclick="var inp=this.previousElementSibling;var p=inp.value;if(p>=1&&p<={{ total_pages }}){htmx.ajax('GET','{{ pag_base }}?page='+p+'&sort={{ sort_col | default('') }}&dir={{ sort_dir | default('asc') }}&filter={{ current_filter | urlencode }}&page_size={{ page_size }}{{ pag_extra }}',{target:inp.closest('.group-editor-area'),swap:'innerHTML'})}">Go</button>
+                    data-action="pagination-go">Go</button>
         </span>
     </div>
 </div>

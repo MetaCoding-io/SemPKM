@@ -1736,8 +1736,7 @@ function _handleCreateObject(card, data) {
             '<i data-lucide="check-circle"></i> Created ' +
             (createdIri
               ? '<a class="copilot-iri-pill" href="#" title="' + _escapeAttr(createdIri) + '" ' +
-                'onclick="event.preventDefault();if(window.SemPKM.openTab){window.SemPKM.openTab(\'' +
-                _escapeJs(createdIri) + '\',\'' + _escapeJs(displayLabel) + '\')}">' +
+                'data-action="open-tab" data-iri="' + _escapeAttr(createdIri) + '" data-label="' + _escapeAttr(displayLabel) + '">' +
                 _escapeHtml(displayLabel) + '</a>'
               : _escapeHtml(displayLabel)) +
           '</div>';

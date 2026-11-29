@@ -264,9 +264,12 @@ def init_template_helpers(app) -> None:
     """
     manifest = _load_manifest()
 
+    from app.middleware.csp import get_csp_nonce
+
     env = app.state.templates.env
     env.filters["asset_url"] = _asset_url_filter
     env.globals["asset_manifest_available"] = _DYNAMIC_MANIFEST_FLAG
+    env.globals["csp_nonce"] = get_csp_nonce
 
     mode = "production" if manifest is not None else "development"
     logger.info("Asset template helpers registered (mode=%s)", mode)

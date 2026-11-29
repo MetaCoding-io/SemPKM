@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="{{ 'forms.css' | asset_url }}">
 <link rel="stylesheet" href="{{ 'views.css' | asset_url }}">
 <link rel="stylesheet" href="{{ 'settings.css' | asset_url }}">
-<link rel="stylesheet" href="{{ 'gridstack.css' | asset_url }}" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="{{ 'gridstack.css' | asset_url }}">
 {% endblock page_css %}
 
 {% block head %}
@@ -38,7 +38,7 @@
         <div class="pane-header">
             <span class="pane-title">Explorer</span>
             <button type="button" class="panel-btn explorer-capture-btn" id="quick-capture-btn"
-                    onclick="if(window.SemPKM && window.SemPKM.openQuickCapture){window.SemPKM.openQuickCapture();}"
+                    data-action="open-quick-capture"
                     title="Quick Capture (Alt+N)" aria-label="Quick Capture">
                 <i data-lucide="plus"></i>
                 <span>Capture</span>
@@ -102,13 +102,12 @@
             </div>
             <div class="explorer-section" id="section-canvases" data-panel-name="canvases">
                 <div class="explorer-section-header" draggable="true" role="button" tabindex="0" aria-expanded="false"
-                     onclick="SemPKM.toggleExplorerSection ? SemPKM.toggleExplorerSection(this) : this.parentElement.classList.toggle('expanded')"
-                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
+                     data-action="toggle-explorer-section">
                     <i data-lucide="grip-vertical" class="panel-grip"></i>
                     <i data-lucide="chevron-right" class="explorer-section-chevron"></i>
                     <span class="explorer-section-title">CANVASES</span>
                     <span class="explorer-header-actions">
-                        <button class="panel-btn explorer-action-btn" onclick="event.stopPropagation(); if(window.SemPKM && window.SemPKM.openCanvasTab){window.SemPKM.openCanvasTab();}" title="New Spatial Canvas" aria-label="New Spatial Canvas"><i data-lucide="plus"></i></button>
+                        <button class="panel-btn explorer-action-btn" data-action="open-canvas-tab" data-stop-propagation="true" title="New Spatial Canvas" aria-label="New Spatial Canvas"><i data-lucide="plus"></i></button>
                     </span>
                 </div>
                 <div class="explorer-section-body" id="canvases-tree"

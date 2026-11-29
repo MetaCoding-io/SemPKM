@@ -7,7 +7,7 @@
 <div class="property-creation-form" data-testid="property-creation-form">
   <div class="ccf-header">
     <h4 class="ccf-title">Create New Property</h4>
-    <button type="button" class="btn-sm ccf-close" onclick="closePropertyCreationForm()" title="Close">
+    <button type="button" class="btn-sm ccf-close" data-action="call" data-fn="closePropertyCreationForm" title="Close">
       <i data-lucide="x"></i>
     </button>
   </div>
@@ -36,13 +36,13 @@
         <div class="cpf-type-radios">
           <label class="cpf-radio-label">
             <input type="radio" name="prop_type" value="object" checked
-                   onchange="cpfToggleRangeField()">
+                   data-change-action="call" data-change-fn="cpfToggleRangeField">
             <span>Object Property</span>
             <span class="cpf-radio-hint">Links to another object</span>
           </label>
           <label class="cpf-radio-label">
             <input type="radio" name="prop_type" value="datatype"
-                   onchange="cpfToggleRangeField()">
+                   data-change-action="call" data-change-fn="cpfToggleRangeField">
             <span>Datatype Property</span>
             <span class="cpf-radio-hint">Holds a literal value</span>
           </label>
@@ -68,7 +68,7 @@
         <input type="hidden" id="cpf-domain" name="domain_iri" value="">
         <div id="cpf-domain-selected" class="ccf-selected-item" style="display:none;">
           <span class="ccf-selected-label"></span>
-          <button type="button" class="ccf-selected-clear" onclick="cpfClearField('domain')">&times;</button>
+          <button type="button" class="ccf-selected-clear" data-action="call" data-fn="cpfClearField" data-arg0="domain">&times;</button>
         </div>
       </div>
 
@@ -87,7 +87,7 @@
         <input type="hidden" id="cpf-range-object" name="" value="">
         <div id="cpf-range-object-selected" class="ccf-selected-item" style="display:none;">
           <span class="ccf-selected-label"></span>
-          <button type="button" class="ccf-selected-clear" onclick="cpfClearField('range-object')">&times;</button>
+          <button type="button" class="ccf-selected-clear" data-action="call" data-fn="cpfClearField" data-arg0="range-object">&times;</button>
         </div>
       </div>
 
@@ -120,7 +120,7 @@
 
     <div class="ccf-actions">
       <div id="cpf-result"></div>
-      <button type="button" class="btn-sm" onclick="closePropertyCreationForm()">Cancel</button>
+      <button type="button" class="btn-sm" data-action="call" data-fn="closePropertyCreationForm">Cancel</button>
       <button type="submit" class="btn-sm btn-primary">Create Property</button>
     </div>
   </form>

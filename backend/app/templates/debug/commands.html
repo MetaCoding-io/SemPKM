@@ -12,15 +12,15 @@
 
 <div class="card">
     <div class="tab-bar">
-        <button class="active" data-tab="form" onclick="switchTab('form')">Form</button>
-        <button data-tab="raw" onclick="switchTab('raw')">Raw JSON</button>
+        <button class="active" data-tab="form" data-action="call" data-fn="switchTab" data-scope="window" data-arg0="form">Form</button>
+        <button data-tab="raw" data-action="call" data-fn="switchTab" data-scope="window" data-arg0="raw">Raw JSON</button>
     </div>
 
     <!-- Form mode -->
     <div id="tab-form" class="tab-content active">
         <div class="form-group">
             <label for="command-type">Command Type</label>
-            <select id="command-type" onchange="switchCommandForm(this.value)">
+            <select id="command-type" data-change-action="call" data-change-fn="switchCommandForm" data-scope="window" data-pass-value="true">
                 <option value="object.create">object.create</option>
                 <option value="object.patch">object.patch</option>
                 <option value="body.set">body.set</option>
@@ -34,7 +34,7 @@
         </div>
 
         <div class="btn-group">
-            <button class="btn-primary" onclick="executeCommand()">Execute</button>
+            <button class="btn-primary" data-action="call" data-fn="executeCommand" data-scope="window">Execute</button>
         </div>
     </div>
 
@@ -46,7 +46,7 @@
         </div>
 
         <div class="btn-group">
-            <button class="btn-primary" onclick="executeRawCommand()">Execute</button>
+            <button class="btn-primary" data-action="call" data-fn="executeRawCommand" data-scope="window">Execute</button>
         </div>
     </div>
 </div>

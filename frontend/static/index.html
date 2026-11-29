@@ -14,7 +14,7 @@
     <script src="/js/app.js"></script>
     <script src="/js/auth.js"></script>
 </head>
-<body>
+<body data-boot="dev-health">
     <nav>
         <div class="nav-inner">
             <a href="/" class="brand">SemPKM</a>
@@ -55,22 +55,5 @@
             </p>
         </div>
     </main>
-
-    <script>
-        checkAuthStatus();
-
-        // Listen for htmx response to render health data
-        document.body.addEventListener("htmx:afterRequest", function(event) {
-            if (event.detail.pathInfo && event.detail.pathInfo.requestPath === "/api/health") {
-                try {
-                    var data = JSON.parse(event.detail.xhr.responseText);
-                    renderHealthData(data);
-                } catch (e) {
-                    document.getElementById("health-data").innerHTML =
-                        '<div class="error-box">Failed to load health data: ' + e.message + '</div>';
-                }
-            }
-        });
-    </script>
 </body>
 </html>
