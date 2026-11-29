@@ -33,12 +33,12 @@
     <span class="tbox-source-badge badge-user">user</span>
     <button type="button" class="tbox-edit-btn" data-testid="tbox-edit-btn"
             title="Edit this class"
-            onclick="event.stopPropagation(); openClassEditForm('{{ cls.iri }}');">
+            data-action="call" data-fn="openClassEditForm" data-arg0="{{ cls.iri }}" data-stop-propagation="true">
       <i data-lucide="pencil"></i>
     </button>
     <button type="button" class="tbox-delete-btn" data-testid="tbox-delete-btn"
             title="Delete this class"
-            onclick="event.stopPropagation(); openDeleteClassConfirm('{{ cls.iri }}');">
+            data-action="call" data-fn="openDeleteClassConfirm" data-arg0="{{ cls.iri }}" data-stop-propagation="true">
       <i data-lucide="trash-2"></i>
     </button>
     {% endif %}

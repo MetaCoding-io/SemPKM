@@ -4,7 +4,7 @@
   <div class="settings-search-bar">
     <i data-lucide="search" style="width:16px;height:16px;"></i>
     <input type="text" id="settings-search" class="settings-search-input"
-           placeholder="Search settings..." oninput="filterSettings(this.value)" autocomplete="off">
+           placeholder="Search settings..." data-input-action="call" data-input-fn="filterSettings" data-pass-value="true" autocomplete="off">
   </div>
 
   <div class="settings-layout">
@@ -15,7 +15,7 @@
       {% set cat_slug = category_name | lower | replace(' ', '-') %}
       <button class="settings-category-btn {% if loop.first %}active{% endif %}"
               data-category="{{ cat_slug }}"
-              onclick="SemPKM.showSettingsCategory('{{ cat_slug }}')">
+              data-action="show-settings-category">
         <i data-lucide="{% if cat_slug == 'general' %}sliders-horizontal{% elif 'appearance' in cat_slug or 'theme' in cat_slug %}palette{% elif 'editor' in cat_slug %}file-pen-line{% else %}settings{% endif %}" aria-hidden="true"></i>
         <span>{{ category_name }}</span>
       </button>
@@ -23,38 +23,38 @@
       {% if llm_config is not none %}
       <button class="settings-category-btn"
               data-category="llm-connection"
-              onclick="SemPKM.showSettingsCategory('llm-connection')">
+              data-action="show-settings-category">
         <i data-lucide="cpu" aria-hidden="true"></i>
         <span>LLM Connection</span>
       </button>
       {% endif %}
       <button class="settings-category-btn"
               data-category="virtual-filesystem"
-              onclick="SemPKM.showSettingsCategory('virtual-filesystem')">
+              data-action="show-settings-category">
         <i data-lucide="hard-drive" aria-hidden="true"></i>
         <span>Virtual Filesystem</span>
       </button>
       <button class="settings-category-btn"
               data-category="webid-profile"
-              onclick="SemPKM.showSettingsCategory('webid-profile')">
+              data-action="show-settings-category">
         <i data-lucide="globe" aria-hidden="true"></i>
         <span>WebID Profile</span>
       </button>
       <button class="settings-category-btn"
               data-category="authorized-apps"
-              onclick="SemPKM.showSettingsCategory('authorized-apps')">
+              data-action="show-settings-category">
         <i data-lucide="key" aria-hidden="true"></i>
         <span>Authorized Apps</span>
       </button>
       <button class="settings-category-btn"
               data-category="context-rules"
-              onclick="SemPKM.showSettingsCategory('context-rules')">
+              data-action="show-settings-category">
         <i data-lucide="brain" aria-hidden="true"></i>
         <span>Context Rules</span>
       </button>
       <button class="settings-category-btn"
               data-category="notifications"
-              onclick="SemPKM.showSettingsCategory('notifications')">
+              data-action="show-settings-category">
         <i data-lucide="bell" aria-hidden="true"></i>
         <span>Notifications</span>
       </button>
@@ -70,7 +70,7 @@
         <div class="settings-category-header">
           <h2 class="settings-category-title">{{ category_name }}</h2>
           <button class="settings-reset-all-btn"
-                  onclick="SemPKM.resetCategorySettings('{{ cat_id }}')">
+                  data-action="call" data-fn="resetCategorySettings" data-arg0="{{ cat_id }}">
             Reset to defaults
           </button>
         </div>
@@ -87,7 +87,7 @@
           <div class="settings-row-control">
             {% if setting.key in user_overrides %}
             <span class="settings-modified-badge">Modified</span>
-            <button class="settings-reset-btn" onclick="SemPKM.resetSingleSetting('{{ setting.key }}', this)">
+            <button class="settings-reset-btn" data-action="call" data-fn="resetSingleSetting" data-arg0="{{ setting.key }}" data-pass-el-last="true">
               Reset
             </button>
             {% endif %}

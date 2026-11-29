@@ -233,10 +233,15 @@ class TestNginxUnifiedSSE:
         assert 'add_header X-Content-Type-Options "nosniff" always;' in events_block
         assert 'add_header X-Frame-Options "DENY" always;' in events_block
 
-        # /browser/ SAMEORIGIN preserved
+        # /browser/ SAMEORIGIN preserved; per-request nonce CSP with
+        # frame-ancestors 'self' is emitted by FastAPI CSPMiddleware (no duplicate nginx CSP)
         browser_block = _extract_location_block(conf, "/browser/")
         assert 'add_header X-Frame-Options "SAMEORIGIN" always;' in browser_block
-        assert "frame-ancestors 'self'" in browser_block
+        assert "Content-Security-Policy" not in browser_block
+        from app.middleware.csp import build_csp_header
+        browser_csp = build_csp_header("test-nonce", allow_same_origin_framing=True)
+        assert "frame-ancestors 'self'" in browser_csp
+        assert "'unsafe-inline'" not in browser_csp.split("script-src")[1].split(";")[0]
 
     def test_nginx_preserves_port_on_redirects_and_sidebar_uses_trailing_slash(self):
         """Regression test: port-mapped deployments (:4000) must never lose port on redirects."""

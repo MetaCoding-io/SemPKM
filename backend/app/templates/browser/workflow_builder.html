@@ -36,17 +36,17 @@
   <div class="form-field">
     <label>Steps</label>
     <div id="wf-builder-steps"></div>
-    <button type="button" class="btn-secondary builder-add-block-btn" onclick="SemPKM._wfBuilderAddStep()">
+    <button type="button" class="btn-secondary builder-add-block-btn" data-action="call" data-fn="_wfBuilderAddStep">
       <i data-lucide="plus"></i> Add Step
     </button>
   </div>
 
   <!-- Actions -->
   <div class="form-actions">
-    <button type="button" class="btn-primary" id="wf-builder-save-btn" onclick="SemPKM._wfBuilderSave()">
+    <button type="button" class="btn-primary" id="wf-builder-save-btn" data-action="call" data-fn="_wfBuilderSave">
       <i data-lucide="save"></i> Save Workflow
     </button>
-    <button type="button" class="btn-secondary" onclick="SemPKM._wfBuilderCancel()">
+    <button type="button" class="btn-secondary" data-action="call" data-fn="_wfBuilderCancel">
       Cancel
     </button>
     <span class="builder-saving-indicator" id="wf-builder-saving" style="display:none;">Saving...</span>
@@ -69,7 +69,7 @@
       case 'view':
         return '<div class="block-config-fields">' +
           '<div class="form-field"><label>View</label>' +
-          '<select class="step-config-spec-iri" data-key="spec_iri" onchange="SemPKM._wfUpdateRendererFromView(this)"><option value="">Loading views...</option></select>' +
+          '<select class="step-config-spec-iri" data-key="spec_iri" data-change-action="call" data-change-fn="_wfUpdateRendererFromView" data-pass-el="true"><option value="">Loading views...</option></select>' +
           ' <span class="renderer-badge">' + (config.renderer_type ? '(' + config.renderer_type + ')' : '') + '</span>' +
           '<input type="hidden" class="wf-auto-renderer" data-key="renderer_type" value="' + escapeAttr(config.renderer_type || 'table') + '">' +
           '<small class="field-help">Choose a view to display. The view\'s own renderer (table/cards/graph) will be used.</small></div>' +
@@ -85,7 +85,7 @@
           '<div class="form-field"><label>Target Class IRI</label>' +
           '<small class="field-help">The RDF type IRI for the create form.</small>' +
           '<div class="reference-field">' +
-          '<input type="text" class="reference-search builder-class-search" placeholder="Search classes..." autocomplete="off" oninput="SemPKM._wfBuilderClassSearch(this)"' +
+          '<input type="text" class="reference-search builder-class-search" placeholder="Search classes..." autocomplete="off" data-input-action="call" data-input-fn="_wfBuilderClassSearch" data-pass-el="true"' +
           (config.target_class ? ' value="' + escapeAttr(config.target_class) + '"' : '') + '>' +
           '<input type="hidden" class="block-config-input" data-key="target_class" value="' + escapeAttr(config.target_class || '') + '">' +
           '<div class="suggestions-dropdown builder-suggestions"></div>' +
@@ -247,7 +247,7 @@
     row.dataset.stepIndex = idx;
 
     // Type select
-    var typeSelect = '<select class="block-type-select" onchange="SemPKM._wfBuilderTypeChanged(this)">';
+    var typeSelect = '<select class="block-type-select" data-change-action="call" data-change-fn="_wfBuilderTypeChanged" data-pass-el="true">';
     typeSelect += '<option value="">— Select type —</option>';
     validStepTypes.forEach(function(t) {
       typeSelect += '<option value="' + t + '"' + (step.type === t ? ' selected' : '') + '>' + t + '</option>';
@@ -262,7 +262,7 @@
         '<div class="form-field step-label-field"><input type="text" class="step-label-input" placeholder="Step label (optional)" value="' +
         escapeAttr(step.label || '') + '">' +
         '<small class="field-help">A label shown on the step tab (e.g. "Review", "Create").</small></div>' +
-        '<button type="button" class="btn-icon builder-remove-block-btn" onclick="SemPKM._wfBuilderRemoveStep(this)" title="Remove step">' +
+        '<button type="button" class="btn-icon builder-remove-block-btn" data-action="call" data-fn="_wfBuilderRemoveStep" data-pass-el="true" title="Remove step">' +
           '<i data-lucide="trash-2"></i></button>' +
       '</div>' +
       '<div class="block-row-fields">' +

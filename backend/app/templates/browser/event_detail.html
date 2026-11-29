@@ -1,5 +1,5 @@
 <div class="event-diff-panel">
-  <button type="button" class="event-diff-close" onclick="this.closest('.event-diff-container').innerHTML=''" title="Close" aria-label="Close diff">&times;</button>
+  <button type="button" class="event-diff-close" data-action="clear-closest" data-target=".event-diff-container" title="Close" aria-label="Close diff">&times;</button>
   {% if ('body.set' in detail.summary.operation_type or 'body.diff' in detail.summary.operation_type) and detail.body_diff %}
     {# Line-by-line body diff #}
     <div class="diff-body">

@@ -55,7 +55,7 @@
                             hx-vals='{"db_name": "{{ db.name }}"}'
                             hx-swap="none"
                             hx-trigger="change"
-                            onchange="this.nextElementSibling.value = this.options[this.selectedIndex].text">
+                            data-change-action="sync-select-label">
                         <option value="">-- Skip --</option>
                         {% for t in available_types %}
                         <option value="{{ t.iri }}"
@@ -89,7 +89,7 @@
                     hx-include="this, next input"
                     hx-swap="none"
                     hx-trigger="change"
-                    onchange="this.nextElementSibling.value = this.options[this.selectedIndex].text">
+                    data-change-action="sync-select-label">
                 <option value="">-- Skip --</option>
                 {% for t in available_types %}
                 <option value="{{ t.iri }}"

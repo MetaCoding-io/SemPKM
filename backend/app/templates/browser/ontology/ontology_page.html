@@ -9,13 +9,13 @@
     <button class="ontology-tab ontology-tab--active"
             data-tab="tbox"
             data-testid="ontology-tab-tbox"
-            onclick="switchOntologyTab(this, 'tbox')">
+            data-action="call" data-fn="switchOntologyTab" data-pass-el="true" data-arg0="tbox">
       TBox <span class="ontology-tab-hint">Classes</span>
     </button>
     <button class="ontology-tab"
             data-tab="rbox"
             data-testid="ontology-tab-rbox"
-            onclick="switchOntologyTab(this, 'rbox')"
+            data-action="call" data-fn="switchOntologyTab" data-pass-el="true" data-arg0="rbox"
             hx-get="/browser/ontology/rbox"
             hx-target="#ontology-rbox"
             hx-swap="innerHTML"
@@ -25,7 +25,7 @@
     <button class="ontology-tab"
             data-tab="abox"
             data-testid="ontology-tab-abox"
-            onclick="switchOntologyTab(this, 'abox')"
+            data-action="call" data-fn="switchOntologyTab" data-pass-el="true" data-arg0="abox"
             hx-get="/browser/ontology/abox"
             hx-target="#ontology-abox"
             hx-swap="innerHTML"
@@ -36,13 +36,13 @@
     <div class="ontology-tab-actions">
       {# Create Class button — right-aligned action group in tab bar #}
       <button class="btn-sm ccf-trigger-btn" data-testid="create-class-btn"
-              onclick="toggleClassCreationForm()"
+              data-action="call" data-fn="toggleClassCreationForm"
               title="Create a new class">
         <i data-lucide="plus"></i> Create Class
       </button>
       {# Create Property button #}
       <button class="btn-sm ccf-trigger-btn" data-testid="create-property-btn"
-              onclick="togglePropertyCreationForm()"
+              data-action="call" data-fn="togglePropertyCreationForm"
               title="Create a new property">
         <i data-lucide="plus"></i> Create Property
       </button>
@@ -51,7 +51,7 @@
 
   {# Class creation modal — loaded via htmx on demand #}
   <div id="class-creation-overlay" class="ccf-overlay" style="display:none;"
-       onclick="if(event.target===this)closeClassCreationForm()">
+       data-action="call" data-fn="closeClassCreationForm" data-self-only="true">
     <div class="ccf-modal"
          id="class-creation-container"
          hx-get="/browser/ontology/create-class-form"
@@ -62,7 +62,7 @@
 
   {# Property creation modal #}
   <div id="property-creation-overlay" class="ccf-overlay" style="display:none;"
-       onclick="if(event.target===this)closePropertyCreationForm()">
+       data-action="call" data-fn="closePropertyCreationForm" data-self-only="true">
     <div class="ccf-modal"
          id="property-creation-container"
          hx-get="/browser/ontology/create-property-form"
@@ -73,21 +73,21 @@
 
   {# Class edit modal #}
   <div id="class-edit-overlay" class="ccf-overlay" style="display:none;"
-       onclick="if(event.target===this)closeClassEditForm()">
+       data-action="call" data-fn="closeClassEditForm" data-self-only="true">
     <div class="ccf-modal" id="class-edit-container">
     </div>
   </div>
 
   {# Property edit modal #}
   <div id="property-edit-overlay" class="ccf-overlay" style="display:none;"
-       onclick="if(event.target===this)closePropertyEditForm()">
+       data-action="call" data-fn="closePropertyEditForm" data-self-only="true">
     <div class="ccf-modal" id="property-edit-container">
     </div>
   </div>
 
   {# Delete confirmation modal — fetches instance/subclass counts from server #}
   <div id="delete-confirm-overlay" class="ccf-overlay" style="display:none;"
-       onclick="if(event.target===this)closeDeleteConfirm()">
+       data-action="call" data-fn="closeDeleteConfirm" data-self-only="true">
     <div class="ccf-modal" id="delete-confirm-container">
     </div>
   </div>
@@ -103,21 +103,21 @@
               <button class="tbox-toggle-btn tbox-toggle-btn--active"
                       data-view="graph"
                       data-testid="tbox-toggle-graph"
-                      onclick="toggleTboxView(this, 'graph')"
+                      data-action="call" data-fn="toggleTboxView" data-pass-el="true" data-arg0="graph"
                       title="Graph view">
                 <i data-lucide="git-branch"></i> Graph
               </button>
               <button class="tbox-toggle-btn"
                       data-view="tree"
                       data-testid="tbox-toggle-tree"
-                      onclick="toggleTboxView(this, 'tree')"
+                      data-action="call" data-fn="toggleTboxView" data-pass-el="true" data-arg0="tree"
                       title="Tree view">
                 <i data-lucide="list-tree"></i> Tree
               </button>
             </div>
             {# Hide gist filter — visible in both views #}
             <label class="tbox-filter-toggle" title="Show only your mental model classes">
-              <input type="checkbox" id="tbox-hide-gist" onchange="toggleGistFilter(this.checked)">
+              <input type="checkbox" id="tbox-hide-gist" data-change-action="call" data-change-fn="toggleGistFilter" data-pass-checked="true">
               <span class="tbox-filter-label">Hide gist</span>
             </label>
           </div>

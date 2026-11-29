@@ -149,9 +149,9 @@
             <tbody>
               {% for item in results.results %}
               <tr class="lint-dashboard-row lint-severity-{{ item.severity | lower }}"
+                  role="button"
                   tabindex="0"
-                  onclick="SemPKM.openTab('{{ item.focus_node }}', '{{ item.object_label | e }}')"
-                  onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();SemPKM.openTab('{{ item.focus_node }}', '{{ item.object_label | e }}');}"
+                  data-action="open-tab" data-iri="{{ item.focus_node }}" data-label="{{ item.object_label | e }}"
                   title="{{ item.message | e }}">
                 <td class="severity-icon">
                   {% if item.severity == 'Violation' %}

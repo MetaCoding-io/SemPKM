@@ -309,7 +309,7 @@ async def tbox_search(
         escaped_label = cls["label"].replace("&", "&amp;").replace("<", "&lt;")
         items.append(
             f'<div class="parent-class-option" '
-            f'onclick="selectParentClass(this, \'{escaped_iri}\', \'{escaped_label}\')" '
+            f'data-action="call" data-fn="selectParentClass" data-pass-el="true" data-arg0="{escaped_iri}" data-arg1="{escaped_label}" '
             f'data-iri="{escaped_iri}" data-label="{escaped_label}">'
             f'<span class="parent-class-option-label">{escaped_label}</span>'
             f'<span class="parent-class-option-iri">{escaped_iri}</span>'

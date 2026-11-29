@@ -22,25 +22,24 @@
       {# Star / favorite button #}
       <button class="star-btn{% if is_favorite %} is-favorited{% endif %}"
               id="star-btn-{{ safe_id }}"
-              data-iri="{{ object_iri }}"
-              onclick="SemPKM.toggleFavorite('{{ object_iri }}')"
+              data-action="toggle-favorite" data-iri="{{ object_iri }}"
               title="{{ 'Remove from favorites' if is_favorite else 'Add to favorites' }}">
         <i data-lucide="star"></i>
       </button>
 
       <button class="refresh-btn"
-              onclick="SemPKM.refreshObjectTab('{{ object_iri }}')"
+              data-action="refresh-object-tab" data-iri="{{ object_iri }}"
               title="Refresh">
         <i data-lucide="refresh-cw"></i>
       </button>
 
       <button class="btn btn-sm mode-toggle" id="mode-toggle-{{ safe_id }}"
-              onclick="SemPKM.toggleObjectMode('{{ safe_id }}', '{{ object_iri }}')"
+              data-action="toggle-object-mode" data-safe-id="{{ safe_id }}" data-iri="{{ object_iri }}"
               title="Toggle Edit (Alt+E)">
         Edit
       </button>
       <button class="btn btn-sm btn-save" id="save-btn-{{ safe_id }}"
-              onclick="SemPKM.saveCurrentObject()" title="Save (Alt+S)" style="display: none;">
+              data-action="save-current-object" title="Save (Alt+S)" style="display: none;">
         Save
       </button>
     </div>
@@ -84,10 +83,10 @@
         </div>
         <div class="object-editor-section" id="editor-section-{{ safe_id }}">
           <div class="editor-toolbar">
-            <button type="button" class="editor-btn" onclick="SemPKM.editorAction('bold')" title="Bold (Ctrl+B)"><b>B</b></button>
-            <button type="button" class="editor-btn" onclick="SemPKM.editorAction('italic')" title="Italic (Ctrl+I)"><i>I</i></button>
-            <button type="button" class="editor-btn" onclick="SemPKM.editorAction('heading')" title="Heading">H</button>
-            <button type="button" class="editor-btn" onclick="SemPKM.editorAction('link')" title="Link">&#128279;</button>
+            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button>
+            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="heading" title="Heading">H</button>
+            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="link" title="Link">&#128279;</button>
             <span class="editor-toolbar-separator"></span>
             <span class="editor-status" id="editor-status"></span>
           </div>

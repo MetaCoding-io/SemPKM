@@ -2428,15 +2428,14 @@ async def get_canvas_htmx_block(
             if prop_rows_html
             else ""
         )
-        open_onclick = _open_tab_onclick(target_iri, obj_title)
-
         fragment = (
             f'<div class="canvas-htmx-block canvas-htmx-object-embed" data-block-type="object-embed" '
             f'data-iri="{html.escape(target_iri, quote=True)}">'
             f'<div class="canvas-htmx-header">'
             f'<span class="canvas-htmx-type-badge" style="--badge-color:{html.escape(str(type_color), quote=True)}">'
             f'{html.escape(type_label)}</span>'
-            f'<button type="button" class="canvas-htmx-open-btn" onclick="{open_onclick}">Open</button>'
+            f'<button type="button" class="canvas-htmx-open-btn" data-action="open-tab" '
+            f'data-iri="{html.escape(target_iri, quote=True)}" data-label="{html.escape(obj_title, quote=True)}">Open</button>'
             f'</div>'
             f'<div class="canvas-htmx-obj-title">{html.escape(obj_title)}</div>'
             f'{props_section}'
@@ -2585,10 +2584,10 @@ async def get_canvas_htmx_block(
         item_label = resolved_all.get(item_iri) or humanize_iri(item_iri)
         t_iri = type_map.get(item_iri)
         t_label = _clean_type_label(t_iri, resolved_all.get(t_iri)) if t_iri else "Object"
-        row_onclick = _open_tab_onclick(item_iri, item_label)
         rows_html.append(
             f'<tr>'
-            f'<td><a href="#" class="canvas-htmx-link" onclick="{row_onclick}">{html.escape(item_label)}</a></td>'
+            f'<td><a href="#" class="canvas-htmx-link" data-action="open-tab" '
+            f'data-iri="{html.escape(item_iri, quote=True)}" data-label="{html.escape(item_label, quote=True)}">{html.escape(item_label)}</a></td>'
             f'<td><span class="canvas-htmx-type-pill">{html.escape(t_label)}</span></td>'
             f'</tr>'
         )

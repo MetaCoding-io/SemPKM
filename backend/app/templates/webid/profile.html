@@ -160,7 +160,7 @@
         <div class="section-label">WebID URI</div>
         <div class="mono-block">
           <code id="webid-uri">{{ webid_uri }}</code>
-          <button class="copy-btn" onclick="copyText('webid-uri')">Copy</button>
+          <button type="button" class="copy-btn" id="copy-webid-uri-btn">Copy</button>
         </div>
       </div>
 
@@ -168,7 +168,7 @@
       <div class="section">
         <div class="section-label">Public Key Fingerprint (SHA-256)</div>
         <div class="fingerprint-text">{{ fingerprint }}</div>
-        <button class="copy-btn" style="margin-top: 0.5rem;" onclick="copyPem()">Copy PEM</button>
+        <button type="button" class="copy-btn" style="margin-top: 0.5rem;" id="copy-pem-btn">Copy PEM</button>
       </div>
       {% endif %}
 
@@ -209,6 +209,10 @@
         navigator.clipboard.writeText(el.textContent.trim());
       }
     }
+    var uriBtn = document.getElementById('copy-webid-uri-btn');
+    if (uriBtn) uriBtn.addEventListener('click', function() { copyText('webid-uri'); });
+    var pemBtn = document.getElementById('copy-pem-btn');
+    if (pemBtn) pemBtn.addEventListener('click', copyPem);
   </script>
 </body>
 </html>

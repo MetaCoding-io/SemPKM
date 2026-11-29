@@ -30,6 +30,7 @@ import jinja2
 import pytest
 
 import app.template_helpers as th
+from app.middleware.csp import get_csp_nonce
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 FRONTEND_DIR = REPO_ROOT / "frontend"
@@ -61,6 +62,7 @@ def _make_jinja_env() -> jinja2.Environment:
     )
     env.filters["asset_url"] = th.asset_url
     env.globals["asset_manifest_available"] = th.is_asset_manifest_available()
+    env.globals["csp_nonce"] = get_csp_nonce
     return env
 
 

@@ -437,17 +437,17 @@ def _build_triple_card(t):
     # Make subject and object clickable to open in dockview
     s_iri_escaped = escape(s_iri, quote=True)
     o_iri_escaped = escape(o_iri, quote=True)
-    s_label_escaped = escape(s_display, quote=True).replace("'", "\\'")
-    o_label_escaped = escape(o_display, quote=True).replace("'", "\\'")
+    s_label_escaped = escape(s_display, quote=True)
+    o_label_escaped = escape(o_display, quote=True)
 
     s_link = (
         f'<a href="#" class="inference-card-subject inference-card-link" '
-        f"onclick=\"openTab('{s_iri_escaped}', '{s_label_escaped}'); return false;\">"
+        f'data-action="open-tab" data-iri="{s_iri_escaped}" data-label="{s_label_escaped}">'
         f'{s_display}</a>'
     )
     o_link = (
         f'<a href="#" class="inference-card-object inference-card-link" '
-        f"onclick=\"openTab('{o_iri_escaped}', '{o_label_escaped}'); return false;\">"
+        f'data-action="open-tab" data-iri="{o_iri_escaped}" data-label="{o_label_escaped}">'
         f'{o_display}</a>'
     )
 

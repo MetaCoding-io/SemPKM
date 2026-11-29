@@ -346,28 +346,28 @@
 
     <!-- Tab Bar -->
     <div class="model-detail-tabs" role="tablist">
-        <button class="model-tab active" role="tab" aria-selected="true" data-tab="schema" onclick="switchModelTab('schema')">
+        <button class="model-tab active" role="tab" aria-selected="true" data-tab="schema" data-action="call" data-fn="switchModelTab" data-arg0="schema">
             <i data-lucide="list"></i> Schema
         </button>
-        <button class="model-tab" role="tab" aria-selected="false" data-tab="shapes" onclick="switchModelTab('shapes')">
+        <button class="model-tab" role="tab" aria-selected="false" data-tab="shapes" data-action="call" data-fn="switchModelTab" data-arg0="shapes">
             <i data-lucide="shield-check"></i> Shapes
             <span class="tab-count-badge">{{ detail.stats.shapes }}</span>
         </button>
-        <button class="model-tab" role="tab" aria-selected="false" data-tab="docs" onclick="switchModelTab('docs')"
+        <button class="model-tab" role="tab" aria-selected="false" data-tab="docs" data-action="call" data-fn="switchModelTab" data-arg0="docs"
                 hx-get="/admin/models/{{ detail.info.model_id }}/docs"
                 hx-target="#docs-content"
                 hx-swap="innerHTML"
                 hx-trigger="click once">
             <i data-lucide="book-open"></i> Documentation
         </button>
-        <button class="model-tab" role="tab" aria-selected="false" data-tab="relationships" onclick="switchModelTab('relationships')"
+        <button class="model-tab" role="tab" aria-selected="false" data-tab="relationships" data-action="call" data-fn="switchModelTab" data-arg0="relationships"
                 hx-get="/admin/models/{{ detail.info.model_id }}/ontology-diagram"
                 hx-target="#relationships-content"
                 hx-swap="innerHTML"
                 hx-trigger="click once">
             <i data-lucide="git-branch"></i> Relationships
         </button>
-        <button class="model-tab" role="tab" aria-selected="false" data-tab="inference" onclick="switchModelTab('inference')"
+        <button class="model-tab" role="tab" aria-selected="false" data-tab="inference" data-action="call" data-fn="switchModelTab" data-arg0="inference"
                 hx-get="/admin/models/{{ detail.info.model_id }}/entailment"
                 hx-target="#inference-content"
                 hx-swap="innerHTML"
@@ -395,7 +395,7 @@
                             <h3>{{ td.label }}</h3>
                             <code class="type-local-name">{{ td.local_name }}</code>
                         </div>
-                        <button class="flip-btn" onclick="flipCard('{{ td.local_name }}')" title="Show analytics" aria-label="Show {{ td.label }} analytics">
+                        <button class="flip-btn" data-action="call" data-fn="flipCard" data-arg0="{{ td.local_name }}" title="Show analytics" aria-label="Show {{ td.label }} analytics">
                             <i data-lucide="bar-chart-3"></i>
                         </button>
                         {% if td.comment %}
@@ -503,7 +503,7 @@
                             <i data-lucide="{{ td.icon }}" style="color: {{ td.color }}"></i>
                             <h3>{{ td.label }} &mdash; Analytics</h3>
                         </div>
-                        <button class="flip-btn" onclick="flipCard('{{ td.local_name }}')" title="Show schema" aria-label="Show {{ td.label }} schema">
+                        <button class="flip-btn" data-action="call" data-fn="flipCard" data-arg0="{{ td.local_name }}" title="Show schema" aria-label="Show {{ td.label }} schema">
                             <i data-lucide="list"></i>
                         </button>
                     </div>

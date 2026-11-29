@@ -37,10 +37,10 @@
 
     <!-- Actions -->
     <div class="form-actions">
-      <button type="button" class="btn-primary" id="builder-save-btn" onclick="SemPKM._builderSave()">
+      <button type="button" class="btn-primary" id="builder-save-btn" data-action="call" data-fn="_builderSave">
         <i data-lucide="save"></i> Save Dashboard
       </button>
-      <button type="button" class="btn-secondary" onclick="SemPKM._builderCancel()">
+      <button type="button" class="btn-secondary" data-action="call" data-fn="_builderCancel">
         Cancel
       </button>
       <span class="builder-saving-indicator" id="builder-saving" style="display:none;">Saving...</span>
@@ -129,7 +129,7 @@
         return '<div class="block-config-fields">' +
           '<div class="form-field"><label>Target Class IRI</label>' +
           '<div class="reference-field">' +
-          '<input type="text" class="reference-search builder-class-search" placeholder="Search classes..." autocomplete="off" oninput="SemPKM._builderClassSearch(this)"' +
+          '<input type="text" class="reference-search builder-class-search" placeholder="Search classes..." autocomplete="off" data-input-action="call" data-input-fn="_builderClassSearch" data-pass-el="true"' +
           (config.target_class ? ' value="' + escapeAttr(config.target_class) + '"' : '') + '>' +
           '<input type="hidden" class="block-config-input" data-key="target_class" value="' + escapeAttr(config.target_class || '') + '">' +
           '<div class="suggestions-dropdown builder-suggestions"></div>' +
@@ -138,7 +138,7 @@
         return '<div class="block-config-fields">' +
           '<div class="form-field"><label>Object IRI</label>' +
           '<div class="reference-field">' +
-          '<input type="text" class="reference-search builder-object-search" placeholder="Search objects..." autocomplete="off" oninput="SemPKM._builderObjectSearch(this)"' +
+          '<input type="text" class="reference-search builder-object-search" placeholder="Search objects..." autocomplete="off" data-input-action="call" data-input-fn="_builderObjectSearch" data-pass-el="true"' +
           (config.object_iri ? ' value="' + escapeAttr(config.object_iri) + '"' : '') + '>' +
           '<input type="hidden" class="block-config-input" data-key="object_iri" value="' + escapeAttr(config.object_iri || '') + '">' +
           '<div class="suggestions-dropdown builder-suggestions"></div>' +
@@ -221,12 +221,12 @@
     return '<div class="fg-slot-row">' +
       '<input type="text" class="fg-slot-name" data-fg-slot-name placeholder="Slot name (e.g. note)" value="' + escapeAttr(slot.name || '') + '">' +
       '<div class="reference-field fg-slot-class-field">' +
-        '<input type="text" class="reference-search builder-class-search fg-slot-class-search" placeholder="Search classes..." autocomplete="off" oninput="SemPKM._builderClassSearch(this)"' +
+        '<input type="text" class="reference-search builder-class-search fg-slot-class-search" placeholder="Search classes..." autocomplete="off" data-input-action="call" data-input-fn="_builderClassSearch" data-pass-el="true"' +
         (slot.target_class ? ' value="' + escapeAttr(slot.target_class) + '"' : '') + '>' +
         '<input type="hidden" data-fg-slot-class value="' + escapeAttr(slot.target_class || '') + '">' +
         '<div class="suggestions-dropdown builder-suggestions"></div>' +
       '</div>' +
-      '<button type="button" class="btn-icon fg-remove-btn" title="Remove slot" onclick="this.closest(\'.fg-slot-row\').remove(); SemPKM._fgSyncEdgeDropdowns();">' +
+      '<button type="button" class="btn-icon fg-remove-btn" title="Remove slot" data-action="remove-parent" data-target=".fg-slot-row" data-after-fn="_fgSyncEdgeDropdowns">' +
         '<i data-lucide="x"></i></button>' +
     '</div>';
   }
@@ -244,7 +244,7 @@
       '<select class="fg-edge-source" data-fg-edge-source>' + srcOpts + '</select>' +
       '<select class="fg-edge-target" data-fg-edge-target>' + tgtOpts + '</select>' +
       '<input type="text" class="fg-edge-pred" data-fg-edge-pred placeholder="Predicate IRI" value="' + escapeAttr(edge.predicate || '') + '">' +
-      '<button type="button" class="btn-icon fg-remove-btn" title="Remove edge" onclick="this.closest(\'.fg-edge-row\').remove();">' +
+      '<button type="button" class="btn-icon fg-remove-btn" title="Remove edge" data-action="remove-parent" data-target=".fg-edge-row">' +
         '<i data-lucide="x"></i></button>' +
     '</div>';
   }
@@ -265,12 +265,12 @@
       '<div class="form-field">' +
         '<label>Slots</label>' +
         '<div id="fg-slots-list">' + slotsHTML + '</div>' +
-        '<button type="button" class="fg-add-btn" onclick="SemPKM._fgAddSlot()"><i data-lucide="plus"></i> Add Slot</button>' +
+        '<button type="button" class="fg-add-btn" data-action="call" data-fn="_fgAddSlot"><i data-lucide="plus"></i> Add Slot</button>' +
       '</div>' +
       '<div class="form-field">' +
         '<label>Edges</label>' +
         '<div id="fg-edges-list">' + edgesHTML + '</div>' +
-        '<button type="button" class="fg-add-btn" onclick="SemPKM._fgAddEdge()"><i data-lucide="plus"></i> Add Edge</button>' +
+        '<button type="button" class="fg-add-btn" data-action="call" data-fn="_fgAddEdge"><i data-lucide="plus"></i> Add Edge</button>' +
       '</div>' +
     '</div>';
   }

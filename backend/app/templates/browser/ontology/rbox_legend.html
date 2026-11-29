@@ -42,7 +42,7 @@
           <td class="rbox-actions-cell">
             <button type="button" class="rbox-edit-btn" data-testid="rbox-edit-btn"
                     title="Edit this property"
-                    onclick="openPropertyEditForm('{{ p.iri | urlencode }}')">
+                    data-action="call" data-fn="openPropertyEditForm" data-arg0="{{ p.iri | urlencode }}">
               <i data-lucide="pencil"></i>
             </button>
             <button type="button" class="rbox-delete-btn" data-testid="rbox-delete-btn"

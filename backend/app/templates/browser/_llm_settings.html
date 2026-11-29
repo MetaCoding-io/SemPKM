@@ -11,7 +11,7 @@
     <input type="text" class="settings-text-input" id="llm-api-base-url"
            value="{{ llm_config.api_base_url }}"
            placeholder="https://api.openai.com"
-           oninput="SemPKM.llmSettingChanged('api_base_url', this.value)"
+           data-input-action="call" data-input-fn="llmSettingChanged" data-arg0="api_base_url" data-pass-value="true"
            autocomplete="off">
   </div>
 </div>
@@ -28,7 +28,7 @@
     <input type="password" class="settings-text-input" id="llm-api-key"
            placeholder="{{ '••••••••' if llm_config.api_key_set else 'Enter API key' }}"
            autocomplete="new-password"
-           oninput="SemPKM.llmSettingChanged('api_key', this.value)">
+           data-input-action="call" data-input-fn="llmSettingChanged" data-arg0="api_key" data-pass-value="true">
   </div>
 </div>
 
@@ -42,7 +42,7 @@
       <input type="text" class="settings-text-input" id="llm-default-model"
              value="{{ llm_config.default_model }}"
              placeholder="e.g. gpt-4o or llama3"
-             oninput="SemPKM.llmSettingChanged('default_model', this.value)"
+             data-input-action="call" data-input-fn="llmSettingChanged" data-arg0="default_model" data-pass-value="true"
              autocomplete="off">
     </div>
     <button class="settings-action-btn"

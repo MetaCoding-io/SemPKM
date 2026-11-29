@@ -74,7 +74,7 @@
             {% endif %}
             <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem;">
                 <code id="new-token-value" style="background: var(--color-bg-elevated, #1a1a2e); padding: 0.4rem 0.75rem; border-radius: 4px; font-size: 0.85rem; word-break: break-all; flex: 1;">{{ new_token }}</code>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="copyToken()" id="copy-token-btn">Copy</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-action="call" data-fn="copyToken" id="copy-token-btn">Copy</button>
             </div>
             <p style="margin: 0; color: var(--color-warning, #e6a817); font-size: 0.85rem;">
                 ⚠️ This key will only be shown once. Copy it now.

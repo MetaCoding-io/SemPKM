@@ -37,7 +37,7 @@
                         {# Dashboard mode: first column emits context, no tab navigation #}
                         {% if loop.first %}
                     <a href="#" class="table-row-link"
-                       onclick="emitDashboardContext('{{ row.s }}', this); return false;">
+                       data-action="emit-dashboard-context" data-iri="{{ row.s }}">
                         {{ row[col] or labels.get(row.s, row.s) }}
                     </a>
                         {% else %}
@@ -46,7 +46,7 @@
                     {% elif source_model == 'user' %}
                         {% if row[col] and row[col].startswith('http') %}
                     <a href="#" class="table-row-link"
-                       onclick="if(SemPKM.openTab){SemPKM.openTab('{{ row[col] }}', '{{ row[col] | replace("'", "\\'") }}')};return false;">
+                       data-action="open-tab" data-iri="{{ row[col] }}" data-label="{{ row[col] }}">
                         {{ row[col] }}
                     </a>
                         {% else %}
@@ -54,7 +54,7 @@
                         {% endif %}
                     {% elif loop.first %}
                     <a href="#" class="table-row-link"
-                       onclick="SemPKM.openTab('{{ row.s }}', '{{ labels.get(row.s, row[col]) | replace("'", "\\'") }}'); return false;">
+                       data-action="open-tab" data-iri="{{ row.s }}" data-label="{{ labels.get(row.s, row[col]) }}">
                         {{ row[col] or labels.get(row.s, row.s) }}
                     </a>
                     {% else %}

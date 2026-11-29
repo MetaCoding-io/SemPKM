@@ -192,7 +192,7 @@
       emptyMount.className = 'vfs-mount-empty';
       emptyMount.innerHTML =
         '<span>No custom mounts yet.</span> ' +
-        '<a href="#" class="vfs-mount-empty-link" onclick="openMountSettings(); return false;">Create one in Settings</a>';
+        '<a href="#" class="vfs-mount-empty-link" data-action="open-mount-settings">Create one in Settings</a>';
       body.appendChild(emptyMount);
     }
 

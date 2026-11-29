@@ -49,9 +49,10 @@
 {% set obj_icon = obj.icon if obj.icon else {'icon': 'circle', 'color': 'var(--color-text-faint)', 'size': 14} %}
 <div class="tree-leaf" data-testid="tag-object"
      data-iri="{{ obj.iri }}"
+     data-label="{{ obj.label }}"
      draggable="true"
-     ondragstart="var thisIri = '{{ obj.iri }}'; var thisLabel = '{{ obj.label }}'; event.dataTransfer.setData('text/iri', thisIri); event.dataTransfer.setData('text/label', thisLabel); event.dataTransfer.effectAllowed = 'copy'; window.SemPKM.__canvasDragPayload = { iri: thisIri, label: thisLabel };"
-     data-action="tree-leaf-click" data-iri="{{ obj.iri }}" data-label="{{ obj.label }}">
+     data-drag-action="object-leaf"
+     data-action="tree-leaf-click">
     <i data-lucide="{{ obj_icon.icon }}"
        class="tree-leaf-icon"
        style="color: {{ obj_icon.color }}; width: {{ obj_icon.size or 14 }}px; height: {{ obj_icon.size or 14 }}px; flex-shrink: 0;"></i>

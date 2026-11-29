@@ -57,7 +57,7 @@
                                 hx-vals='{"type_iri": "{{ type_iri }}", "fm_key": "{{ fm.key }}"}'
                                 hx-swap="none"
                                 hx-trigger="change"
-                                onchange="toggleCustomIri(this)">
+                                data-change-action="call" data-change-fn="toggleCustomIri" data-pass-el="true">
                             <option value="">-- Skip --</option>
                             {% for prop in type_info.properties %}
                             <option value="{{ prop.path }}"

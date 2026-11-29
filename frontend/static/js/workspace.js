@@ -3803,7 +3803,7 @@
           html += '<div class="relation-detail-row">' +
             '<span class="relation-detail-label">Event</span>' +
             '<span class="relation-detail-value">' +
-            '<span class="event-link" onclick="showEventInLog()">' +
+            '<span class="event-link" data-action="show-event-in-log">' +
             'View in Event Log</span></span>' +
             '</div>';
         }
@@ -3811,10 +3811,10 @@
         // Delete button for user-asserted edges only
         if (data.source !== 'inferred') {
           html += '<div class="relation-detail-row">' +
-            '<button class="btn-danger-sm" onclick="deleteEdge(\'' +
-            _escAttr(subjectIri) + '\', \'' +
-            _escAttr(predicateIri) + '\', \'' +
-            _escAttr(targetIri) + '\')">Delete relationship</button>' +
+            '<button class="btn-danger-sm" data-action="delete-edge" ' +
+            'data-subject-iri="' + _escAttr(subjectIri) + '" ' +
+            'data-predicate-iri="' + _escAttr(predicateIri) + '" ' +
+            'data-target-iri="' + _escAttr(targetIri) + '">Delete relationship</button>' +
             '</div>';
         }
 
@@ -5137,10 +5137,10 @@
         html += '</span>';
         html += '  </div>';
         html += '  <div class="mount-list-item-actions">';
-        html += '    <button class="btn-secondary-sm" onclick="mountEdit(\'' +
-                escapeAttr(m.id) + '\')">Edit</button>';
-        html += '    <button class="btn-danger-sm" onclick="mountDelete(\'' +
-                escapeAttr(m.id) + '\', \'' + escapeAttr(m.name) + '\')">Delete</button>';
+        html += '    <button class="btn-secondary-sm" data-action="mount-edit" data-mount-id="' +
+                escapeAttr(m.id) + '">Edit</button>';
+        html += '    <button class="btn-danger-sm" data-action="mount-delete" data-mount-id="' +
+                escapeAttr(m.id) + '" data-mount-name="' + escapeAttr(m.name) + '">Delete</button>';
         html += '  </div>';
         html += '</div>';
       });
@@ -5524,7 +5524,7 @@
       '</div>' +
       '<div class="prop-field">' +
         '<label>RDF Property</label>' +
-        '<select class="prop-predicate" onchange="SemPKM.handlePredicateChange(this)">' +
+        '<select class="prop-predicate" data-change-action="handle-predicate-change">' +
           buildPredicateOptions() +
         '</select>' +
         '<input type="text" class="prop-custom-iri" placeholder="Custom IRI (http://…)" style="display:none; margin-top:4px;" autocomplete="off">' +
@@ -5535,7 +5535,7 @@
           buildDatatypeOptions() +
         '</select>' +
       '</div>' +
-      '<button type="button" class="prop-remove" onclick="SemPKM.removePropertyRow(\'' + rowId + '\')" title="Remove property">' +
+      '<button type="button" class="prop-remove" data-action="remove-property-row" data-row-id="' + rowId + '" title="Remove property">' +
         '<i data-lucide="trash-2"></i>' +
       '</button>';
 

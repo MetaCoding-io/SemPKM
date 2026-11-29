@@ -8,7 +8,7 @@
 <div class="class-creation-form" data-testid="class-creation-form">
   <div class="ccf-header">
     <h4 class="ccf-title">Create New Class</h4>
-    <button type="button" class="btn-sm ccf-close" onclick="closeClassCreationForm()" title="Close">
+    <button type="button" class="btn-sm ccf-close" data-action="call" data-fn="closeClassCreationForm" title="Close">
       <i data-lucide="x"></i>
     </button>
   </div>
@@ -18,7 +18,7 @@
         hx-target="#ccf-result"
         hx-swap="innerHTML"
         hx-indicator="#ccf-spinner"
-        hx-on::config-request="SemPKM.serializeProperties(); event.detail.parameters['properties'] = document.getElementById('ccf-properties').value">
+        data-htmx-serialize-props="create">
 
     {# ═══════════════════════════════════════════════
        Section 1: Class Identity
@@ -66,7 +66,7 @@
         <input type="hidden" id="ccf-icon" name="icon" value="">
         <div class="icon-picker" data-testid="icon-picker">
           <input type="text" class="icon-picker-search" placeholder="Search icons…"
-                 oninput="SemPKM.filterIconPicker(this.value)" autocomplete="off">
+                 data-input-action="call" data-input-fn="filterIconPicker" data-pass-value="true" autocomplete="off">
           <div class="icon-picker-grid" id="icon-picker-grid">
             {% set icons = [
               'file-text', 'book', 'lightbulb', 'user', 'calendar', 'tag', 'folder',
@@ -78,7 +78,7 @@
             ] %}
             {% for icon_name in icons %}
             <button type="button" class="icon-picker-cell" data-icon="{{ icon_name }}"
-                    onclick="SemPKM.selectIcon(this, '{{ icon_name }}')" title="{{ icon_name }}">
+                    data-action="call" data-fn="selectIcon" data-pass-el="true" data-arg0="{{ icon_name }}" title="{{ icon_name }}">
               <i data-lucide="{{ icon_name }}"></i>
             </button>
             {% endfor %}
@@ -92,39 +92,39 @@
         <input type="hidden" id="ccf-icon-color" name="icon_color" value="">
         <div class="color-picker-row" id="color-picker-row">
           <button type="button" class="color-swatch color-swatch--selected" data-color=""
-                  onclick="SemPKM.selectIconColor(this, '')" title="Default">
+                  data-action="call" data-fn="selectIconColor" data-pass-el="true" data-arg0="" title="Default">
             <span style="background: var(--color-text-muted);"></span>
           </button>
           <button type="button" class="color-swatch" data-color="#6366f1"
-                  onclick="SemPKM.selectIconColor(this, '#6366f1')" title="Indigo">
+                  data-action="call" data-fn="selectIconColor" data-pass-el="true" data-arg0="#6366f1" title="Indigo">
             <span style="background: #6366f1;"></span>
           </button>
           <button type="button" class="color-swatch" data-color="#8b5cf6"
-                  onclick="SemPKM.selectIconColor(this, '#8b5cf6')" title="Purple">
+                  data-action="call" data-fn="selectIconColor" data-pass-el="true" data-arg0="#8b5cf6" title="Purple">
             <span style="background: #8b5cf6;"></span>
           </button>
           <button type="button" class="color-swatch" data-color="#ec4899"
-                  onclick="SemPKM.selectIconColor(this, '#ec4899')" title="Pink">
+                  data-action="call" data-fn="selectIconColor" data-pass-el="true" data-arg0="#ec4899" title="Pink">
             <span style="background: #ec4899;"></span>
           </button>
           <button type="button" class="color-swatch" data-color="#ef4444"
-                  onclick="SemPKM.selectIconColor(this, '#ef4444')" title="Red">
+                  data-action="call" data-fn="selectIconColor" data-pass-el="true" data-arg0="#ef4444" title="Red">
             <span style="background: #ef4444;"></span>
           </button>
           <button type="button" class="color-swatch" data-color="#f59e0b"
-                  onclick="SemPKM.selectIconColor(this, '#f59e0b')" title="Amber">
+                  data-action="call" data-fn="selectIconColor" data-pass-el="true" data-arg0="#f59e0b" title="Amber">
             <span style="background: #f59e0b;"></span>
           </button>
           <button type="button" class="color-swatch" data-color="#10b981"
-                  onclick="SemPKM.selectIconColor(this, '#10b981')" title="Emerald">
+                  data-action="call" data-fn="selectIconColor" data-pass-el="true" data-arg0="#10b981" title="Emerald">
             <span style="background: #10b981;"></span>
           </button>
           <button type="button" class="color-swatch" data-color="#3b82f6"
-                  onclick="SemPKM.selectIconColor(this, '#3b82f6')" title="Blue">
+                  data-action="call" data-fn="selectIconColor" data-pass-el="true" data-arg0="#3b82f6" title="Blue">
             <span style="background: #3b82f6;"></span>
           </button>
           <button type="button" class="color-swatch" data-color="#06b6d4"
-                  onclick="SemPKM.selectIconColor(this, '#06b6d4')" title="Cyan">
+                  data-action="call" data-fn="selectIconColor" data-pass-el="true" data-arg0="#06b6d4" title="Cyan">
             <span style="background: #06b6d4;"></span>
           </button>
         </div>
@@ -153,7 +153,7 @@
                  name="q">
           <div class="parent-class-selected" id="ccf-parent-label">
             <span class="parent-class-tag">owl:Thing</span>
-            <button type="button" class="parent-class-clear" onclick="SemPKM.clearParentClass()" title="Reset to owl:Thing">
+            <button type="button" class="parent-class-clear" data-action="call" data-fn="clearParentClass" title="Reset to owl:Thing">
               <i data-lucide="x"></i>
             </button>
           </div>
@@ -173,7 +173,7 @@
           <div class="property-rows" id="property-rows">
             {# Default description property — pre-populated via JS below #}
           </div>
-          <button type="button" class="btn-sm btn-add-property" onclick="SemPKM.addPropertyRow()">
+          <button type="button" class="btn-sm btn-add-property" data-action="call" data-fn="addPropertyRow">
             <i data-lucide="plus"></i> Add Property
           </button>
         </div>

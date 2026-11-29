@@ -41,7 +41,7 @@
           <h4 class="docs-card-title">{{ tour.title }}</h4>
           <p class="docs-card-desc">{{ tour.desc }}</p>
         </div>
-        <button class="btn docs-card-btn" onclick="window.location.href='{{ tour.url }}'">
+        <button class="btn docs-card-btn" data-action="navigate-url" data-url="{{ tour.url }}">
           Start Tour
         </button>
       </div>

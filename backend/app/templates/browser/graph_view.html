@@ -14,8 +14,8 @@
         <option value="{{ layout.name }}"{% if loop.first %} selected{% endif %}>{{ layout.label }}</option>
         {% endfor %}
     </select>
-    <button class="graph-fit-btn" onclick="if(SemPKM._sempkmGraph) SemPKM._sempkmGraph.fit()" title="Fit graph to view">Fit</button>
-    <button class="graph-icon-toggle-btn" id="graph-icon-toggle" onclick="SemPKM._toggleGraphIcons()" title="Toggle node icons"><i data-lucide="shapes"></i> <span>Icons</span></button>
+    <button class="graph-fit-btn" data-action="graph-fit" title="Fit graph to view">Fit</button>
+    <button class="graph-icon-toggle-btn" id="graph-icon-toggle" data-action="toggle-graph-icons" title="Toggle node icons"><i data-lucide="shapes"></i> <span>Icons</span></button>
 </div>
 
 <div class="graph-isometric-wrapper" id="cy-wrapper">

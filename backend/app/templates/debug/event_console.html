@@ -20,15 +20,15 @@
 
     <div class="event-console-left-body">
       <div class="tab-bar" role="tablist" aria-label="Command input mode">
-        <button type="button" role="tab" class="active" data-tab="form" onclick="switchTab('form')">Form</button>
-        <button type="button" role="tab" data-tab="raw" onclick="switchTab('raw')">Raw JSON</button>
+        <button type="button" role="tab" class="active" data-tab="form" data-action="call" data-fn="switchTab" data-scope="window" data-arg0="form">Form</button>
+        <button type="button" role="tab" data-tab="raw" data-action="call" data-fn="switchTab" data-scope="window" data-arg0="raw">Raw JSON</button>
       </div>
 
       <!-- Form mode -->
       <div id="tab-form" class="tab-content active">
         <div class="form-group">
           <label for="command-type">Command Type</label>
-          <select id="command-type" onchange="switchCommandForm(this.value)">
+          <select id="command-type" data-change-action="call" data-change-fn="switchCommandForm" data-scope="window" data-pass-value="true">
             <option value="object.create">object.create</option>
             <option value="object.patch">object.patch</option>
             <option value="body.set">body.set</option>
@@ -40,7 +40,7 @@
         <div id="command-fields"></div>
 
         <div class="btn-group">
-          <button type="button" class="btn-primary event-console-exec-btn" onclick="executeCommand()">
+          <button type="button" class="btn-primary event-console-exec-btn" data-action="call" data-fn="executeCommand" data-scope="window">
             <i data-lucide="play" aria-hidden="true"></i>
             <span>Execute</span>
           </button>
@@ -55,7 +55,7 @@
             placeholder='{"command": "object.create", "params": {"type": "Person", "slug": "alice", "properties": {"rdfs:label": "Alice"}}}'></textarea>
         </div>
         <div class="btn-group">
-          <button type="button" class="btn-primary event-console-exec-btn" onclick="executeRawCommand()">
+          <button type="button" class="btn-primary event-console-exec-btn" data-action="call" data-fn="executeRawCommand" data-scope="window">
             <i data-lucide="play" aria-hidden="true"></i>
             <span>Execute</span>
           </button>
@@ -78,7 +78,7 @@
               class="event-console-refresh-btn"
               title="Refresh event log"
               aria-label="Refresh event log"
-              onclick="if (window.SemPKM && typeof window.SemPKM.sempkmRefreshEventLog === 'function') { window.SemPKM.sempkmRefreshEventLog(); }">
+              data-action="call" data-fn="sempkmRefreshEventLog">
         <i data-lucide="refresh-cw" aria-hidden="true"></i>
         <span>Refresh</span>
       </button>

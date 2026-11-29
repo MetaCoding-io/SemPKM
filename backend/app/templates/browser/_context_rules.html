@@ -5,7 +5,7 @@
   {# ── Test against current context ──────────────────────────── #}
   <div class="context-rules-test-section">
     <button class="settings-action-btn" id="context-rules-test-btn"
-            onclick="SemPKM.contextRulesTestCurrent()">
+            data-action="call" data-fn="contextRulesTestCurrent">
       <i data-lucide="play"></i>
       Test against current context
     </button>
@@ -28,15 +28,15 @@
           <label class="settings-toggle context-rule-toggle" title="{% if rule.enabled %}Disable{% else %}Enable{% endif %} rule">
             <input type="checkbox" class="settings-toggle-input"
                    {% if rule.enabled %}checked{% endif %}
-                   onchange="SemPKM.contextRulesToggleEnabled('{{ rule.id }}', this.checked)">
+                   data-change-action="call" data-change-fn="contextRulesToggleEnabled" data-arg0="{{ rule.id }}" data-pass-checked="true">
             <span class="settings-toggle-slider"></span>
           </label>
           <button class="settings-action-btn"
-                  onclick="SemPKM.contextRulesToggleEdit('{{ rule.id }}')" title="Edit">
+                  data-action="call" data-fn="contextRulesToggleEdit" data-arg0="{{ rule.id }}" title="Edit">
             <i data-lucide="pencil"></i>
           </button>
           <button class="settings-action-btn btn-danger-sm"
-                  onclick="SemPKM.contextRulesDelete('{{ rule.id }}', '{{ rule.name }}')" title="Delete">
+                  data-action="call" data-fn="contextRulesDelete" data-arg0="{{ rule.id }}" data-arg1="{{ rule.name }}" title="Delete">
             <i data-lucide="trash-2"></i>
           </button>
         </div>
@@ -55,7 +55,7 @@
 
       {# Inline edit form — hidden by default #}
       <div class="context-rule-edit-form" id="edit-form-{{ rule.id }}" style="display:none">
-        <form onsubmit="return SemPKM.contextRulesUpdate(event, '{{ rule.id }}')">
+        <form data-submit-action="call" data-submit-fn="contextRulesUpdate" data-pass-event="true" data-arg0="{{ rule.id }}">
           <div class="context-rule-form-grid">
             <label class="context-rule-form-label">
               Name
@@ -117,7 +117,7 @@
           <div class="context-rule-form-actions">
             <button type="submit" class="settings-action-btn settings-action-btn--primary">Save Changes</button>
             <button type="button" class="settings-action-btn"
-                    onclick="SemPKM.contextRulesToggleEdit('{{ rule.id }}')">Cancel</button>
+                    data-action="call" data-fn="contextRulesToggleEdit" data-arg0="{{ rule.id }}">Cancel</button>
           </div>
         </form>
       </div>
@@ -134,7 +134,7 @@
       <i data-lucide="plus"></i>
       New Rule
     </summary>
-    <form class="context-rule-form" onsubmit="return SemPKM.contextRulesCreate(event)">
+    <form class="context-rule-form" data-submit-action="call" data-submit-fn="contextRulesCreate" data-pass-event="true">
       <div class="context-rule-form-grid">
         <label class="context-rule-form-label">
           Name <span class="context-rule-required">*</span>

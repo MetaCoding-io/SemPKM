@@ -198,7 +198,7 @@ async def upload_notion(
             '<p style="margin-top: 0.5rem; color: var(--color-text-muted, #888);">'
             'Please select a valid .zip file exported from Notion and try again.</p>'
             '<div class="import-existing-actions">'
-            '<button onclick="location.reload()" class="btn btn-primary">Try Again</button>'
+            '<button type="button" data-action="reload-page" class="btn btn-primary">Try Again</button>'
             '</div></div></div>'
         )
         return HTMLResponse(content=error_html, status_code=400)
@@ -214,7 +214,7 @@ async def upload_notion(
             'The uploaded archive failed safety validation. '
             'Please check the file and try again.</p>'
             '<div class="import-existing-actions">'
-            '<button onclick="location.reload()" class="btn btn-primary">Try Again</button>'
+            '<button type="button" data-action="reload-page" class="btn btn-primary">Try Again</button>'
             '</div></div></div>'
         )
         return HTMLResponse(content=error_html, status_code=400)

@@ -16,7 +16,7 @@
      hx-target="#abox-instances-{{ loop.index }}"
      hx-swap="innerHTML"
      hx-trigger="click once"
-     onclick="this.classList.toggle('abox-type-row--expanded')">
+     data-action="toggle-self-class" data-toggle-class="abox-type-row--expanded">
     <span class="abox-type-toggle">&#9656;</span>
     <span class="abox-type-label" title="{{ t.iri }}">{{ t.label }}</span>
     <span class="abox-count-badge">{{ t.count }}</span>

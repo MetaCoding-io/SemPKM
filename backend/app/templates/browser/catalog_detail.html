@@ -151,7 +151,7 @@
         </form>
         {% endif %}
         <form method="post" action="/admin/apps/{{ app_id }}/uninstall" style="margin: 0;"
-              onsubmit="return confirm('Uninstall {{ manifest.name | e }}? This will stop the app and remove it.');">
+              data-submit-action="confirm-submit" data-confirm-message="Uninstall {{ manifest.name | e }}? This will stop the app and remove it.">
           <button type="submit" class="btn catalog-btn-danger">Uninstall</button>
         </form>
       {% else %}

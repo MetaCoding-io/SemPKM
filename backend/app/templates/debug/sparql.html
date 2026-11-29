@@ -17,8 +17,8 @@
     </div>
 
     <div class="btn-group">
-        <button class="btn-primary" onclick="runSparqlQuery()">Run Query</button>
-        <button class="btn-secondary" onclick="injectPrefixes('sparql-query')">Add Prefixes</button>
+        <button class="btn-primary" data-action="call" data-fn="runSparqlQuery" data-scope="window">Run Query</button>
+        <button class="btn-secondary" data-action="call" data-fn="injectPrefixes" data-scope="window" data-arg0="sparql-query">Add Prefixes</button>
     </div>
 </div>
 

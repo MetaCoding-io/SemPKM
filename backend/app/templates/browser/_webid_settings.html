@@ -19,8 +19,8 @@
                  placeholder="e.g. alice or my-name"
                  pattern="[a-z0-9][a-z0-9-]*[a-z0-9]" minlength="3" maxlength="63"
                  autocomplete="off"
-                 oninput="this.value = this.value.toLowerCase().replace(/[^a-z0-9-]/g, '')">
-          <button class="btn-primary" onclick="webidClaimUsername()">Claim Username</button>
+                 data-input-action="sanitize-slug">
+          <button class="btn-primary" data-action="call" data-fn="webidClaimUsername">Claim Username</button>
         </div>
         <div id="webid-username-error" class="webid-error-msg" style="display:none"></div>
       </div>
@@ -57,7 +57,7 @@
       </div>
       <div class="settings-row-control">
         <label class="webid-toggle">
-          <input type="checkbox" id="webid-published-toggle" onchange="webidTogglePublish(this.checked)">
+          <input type="checkbox" id="webid-published-toggle" data-change-action="call" data-change-fn="webidTogglePublish" data-pass-checked="true">
           <span id="webid-published-label">Published</span>
         </label>
       </div>
@@ -71,10 +71,10 @@
       <div class="settings-row-control">
         <div class="webid-key-display">
           <code id="webid-fingerprint" class="webid-fingerprint"></code>
-          <button class="settings-action-btn" onclick="webidCopyPEM()" title="Copy public key PEM to clipboard">
+          <button class="settings-action-btn" data-action="call" data-fn="webidCopyPEM" title="Copy public key PEM to clipboard">
             <i data-lucide="copy"></i> Copy PEM
           </button>
-          <button class="settings-action-btn" onclick="webidRegenerateKey()" title="Generate a new key pair (discards old key)">
+          <button class="settings-action-btn" data-action="call" data-fn="webidRegenerateKey" title="Generate a new key pair (discards old key)">
             <i data-lucide="refresh-cw"></i> Regenerate Key
           </button>
         </div>
@@ -90,10 +90,10 @@
       <div class="settings-row-control webid-links-control">
         <div id="webid-links-list"></div>
         <div class="webid-links-actions">
-          <button class="settings-action-btn" onclick="webidAddLinkRow()">
+          <button class="settings-action-btn" data-action="call" data-fn="webidAddLinkRow">
             <i data-lucide="plus"></i> Add Link
           </button>
-          <button class="btn-primary" id="webid-save-links-btn" onclick="webidSaveLinks()" style="display:none">
+          <button class="btn-primary" id="webid-save-links-btn" data-action="call" data-fn="webidSaveLinks" style="display:none">
             Save Links
           </button>
         </div>
@@ -165,7 +165,7 @@
     row.className = 'webid-link-row';
     row.innerHTML = '<input type="url" class="settings-text-input webid-link-input" ' +
       'value="' + (url || '') + '" placeholder="https://mastodon.social/@you" autocomplete="off">' +
-      '<button class="btn-danger-sm" onclick="this.parentElement.remove(); webidShowSaveBtn();" title="Remove link">&times;</button>';
+      '<button class="btn-danger-sm" data-action="remove-parent" data-after-fn="webidShowSaveBtn" title="Remove link">&times;</button>';
     container.appendChild(row);
     document.getElementById('webid-save-links-btn').style.display = '';
   }

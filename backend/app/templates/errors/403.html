@@ -135,10 +135,14 @@
             </p>
             <div class="error-panel-actions">
                 <a href="/" class="btn-error-primary">Go Home</a>
-                <button type="button" class="btn-error-secondary" onclick="history.back()">Go Back</button>
+                <button type="button" class="btn-error-secondary" id="btn-error-back">Go Back</button>
             </div>
         </div>
     </div>
-    <script>lucide.createIcons();</script>
+    <script>
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+      var backBtn = document.getElementById('btn-error-back');
+      if (backBtn) backBtn.addEventListener('click', function() { history.back(); });
+    </script>
 </body>
 </html>

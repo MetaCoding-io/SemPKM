@@ -1029,8 +1029,7 @@ function renderIriPill(uri, enr) {
   var label = enr.label || enr.qname || uri;
 
   return '<span class="sparql-iri-pill" title="' + escapeAttr(uri) + '" ' +
-    'data-iri="' + escapeAttr(uri) + '" data-label="' + escapeAttr(label) + '" ' +
-    'onclick="if(window.SemPKM.openTab){window.SemPKM.openTab(\'' + escapeJs(uri) + '\',\'' + escapeJs(label) + '\')}">' +
+    'data-action="open-tab" data-iri="' + escapeAttr(uri) + '" data-label="' + escapeAttr(label) + '">' +
     '<span class="sparql-pill-icon" style="color:' + escapeAttr(iconColor) + '">' +
     '<i data-lucide="' + escapeAttr(iconName) + '"></i></span>' +
     '<span class="sparql-pill-label">' + escapeHtml(label) + '</span></span>';
@@ -1110,7 +1109,7 @@ function renderCellHistory() {
     if (firstLine.length > 80) firstLine = firstLine.substring(0, 77) + '...';
 
     html += '<div class="sparql-cell-item" data-cell-idx="' + idx + '">';
-    html += '<div class="sparql-cell-summary" onclick="this.parentElement.classList.toggle(\'expanded\')">';
+    html += '<div class="sparql-cell-summary" data-action="toggle-parent-class">';
     html += '<span class="sparql-cell-chevron">&#9656;</span>';
     html += '<span class="sparql-cell-query-preview">' + escapeHtml(firstLine) + '</span>';
     html += '<span class="sparql-cell-badge">' + entry.row_count + ' rows</span>';
