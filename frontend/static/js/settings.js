@@ -8,6 +8,9 @@
       .then(function (r) { return r.json(); })
       .then(function (data) {
         _cache = data;
+        document.dispatchEvent(new CustomEvent('sempkm:settings-loaded', {
+          detail: data
+        }));
         return data;
       });
   }

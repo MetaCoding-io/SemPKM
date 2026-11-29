@@ -10,7 +10,9 @@ from dataclasses import dataclass, field
 from typing import Any
 import uuid
 
-from sqlalchemy import select, delete
+from sqlalchemy import select, delete, func
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..auth.models import UserSetting
@@ -33,7 +35,7 @@ class SettingDefinition:
 class SettingsService:
     """Service for resolving layered settings: system < model manifest < user DB."""
 
-    # System defaults (only core.theme in Phase 15)
+    # System defaults
     SYSTEM_SETTINGS: dict[str, SettingDefinition] = {
         "core.theme": SettingDefinition(
             key="core.theme",
@@ -44,7 +46,25 @@ class SettingsService:
             default="system",
             category="General",
             model_id=None,
-        )
+        ),
+        "core.showAdminInSidebar": SettingDefinition(
+            key="core.showAdminInSidebar",
+            label="Show Admin in Sidebar",
+            description="Pin Admin links (Mental Models, Applications, Webhooks, Operations Log, API Keys, SPARQL Console) in the navigation sidebar",
+            input_type="toggle",
+            default="false",
+            category="General",
+            model_id=None,
+        ),
+        "core.developerMode": SettingDefinition(
+            key="core.developerMode",
+            label="Developer Mode",
+            description="Show Developer tools (Event Console, API Docs, Health Check) in the navigation sidebar",
+            input_type="toggle",
+            default="false",
+            category="General",
+            model_id=None,
+        ),
     }
 
     def __init__(self, installed_models_dir: str | None = None):
@@ -113,17 +133,25 @@ class SettingsService:
     async def set_override(
         self, user_id: uuid.UUID, key: str, value: str, db: AsyncSession
     ) -> None:
-        """Upsert a user_settings row."""
-        existing = await db.execute(
-            select(UserSetting).where(
-                UserSetting.user_id == user_id, UserSetting.key == key
+        """Atomically upsert a user_settings row."""
+        bind = db.get_bind()
+        dialect_name = bind.dialect.name if bind is not None else "sqlite"
+        insert_fn = pg_insert if dialect_name == "postgresql" else sqlite_insert
+        stmt = (
+            insert_fn(UserSetting)
+            .values(
+                id=uuid.uuid4(),
+                user_id=user_id,
+                key=key,
+                value=value,
+            )
+            .on_conflict_do_update(
+                index_elements=["user_id", "key"],
+                set_={"value": value, "updated_at": func.now()},
             )
         )
-        row = existing.scalar_one_or_none()
-        if row:
-            row.value = value
-        else:
-            db.add(UserSetting(user_id=user_id, key=key, value=value))
+        await db.execute(stmt)
+        db.expire_all()
         await db.commit()
 
     async def reset_override(

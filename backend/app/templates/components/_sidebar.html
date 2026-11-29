@@ -4,7 +4,7 @@
             <i data-lucide="hexagon" class="brand-icon"></i>
             <span class="brand-text">SemPKM</span>
         </a>
-        <button class="sidebar-toggle" data-action="toggle-sidebar" title="Toggle navigation sidebar" aria-label="Toggle sidebar" aria-expanded="true">
+        <button class="sidebar-toggle" data-action="toggle-sidebar" title="Toggle navigation sidebar (Alt+Shift+\)" aria-label="Toggle sidebar" aria-expanded="true">
             <i data-lucide="panel-left"></i><span class="icon-fallback">&#9776;</span>
         </button>
     </div>
@@ -26,21 +26,30 @@
                     <i data-lucide="hard-drive" class="nav-icon"></i>
                     <span class="nav-label">File Browser</span>
                 </a>
-                <a href="/browser/import" class="nav-link" data-tooltip="Import Vault"
-                   hx-boost="false">
-                    <i data-lucide="upload" class="nav-icon"></i>
-                    <span class="nav-label">Import Vault</span>
-                </a>
-                <a href="/browser/notion/import" class="nav-link" data-tooltip="Import Notion"
-                   hx-boost="false">
-                    <i data-lucide="file-down" class="nav-icon"></i>
-                    <span class="nav-label">Import Notion</span>
-                </a>
-                <a href="/browser/rdf-import" class="nav-link" data-tooltip="Import RDF"
-                   hx-boost="false">
-                    <i data-lucide="file-code-2" class="nav-icon"></i>
-                    <span class="nav-label">Import RDF</span>
-                </a>
+                <div class="sidebar-submenu" data-submenu="import">
+                    <button type="button" class="nav-link sidebar-submenu-toggle" data-action="toggle-sidebar-submenu" data-tooltip="Import" aria-expanded="false" aria-controls="sidebar-import-submenu">
+                        <i data-lucide="upload" class="nav-icon"></i>
+                        <span class="nav-label">Import</span>
+                        <i data-lucide="chevron-right" class="nav-chevron"></i>
+                    </button>
+                    <div class="sidebar-submenu-items" id="sidebar-import-submenu" hidden>
+                        <a href="/browser/import" class="nav-link nav-sublink" data-tooltip="Import Vault"
+                           hx-boost="false">
+                            <i data-lucide="upload" class="nav-icon"></i>
+                            <span class="nav-label">Import Vault</span>
+                        </a>
+                        <a href="/browser/notion/import" class="nav-link nav-sublink" data-tooltip="Import Notion"
+                           hx-boost="false">
+                            <i data-lucide="file-down" class="nav-icon"></i>
+                            <span class="nav-label">Import Notion</span>
+                        </a>
+                        <a href="/browser/rdf-import" class="nav-link nav-sublink" data-tooltip="Import RDF"
+                           hx-boost="false">
+                            <i data-lucide="file-code-2" class="nav-icon"></i>
+                            <span class="nav-label">Import RDF</span>
+                        </a>
+                    </div>
+                </div>
                 <a href="/browser/settings" class="nav-link" data-tooltip="Settings"
                    hx-boost="false">
                     <i data-lucide="settings" class="nav-icon"></i>
@@ -69,10 +78,10 @@
                 </a>
             </div>
         </div>
-        <div class="sidebar-divider"></div>
+        <div class="sidebar-divider sidebar-admin-group" hidden></div>
 
-        <!-- Admin section -->
-        <div class="sidebar-group" data-group="admin">
+        <!-- Admin section (hidden by default; toggle via User Menu or Settings) -->
+        <div class="sidebar-group sidebar-admin-group" data-group="admin" hidden>
             <button class="sidebar-group-header" data-action="toggle-sidebar-group" aria-expanded="true">
                 <i data-lucide="chevron-right" class="group-chevron"></i>
                 <span class="group-label">Admin</span>
@@ -104,12 +113,6 @@
                     <i data-lucide="key-round" class="nav-icon"></i>
                     <span class="nav-label">API Keys</span>
                 </a>
-                {% else %}
-                <span class="nav-link disabled nav-hint" aria-disabled="true" data-tooltip="Requires owner role">
-                    <i data-lucide="brain" class="nav-icon"></i>
-                    <span class="nav-label">Mental Models</span>
-                    <i data-lucide="lock" class="nav-lock-icon"></i>
-                </span>
                 {% endif %}
                 {% if user is defined and user.role != 'guest' %}
                 <a href="/browser/?panel=sparql" class="nav-link" data-tooltip="SPARQL Console"
@@ -120,10 +123,10 @@
                 {% endif %}
             </div>
         </div>
-        <div class="sidebar-divider"></div>
+        <div class="sidebar-divider sidebar-debug-group" hidden></div>
 
-        <!-- Debug / Developer section -->
-        <div class="sidebar-group" data-group="debug">
+        <!-- Debug / Developer section (hidden by default; toggle via User Menu or Settings) -->
+        <div class="sidebar-group sidebar-debug-group" data-group="debug" hidden>
             <button class="sidebar-group-header" data-action="toggle-sidebar-group" aria-expanded="true">
                 <i data-lucide="chevron-right" class="group-chevron"></i>
                 <span class="group-label">Developer</span>
@@ -175,6 +178,25 @@
         <i data-lucide="settings" class="popover-icon"></i>
         <span>Settings</span>
     </a>
+    {% if user is defined and user.role == 'owner' %}
+    <a href="/admin/" class="popover-item" data-action="hide-popover" data-popover-id="user-popover"
+       hx-get="/admin/" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true">
+        <i data-lucide="shield" class="popover-icon"></i>
+        <span>Admin Portal</span>
+    </a>
+    <button type="button" class="popover-item popover-toggle-item" id="toggle-admin-nav-btn"
+            data-action="toggle-admin-nav" aria-pressed="false">
+        <i data-lucide="sliders-horizontal" class="popover-icon"></i>
+        <span>Admin Sidebar</span>
+        <span class="popover-toggle-badge" id="admin-nav-badge">Off</span>
+    </button>
+    {% endif %}
+    <button type="button" class="popover-item popover-toggle-item" id="toggle-dev-mode-btn"
+            data-action="toggle-developer-mode" aria-pressed="false">
+        <i data-lucide="terminal" class="popover-icon"></i>
+        <span>Developer Mode</span>
+        <span class="popover-toggle-badge" id="dev-mode-badge">Off</span>
+    </button>
     <a href="#" class="popover-item"
        title="Pane arrangements saved locally in this browser (tabs and splits only)"
        data-action="open-command-palette" data-parent="layout-restore" data-hide-popover="true" data-popover-id="user-popover">

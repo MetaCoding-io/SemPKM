@@ -16,6 +16,7 @@ These shortcuts work anywhere in the workspace, regardless of which pane or pane
 | `Alt+J` | Toggle Bottom Panel | Shows or hides the bottom panel (SPARQL console, Event Log). |
 | `Alt+[` | Toggle Explorer Pane | Collapses or expands the left explorer pane. |
 | `Alt+]` | Toggle Details Pane | Collapses or expands the right details pane (Relations, Lint). |
+| `Alt+Shift+\` | Toggle Navigation Sidebar | Expands or collapses the left navigation sidebar between the 48px icon rail and full width. |
 | `Alt+,` | Open Settings | Opens the Settings tab in the editor area. |
 
 ### Editor and Tabs
@@ -102,6 +103,7 @@ The command palette organizes commands into sections. Here is the complete list 
 | Toggle Lint Dashboard | -- | Opens the lint dashboard in the bottom panel. |
 | Toggle Explorer Panel | `Alt+[` | Collapses or expands the left explorer pane. |
 | Toggle Details Panel | `Alt+]` | Collapses or expands the right details pane. |
+| Toggle Navigation Sidebar | `Alt+Shift+\` | Expands or collapses the left navigation sidebar. |
 
 **Layout**
 

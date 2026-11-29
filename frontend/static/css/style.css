@@ -1179,6 +1179,41 @@ pre.json-output {
   opacity: 0.7;
 }
 
+/* Consolidated Import submenu inside Workspace nav */
+.sidebar-submenu-toggle {
+  background: none;
+  border: none;
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.sidebar-nav .nav-chevron {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  margin-left: auto;
+  opacity: 0.6;
+  stroke: currentColor;
+  transition: transform var(--dur-fast) ease;
+}
+
+.sidebar-submenu.expanded .nav-chevron {
+  transform: rotate(90deg);
+}
+
+.sidebar-submenu-items[hidden],
+.sidebar-admin-group[hidden],
+.sidebar-debug-group[hidden] {
+  display: none !important;
+}
+
+.sidebar-nav .nav-sublink {
+  padding-left: 28px;
+  font-size: 12.5px;
+}
+
 /* Section group styles */
 .sidebar-group-header {
   display: flex;
@@ -1368,15 +1403,32 @@ pre.json-output {
   flex-shrink: 0;
 }
 
+.popover-toggle-badge {
+  margin-left: auto;
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-recessed);
+  color: var(--color-text-muted);
+}
+
+.popover-toggle-item[aria-pressed="true"] .popover-toggle-badge {
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
 /* Collapsed sidebar: hide text, center icons */
 .dashboard-layout.sidebar-collapsed .brand-text,
 .dashboard-layout.sidebar-collapsed .group-label,
 .dashboard-layout.sidebar-collapsed .nav-label,
 .dashboard-layout.sidebar-collapsed .nav-external,
+.dashboard-layout.sidebar-collapsed .nav-chevron,
 .workspace-layout.sidebar-collapsed .brand-text,
 .workspace-layout.sidebar-collapsed .group-label,
 .workspace-layout.sidebar-collapsed .nav-label,
-.workspace-layout.sidebar-collapsed .nav-external {
+.workspace-layout.sidebar-collapsed .nav-external,
+.workspace-layout.sidebar-collapsed .nav-chevron {
   display: none;
 }
 
@@ -1417,11 +1469,21 @@ pre.json-output {
   overflow: visible;
 }
 
+.dashboard-layout.sidebar-collapsed .sidebar-group:not(.collapsed) .sidebar-group-items,
+.workspace-layout.sidebar-collapsed .sidebar-group:not(.collapsed) .sidebar-group-items {
+  overflow: visible;
+}
+
 .dashboard-layout.sidebar-collapsed .sidebar-nav .nav-link,
 .workspace-layout.sidebar-collapsed .sidebar-nav .nav-link {
   justify-content: center;
   padding: 5px 0;
   overflow: visible;
+}
+
+.dashboard-layout.sidebar-collapsed .sidebar-nav .nav-sublink,
+.workspace-layout.sidebar-collapsed .sidebar-nav .nav-sublink {
+  padding-left: 0;
 }
 
 .dashboard-layout.sidebar-collapsed .sidebar-divider,
@@ -1440,9 +1502,11 @@ pre.json-output {
   display: none;
 }
 
-/* Tooltip on hover for collapsed icon rail */
+/* Tooltip on hover or keyboard focus for collapsed icon rail */
 .dashboard-layout.sidebar-collapsed .nav-link[data-tooltip]:hover::after,
-.workspace-layout.sidebar-collapsed .nav-link[data-tooltip]:hover::after {
+.dashboard-layout.sidebar-collapsed .nav-link[data-tooltip]:focus-visible::after,
+.workspace-layout.sidebar-collapsed .nav-link[data-tooltip]:hover::after,
+.workspace-layout.sidebar-collapsed .nav-link[data-tooltip]:focus-visible::after {
   content: attr(data-tooltip);
   position: absolute;
   left: 48px;
@@ -4145,12 +4209,19 @@ kbd {
   width: 100%;
 }
 
-.event-log-header input.event-filter-input:focus,
-.event-filter-select:focus,
-.event-filter-date:focus {
+.event-log-header input.event-filter-input:focus:not(:focus-visible),
+.event-filter-select:focus:not(:focus-visible),
+.event-filter-date:focus:not(:focus-visible) {
   border-color: var(--color-accent);
   box-shadow: 0 0 0 2px var(--color-focus-shadow);
   outline: none;
+}
+
+.event-log-header input.event-filter-input:focus-visible,
+.event-filter-select:focus-visible,
+.event-filter-date:focus-visible {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-focus-shadow);
 }
 
 .event-log-header input.event-filter-input::placeholder {

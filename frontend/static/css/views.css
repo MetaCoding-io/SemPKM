@@ -603,6 +603,9 @@
 
 .graph-3d-container canvas {
     display: block;
+}
+
+.graph-3d-container canvas:focus:not(:focus-visible) {
     outline: none;
 }
 
@@ -984,6 +987,41 @@
 .card-focus-back {
     transform: rotateY(180deg);
     overflow-y: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .flip-card-inner,
+    .card-focus-inner {
+        transform: none !important;
+        transition: none !important;
+    }
+
+    .flip-card.flipped .flip-card-inner,
+    .card-focus-inner.flipped {
+        transform: none !important;
+    }
+
+    .flip-card-back,
+    .card-focus-back {
+        transform: none;
+        opacity: 0;
+        pointer-events: none;
+        visibility: hidden;
+    }
+
+    .flip-card.flipped .flip-card-front,
+    .card-focus-inner.flipped .card-focus-front {
+        opacity: 0;
+        pointer-events: none;
+        visibility: hidden;
+    }
+
+    .flip-card.flipped .flip-card-back,
+    .card-focus-inner.flipped .card-focus-back {
+        opacity: 1;
+        pointer-events: auto;
+        visibility: visible;
+    }
 }
 
 /* Backdrop overlay */

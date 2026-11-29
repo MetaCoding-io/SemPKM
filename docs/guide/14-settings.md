@@ -59,11 +59,13 @@ System Default  (lowest priority -- the built-in fallback)
 
 ### Layer 1: System Defaults
 
-System defaults are defined in the SemPKM source code and always exist as a baseline. The core system defines a single setting:
+System defaults are defined in the SemPKM source code and always exist as a baseline. Core settings include:
 
 | Key | Label | Type | Default | Description |
 |---|---|---|---|---|
 | `core.theme` | Theme | select | `system` | Color theme for the workspace |
+| `core.showAdminInSidebar` | Show Admin in Sidebar | toggle | `false` | Pin Admin links (Mental Models, Applications, Webhooks, Operations Log, API Keys, SPARQL Console) in the navigation sidebar |
+| `core.developerMode` | Developer Mode | toggle | `false` | Show Developer tools (Event Console, API Docs, Health Check) in the navigation sidebar |
 
 System defaults cannot be changed by the user -- they serve as the ultimate fallback if no other layer provides a value.
 

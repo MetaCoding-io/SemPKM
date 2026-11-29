@@ -121,7 +121,7 @@ test.describe('SHACL Validation & Lint Panel', () => {
     expect(html).toContain('lint-panel');
   });
 
-  test('lint panel uses SSE for real-time updates', async ({ ownerPage }) => {
+  test('lint panel uses unified SemPKM.eventBus instead of inline script', async ({ ownerPage }) => {
     await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
 
@@ -132,21 +132,83 @@ test.describe('SHACL Validation & Lint Panel', () => {
     }, SEED.notes.architecture.iri);
 
     await waitForIdle(ownerPage);
-    await ownerPage.waitForTimeout(3000);
 
-    // Check that the lint panel does NOT have polling attributes (SSE replaces polling)
     const lintPanel = ownerPage.locator(SEL.lint.panel);
-    const panelCount = await lintPanel.count();
+    await expect(lintPanel).toBeVisible({ timeout: 10000 });
 
-    if (panelCount > 0) {
-      // No hx-trigger polling attribute should be present
-      const trigger = await lintPanel.getAttribute('hx-trigger');
-      expect(trigger).toBeNull();
+    // No hx-trigger polling attribute and no inline <script data-lint-sse> in partial
+    const trigger = await lintPanel.getAttribute('hx-trigger');
+    expect(trigger).toBeNull();
+    await expect(ownerPage.locator('script[data-lint-sse]')).toHaveCount(0);
 
-      // The lint panel should have the SSE script (data-lint-sse)
-      const sseScript = ownerPage.locator('script[data-lint-sse]');
-      const scriptCount = await sseScript.count();
-      expect(scriptCount).toBeGreaterThan(0);
+    // Unified SemPKM.eventBus must be started with active subscribers
+    const busState = await ownerPage.evaluate(() => (window as any).SemPKM.eventBus.getState());
+    expect(busState.subscriberCount).toBeGreaterThan(0);
+    expect(['connecting', 'open']).toContain(busState.status);
+  });
+
+  test('lint panel auto-refreshes on save via SSE (lint:complete) without reload', async ({ ownerPage, ownerSessionToken }) => {
+    const api = ownerPage.context().request;
+
+    // 1. Create a Note missing required dcterms:title so SHACL flags a violation
+    const createResp = await api.post(`${BASE_URL}/api/commands`, {
+      headers: { Cookie: `sempkm_session=${ownerSessionToken}` },
+      data: {
+        command: 'object.create',
+        params: {
+          type: TYPES.Note,
+          properties: {},
+        },
+      },
+    });
+    expect(createResp.ok()).toBeTruthy();
+    const created = await createResp.json();
+    const objectIri = created.results[0].iri;
+
+    // Wait until initial async validation writes the violation for the new Note
+    await expect.poll(async () => {
+      const r = await api.get(`${BASE_URL}/browser/lint/${encodeURIComponent(objectIri)}`, {
+        headers: { Cookie: `sempkm_session=${ownerSessionToken}`, 'HX-Request': 'true' },
+      });
+      return await r.text();
+    }, { timeout: 15000 }).toContain('lint-count-violations');
+
+    // 2. Open workspace and open the Note directly in edit mode
+    await ownerPage.goto(`${BASE_URL}/browser/`);
+    await waitForWorkspace(ownerPage);
+
+    await ownerPage.evaluate((iri) => {
+      (window as any).SemPKM.openTab(iri, 'Untitled Note', 'edit');
+    }, objectIri);
+
+    await expect(ownerPage.locator('.object-face-edit.face-visible')).toBeVisible({ timeout: 15000 });
+    await expect(ownerPage.locator('#lint-content .lint-count-violations')).toBeVisible({ timeout: 15000 });
+
+    // Ensure properties panel inside edit face is expanded if collapsed
+    const propToggle = ownerPage.locator('.object-face-edit .properties-toggle-badge').first();
+    if (await propToggle.isVisible()) {
+      const expanded = await propToggle.getAttribute('aria-expanded');
+      if (expanded === 'false') await propToggle.click();
     }
+
+    // 3. Fill the required Title field and save via UI (no page reload!)
+    const titleInput = ownerPage.locator('.object-face-edit input[name="http://purl.org/dc/terms/title"]').first();
+    await expect(titleInput).toBeVisible({ timeout: 10000 });
+    await titleInput.fill('SSE Auto-Refreshed Note');
+
+    const saveBtn = ownerPage.locator('.object-toolbar .btn-save').first();
+    await saveBtn.click();
+
+    // 4. Without reloading, #lint-content must automatically refresh via lint:complete SSE event
+    await expect(ownerPage.locator('#lint-content .lint-conforms')).toBeVisible({ timeout: 15000 });
+    await expect(ownerPage.locator('#lint-content .lint-count-violations')).toHaveCount(0);
+
+    // 5. Verify non-object / invalid IRI does not render raw JSON into #lint-content
+    const invalidResult = await ownerPage.evaluate(async () => {
+      (window as any).SemPKM.refreshRightPaneSection('not a valid iri', 'lint');
+      await new Promise((r) => setTimeout(r, 500));
+      return document.getElementById('lint-content')?.textContent || '';
+    });
+    expect(invalidResult).not.toContain('"detail"');
   });
 });
