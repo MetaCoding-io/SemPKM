@@ -507,7 +507,15 @@
       headers: { 'HX-Request': 'true' },
       silent: true
     })
-      .then(function (resp) { return resp.text(); })
+      .then(function (resp) {
+        if (!resp || !resp.ok) {
+          var err = new Error('HTTP ' + (resp ? resp.status : 'abort'));
+          err.status = resp ? resp.status : 0;
+          if (!resp || controller.signal.aborted) err.name = 'AbortError';
+          throw err;
+        }
+        return resp.text();
+      })
       .then(function (html) {
         if (controller.signal.aborted) return;
         container.innerHTML = html;
@@ -520,7 +528,7 @@
         }
       })
       .catch(function (err) {
-        if (err && err.name === 'AbortError') return; // Request cancelled — expected
+        if (controller.signal.aborted || (err && err.name === 'AbortError')) return; // Request cancelled — expected
         console.error('Failed to load right pane sections:', err);
       });
   }
@@ -580,9 +588,22 @@
     }
 
     apiFetch(url, { signal: signal, headers: { 'HX-Request': 'true' }, silent: true })
-      .then(function (resp) { return resp.text(); })
+      .then(function (resp) {
+        if (!resp || !resp.ok) {
+          var err = new Error('HTTP ' + (resp ? resp.status : 'abort'));
+          err.status = resp ? resp.status : 0;
+          if (!resp || (signal && signal.aborted)) err.name = 'AbortError';
+          throw err;
+        }
+        return resp.text();
+      })
       .then(function (html) {
         if (signal && signal.aborted) return;
+        // Guard against raw JSON error bodies if a 2xx response ever contained JSON
+        var trimmed = (html || '').trim();
+        if (trimmed && trimmed.charAt(0) === '{' && trimmed.indexOf('"detail"') !== -1) {
+          return;
+        }
         var el = document.getElementById(targetId);
         if (el) {
           el.innerHTML = html;
@@ -598,9 +619,14 @@
         }
       })
       .catch(function (err) {
-        if (err && err.name === 'AbortError') return; // Cancelled by newer tab switch
+        if ((signal && signal.aborted) || (err && err.name === 'AbortError')) return; // Cancelled by newer tab switch
         var el = document.getElementById(targetId);
-        if (el) el.innerHTML = '<div class="right-empty">Failed to load content</div>';
+        if (!el) return;
+        if (err && err.status >= 400 && err.status < 500) {
+          el.innerHTML = '<div class="right-empty">Not available for this tab</div>';
+        } else {
+          el.innerHTML = '<div class="right-empty">Failed to load content</div>';
+        }
       });
   }
 
@@ -1417,8 +1443,8 @@
         }
       }
 
-      // Alt+\: Split Right
-      if (alt && e.key === '\\') {
+      // Alt+\: Split Right (do not fire on Alt+Shift+\ which toggles sidebar)
+      if (alt && !e.shiftKey && e.key === '\\') {
         e.preventDefault();
         if (typeof window.SemPKM.splitRight === 'function') {
           window.SemPKM.splitRight();
@@ -1582,7 +1608,6 @@
         }).then(function (resp) {
             editor._sempkmSavedContent = content;
             markClean(activeIri);
-            refreshLintAfterSave(activeIri);
         }).catch(function (err) {
           console.error('Body save error:', err);
         });
@@ -1605,7 +1630,6 @@
           silent: true
         }).then(function (resp) {
             markClean(fallback.dataset.objectIri);
-            refreshLintAfterSave(fallback.dataset.objectIri);
         }).catch(function (err) {
           console.error('Body save error:', err);
         });
@@ -1621,14 +1645,7 @@
     }
   }
 
-  function refreshLintAfterSave(objectIri) {
-    // Refresh the lint panel after a short delay (validation queue processes async)
-    setTimeout(function () {
-      refreshRightPaneSection(objectIri, 'lint');
-    }, 2000);
-  }
-
-  // --- Lint Dashboard: Health Badge & SSE Auto-refresh ---
+  // --- Lint Dashboard & Right-Pane Lint Panel: Health Badge & SSE Auto-refresh ---
 
   function updateLintBadge(data) {
     var badge = document.getElementById('lint-badge');
@@ -1652,6 +1669,21 @@
     }
   }
 
+  function _resolveActiveLintTargetIri() {
+    var dv = window.SemPKM && window.SemPKM._dockview;
+    if (dv && dv.activePanel) {
+      var p = dv.activePanel;
+      var params = p.params || {};
+      var id = p.id || '';
+      var isObjectTab = !params.isView && !params.isSpecial &&
+                        id.indexOf('__new-object-') !== 0 &&
+                        id.indexOf('view:') !== 0;
+      return isObjectTab ? id : null;
+    }
+    var lintPanel = document.querySelector('#lint-content [data-testid="lint-panel"]');
+    return (lintPanel && lintPanel.dataset && lintPanel.dataset.objectIri) ? lintPanel.dataset.objectIri : null;
+  }
+
   function _handleLintValidationEvent(rawData) {
     var data = rawData;
     if (typeof rawData === 'string') {
@@ -1660,6 +1692,13 @@
     if (!data || typeof data !== 'object') return;
     // Update the health badge
     updateLintBadge(data);
+    // Refresh the right-pane #lint-content panel for the active object tab
+    if (document.getElementById('lint-content')) {
+      var activeObjectIri = _resolveActiveLintTargetIri();
+      if (activeObjectIri) {
+        refreshRightPaneSection(activeObjectIri, 'lint');
+      }
+    }
     // If the lint dashboard pane is currently visible, refresh its content
     var pane = document.getElementById('panel-lint-dashboard');
     if (pane && pane.classList.contains('active') && typeof htmx !== 'undefined') {
@@ -1962,6 +2001,15 @@
           hotkey: 'alt+\\',
           handler: function () {
             if (typeof window.SemPKM.splitRight === 'function') window.SemPKM.splitRight();
+          }
+        },
+        {
+          id: 'toggle-navigation-sidebar',
+          title: 'Toggle Navigation Sidebar',
+          section: 'View',
+          hotkey: 'alt+shift+\\',
+          handler: function () {
+            if (typeof window.SemPKM.toggleSidebar === 'function') window.SemPKM.toggleSidebar();
           }
         },
         {
@@ -2567,16 +2615,14 @@
     var activeIri = getActiveTabIri();
     if (!activeIri) return;
 
-    // First save the current object to trigger validation via the queue
+    // Save the current object (validation_queue emits lint:complete over SSE when dirty);
+    // also refresh the lint section immediately in case there were no unsaved edits.
     saveCurrentObject();
 
-    // Open lint section if collapsed, and refresh after delay
     var lintDetails = document.querySelector('#lint-content') && document.querySelector('#lint-content').closest('details.right-section');
     if (lintDetails) lintDetails.open = true;
 
-    setTimeout(function () {
-      refreshRightPaneSection(activeIri, 'lint');
-    }, 1500);
+    refreshRightPaneSection(activeIri, 'lint');
   }
 
   function addObjectToCommandPalette(objectIri, label) {

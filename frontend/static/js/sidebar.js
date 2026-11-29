@@ -5,6 +5,8 @@
 (function() {
   var SIDEBAR_KEY = 'sempkm_sidebar_collapsed';
   var SECTION_KEY = 'sempkm_sidebar_sections';
+  var DEV_MODE_KEY = 'sempkm_dev_mode';
+  var ADMIN_NAV_KEY = 'sempkm_show_admin';
 
   /** Sync aria-expanded on sidebar toggle button */
   function _syncSidebarToggleAria(layout) {
@@ -13,6 +15,97 @@
       toggleBtn.setAttribute('aria-expanded', layout.classList.contains('sidebar-collapsed') ? 'false' : 'true');
     }
   }
+
+  /** Read boolean flag from localStorage (defaults to false) */
+  function _readFlag(key) {
+    try { return localStorage.getItem(key) === 'true'; } catch (e) { return false; }
+  }
+
+  function _writeFlag(key, val) {
+    try { localStorage.setItem(key, val ? 'true' : 'false'); } catch (e) { /* ignore */ }
+  }
+
+  /** Apply Admin and Developer sidebar section visibility + popover toggle badges */
+  function _applySidebarVisibility() {
+    var showDev = _readFlag(DEV_MODE_KEY);
+    var showAdmin = _readFlag(ADMIN_NAV_KEY);
+
+    document.querySelectorAll('.sidebar-debug-group').forEach(function(el) {
+      if (showDev) el.removeAttribute('hidden');
+      else el.setAttribute('hidden', '');
+    });
+    document.querySelectorAll('.sidebar-admin-group').forEach(function(el) {
+      if (showAdmin) el.removeAttribute('hidden');
+      else el.setAttribute('hidden', '');
+    });
+
+    var devBtn = document.getElementById('toggle-dev-mode-btn');
+    var devBadge = document.getElementById('dev-mode-badge');
+    if (devBtn) devBtn.setAttribute('aria-pressed', showDev ? 'true' : 'false');
+    if (devBadge) devBadge.textContent = showDev ? 'On' : 'Off';
+
+    var adminBtn = document.getElementById('toggle-admin-nav-btn');
+    var adminBadge = document.getElementById('admin-nav-badge');
+    if (adminBtn) adminBtn.setAttribute('aria-pressed', showAdmin ? 'true' : 'false');
+    if (adminBadge) adminBadge.textContent = showAdmin ? 'On' : 'Off';
+  }
+
+  function _syncSettingCheckbox(settingKey, enabled) {
+    var cb = document.querySelector('.settings-row[data-key="' + settingKey + '"] input[type="checkbox"]');
+    if (cb) cb.checked = !!enabled;
+  }
+
+  /** Toggle Developer sidebar section visibility */
+  window.SemPKM.toggleDeveloperMode = function() {
+    var next = !_readFlag(DEV_MODE_KEY);
+    _writeFlag(DEV_MODE_KEY, next);
+    _applySidebarVisibility();
+    _syncSettingCheckbox('core.developerMode', next);
+    if (window.SemPKMSettings && typeof window.SemPKMSettings.set === 'function') {
+      window.SemPKMSettings.set('core.developerMode', next ? 'true' : 'false').catch(function() {});
+    }
+  };
+
+  /** Toggle Admin sidebar section visibility */
+  window.SemPKM.toggleAdminNav = function() {
+    var next = !_readFlag(ADMIN_NAV_KEY);
+    _writeFlag(ADMIN_NAV_KEY, next);
+    _applySidebarVisibility();
+    _syncSettingCheckbox('core.showAdminInSidebar', next);
+    if (window.SemPKMSettings && typeof window.SemPKMSettings.set === 'function') {
+      window.SemPKMSettings.set('core.showAdminInSidebar', next ? 'true' : 'false').catch(function() {});
+    }
+  };
+
+  /** Toggle a sidebar submenu (e.g., consolidated Import entry) */
+  window.SemPKM.toggleSidebarSubmenu = function(btnEl) {
+    if (!btnEl) return;
+    var submenu = btnEl.closest('.sidebar-submenu');
+    if (!submenu) return;
+    var items = submenu.querySelector('.sidebar-submenu-items');
+    if (!items) return;
+
+    var layout = document.querySelector('.dashboard-layout, .workspace-layout');
+    var wasCollapsed = layout && layout.classList.contains('sidebar-collapsed');
+    if (wasCollapsed && typeof window.SemPKM.toggleSidebar === 'function') {
+      window.SemPKM.toggleSidebar();
+      items.removeAttribute('hidden');
+      submenu.classList.add('expanded');
+      btnEl.setAttribute('aria-expanded', 'true');
+      return;
+    }
+
+    var willExpand = items.hasAttribute('hidden');
+    if (willExpand) {
+      items.removeAttribute('hidden');
+      submenu.classList.add('expanded');
+      btnEl.setAttribute('aria-expanded', 'true');
+    } else {
+      items.setAttribute('hidden', '');
+      submenu.classList.remove('expanded');
+      btnEl.setAttribute('aria-expanded', 'false');
+    }
+  };
 
   /** Toggle sidebar collapse state */
   window.SemPKM.toggleSidebar = function() {
@@ -87,6 +180,8 @@
                (window.location && window.location.pathname && window.location.pathname.indexOf('/browser') === 0)) {
       layout.classList.add('sidebar-collapsed');
     }
+    // Flush layout while html.no-transition is active so initial load never animates 220px -> 48px
+    void layout.offsetWidth;
     _syncSidebarToggleAria(layout);
   }
 
@@ -155,9 +250,50 @@
   function init() {
     _restoreSidebarState();
     _restoreSectionStates();
+    _applySidebarVisibility();
     _initLucideIcons();
     _initUserAvatars();
     _initPopoverIcons();
+
+    if (!window.SemPKM._sidebarSettingsSyncBound) {
+      window.SemPKM._sidebarSettingsSyncBound = true;
+      document.addEventListener('sempkm:settings-loaded', function(e) {
+        var data = e && e.detail;
+        if (!data || typeof data !== 'object') return;
+        if ('core.developerMode' in data) {
+          _writeFlag(DEV_MODE_KEY, data['core.developerMode'] === 'true');
+        }
+        if ('core.showAdminInSidebar' in data) {
+          _writeFlag(ADMIN_NAV_KEY, data['core.showAdminInSidebar'] === 'true');
+        }
+        _applySidebarVisibility();
+      });
+      document.addEventListener('sempkm:setting-changed', function(e) {
+        var detail = e && e.detail;
+        if (!detail) return;
+        if (detail.key === 'core.developerMode') {
+          _writeFlag(DEV_MODE_KEY, detail.value === 'true');
+          _applySidebarVisibility();
+        } else if (detail.key === 'core.showAdminInSidebar') {
+          _writeFlag(ADMIN_NAV_KEY, detail.value === 'true');
+          _applySidebarVisibility();
+        }
+      });
+    }
+
+    // Global Alt+Shift+\ shortcut to toggle the navigation sidebar (non-colliding with Alt+\ Split Right)
+    if (!window.SemPKM._sidebarShortcutBound) {
+      window.SemPKM._sidebarShortcutBound = true;
+      document.addEventListener('keydown', function(e) {
+        if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey &&
+            (e.key === '|' || e.code === 'Backslash')) {
+          e.preventDefault();
+          if (typeof window.SemPKM.toggleSidebar === 'function') {
+            window.SemPKM.toggleSidebar();
+          }
+        }
+      });
+    }
 
     // Single deduplicated htmx:afterSwap Lucide icon scan scoped to swapped target
     if (!window.SemPKM._lucideSwapListenerBound) {

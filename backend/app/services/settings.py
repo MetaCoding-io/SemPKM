@@ -33,7 +33,7 @@ class SettingDefinition:
 class SettingsService:
     """Service for resolving layered settings: system < model manifest < user DB."""
 
-    # System defaults (only core.theme in Phase 15)
+    # System defaults
     SYSTEM_SETTINGS: dict[str, SettingDefinition] = {
         "core.theme": SettingDefinition(
             key="core.theme",
@@ -44,7 +44,25 @@ class SettingsService:
             default="system",
             category="General",
             model_id=None,
-        )
+        ),
+        "core.showAdminInSidebar": SettingDefinition(
+            key="core.showAdminInSidebar",
+            label="Show Admin in Sidebar",
+            description="Pin Admin links (Mental Models, Applications, Webhooks, Operations Log, API Keys, SPARQL Console) in the navigation sidebar",
+            input_type="toggle",
+            default="false",
+            category="General",
+            model_id=None,
+        ),
+        "core.developerMode": SettingDefinition(
+            key="core.developerMode",
+            label="Developer Mode",
+            description="Show Developer tools (Event Console, API Docs, Health Check) in the navigation sidebar",
+            input_type="toggle",
+            default="false",
+            category="General",
+            model_id=None,
+        ),
     }
 
     def __init__(self, installed_models_dir: str | None = None):

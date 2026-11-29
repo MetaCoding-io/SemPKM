@@ -161,25 +161,34 @@
     letter-spacing: 0.04em;
 }
 
-/* Action buttons in explorer section headers — reveal on hover / focus-within (TOUR #28) */
+/* Action buttons in explorer section headers — reveal secondary actions on hover / focus-within while keeping '+' visible (TOUR #28) */
 .explorer-header-actions {
     display: flex;
     align-items: center;
     gap: 2px;
     margin-left: auto;
+}
+
+.explorer-header-actions > .explorer-action-btn:not(.explorer-action-btn--primary),
+.explorer-header-actions > .selection-badge {
     opacity: 0;
     transition: opacity var(--dur-fast) ease;
 }
 
-.explorer-section-header:hover .explorer-header-actions,
-.explorer-section-header:focus-within .explorer-header-actions,
-.explorer-header-actions:focus-within,
-.explorer-header-actions.has-selection {
+.explorer-section-header:hover .explorer-header-actions > .explorer-action-btn,
+.explorer-section-header:hover .explorer-header-actions > .selection-badge,
+.explorer-section-header:focus-within .explorer-header-actions > .explorer-action-btn,
+.explorer-section-header:focus-within .explorer-header-actions > .selection-badge,
+.explorer-header-actions:focus-within > .explorer-action-btn,
+.explorer-header-actions:focus-within > .selection-badge,
+.explorer-header-actions.has-selection > .explorer-action-btn,
+.explorer-header-actions.has-selection > .selection-badge {
     opacity: 1;
 }
 
 @media (hover: none), (pointer: coarse) {
-    .explorer-header-actions,
+    .explorer-header-actions > .explorer-action-btn,
+    .explorer-header-actions > .selection-badge,
     .explorer-section-header .panel-grip,
     .right-section-header .panel-grip,
     .inference-card-actions,
@@ -3097,6 +3106,17 @@ tr:hover .rbox-edit-btn {
     opacity: 1;
     pointer-events: auto;
     visibility: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .object-flip-inner {
+        transform: none !important;
+        transition: none !important;
+    }
+
+    .object-face {
+        transition: opacity 0.01ms linear, visibility 0.01ms linear;
+    }
 }
 
 /* --- Read-Only View Container --- */

@@ -31,28 +31,29 @@ The **Sidebar** is the narrow vertical bar on the far left of the screen, outsid
 
 ### Navigation Sections
 
-The sidebar organizes links into collapsible groups:
+The sidebar organizes links into clean, collapsible groups:
 
-- **Admin** -- Mental Models management, Users, Teams, and Webhooks configuration
-- **Meta** -- Keyboard Shortcuts reference and Docs/Tutorials
-- **Apps** -- The Object Browser (your main workspace) and SPARQL Console
-- **Debug** -- Commands interface, API Docs (ReDoc and Swagger), Health Check, and Event Log
+- **Workspace** -- **Object Browser** (your main workspace), **File Browser**, a consolidated **Import** submenu (**Import Vault**, **Import Notion**, **Import RDF**), and **Settings**
+- **Help** -- Keyboard **Shortcuts** reference and **Docs & Tutorials**
+- **Admin** *(hidden by default)* -- Mental Models, Applications, Webhooks, Operations Log, API Keys, and SPARQL Console. Owners can open **Admin Portal** directly from the User Menu or pin the Admin group via **User Menu → Admin Sidebar** (or **Settings → General → Show Admin in Sidebar**).
+- **Developer** *(hidden by default)* -- Event Console, API Docs (ReDoc and Swagger), and Health Check. Reveal it via **User Menu → Developer Mode** (or **Settings → General → Developer Mode**).
 
 Click a group header to collapse or expand its links. The collapsed/expanded state of each group is saved to local storage so your preferred arrangement persists across sessions.
 
-### Collapsing to Icon Rail
+### Compact Icon Rail (`48px`)
 
-When the sidebar is expanded, it shows both icons and text labels for each link. Click the toggle button next to the SemPKM brand logo to collapse the sidebar into a narrow **icon rail** that shows only the Lucide icons. This gives more horizontal space to the workspace panels.
-
-Click the toggle button again to expand the sidebar back to full width.
+In the Object Browser (`/browser/`), the sidebar defaults to a compact **48px icon rail** so the Explorer and Editor receive maximum horizontal space. Hovering or focusing an icon displays its tooltip label. Click the toggle button in the top-left brand bar — or press **`Alt+Shift+\`** — to expand the sidebar to full width with text labels (and press again to collapse back to the icon rail).
 
 ### User Menu
 
 At the bottom of the sidebar sits the **User Area**, displaying your avatar (an auto-generated circle with your initials in a deterministic color) and your display name. Click it to open the **User Popover**, which provides:
 
-- **Settings** -- opens a Settings tab in the editor area
+- **Settings** -- opens the Settings page
+- **Admin Portal** *(owner role)* & **Admin Sidebar** toggle -- jump straight to `/admin/` or pin Admin links in the sidebar
+- **Developer Mode** toggle -- show or hide the Developer group in the sidebar
+- **Saved Layouts** & **Workspace Profiles** -- switch local pane arrangements or server-saved personas
 - **Theme switcher** -- buttons for Light, System, and Dark themes
-- **Log out** -- ends your session
+- **Clear & Reload** & **Log out** -- reset local layout cache or end your session
 
 ---
 
@@ -60,7 +61,7 @@ At the bottom of the sidebar sits the **User Area**, displaying your avatar (an 
 
 The left column of the workspace is titled **Explorer**. Its header includes a **`+ Capture`** button (opening [Global Quick Capture](#global-quick-capture)) and a pane collapse toggle (`Alt+[`), followed by a **Search & commands…** bar that opens the Command Palette.
 
-Below the header, the Explorer organizes workspace resources into collapsible, lazy-loaded sections: **FAVORITES**, **OBJECTS**, **VIEWS**, **CANVASES**, **QUERIES**, **DASHBOARDS**, **WORKFLOWS**, **APPS**, and **SHARED** (when federated graphs are configured). Click any section header to expand or collapse it; the **CANVASES** section lets you open, create, rename, or delete saved Spatial Canvas sessions directly (see [Chapter 28: Spatial Canvas](28-spatial-canvas.md)).
+Below the header, the Explorer organizes workspace resources into collapsible, lazy-loaded sections: **FAVORITES**, **OBJECTS**, **VIEWS**, **CANVASES**, **QUERIES**, **DASHBOARDS**, **WORKFLOWS**, **APPS**, and **SHARED** (when federated graphs are configured). Section headers keep their primary **`+`** creation button visible at rest while secondary actions (Configure, Duplicate, Refresh) reveal smoothly on hover or keyboard focus. Click any section header to expand or collapse it; the **CANVASES** section lets you open, create, rename, or delete saved Spatial Canvas sessions directly (see [Chapter 28: Spatial Canvas](28-spatial-canvas.md)).
 
 ### The Objects Section
 
@@ -294,7 +295,7 @@ Comments are stored server-side and visible to all users with access to the obje
 
 ### Inbox Section
 
-The **INBOX** section shows notifications relevant to your account — such as mentions, assignment changes, or collaboration requests. When empty, it displays "No notifications."
+The **INBOX** section shows notifications relevant to your account — such as mentions, assignment changes, or federation invitations. It stays collapsed by default when empty (displaying "No notifications" when opened) and automatically expands when unread notifications arrive.
 
 ### Collaboration Section
 
@@ -433,6 +434,7 @@ Here is a quick reference for all workspace-level shortcuts discussed in this ch
 | `Alt+N` (or `Ctrl+Shift+N`) | Open Global Quick Capture |
 | `Alt+J` | Toggle bottom panel |
 | `Alt+\` | Split editor right |
+| `Alt+Shift+\` | Toggle navigation sidebar (48px icon rail / expanded) |
 | `Alt+[` | Toggle Explorer panel |
 | `Alt+]` | Toggle Details panel |
 | `Alt+W` | Close active tab |

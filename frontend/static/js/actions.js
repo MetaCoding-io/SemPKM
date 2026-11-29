@@ -40,6 +40,9 @@
     // Sidebar & user menu
     'toggle-sidebar': function () { _call('toggleSidebar'); },
     'toggle-sidebar-group': function (el) { _call('toggleSidebarGroup', el); },
+    'toggle-sidebar-submenu': function (el) { _call('toggleSidebarSubmenu', el); },
+    'toggle-developer-mode': function () { _call('toggleDeveloperMode'); },
+    'toggle-admin-nav': function () { _call('toggleAdminNav'); },
     'hide-popover': function (el) { _hidePopover(el.dataset.popoverId); },
     'open-command-palette': function (el) {
       var n = document.querySelector('ninja-keys');
