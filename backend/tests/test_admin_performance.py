@@ -104,7 +104,8 @@ class TestAdminPerformanceRoute:
             transport=ASGITransport(app=app), base_url="http://test"
         ) as client:
             resp = await client.get("/admin/performance")
-            assert "chart.js" in resp.text
+            assert "chartjs.js" in resp.text
+            assert "cdn.jsdelivr.net" not in resp.text
 
     @pytest.mark.anyio
     async def test_renders_timing_data(self):

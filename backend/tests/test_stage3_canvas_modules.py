@@ -1499,7 +1499,7 @@ def test_edge_create_undo_and_sticky_toolbar_wiring() -> None:
         REPO_ROOT / "backend" / "app" / "templates" / "browser" / "canvas_page.html"
     ).read_text(encoding="utf-8")
     assert 'data-role="canvas-add-sticky"' in tpl
-    assert "SemPKMCanvas.createSticky" in tpl
+    assert 'data-action="canvas" data-canvas-op="createSticky"' in tpl
 
     res = _run_node(
         DOM_HARNESS_JS

@@ -497,31 +497,33 @@ class TestBatchSlotResolutionAndCompensation:
         assert minted_iri in compensation.affected_iris
         assert edge_iri in compensation.affected_iris
 
-        delete_set = {(str(s), str(p), str(o)) for (s, p, o) in compensation.materialize_deletes}
-        # Object creation triple (rdf:type)
+        from rdflib import Variable
+
+        delete_predicates = {
+            (str(s), str(p))
+            for (s, p, o) in compensation.materialize_deletes
+            if isinstance(o, Variable)
+        }
+        # Object creation triple (rdf:type) — wildcard object delete avoids typed-literal mismatch
         assert (
             minted_iri,
             "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
-            "urn:sempkm:model:basic-pkm:Note",
-        ) in delete_set
+        ) in delete_predicates
         # body.set triple
         assert (
             minted_iri,
             "urn:sempkm:body",
-            "# Hello from atomic batch",
-        ) in delete_set
+        ) in delete_predicates
         # object.patch triple
         assert (
             minted_iri,
             "urn:sempkm:model:basic-pkm:tags",
-            "stage0",
-        ) in delete_set
+        ) in delete_predicates
         # edge.create source triple
         assert (
             edge_iri,
             "urn:sempkm:source",
-            minted_iri,
-        ) in delete_set
+        ) in delete_predicates
 
     @pytest.mark.asyncio
     async def test_body_diff_resolves_slot_reference(self):
@@ -736,11 +738,14 @@ class TestNginxConfigs:
         assert 'add_header X-Frame-Options "DENY" always;' in conf
         assert "frame-ancestors 'none'" in conf
 
-        # /browser/ allows SAMEORIGIN + frame-ancestors 'self' and carries over security headers
+        # /browser/ allows SAMEORIGIN and carries over security headers
+        # (per-request nonce CSP with frame-ancestors 'self' is emitted by FastAPI CSPMiddleware)
         browser_block = _extract_location_block(conf, "/browser/")
         assert "proxy_pass http://$sempkm_api$request_uri;" in browser_block
         assert 'add_header X-Frame-Options "SAMEORIGIN" always;' in browser_block
-        assert "frame-ancestors 'self'" in browser_block
+        assert "Content-Security-Policy" not in browser_block
+        from app.middleware.csp import build_csp_header
+        assert "frame-ancestors 'self'" in build_csp_header("test-nonce", allow_same_origin_framing=True)
         assert 'add_header X-Content-Type-Options "nosniff" always;' in browser_block
         assert 'add_header Referrer-Policy "strict-origin-when-cross-origin" always;' in browser_block
         assert 'add_header Permissions-Policy' in browser_block
@@ -759,10 +764,13 @@ class TestNginxConfigs:
         assert 'add_header X-Frame-Options "DENY" always;' in conf
         assert "frame-ancestors 'none'" in conf
 
-        # /browser/ allows SAMEORIGIN + frame-ancestors 'self' and carries over security headers
+        # /browser/ allows SAMEORIGIN and carries over security headers
+        # (per-request nonce CSP with frame-ancestors 'self' is emitted by FastAPI CSPMiddleware)
         browser_block = _extract_location_block(conf, "/browser/")
         assert 'add_header X-Frame-Options "SAMEORIGIN" always;' in browser_block
-        assert "frame-ancestors 'self'" in browser_block
+        assert "Content-Security-Policy" not in browser_block
+        from app.middleware.csp import build_csp_header
+        assert "frame-ancestors 'self'" in build_csp_header("test-nonce", allow_same_origin_framing=True)
         assert 'add_header X-Content-Type-Options "nosniff" always;' in browser_block
         assert 'add_header Referrer-Policy "strict-origin-when-cross-origin" always;' in browser_block
         assert 'add_header Permissions-Policy' in browser_block

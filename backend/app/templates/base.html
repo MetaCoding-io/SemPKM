@@ -3,8 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="csp-nonce" content="{{ csp_nonce() }}">
-    <meta name="htmx-config" content='{"inlineScriptNonce":"{{ csp_nonce() }}","allowEval":false}'>
+    {% set _csp_nonce = csp_nonce() if csp_nonce is defined else '' %}
+    <meta name="csp-nonce" content="{{ _csp_nonce }}">
+    <meta name="htmx-config" content='{"inlineScriptNonce":"{{ _csp_nonce }}","allowEval":false}'>
     <title>{% block title %}SemPKM{% endblock %}</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png">

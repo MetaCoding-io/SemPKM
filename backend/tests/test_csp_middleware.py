@@ -110,3 +110,28 @@ def test_csp_middleware_handles_json_sse_and_bypass():
     r_docs = client.get("/docs")
     assert "content-security-policy" not in r_docs.headers
     assert "SwaggerUIBundle" in r_docs.text
+
+
+def test_caddyfile_cloud_delegates_dynamic_csp_and_hardens_static_auth():
+    from pathlib import Path
+    import re
+
+    caddy = (Path(__file__).resolve().parents[2] / "Caddyfile.cloud").read_text(encoding="utf-8")
+    # Global header block must NOT emit a duplicate CSP header that would collide with FastAPI nonces
+    global_hdr = re.search(r"^\theader\s*\{(.*?)^\t\}", caddy, re.MULTILINE | re.DOTALL)
+    assert global_hdr is not None
+    assert "Content-Security-Policy" not in global_hdr.group(1)
+
+    # Static auth pages emit strict script-src 'self' (no 'unsafe-inline')
+    for page in ("/setup.html", "/login.html", "/invite.html"):
+        block = re.search(
+            rf"handle\s+{re.escape(page)}\s*\{{(.*?)\n\t\}}", caddy, re.DOTALL
+        )
+        assert block is not None, f"Missing handle {page} in Caddyfile.cloud"
+        assert "script-src 'self';" in block.group(1)
+        assert "object-src 'none'" in block.group(1)
+
+    # /browser/* allows same-origin framing to match FastAPI CSPMiddleware
+    browser_block = re.search(r"handle\s+/browser/\*\s*\{(.*?)\n\t\}", caddy, re.DOTALL)
+    assert browser_block is not None
+    assert 'X-Frame-Options "SAMEORIGIN"' in browser_block.group(1)

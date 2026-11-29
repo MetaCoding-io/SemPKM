@@ -179,7 +179,7 @@ class TestWorkflowExplorer:
         body = resp.text
         assert "Alpha Flow" in body
         assert "Beta Flow" in body
-        assert "openWorkflowTab" in body
+        assert 'data-action="open-workflow-tab"' in body
         # New Workflow action moved to workspace header (S04)
         assert "No workflows yet" not in body
 

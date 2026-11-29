@@ -929,11 +929,11 @@ class TestCanvasesExplorer:
         assert 'title="3 nodes">3</span>' in html
         assert 'title="1 node">1</span>' in html
 
-        # Click wiring to SemPKM.openCanvasTab + rename/delete/new actions
-        assert "window.SemPKM.openCanvasTab(" in html
-        assert "window.SemPKM._createCanvasSession()" in html
-        assert "window.SemPKM._renameCanvasSession(" in html
-        assert "window.SemPKM._deleteCanvasSession(" in html
+        # Delegated CSP-safe click wiring for open/create/rename/delete canvas sessions
+        assert 'data-action="open-canvas-session"' in html
+        assert 'data-action="create-canvas-session"' in html
+        assert 'data-action="rename-canvas-session"' in html
+        assert 'data-action="delete-canvas-session"' in html
 
         # Lucide icons present without inline styles
         assert 'data-lucide="layout-dashboard"' in html

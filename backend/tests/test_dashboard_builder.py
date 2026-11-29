@@ -185,8 +185,8 @@ class TestDashboardExplorer:
         body = resp.text
         assert "Alpha Board" in body
         assert "Beta Board" in body
-        # Should have openDashboardTab calls
-        assert "openDashboardTab" in body
+        # Should have delegated open-dashboard-tab actions
+        assert 'data-action="open-dashboard-tab"' in body
         # New Dashboard action moved to workspace header (S04)
         # Empty message should NOT be present
         assert "No dashboards yet" not in body

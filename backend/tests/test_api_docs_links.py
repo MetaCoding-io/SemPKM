@@ -142,23 +142,23 @@ class TestNginxApiDocsCsp:
         assert "frame-ancestors 'none'" in docs_csp
 
         # Port preservation & /browser/ SAMEORIGIN invariants remain intact
+        # (per-request nonce CSP with frame-ancestors 'self' is emitted by FastAPI CSPMiddleware)
         assert "absolute_redirect off;" in conf
         assert "proxy_set_header Host $host;" not in conf
         browser_block = _extract_location_block(conf, "/browser/")
         assert 'add_header X-Frame-Options "SAMEORIGIN" always;' in browser_block
-        assert "frame-ancestors 'self'" in browser_block
+        assert "Content-Security-Policy" not in browser_block
+        from app.middleware.csp import build_csp_header
+        assert "frame-ancestors 'self'" in build_csp_header("test-nonce", allow_same_origin_framing=True)
 
+        # Lazy Docker DNS preserved in both nginx.conf and nginx.demo.conf (including API docs block)
+        assert "resolver 127.0.0.11" in conf
+        assert 'set $sempkm_api "api:8000";' in conf
+        assert "proxy_pass http://$sempkm_api$request_uri;" in docs_block
         if filename == "nginx.conf":
-            # Lazy Docker DNS preserved in main nginx.conf (including API docs block)
-            assert "resolver 127.0.0.11" in conf
-            assert 'set $sempkm_api "api:8000";' in conf
-            assert "proxy_pass http://$sempkm_api$request_uri;" in docs_block
             # SSE endpoints preserved
             _extract_location_block(conf, "= /api/context/stream")
             _extract_location_block(conf, "= /api/events/stream")
-        else:
-            # Regex location in demo config uses bare upstream (no URI part)
-            assert "proxy_pass http://api:8000;" in docs_block
 
 
 class TestApiDocsUiLinks:

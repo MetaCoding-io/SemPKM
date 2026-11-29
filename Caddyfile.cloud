@@ -12,12 +12,14 @@
 
 {$SEMPKM_DOMAIN:localhost} {
 	# ── HTTP Security Headers ──
+	# Dynamic FastAPI responses receive a per-request nonce Content-Security-Policy
+	# header from backend/app/middleware/csp.py (script-src 'self' 'nonce-...').
+	# Static auth HTML pages below emit strict script-src 'self' directly.
 	header {
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'"
 		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
 		-Server
 	}
@@ -46,24 +48,34 @@
 		header Cache-Control "no-store, no-cache, must-revalidate"
 	}
 
-	# ── Auth pages served as static HTML (no cache) ──
+	# ── Auth pages served as static HTML (zero inline scripts -> strict script-src 'self') ──
 	handle /setup.html {
 		root * /srv/static
 		file_server
 		header Cache-Control "no-cache"
+		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 	}
 	handle /login.html {
 		root * /srv/static
 		file_server
 		header Cache-Control "no-cache"
+		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 	}
 	handle /invite.html {
 		root * /srv/static
 		file_server
 		header Cache-Control "no-cache"
+		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 	}
 
-	# ── SSE streaming: LLM chat ──
+	# ── Interactive API Docs (Swagger UI & ReDoc) — scoped CDN CSP ──
+	@api_docs path /docs /docs/ /docs/oauth2-redirect /redoc /redoc/
+	handle @api_docs {
+		header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https:; connect-src 'self'; worker-src 'self' blob:; child-src 'self' blob:; frame-ancestors 'none'"
+		reverse_proxy api:8000
+	}
+
+	# ── SSE streaming: LLM chat, Copilot, Canvas AI Convo, Context, Unified Events ──
 	# flush_interval -1 disables response buffering for Server-Sent Events
 	handle /browser/llm/chat/stream {
 		reverse_proxy api:8000 {
@@ -71,6 +83,36 @@
 			transport http {
 				read_timeout 300s
 				write_timeout 300s
+			}
+		}
+	}
+
+	handle /api/canvas/convo/turn {
+		reverse_proxy api:8000 {
+			flush_interval -1
+			transport http {
+				read_timeout 300s
+				write_timeout 300s
+			}
+		}
+	}
+
+	handle /api/events/stream {
+		reverse_proxy api:8000 {
+			flush_interval -1
+			transport http {
+				read_timeout 86400s
+				write_timeout 86400s
+			}
+		}
+	}
+
+	handle /api/context/stream {
+		reverse_proxy api:8000 {
+			flush_interval -1
+			transport http {
+				read_timeout 86400s
+				write_timeout 86400s
 			}
 		}
 	}
@@ -108,6 +150,13 @@
 		request_body {
 			max_size 0
 		}
+		reverse_proxy api:8000
+	}
+
+	# ── Browser workspace routes: allow same-origin iframe embedding ──
+	# FastAPI CSPMiddleware emits frame-ancestors 'self' for /browser/*.
+	handle /browser/* {
+		header X-Frame-Options "SAMEORIGIN"
 		reverse_proxy api:8000
 	}
 

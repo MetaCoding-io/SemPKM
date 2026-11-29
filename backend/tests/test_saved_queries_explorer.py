@@ -109,10 +109,10 @@ class TestSavedQueriesExplorerTemplate:
         assert 'data-lucide="book-open"' in html
 
     def test_drag_payload_present(self):
-        """Each entry has __canvasDragPayload with type:'query' in ondragstart."""
+        """Each entry has CSP-safe delegated view-embed drag attributes with type='query'."""
         html = _render_template(ALL_QUERIES)
-        assert "__canvasDragPayload" in html
-        assert "type:&#39;query&#39;" in html or "type:'query'" in html
+        assert 'data-drag-action="view-embed"' in html
+        assert 'data-embed-type="query"' in html
 
     def test_drag_payload_contains_query_id(self):
         """Drag payload includes the specific query ID."""
@@ -126,11 +126,10 @@ class TestSavedQueriesExplorerTemplate:
         assert "/browser/sparql-result/aaaa-1111?embed=1" in html
 
     def test_click_handler_opens_view_tab(self):
-        """Each entry has openGenericViewTab onclick handler."""
+        """Each entry has delegated open-generic-view action targeting a table view."""
         html = _render_template(ALL_QUERIES)
-        assert "openGenericViewTab" in html
-        # Verify it opens a 'table' view
-        assert "openGenericViewTab(&#39;table&#39;" in html or "openGenericViewTab('table'" in html
+        assert 'data-action="open-generic-view"' in html
+        assert 'data-renderer="table"' in html
 
     def test_click_handler_includes_query_id(self):
         """The onclick handler passes the query ID as second argument."""

@@ -268,17 +268,22 @@ Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
 
 ### Content Security Policy
 
-The CSP directive restricts script and style sources to `'self'` and `'unsafe-inline'` only — stale CDN domains (`unpkg.com`, `cdn.jsdelivr.net`, `cdnjs.cloudflare.com`) have been removed from the cloud CSP. Local development nginx configs retain CDN domains in CSP for development-time CDN loading.
+SemPKM enforces a strict `script-src` policy across all deployment modes (local nginx, demo nginx, and cloud Caddy) with **no `'unsafe-inline'` and no `'unsafe-eval'`** on application scripts:
+
+- **Dynamic FastAPI routes:** `backend/app/middleware/csp.py` (`CSPMiddleware`) generates a fresh 128-bit cryptographic nonce per request (`script-src 'self' 'nonce-<token>'; object-src 'none'; base-uri 'self'; form-action 'self'`), automatically attaches that nonce to executable inline `<script>` tags in `text/html` responses, and passes it to htmx via `<meta name="htmx-config" content='{"inlineScriptNonce":"...","allowEval":false}'>`. Frame embedding is restricted to `frame-ancestors 'self'` on `/browser/*` (for embedded workspace/canvas views) and `frame-ancestors 'none'` everywhere else.
+- **Static auth pages (`/login.html`, `/setup.html`, `/invite.html`):** Served directly by nginx (`frontend/nginx.conf`, `frontend/nginx.demo.conf`) or Caddy (`Caddyfile.cloud`) with pure `script-src 'self'` and zero inline `<script>` blocks.
+- **API documentation (`/docs`, `/redoc`):** Receive a scoped proxy-level CSP permitting `cdn.jsdelivr.net` / Google Fonts for Swagger UI and ReDoc only; no application routes permit external script CDNs.
+- **Zero inline event handlers:** All `on*=` and `hx-on::*` attributes have been migrated to delegated `data-action` / `htmx:*` listeners in `frontend/static/js/actions.js`, guarded permanently by `backend/tests/test_no_inline_handlers.py` and audited at runtime by `e2e/tests/62-csp-strict/strict-csp.spec.ts`.
 
 ### Additional Headers (All Proxy Configs)
 
 | Header | Value |
 |--------|-------|
 | `X-Content-Type-Options` | `nosniff` |
-| `X-Frame-Options` | `DENY` |
+| `X-Frame-Options` | `DENY` (`SAMEORIGIN` on `/browser/*`) |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
 | `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` |
-| `server_tokens` | `off` (nginx) |
+| `server_tokens` | `off` (nginx) / `-Server` (Caddy) |
 
 ### CORS
 

@@ -150,7 +150,7 @@ class TestViewsExplorerApps:
         assert resp.status_code == 200
         html = resp.text
         assert "Kanban Board" in html
-        assert "openAppViewTab" in html
+        assert 'data-action="open-app-view-tab"' in html
         assert "proj-app" in html
         assert "kanban" in html
 

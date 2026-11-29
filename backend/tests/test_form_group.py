@@ -438,7 +438,7 @@ class TestFormGroupRender:
             edges=[],
         )
         assert 'Create All' in html
-        assert '_submitFormGroup' in html
+        assert 'data-action="submit-form-group"' in html
 
     def test_result_area_present(self, jinja_env):
         """Template includes a result/status area div."""

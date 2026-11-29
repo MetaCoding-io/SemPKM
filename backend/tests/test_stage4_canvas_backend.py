@@ -893,7 +893,8 @@ class TestHtmxBlockEndpoint:
         assert "Design &lt;Note&gt; &quot;A&quot;" in body
         assert "Status" in body and "Active" in body
         assert "This is the note body excerpt" in body
-        assert "SemPKM.openTab" in body
+        assert 'data-action="open-tab"' in body
+        assert f'data-iri="{target_iri}"' in body
 
     @pytest.mark.asyncio
     async def test_sparql_summary_renders_top_8_objects_for_type_and_saved_query(self):
@@ -1049,17 +1050,21 @@ class TestStage4SchemasRoutingAndNginx:
         assert 'add_header X-Accel-Buffering "no" always;' in block
         assert 'add_header X-Content-Type-Options "nosniff" always;' in block
         assert 'add_header X-Frame-Options "DENY" always;' in block
-        assert "Content-Security-Policy" in block
+        # Per-request nonce CSP is emitted by FastAPI CSPMiddleware (no duplicate nginx CSP)
+        assert "Content-Security-Policy" not in block
+        from app.middleware.csp import build_csp_header
+        csp = build_csp_header("test-nonce", allow_same_origin_framing=False)
+        assert "object-src 'none'" in csp
+        assert "base-uri 'self'" in csp
+        assert "form-action 'self'" in csp
 
-        # Preserved global invariants
+        # Preserved global invariants (both nginx.conf and nginx.demo.conf use lazy Docker DNS)
         assert "absolute_redirect off;" in conf
         assert "proxy_set_header Host $host;" not in conf
+        assert "resolver 127.0.0.11" in conf
+        assert 'set $sempkm_api "api:8000";' in conf
+        assert "proxy_pass http://$sempkm_api$request_uri;" in block
         if filename == "nginx.conf":
-            assert "resolver 127.0.0.11" in conf
-            assert 'set $sempkm_api "api:8000";' in conf
-            assert "proxy_pass http://$sempkm_api$request_uri;" in block
             assert "location /api/copilot/chat" in conf
             assert "location = /api/context/stream" in conf
             assert "location = /api/events/stream" in conf
-        else:
-            assert "proxy_pass http://api:8000/api/canvas/convo/turn;" in block
