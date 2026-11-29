@@ -407,6 +407,8 @@ _These need API keys/OAuth to test fully. Test at minimum: settings UI loads, co
 ## Bug & Issue Log
 
 > Running list of everything found during the tour. Each gets a severity and category.
+>
+> **Round 1 triage note (2026-11-29):** ~38 Round 1 items below (`#1–#2`, `#10–#14`, `#19–#20`, `#25–#32`, `#36–#41`, `#44–#47`, `#49`, `#51–#54`, `#57–#59`, `#63`) were addressed during OpenGSD milestones `M048–M056` and only need live re-verification during your next walkthrough pass. All genuinely open bugs and follow-ups (`#18`, `#21–#23`, `#43`, `#56`, `#60–#62`, `#64`, `#75–#78`) are tracked in [`.meta/backlog.json`](.meta/backlog.json) / [`.meta/MANAGER.md`](.meta/MANAGER.md).
 
 | # | Severity | Category | Section | Description | Repro Steps |
 |---|----------|----------|---------|-------------|-------------|
@@ -552,7 +554,7 @@ _These need API keys/OAuth to test fully. Test at minimum: settings UI loads, co
 
 ## Fix Notes: #75–#78 (backend model layer)
 
-> Found during the 2026-08-20 LinkML integration assessment (`.planning/research/linkml-integration-assessment.md`; originally drafted as `#66–#69`, renumbered to `#75–#78` in GH #52). All four re-verified **still confirmed open** against current `develop` (`90e971c5`, 2026-11-29). File:line references below are exact as of `develop` `90e971c5`.
+> Found during the 2026-08-20 LinkML integration assessment (`docs/research/linkml-integration-assessment.md`; originally drafted as `#66–#69`, renumbered to `#75–#78` in GH #52). All four re-verified **still confirmed open** against current `develop` (`90e971c5`, 2026-11-29). File:line references below are exact as of `develop` `90e971c5`.
 
 ### #75 — Dead view reference-integrity check (wrong predicate IRI)
 
@@ -639,117 +641,18 @@ Consequences: the key gets zero schema validation (a typo'd entailment name or n
 
 ---
 
-## Milestone Candidates
+## Milestone Candidates (Completed)
 
-> Distilled from the bug log after the tour. Each becomes a GSD milestone.
-
-### Candidate A: Model Marketplace
-**Scope:** Cloud-hosted model registry so users can discover, browse, and install Mental Models without filesystem access.
-**Items:**
-- Hosted model registry (cloud API) with model metadata, versions, screenshots
-- In-app "Browse Models" UI that fetches from the registry
-- One-click install from the marketplace (download archive → install)
-- Model versioning and update notifications
-- Community model submissions (later phase)
-
-### Candidate B: Ontology Visualization Overhaul
-**Scope:** Layered ontology graph with hierarchical layout, full TBox coverage, and interactive filtering.
-**Items:**
-- Layered graph layout: gist upper ontology at top, then model layers determined by degree-from-gist + categorical grouping
-- Copy relationship graph from model detail to Ontology Viewer — show full TBox not just a single model subset
-- Bottom panel in Ontology Viewer showing a graph of whatever is selected (class detail, properties, etc.)
-- Multi-select filtering by Mental Model (not just "hide gist" toggle) — graph updates live as user filters
-- Graph persists across tab switches (TBox/ABox/RBox) — doesn't reset when switching views
-- Fix model detail relationship graph to use 100% width/height (currently has wasted whitespace)
-
-### Candidate C: Explorer Composable Filter/Group/Sort
-**Scope:** Replace the flat OBJECTS dropdown with a composable explorer where filtering, grouping, and sorting are independent stackable layers.
-**Items:**
-- **Filter layer:** subset objects by type, saved query, tag, or arbitrary SPARQL — controls WHAT is shown
-- **Group layer:** organize results by property, tag, type, model, or custom grouping — controls HOW they're structured. Multi-level: each level is a group + sort (like VFS mount strategies)
-- **Sort layer:** within each group, sort by time, label, property value
-- Remove "Shape" suffix from type names in explorer — show "Project" not "Project Shape"
-- Remove or relocate "VFS Mounts" from the mode dropdown (currently 404s anyway)
-- Per-model filter entries need human-readable labels, not raw `model-id (by-type)` format
-- Group the generic view modes (By Type / Hierarchy / By Tag) visually separate from model-specific filters
-- Consider a builder UI similar to VFS MountSpec strategies where user composes levels
-- Support multiple OBJECTS panels — button to duplicate an explorer instance so user can have different filter/group/sort configs side by side (e.g. "Tasks by status" + "Contacts by company")
-
-### Candidate D: Browser History & Tab Recovery
-**Scope:** Research and implement browser history integration for the workspace. Hard problem — dockview's multi-tab model doesn't map 1:1 to browser history, but the current state (URL never changes, no undo close) is a real usability gap.
-**Items:**
-- Research: how do other IDE-in-browser apps (VS Code web, Figma, Linear) handle URL ↔ workspace state?
-- URL should reflect at minimum the active tab's object/view IRI — enables bookmarking and sharing
-- Browser back/forward should navigate between recently-viewed objects (tab focus history, not DOM history)
-- "Reopen closed tab" command in command palette (maintain a closed-tab stack)
-- Ctrl+Z / Ctrl+Shift+T for undo close tab
-- Consider: should opening a shared URL restore a single-tab view or add to existing workspace?
-
-### Candidate E: Backend Performance & Observability
-**Scope:** Profile and fix the 4+ second object load times. The backend is the bottleneck — SPARQL queries are slow, and opening one object triggers 10+ sequential htmx partial loads.
-**Items:**
-- Set up Jaeger/OpenTelemetry for distributed tracing — flame graphs for every request showing SPARQL query time, template render time, middleware overhead
-- Profile slowest SPARQL queries (object-tab, comments, inbox, lint, relations, shapes lookups)
-- Add query-level caching (label service TTL cache exists but may not cover all paths)
-- Lazy-load secondary panels (comments, inbox, collaboration) — don't fetch until section is expanded
-- Consider parallel loading of independent partials instead of sequential htmx cascade
-- Investigate triplestore query optimization (indexes, query plans)
-- Add Server-Timing headers to all htmx endpoints for easy profiling
-- Basic observability dashboard (request latency percentiles, slow query log, error rates)
-
-### Candidate F: Critical Bug Fixes
-**Scope:** Fix the showstopper bugs that make core features non-functional. Highest priority — do before any polish work.
-**Items:**
-- **#4a** Model installer only loads fraction of SHACL shapes (cascades to #62, #64 — breaks all business-planning custom renderers)
-- **#29** Object deletion doesn't exist — no command, no UI, no mechanism at all
-- **#30** Save does full replace instead of diff — pollutes event store with phantom changes, unnecessary body.set events
-- **#36** Generic Table View shows "No objects found" even with data present
-- **#41** Cards View broken — doesn't render
-- **#63** object.create doesn't set dcterms:created — new objects have no creation timestamp
-- **#1, #2** Docker volume permissions / nginx setgid (already fixed but need permanent fix in Dockerfile entrypoint)
-
-### Candidate G: UI Design System & Polish Pass
-**Scope:** Systemic visual quality pass — establish a design system with consistent styling across all panels, forms, views, and popovers. Address the "bland/generic" feel.
-**Items:**
-- **#13, #14** Object view visual identity — type-colored accents, styled type pill with icon instead of raw IRI
-- **#15** Body editor should feel like a writing surface, not a code editor
-- **#19, #20** Read view property table — label/value distinction, tooltips in both read and edit modes
-- **#21, #22** Edit form — responsive width inputs, stronger section headers
-- **#23** Systemic zebra striping / borders / separators across ALL panels
-- **#43** Graph/view popovers — aligned properties, borders
-- **#44, #45, #46** Kanban cards — richer card content, column colors from model, hover actions
-- **#51** Timeline bar styling — colors, progress indicators
-- **#31** Tab styling — more prominent active/inactive distinction
-- **#40** View icons in explorer — brighter colors
-- **#59** View names underlined inconsistently
-
-### Candidate H: View System Rework
-**Scope:** Fix the view toolbar UX — pills, variants, filters, and save flow.
-**Items:**
-- **#37** Replace 37-pill type bar with a smart dropdown showing only relevant types for the current query
-- **#38** Remove View Variants dropdown
-- **#39** Clearer separation between query filter (universe) and type filter (subset)
-- **#47, #53** Smart type filtering by renderer compatibility (kanban = status types only, timeline = date types only)
-- **#48, #55** Views should take 100% available width and height
-- **#49** Calendar nav button icons invisible in dark mode
-- **#50** Filter field shows raw namespace IRIs
-- **#52** Timeline "scroll to today" not working
-- **#54** Timeline/Gantt popover undismissable
-- **#56** Timeline should show object detail in right panel on selection
-- **#57, #58** Save view flow broken / undiscoverable
-- **#60** Map view needs seed data with geo properties
-
-### Candidate I: Workspace UX Improvements
-**Scope:** Fix workspace-level interaction issues — command palette, dropdowns, dismissal, discoverability.
-**Items:**
-- **#10** Event Log tab shows stale "Phase 16" placeholder
-- **#11** Explorer shows "Shape" suffix on all type names
-- **#12** OBJECTS dropdown poorly organized — raw model IDs, VFS Mounts 404
-- **#24** Command palette scroll jump bug
-- **#25** Relation autocomplete dropdowns don't dismiss on click-outside/Escape
-- **#26** Tag autocomplete clipped by container boundary
-- **#27** URL never changes / no browser history integration (→ Candidate D research)
-- **#33, #34** Persona create / Layout save UX broken (type-then-select pattern not discoverable)
-- **#35** Personas vs Layouts distinction unclear — consider merging
-- **#42** Model detail graph popover appears far from node
-- **#65** Object tab needs refresh button
+> All nine Round 1 milestone candidates distilled from this tour shipped as OpenGSD milestones `M048–M056`:
+>
+> - **Candidate F — Critical Bug Fixes** → `M048`
+> - **Candidate E — Backend Performance & Observability** → `M049`
+> - **Candidate H — View System Rework** → `M050`
+> - **Candidate I — Workspace UX Improvements** → `M051`
+> - **Candidate G — UI Design System & Polish Pass** → `M052`
+> - **Candidate A — Model Marketplace** → `M053`
+> - **Candidate C — Explorer Composable Filter/Group/Sort** → `M054`
+> - **Candidate D — Browser History & Tab Recovery** → `M055`
+> - **Candidate B — Ontology Visualization Overhaul** → `M056`
+>
+> Active post-OpenGSD backlog and issue planning now live in [`.meta/MANAGER.md`](.meta/MANAGER.md) and [`.meta/dashboard.html`](.meta/dashboard.html) (generated from [`.meta/backlog.json`](.meta/backlog.json)).

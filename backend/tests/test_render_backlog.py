@@ -1,4 +1,4 @@
-"""Tests for .planning/backlog.json integrity and scripts/render_backlog.py."""
+"""Tests for .meta/backlog.json integrity and scripts/render_backlog.py."""
 
 from __future__ import annotations
 
@@ -9,9 +9,9 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_PATH = REPO_ROOT / "scripts" / "render_backlog.py"
-BACKLOG_JSON = REPO_ROOT / ".planning" / "backlog.json"
-MANAGER_MD = REPO_ROOT / ".planning" / "MANAGER.md"
-DASHBOARD_HTML = REPO_ROOT / ".planning" / "dashboard.html"
+BACKLOG_JSON = REPO_ROOT / ".meta" / "backlog.json"
+MANAGER_MD = REPO_ROOT / ".meta" / "MANAGER.md"
+DASHBOARD_HTML = REPO_ROOT / ".meta" / "dashboard.html"
 TOUR_MD = REPO_ROOT / "TOUR.md"
 
 

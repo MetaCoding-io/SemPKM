@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Render SemPKM's unified backlog into .planning/MANAGER.md and .planning/dashboard.html.
+"""Render SemPKM's unified backlog into .meta/MANAGER.md and .meta/dashboard.html.
 
-Single source of truth: .planning/backlog.json (+ live checkbox counts from TOUR.md).
+Single source of truth: .meta/backlog.json (+ live checkbox counts from TOUR.md).
 Optional --sync-gh pulls live GitHub issue states/labels via `gh issue list` and
 discovers newly opened issues not yet tracked in backlog.json.
 
@@ -24,9 +24,9 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-BACKLOG_JSON = REPO_ROOT / ".planning" / "backlog.json"
-MANAGER_MD = REPO_ROOT / ".planning" / "MANAGER.md"
-DASHBOARD_HTML = REPO_ROOT / ".planning" / "dashboard.html"
+BACKLOG_JSON = REPO_ROOT / ".meta" / "backlog.json"
+MANAGER_MD = REPO_ROOT / ".meta" / "MANAGER.md"
+DASHBOARD_HTML = REPO_ROOT / ".meta" / "dashboard.html"
 TOUR_MD = REPO_ROOT / "TOUR.md"
 
 PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
@@ -196,9 +196,9 @@ def render_manager_md(data: dict[str, Any], tour_sections: list[list[Any]]) -> s
     lines: list[str] = [
         "# SemPKM — AI Project Manager & Unified Backlog",
         "",
-        "> **Generated file — do not hand-edit.** Source of truth: [`.planning/backlog.json`](backlog.json) + live [`TOUR.md`](../TOUR.md) checkboxes.  ",
+        "> **Generated file — do not hand-edit.** Source of truth: [`.meta/backlog.json`](backlog.json) + live [`TOUR.md`](../TOUR.md) checkboxes.  ",
         "> Regenerate with `python3 scripts/render_backlog.py` (or `--sync-gh` to sync GitHub Issues).  ",
-        "> Interactive HTML view: [`.planning/dashboard.html`](dashboard.html)",
+        "> Interactive HTML view: [`.meta/dashboard.html`](dashboard.html)",
         "",
         "## Status Snapshot",
         "",
@@ -213,7 +213,7 @@ def render_manager_md(data: dict[str, Any], tour_sections: list[list[Any]]) -> s
         "",
         "## Parallel Execution Lanes",
         "",
-        "Dispatch at most **one active agent worktree per lane** to avoid merge conflicts. Workers never edit `.planning/backlog.json`, `MANAGER.md`, or `dashboard.html` on feature branches — only the manager/merge step updates them on `develop`.",
+        "Dispatch at most **one active agent worktree per lane** to avoid merge conflicts. Workers never edit `.meta/backlog.json`, `MANAGER.md`, or `dashboard.html` on feature branches — only the manager/merge step updates them on `develop`.",
         "",
         "| Lane | State | File Ownership | Active Queue | Top Next Candidates |",
         "|---|---|---|---|---|",
@@ -302,7 +302,7 @@ def render_manager_md(data: dict[str, Any], tour_sections: list[list[Any]]) -> s
         "1. **Dispatch:** Pick items in disjoint `lane`s, open a GitHub issue (just-in-time) if unfiled, label `status:in-progress`, and spin up an isolated worktree (`./scripts/worktree.py create <slug> --seed`).",
         "2. **Docs Sync (Required):** Update applicable user guides (`docs/guide/*.md`), marketing/walkthrough docs, `CODEBASE.md`, and `TOUR.md` in the same branch.",
         "3. **E2E & Regression Gate (Required):** Add/update `pytest` + Playwright E2E specs for new/changed behavior, run strict CSP + CSS token + E2E checks against the worktree stack (`source .env`).",
-        "4. **Closeout:** Merge `--no-ff` into `develop` (never `main`), tear down worktree (keeping local branch), close the GitHub issue with a structured summary (Changes, Docs Updated, Tests/E2E), then update `.planning/backlog.json` on `develop` and run `python3 scripts/render_backlog.py --sync-gh`.",
+        "4. **Closeout:** Merge `--no-ff` into `develop` (never `main`), tear down worktree (keeping local branch), close the GitHub issue with a structured summary (Changes, Docs Updated, Tests/E2E), then update `.meta/backlog.json` on `develop` and run `python3 scripts/render_backlog.py --sync-gh`.",
         "",
     ])
     return "\n".join(lines)
@@ -606,7 +606,7 @@ def render_dashboard_html(data: dict[str, Any], tour_sections: list[list[Any]]) 
     <div class="brand-dot">S</div>
     <div>
       <h1>SemPKM — AI Project Manager Dashboard</h1>
-      <div class="sub">Generated from <code>.planning/backlog.json</code> + live <code>TOUR.md</code> · Sync via <code>python3 scripts/render_backlog.py --sync-gh</code></div>
+      <div class="sub">Generated from <code>.meta/backlog.json</code> + live <code>TOUR.md</code> · Sync via <code>python3 scripts/render_backlog.py --sync-gh</code></div>
     </div>
   </div>
   <div class="top-actions">
@@ -744,7 +744,7 @@ def render_dashboard_html(data: dict[str, Any], tour_sections: list[list[Any]]) 
     <div class="card">
       <h3>All {stats["milestones_count"]} Completed OpenGSD Milestones (M001–M056) <span class="badge b-done">100% Shipped</span></h3>
       <p style="font-size:12.5px;color:var(--text-muted);margin-top:0">
-        Historical GSD planning is complete. Active work is now tracked in <code>.planning/backlog.json</code> and GitHub Issues; stale M008–M056 entries in <code>.gsd/QUEUE.md</code> are tracked for archival under <code>queue-prune</code>.
+        Historical GSD planning is complete (legacy <code>.planning/</code> archived locally and <code>.gsd/QUEUE.md</code> marked archived). Active work is now tracked in <code>.meta/backlog.json</code> and GitHub Issues.
       </p>
       <div class="ms-grid" id="ms-grid"></div>
     </div>
@@ -967,7 +967,7 @@ def _doc_badge(status: str) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Render .planning/MANAGER.md and .planning/dashboard.html from .planning/backlog.json")
+    parser = argparse.ArgumentParser(description="Render .meta/MANAGER.md and .meta/dashboard.html from .meta/backlog.json")
     parser.add_argument("--sync-gh", action="store_true", help="Sync issue states & new open issues from GitHub via gh CLI")
     parser.add_argument("--check", action="store_true", help="Exit 1 if generated files are out of date")
     args = parser.parse_args()
@@ -997,7 +997,7 @@ def main() -> int:
             print("Stale generated planning files: " + ", ".join(stale), file=sys.stderr)
             print("Run: python3 scripts/render_backlog.py", file=sys.stderr)
             return 1
-        print("OK: .planning/MANAGER.md and .planning/dashboard.html are up to date.")
+        print("OK: .meta/MANAGER.md and .meta/dashboard.html are up to date.")
         return 0
 
     MANAGER_MD.write_text(md_out, encoding="utf-8")

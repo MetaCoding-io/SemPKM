@@ -21,7 +21,7 @@ Follow this lifecycle for every agent-driven task in SemPKM so parallel sessions
 **Hard rules:**
 1. Never commit to, merge into, or push `main` unless the user explicitly asks to release to `main` / `colossus`.
 2. Never delete local feature/agent branches (omit `--delete-branch` on `scripts/worktree.py remove`) unless explicitly asked.
-3. Never edit `.planning/backlog.json`, `.planning/MANAGER.md`, or `.planning/dashboard.html` on a worker branch — only the manager/merge step on `develop` updates those files (prevents parallel merge conflicts).
+3. Never edit `.meta/backlog.json`, `.meta/MANAGER.md`, or `.meta/dashboard.html` on a worker branch — only the manager/merge step on `develop` updates those files (prevents parallel merge conflicts).
 
 ---
 
@@ -141,7 +141,7 @@ npx playwright test <path-to-new-or-affected-spec.spec.ts> --project=chromium --
 
 ## Step 5 — Merge into `develop`, Close GitHub Issue & Tear Down Worktree
 
-1. Commit cleanly on your worktree branch (do **not** stage `.env`, `.planning/backlog.*`, or unrelated dirty files).
+1. Commit cleanly on your worktree branch (do **not** stage `.env`, `.meta/backlog.*`, or unrelated dirty files).
 2. In the primary checkout (`/home/james/Code/SemPKM`), ensure you are on **`develop`** (NOT `main`), pull/fast-forward `origin/develop`, and merge:
    ```bash
    cd /home/james/Code/SemPKM

@@ -3,10 +3,9 @@
 **Last updated:** 2026-11-29
 
 > **Keeping this file honest:** when a milestone adds a backend module, a top-level
-> directory, a Mental Model, or a Compose stack, update this file (and the
-> `.planning/codebase/` deep-dives) in the same change. Sanity-check the module
-> list against `ls backend/app` — this map intentionally avoids exact file/line
-> counts because those rot fastest.
+> directory, a Mental Model, or a Compose stack, update this file in the same change.
+> Sanity-check the module list against `ls backend/app` — this map intentionally avoids
+> exact file/line counts because those rot fastest.
 
 ## Overview
 
@@ -43,11 +42,11 @@ SemPKM/
 ├── models/                        # Mental Model bundles (see Mental Models below)
 ├── config/rdf4j/                  # RDF4J repository config (TTL)
 ├── docs/guide/                    # User guide (50+ markdown chapters + HTML viewer)
+├── docs/research/                 # Architecture & domain research notes
 ├── e2e/                           # Playwright E2E tests (tests/, fixtures/, helpers/, scripts/)
-├── scripts/                       # Dev utilities (reset-instance.sh, ...)
-├── .gsd/                          # Milestone/requirements tracking (PROJECT.md is the
-│                                  #   up-to-date architecture snapshot)
-├── .planning/codebase/            # Deep-dive architecture docs (see references below)
+├── scripts/                       # Dev utilities (worktree.py, render_backlog.py, ...)
+├── .meta/                         # Active AI manager backlog & dashboard (backlog.json, MANAGER.md, dashboard.html)
+├── .gsd/                          # Historical OpenGSD milestones (M001–M056, complete) & design docs
 ├── docker-compose.yml             # Dev stack (see Docker Stacks below for the others)
 ├── docker-compose.{test,test-ollama,demo,cloud,federation-test}.yml
 └── Caddyfile.cloud / Caddyfile.demo
@@ -307,19 +306,13 @@ HTML response (hx-swap into DOM)
 - **New platform app:** `apps/{id}/manifest.yaml` + entrypoint; install via Admin > Applications
 - **New user guide chapter:** the chapter list lives in THREE places — `docs/guide/README.md`, `docs/guide/index.html`, and `GUIDE_SECTIONS` in `shell/router.py` (see `.gsd/KNOWLEDGE.md`)
 
-See `.planning/codebase/STRUCTURE.md` for full details.
-
 ---
 
 ## Deep-Dive References
 
 | Document | Contents |
 |----------|----------|
-| [`.gsd/PROJECT.md`](.gsd/PROJECT.md) | Current architecture snapshot, updated per milestone (freshest source) |
-| [`.planning/codebase/ARCHITECTURE.md`](.planning/codebase/ARCHITECTURE.md) | Layer details, data flows, key abstractions, entry points |
-| [`.planning/codebase/STACK.md`](.planning/codebase/STACK.md) | All dependencies and versions (Python, CDN, Docker) |
-| [`.planning/codebase/CONVENTIONS.md`](.planning/codebase/CONVENTIONS.md) | Code style, naming, error handling, template patterns |
-| [`.planning/codebase/INTEGRATIONS.md`](.planning/codebase/INTEGRATIONS.md) | External services, auth flows, webhooks, RDF vocabularies |
-| [`.planning/codebase/TESTING.md`](.planning/codebase/TESTING.md) | Test framework, fixtures, helpers, patterns |
-| [`.planning/codebase/CONCERNS.md`](.planning/codebase/CONCERNS.md) | Tech debt, security considerations, performance bottlenecks |
-| [`.planning/codebase/STRUCTURE.md`](.planning/codebase/STRUCTURE.md) | Full directory tree, module purposes, where-to-add guides |
+| [`.meta/MANAGER.md`](.meta/MANAGER.md) / [`.meta/dashboard.html`](.meta/dashboard.html) | Active AI manager backlog, parallel execution lanes, and live status dashboard |
+| [`docs/AGENT-WORKTREES.md`](docs/AGENT-WORKTREES.md) | Isolated agent worktrees, port claiming, seeding, and `develop` → `main` workflow |
+| [`docs/FRONTEND-CONVENTIONS.md`](docs/FRONTEND-CONVENTIONS.md) | Frontend strict-CSP, CSS token, Lucide icon, and bundle conventions |
+| [`.gsd/PROJECT.md`](.gsd/PROJECT.md) | Historical OpenGSD architecture snapshot (M001–M056) |
