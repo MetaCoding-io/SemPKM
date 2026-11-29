@@ -21,6 +21,7 @@ Follow this lifecycle for every agent-driven task in SemPKM so parallel sessions
 **Hard rules:**
 1. Never commit to, merge into, or push `main` unless the user explicitly asks to release to `main` / `colossus`.
 2. Never delete local feature/agent branches (omit `--delete-branch` on `scripts/worktree.py remove`) unless explicitly asked.
+3. Never edit `.planning/backlog.json`, `.planning/MANAGER.md`, or `.planning/dashboard.html` on a worker branch — only the manager/merge step on `develop` updates those files (prevents parallel merge conflicts).
 
 ---
 
@@ -94,6 +95,22 @@ To wipe a worktree's isolated DB/triplestore and start completely fresh:
 
 ---
 
+## Step 3b — Mandatory Documentation Sync & E2E Test Authoring
+
+Before moving to final verification, complete both gates in your worktree branch:
+
+1. **Documentation Sync (check every applicable file):**
+   - **`docs/guide/*.md`** — update user guide chapters for any new/changed UI flow, model, setting, command, or API behavior.
+   - **`docs/index.html` & `docs/walkthroughs/`** — update if user-facing headline capabilities or walkthrough scenes changed.
+   - **`CODEBASE.md` & `docs/AGENT-WORKTREES.md`** — update if new modules, scripts, or workflows were added.
+   - **`TOUR.md`** — check off verified walkthrough items or record resolved bugs in the Bug & Issue Log.
+   - *(If no documentation applies — e.g. pure internal refactor — note `Docs: N/A (<reason>)` for the GitHub issue closeout summary.)*
+2. **Author / Update Automated Tests:**
+   - Add or update `backend/tests/test_*.py` unit tests for backend logic, endpoints, or command handlers.
+   - **Create or update Playwright E2E specs** under `e2e/tests/` verifying the new or fixed user-facing behavior end-to-end.
+
+---
+
 ## Step 4 — Verification Before Merging into `develop`
 
 Run all checks from inside your worktree (`../SemPKM-<slug>`):
@@ -104,7 +121,7 @@ python3 scripts/check-css-tokens.py
 python3 -c "import ast, pathlib; [ast.parse(p.read_text(encoding='utf-8')) for p in pathlib.Path('backend').rglob('*.py') if '.venv' not in p.parts]"
 ! rg -n '^<<<<<<< ' backend/ frontend/ e2e/ --glob '*.{py,html,js,css,ts}'
 
-# 2. Backend unit tests (including strict CSP & inline handler guards)
+# 2. Backend unit tests (including strict CSP & inline handler guards + your new/modified tests)
 cd backend && /home/james/Code/SemPKM/backend/.venv/bin/pytest \
   tests/test_no_inline_handlers.py \
   tests/test_csp_middleware.py \
@@ -113,18 +130,18 @@ cd backend && /home/james/Code/SemPKM/backend/.venv/bin/pytest \
   tests/test_css_tokens.py \
   -q
 
-# 3. Playwright E2E tests against your worktree's claimed port
+# 3. Playwright E2E tests against your worktree's claimed port (strict CSP + your new/affected specs)
 cd ../e2e
 set -a && source ../.env && set +a
 npx playwright test tests/62-csp-strict/strict-csp.spec.ts --project=chromium --retries=0
-# Add specs covering the feature area you modified
+npx playwright test <path-to-new-or-affected-spec.spec.ts> --project=chromium --retries=0
 ```
 
 ---
 
-## Step 5 — Merge into `develop` & Tear Down Worktree
+## Step 5 — Merge into `develop`, Close GitHub Issue & Tear Down Worktree
 
-1. Commit cleanly on your worktree branch (do **not** stage `.env` or unrelated dirty files).
+1. Commit cleanly on your worktree branch (do **not** stage `.env`, `.planning/backlog.*`, or unrelated dirty files).
 2. In the primary checkout (`/home/james/Code/SemPKM`), ensure you are on **`develop`** (NOT `main`), pull/fast-forward `origin/develop`, and merge:
    ```bash
    cd /home/james/Code/SemPKM
@@ -138,6 +155,12 @@ npx playwright test tests/62-csp-strict/strict-csp.spec.ts --project=chromium --
    ./scripts/worktree.py remove <slug> --force
    ```
    Do **NOT** pass `--delete-branch` unless the user explicitly requests branch deletion.
+4. **Close the assigned GitHub Issue with a structured summary** (and refresh the manager dashboard on `develop`):
+   ```bash
+   gh issue close <N> --comment "Summary of changes, branch/commit, docs updated (or N/A reason), and pytest + Playwright E2E results."
+   gh issue edit <N> --remove-label "status:in-progress"
+   python3 scripts/render_backlog.py --sync-gh
+   ```
 
 ---
 

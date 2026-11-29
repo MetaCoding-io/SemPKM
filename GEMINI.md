@@ -1,6 +1,6 @@
 # SemPKM — Antigravity Workspace Rules
 
-These rules apply automatically to every Antigravity session working in SemPKM (including isolated agent worktrees). For the full step-by-step worktree, port-claiming, seeding, testing, and merge runbook, activate the workspace skill **`sempkm-agent-workflow`** (`.agents/skills/sempkm-agent-workflow/SKILL.md`) or read [`docs/AGENT-WORKTREES.md`](docs/AGENT-WORKTREES.md).
+These rules apply automatically to every Antigravity session working in SemPKM (including isolated agent worktrees). For the full step-by-step worktree, port-claiming, seeding, testing, and merge runbook, activate **`sempkm-agent-workflow`** (`.agents/skills/sempkm-agent-workflow/SKILL.md`) or read [`docs/AGENT-WORKTREES.md`](docs/AGENT-WORKTREES.md). For backlog triage, parallel lane dispatch, and GitHub issue lifecycle management, activate **`sempkm-project-manager`** (`.agents/skills/sempkm-project-manager/SKILL.md`) and consult [`.planning/MANAGER.md`](.planning/MANAGER.md) / [`.planning/dashboard.html`](.planning/dashboard.html).
 
 ## 1. Git Branching & Production Policy (`develop` vs `main`)
 
@@ -53,3 +53,32 @@ When implementing features, bug fixes, refactors, or browser/E2E verification:
   2. Clean CSS tokens (`python3 scripts/check-css-tokens.py`).
   3. Clean Python AST parse across `backend/`.
   4. Relevant `pytest` + Playwright E2E tests passing against your worktree stack (`source .env`).
+
+## 4. Project Management, Unified Backlog & Parallel Lanes
+
+- **Focal point:** [`.planning/backlog.json`](.planning/backlog.json) is the single source of truth for outstanding SemPKM work (post-OpenGSD). [`.planning/MANAGER.md`](.planning/MANAGER.md) and [`.planning/dashboard.html`](.planning/dashboard.html) are generated views — regenerate them on `develop` with:
+  ```bash
+  python3 scripts/render_backlog.py --sync-gh
+  ```
+- **Parallel-safe rule (zero backlog merge conflicts):**
+  - Worker agents in isolated worktrees (`../SemPKM-<slug>`) MUST **NOT** edit `.planning/backlog.json`, `.planning/MANAGER.md`, or `.planning/dashboard.html` on their feature branch.
+  - Only the manager / merge step on `develop` updates `.planning/backlog.json` and re-renders `MANAGER.md` + `dashboard.html`.
+- **Lane discipline:** Each backlog item belongs to a `lane` (`setup-infra`, `app-sdk`, `backend-rdf`, `shacl-forms`, `workspace-shell`, `views-graph`, `research-pkm`, `vfs-sync`, `agents-ai`, `docs-hygiene`). Run at most **one active agent worktree per lane** at a time so parallel sessions never collide on shared files.
+- **Just-in-time GitHub Issues:**
+  - Before starting work on an unfiled backlog item, open a GitHub issue (`gh issue create`), link its issue number in `.planning/backlog.json` on `develop`, and mark the issue `status:in-progress` with a comment naming the worktree/branch (`agent/<slug>`).
+  - After merging verified work into `develop`, close the GitHub issue with a structured summary (**What changed**, **Branch & merge commit**, **Docs updated**, **Tests & E2E verification**).
+
+## 5. Mandatory Definition of Done (Documentation + E2E Gate)
+
+No feature, bug fix, or UX change is ready to merge into `develop` until **both** gates are explicitly satisfied:
+
+1. **Documentation Sync (Required):** Inspect and update all applicable documentation in the same branch:
+   - **User Guide (`docs/guide/*.md`):** Update relevant chapter(s) whenever UI flows, settings, models, commands, or APIs change.
+   - **Marketing / Walkthroughs (`docs/index.html`, `docs/walkthroughs/`):** Update if headline user journeys or capabilities change.
+   - **Developer / Architecture Docs (`CODEBASE.md`, `docs/AGENT-WORKTREES.md`):** Update when files, scripts, or subsystems are added/moved.
+   - **Feature Tour (`TOUR.md`):** Check off verified items or log fixed bugs in the Bug & Issue Log when resolved.
+   - If truly no documentation applies (e.g., an internal-only refactor), explicitly state `Docs: N/A (<reason>)` in the GitHub issue closing summary.
+2. **Automated Tests & Playwright E2E (Required):**
+   - Add or update backend `pytest` unit tests covering backend logic/APIs.
+   - **Create or update Playwright E2E specs** under `e2e/tests/` covering any new or changed user-facing behavior.
+   - Run all core regression guards (`test_no_inline_handlers.py`, `test_csp_middleware.py`, `test_css_tokens.py`, `strict-csp.spec.ts`) **plus** the new/affected Playwright E2E specs against your isolated worktree stack (`source .env`) and confirm all pass before merging.
