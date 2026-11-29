@@ -189,6 +189,8 @@ Use Refresh when:
 
 You do **not** need Refresh for normal day-to-day use — it is specifically for updating model definitions.
 
+Refresh is the right tool only while the model's version stays put, or while the changes are additive. If the version has moved and the release renames or removes types or properties, use [Upgrade](#upgrading-a-mental-model) instead: it reloads the same artifacts *and* migrates your existing objects to match them.
+
 ### What Refresh Preserves
 
 Refresh is designed to update model *definitions* without touching your *data*:
@@ -222,11 +224,13 @@ You can also refresh from the **model detail page** (`/admin/models/{model_id}`)
 
 ### The Model Detail Page
 
-Clicking a model's name in the installed models table opens its detail page with four tabs:
+Clicking a model's name in the installed models table opens its detail page with six tabs:
 
 - **Schema** -- every type with its fields, relationships, and views, plus per-type analytics on the flip side of each card.
+- **Shapes** -- SHACL validation constraints and form field definitions declared by the model.
 - **Documentation** -- the Markdown documentation bundled inside the model archive (its `README.md` or `entrypoints.docs` file), rendered as HTML. This is the authoritative guide to what the model's types mean and how to use them, and it always matches the installed version.
 - **Relationships** -- an interactive diagram of object properties and class hierarchy.
+- **Migrations** -- every data migration applied to this model, with a rollback action on the most recent one. See [Rolling a Migration Back](#rolling-a-migration-back).
 - **Inference Settings** -- per-model entailment toggles.
 
 Documentation is read from disk each time the tab is opened, so a **Refresh** (or a marketplace update) shows the new text immediately. Models that ship no documentation show an empty state on the tab and produce a `missing-docs` warning at install time.
@@ -236,6 +240,133 @@ Documentation is read from disk each time the tab is opened, so a **Refresh** (o
 Every refresh operation — whether it succeeds or fails — is recorded in the [Operations Log](#operations-log). The log entry shows the activity type ("Model Refresh"), the affected model, the duration, and the result (success or failure with error details). This provides an audit trail for model management activities.
 
 > **Tip:** If a refresh fails, check the Operations Log for the detailed error message. Common causes include malformed JSON-LD syntax or missing entrypoint files referenced in the manifest.
+
+## Upgrading a Mental Model
+
+Refresh reloads a model's *definitions*. Upgrade is what you want when the
+model's **version** has moved and its instance data needs to move with it.
+
+The difference matters. Refresh is safe for additive changes: a new type, a new
+property, a corrected view. It is not enough when a release renames a class or
+a property, because your existing objects keep the old names and drop out of
+the forms and views that no longer match them. An upgrade runs the model's
+migrations, which rewrite that data.
+
+Upgrading never deletes your objects. This is also what replaced the old
+behavior, where updating a model meant removing and reinstalling it -- and
+removal is refused whenever instances of the model's types exist, so any model
+you had actually used could not be updated at all.
+
+### When an Upgrade Is Available
+
+Two badges in the installed-models table point at one:
+
+- **Update available: v…** -- a newer version exists in the marketplace. Use
+  the **Update** button, which downloads and verifies the archive first, then
+  upgrades.
+- **On disk: v…** -- the archive already on disk, bundled or downloaded
+  earlier, is newer than what is installed. Use the **Upgrade to v…** button.
+
+### Previewing an Upgrade
+
+**Upgrade to v…** does not apply anything. It shows a preview first: each
+migration in the chain, each step within it, how many triples the step would
+remove and add, and a few example rows. Building the preview issues only read
+queries, so it changes nothing and you can run it as often as you like.
+
+Read the preview before applying. It is the one place that tells you, in
+advance, how much of your data a release touches.
+
+Two things to know about the numbers:
+
+- Counts are exact for the first pending migration. If the chain runs more than
+  one, the later counts are estimates, because they are computed against
+  today's data rather than the data their predecessors will leave behind. The
+  preview says so when this applies.
+- A version bump that ships no migrations shows as changing nothing. That is
+  normal and means the release altered only the schema.
+
+Click **Apply upgrade** to run it, or **Dismiss** to walk away.
+
+### What an Upgrade Does
+
+In order:
+
+1. Validates the new archive. A broken bundle fails here, while the installed
+   model is still whole.
+2. Reloads the ontology, shapes, views and rules, exactly as Refresh does.
+3. Clears inferred triples, since the ontology they were derived from has
+   changed. Your per-model entailment settings are kept.
+4. Applies each pending migration as a single event, recording it in the
+   model's ledger as it lands.
+5. Updates the model's recorded version.
+
+Because each migration is recorded as it completes, an upgrade interrupted
+partway through resumes when you run it again rather than repeating work that
+already landed.
+
+Migrations appear in the [Event Log](16-event-log.md) as `model.migrate`
+events, attributed to the user who ran the upgrade.
+
+### Rolling a Migration Back
+
+Each migration writes a journal of exactly which triples it removed and added,
+which is what makes it reversible. Rolling one back restores that delta.
+
+Open the model's detail page (click its name in the installed-models table) and
+choose the **Migrations** tab. It lists every migration applied to the model,
+newest first, with how many triples a rollback would restore and remove. The
+most recent one carries a **Roll back** button.
+
+The counts are worth reading before you click. They are the exact size of the
+change being reversed, not an estimate, because they come from the journal
+itself.
+
+#### Newest First
+
+Only the most recent migration offers the button. Migrations must reverse in
+the order they were applied, because a later one may have rewritten the very
+triples an earlier journal refers to.
+
+Suppose 2.0.0 retyped `Note` to `Bookmark`, and 3.0.0 then retyped `Bookmark`
+to `Link`. Reversing 2.0.0 on its own would try to remove a `Bookmark` type
+that is no longer there, and would add `Note` back alongside the `Link` the
+object now has. You would end up with objects carrying two types and neither
+of them right. SemPKM refuses that rather than letting it happen: roll 3.0.0
+back first, then 2.0.0.
+
+Two other cases show no button. A migration that changed no instance data has
+nothing to undo. A migration whose journal is missing -- because the model was
+removed and reinstalled, for instance -- cannot be reversed automatically, and
+is labelled **Journal missing**.
+
+#### What Rollback Does Not Do
+
+A rollback undoes a migration's effect on your objects. It does not restore the
+previous schema artifacts or the previous version number, because the archive
+on disk is still the newer one. To return a model fully to an earlier release,
+roll its migrations back and then install the older archive.
+
+Rollbacks are events in their own right, recorded as `model.migrate.rollback`
+and attributed to whoever ran them, so reversing a migration is as visible in
+the [Event Log](16-event-log.md) as applying it was.
+
+#### From the API
+
+The same operations are available without the UI:
+
+```
+GET  /api/models/{model_id}/migrations                      # the ledger
+POST /api/models/{model_id}/migrations/{version}/rollback   # reverse one
+```
+
+### Upgrades at Startup
+
+The Basic PKM starter model upgrades itself when the bundled archive moves
+ahead of what is installed. It now runs the migration chain rather than
+clearing the model's graphs and reinstalling over live data. If the upgrade
+fails, the previous version stays installed and the error is logged, so you can
+retry from the admin portal where the details are visible.
 
 ## Running Multiple Mental Models
 
@@ -305,6 +436,8 @@ my-model/
     my-model.jsonld       # ViewSpec definitions for table, card, and graph views
   seed/
     my-model.jsonld       # (Optional) Example objects loaded on install
+  migrations/
+    2.0.0.yaml            # (Optional) Data migrations run when upgrading to that version
 ```
 
 The filenames default to `{modelId}.jsonld` but can be customized via the entrypoints section of the manifest. All JSON-LD files must include a `@context` with the model's prefix mappings and use the `@graph` array pattern for multiple resource definitions.
@@ -316,6 +449,11 @@ The filenames default to `{modelId}.jsonld` but can be customized via the entryp
 | Install | Models page form | `POST /api/models/install` | Loads ontology, shapes, views, seed data; registers model |
 | Remove | Models page button | `DELETE /api/models/{id}` | Clears ontology, shapes, views graphs; unregisters model; preserves user data |
 | List | Models page table | `GET /api/models` | Shows all installed models with metadata |
+| Refresh | Models page button | — | Reloads ontology, shapes, views, rules from disk; leaves all data alone |
+| Preview upgrade | Models page button | `GET /api/models/{id}/upgrade-plan` | Compiles what a version bump would change; writes nothing |
+| Upgrade | Models page button | `POST /api/models/{id}/upgrade` | Reloads artifacts and migrates instance data to the new version |
+| List migrations | Model detail, Migrations tab | `GET /api/models/{id}/migrations` | Shows every migration applied, newest first, with journal sizes |
+| Roll back migration | Migrations tab button | `POST /api/models/{id}/migrations/{version}/rollback` | Reverses the most recent migration's data changes; leaves schema and version alone |
 | Auto-install | Automatic on startup | Automatic on startup | Basic PKM installed if no models present |
 
 ## The Ontology Viewer
