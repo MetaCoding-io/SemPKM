@@ -130,20 +130,21 @@
 
 ## 6. Spatial Canvas
 
-> Canvas tab with Cytoscape.js graph exploration.
+> Modular Spatial Canvas 2.1 surface (`canvas.js` + 12 `canvas-*.js` modules) with 3D flippable cards, Smart Frames, AI Convo Notes, htmx Live Blocks, Nested Portals, and JSON Canvas 1.0 interop.
 
-- [ ] **6.1** Open canvas (new session)
-- [ ] **6.2** Add objects to canvas (drag from explorer or toolbar)
-- [ ] **6.3** Canvas node resize (drag handles)
-- [ ] **6.4** Property flip on canvas nodes
-- [ ] **6.5** Live view/dashboard embeds on canvas
-- [ ] **6.6** SPARQL query embed
-- [ ] **6.7** Edge creation on canvas (wiki-link style)
-- [ ] **6.8** Snap-to-grid, keyboard nav
-- [ ] **6.9** Save/load canvas sessions
+- [x] **6.1** Open canvas (new session)
+- [x] **6.2** Add objects to canvas (drag from explorer or toolbar)
+- [x] **6.3** Canvas node resize (drag handles)
+- [x] **6.4** Property flip on canvas nodes
+- [x] **6.5** Live view/dashboard embeds on canvas
+- [x] **6.6** SPARQL query embed
+- [x] **6.7** Edge creation on canvas (wiki-link style & port Connect & Create)
+- [x] **6.8** Snap-to-grid, keyboard nav
+- [x] **6.9** Save/load canvas sessions
 
 **Notes:**
 ```
+Verified 22/22 E2E specs passing in Stage 5 (1eb26f91) across e2e/tests/17-spatial-canvas/ (canvas-api, canvas-ui, canvas-resize, canvas-property-flip, canvas-embeds, canvas-v2-editing, canvas-v2-semantic, canvas-v2-ai-interop) and e2e/tests/61-workspace-home-capture/.
 ```
 
 ---
@@ -486,9 +487,38 @@ _These need API keys/OAuth to test fully. Test at minimum: settings UI loads, co
 |---|----------|----------|---------|-------------|-------------|
 | 3 | ✅ Fixed | model-mgmt | 1 | Verified: "Available Models" list auto-discovers `/app/models/` with one-click Install. All 5 missing models installed from it. | Admin → Mental Models |
 | 4a | ✅ Not a bug | model-mgmt | 1 | Verified: business-planning shapes graph has all 33 NodeShapes after reinstall. The 2-of-33 was stale data from an older install. | SPARQL count of sh:NodeShape |
-| 66 | 🔴 Broken → fixed | model-mgmt | 1 | Mental Models page recursively embedded itself (40+ copies, growing) — `GET /models/{model_id}` was registered before `GET /models/marketplace`, so the marketplace lazy-load hit the detail route, got "Model 'marketplace' not found" + the full models page, which re-triggered the lazy-load. Fixed by moving the marketplace route above the catch-all in `admin/router.py`. Needs a regression test (route-order or E2E). | Admin → Mental Models → page grows endlessly |
-| 67 | 🟡 Bug | infra | Pre-flight | Validation queue worker raises `ValueError: task_done() called too many times` on every shutdown/hot-reload (`validation/queue.py` `_worker` calls `task_done()` in `finally` after a CancelledError on `get()`). Causes "Application shutdown failed". | Edit any backend file → watch api logs |
-| 68 | 🟡 Bug | infra | Pre-flight | Login failures on this instance: the Send Magic Link button stays disabled after a failed/unknown-email attempt — page reload required to retry. | Login with unknown email → button disabled |
+| 66 | ✅ Fixed | model-mgmt | 1 | Mental Models page recursively embedded itself (40+ copies, growing) — `GET /models/{model_id}` was registered before `GET /models/marketplace`. Fixed in `ceb1060b` (`admin/router.py`); route-order regression test added in `46442141` (`backend/tests/test_stage1_sse_and_labels.py`). | Admin → Mental Models → page grows endlessly |
+| 67 | ✅ Fixed | infra | Pre-flight | Validation queue worker `ValueError: task_done() called too many times` on shutdown/hot-reload. Fixed in `39acd45d` (`backend/app/validation/queue.py` + `backend/tests/test_stage0_backend.py`). | Edit any backend file → watch api logs |
+| 68 | ✅ Fixed | infra | Pre-flight | Login Send Magic Link button stayed disabled after a failed/unknown-email attempt. Fixed in `cfb6c0c9` (`frontend/static/js/auth.js` re-enables button in `finally` unless redirecting). | Login with unknown email → button disabled |
+
+### Round 3 (2026-11-29) — Stages 0–5 Stabilization, Foundation & Spatial Canvas 2.1
+
+> Summary of TOUR items and newly caught issues resolved across Stages 0–5 (verified via unit tests, E2E suites, and live browser checks). Round 1 items not listed below remain unverified / open.
+
+| # | Severity | Category | Section | Description | Resolution |
+|---|----------|----------|---------|-------------|------------|
+| 4b | ✅ Fixed | model-mgmt | 1 | Model detail page Shapes tab showing all SHACL NodeShapes and properties. | `46442141` (`model_detail.html`, `test_stage1_sse_and_labels.py`) |
+| 5 | ✅ Fixed | model-mgmt | 1 | Styled type & `xsd:*` datatype reference badges with model-declared colors and icons. | `46442141`, `6b2d707d` (`admin/router.py`, `model_detail.html`) |
+| 6 | ✅ Fixed | model-mgmt | 1 | Model detail growth charts with `dcterms:created` fallback, active-window anchoring, and Chart.js init inside htmx-swappable content block. | `46442141`, `6b2d707d` (`admin/router.py`, `model_detail.html`) |
+| 7 | ✅ Fixed | model-mgmt | 1 | Centered Model Detail layout and full-width/full-height Cytoscape relationship map container. | `46442141`, `6b2d707d` (`model_detail.html`, `model_ontology_diagram.html`) |
+| 8 | ✅ Fixed | model-mgmt | 1 | Inference Settings list separation and plain-English tooltip help text per rule. | `46442141` (`admin/router.py`, `model_detail.html`) |
+| 9 | ✅ Fixed | model-mgmt | 1 | Model detail load latency: replaced 1+N shape queries with 1 batched SPARQL query (`_query_shapes_batched`) and concurrent `asyncio.gather` calls. | `46442141` (`admin/router.py`, `test_stage1_sse_and_labels.py`) |
+| 15 | ✅ Fixed | object-crud | 2 | Body editor converted from IDE line-number gutter to distraction-free writing surface. | `c05c0903` (`frontend/static/js/editor.js`, `object_tab.html`) |
+| 16 | ✅ Fixed | object-crud | 2 | Cryptic "2 properties" toggle replaced with explicit `Show/Hide N properties` label, chevron icon, and `aria-expanded`. | `c05c0903` (`object_tab.html`) |
+| 17 | ✅ Fixed | object-crud | 2 | Right panel shows a unified empty state (`#right-pane-empty`) instead of a wall of empty sections when no object tab is active. | `c05c0903` (`workspace.html`, `workspace.js`) |
+| 24 | ✅ Fixed | workspace | 3 | Command palette (`ninja-keys`) scroll jump bug fixed. | `c05c0903` (`workspace.js`) |
+| 33, 34, 35 | ✅ Fixed | workspace | 3 | Persona Create New & Layout Save As now open native `SemPKM.ui.prompt` input dialogs, with clear labels distinguishing local Pane Arrangements from server-synced Workspace Profiles. | `c05c0903` (`workspace.js`) |
+| 42 | ✅ Fixed | model-mgmt | 1 | Model detail Cytoscape relationship graph hover popover fixed to anchor cleanly to the hovered node (`position: fixed` viewport coordinates). | `6b2d707d` (`model_ontology_diagram.html`) |
+| 48 | ✅ Fixed | views | 4 | Calendar view resizes cleanly to 100% available width/height via `ResizeObserver`. | `c05c0903` (`calendar_view.html`) |
+| 50 | ✅ Fixed | views | 4 | View toolbar filter placeholder humanizes raw IRI/QName type fallbacks. | `c05c0903` (`view_toolbar.html`) |
+| 55 | ✅ Fixed | views | 4 | Timeline/Gantt view fills 100% available height (`flex: 1 1 auto; height: 100%` + dynamic `container_height`). | `c05c0903` (`timeline_view.html`) |
+| 65 | ✅ Fixed | object-crud | 2 | Object tab header includes an accessible refresh button (`SemPKM.refreshObjectTab`). | `c05c0903` (`object_tab.html`) |
+| 69 | ✅ Fixed | infra | 3 / 7 | `/browser?panel=sparql` sidebar link & nginx trailing-slash 301s dropped `:4000` port on port-mapped dev stacks. Fixed via `absolute_redirect off`, `Host $http_host`, and `/browser/?panel=sparql`. | `6b2d707d` (`frontend/nginx.conf`, `_sidebar.html`) |
+| 70 | ✅ Fixed | events | 19 | `/events` Event Console layout, shared Event Log styling, and htmx filter targets broken after CSS refactor. Restored shared styles and filter targeting. | `167dd399` (`events.py`, `event_console.html`, `event_log.html`, `style.css`) |
+| 71 | ✅ Fixed | docs | 20 | `/docs` (Swagger UI) & `/redoc` blocked by default nginx CSP on CDN scripts/workers. Added scoped CSP headers + regression tests. | `791828d4` (`nginx.conf`, `nginx.demo.conf`, `test_api_docs_links.py`) |
+| 72 | ✅ Fixed | ui-quality | 21 | Undefined CSS custom properties, WCAG contrast regressions, and design-token drift across themes. Resolved all tokens, unified Teal design system, and added `scripts/check-css-tokens.py` + `test_css_tokens.py`. | `0942ffe4`, `7e87a294` |
+| 73 | ✅ Fixed | canvas | 6 | Spatial Canvas v1 blockers (`saveSessionAs` dialog/JSON bug, Saved Views drag payload) fixed, followed by full Spatial Canvas 2.0/2.1 overhaul (12-module engine, infinite SVG, 3D flip, Semantic Zoom, Smart Frames, Mind-Map, AI Convo Notes, htmx Live Blocks, Nested Portals, JSON Canvas 1.0) verified 22/22 E2E. | `d9864724`, `908f4625`..`1eb26f91` |
+| 74 | ✅ Fixed | workspace | 2 / 3 | Quick Capture recursion bug, Research/CRM model label fallbacks, and rich reference autocomplete fixed. | `8304d624` |
 
 **Severity:** 🔴 Broken (feature doesn't work) · 🟡 Bug (works but wrong) · 🟢 Polish (cosmetic/UX)
 
