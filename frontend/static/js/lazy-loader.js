@@ -442,6 +442,8 @@
     _wrapLazyMethod('startWelcomeTour', ensureDriver, hasDriver);
     _wrapLazyMethod('startCreateObjectTour', ensureDriver, hasDriver);
     _wrapLazyMethod('startDemoTour', ensureDriver, hasDriver);
+    _wrapLazyMethod('startWalkthrough', ensureDriver, hasDriver);
+    _wrapLazyMethod('startTourById', ensureDriver, hasDriver);
   }
 
   /**
