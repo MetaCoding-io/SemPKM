@@ -581,6 +581,20 @@
       "next_action": "Done in 6544be30"
     },
     {
+      "id": "pkm-part2-wave4",
+      "priority": "P1",
+      "status": "open",
+      "source": "GSD Design",
+      "ref": "WORKSPACE-UI-POLISH Part 2",
+      "gh_issue": null,
+      "area": "Research / PKM",
+      "lane": "research-pkm",
+      "branch": null,
+      "title": "PKM Part 2 (Wave 4 Slice): Unresolved [[wikilink]] create + body edge sync, ![[embed]] transclusion, hover excerpts & unlinked mentions",
+      "note": "Builds on existing Stage 2-4 /api/objects/suggest, CM6/Canvas [[ autocomplete, click-to-open & Canvas edge sync: add unresolved [[ create-note + object body wikilink edge sync, ![[embed]] inline note transclusion, ~200-char hover preview excerpts, and Relations unlinked mentions.",
+      "next_action": "Open GH issue & ship in Wave 4 (research-pkm lane)"
+    },
+    {
       "id": "pkm-part2-next",
       "priority": "P3",
       "status": "open",
@@ -590,9 +604,9 @@
       "area": "Research / PKM",
       "lane": "research-pkm",
       "branch": null,
-      "title": "PKM Table Stakes Part 2 (Remaining): Transclusion, Unlinked Mentions, History Tab & Export",
-      "note": "![[embed]] transclusion, Lucene unlinked mentions, hover preview excerpts, TOC/word count, per-object History tab, VFS Markdown ZIP export, image drop.",
-      "next_action": "Break into sub-issues when ready for next PKM wave"
+      "title": "PKM Table Stakes Part 2 (Deferred Remainder): Outline/TOC & Word Count, Object History Tab, VFS ZIP Export & Image Drop",
+      "note": "Remaining Part 2 items after Daily Notes (#81) and Wave 4 linking/transclusion/mentions slice: rendered heading TOC + editor word count, per-object History tab (diff/restore), one-click VFS Markdown ZIP export, drop-to-upload editor attachments, per-shape body templates.",
+      "next_action": "Break into sub-issues in a future PKM wave"
     },
     {
       "id": "gh-64",
@@ -761,6 +775,76 @@
       "title": "Web Components / Custom Renderers packaged inside Mental Models",
       "note": "Allow Mental Models to ship encapsulated custom view renderers cleanly.",
       "next_action": "Future extensibility epic"
+    },
+    {
+      "id": "app-right-pane-tpl",
+      "priority": "P1",
+      "status": "open",
+      "source": "Audit",
+      "ref": "Wave 3 Audit",
+      "gh_issue": null,
+      "area": "SDK / API",
+      "lane": "app-sdk",
+      "branch": null,
+      "title": "Missing browser/right_pane_sections.html template in GET /browser/apps/right-pane-sections",
+      "note": "backend/app/browser/apps.py:185-187 renders browser/right_pane_sections.html, which does not exist under backend/app/templates/.",
+      "next_action": "Open GH issue & fix in Wave 4 alongside app-sdk P0s"
+    },
+    {
+      "id": "obs-import-revisit",
+      "priority": "P1",
+      "status": "open",
+      "source": "Audit",
+      "ref": "Wave 3 Audit",
+      "gh_issue": null,
+      "area": "Models / RDF",
+      "lane": "backend-rdf",
+      "branch": null,
+      "title": "Obsidian import_page() omits warning_categories when reloading existing scan_result.json",
+      "note": "backend/app/obsidian/router.py:98-107 sets scan_result without warning_categories, causing Jinja2 UndefinedError in scan_results.html:140 on /browser/import revisit.",
+      "next_action": "Populate warning_categories in import_page() + regression test"
+    },
+    {
+      "id": "pytest-drift-guide",
+      "priority": "P2",
+      "status": "open",
+      "source": "Audit",
+      "ref": "Wave 3 Audit",
+      "gh_issue": null,
+      "area": "Docs / Hygiene",
+      "lane": "docs-hygiene",
+      "branch": null,
+      "title": "Broken internal guide link 04-workspace-interface.md -> 30-personas.md fails test_guide_structure.py",
+      "note": "docs/guide/04-workspace-interface.md links to non-existent 30-personas.md, failing TestFootersAndLinks::test_all_internal_markdown_links_resolve.",
+      "next_action": "Fix or remove broken link & verify test_guide_structure.py"
+    },
+    {
+      "id": "pytest-drift-shacl",
+      "priority": "P2",
+      "status": "open",
+      "source": "Audit",
+      "ref": "Wave 3 Audit",
+      "gh_issue": null,
+      "area": "Models / RDF",
+      "lane": "backend-rdf",
+      "branch": null,
+      "title": "SHACL warning-count assertion drift in test_cross_model_validation.py (basic-pkm & zettelkasten)",
+      "note": "test_pyshacl_basic_pkm_warnings and test_pyshacl_zettelkasten_warnings fail on pre-existing model/seed warning counts.",
+      "next_action": "Audit seed/shape warnings and align test_cross_model_validation.py"
+    },
+    {
+      "id": "pytest-drift-feedparser",
+      "priority": "P2",
+      "status": "open",
+      "source": "Audit",
+      "ref": "Wave 3 Audit",
+      "gh_issue": null,
+      "area": "SDK / API",
+      "lane": "app-sdk",
+      "branch": null,
+      "title": "test_feed_service.py collection fails when feedparser is absent from backend/.venv",
+      "note": "feedparser is declared in apps/rss-reader/requirements.txt rather than backend dev/test dependencies, breaking full pytest collection.",
+      "next_action": "Add pytest.importorskip or dev dependency in backend/pyproject.toml"
     }
   ],
   "tour_open_bugs": [
@@ -844,8 +928,8 @@
     },
     {
       "path": ".gsd/design/KNOWN-BACKEND-ERRORS.md",
-      "status": "Open Bugs",
-      "takeaway": "Obsidian invalid xsd:dateTime strings + Validation store HTTP 415."
+      "status": "Resolved",
+      "takeaway": "Resolved in Wave 3: Validation store HTTP 415 (GH #77) + Obsidian invalid xsd:dateTime strings (GH #78)."
     },
     {
       "path": "docs/research/academic-workspace.md",
