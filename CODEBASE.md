@@ -135,7 +135,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 
 ## Frontend Assets
 
-Vanilla JS modules under `frontend/static/js/` (IIFE, `window.SemPKM` namespace), bundled with esbuild (`frontend/build.js`) into a lean `core-vendor.js` base bundle plus manifest-hashed `/assets/` chunks — no SPA framework. Heavy vendor libraries (Cytoscape, GridStack, CodeMirror, Yasgui, Chart.js, etc.) are split out of `core-vendor.js` and fetched on demand by `lazy-loader.js`. Grouped by area:
+Vanilla JS modules under `frontend/static/js/` (IIFE, `window.SemPKM` namespace), bundled with esbuild (`frontend/build.js`) into a lean `core-vendor.js` base bundle plus manifest-hashed `/assets/` chunks — no SPA framework. Heavy vendor libraries (Cytoscape `vendor-graph`, 3d-force-graph/Three.js `vendor-graph-3d`, GridStack, CodeMirror, Yasgui, Chart.js, etc.) are split out of `core-vendor.js` and fetched on demand by `lazy-loader.js`. Grouped by area:
 
 | Area | Files |
 |------|-------|
@@ -143,7 +143,7 @@ Vanilla JS modules under `frontend/static/js/` (IIFE, `window.SemPKM` namespace)
 | Bootstrap & shared | `app.js`, `api-fetch.js`, `auth.js`, `cleanup.js`, `favicon-active.js`, `sempkm-shims.js`, `dropdown-dismiss.js`, `posthog.js`, `theme.js` |
 | Workspace shell | `workspace.js`, `workspace-layout.js` (Dockview, deep links, closed-tab recovery), `quick-capture.js` (`Alt+N` / `+ Capture` modal), `sidebar.js`, `named-layouts.js`, `explorer-config.js`, `context-indicator.js`, `tutorials.js` (Driver.js tours + persona walkthroughs registry, `?tour=` dispatcher, Docs page picker) |
 | Editing | `editor.js` (writing-surface CodeMirror 6 + command dispatch), `markdown-render.js` (marked.js + DOMPurify), `recurrence-editor.js`, `column-prefs.js` |
-| View renderers | `graph.js` (Cytoscape), `kanban.js`, `calendar.js`, `okr.js`, `bmc.js`, `quadrant.js`, `decision-matrix.js` |
+| View renderers | `graph.js` (Cytoscape), `graph-3d.js` (WebGL 3D force graph via lazy `vendor-graph-3d`), `kanban.js`, `calendar.js`, `okr.js`, `bmc.js`, `quadrant.js`, `decision-matrix.js` |
 | Spatial Canvas 2.1 | `canvas.js` (island bootstrap shell) + 12 modular files under `frontend/static/js/canvas/`: `canvas-state.js`, `canvas-viewport.js`, `canvas-edges.js`, `canvas-nodes.js`, `canvas-embeds.js`, `canvas-engine.js`, `canvas-lod.js`, `canvas-frames.js`, `canvas-mindmap.js`, `canvas-promote.js`, `canvas-convo.js`, `canvas-interop.js` |
 | Feature panels | `ontology-graph.js` (TBox graph), `federation.js` (collab/inbox panels), `copilot.js`, `sparql-console.js`, `vfs-browser.js`, `settings.js` |
 
