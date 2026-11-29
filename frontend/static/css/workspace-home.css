@@ -1117,9 +1117,15 @@ a.sempkm-wikilink.is-resolving {
   transition: background var(--dur-fast), color var(--dur-fast);
 }
 
-.daily-nav-btn:hover {
+.daily-nav-btn:hover:not(:disabled) {
   background: var(--color-accent-subtle);
   color: var(--color-accent);
+}
+
+.daily-nav-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  pointer-events: none;
 }
 
 .daily-nav-btn svg {

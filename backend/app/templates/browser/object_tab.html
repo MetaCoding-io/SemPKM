@@ -20,21 +20,35 @@
       <div class="daily-note-nav" data-testid="daily-note-nav" data-daily-date="{{ daily_note_date }}">
         <button type="button"
                 class="daily-nav-btn"
+                {% if daily_prev_date %}
                 data-action="daily-note-prev"
                 data-date="{{ daily_note_date }}"
-                data-testid="daily-note-prev"
                 title="Previous day ({{ daily_prev_date }})"
-                aria-label="Previous day ({{ daily_prev_date }})">
+                aria-label="Previous day ({{ daily_prev_date }})"
+                {% else %}
+                disabled
+                aria-disabled="true"
+                title="No earlier calendar date"
+                aria-label="Previous day unavailable"
+                {% endif %}
+                data-testid="daily-note-prev">
           <i data-lucide="chevron-left"></i>
         </button>
         <span class="daily-nav-date" data-testid="daily-note-date" title="Daily Note date">{{ daily_note_date }}</span>
         <button type="button"
                 class="daily-nav-btn"
+                {% if daily_next_date %}
                 data-action="daily-note-next"
                 data-date="{{ daily_note_date }}"
-                data-testid="daily-note-next"
                 title="Next day ({{ daily_next_date }})"
-                aria-label="Next day ({{ daily_next_date }})">
+                aria-label="Next day ({{ daily_next_date }})"
+                {% else %}
+                disabled
+                aria-disabled="true"
+                title="No later calendar date"
+                aria-label="Next day unavailable"
+                {% endif %}
+                data-testid="daily-note-next">
           <i data-lucide="chevron-right"></i>
         </button>
       </div>

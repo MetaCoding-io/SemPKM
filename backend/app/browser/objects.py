@@ -10,7 +10,7 @@ import json
 import logging
 import re
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from urllib.parse import unquote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -454,12 +454,14 @@ async def get_object(
     form_parts = _partition_form_properties(form, body_property_path)
 
     daily_note_date = extract_daily_note_date(type_iris, values)
-    daily_prev_date = ""
-    daily_next_date = ""
+    daily_prev_date: str | None = None
+    daily_next_date: str | None = None
     if daily_note_date:
         parsed_daily = parse_daily_date(daily_note_date)
-        daily_prev_date = adjacent_date(parsed_daily, "prev").isoformat()
-        daily_next_date = adjacent_date(parsed_daily, "next").isoformat()
+        if parsed_daily > date.min:
+            daily_prev_date = adjacent_date(parsed_daily, "prev").isoformat()
+        if parsed_daily < date.max:
+            daily_next_date = adjacent_date(parsed_daily, "next").isoformat()
 
     context = {
         "request": request,

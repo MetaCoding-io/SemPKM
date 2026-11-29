@@ -152,7 +152,16 @@ def test_parse_daily_date_valid_and_default():
 
 @pytest.mark.parametrize(
     "bad_date",
-    ["2026/11/29", "2026-13-01", "2026-02-30", "not-a-date", "2026-11-29T10:00:00"],
+    [
+        "",
+        "   ",
+        "2026/11/29",
+        "2026-13-01",
+        "2026-02-30",
+        "2025-02-29",
+        "not-a-date",
+        "2026-11-29T10:00:00",
+    ],
 )
 def test_parse_daily_date_rejects_invalid(bad_date: str):
     from fastapi import HTTPException
@@ -167,6 +176,20 @@ def test_adjacent_date_boundaries():
     assert adjacent_date(date(2026, 11, 30), "next") == date(2026, 12, 1)
     assert adjacent_date(date(2026, 1, 1), "prev") == date(2025, 12, 31)
     assert adjacent_date(date(2024, 3, 1), "prev") == date(2024, 2, 29)
+
+
+def test_adjacent_date_overflow_raises_http_400():
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as exc_min:
+        adjacent_date(date.min, "prev")
+    assert exc_min.value.status_code == 400
+    assert "calendar range" in exc_min.value.detail
+
+    with pytest.raises(HTTPException) as exc_max:
+        adjacent_date(date.max, "next")
+    assert exc_max.value.status_code == 400
+    assert "calendar range" in exc_max.value.detail
 
 
 def test_adjacent_date_invalid_direction():
@@ -323,6 +346,76 @@ async def test_object_tab_renders_daily_nav_only_for_daily_notes():
     await engine.dispose()
 
 
+@pytest.mark.asyncio
+async def test_object_tab_renders_cleanly_at_date_min_and_date_max():
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from app.db.base import Base
+    from app.db.session import get_db_session
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    min_iri = "https://example.org/data/Note/daily-0001-01-01"
+    max_iri = "https://example.org/data/Note/daily-9999-12-31"
+
+    class TabClient(FakeTriplestoreClient):
+        def __init__(self, target_bindings: list[dict]):
+            super().__init__(initial_bindings=target_bindings)
+
+        async def query(self, sparql: str) -> dict:
+            return {"results": {"bindings": self.bindings}}
+
+    def _bindings_for(date_iso: str) -> list[dict]:
+        return [
+            {"p": {"value": str(RDF.type)}, "o": {"value": BPKM_NOTE_TYPE}, "source": {"value": "user"}},
+            {"p": {"value": str(DCTERMS.title)}, "o": {"value": f"Daily Note — {date_iso}"}, "source": {"value": "user"}},
+            {"p": {"value": BPKM_NOTE_TYPE_PRED}, "o": {"value": "journal"}, "source": {"value": "user"}},
+            {"p": {"value": DCTERMS_DATE}, "o": {"value": date_iso}, "source": {"value": "user"}},
+        ]
+
+    ls = MagicMock()
+    ls.resolve_batch = AsyncMock(
+        return_value={
+            min_iri: "Daily Note — 0001-01-01",
+            max_iri: "Daily Note — 9999-12-31",
+            BPKM_NOTE_TYPE: "Note",
+        }
+    )
+
+    async def _override_db():
+        async with factory() as sess:
+            yield sess
+
+    app_min = _build_test_app(
+        user=_make_user(), client=TabClient(_bindings_for("0001-01-01")), label_service=ls
+    )
+    app_min.dependency_overrides[get_db_session] = _override_db
+    async with AsyncClient(transport=ASGITransport(app=app_min), base_url="http://test") as ac:
+        r_min = await ac.get(f"/browser/object/{min_iri}")
+    assert r_min.status_code == 200
+    assert 'data-testid="daily-note-nav"' in r_min.text
+    assert 'data-action="daily-note-prev"' not in r_min.text
+    assert 'data-action="daily-note-next"' in r_min.text
+    assert "Next day (0001-01-02)" in r_min.text
+    assert 'aria-disabled="true"' in r_min.text
+
+    app_max = _build_test_app(
+        user=_make_user(), client=TabClient(_bindings_for("9999-12-31")), label_service=ls
+    )
+    app_max.dependency_overrides[get_db_session] = _override_db
+    async with AsyncClient(transport=ASGITransport(app=app_max), base_url="http://test") as ac:
+        r_max = await ac.get(f"/browser/object/{max_iri}")
+    assert r_max.status_code == 200
+    assert 'data-testid="daily-note-nav"' in r_max.text
+    assert 'data-action="daily-note-prev"' in r_max.text
+    assert "Previous day (9999-12-30)" in r_max.text
+    assert 'data-action="daily-note-next"' not in r_max.text
+    assert 'aria-disabled="true"' in r_max.text
+    await engine.dispose()
+
+
 # ---------------------------------------------------------------------------
 # 3. Idempotent lookup & creation with clean RDF metadata
 # ---------------------------------------------------------------------------
@@ -474,6 +567,61 @@ async def test_navigate_daily_note_prev_and_next(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_navigate_daily_note_extreme_dates_return_400():
+    client = FakeTriplestoreClient(initial_bindings=[])
+    app = _build_test_app(user=_make_user(), client=client)
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as ac:
+        r_min_prev = await ac.post(
+            "/browser/daily-notes/navigate?date=0001-01-01&direction=prev"
+        )
+        r_max_next = await ac.post(
+            "/browser/daily-notes/navigate?date=9999-12-31&direction=next"
+        )
+
+    assert r_min_prev.status_code == 400
+    assert r_min_prev.json()["detail"] == "Date out of supported calendar range"
+    assert r_max_next.status_code == 400
+    assert r_max_next.json()["detail"] == "Date out of supported calendar range"
+
+
+@pytest.mark.asyncio
+async def test_explicit_empty_date_returns_400_while_today_omitted_returns_200(monkeypatch):
+    client = FakeTriplestoreClient(initial_bindings=[])
+
+    class FakeEventResult:
+        event_iri = URIRef("urn:sempkm:event:today-default-1")
+        timestamp = "2026-11-29T21:30:00+00:00"
+        affected_iris = []
+
+    async def fake_commit(self, operations, **kwargs):
+        return FakeEventResult()
+
+    monkeypatch.setattr("app.browser.daily_notes.EventStore.commit", fake_commit)
+    app = _build_test_app(user=_make_user(), client=client)
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as ac:
+        r_lookup_empty = await ac.get("/browser/daily-notes/lookup?date=")
+        r_lookup_ws = await ac.get("/browser/daily-notes/lookup?date=%20%20%20")
+        r_open_empty = await ac.post("/browser/daily-notes/open?date=")
+        r_open_json_empty = await ac.post("/browser/daily-notes/open", json={"date": ""})
+        r_today_empty = await ac.post("/browser/daily-notes/today?date=")
+        r_today_omitted = await ac.post("/browser/daily-notes/today")
+
+    for resp in (r_lookup_empty, r_lookup_ws, r_open_empty, r_open_json_empty, r_today_empty):
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "Invalid date format; expected YYYY-MM-DD"
+
+    assert r_today_omitted.status_code == 200
+    assert r_today_omitted.json()["noteType"] == DAILY_NOTE_TYPE_VALUE
+    assert r_today_omitted.json()["created"] is True
+
+
+@pytest.mark.asyncio
 async def test_lookup_daily_note_found_and_not_found():
     empty_client = FakeTriplestoreClient(initial_bindings=[])
     app_empty = _build_test_app(user=_make_user(), client=empty_client)
@@ -550,6 +698,7 @@ const sandbox = {{
     addEventListener: (ev, fn) => {{ listeners[ev] = fn; }},
     querySelector: () => null
   }},
+  fetch: async () => ({{ ok: true, json: async () => ({{ iri: 'urn:test', date: '2026-11-29' }}) }}),
   customElements: undefined,
   console
 }};
@@ -560,7 +709,34 @@ if (typeof api.openTodayDailyNote !== 'function') throw new Error('missing openT
 if (typeof api.navigateDailyNote !== 'function') throw new Error('missing navigateDailyNote');
 if (api.shiftIsoDate('2026-12-01', 'prev') !== '2026-11-30') throw new Error('prev shift failed');
 if (api.shiftIsoDate('2026-11-30', 'next') !== '2026-12-01') throw new Error('next shift failed');
+if (api.shiftIsoDate('0099-01-01', 'next') !== '0099-01-02') throw new Error('4-digit year < 100 failed');
+if (api.shiftIsoDate('0001-01-02', 'prev') !== '0001-01-01') throw new Error('0001-01-02 prev failed');
+const todayIso = api.formatLocalIsoDate();
+if (api.shiftIsoDate('2026-02-30', 'next') !== todayIso) throw new Error('invalid calendar date should not roll over');
+if (api.shiftIsoDate('2025-02-29', 'next') !== todayIso) throw new Error('invalid non-leap date should not roll over');
+if (api.shiftIsoDate('0001-01-01', 'prev') !== todayIso) throw new Error('0001-01-01 prev should not roll below 0001');
+if (api.shiftIsoDate('9999-12-31', 'next') !== todayIso) throw new Error('9999-12-31 next should not roll above 9999');
 if (typeof listeners.keydown !== 'function') throw new Error('missing keydown listener');
+let prevented = 0;
+const makeEvt = (target) => ({{
+  altKey: true, ctrlKey: false, metaKey: false, shiftKey: false,
+  key: 'd', code: 'KeyD', target,
+  preventDefault: () => {{ prevented += 1; }},
+}});
+// <svg> descendant inside [contenteditable] where isContentEditable is undefined must be skipped
+listeners.keydown(makeEvt({{
+  tagName: 'svg',
+  isContentEditable: undefined,
+  closest: (sel) => (sel === '[contenteditable]' ? {{ getAttribute: () => 'true' }} : null),
+}}));
+if (prevented !== 0) throw new Error('svg inside contenteditable should be skipped');
+// <svg> inside [contenteditable="false"] should trigger Alt+D
+listeners.keydown(makeEvt({{
+  tagName: 'svg',
+  isContentEditable: undefined,
+  closest: (sel) => (sel === '[contenteditable]' ? {{ getAttribute: () => 'false' }} : null),
+}}));
+if (prevented !== 1) throw new Error('svg inside contenteditable=false should trigger shortcut');
 console.log('OK');
 """
     res = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)

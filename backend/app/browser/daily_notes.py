@@ -69,12 +69,26 @@ def _get_date_lock(date_iso: str) -> asyncio.Lock:
     return lock
 
 
-def parse_daily_date(date_str: str | None = None) -> date:
+def parse_daily_date(
+    date_str: str | None = None,
+    *,
+    allow_none: bool = True,
+) -> date:
     """Parse an ISO ``YYYY-MM-DD`` date string or return today's UTC date when omitted."""
-    if date_str is None or not str(date_str).strip():
-        return datetime.now(timezone.utc).date()
-    cleaned = str(date_str).strip()
-    if not _ISO_DATE_RE.match(cleaned):
+    if date_str is None:
+        if allow_none:
+            return datetime.now(timezone.utc).date()
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid date format; expected YYYY-MM-DD",
+        )
+    if not isinstance(date_str, str):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid date format; expected YYYY-MM-DD",
+        )
+    cleaned = date_str.strip()
+    if not cleaned or not _ISO_DATE_RE.match(cleaned):
         raise HTTPException(
             status_code=400,
             detail="Invalid date format; expected YYYY-MM-DD",
@@ -91,14 +105,20 @@ def parse_daily_date(date_str: str | None = None) -> date:
 def adjacent_date(target_date: date, direction: str) -> date:
     """Return ``target_date - 1 day`` for ``prev`` or ``target_date + 1 day`` for ``next``."""
     norm = str(direction or "").strip().lower()
-    if norm == "prev":
-        return target_date - timedelta(days=1)
-    if norm == "next":
+    if norm not in ("prev", "next"):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid direction; expected 'prev' or 'next'",
+        )
+    try:
+        if norm == "prev":
+            return target_date - timedelta(days=1)
         return target_date + timedelta(days=1)
-    raise HTTPException(
-        status_code=400,
-        detail="Invalid direction; expected 'prev' or 'next'",
-    )
+    except OverflowError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="Date out of supported calendar range",
+        ) from exc
 
 
 def format_daily_note_title(target_date: date) -> str:

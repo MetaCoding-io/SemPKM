@@ -14,6 +14,13 @@
     return n < 10 ? '0' + n : String(n);
   }
 
+  function _pad4(n) {
+    if (n < 10) return '000' + n;
+    if (n < 100) return '00' + n;
+    if (n < 1000) return '0' + n;
+    return String(n);
+  }
+
   /**
    * Format a Date (or today if omitted) as local calendar YYYY-MM-DD.
    * @param {Date} [dt]
@@ -21,7 +28,7 @@
    */
   function formatLocalIsoDate(dt) {
     var d = dt instanceof Date ? dt : new Date();
-    return d.getFullYear() + '-' + _pad2(d.getMonth() + 1) + '-' + _pad2(d.getDate());
+    return _pad4(d.getFullYear()) + '-' + _pad2(d.getMonth() + 1) + '-' + _pad2(d.getDate());
   }
 
   /**
@@ -31,15 +38,30 @@
    * @returns {string}
    */
   function shiftIsoDate(dateStr, direction) {
-    var parts = String(dateStr || '').split('-');
-    if (parts.length !== 3) return formatLocalIsoDate();
-    var y = parseInt(parts[0], 10);
-    var m = parseInt(parts[1], 10) - 1;
-    var day = parseInt(parts[2], 10);
-    var dt = new Date(Date.UTC(y, m, day));
-    if (isNaN(dt.getTime())) return formatLocalIsoDate();
+    var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || '').trim());
+    if (!match) return formatLocalIsoDate();
+    var year = parseInt(match[1], 10);
+    var month = parseInt(match[2], 10);
+    var day = parseInt(match[3], 10);
+    if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31) {
+      return formatLocalIsoDate();
+    }
+    var dt = new Date(Date.UTC(2000, 0, 1));
+    dt.setUTCFullYear(year, month - 1, day);
+    if (
+      isNaN(dt.getTime()) ||
+      dt.getUTCFullYear() !== year ||
+      dt.getUTCMonth() !== month - 1 ||
+      dt.getUTCDate() !== day
+    ) {
+      return formatLocalIsoDate();
+    }
     dt.setUTCDate(dt.getUTCDate() + (direction === 'prev' ? -1 : 1));
-    return dt.getUTCFullYear() + '-' + _pad2(dt.getUTCMonth() + 1) + '-' + _pad2(dt.getUTCDate());
+    var shiftedYear = dt.getUTCFullYear();
+    if (shiftedYear < 1 || shiftedYear > 9999) {
+      return formatLocalIsoDate();
+    }
+    return _pad4(shiftedYear) + '-' + _pad2(dt.getUTCMonth() + 1) + '-' + _pad2(dt.getUTCDate());
   }
 
   function _isEditableTarget(target) {
@@ -48,6 +70,10 @@
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
     if (target.isContentEditable) return true;
     if (typeof target.closest === 'function') {
+      var editableHost = target.closest('[contenteditable]');
+      if (editableHost && (!editableHost.getAttribute || editableHost.getAttribute('contenteditable') !== 'false')) {
+        return true;
+      }
       if (target.closest('.cm-editor')) return true;
       if (target.closest('ninja-keys')) return true;
     }
