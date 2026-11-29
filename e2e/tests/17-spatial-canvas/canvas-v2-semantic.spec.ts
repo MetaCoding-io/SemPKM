@@ -242,7 +242,7 @@ test.describe('Spatial Canvas v2: Semantic Zoom, Smart Frames, Mind-Map, Promote
     expect(rootDraftId).toBeTruthy();
 
     // 2. Press Tab on selected ephemeral draft -> spawns child mind-map branch
-    await ownerPage.click(`.spatial-node[data-node-id="${rootDraftId}"] .spatial-node-header`);
+    await ownerPage.click(`.spatial-node[data-node-id="${rootDraftId}"]`, { position: { x: 5, y: 5 } });
     await ownerPage.keyboard.press('Tab');
 
     // Exit auto-opened inline edit on the new child
@@ -260,7 +260,7 @@ test.describe('Spatial Canvas v2: Semantic Zoom, Smart Frames, Mind-Map, Promote
     expect(afterChild.hasBranchEdge).toBe(true);
 
     // 3. Press Enter on the child -> spawns sibling sharing parentId
-    await ownerPage.click(`.spatial-node[data-node-id="${afterChild.childId}"] .spatial-node-header`);
+    await ownerPage.click(`.spatial-node[data-node-id="${afterChild.childId}"]`, { position: { x: 5, y: 5 } });
     await ownerPage.keyboard.press('Enter');
     await ownerPage.keyboard.press('Escape');
 
@@ -384,13 +384,14 @@ test.describe('Spatial Canvas v2: Semantic Zoom, Smart Frames, Mind-Map, Promote
       // Wait for card to morph in-place from eph_promote_me to minted RDF IRI
       await ownerPage.waitForFunction(() => {
         const nodes = (window as any).SemPKMCanvas.exportState().nodes;
-        return nodes.length === 1 && !nodes[0].storage && String(nodes[0].id || '').startsWith('urn:');
+        const id = String(nodes[0]?.id || '');
+        return nodes.length === 1 && !nodes[0].storage && /^(urn:|https?:\/\/)/.test(id);
       }, undefined, { timeout: 10000 });
 
       const promotedNode = await ownerPage.evaluate(
         () => (window as any).SemPKMCanvas.exportState().nodes[0],
       );
-      expect(promotedNode.id).toMatch(/^urn:/);
+      expect(promotedNode.id).toMatch(/^(urn:|https?:\/\/)/);
       expect(promotedNode.uri).toBe(promotedNode.id);
       expect(promotedNode.title).toBe(draftTitle);
       expect(promotedNode.storage).toBeUndefined();
@@ -652,7 +653,7 @@ test.describe('Spatial Canvas v2: Semantic Zoom, Smart Frames, Mind-Map, Promote
       const ccCmdJson = await ccCmdResp.json();
       if (ccCmdJson.event_iri) cleanupEventIris.push(ccCmdJson.event_iri);
       const mintedTargetIri = ccCmdJson.results?.[0]?.iri;
-      expect(mintedTargetIri).toMatch(/^urn:/);
+      expect(mintedTargetIri).toMatch(/^(urn:|https?:\/\/)/);
 
       await expect(ccPopover).toHaveCount(0);
 

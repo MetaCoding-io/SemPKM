@@ -529,6 +529,8 @@
 
       loadingEl.hidden = true;
       fieldsWrap.hidden = false;
+      // Re-clamp popover inside viewport now that dynamic SHACL fields have rendered
+      positionNearAnchor(popover, anchorEl, 340, 520);
     }
 
     popover.querySelector('.spatial-popover-form').addEventListener('submit', function (e) {

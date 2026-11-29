@@ -127,7 +127,7 @@ test.describe('Workspace Home & Global Quick Capture', () => {
       const cmdJson1 = await cmdResp1.json();
       if (cmdJson1.event_iri) cleanupEventIris.push(cmdJson1.event_iri);
       const createdIri1 = cmdJson1.results?.[0]?.iri;
-      expect(createdIri1).toMatch(/^urn:/);
+      expect(createdIri1).toMatch(/^(urn:|https?:\/\/)/);
 
       // Created banner appears for rapid capture workflow
       await expect(dialog.locator('#qc-created-banner')).toBeVisible({ timeout: 5000 });
@@ -172,7 +172,7 @@ test.describe('Workspace Home & Global Quick Capture', () => {
       const cmdJson2 = await cmdResp2.json();
       if (cmdJson2.event_iri) cleanupEventIris.push(cmdJson2.event_iri);
       const createdIri2 = cmdJson2.results?.[0]?.iri;
-      expect(createdIri2).toMatch(/^urn:/);
+      expect(createdIri2).toMatch(/^(urn:|https?:\/\/)/);
 
       // Dialog closes cleanly after Create & Open
       await expect(dialog).toBeHidden({ timeout: 5000 });

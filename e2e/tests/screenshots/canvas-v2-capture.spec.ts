@@ -169,6 +169,28 @@ async function cleanupCanvasSessions(
   }
 }
 
+/** Remove leftover timestamped E2E test sessions (e.g. "Snap Test 1795...") before Home shots. */
+async function purgeLeftoverTestSessions(ownerRequest: APIRequestContext) {
+  try {
+    const resp = await ownerRequest.get(`${BASE_URL}/api/canvas/sessions/list`);
+    if (!resp.ok()) return;
+    const data = await resp.json();
+    const sessions: Array<{ id?: string; name?: string }> = Array.isArray(data?.sessions)
+      ? data.sessions
+      : Array.isArray(data)
+        ? data
+        : [];
+    const staleIds = sessions
+      .filter((s) => s && s.id && typeof s.name === 'string' && /Test \d{10,}/i.test(s.name))
+      .map((s) => s.id as string);
+    if (staleIds.length > 0) {
+      await cleanupCanvasSessions(ownerRequest, staleIds);
+    }
+  } catch {
+    // ignore best-effort cleanup errors
+  }
+}
+
 /**
  * Open a saved Spatial Canvas session in a clean full-stage workspace
  * (collapsing both Explorer and Details panes so the entire Spatial Canvas 2.1
@@ -280,6 +302,8 @@ test.describe('Stage 2–4 Screenshots (Workspace Home, Quick Capture & Spatial 
     const addedFavorites: string[] = [];
 
     try {
+      await purgeLeftoverTestSessions(ownerRequest);
+
       // Seed two cleanly-named Saved Spatial Canvases so the Canvases card is populated
       createdSessions.push(
         await createCanvasSession(ownerRequest, 'Knowledge Architecture Map', {
@@ -871,6 +895,17 @@ test.describe('Stage 2–4 Screenshots (Workspace Home, Quick Capture & Spatial 
 
       await page.unroute('**/api/canvas/convo/turn');
       await page.keyboard.press('Escape');
+
+      // Give the two stacked synthesized cards crisp vertical breathing room
+      await page.evaluate(() => {
+        const canvas = (window as any).SemPKMCanvas;
+        const st = canvas.exportState();
+        const followUp = (st.nodes || []).find((n: any) => n.title === 'Follow-Up Actions');
+        if (followUp) {
+          followUp.y = (followUp.y || 0) + 48;
+          canvas.importState(st);
+        }
+      });
       await fitAndSettleCanvas(page, 500);
 
       await screenshotLightAndDark(page, '25-spatial-canvas-ai-convo.png');
@@ -985,7 +1020,7 @@ test.describe('Stage 2–4 Screenshots (Workspace Home, Quick Capture & Spatial 
             title: 'Architecture Deep Dive',
             uri: '',
             x: 432,
-            y: 72,
+            y: 216,
             width: 288,
             height: 124,
             markdown: '',
@@ -997,7 +1032,7 @@ test.describe('Stage 2–4 Screenshots (Workspace Home, Quick Capture & Spatial 
             title: SEED.projects.sempkm.title,
             uri: SEED.projects.sempkm.iri,
             x: 432,
-            y: 240,
+            y: 384,
             width: 288,
             markdown:
               'Executive hub combining live zero-iframe **htmx Graph Stats** with **Nested Canvas Portals** for drill-down exploration.',

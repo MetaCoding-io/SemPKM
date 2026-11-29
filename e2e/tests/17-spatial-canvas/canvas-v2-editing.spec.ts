@@ -63,14 +63,15 @@ test.describe('Spatial Canvas v2: Editing, Wikilinks, Flip, Curves & Undo', () =
     const archSel = `.spatial-node[data-node-id="${SEED.notes.architecture.iri}"]`;
     await ownerPage.waitForSelector(archSel, { timeout: 5000 });
 
-    // Click header to select the RDF card (syncs right pane to this IRI)
-    await ownerPage.click(`${archSel} .spatial-node-header`);
+    // Click card frame padding to select the RDF card without triggering header action buttons
+    await ownerPage.click(archSel, { position: { x: 5, y: 5 } });
     await expect(ownerPage.locator(archSel)).toHaveClass(/spatial-node-selected/);
 
-    // Right pane leaves idle/empty state when an RDF card is selected
+    // Right pane leaves idle/empty state and finishes loading relations when an RDF card is selected
     await ownerPage.waitForFunction(() => {
       const dyn = document.getElementById('right-pane-dynamic');
-      return !!dyn && !dyn.classList.contains('is-empty');
+      const rel = document.getElementById('relations-content');
+      return !!dyn && !dyn.classList.contains('is-empty') && !!rel && rel.innerHTML.trim().length > 0 && !rel.querySelector('.htmx-indicator');
     }, undefined, { timeout: 10000 });
 
     // Press Delete key -> removes card and clears right pane selection
@@ -98,7 +99,7 @@ test.describe('Spatial Canvas v2: Editing, Wikilinks, Flip, Curves & Undo', () =
     const esSel = `.spatial-node[data-node-id="${SEED.concepts.eventSourcing.iri}"]`;
     await ownerPage.waitForSelector(esSel, { timeout: 5000 });
 
-    await ownerPage.click(`${esSel} .spatial-node-header`);
+    await ownerPage.click(esSel, { position: { x: 5, y: 5 } });
     await ownerPage.waitForFunction(() => {
       const dyn = document.getElementById('right-pane-dynamic');
       return !!dyn && !dyn.classList.contains('is-empty');
@@ -225,8 +226,8 @@ test.describe('Spatial Canvas v2: Editing, Wikilinks, Flip, Curves & Undo', () =
     const nodeSel = `.spatial-node[data-node-id="${SEED.notes.architecture.iri}"]`;
     await ownerPage.waitForSelector(nodeSel, { timeout: 5000 });
 
-    // Select card and press F to flip to back face
-    await ownerPage.click(`${nodeSel} .spatial-node-header`);
+    // Select card (click frame padding so edit button isn't triggered) and press F to flip to back face
+    await ownerPage.click(nodeSel, { position: { x: 5, y: 5 } });
     await ownerPage.keyboard.press('f');
 
     await ownerPage.waitForFunction((iri) => {
@@ -368,7 +369,7 @@ test.describe('Spatial Canvas v2: Editing, Wikilinks, Flip, Curves & Undo', () =
       await expect(redoBtn).toBeDisabled();
 
       // Nudge Node A right by 1 grid step (24px)
-      await ownerPage.click(`${nodeASel} .spatial-node-header`);
+      await ownerPage.click(nodeASel, { position: { x: 5, y: 5 } });
       await ownerPage.keyboard.press('ArrowRight');
 
       const movedX = await ownerPage.evaluate(
@@ -445,11 +446,15 @@ test.describe('Spatial Canvas v2: Editing, Wikilinks, Flip, Curves & Undo', () =
       expect(createdEdge).toBeTruthy();
       expect(createdEdge.predicate).toBeTruthy();
 
-      // Verify the RDF edge exists in the triplestore before Undo
+      // Verify the reified RDF sempkm:Edge exists in the triplestore before Undo
+      const edgeAskQuery = `ASK FROM <urn:sempkm:current> {
+        ?edge a <urn:sempkm:Edge> ;
+          <urn:sempkm:source> <${noteAIri}> ;
+          <urn:sempkm:predicate> <${createdEdge.predicate}> ;
+          <urn:sempkm:target> <${noteBIri}> .
+      }`;
       const askBefore = await ownerRequest.post(`${BASE_URL}/api/sparql`, {
-        data: {
-          query: `ASK FROM <urn:sempkm:current> { <${noteAIri}> <${createdEdge.predicate}> <${noteBIri}> }`,
-        },
+        data: { query: edgeAskQuery },
       });
       expect(askBefore.ok()).toBeTruthy();
       expect((await askBefore.json()).boolean).toBe(true);
@@ -474,11 +479,9 @@ test.describe('Spatial Canvas v2: Editing, Wikilinks, Flip, Curves & Undo', () =
         ),
       ).toBe(false);
 
-      // Verify edge is reverted in triplestore
+      // Verify reified sempkm:Edge is reverted in triplestore
       const askAfter = await ownerRequest.post(`${BASE_URL}/api/sparql`, {
-        data: {
-          query: `ASK FROM <urn:sempkm:current> { <${noteAIri}> <${createdEdge.predicate}> <${noteBIri}> }`,
-        },
+        data: { query: edgeAskQuery },
       });
       expect(askAfter.ok()).toBeTruthy();
       expect((await askAfter.json()).boolean).toBe(false);

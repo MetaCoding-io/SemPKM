@@ -110,6 +110,12 @@ test.describe('Spatial Canvas v2: AI Convo, Live Blocks, Portals, Interop & RDF 
     await ownerPage.locator('.spatial-node-ai-convo .spatial-node-delete').last().click();
     expect(await ownerPage.locator('.spatial-node-ai-convo').count()).toBe(1);
 
+    // Hide minimap so bottom-right card controls are never occluded on 1280×720 viewports
+    const minimapToggle = ownerPage.locator('[data-role="canvas-minimap-toggle"]');
+    if ((await minimapToggle.getAttribute('aria-pressed')) === 'true') {
+      await minimapToggle.click();
+    }
+
     const convoCard = ownerPage.locator('.spatial-node-ai-convo').first();
     const convoId = await convoCard.getAttribute('data-node-id');
     expect(convoId).toBeTruthy();
@@ -238,7 +244,8 @@ test.describe('Spatial Canvas v2: AI Convo, Live Blocks, Portals, Interop & RDF 
     const ts = Date.now();
     const portalTargetName = `Portal Target Canvas ${ts}`;
 
-    // Create a saved target canvas session so the Portals tab lists it
+    // Create a saved target canvas session, then a separate active host session so the
+    // Portals tab (which excludes the currently open canvas) lists Portal Target Canvas.
     const targetResp = await ownerRequest.post(`${BASE_URL}/api/canvas/sessions`, {
       data: {
         name: portalTargetName,
@@ -252,6 +259,15 @@ test.describe('Spatial Canvas v2: AI Convo, Live Blocks, Portals, Interop & RDF 
     });
     expect(targetResp.ok()).toBeTruthy();
     const { session_id: portalSessionId } = await targetResp.json();
+
+    const hostResp = await ownerRequest.post(`${BASE_URL}/api/canvas/sessions`, {
+      data: {
+        name: `Portal Host Canvas ${ts}`,
+        document: { nodes: [], edges: [] },
+      },
+    });
+    expect(hostResp.ok()).toBeTruthy();
+    const { session_id: hostSessionId } = await hostResp.json();
 
     try {
       await openCanvas(ownerPage);
@@ -315,6 +331,7 @@ test.describe('Spatial Canvas v2: AI Convo, Live Blocks, Portals, Interop & RDF 
       await expect(enterBtn).toContainText('Enter Portal');
       await expect(enterBtn).toHaveAttribute('data-session-id', portalSessionId);
     } finally {
+      await ownerRequest.delete(`${BASE_URL}/api/canvas/sessions/${hostSessionId}`);
       await ownerRequest.delete(`${BASE_URL}/api/canvas/sessions/${portalSessionId}`);
     }
   });

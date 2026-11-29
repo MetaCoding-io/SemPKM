@@ -119,8 +119,8 @@ test.describe('Spatial Canvas: UI', () => {
     });
     await ownerPage.waitForSelector('.spatial-node', { timeout: 5000 });
 
-    // Arrow keys move by 1 grid step
-    await ownerPage.click('.spatial-node[data-node-id="node-a"]');
+    // Arrow keys move by 1 grid step (click card frame padding so v2 body click-to-edit doesn't steal focus)
+    await ownerPage.click('.spatial-node[data-node-id="node-a"]', { position: { x: 5, y: 5 } });
     const initialPos = await ownerPage.evaluate(() => {
       return (window as any).SemPKMCanvas?.exportState()?.nodes?.find((n: any) => n.id === 'node-a');
     });
@@ -170,7 +170,7 @@ test.describe('Spatial Canvas: UI', () => {
     // Delete removes selected node
     const countBefore = await ownerPage.evaluate(() => document.querySelectorAll('.spatial-node').length);
     expect(countBefore).toBe(3);
-    await ownerPage.click('.spatial-node[data-node-id="node-a"]');
+    await ownerPage.click('.spatial-node[data-node-id="node-a"]', { position: { x: 5, y: 5 } });
     await ownerPage.keyboard.press('Delete');
     const countAfter = await ownerPage.evaluate(() => document.querySelectorAll('.spatial-node').length);
     expect(countAfter).toBe(2);

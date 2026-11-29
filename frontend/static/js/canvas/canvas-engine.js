@@ -1105,7 +1105,7 @@
       var center = getViewportCenterWorld();
       var spot = (typeof o.x === 'number' && typeof o.y === 'number')
         ? { x: stateMod.snapToGrid(o.x), y: stateMod.snapToGrid(o.y) }
-        : findFreeSpot(center.x - 170, center.y - 165);
+        : findFreeSpot(Math.max(48, center.x - 190), Math.max(48, center.y - 185));
       var nodeOpts = Object.assign({}, o, {
         x: spot.x,
         y: spot.y,
