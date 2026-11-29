@@ -47,6 +47,11 @@ class CanvasNode(BaseModel):
     typeLabel: str | None = None
     typeIcon: str | None = None
     typeColor: str | None = None
+    convoMeta: dict[str, Any] | None = None
+    portalSessionId: str | None = None
+    portalMeta: dict[str, Any] | None = None
+    blockType: str | None = None
+    blockConfig: dict[str, Any] | None = None
 
 
 class CanvasEdge(BaseModel):
@@ -392,3 +397,52 @@ class ExpandFacetsResponse(BaseModel):
     iri: str
     total: int = 0
     facets: list[ExpandFacetGroup] = Field(default_factory=list)
+
+
+# ------------------------------------------------------------------
+# Stage 4 Spatial Canvas M-C4 API schemas
+# ------------------------------------------------------------------
+
+
+class ConvoTurnRequest(BaseModel):
+    """Request payload for POST /api/canvas/convo/turn SSE endpoint."""
+
+    prompt: str = Field(..., min_length=1, max_length=16000)
+    wiredNodes: list[dict[str, Any]] = Field(default_factory=list, max_length=100)
+    history: list[dict[str, Any]] = Field(default_factory=list, max_length=100)
+    contextMode: Literal["wired", "canvas", "isolated"] = "wired"
+    model: str | None = None
+    spawnNodes: bool = True
+
+    @field_validator("prompt")
+    @classmethod
+    def strip_and_require_prompt(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Prompt must not be empty")
+        return cleaned
+
+
+class JsonCanvasImportRequest(BaseModel):
+    """Request payload for POST /api/canvas/sessions/import-jsoncanvas."""
+
+    name: str = Field(..., min_length=1, max_length=100)
+    jsonCanvas: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("name")
+    @classmethod
+    def strip_and_require_import_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Canvas name must not be empty")
+        return cleaned
+
+
+class JsonCanvasImportResponse(BaseModel):
+    """Response payload for POST /api/canvas/sessions/import-jsoncanvas."""
+
+    session_id: str
+    name: str
+    node_count: int = 0
+    edge_count: int = 0
+    frame_count: int = 0

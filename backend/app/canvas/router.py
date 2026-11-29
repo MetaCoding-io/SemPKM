@@ -1,27 +1,44 @@
 """Canvas API & Explorer endpoints for save/load, semantic enrichment, and sessions."""
 
+import html
+import inspect
+import json
 import logging
 import re
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user
 from app.auth.models import User
 from app.browser._helpers import get_icon_service
+from app.canvas.convo import stream_convo_turn
+from app.canvas.jsoncanvas import (
+    canvas_document_to_jsoncanvas,
+    jsoncanvas_to_canvas_document,
+    slugify_canvas_filename,
+)
+from app.canvas.rdf_sync import (
+    SEMPKM_CANVAS_TYPE,
+    delete_canvas_from_rdf,
+    sync_canvas_to_rdf,
+)
 from app.canvas.schemas import (
     BatchEdge,
     BatchEdgesRequest,
     BatchEdgesResponse,
     CanvasPutBody,
     CanvasResponse,
+    ConvoTurnRequest,
     ExpandFacetGroup,
     ExpandFacetItem,
     ExpandFacetsResponse,
     InboundCountResponse,
     InboundSampleSource,
+    JsonCanvasImportRequest,
+    JsonCanvasImportResponse,
     NodeMetaEntry,
     NodesMetaRequest,
     NodesMetaResponse,
@@ -54,7 +71,7 @@ from app.dependencies import (
     get_triplestore_client,
     get_view_spec_service,
 )
-from app.rdf.namespaces import CURRENT_GRAPH, INFERRED_GRAPH, MIRRORED_GRAPH
+from app.rdf.namespaces import CURRENT_GRAPH, INFERRED_GRAPH, MIRRORED_GRAPH, QUERIES_GRAPH
 from app.services.icons import IconService
 from app.services.labels import LabelService, humanize_iri, strip_shape_suffix
 from app.services.prefixes import PrefixRegistry
@@ -113,6 +130,36 @@ def get_canvas_prefix_registry(request: Request) -> PrefixRegistry:
     if reg is not None:
         return reg
     return PrefixRegistry()
+
+
+async def _resolve_optional_dep(request: Request, dep_fn, state_attr: str):
+    """Resolve an optional dependency via dependency_overrides or app.state without failing."""
+    override = request.app.dependency_overrides.get(dep_fn)
+    if override is not None:
+        try:
+            sig = inspect.signature(override)
+            res = override(request) if len(sig.parameters) >= 1 else override()
+        except (TypeError, ValueError):
+            res = override()
+        if inspect.isawaitable(res):
+            return await res
+        return res
+    return getattr(request.app.state, state_attr, None)
+
+
+async def get_optional_triplestore_client(request: Request) -> TriplestoreClient | None:
+    """Return TriplestoreClient when configured or overridden, else None."""
+    return await _resolve_optional_dep(request, get_triplestore_client, "triplestore_client")
+
+
+async def get_optional_label_service(request: Request) -> LabelService | None:
+    """Return LabelService when configured or overridden, else None."""
+    return await _resolve_optional_dep(request, get_label_service, "label_service")
+
+
+async def get_optional_shapes_service(request: Request) -> ShapesService | None:
+    """Return ShapesService when configured or overridden, else None."""
+    return await _resolve_optional_dep(request, get_shapes_service, "shapes_service")
 
 
 def _clean_type_label(type_iri: str, resolved_label: str | None) -> str:
@@ -178,7 +225,7 @@ async def get_canvas_subgraph(
     root_uri: str = Query(..., description="Root resource URI"),
     depth: int = Query(1, ge=1, le=2),
     user: User = Depends(get_current_user),
-    client: TriplestoreClient = Depends(get_triplestore_client),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
     label_service: LabelService = Depends(get_label_service),
     icon_service: IconService = Depends(get_canvas_icon_service),
@@ -244,7 +291,7 @@ async def get_canvas_subgraph(
         for node_id, node in seen_nodes.items()
         if not (node.get("type") or node.get("typeIri")) and _is_valid_iri(node_id)
     ]
-    if untyped_iris:
+    if untyped_iris and client is not None:
         try:
             type_candidates = await _fetch_types_for_iris(client, untyped_iris)
             for node_id in untyped_iris:
@@ -677,10 +724,67 @@ async def create_canvas_session(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db_session),
     service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
 ):
     """Create a new named canvas session."""
     session_id = await service.save_session_as(user.id, body.name, body.document, db)
+    await sync_canvas_to_rdf(client, session_id, body.name, body.document)
     return {"session_id": session_id, "name": body.name}
+
+
+@api_router.post("/sessions/import-jsoncanvas", response_model=JsonCanvasImportResponse)
+async def import_jsoncanvas_session(
+    body: JsonCanvasImportRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+):
+    """Import an Obsidian JSON Canvas 1.0 payload into a new saved canvas session."""
+    try:
+        document, stats = jsoncanvas_to_canvas_document(body.jsonCanvas)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    service.validate_document(document)
+    session_id = await service.create_session(user.id, body.name, document, db)
+    await sync_canvas_to_rdf(client, session_id, body.name, document)
+    return JsonCanvasImportResponse(
+        session_id=session_id,
+        name=body.name,
+        node_count=stats["node_count"],
+        edge_count=stats["edge_count"],
+        frame_count=stats["frame_count"],
+    )
+
+
+@api_router.get("/sessions/{session_id}/export-jsoncanvas")
+async def export_jsoncanvas_session(
+    session_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+):
+    """Export a saved canvas session as a valid Obsidian JSON Canvas 1.0 ``.canvas`` file."""
+    entry = await service.get_session_entry(user.id, session_id, db)
+    document, _, _ = await service.load_document_with_meta(user.id, session_id, db)
+
+    if entry is None and session_id != "default" and not document.get("nodes"):
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    canvas_name = (
+        entry.get("name")
+        if entry and entry.get("name")
+        else ("My Canvas" if session_id == "default" else session_id)
+    )
+    payload = canvas_document_to_jsoncanvas(document, name=canvas_name)
+    slug = slugify_canvas_filename(canvas_name, fallback=session_id)
+    return JSONResponse(
+        content=payload,
+        headers={
+            "Content-Disposition": f'attachment; filename="{slug}.canvas"',
+        },
+    )
 
 
 @api_router.patch("/sessions/{session_id}", response_model=SessionRenameResponse)
@@ -690,11 +794,14 @@ async def rename_canvas_session(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db_session),
     service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
 ):
     """Rename an existing saved canvas session."""
     updated = await service.rename_session(user.id, session_id, body.name, db)
     if not updated:
         raise HTTPException(status_code=404, detail="Session not found")
+    document, _, _ = await service.load_document_with_meta(user.id, session_id, db)
+    await sync_canvas_to_rdf(client, session_id, updated["name"], document)
     return SessionRenameResponse(
         session_id=updated["id"],
         id=updated["id"],
@@ -709,11 +816,13 @@ async def delete_canvas_session(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db_session),
     service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
 ):
     """Delete a saved canvas session."""
     deleted = await service.delete_session(user.id, session_id, db)
     if not deleted:
         raise HTTPException(status_code=404, detail="Session not found")
+    await delete_canvas_from_rdf(client, session_id)
     return {"deleted": True}
 
 
@@ -2053,6 +2162,460 @@ async def get_expand_facets(
 
 
 # ------------------------------------------------------------------
+# Stage 4 Spatial Canvas M-C4 endpoints (MUST be before /{canvas_id})
+# ------------------------------------------------------------------
+
+
+@api_router.post("/convo/turn")
+async def canvas_convo_turn(
+    body: ConvoTurnRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+):
+    """Stream an AI Convo Note turn as typed SSE (`markdown_delta`, `canvas_op`, `done`)."""
+    return StreamingResponse(
+        stream_convo_turn(body, db),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+def _open_tab_onclick(iri: str, label: str) -> str:
+    js_iri = json.dumps(iri)
+    js_label = json.dumps(label)
+    return html.escape(
+        f"if(window.SemPKM&&window.SemPKM.openTab){{window.SemPKM.openTab({js_iri},{js_label});}}return false;",
+        quote=True,
+    )
+
+
+@api_router.get("/htmx-block", response_class=HTMLResponse)
+async def get_canvas_htmx_block(
+    block_type: str = Query("stat-card", description="Block type: stat-card | object-embed | sparql-summary"),
+    iri: str | None = Query(None, description="Optional target object IRI, type IRI, or saved query IRI"),
+    type_iri: str | None = Query(None, description="Optional rdf:type IRI filter"),
+    query_id: str | None = Query(None, description="Optional saved query ID for sparql-summary"),
+    label: str | None = Query(None, description="Optional display title override"),
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    shapes_service: ShapesService | None = Depends(get_optional_shapes_service),
+    label_service: LabelService | None = Depends(get_optional_label_service),
+    icon_service: IconService = Depends(get_canvas_icon_service),
+    prefix_registry: PrefixRegistry = Depends(get_canvas_prefix_registry),
+):
+    """Return a compact, themed, zero-iframe HTML fragment for htmx-native canvas blocks."""
+    normalized_type = (block_type or "").strip().lower()
+    if normalized_type not in ("stat-card", "object-embed", "sparql-summary"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported block_type '{block_type}'. Expected stat-card, object-embed, or sparql-summary.",
+        )
+
+    # ── 1. stat-card ────────────────────────────────────────────────
+    if normalized_type == "stat-card":
+        raw_filter = (type_iri or iri or "").strip()
+        resolved_type: str | None = None
+        if raw_filter:
+            resolved_type = _resolve_filter_iri(raw_filter, prefix_registry)
+
+        objects_count = 0
+        types_count = 0
+        edges_count = 0
+
+        if resolved_type:
+            counts_sparql = f"""
+            SELECT (COUNT(DISTINCT ?s) AS ?objects) WHERE {{
+              GRAPH <{CURRENT_GRAPH}> {{
+                ?s <{RDF_TYPE}> <{resolved_type}> .
+                FILTER(isIRI(?s))
+              }}
+            }}
+            """
+            edges_sparql = f"""
+            SELECT (COUNT(*) AS ?edges) WHERE {{
+              GRAPH <{CURRENT_GRAPH}> {{
+                ?s <{RDF_TYPE}> <{resolved_type}> ;
+                   ?p ?o .
+                FILTER(isIRI(?s) && isIRI(?o) && ?p != <{RDF_TYPE}>)
+              }}
+            }}
+            """
+            types_count = 1
+        else:
+            counts_sparql = f"""
+            SELECT (COUNT(DISTINCT ?s) AS ?objects) (COUNT(DISTINCT ?t) AS ?types) WHERE {{
+              GRAPH <{CURRENT_GRAPH}> {{
+                ?s <{RDF_TYPE}> ?t .
+                FILTER(isIRI(?s) && isIRI(?t))
+              }}
+            }}
+            """
+            edges_sparql = f"""
+            SELECT (COUNT(*) AS ?edges) WHERE {{
+              GRAPH <{CURRENT_GRAPH}> {{
+                ?s ?p ?o .
+                FILTER(isIRI(?s) && isIRI(?o) && ?p != <{RDF_TYPE}>)
+              }}
+            }}
+            """
+
+        try:
+            res_counts = await client.query(counts_sparql)
+            b_counts = res_counts.get("results", {}).get("bindings", [])
+            if b_counts:
+                row = b_counts[0]
+                objects_count = int(row.get("objects", {}).get("value", 0) or 0)
+                if "types" in row:
+                    types_count = int(row.get("types", {}).get("value", 0) or 0)
+                if "edges" in row:
+                    edges_count = int(row.get("edges", {}).get("value", 0) or 0)
+        except Exception:
+            logger.warning("canvas.htmx_block.stat_card counts query failed", exc_info=True)
+
+        if edges_count == 0:
+            try:
+                res_edges = await client.query(edges_sparql)
+                b_edges = res_edges.get("results", {}).get("bindings", [])
+                if b_edges:
+                    edges_count = int(b_edges[0].get("edges", {}).get("value", 0) or 0)
+            except Exception:
+                logger.warning("canvas.htmx_block.stat_card edges query failed", exc_info=True)
+
+        header_title = (label or "").strip()
+        if not header_title:
+            if resolved_type:
+                resolved_map = {}
+                if label_service is not None:
+                    try:
+                        resolved_map = await label_service.resolve_batch([resolved_type])
+                    except Exception:
+                        resolved_map = {}
+                header_title = f"{_clean_type_label(resolved_type, resolved_map.get(resolved_type))} Stats"
+            else:
+                header_title = "Knowledge Graph Stats"
+
+        fragment = (
+            f'<div class="canvas-htmx-block canvas-htmx-stat-card" data-block-type="stat-card">'
+            f'<div class="canvas-htmx-header">'
+            f'<span class="canvas-htmx-title">{html.escape(header_title)}</span>'
+            f'<span class="canvas-htmx-badge">Live</span>'
+            f'</div>'
+            f'<div class="canvas-htmx-stats-grid">'
+            f'<div class="canvas-htmx-stat">'
+            f'<span class="canvas-htmx-stat-value" data-metric="objects">{objects_count}</span>'
+            f'<span class="canvas-htmx-stat-label">Objects</span>'
+            f'</div>'
+            f'<div class="canvas-htmx-stat">'
+            f'<span class="canvas-htmx-stat-value" data-metric="types">{types_count}</span>'
+            f'<span class="canvas-htmx-stat-label">Types</span>'
+            f'</div>'
+            f'<div class="canvas-htmx-stat">'
+            f'<span class="canvas-htmx-stat-value" data-metric="edges">{edges_count}</span>'
+            f'<span class="canvas-htmx-stat-label">Edges</span>'
+            f'</div>'
+            f'</div>'
+            f'</div>'
+        )
+        return HTMLResponse(content=fragment, headers={"Cache-Control": "no-cache"})
+
+    # ── 2. object-embed ─────────────────────────────────────────────
+    if normalized_type == "object-embed":
+        target_iri = (iri or "").strip()
+        if not _is_valid_iri(target_iri):
+            raise HTTPException(status_code=400, detail="Valid iri is required for object-embed")
+
+        obj_sparql = f"""
+        SELECT ?p ?o WHERE {{
+          GRAPH <{CURRENT_GRAPH}> {{
+            <{target_iri}> ?p ?o .
+          }}
+        }}
+        """
+        bindings: list[dict] = []
+        try:
+            res_obj = await client.query(obj_sparql)
+            bindings = res_obj.get("results", {}).get("bindings", [])
+        except Exception:
+            logger.warning("canvas.htmx_block.object_embed query failed for %s", target_iri, exc_info=True)
+
+        type_iris: list[str] = []
+        body_text = ""
+        title_from_graph = ""
+        ref_iris: list[str] = []
+
+        for b in bindings:
+            pred = b.get("p", {}).get("value", "")
+            o_cell = b.get("o", {})
+            o_val = o_cell.get("value", "")
+            o_type = o_cell.get("type", "literal")
+            if pred == RDF_TYPE and o_val:
+                type_iris.append(o_val)
+            elif pred == SEMPKM_BODY or pred.endswith(":body"):
+                if not body_text and o_val:
+                    body_text = o_val
+            elif pred in _LABEL_PREDICATES and not title_from_graph and o_val:
+                title_from_graph = o_val
+            elif o_type == "uri" and o_val:
+                ref_iris.append(o_val)
+
+        primary_type = _select_primary_type([("current", t) for t in type_iris])
+        form: NodeShapeForm | None = None
+        if primary_type and shapes_service is not None:
+            try:
+                form = await shapes_service.get_form_for_type(primary_type)
+            except Exception:
+                form = None
+
+        iris_to_resolve = list(
+            dict.fromkeys(([target_iri] if not title_from_graph else []) + type_iris + ref_iris)
+        )
+        resolved_labels: dict[str, str] = {}
+        if iris_to_resolve and label_service is not None:
+            try:
+                resolved_labels = await label_service.resolve_batch(iris_to_resolve)
+            except Exception:
+                resolved_labels = {}
+
+        obj_title = (
+            (label or "").strip()
+            or resolved_labels.get(target_iri)
+            or title_from_graph
+            or humanize_iri(target_iri)
+        )
+        type_label = (
+            _clean_type_label(primary_type, resolved_labels.get(primary_type))
+            if primary_type
+            else "Object"
+        )
+        type_color = (
+            icon_service.get_type_icon(primary_type, "tree")["color"]
+            if primary_type
+            else "var(--color-accent)"
+        )
+
+        all_props = build_property_list(bindings, [], form, resolved_labels)
+        top_props = [p for p in all_props if p.get("path") not in _LABEL_PREDICATES][:4]
+
+        prop_rows_html: list[str] = []
+        for prop in top_props:
+            p_name = html.escape(str(prop.get("name") or ""))
+            val_parts = [
+                str(v.get("ref_label") or v.get("value") or "")
+                for v in prop.get("values", [])[:3]
+            ]
+            p_val = html.escape(", ".join(v for v in val_parts if v)[:96])
+            if p_val:
+                prop_rows_html.append(
+                    f'<div class="canvas-htmx-prop-row">'
+                    f'<span class="canvas-htmx-prop-key">{p_name}</span>'
+                    f'<span class="canvas-htmx-prop-val">{p_val}</span>'
+                    f'</div>'
+                )
+
+        excerpt_clean = " ".join((body_text or "").split())
+        if len(excerpt_clean) > 200:
+            excerpt_clean = excerpt_clean[:197].rstrip() + "..."
+        excerpt_html = (
+            f'<p class="canvas-htmx-excerpt">{html.escape(excerpt_clean)}</p>'
+            if excerpt_clean
+            else ""
+        )
+        props_section = (
+            f'<div class="canvas-htmx-props">{"".join(prop_rows_html)}</div>'
+            if prop_rows_html
+            else ""
+        )
+        open_onclick = _open_tab_onclick(target_iri, obj_title)
+
+        fragment = (
+            f'<div class="canvas-htmx-block canvas-htmx-object-embed" data-block-type="object-embed" '
+            f'data-iri="{html.escape(target_iri, quote=True)}">'
+            f'<div class="canvas-htmx-header">'
+            f'<span class="canvas-htmx-type-badge" style="--badge-color:{html.escape(str(type_color), quote=True)}">'
+            f'{html.escape(type_label)}</span>'
+            f'<button type="button" class="canvas-htmx-open-btn" onclick="{open_onclick}">Open</button>'
+            f'</div>'
+            f'<div class="canvas-htmx-obj-title">{html.escape(obj_title)}</div>'
+            f'{props_section}'
+            f'{excerpt_html}'
+            f'</div>'
+        )
+        return HTMLResponse(content=fragment, headers={"Cache-Control": "no-cache"})
+
+    # ── 3. sparql-summary ───────────────────────────────────────────
+    query_iri: str | None = None
+    if query_id and query_id.strip():
+        raw_qid = query_id.strip()
+        query_iri = raw_qid if raw_qid.startswith("urn:sempkm:query:") else f"urn:sempkm:query:{raw_qid}"
+    elif iri and iri.strip().startswith("urn:sempkm:query:"):
+        query_iri = iri.strip()
+
+    header_title = (label or "").strip()
+    summary_iris: list[str] = []
+
+    if query_iri:
+        if not _is_valid_iri(query_iri):
+            raise HTTPException(status_code=400, detail="Invalid query IRI")
+        lookup_sparql = f"""
+        SELECT ?qtext ?qlabel WHERE {{
+          GRAPH <{QUERIES_GRAPH}> {{
+            <{query_iri}> <urn:sempkm:vocab:queryText> ?qtext .
+            OPTIONAL {{ <{query_iri}> <http://www.w3.org/2000/01/rdf-schema#label> ?qlabel . }}
+          }}
+        }} LIMIT 1
+        """
+        saved_query_text = ""
+        try:
+            q_res = await client.query(lookup_sparql)
+            q_bindings = q_res.get("results", {}).get("bindings", [])
+            if q_bindings:
+                saved_query_text = q_bindings[0].get("qtext", {}).get("value", "")
+                if not header_title:
+                    header_title = q_bindings[0].get("qlabel", {}).get("value", "") or "Saved Query"
+        except Exception:
+            logger.warning("canvas.htmx_block.sparql_summary query lookup failed for %s", query_iri, exc_info=True)
+
+        if saved_query_text:
+            clean_sparql = _validate_readonly_select_sparql(saved_query_text)
+            if user.role == "member":
+                check_member_query_safety(clean_sparql)
+            scoped = scope_to_current_graph(clean_sparql, include_inferred=True, include_mirrored=False)
+            scoped = inject_prefixes(scoped)
+            if not _SPARQL_LIMIT_OR_OFFSET_RE.search(_strip_sparql_strings(scoped)):
+                scoped = f"{scoped}\nLIMIT 8"
+            try:
+                exec_res = await client.query(scoped)
+                head_vars = exec_res.get("head", {}).get("vars", [])
+                seen: set[str] = set()
+                for row in exec_res.get("results", {}).get("bindings", []):
+                    chosen = None
+                    for pv in _PREFERRED_SUBJECT_VARS:
+                        cell = row.get(pv)
+                        if cell and cell.get("type") == "uri" and _is_valid_iri(cell.get("value", "")):
+                            chosen = cell["value"]
+                            break
+                    if chosen is None:
+                        for k in (head_vars or list(row.keys())):
+                            cell = row.get(k)
+                            if cell and cell.get("type") == "uri" and _is_valid_iri(cell.get("value", "")):
+                                chosen = cell["value"]
+                                break
+                    if chosen and chosen not in seen:
+                        seen.add(chosen)
+                        summary_iris.append(chosen)
+                        if len(summary_iris) >= 8:
+                            break
+            except Exception:
+                logger.warning("canvas.htmx_block.sparql_summary execution failed", exc_info=True)
+    else:
+        raw_type_filter = (type_iri or iri or "").strip()
+        resolved_type: str | None = None
+        if raw_type_filter:
+            resolved_type = _resolve_filter_iri(raw_type_filter, prefix_registry)
+
+        if resolved_type:
+            list_sparql = f"""
+            SELECT DISTINCT ?s WHERE {{
+              GRAPH <{CURRENT_GRAPH}> {{
+                ?s <{RDF_TYPE}> <{resolved_type}> .
+                FILTER(isIRI(?s))
+              }}
+            }} LIMIT 8
+            """
+            if not header_title:
+                t_labels = {}
+                if label_service is not None:
+                    try:
+                        t_labels = await label_service.resolve_batch([resolved_type])
+                    except Exception:
+                        t_labels = {}
+                header_title = f"{_clean_type_label(resolved_type, t_labels.get(resolved_type))} Summary"
+        else:
+            list_sparql = f"""
+            SELECT DISTINCT ?s WHERE {{
+              GRAPH <{CURRENT_GRAPH}> {{
+                ?s <{RDF_TYPE}> ?t .
+                FILTER(isIRI(?s) && isIRI(?t) && ?t != <{SEMPKM_CANVAS_TYPE}>)
+              }}
+            }} LIMIT 8
+            """
+            if not header_title:
+                header_title = "Live Graph Summary"
+
+        try:
+            list_res = await client.query(list_sparql)
+            seen = set()
+            for row in list_res.get("results", {}).get("bindings", []):
+                s_val = row.get("s", {}).get("value", "")
+                if _is_valid_iri(s_val) and s_val not in seen:
+                    seen.add(s_val)
+                    summary_iris.append(s_val)
+                    if len(summary_iris) >= 8:
+                        break
+        except Exception:
+            logger.warning("canvas.htmx_block.sparql_summary list query failed", exc_info=True)
+
+    summary_iris = summary_iris[:8]
+    type_map: dict[str, str | None] = {}
+    unique_types: list[str] = []
+    if summary_iris:
+        type_candidates = await _fetch_types_for_iris(client, summary_iris)
+        seen_t: set[str] = set()
+        for item_iri in summary_iris:
+            primary = _select_primary_type(type_candidates.get(item_iri, []))
+            type_map[item_iri] = primary
+            if primary and primary not in seen_t:
+                seen_t.add(primary)
+                unique_types.append(primary)
+
+    resolved_all: dict[str, str] = {}
+    if (summary_iris or unique_types) and label_service is not None:
+        try:
+            resolved_all = await label_service.resolve_batch(
+                list(dict.fromkeys(summary_iris + unique_types))
+            )
+        except Exception:
+            resolved_all = {}
+
+    rows_html: list[str] = []
+    for item_iri in summary_iris:
+        item_label = resolved_all.get(item_iri) or humanize_iri(item_iri)
+        t_iri = type_map.get(item_iri)
+        t_label = _clean_type_label(t_iri, resolved_all.get(t_iri)) if t_iri else "Object"
+        row_onclick = _open_tab_onclick(item_iri, item_label)
+        rows_html.append(
+            f'<tr>'
+            f'<td><a href="#" class="canvas-htmx-link" onclick="{row_onclick}">{html.escape(item_label)}</a></td>'
+            f'<td><span class="canvas-htmx-type-pill">{html.escape(t_label)}</span></td>'
+            f'</tr>'
+        )
+
+    if rows_html:
+        body_html = (
+            '<table class="canvas-htmx-table">'
+            '<thead><tr><th>Object</th><th>Type</th></tr></thead>'
+            f'<tbody>{"".join(rows_html)}</tbody>'
+            '</table>'
+        )
+    else:
+        body_html = '<div class="canvas-htmx-empty">No matching objects found.</div>'
+
+    fragment = (
+        f'<div class="canvas-htmx-block canvas-htmx-sparql-summary" data-block-type="sparql-summary">'
+        f'<div class="canvas-htmx-header">'
+        f'<span class="canvas-htmx-title">{html.escape(header_title or "Graph Summary")}</span>'
+        f'<span class="canvas-htmx-badge">{len(summary_iris)}</span>'
+        f'</div>'
+        f'{body_html}'
+        f'</div>'
+    )
+    return HTMLResponse(content=fragment, headers={"Cache-Control": "no-cache"})
+
+
+# ------------------------------------------------------------------
 # Canvas document endpoints
 # ------------------------------------------------------------------
 
@@ -2083,6 +2646,7 @@ async def put_canvas_document(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db_session),
     service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
 ):
     """Save a user-scoped canvas document by canvas_id."""
     try:
@@ -2098,6 +2662,14 @@ async def put_canvas_document(
             status_code=409,
             detail=f"Revision conflict: expected {exc.expected_revision}, current is {exc.current_revision}",
         ) from exc
+
+    entry = await service.get_session_entry(user.id, canvas_id, db)
+    canvas_name = (
+        entry.get("name")
+        if entry and entry.get("name")
+        else ("My Canvas" if canvas_id == "default" else canvas_id)
+    )
+    await sync_canvas_to_rdf(client, canvas_id, canvas_name, body.document)
 
     return CanvasResponse(
         canvas_id=canvas_id,

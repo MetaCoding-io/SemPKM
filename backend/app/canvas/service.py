@@ -290,6 +290,29 @@ class CanvasService:
         enriched.sort(key=lambda item: item.get("updated_at") or "", reverse=True)
         return enriched
 
+    async def create_session(
+        self,
+        user_id: uuid.UUID,
+        name: str,
+        document: dict,
+        db: AsyncSession,
+    ) -> str:
+        """Create a new named canvas session and persist its document."""
+        return await self.save_session_as(user_id, name, document, db)
+
+    async def get_session_entry(
+        self,
+        user_id: uuid.UUID,
+        session_id: str,
+        db: AsyncSession,
+    ) -> dict | None:
+        """Return the session index metadata dict for *session_id*, or None if not found."""
+        sessions = await self.list_sessions(user_id, db)
+        for entry in sessions:
+            if entry.get("id") == session_id:
+                return entry
+        return None
+
     async def save_session_as(
         self,
         user_id: uuid.UUID,
