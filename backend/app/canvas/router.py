@@ -178,6 +178,7 @@ async def get_canvas_subgraph(
     root_uri: str = Query(..., description="Root resource URI"),
     depth: int = Query(1, ge=1, le=2),
     user: User = Depends(get_current_user),
+    client: TriplestoreClient = Depends(get_triplestore_client),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
     label_service: LabelService = Depends(get_label_service),
     icon_service: IconService = Depends(get_canvas_icon_service),
@@ -235,6 +236,23 @@ async def get_canvas_subgraph(
                         existing["mirrored"] = False
 
         frontier = next_frontier
+
+    # Hydrate missing rdf:type for expanded neighbor nodes (expand_neighbors CONSTRUCT
+    # only returns triples incident to root_uri, not neighbor rdf:type triples).
+    untyped_iris = [
+        node_id
+        for node_id, node in seen_nodes.items()
+        if not (node.get("type") or node.get("typeIri")) and _is_valid_iri(node_id)
+    ]
+    if untyped_iris:
+        try:
+            type_candidates = await _fetch_types_for_iris(client, untyped_iris)
+            for node_id in untyped_iris:
+                primary = _select_primary_type(type_candidates.get(node_id, []))
+                if primary:
+                    seen_nodes[node_id]["type"] = primary
+        except Exception:
+            logger.warning("Failed to hydrate subgraph neighbor types", exc_info=True)
 
     # Batch-resolve humanized type labels for all node types
     type_iris: list[str] = []

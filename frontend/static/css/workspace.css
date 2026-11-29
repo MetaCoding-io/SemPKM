@@ -4544,7 +4544,9 @@ tr:hover .rbox-edit-btn {
 
 [data-theme="dark"] .spatial-node {
   background: var(--color-surface-elevated);
-  border-color: var(--color-border);
+  border-top-color: var(--color-border);
+  border-right-color: var(--color-border);
+  border-bottom-color: var(--color-border);
 }
 
 [data-theme="dark"] .spatial-node-embed .spatial-node-header {

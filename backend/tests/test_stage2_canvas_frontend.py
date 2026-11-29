@@ -2644,5 +2644,260 @@ def test_runtime_stage3_live_bugfix_regressions() -> None:
     assert res["stateCountAfterDeleteAll"] == 0
 
 
+def test_expand_and_hydrate_immediate_type_color_and_in_place_dom_update() -> None:
+    """Regression test:
+    1. (+) Faceted Expand immediately colors newly added nodes AND backfills existing uncolored DOM cards in-place.
+    2. (+) / (+) Subgraph expand + async hydrateNodesMeta updates existing DOM cards' --node-type-color,
+       --type-color, .has-type-accent, type badge, and Lucide icon using scoped { root: iconWrap }.
+    3. Removing/collapsing a node clears nodeMetaRequested so re-expanding re-hydrates cleanly.
+    """
+    script = DOM_HARNESS_JS + r"""
+(async () => {
+  const mods = [
+    'canvas-state.js', 'canvas-viewport.js', 'canvas-edges.js',
+    'canvas-nodes.js', 'canvas-embeds.js', 'canvas-lod.js',
+    'canvas-frames.js', 'canvas-mindmap.js', 'canvas-promote.js',
+    'canvas-engine.js',
+  ];
+  for (const m of mods) {
+    require('./frontend/static/js/canvas/' + m);
+  }
+  require('./frontend/static/js/canvas.js');
+
+  const lucideCalls = [];
+  window.lucide = {
+    createIcons(opts) {
+      lucideCalls.push(opts);
+    },
+  };
+
+  let nodesMetaCalls = 0;
+  let subgraphCalls = 0;
+  global.apiFetch = async (url, opts) => {
+    if (url.startsWith('/api/canvas/expand-facets')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          iri: 'urn:obj:carol',
+          total: 2,
+          facets: [
+            {
+              predicate: 'urn:bpkm:organizer',
+              label: 'Organizer',
+              direction: 'in',
+              count: 2,
+              items: [
+                {
+                  iri: 'urn:obj:event-1',
+                  label: 'Weekly Design Review',
+                  typeIri: 'urn:bpkm:Event',
+                  typeLabel: 'Event',
+                  typeIcon: 'calendar',
+                  typeColor: '#8b5cf6',
+                },
+                {
+                  iri: 'urn:obj:existing-task',
+                  label: 'Review PR #42',
+                  typeIri: 'urn:bpkm:Task',
+                  typeLabel: 'Task',
+                  typeIcon: 'check-square',
+                  typeColor: '#10b981',
+                },
+              ],
+            },
+          ],
+        }),
+      };
+    }
+    if (url.startsWith('/api/canvas/subgraph')) {
+      subgraphCalls++;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          root_uri: 'urn:obj:carol',
+          depth: 1,
+          nodes: [
+            {
+              id: 'urn:obj:carol',
+              label: 'Carol Singh',
+              typeIri: 'urn:bpkm:Person',
+              typeLabel: 'Person',
+              typeIcon: 'user',
+              typeColor: '#e11d48',
+            },
+            {
+              id: 'urn:obj:project-1',
+              label: 'Knowledge Garden',
+              typeIri: 'urn:bpkm:Project',
+              typeLabel: 'Project',
+              typeIcon: 'folder-kanban',
+              typeColor: '#4f46e5',
+            },
+            {
+              id: 'urn:obj:late-hydrated',
+              label: 'Late Hydrated Note',
+              // Deliberately omit typeColor to test async hydrateNodesMeta in-place update!
+            },
+          ],
+          edges: [
+            { source: 'urn:obj:carol', target: 'urn:obj:project-1', predicate: 'urn:bpkm:participatesIn', predicate_label: 'Projects' },
+            { source: 'urn:obj:carol', target: 'urn:obj:late-hydrated', predicate: 'urn:bpkm:related', predicate_label: 'Related' },
+          ],
+        }),
+      };
+    }
+    if (url === '/api/canvas/nodes-meta') {
+      nodesMetaCalls++;
+      const parsed = opts && opts.body ? JSON.parse(opts.body) : { iris: [] };
+      const nodes = {};
+      (parsed.iris || []).forEach((iri) => {
+        if (iri === 'urn:obj:late-hydrated') {
+          nodes[iri] = {
+            iri,
+            typeIri: 'urn:bpkm:Note',
+            typeLabel: 'Note',
+            typeIcon: 'file-text',
+            typeColor: '#0d9488',
+          };
+        }
+      });
+      return { ok: true, status: 200, json: async () => ({ nodes }) };
+    }
+    if (url.startsWith('/api/canvas/body')) {
+      return { ok: true, status: 200, json: async () => ({ body: '' }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ sessions: [], active_session_id: null, document: { nodes: [], edges: [] } }) };
+  };
+
+  const host = createCanvasDom('');
+  const inst = window.SemPKMCanvas.mount(host);
+  const layer = host.querySelector('.spatial-canvas-layer');
+
+  // Seed Carol (colored) and an existing Task card WITHOUT metadata yet
+  inst.importState({
+    nodes: [
+      { id: 'urn:obj:carol', uri: 'urn:obj:carol', title: 'Carol Singh', x: 0, y: 0, typeIri: 'urn:bpkm:Person', typeLabel: 'Person', typeIcon: 'user', typeColor: '#e11d48' },
+      { id: 'urn:obj:existing-task', uri: 'urn:obj:existing-task', title: 'Review PR #42', x: 320, y: 0 },
+    ],
+    edges: [],
+  });
+
+  const existingTaskElBefore = layer.querySelector('.spatial-node[data-node-id="urn:obj:existing-task"]');
+  const existingTaskColorBefore = existingTaskElBefore.style.getPropertyValue('--node-type-color');
+  const existingTaskHasAccentBefore = existingTaskElBefore.classList.contains('has-type-accent');
+
+  // 1. Trigger (+) Faceted Expand on Carol -> select first facet
+  const carolEl = layer.querySelector('.spatial-node[data-node-id="urn:obj:carol"]');
+  layer.dispatchEvent({ type: 'click', target: carolEl.querySelector('.spatial-node-expand-facets') });
+  await new Promise(r => setTimeout(r, 25));
+
+  const popover = document.body.querySelector('.spatial-facets-popover');
+  const firstRow = popover && popover.querySelector('.spatial-popover-item[data-facet-idx="0"]');
+  popover.querySelector('.spatial-popover-list').dispatchEvent({ type: 'click', target: firstRow });
+
+  // IMMEDIATELY after synchronous onExpandItems (zero page refresh, zero async wait):
+  const eventEl = layer.querySelector('.spatial-node[data-node-id="urn:obj:event-1"]');
+  const eventImmediate = {
+    nodeTypeColor: eventEl ? eventEl.style.getPropertyValue('--node-type-color') : '',
+    typeColorVar: eventEl ? eventEl.style.getPropertyValue('--type-color') : '',
+    hasAccent: Boolean(eventEl && eventEl.classList.contains('has-type-accent')),
+    badgeText: eventEl ? eventEl.querySelector('.spatial-node-type-badge').textContent : '',
+    iconName: eventEl ? eventEl.querySelector('.spatial-node-type-icon').getAttribute('data-icon-name') : '',
+  };
+  const existingTaskAfter = {
+    sameDomNode: layer.querySelector('.spatial-node[data-node-id="urn:obj:existing-task"]') === existingTaskElBefore,
+    nodeTypeColor: existingTaskElBefore.style.getPropertyValue('--node-type-color'),
+    typeColorVar: existingTaskElBefore.style.getPropertyValue('--type-color'),
+    hasAccent: existingTaskElBefore.classList.contains('has-type-accent'),
+    badgeText: existingTaskElBefore.querySelector('.spatial-node-type-badge').textContent,
+    iconName: existingTaskElBefore.querySelector('.spatial-node-type-icon').getAttribute('data-icon-name'),
+  };
+
+  // 2. Trigger (+) Subgraph Expand on Carol -> immediate Project color + async hydrateNodesMeta in-place update!
+  layer.dispatchEvent({ type: 'click', target: carolEl.querySelector('.spatial-node-expand') });
+  await new Promise(r => setTimeout(r, 40));
+
+  const projectEl = layer.querySelector('.spatial-node[data-node-id="urn:obj:project-1"]');
+  const lateEl = layer.querySelector('.spatial-node[data-node-id="urn:obj:late-hydrated"]');
+  const projectResult = {
+    nodeTypeColor: projectEl ? projectEl.style.getPropertyValue('--node-type-color') : '',
+    hasAccent: Boolean(projectEl && projectEl.classList.contains('has-type-accent')),
+    badgeText: projectEl ? projectEl.querySelector('.spatial-node-type-badge').textContent : '',
+    iconName: projectEl ? projectEl.querySelector('.spatial-node-type-icon').getAttribute('data-icon-name') : '',
+  };
+  const lateHydratedResult = {
+    nodeTypeColor: lateEl ? lateEl.style.getPropertyValue('--node-type-color') : '',
+    typeColorVar: lateEl ? lateEl.style.getPropertyValue('--type-color') : '',
+    hasAccent: Boolean(lateEl && lateEl.classList.contains('has-type-accent')),
+    badgeText: lateEl ? lateEl.querySelector('.spatial-node-type-badge').textContent : '',
+    iconName: lateEl ? lateEl.querySelector('.spatial-node-type-icon').getAttribute('data-icon-name') : '',
+  };
+
+  // 3. Collapse via (+) toggle, then re-expand: nodeMetaRequested must have been cleared so late-hydrated re-colors!
+  const nodesMetaBeforeReexpand = nodesMetaCalls;
+  layer.dispatchEvent({ type: 'click', target: carolEl.querySelector('.spatial-node-expand') }); // collapse
+  const lateMetaCleared = !inst.state.nodeMetaRequested['urn:obj:late-hydrated'];
+  layer.dispatchEvent({ type: 'click', target: carolEl.querySelector('.spatial-node-expand') }); // re-expand
+  await new Promise(r => setTimeout(r, 40));
+  const lateReexpandedEl = layer.querySelector('.spatial-node[data-node-id="urn:obj:late-hydrated"]');
+  const lateReexpandedColor = lateReexpandedEl ? lateReexpandedEl.style.getPropertyValue('--node-type-color') : '';
+  const nodesMetaIncrementedOnReexpand = nodesMetaCalls > nodesMetaBeforeReexpand;
+
+  // Verify scoped lucide.createIcons({ root: ... }) was called (never legacy { nodes: ... })
+  const allLucideUseRoot = lucideCalls.length > 0 && lucideCalls.every(c => c && c.root && !c.nodes);
+
+  inst.destroy();
+  console.log(JSON.stringify({
+    existingTaskColorBefore,
+    existingTaskHasAccentBefore,
+    eventImmediate,
+    existingTaskAfter,
+    projectResult,
+    lateHydratedResult,
+    lateMetaCleared,
+    lateReexpandedColor,
+    nodesMetaIncrementedOnReexpand,
+    allLucideUseRoot,
+    subgraphCalls,
+  }));
+})();
+"""
+    res = _run_node(script)
+    assert res["existingTaskColorBefore"] == ""
+    assert res["existingTaskHasAccentBefore"] is False
+    # New node from (+) Faceted Expand is immediately colored purple with Event badge & calendar icon
+    assert res["eventImmediate"]["nodeTypeColor"] == "#8b5cf6"
+    assert res["eventImmediate"]["typeColorVar"] == "#8b5cf6"
+    assert res["eventImmediate"]["hasAccent"] is True
+    assert res["eventImmediate"]["badgeText"] == "Event"
+    assert res["eventImmediate"]["iconName"] == "calendar"
+    # Existing uncolored DOM card was updated in-place to green Task without DOM replacement
+    assert res["existingTaskAfter"]["sameDomNode"] is True
+    assert res["existingTaskAfter"]["nodeTypeColor"] == "#10b981"
+    assert res["existingTaskAfter"]["typeColorVar"] == "#10b981"
+    assert res["existingTaskAfter"]["hasAccent"] is True
+    assert res["existingTaskAfter"]["badgeText"] == "Task"
+    assert res["existingTaskAfter"]["iconName"] == "check-square"
+    # Subgraph expand immediately colored Project and async hydrateNodesMeta colored late-hydrated card in-place
+    assert res["projectResult"]["nodeTypeColor"] == "#4f46e5"
+    assert res["projectResult"]["hasAccent"] is True
+    assert res["projectResult"]["badgeText"] == "Project"
+    assert res["projectResult"]["iconName"] == "folder-kanban"
+    assert res["lateHydratedResult"]["nodeTypeColor"] == "#0d9488"
+    assert res["lateHydratedResult"]["typeColorVar"] == "#0d9488"
+    assert res["lateHydratedResult"]["hasAccent"] is True
+    assert res["lateHydratedResult"]["badgeText"] == "Note"
+    assert res["lateHydratedResult"]["iconName"] == "file-text"
+    # Collapse clears nodeMetaRequested so re-expanding re-hydrates and re-colors cleanly
+    assert res["lateMetaCleared"] is True
+    assert res["nodesMetaIncrementedOnReexpand"] is True
+    assert res["lateReexpandedColor"] == "#0d9488"
+    assert res["allLucideUseRoot"] is True
+    assert res["subgraphCalls"] == 2
+
+
+
 
 

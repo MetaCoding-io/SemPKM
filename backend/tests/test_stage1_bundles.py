@@ -288,6 +288,74 @@ class TestBaseTemplates:
             "/assets/markdown-render-ffffffff.min.js"
         )
 
+    def test_base_embed_html_includes_theme_style_views_css_and_theme_sync(self):
+        """Regression test: base_embed.html loads theme/style/workspace/forms/views CSS,
+        syncs data-theme with parent/localStorage/postMessage, and bridges SemPKM.openTab."""
+        th._manifest = None
+        th._manifest_loaded = True
+        env = _make_jinja_env()
+
+        html = env.get_template("base_embed.html").render()
+        for css_href in (
+            "/css/theme.css",
+            "/css/style.css",
+            "/css/workspace.css",
+            "/css/forms.css",
+            "/css/views.css",
+        ):
+            assert f'href="{css_href}"' in html, f"{css_href} missing from base_embed.html"
+
+        assert '<script src="/js/api-fetch.js"></script>' in html
+        assert 'class="sempkm-embed-body"' in html
+        assert "setAttribute('data-theme'" in html
+        assert "MutationObserver" in html
+        assert "sempkm:theme-change" in html
+        assert "window.SemPKM.openTab" in html
+
+        # embed_wrapper.html wraps view fragments inside .group-editor-area for htmx targets
+        wrapper_tmpl = env.get_template("browser/embed_wrapper.html")
+        cards_embed_html = wrapper_tmpl.render(
+            content='<div class="card-grid">Card</div>',
+            embed_title="Notes Cards",
+            embed_kind="",
+        )
+        assert 'class="group-editor-area embed-view-container"' in cards_embed_html
+        assert 'data-embed-mode="1"' in cards_embed_html
+        assert "<title>Notes Cards — SemPKM</title>" in cards_embed_html
+
+        dash_embed_html = wrapper_tmpl.render(
+            content='<div class="dashboard-page">Dash</div>',
+            embed_title="Overview",
+            embed_kind="dashboard",
+        )
+        assert "/css/gridstack.css" in dash_embed_html
+        assert "/js/gridstack.js" in dash_embed_html
+
+        graph_embed_html = wrapper_tmpl.render(
+            content='<div id="cy-container"></div>',
+            embed_title="Graph",
+            embed_kind="graph",
+        )
+        assert "/js/graph.js" in graph_embed_html
+
+        # Verify model-spec view routes (table/card/graph) all support ?embed=1
+        views_router_src = (
+            REPO_ROOT / "backend" / "app" / "views" / "router.py"
+        ).read_text(encoding="utf-8")
+        for fn_name, tmpl_name in (
+            ("async def table_view(", "browser/table_view.html"),
+            ("async def cards_view(", "browser/cards_view.html"),
+            ("async def graph_view(", "browser/graph_view.html"),
+        ):
+            fn_start = views_router_src.index(fn_name)
+            fn_chunk = views_router_src[fn_start : fn_start + 6500]
+            assert "embed: int = Query(default=0)" in fn_chunk, (
+                f"{fn_name} must accept embed query param"
+            )
+            assert f'_embed_response(templates, request, "{tmpl_name}"' in fn_chunk, (
+                f"{fn_name} must wrap {tmpl_name} via _embed_response when embed=1"
+            )
+
 
 # ---------------------------------------------------------------------------
 # 3. Runtime Behavioral Tests of All 4 JS Primitives (via Node VM)

@@ -36,14 +36,37 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/browser/views", tags=["views"])
 
 
-def _embed_response(templates, request, fragment_template: str, context: dict):
+def _embed_response(
+    templates,
+    request,
+    fragment_template: str,
+    context: dict,
+    *,
+    embed_kind: str = "",
+    embed_title: str = "",
+):
     """Render a fragment template inside embed_wrapper.html for embed mode.
 
     Renders the fragment to an HTML string, then wraps it in the minimal
     base_embed.html layout via embed_wrapper.html.
     """
     fragment_html = templates.env.get_template(fragment_template).render(context)
-    wrapper_context = {"request": request, "content": fragment_html}
+    resolved_kind = embed_kind
+    if not resolved_kind:
+        if "graph_view" in fragment_template:
+            resolved_kind = "graph"
+        elif "kanban_view" in fragment_template:
+            resolved_kind = "kanban"
+        elif "dashboard" in fragment_template:
+            resolved_kind = "dashboard"
+    spec = context.get("spec")
+    resolved_title = embed_title or (getattr(spec, "label", "") if spec else "")
+    wrapper_context = {
+        "request": request,
+        "content": fragment_html,
+        "embed_kind": resolved_kind,
+        "embed_title": resolved_title,
+    }
     response = templates.TemplateResponse(
         request, "browser/embed_wrapper.html", wrapper_context
     )
@@ -1650,6 +1673,7 @@ async def table_view(
     context_iri: str = Query(default=""),
     context_var: str = Query(default=""),
     dashboard_mode: int = Query(default=0),
+    embed: int = Query(default=0),
     user: User = Depends(get_current_user),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
     label_service: LabelService = Depends(get_label_service),
@@ -1755,6 +1779,9 @@ async def table_view(
         "pagination_base_url": f"/browser/views/table/{encoded_spec_iri}",
     }
 
+    if embed:
+        return _embed_response(templates, request, "browser/table_view.html", context)
+
     return templates.TemplateResponse(
         request, "browser/table_view.html", context
     )
@@ -1771,6 +1798,7 @@ async def cards_view(
     context_iri: str = Query(default=""),
     context_var: str = Query(default=""),
     dashboard_mode: int = Query(default=0),
+    embed: int = Query(default=0),
     user: User = Depends(get_current_user),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
     label_service: LabelService = Depends(get_label_service),
@@ -1860,6 +1888,9 @@ async def cards_view(
         "pagination_base_url": f"/browser/views/card/{encoded_spec_iri}",
     }
 
+    if embed:
+        return _embed_response(templates, request, "browser/cards_view.html", context)
+
     return templates.TemplateResponse(
         request, "browser/cards_view.html", context
     )
@@ -1915,6 +1946,7 @@ async def graph_view(
     request: Request,
     spec_iri: str,
     filter: str = Query(default=""),
+    embed: int = Query(default=0),
     user: User = Depends(get_current_user),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
     label_service: LabelService = Depends(get_label_service),
@@ -1977,6 +2009,9 @@ async def graph_view(
         "current_filter": filter,
         "pagination_base_url": f"/browser/views/graph/{encoded_spec_iri}",
     }
+
+    if embed:
+        return _embed_response(templates, request, "browser/graph_view.html", context, embed_kind="graph")
 
     return templates.TemplateResponse(
         request, "browser/graph_view.html", context

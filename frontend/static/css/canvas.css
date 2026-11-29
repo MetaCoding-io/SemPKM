@@ -647,6 +647,11 @@ html[data-theme="dark"] .spatial-anchor-dot-wikilink {
   will-change: transform;
 }
 
+.spatial-node.has-type-accent,
+html[data-theme="dark"] .spatial-node.has-type-accent {
+  border-left: 3px solid var(--node-type-color);
+}
+
 .spatial-node.dragging {
   opacity: 0.9;
   box-shadow: var(--shadow-elevated);
@@ -2070,7 +2075,6 @@ html[data-theme="dark"] .spatial-node-sticky {
 }
 
 .spatial-minimap-node {
-  fill: var(--color-accent);
   opacity: 0.85;
 }
 

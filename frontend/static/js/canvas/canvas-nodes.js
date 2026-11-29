@@ -595,13 +595,23 @@
       article.style.height = '';
     }
 
-    // Type accent color custom property (RDF cards)
+    // Type accent color custom properties (RDF cards) — update in-place whenever
+    // typeColor arrives or changes (e.g. via (+) expand or async hydrateNodesMeta).
     if (!isEphemeral && node.typeColor) {
       article.style.setProperty('--node-type-color', node.typeColor);
+      article.style.setProperty('--type-color', node.typeColor);
       article.classList.add('has-type-accent');
     } else {
       article.style.removeProperty('--node-type-color');
+      article.style.removeProperty('--type-color');
       article.classList.remove('has-type-accent');
+    }
+    if (article.setAttribute && article.removeAttribute) {
+      if (!isEphemeral && node.typeIri) {
+        article.setAttribute('data-type-iri', node.typeIri);
+      } else {
+        article.removeAttribute('data-type-iri');
+      }
     }
 
     article.classList.toggle('spatial-node-ephemeral', isEphemeral);
@@ -667,7 +677,7 @@
           iconWrap.setAttribute('data-icon-name', node.typeIcon);
           iconWrap.innerHTML = '<i data-lucide="' + escapeHtml(node.typeIcon) + '"></i>';
           if (typeof window !== 'undefined' && window.lucide && typeof window.lucide.createIcons === 'function') {
-            try { window.lucide.createIcons({ nodes: [iconWrap] }); } catch (_) {}
+            try { window.lucide.createIcons({ root: iconWrap }); } catch (_) {}
           }
         }
       } else {

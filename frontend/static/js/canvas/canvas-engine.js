@@ -333,19 +333,52 @@
 
     // ── Backend data fetchers ─────────────────────────────────────────
 
+    function applyNodeMeta(targetNode, meta) {
+      if (!targetNode || !meta) return false;
+      var updated = false;
+      if (meta.typeIri && targetNode.typeIri !== meta.typeIri) {
+        targetNode.typeIri = meta.typeIri;
+        updated = true;
+      }
+      if (meta.typeLabel && targetNode.typeLabel !== meta.typeLabel) {
+        targetNode.typeLabel = meta.typeLabel;
+        updated = true;
+      }
+      if (meta.typeIcon && targetNode.typeIcon !== meta.typeIcon) {
+        targetNode.typeIcon = meta.typeIcon;
+        updated = true;
+      }
+      if (meta.typeColor && targetNode.typeColor !== meta.typeColor) {
+        targetNode.typeColor = meta.typeColor;
+        updated = true;
+      }
+      if (meta.shaclChips && meta.shaclChips.length > 0) {
+        targetNode.shaclChips = meta.shaclChips;
+        updated = true;
+      }
+      return updated;
+    }
+
     function hydrateNodesMeta(iris) {
       if (!Array.isArray(iris) || iris.length === 0) return;
       var toFetch = [];
       for (var i = 0; i < iris.length; i++) {
-        var iri = iris[i];
+        var rawIri = iris[i];
+        var iri = stateMod.normalizeIri ? stateMod.normalizeIri(rawIri) : String(rawIri || '').trim();
         if (!looksLikeIri(iri) || state.nodeMetaRequested[iri]) continue;
-        var node = stateMod.findNode(state, iri);
+        var node = stateMod.findNodeByIri ? stateMod.findNodeByIri(state, iri) : stateMod.findNode(state, iri);
         if (!node || node.nodeType === 'embed') continue;
         if (node.typeLabel && node.typeIcon && node.typeColor) continue;
         state.nodeMetaRequested[iri] = true;
         toFetch.push(iri);
       }
       if (toFetch.length === 0) return;
+
+      function releaseRequested() {
+        for (var ri = 0; ri < toFetch.length; ri++) {
+          delete state.nodeMetaRequested[toFetch[ri]];
+        }
+      }
 
       var fetcher = getApiFetch();
       fetcher('/api/canvas/nodes-meta', {
@@ -354,8 +387,17 @@
         body: JSON.stringify({ iris: toFetch }),
         silent: true,
       })
-        .then(function (r) { return r && r.ok ? r.json() : null; })
-        .catch(function () { return null; })
+        .then(function (r) {
+          if (!r || !r.ok) {
+            releaseRequested();
+            return null;
+          }
+          return r.json();
+        })
+        .catch(function () {
+          releaseRequested();
+          return null;
+        })
         .then(function (data) {
           if (!data || typeof data !== 'object' || !state.mounted) return;
           var map = data.meta || data.nodes || data.items || data;
@@ -367,13 +409,8 @@
               var itemIri = item && (item.iri || item.id);
               if (!itemIri) continue;
               var metaObj = extractNodeMeta(item);
-              var n = stateMod.findNode(state, itemIri);
-              if (n && metaObj) {
-                if (metaObj.typeIri) n.typeIri = metaObj.typeIri;
-                if (metaObj.typeLabel) n.typeLabel = metaObj.typeLabel;
-                if (metaObj.typeIcon) n.typeIcon = metaObj.typeIcon;
-                if (metaObj.typeColor) n.typeColor = metaObj.typeColor;
-                if (metaObj.shaclChips && metaObj.shaclChips.length > 0) n.shaclChips = metaObj.shaclChips;
+              var n = stateMod.findNodeByIri ? stateMod.findNodeByIri(state, itemIri) : stateMod.findNode(state, itemIri);
+              if (n && applyNodeMeta(n, metaObj)) {
                 changed = true;
               }
             }
@@ -382,13 +419,8 @@
             for (var ki = 0; ki < keys.length; ki++) {
               var k = keys[ki];
               var meta = extractNodeMeta(map[k]);
-              var targetNode = stateMod.findNode(state, k);
-              if (targetNode && meta) {
-                if (meta.typeIri) targetNode.typeIri = meta.typeIri;
-                if (meta.typeLabel) targetNode.typeLabel = meta.typeLabel;
-                if (meta.typeIcon) targetNode.typeIcon = meta.typeIcon;
-                if (meta.typeColor) targetNode.typeColor = meta.typeColor;
-                if (meta.shaclChips && meta.shaclChips.length > 0) targetNode.shaclChips = meta.shaclChips;
+              var targetNode = stateMod.findNodeByIri ? stateMod.findNodeByIri(state, k) : stateMod.findNode(state, k);
+              if (targetNode && applyNodeMeta(targetNode, meta)) {
                 changed = true;
               }
             }
@@ -396,9 +428,15 @@
 
           if (changed) {
             render();
+            if (state.undoStack && state.undoStack.length > 0) {
+              state.undoStack[state.undoStack.length - 1] = stateMod.createHistorySnapshot(state);
+            }
+            stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
           }
         })
-        .catch(function () {});
+        .catch(function () {
+          releaseRequested();
+        });
     }
 
     function fetchNodeBody(iri) {
@@ -1214,6 +1252,7 @@
           var addedIris = [];
           var pulsedIds = [];
           var addedEdgeCount = 0;
+          var existingMetaUpdated = false;
           var baseX = sourceNode.x + srcW + 120;
           var baseY = sourceNode.y;
 
@@ -1227,9 +1266,13 @@
               ? stateMod.findNodeByIri(state, itemIri)
               : stateMod.findNode(state, itemIri);
             var resolvedNodeId;
+            var meta = extractNodeMeta(item);
 
             if (existingNode) {
               resolvedNodeId = existingNode.id;
+              if (meta && applyNodeMeta(existingNode, meta)) {
+                existingMetaUpdated = true;
+              }
               if (pulsedIds.indexOf(existingNode.id) === -1) {
                 pulsedIds.push(existingNode.id);
               }
@@ -1244,14 +1287,7 @@
                 markdown: '',
                 collapsed: false,
               };
-              var meta = extractNodeMeta(item);
-              if (meta) {
-                if (meta.typeIri) newNode.typeIri = meta.typeIri;
-                if (meta.typeLabel) newNode.typeLabel = meta.typeLabel;
-                if (meta.typeIcon) newNode.typeIcon = meta.typeIcon;
-                if (meta.typeColor) newNode.typeColor = meta.typeColor;
-                if (meta.shaclChips) newNode.shaclChips = meta.shaclChips;
-              }
+              if (meta) applyNodeMeta(newNode, meta);
               state.nodes.push(newNode);
               resolvedNodeId = newNode.id;
               addedIris.push(itemIri);
@@ -1289,6 +1325,7 @@
               : ('Linked ' + addedEdgeCount + ' existing ' + (addedEdgeCount === 1 ? 'card' : 'cards'));
             commitMutation(msg);
           } else {
+            if (existingMetaUpdated) render();
             setStatus('All neighbors already on canvas');
           }
           if (addedIris.length > 0) hydrateNodesMeta(addedIris);
@@ -1567,6 +1604,10 @@
       }
       Object.keys(removedIds).forEach(function (rid) {
         delete state.expandProvenance[rid];
+        if (state.nodeMetaRequested) {
+          delete state.nodeMetaRequested[rid];
+          if (stateMod.normalizeIri) delete state.nodeMetaRequested[stateMod.normalizeIri(rid)];
+        }
         if (state.selectedNodeIds && typeof state.selectedNodeIds.delete === 'function') {
           state.selectedNodeIds.delete(rid);
         }
@@ -1612,6 +1653,12 @@
         if (removedSelected) {
           state.selectedNodeId = null;
         }
+        if (state.nodeMetaRequested) {
+          Object.keys(toRemove).forEach(function (rid) {
+            delete state.nodeMetaRequested[rid];
+            if (stateMod.normalizeIri) delete state.nodeMetaRequested[stateMod.normalizeIri(rid)];
+          });
+        }
         if (state.selectedNodeIds && typeof state.selectedNodeIds.delete === 'function') {
           Object.keys(toRemove).forEach(function (rid) { state.selectedNodeIds.delete(rid); });
         }
@@ -1652,6 +1699,8 @@
           if (existing) {
             idMap[rawNid] = existing.id;
             idMap[nid] = existing.id;
+            var existingMeta = extractNodeMeta(n);
+            if (existingMeta) applyNodeMeta(existing, existingMeta);
             return;
           }
           if (batchSeen[nid]) return;
@@ -1676,12 +1725,7 @@
             collapsed: false,
           };
           var meta = extractNodeMeta(node);
-          if (meta) {
-            if (meta.typeIri) added.typeIri = meta.typeIri;
-            if (meta.typeLabel) added.typeLabel = meta.typeLabel;
-            if (meta.typeIcon) added.typeIcon = meta.typeIcon;
-            if (meta.typeColor) added.typeColor = meta.typeColor;
-          }
+          if (meta) applyNodeMeta(added, meta);
           state.nodes.push(added);
           newNodeIds.push(nid);
           fetchNodeBody(nid);
@@ -3803,7 +3847,7 @@
 
     // Render any toolbar Lucide icons cleanly
     if (typeof window !== 'undefined' && window.lucide && typeof window.lucide.createIcons === 'function') {
-      try { window.lucide.createIcons({ nodes: [hostEl] }); } catch (_) {}
+      try { window.lucide.createIcons({ root: hostEl }); } catch (_) {}
     }
 
     // Load sessions (skips silently in offline/unit-test environments)

@@ -1961,3 +1961,75 @@ select.cards-group-select {
 .fc-event-recurring .fc-event-title::before {
     content: '↻ ';
 }
+
+/* ── Embedded iframe view layout (?embed=1) ── */
+html,
+body.sempkm-embed-body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    overflow: hidden;
+}
+
+body.sempkm-embed-body a {
+    color: var(--color-accent);
+}
+
+body.sempkm-embed-body a:hover {
+    color: var(--color-accent-hover);
+}
+
+.embed-view-container {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    width: 100%;
+    min-height: 0;
+    overflow: auto;
+    background: var(--color-bg);
+    color: var(--color-text);
+    box-sizing: border-box;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border-strong) transparent;
+}
+
+.embed-view-container .view-toolbar,
+.embed-view-container .view-toolbar-unified {
+    padding: 6px 10px;
+    gap: 6px;
+}
+
+.embed-view-container .view-filter-input {
+    width: 150px;
+    max-width: 100%;
+}
+
+.embed-view-container .cards-group-bar {
+    padding: 6px 10px;
+}
+
+.embed-view-container select.cards-group-select {
+    width: auto;
+    min-width: 120px;
+    max-width: 180px;
+}
+
+.embed-view-container .card-grid {
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 10px;
+    padding: 10px;
+}
+
+.embed-view-container .view-table-container {
+    padding: 0 8px 8px;
+}
+
+.embed-view-container .pagination {
+    padding: 8px 10px;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+

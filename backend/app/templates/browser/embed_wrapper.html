@@ -1,5 +1,20 @@
 {% extends "base_embed.html" %}
 
+{% block title %}{{ embed_title | default('SemPKM Embed') }} — SemPKM{% endblock %}
+
+{% block head %}
+{% if embed_kind == 'dashboard' %}
+<link rel="stylesheet" href="{{ 'gridstack.css' | asset_url }}">
+<script src="{{ 'gridstack.js' | asset_url }}"></script>
+{% elif embed_kind == 'graph' %}
+<script src="{{ 'graph.js' | asset_url }}"></script>
+{% elif embed_kind == 'kanban' %}
+<script src="{{ 'kanban.js' | asset_url }}"></script>
+{% endif %}
+{% endblock %}
+
 {% block content %}
+<div class="group-editor-area embed-view-container" data-embed-mode="1">
 {{ content | safe }}
+</div>
 {% endblock %}

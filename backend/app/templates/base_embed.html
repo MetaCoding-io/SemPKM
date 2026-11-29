@@ -9,19 +9,54 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <script>
     (function(){
-      var s=localStorage.getItem('sempkm_theme');
-      var t='light';
-      if(s==='dark'){t='dark';}
-      else if(s==='system'||!s){t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}
-      document.documentElement.setAttribute('data-theme',t);
+      function resolveTheme(){
+        try {
+          if (window.parent && window.parent !== window && window.parent.document && window.parent.document.documentElement) {
+            var pt = window.parent.document.documentElement.getAttribute('data-theme');
+            if (pt === 'dark' || pt === 'light') return pt;
+          }
+        } catch (e) {}
+        var s = null;
+        try { s = localStorage.getItem('sempkm_theme'); } catch (e) {}
+        if (s === 'dark') return 'dark';
+        if (s === 'light') return 'light';
+        return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      function applyTheme(theme){
+        var t = theme === 'dark' ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', t);
+        document.documentElement.style.colorScheme = t;
+      }
+      applyTheme(resolveTheme());
+      window.addEventListener('storage', function(e){
+        if (!e || e.key === 'sempkm_theme') applyTheme(resolveTheme());
+      });
+      window.addEventListener('message', function(e){
+        if (e && e.data && e.data.type === 'sempkm:theme-change' && (e.data.theme === 'dark' || e.data.theme === 'light')) {
+          applyTheme(e.data.theme);
+        }
+      });
+      try {
+        if (window.parent && window.parent !== window && window.parent.document && window.parent.document.documentElement && typeof MutationObserver !== 'undefined') {
+          var parentHtml = window.parent.document.documentElement;
+          var obs = new MutationObserver(function(){
+            var pt = parentHtml.getAttribute('data-theme');
+            if (pt === 'dark' || pt === 'light') applyTheme(pt);
+          });
+          obs.observe(parentHtml, { attributes: true, attributeFilter: ['data-theme'] });
+          window.addEventListener('pagehide', function(){ try { obs.disconnect(); } catch (e) {} });
+        }
+      } catch (e) {}
     })();
     </script>
     <link rel="stylesheet" href="{{ 'theme.css' | asset_url }}">
     <link rel="stylesheet" href="{{ 'style.css' | asset_url }}">
     <link rel="stylesheet" href="{{ 'workspace.css' | asset_url }}">
+    <link rel="stylesheet" href="{{ 'forms.css' | asset_url }}">
     <link rel="stylesheet" href="{{ 'views.css' | asset_url }}">
     {# Core vendor libraries — lean bundle (heavy libs lazy-loaded on demand) #}
     <script src="{{ 'core-vendor.js' | asset_url }}"></script>
+    <script src="{{ 'api-fetch.js' | asset_url }}"></script>
     <script id="sempkm-lazy-assets" type="application/json">{
       "vendor-graph.js": {{ 'vendor-graph.js' | asset_url | tojson }},
       "vendor-highlight.js": {{ 'vendor-highlight.js' | asset_url | tojson }},
@@ -30,11 +65,55 @@
     }</script>
     <script src="{{ 'lazy-loader.js' | asset_url }}"></script>
     <script src="{{ 'markdown-render.js' | asset_url }}"></script>
+    <script>
+    (function(){
+      window.SemPKM = window.SemPKM || {};
+      if (typeof window.SemPKM.openTab !== 'function') {
+        window.SemPKM.openTab = function(iri, label, mode) {
+          try {
+            if (window.parent && window.parent !== window && window.parent.SemPKM && typeof window.parent.SemPKM.openTab === 'function') {
+              return window.parent.SemPKM.openTab(iri, label, mode);
+            }
+          } catch (e) {}
+        };
+      }
+      if (typeof window.SemPKM.showToast !== 'function') {
+        window.SemPKM.showToast = function(msg, opts) {
+          try {
+            if (window.parent && window.parent !== window && window.parent.SemPKM && typeof window.parent.SemPKM.showToast === 'function') {
+              return window.parent.SemPKM.showToast(msg, opts);
+            }
+          } catch (e) {}
+        };
+      }
+      if (typeof window.openDashboardBuilderTab !== 'function') {
+        window.openDashboardBuilderTab = function(id) {
+          try {
+            if (window.parent && window.parent !== window && typeof window.parent.openDashboardBuilderTab === 'function') {
+              return window.parent.openDashboardBuilderTab(id);
+            }
+          } catch (e) {}
+        };
+      }
+    })();
+    </script>
     {% block head %}{% endblock %}
 </head>
-<body style="margin:0; padding:8px; background:var(--color-bg); color:var(--color-text);">
+<body class="sempkm-embed-body">
     {% block content %}{% endblock %}
-    <script>if(window.lucide){lucide.createIcons();}</script>
+    <script>
+    (function(){
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+      document.body.addEventListener('htmx:afterSwap', function(evt) {
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          var target = evt && evt.detail && evt.detail.target ? evt.detail.target : document.body;
+          window.lucide.createIcons({ root: target });
+        }
+      });
+    })();
+    </script>
     {% block scripts %}{% endblock %}
 </body>
 </html>
