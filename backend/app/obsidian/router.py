@@ -598,6 +598,7 @@ async def import_execute(
     # Get dependencies from app state
     event_store = request.app.state.event_store
     triplestore_client = request.app.state.triplestore_client
+    shapes_service = getattr(request.app.state, "shapes_service", None)
 
     # Create broadcast for this import (distinct key from scan)
     broadcast = ScanBroadcast()
@@ -613,6 +614,7 @@ async def import_execute(
         user=user,
         broadcast=broadcast,
         import_dir=import_dir,
+        shapes_service=shapes_service,
     )
 
     async def _run_import():

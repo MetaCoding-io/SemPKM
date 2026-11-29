@@ -9,11 +9,16 @@ import json
 import logging
 import re
 import time
+from datetime import date, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import frontmatter as fm_lib
 from rdflib import Literal, URIRef
+from rdflib.namespace import XSD
+
+if TYPE_CHECKING:
+    from app.services.shapes import ShapesService
 
 from app.auth.models import User
 from app.commands.handlers.body_set import handle_body_set
@@ -43,6 +48,127 @@ WIKILINK_FULL_RE = re.compile(
     r"(?<!!)\[\[([^\]\|#]+)(?:#[^\]\|]*)?\s*(?:\|([^\]]*))?\]\]"
 )
 
+# Leading YYYY-MM-DD prefix followed by end-of-string or non-date separator (space, T, _)
+_LEADING_ISO_DATE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:$|[\sT_].*)")
+
+# Fallback datatype expectations for well-known date/dateTime predicates when
+# SHACL shape metadata is unavailable (e.g. custom predicates or unit tests).
+_KNOWN_DATE_PROPERTY_DATATYPES: dict[str, str] = {
+    "http://purl.org/dc/terms/created": str(XSD.dateTime),
+    "http://purl.org/dc/terms/modified": str(XSD.dateTime),
+    "http://purl.org/dc/terms/date": str(XSD.date),
+    "https://schema.org/dateCreated": str(XSD.dateTime),
+    "https://schema.org/dateModified": str(XSD.dateTime),
+    "https://schema.org/datePublished": str(XSD.date),
+    "http://schema.org/dateCreated": str(XSD.dateTime),
+    "http://schema.org/dateModified": str(XSD.dateTime),
+    "http://schema.org/datePublished": str(XSD.date),
+    "urn:sempkm:model:basic-pkm:dueDate": str(XSD.date),
+    "urn:sempkm:model:basic-pkm:scheduledStart": str(XSD.dateTime),
+    "urn:sempkm:model:basic-pkm:scheduledEnd": str(XSD.dateTime),
+    "urn:sempkm:model:basic-pkm:completedAt": str(XSD.dateTime),
+}
+
+
+def sanitize_obsidian_property_value(
+    value: Any,
+    target_property_iri: str,
+    expected_datatype: str | None = None,
+) -> str | None:
+    """Sanitize a frontmatter value before passing it to object.create.
+
+    Prevents malformed xsd:dateTime literals (e.g. '2020-04-17 Note Title'
+    or '[[2023-11-28 LYT Team]]') and None/'None' values from being emitted
+    for date/dateTime fields, while preserving full text for non-date fields.
+
+    Returns a cleaned string value, or None if the value is empty/invalid for
+    a typed date/dateTime target property and should be omitted.
+    """
+    if value is None:
+        return None
+
+    resolved_iri = str(_resolve_predicate(target_property_iri))
+    datatype = expected_datatype or _KNOWN_DATE_PROPERTY_DATATYPES.get(resolved_iri)
+    is_date = datatype == str(XSD.date)
+    is_datetime = datatype == str(XSD.dateTime)
+
+    if isinstance(value, list):
+        non_empty = [v for v in value if v is not None and str(v).strip()]
+        if not non_empty:
+            return None
+        if is_date or is_datetime:
+            value = non_empty[0]
+        else:
+            value = ", ".join(str(v) for v in non_empty)
+
+    if is_date or is_datetime:
+        if isinstance(value, datetime):
+            return value.date().isoformat() if is_date else value.isoformat()
+        if isinstance(value, date):
+            return value.isoformat() if is_date else f"{value.isoformat()}T00:00:00+00:00"
+
+        raw = str(value).strip()
+        if not raw:
+            return None
+
+        # Strip Obsidian wiki-link wrapper e.g. [[2023-11-28 LYT Team|Team]]
+        if raw.startswith("[[") and raw.endswith("]]"):
+            raw = raw[2:-2].split("|", 1)[0].strip()
+
+        # 1. Exact ISO datetime (YYYY-MM-DDTHH:MM:SS...)
+        if (
+            len(raw) >= 19
+            and raw[4:5] == "-"
+            and raw[7:8] == "-"
+            and raw[10:11] == "T"
+        ):
+            try:
+                dt = datetime.fromisoformat(raw)
+                return dt.date().isoformat() if is_date else raw
+            except ValueError:
+                pass
+
+        # 2. Space-separated ISO datetime (YYYY-MM-DD HH:MM:SS...)
+        if (
+            len(raw) >= 19
+            and raw[4:5] == "-"
+            and raw[7:8] == "-"
+            and raw[10:11] == " "
+        ):
+            candidate = f"{raw[:10]}T{raw[11:]}"
+            try:
+                dt = datetime.fromisoformat(candidate)
+                return dt.date().isoformat() if is_date else dt.isoformat()
+            except ValueError:
+                pass
+
+        # 3. Extract leading valid YYYY-MM-DD date from strings like
+        #    '2020-04-17 Event on Dataview w Tres Brenan' or '2020-04-17'
+        m = _LEADING_ISO_DATE_RE.match(raw)
+        if m:
+            date_part = m.group(1)
+            try:
+                date.fromisoformat(date_part)
+                return date_part if is_date else f"{date_part}T00:00:00+00:00"
+            except ValueError:
+                pass
+
+        logger.warning(
+            "Skipping non-ISO value %r mapped to %s (%s)",
+            raw,
+            target_property_iri,
+            datatype,
+        )
+        return None
+
+    # Non-date property: preserve text cleanly; normalize Python date/datetime
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    text = str(value).strip()
+    return text if text else None
+
 
 class ImportExecutor:
     """Two-pass Obsidian vault import executor.
@@ -61,6 +187,7 @@ class ImportExecutor:
         user: User,
         broadcast: ScanBroadcast,
         import_dir: Path,
+        shapes_service: "ShapesService | None" = None,
     ) -> None:
         self.scan_result = scan_result
         self.mapping_config = mapping_config
@@ -70,6 +197,7 @@ class ImportExecutor:
         self.user = user
         self.broadcast = broadcast
         self.import_dir = import_dir
+        self.shapes_service = shapes_service
         self._user_iri = URIRef(f"urn:sempkm:user:{user.id}")
         self._base_namespace = settings.base_namespace
 
@@ -108,6 +236,7 @@ class ImportExecutor:
             filename_to_iri: dict[str, str] = {}  # stem.lower() -> object_iri
             note_links: list[tuple[str, list[tuple[str, str | None]]]] = []
             # (source_iri, [(target_name, alias)])
+            type_datatypes: dict[str, dict[str, str]] = {}
 
             for i, md_file in enumerate(md_files):
                 rel_path = str(md_file.relative_to(vault_root))
@@ -152,16 +281,24 @@ class ImportExecutor:
                     # Build properties from frontmatter mappings
                     properties: dict[str, Any] = {}
                     type_iri = type_mapping.target_type_iri
+                    if type_iri not in type_datatypes:
+                        type_datatypes[type_iri] = await self._get_property_datatypes(
+                            type_iri
+                        )
+                    prop_datatypes = type_datatypes[type_iri]
                     prop_mappings = self.mapping_config.property_mappings.get(
                         type_iri, {}
                     )
                     for fm_key, pm in prop_mappings.items():
                         if pm is not None and fm_key in meta:
-                            value = meta[fm_key]
-                            if isinstance(value, list):
-                                # Use first value for single-valued properties
-                                value = ", ".join(str(v) for v in value)
-                            properties[pm.target_property_iri] = str(value)
+                            expected_dt = prop_datatypes.get(pm.target_property_iri)
+                            cleaned = sanitize_obsidian_property_value(
+                                meta[fm_key],
+                                pm.target_property_iri,
+                                expected_datatype=expected_dt,
+                            )
+                            if cleaned is not None:
+                                properties[pm.target_property_iri] = cleaned
 
                     # Add import source and title
                     properties["sempkm:importSource"] = rel_path
@@ -340,6 +477,19 @@ class ImportExecutor:
             ))
 
         return result
+
+    async def _get_property_datatypes(self, type_iri: str) -> dict[str, str]:
+        """Look up declared SHACL sh:datatype IRIs for properties of a target type."""
+        if self.shapes_service is None:
+            return {}
+        try:
+            form = await self.shapes_service.get_form_for_type(type_iri)
+            if not form:
+                return {}
+            return {p.path: p.datatype for p in form.properties if p.datatype}
+        except Exception as exc:
+            logger.debug("Failed to load SHACL property datatypes for %s: %s", type_iri, exc)
+            return {}
 
     async def _get_existing_import_sources(self) -> set[str]:
         """Query triplestore for existing sempkm:importSource values."""

@@ -119,7 +119,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 | `workflow` | WorkflowSpec CRUD + step-by-step workflow runner/builder |
 | `apps` | App platform: manifest validation, subprocess lifecycle manager, scheduler, proxy, tokens, admin routes |
 | `copilot` | AI Copilot chat — natural-language SPARQL generation and execution |
-| `obsidian` | Obsidian vault import (ZIP upload, scan, streaming progress) |
+| `obsidian` | Obsidian vault import (ZIP upload, scan, frontmatter date sanitization, two-pass executor, streaming progress) |
 | `notion` | Notion workspace ZIP import (scanner, models, router) |
 | `rdf_import` | Generic RDF data import: format detection, parsing, subject extraction |
 | `vfs` | Virtual filesystem / WebDAV (file browser, collections, resources) |

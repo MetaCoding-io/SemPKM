@@ -391,6 +391,8 @@ The Lint Dashboard is most useful as a data cleanup tool. A typical workflow:
 5. Save -- the object's lint status updates on the next validation run
 6. Return to the Lint Dashboard to continue with the next violation
 
+> **Validation Report Storage:** Each SHACL validation run persists a summary in `<urn:sempkm:validations>`, structured lint results in `<urn:sempkm:lint-run:<uuid>>`, and the full `pyshacl` validation report graph in `<urn:sempkm:validation:<uuid>>` via RDF4J's Graph Store protocol (`Content-Type: text/turtle; charset=utf-8`). You can inspect stored reports directly in the SPARQL Console by querying `GRAPH <urn:sempkm:validations>`.
+
 > **For Advanced Users:** The SHACL shapes that drive lint validation are defined in your Mental Model's shapes file. You can add custom SHACL constraints to produce custom lint rules. For example, adding a `sh:pattern` constraint to a property shape will flag objects whose property values do not match the regex pattern. Custom shapes are installed alongside the model -- see [Chapter 17: The Data Model](17-data-model.md) for details on how shapes work.
 
 ### Data Quality Rules

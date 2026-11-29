@@ -318,3 +318,128 @@ def test_non_overdue_task_conforms():
         f"Done task should NOT trigger overdue warning.\n"
         f"Results text:\n{results_text}"
     )
+
+
+# ── _store_report() & TriplestoreClient.insert_graph() tests (kbe-415) ──
+
+
+@pytest.mark.asyncio
+async def test_store_report_sends_valid_turtle_to_insert_graph():
+    """ValidationService._store_report() serializes non-empty results_graph as valid Turtle
+    (including blank nodes and UTF-8 text) and sends it via client.insert_graph()."""
+    from rdflib import BNode
+    from app.validation.report import ValidationReport
+
+    client = AsyncMock()
+    client.insert_graph.return_value = None
+    client.update.return_value = None
+
+    service = ValidationService(
+        triplestore_client=client,
+        shapes_loader=AsyncMock(return_value=Graph()),
+    )
+
+    results_graph = Graph()
+    report_node = BNode()
+    result_node = BNode()
+    results_graph.add((report_node, RDF.type, SH.ValidationReport))
+    results_graph.add((report_node, SH.conforms, Literal(False)))
+    results_graph.add((report_node, SH.result, result_node))
+    results_graph.add((result_node, RDF.type, SH.ValidationResult))
+    results_graph.add((result_node, SH.focusNode, URIRef("urn:sempkm:instance:note-1")))
+    results_graph.add((result_node, SH.resultSeverity, SH.Warning))
+    results_graph.add(
+        (result_node, SH.resultMessage, Literal("Café note missing tag — 日本語"))
+    )
+
+    report = ValidationReport.from_pyshacl(
+        event_iri="urn:sempkm:event:11111111-2222-3333-4444-555555555555",
+        results_graph=results_graph,
+        conforms=False,
+        timestamp="2026-11-29T21:15:00+00:00",
+    )
+
+    await service._store_report(report, results_graph=results_graph, trigger_source="user_edit")
+
+    client.insert_graph.assert_awaited_once()
+    turtle_payload, graph_iri = client.insert_graph.call_args.args
+    assert graph_iri == "urn:sempkm:validation:11111111-2222-3333-4444-555555555555"
+    assert isinstance(turtle_payload, str)
+    assert "Café note missing tag — 日本語" in turtle_payload
+
+    # Confirm serialized payload parses cleanly as Turtle
+    reparsed = Graph()
+    reparsed.parse(data=turtle_payload, format="turtle")
+    assert len(reparsed) == len(results_graph)
+
+    # Confirm summary + structured + pointer updates executed
+    assert client.update.await_count == 5
+
+
+@pytest.mark.asyncio
+async def test_store_report_skips_insert_graph_when_results_empty():
+    """ValidationService._store_report() skips insert_graph() for synthetic/empty graphs."""
+    from app.validation.report import ValidationReport
+
+    client = AsyncMock()
+    client.insert_graph.return_value = None
+    client.update.return_value = None
+
+    service = ValidationService(
+        triplestore_client=client,
+        shapes_loader=AsyncMock(return_value=Graph()),
+    )
+
+    report = ValidationReport(
+        event_iri="urn:sempkm:event:empty-test",
+        conforms=True,
+        results=[],
+        timestamp="2026-11-29T21:15:00+00:00",
+    )
+
+    await service._store_report(report, results_graph=None, trigger_source="user_edit")
+    client.insert_graph.assert_not_awaited()
+    assert client.update.await_count == 5
+
+    client.update.reset_mock()
+    await service._store_report(report, results_graph=Graph(), trigger_source="user_edit")
+    client.insert_graph.assert_not_awaited()
+    assert client.update.await_count == 5
+
+
+@pytest.mark.asyncio
+async def test_triplestore_insert_graph_headers_and_params():
+    """TriplestoreClient.insert_graph() POSTs UTF-8 Turtle with Content-Type text/turtle; charset=utf-8."""
+    import httpx
+    from app.triplestore.client import TriplestoreClient
+
+    tc = TriplestoreClient("http://triplestore:8080/rdf4j-server", "sempkm")
+    mock_resp = MagicMock()
+    mock_resp.status_code = 204
+    mock_resp.raise_for_status = MagicMock()
+    tc._client.post = AsyncMock(return_value=mock_resp)
+
+    turtle = '@prefix ex: <http://example.org/> .\nex:s ex:p "café" .\n'
+    await tc.insert_graph(turtle, "urn:sempkm:validation:abc")
+
+    tc._client.post.assert_awaited_once()
+    call = tc._client.post.call_args
+    assert call.args[0] == "http://triplestore:8080/rdf4j-server/repositories/sempkm/statements"
+    assert call.kwargs["params"] == {"context": "<urn:sempkm:validation:abc>"}
+    assert call.kwargs["headers"] == {"Content-Type": "text/turtle; charset=utf-8"}
+    assert call.kwargs["content"] == turtle.encode("utf-8")
+    mock_resp.raise_for_status.assert_called_once()
+
+    # Empty/whitespace payload should skip POST
+    tc._client.post.reset_mock()
+    await tc.insert_graph("   \n", "urn:sempkm:validation:empty")
+    tc._client.post.assert_not_awaited()
+
+    # HTTP 415 from server should propagate via raise_for_status
+    req = httpx.Request("POST", "http://triplestore:8080/rdf4j-server/repositories/sempkm/statements")
+    err_resp = httpx.Response(415, request=req)
+    tc._client.post = AsyncMock(return_value=err_resp)
+    with pytest.raises(httpx.HTTPStatusError):
+        await tc.insert_graph(turtle, "urn:sempkm:validation:err")
+
+    await tc.close()

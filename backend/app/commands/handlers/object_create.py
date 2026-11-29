@@ -6,7 +6,7 @@ unless the user explicitly supplies them.
 Returns an Operation for EventStore.commit().
 """
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 from rdflib import URIRef, Literal
@@ -50,22 +50,42 @@ def _to_rdf_value(value: Any) -> URIRef | Literal:
     """Convert a Python value to an appropriate rdflib term.
 
     - Strings starting with 'http://', 'https://', or 'urn:' become URIRefs
-    - Other strings become Literals
-    - Numbers become typed Literals
-    - Booleans become typed Literals
+    - Valid ISO 8601 datetime strings (YYYY-MM-DDTHH:MM:SS...) become xsd:dateTime
+    - Valid ISO 8601 date strings (YYYY-MM-DD) become xsd:date
+    - Other strings become plain Literals
+    - datetime/date objects become typed xsd:dateTime / xsd:date Literals
+    - Numbers and booleans become typed Literals
     """
     if isinstance(value, str):
         if value.startswith(("http://", "https://", "urn:")):
             return URIRef(value)
         # Detect ISO 8601 datetime strings → typed xsd:dateTime literal
-        if len(value) >= 19 and value[4:5] == "-" and value[7:8] == "-" and "T" in value:
-            from rdflib.namespace import XSD
-            return Literal(value, datatype=XSD.dateTime)
+        # Require YYYY-MM-DDTHH:MM:SS... shape AND valid datetime.fromisoformat()
+        # so strings like '2020-04-17 Event on Dataview w Tres Brenan' remain
+        # plain string literals instead of malformed xsd:dateTime literals.
+        if (
+            len(value) >= 19
+            and value[4:5] == "-"
+            and value[7:8] == "-"
+            and value[10:11] == "T"
+        ):
+            try:
+                datetime.fromisoformat(value)
+                return Literal(value, datatype=XSD.dateTime)
+            except ValueError:
+                pass
         # Detect ISO 8601 date-only strings (YYYY-MM-DD) → typed xsd:date literal
-        if len(value) == 10 and value[4:5] == "-" and value[7:8] == "-" and value[:4].isdigit():
-            from rdflib.namespace import XSD
-            return Literal(value, datatype=XSD.date)
+        if len(value) == 10 and value[4:5] == "-" and value[7:8] == "-":
+            try:
+                date.fromisoformat(value)
+                return Literal(value, datatype=XSD.date)
+            except ValueError:
+                pass
         return Literal(value)
+    elif isinstance(value, datetime):
+        return Literal(value.isoformat(), datatype=XSD.dateTime)
+    elif isinstance(value, date):
+        return Literal(value.isoformat(), datatype=XSD.date)
     elif isinstance(value, bool):
         return Literal(value)
     elif isinstance(value, int):
