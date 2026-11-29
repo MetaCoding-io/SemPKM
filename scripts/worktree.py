@@ -40,11 +40,13 @@ MANAGED_ENV_KEYS = {
     "API_PORT",
     "TEST_BASE_URL",
     "TEST_COMPOSE_FILE",
+    "TEST_OWNER_EMAIL",
     "OTEL_ENABLED",
     "RATE_LIMIT_ENABLED",
 }
 AGENT_COMPOSE_FILE = "docker-compose.agent.yml"
 DEFAULT_MAX_SLOT = 99
+DEFAULT_OWNER_EMAIL = "admin@example.com"
 
 
 def run(
@@ -183,12 +185,21 @@ def allocate_slot(repo: Path, requested: int | None) -> int:
     raise SystemExit("No free worktree slots available.")
 
 
+def default_base_ref(repo: Path) -> str:
+    """Default new agent worktrees to `develop` (never `main`, which tracks production)."""
+    for ref in ("refs/heads/develop", "refs/remotes/origin/develop"):
+        if run(["git", "show-ref", "--verify", "--quiet", ref], cwd=repo, check=False).returncode == 0:
+            return ref.removeprefix("refs/heads/").removeprefix("refs/remotes/")
+    return current_branch(repo)
+
+
 def write_worktree_env(
     main_repo: Path,
     wt_path: Path,
     *,
     name: str,
     slot: int,
+    owner_email: str = DEFAULT_OWNER_EMAIL,
 ) -> dict[str, str]:
     frontend_port, api_port = slot_ports(slot)
     project_name = f"sempkm-agent-{name}"
@@ -222,6 +233,7 @@ def write_worktree_env(
         "API_PORT": str(api_port),
         "TEST_BASE_URL": base_url,
         "TEST_COMPOSE_FILE": AGENT_COMPOSE_FILE,
+        "TEST_OWNER_EMAIL": owner_email,
         "OTEL_ENABLED": "false",
         "RATE_LIMIT_ENABLED": "false",
     }
@@ -347,11 +359,148 @@ def wait_for_health(url: str, timeout_s: int = 120) -> None:
     raise SystemExit(f"Timed out waiting for {health_url} after {timeout_s}s.")
 
 
+def _http_json(
+    url: str,
+    *,
+    method: str = "GET",
+    payload: dict[str, object] | None = None,
+    timeout: int = 15,
+) -> tuple[int, dict[str, object]]:
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {"Content-Type": "application/json"} if data is not None else {}
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8")
+            return resp.status, (json.loads(raw) if raw.strip() else {})
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", errors="replace")
+        try:
+            body = json.loads(raw) if raw.strip() else {}
+        except json.JSONDecodeError:
+            body = {"detail": raw}
+        return exc.code, body
+
+
+def _read_setup_token(wt_path: Path, project: str) -> str:
+    base_cmd = ["docker", "compose", "-p", project, "-f", AGENT_COMPOSE_FILE]
+    res = run(
+        [*base_cmd, "exec", "-T", "api", "cat", "/app/data/.setup-token"],
+        cwd=wt_path,
+        capture=True,
+        check=False,
+    )
+    if res.returncode == 0 and res.stdout.strip():
+        return res.stdout.strip()
+    logs = run([*base_cmd, "logs", "api"], cwd=wt_path, capture=True, check=False)
+    match = re.search(r"Setup token:\s+(\S+)", logs.stdout + "\n" + logs.stderr)
+    if not match:
+        raise SystemExit(
+            f"Could not read /app/data/.setup-token from {project} api container. "
+            "Check `docker compose logs api`."
+        )
+    return match.group(1)
+
+
+def seed_worktree(
+    wt_path: Path,
+    *,
+    email: str = DEFAULT_OWNER_EMAIL,
+    demo: bool = False,
+) -> None:
+    """Initialize instance config, claim owner account, seed starter dashboard/workflows,
+    and optionally load the full multi-model demo dataset (crm, zettelkasten, research)."""
+    env_vals = parse_env_file(wt_path / ".env")
+    base_url = env_vals.get("TEST_BASE_URL")
+    project = env_vals.get("COMPOSE_PROJECT_NAME")
+    if not base_url or not project:
+        raise SystemExit(f"Worktree {wt_path} is missing TEST_BASE_URL or COMPOSE_PROJECT_NAME in .env")
+
+    wait_for_health(base_url)
+
+    status_code, status_body = _http_json(f"{base_url.rstrip('/')}/api/auth/status")
+    if status_code != 200:
+        raise SystemExit(f"Failed to read /api/auth/status (HTTP {status_code}): {status_body}")
+
+    if not status_body.get("instance_configured", True):
+        print("==> Configuring local deployment mode (POST /api/setup/configure-instance)...")
+        cfg_code, cfg_body = _http_json(
+            f"{base_url.rstrip('/')}/api/setup/configure-instance",
+            method="POST",
+            payload={"mode": "local"},
+        )
+        if cfg_code not in (200, 400, 409):
+            raise SystemExit(f"Instance configuration failed (HTTP {cfg_code}): {cfg_body}")
+
+    if not status_body.get("setup_complete", False):
+        print(f"==> Claiming instance as owner {email} (POST /api/auth/setup)...")
+        token = _read_setup_token(wt_path, project)
+        setup_code, setup_body = _http_json(
+            f"{base_url.rstrip('/')}/api/auth/setup",
+            method="POST",
+            payload={"token": token, "email": email},
+        )
+        if setup_code != 200:
+            raise SystemExit(f"Owner setup failed (HTTP {setup_code}): {setup_body}")
+    else:
+        print("==> Instance setup already complete (skipping owner claim).")
+
+    # Seed starter "Getting Started" dashboard & sample review workflow for the owner (idempotent).
+    print("==> Ensuring starter dashboard & sample workflow...")
+    seed_py = (
+        "import asyncio\n"
+        "from sqlalchemy import select\n"
+        "from app.auth.models import User\n"
+        "from app.dashboard.seed import seed_sample_data\n"
+        "from app.dashboard.service import DashboardService\n"
+        "from app.db.session import async_session_factory\n"
+        "from app.workflow.service import WorkflowService\n"
+        "async def _run():\n"
+        "    async with async_session_factory() as s:\n"
+        "        user = (await s.execute(select(User).order_by(User.created_at.asc()))).scalars().first()\n"
+        "    if not user:\n"
+        "        return\n"
+        "    out = await seed_sample_data(\n"
+        "        DashboardService(async_session_factory),\n"
+        "        WorkflowService(async_session_factory),\n"
+        "        user.id,\n"
+        "    )\n"
+        "    print('Starter seed:', out)\n"
+        "asyncio.run(_run())\n"
+    )
+    run(
+        ["docker", "compose", "-p", project, "-f", AGENT_COMPOSE_FILE, "exec", "-T", "api", "python", "-c", seed_py],
+        cwd=wt_path,
+    )
+
+    if demo:
+        print("==> Loading full demo dataset (crm, zettelkasten, research, cross-model edges, bodies)...")
+        run(
+            [
+                "docker",
+                "compose",
+                "-p",
+                project,
+                "-f",
+                AGENT_COMPOSE_FILE,
+                "exec",
+                "-T",
+                "api",
+                "python",
+                "/app/scripts/seed-demo-data.py",
+            ],
+            cwd=wt_path,
+        )
+
+    tier = "full demo (basic-pkm + crm + zettelkasten + research)" if demo else "starter (basic-pkm)"
+    print(f"==> Seed complete ({tier}) at {base_url} (owner: {email})")
+
+
 def cmd_create(args: argparse.Namespace) -> None:
     repo = main_repo_root()
     name = slugify(args.name)
     branch = args.branch or f"agent/{name}"
-    base_ref = args.base or current_branch(repo)
+    base_ref = args.base or default_base_ref(repo)
     wt_path = (
         Path(args.path).expanduser().resolve()
         if args.path
@@ -379,11 +528,16 @@ def cmd_create(args: argparse.Namespace) -> None:
         print(f"==> Creating worktree {wt_path} on new branch {branch} from {base_ref}...")
         run(["git", "worktree", "add", "-b", branch, str(wt_path), base_ref], cwd=repo)
 
-    env_vals = write_worktree_env(repo, wt_path, name=name, slot=slot)
+    owner_email = args.owner_email or DEFAULT_OWNER_EMAIL
+    env_vals = write_worktree_env(repo, wt_path, name=name, slot=slot, owner_email=owner_email)
     setup_node_modules(repo, wt_path, install_deps=args.install_deps)
     ensure_frontend_dist(wt_path, force=False)
 
-    if args.start:
+    should_seed = bool(args.seed or args.seed_demo)
+    should_start = bool(args.start or should_seed)
+    should_wait = bool(args.wait or should_seed)
+
+    if should_start:
         up_cmd = ["docker", "compose", "-f", AGENT_COMPOSE_FILE, "up", "-d"]
         if args.build:
             up_cmd.append("--build")
@@ -393,8 +547,10 @@ def cmd_create(args: argparse.Namespace) -> None:
                 up_cmd.append("--build")
         print(f"==> Starting Docker stack ({env_vals['COMPOSE_PROJECT_NAME']})...")
         run(up_cmd, cwd=wt_path)
-        if args.wait:
+        if should_wait:
             wait_for_health(env_vals["TEST_BASE_URL"])
+        if should_seed:
+            seed_worktree(wt_path, email=owner_email, demo=bool(args.seed_demo))
 
     summary = {
         "name": name,
@@ -406,6 +562,8 @@ def cmd_create(args: argparse.Namespace) -> None:
         "compose_file": AGENT_COMPOSE_FILE,
         "frontend_url": env_vals["TEST_BASE_URL"],
         "api_url": f"http://localhost:{env_vals['API_PORT']}",
+        "owner_email": owner_email,
+        "seeded": "demo" if args.seed_demo else ("starter" if args.seed else "no"),
         "node_modules_mode": "installed" if args.install_deps else "symlinked",
     }
 
@@ -420,14 +578,18 @@ def cmd_create(args: argparse.Namespace) -> None:
     print(f"  Compose project: {summary['compose_project']} ({AGENT_COMPOSE_FILE})")
     print(f"  Frontend URL:    {summary['frontend_url']}")
     print(f"  API URL:         {summary['api_url']}")
+    print(f"  Owner email:     {summary['owner_email']}")
+    print(f"  Seeded:          {summary['seeded']}")
     print(f"  node_modules:    {summary['node_modules_mode']}")
     print("\nCommon commands inside the worktree:")
     print(f"  cd {summary['path']}")
     print("  docker compose up -d                 # starts isolated agent stack")
+    print(f"  ./scripts/worktree.py seed {name}    # claim owner + seed starter data (add --demo for 4 models)")
     print("  cd frontend && node build.js         # hot-reloads JS/CSS bundles immediately")
     print(
-        f"  TEST_BASE_URL={summary['frontend_url']} TEST_COMPOSE_FILE={AGENT_COMPOSE_FILE} "
-        f"COMPOSE_PROJECT_NAME={summary['compose_project']} npx playwright test ..."
+        f"  TEST_BASE_URL={summary['frontend_url']} TEST_OWNER_EMAIL={summary['owner_email']} "
+        f"TEST_COMPOSE_FILE={AGENT_COMPOSE_FILE} COMPOSE_PROJECT_NAME={summary['compose_project']} "
+        "npx playwright test ..."
     )
 
 
@@ -445,8 +607,22 @@ def cmd_up(args: argparse.Namespace) -> None:
     if args.build:
         cmd.append("--build")
     run(cmd, cwd=wt_path)
-    if args.wait and env_vals.get("TEST_BASE_URL"):
+    should_seed = bool(args.seed or args.seed_demo)
+    if (args.wait or should_seed) and env_vals.get("TEST_BASE_URL"):
         wait_for_health(env_vals["TEST_BASE_URL"])
+    if should_seed:
+        email = args.owner_email or env_vals.get("TEST_OWNER_EMAIL") or DEFAULT_OWNER_EMAIL
+        seed_worktree(wt_path, email=email, demo=bool(args.seed_demo))
+
+
+def cmd_seed(args: argparse.Namespace) -> None:
+    repo = main_repo_root()
+    wt_path = resolve_worktree(repo, args.name)
+    if wt_path.resolve() == repo.resolve():
+        raise SystemExit("Refusing to run agent worktree `seed` on the main checkout. Pass a worktree name.")
+    env_vals = parse_env_file(wt_path / ".env")
+    email = args.email or env_vals.get("TEST_OWNER_EMAIL") or DEFAULT_OWNER_EMAIL
+    seed_worktree(wt_path, email=email, demo=bool(args.demo))
 
 
 def cmd_down(args: argparse.Namespace) -> None:
@@ -537,7 +713,7 @@ def cmd_remove(args: argparse.Namespace) -> None:
             "or uncommitted changes). Re-run with `--force` once you've committed/stashed your changes."
         )
 
-    if args.delete_branch and branch not in ("main", "master", "stage-1-foundation"):
+    if args.delete_branch and branch not in ("main", "master", "develop", "stage-1-foundation"):
         del_flag = "-D" if args.force else "-d"
         print(f"==> Deleting branch {branch}...")
         run(["git", "branch", del_flag, branch], cwd=repo, check=False)
@@ -552,7 +728,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_create = sub.add_parser("create", help="Create a new worktree, branch, and isolated .env")
     p_create.add_argument("name", help="Short slug for the worktree (e.g. ui-modernization)")
     p_create.add_argument("--branch", help="Branch name (default: agent/<name>)")
-    p_create.add_argument("--base", help="Base ref/branch to branch from (default: main checkout's current branch)")
+    p_create.add_argument("--base", help="Base ref/branch to branch from (default: develop)")
     p_create.add_argument("--existing-branch", action="store_true", help="Attach to an existing local branch")
     p_create.add_argument("--slot", type=int, help="Explicit port slot 1..99 (default: auto-assigned)")
     p_create.add_argument("--path", help="Custom worktree directory (default: ../SemPKM-<name>)")
@@ -565,6 +741,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_create.add_argument("--build", action="store_true", help="Pass --build when used with --start")
     p_create.add_argument("--mocks", action="store_true", help="Also start optional mock-llm sidecar with --start")
     p_create.add_argument("--wait", action="store_true", help="Wait for /api/health when used with --start")
+    p_create.add_argument(
+        "--seed",
+        action="store_true",
+        help="Start stack, claim owner account, and seed starter data (basic-pkm + dashboard/workflow)",
+    )
+    p_create.add_argument(
+        "--seed-demo",
+        action="store_true",
+        help="Start stack, claim owner account, and run full demo seed (basic-pkm + crm + zettelkasten + research)",
+    )
+    p_create.add_argument(
+        "--owner-email",
+        default=DEFAULT_OWNER_EMAIL,
+        help=f"Owner email for instance setup & E2E (default: {DEFAULT_OWNER_EMAIL})",
+    )
     p_create.add_argument("--json", action="store_true", help="Output machine-readable JSON summary")
     p_create.set_defaults(func=cmd_create)
 
@@ -574,7 +765,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_up.add_argument("--mocks", action="store_true", help="Include optional mock-llm sidecar")
     p_up.add_argument("--rebuild-assets", action="store_true", help="Force `node build.js` before starting")
     p_up.add_argument("--wait", action="store_true", help="Wait until /api/health returns 200")
+    p_up.add_argument("--seed", action="store_true", help="Claim owner and seed starter data after startup")
+    p_up.add_argument("--seed-demo", action="store_true", help="Claim owner and run full 4-model demo seed after startup")
+    p_up.add_argument("--owner-email", help=f"Owner email override (default: from .env or {DEFAULT_OWNER_EMAIL})")
     p_up.set_defaults(func=cmd_up)
+
+    p_seed = sub.add_parser("seed", help="Claim owner account and seed starter or full demo data in a running worktree")
+    p_seed.add_argument("name", help="Worktree name, path, or `.` for the current worktree")
+    p_seed.add_argument("--email", help=f"Owner email (default: from .env or {DEFAULT_OWNER_EMAIL})")
+    p_seed.add_argument(
+        "--demo",
+        action="store_true",
+        help="Also run scripts/seed-demo-data.py (installs crm, zettelkasten, research + cross-model edges & bodies)",
+    )
+    p_seed.set_defaults(func=cmd_seed)
 
     p_down = sub.add_parser("down", help="Stop a worktree's Docker stack")
     p_down.add_argument("name", help="Worktree name, path, or `.` for the current worktree")

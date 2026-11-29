@@ -2,11 +2,21 @@
 
 SemPKM supports running multiple AI agent sessions in parallel against the same repository using **git worktrees** paired with an isolated, hot-reloading Docker Compose stack (`docker-compose.agent.yml`) managed by `scripts/worktree.py`.
 
-## How It Works
+> **Antigravity Integration:** Workspace rules in [`GEMINI.md`](../GEMINI.md) (always-on) and the on-demand skill [`.agents/skills/sempkm-agent-workflow/SKILL.md`](../.agents/skills/sempkm-agent-workflow/SKILL.md) automatically teach Antigravity agents this branching, port-claiming, seeding, and merge workflow.
+
+## Branching & Production Model (`develop` vs `main`)
+
+| Branch | Purpose | Rule |
+|---|---|---|
+| `agent/<name>` (or feature branch) | Isolated per-session worktree branch | Branched from `develop`; **local branch kept** after merge to tie back to AI conversations |
+| `develop` | Shared integration branch | All agent work merges into `develop` first and pushes to `origin/develop` |
+| `main` | **Production (`colossus` home lab server)** | Never targeted directly by agent merges; updated only via explicit user-approved promotion (`develop` → `main`) |
+
+## How Port Claiming & Isolation Work
 
 Each agent worktree gets:
-- **Isolated working tree & branch** in a sibling folder (default: `../SemPKM-<name>`, branch `agent/<name>` or `--branch <custom>`).
-- **Auto-assigned port slot `N` (`1..99`)** that avoids all reserved SemPKM ports:
+- **Isolated working tree & branch** in a sibling folder (default: `../SemPKM-<name>`, branch `agent/<name>` or `--branch <custom>`, defaulting to `--base develop`).
+- **Auto-assigned port slot `N` (`1..99`)** that checks both existing worktree `.env` files and live listening sockets to avoid all collisions:
 
 | Stack | Compose File | Project Name | Frontend Port | API Port | Volumes |
 |---|---|---|---|---|---|
@@ -15,36 +25,49 @@ Each agent worktree gets:
 | Demo / Federation | `docker-compose.demo.yml` / `federation-test.yml` | — | `3902` / `3911–3912` | — | Project-scoped |
 | **Agent Worktree (slot `N`)** | **`docker-compose.agent.yml`** | **`sempkm-agent-<name>`** | **`4000 + 10*N`** (`4010`, `4020`, …) | **`8001 + 10*N`** (`8011`, `8021`, …) | **Project-scoped (never touches main DB)** |
 
-- **Automatic Compose isolation via `.env`:** `scripts/worktree.py create` writes a gitignored `.env` inside the worktree containing:
+- **Automatic Compose & E2E isolation via `.env`:** `scripts/worktree.py create` writes a gitignored `.env` inside the worktree containing:
   ```env
+  AGENT_WORKTREE_NAME=<name>
+  AGENT_WORKTREE_SLOT=1
   COMPOSE_PROJECT_NAME=sempkm-agent-<name>
   COMPOSE_FILE=docker-compose.agent.yml
   FRONTEND_PORT=4010
   API_PORT=8011
   TEST_BASE_URL=http://localhost:4010
   TEST_COMPOSE_FILE=docker-compose.agent.yml
+  TEST_OWNER_EMAIL=admin@example.com
   OTEL_ENABLED=false
   RATE_LIMIT_ENABLED=false
   ```
   Because Docker Compose reads `COMPOSE_FILE` and `COMPOSE_PROJECT_NAME` from `.env` automatically, running plain `docker compose up -d`, `docker compose logs api`, or `docker compose down -v` **from inside the worktree** always targets that worktree's isolated stack and can never collide with port `4000` or main's external volumes.
 
-- **Lightweight 3-container dev stack:** `docker-compose.agent.yml` runs only `triplestore` (`-Xmx512m`), `api` (`uvicorn --reload`), and `frontend` (`nginx`). Jaeger and the 10 E2E mock sidecars are omitted by default (pass `--mocks` to include `mock-llm` for Copilot testing).
+- **Lightweight 3-container dev stack:** `docker-compose.agent.yml` runs only `triplestore` (`-Xmx512m`), `api` (`uvicorn --reload`), and `frontend` (`nginx`). Jaeger and the E2E mock sidecars are omitted by default (pass `--mocks` to include `mock-llm` for Copilot testing).
 
 ## Quickstart
 
-### 1. Create a worktree (and optionally start Docker)
+### 1. Inspect active worktrees and claimed ports
 ```bash
-# Default: branches from main checkout's current branch, symlinks node_modules
-./scripts/worktree.py create ui-modernization --branch stage-2-ui-modernization --start --wait
+./scripts/worktree.py list
+```
+
+### 2. Create a worktree, claim ports, start Docker, and seed data
+```bash
+# Starter seed (branches from develop, claims next free slot, claims owner admin@example.com,
+# auto-installs basic-pkm, and seeds Getting Started dashboard + sample workflow):
+./scripts/worktree.py create my-feature --seed
+
+# Full 4-model demo seed (also installs crm, zettelkasten, research + cross-model edges & bodies):
+./scripts/worktree.py create my-feature --seed-demo
 
 # If this branch will modify frontend/package.json or e2e/package.json, install
 # isolated node_modules instead of symlinking from the main checkout:
-./scripts/worktree.py create ui-modernization --branch stage-2-ui-modernization --install-deps --start --wait
+./scripts/worktree.py create my-feature --install-deps --seed
 ```
 
-### 2. Inspect active worktrees and ports
+To re-seed an already-running worktree later (idempotent):
 ```bash
-./scripts/worktree.py list
+./scripts/worktree.py seed my-feature          # starter basic-pkm + owner + dashboard/workflow
+./scripts/worktree.py seed my-feature --demo   # full 4-model demo dataset
 ```
 
 ### 3. Hot-reload workflow inside a worktree
@@ -60,31 +83,44 @@ Each agent worktree gets:
 - **`pyproject.toml` or `Dockerfile` changes:** `./scripts/worktree.py up . --build --wait`.
 
 ### 4. Run Playwright / E2E tests against your worktree stack
-`e2e/playwright.config.ts`, `e2e/fixtures/test-harness.ts`, and `e2e/fixtures/auth.ts` honor `TEST_BASE_URL`, `TEST_COMPOSE_FILE`, and `COMPOSE_PROJECT_NAME`:
+`e2e/playwright.config.ts`, `e2e/fixtures/test-harness.ts`, and `e2e/fixtures/auth.ts` honor `TEST_BASE_URL`, `TEST_OWNER_EMAIL`, `TEST_COMPOSE_FILE`, and `COMPOSE_PROJECT_NAME`:
 ```bash
 cd /home/james/Code/SemPKM-<name>
 set -a && source .env && set +a
-npx playwright test --project=chromium e2e/tests/...
+cd e2e && npx playwright test --project=chromium tests/62-csp-strict/strict-csp.spec.ts
 ```
 For specs that require the external sync-app mock sidecars (`mock-linear`, `mock-github`, etc.), use the main `docker-compose.test.yml` stack instead.
 
-### 5. Stop or remove a worktree
+### 5. Merge into `develop` and remove the worktree
 ```bash
-# Stop containers (keep isolated DB/triplestore state)
-./scripts/worktree.py down ui-modernization
-
-# Stop containers and wipe this worktree's isolated DB/triplestore
-./scripts/worktree.py down ui-modernization -v
+# Merge verified branch into develop (NEVER main — main is colossus production)
+cd /home/james/Code/SemPKM
+git checkout develop
+git pull --ff-only origin develop
+git merge --no-ff agent/my-feature -m "Merge branch 'agent/my-feature' into develop"
+git push origin develop
 
 # Tear down containers + isolated volumes and remove the git worktree
-./scripts/worktree.py remove ui-modernization --force
-# Add --delete-branch after merging if you also want the local branch removed
+# (Omit --delete-branch so the local branch stays tied to its AI conversation)
+./scripts/worktree.py remove my-feature --force
+```
+
+### 6. Stop or wipe a worktree without removing it
+```bash
+# Stop containers (keep isolated DB/triplestore state)
+./scripts/worktree.py down my-feature
+
+# Stop containers and wipe this worktree's isolated DB/triplestore, then start fresh
+./scripts/worktree.py down my-feature -v
+./scripts/worktree.py up my-feature --seed
 ```
 
 ## Rules for Parallel Agents
 
-1. **Stay inside your assigned worktree directory.** Never edit files or run `git checkout` in the main checkout (`/home/james/Code/SemPKM`) while another session owns it.
-2. **Always run `docker compose` from your worktree root** (or via `./scripts/worktree.py up|down <name>`) so `.env` scopes `COMPOSE_FILE` and `COMPOSE_PROJECT_NAME`. Never run `docker-compose.yml` against main's external volumes from a worktree.
-3. **Never touch `frontend/node_modules` when symlinked.** If your task updates npm dependencies in `package.json`, create the worktree with `--install-deps` (or remove the symlink and run `npm ci` inside your worktree).
-4. **Keep lane boundaries clear.** Agree up front on feature ownership (e.g. one session owns Spatial Canvas files, another owns general workspace modernization) and avoid overlapping edits in shared files (`workspace.css`, `base.html`, `theme.css`) until merge time.
-5. **Verify `frontend/dist` exists before `docker compose up`.** Using `./scripts/worktree.py create` / `up` handles this automatically; if starting manually, run `cd frontend && node build.js` first so Docker doesn't create an empty root-owned `frontend/dist/` directory.
+1. **Always branch from `develop` and merge into `develop` first.** `main` is reserved for the `colossus` home lab server (production) and is only updated on explicit user promotion (`develop` → `main`).
+2. **Keep local branches.** Do not pass `--delete-branch` unless explicitly instructed.
+3. **Stay inside your assigned worktree directory.** Never edit files or run `git checkout` in the main checkout (`/home/james/Code/SemPKM`) while another session owns it.
+4. **Always run `docker compose` from your worktree root** (or via `./scripts/worktree.py up|down|seed <name>`) so `.env` scopes `COMPOSE_FILE` and `COMPOSE_PROJECT_NAME`. Never run `docker-compose.yml` against main's external volumes from a worktree.
+5. **Never touch `frontend/node_modules` when symlinked.** If your task updates npm dependencies in `package.json`, create the worktree with `--install-deps` (or remove the symlink and run `npm ci` inside your worktree).
+6. **Keep lane boundaries clear.** Agree up front on feature ownership and avoid overlapping edits in shared files (`workspace.css`, `base.html`, `theme.css`) until merge time.
+7. **Verify `frontend/dist` exists before `docker compose up`.** Using `./scripts/worktree.py create` / `up` handles this automatically; if starting manually, run `cd frontend && node build.js` first so Docker doesn't create an empty root-owned `frontend/dist/` directory.

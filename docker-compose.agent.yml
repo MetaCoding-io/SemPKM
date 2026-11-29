@@ -47,6 +47,7 @@ services:
       - ./docs:/app/docs:ro
       - ./apps:/app/apps:ro
       - ./backend/sdk:/app/backend/sdk:ro
+      - ./scripts:/app/scripts:ro
       # Host-built bundles hot-reload manifest.json immediately after `node build.js`
       # without rebuilding the frontend Docker image.
       - ./frontend/dist:/app/frontend_assets:ro
