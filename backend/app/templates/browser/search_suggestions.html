@@ -2,24 +2,52 @@
    Rendered as htmx partial by /browser/search endpoint.
 
    Context:
-     results: list of dicts with 'iri' and 'label' keys
+     results: list of dicts with 'iri', 'label', and optional 'meta' keys
      type_iri: the target class IRI being searched
      type_label: human-readable label for the target type
+     type_icon: dict with 'icon' and 'color' from IconService
+     query: trimmed search query string
      field_id: the field identifier for wiring selectReference()
      index: the multi-value index (or None for single-valued)
 #}
 
 {% if results %}
 {% for item in results %}
-<div class="suggestion-item"
-     onclick="SemPKM.selectReference('{{ field_id }}', '{{ item.iri }}', '{{ item.label }}', {{ index if index is not none else 'null' }})">
-    {{ item.label }}
+<div class="suggestion-item suggestion-item-rich"
+     role="option"
+     data-field-id="{{ field_id }}"
+     data-iri="{{ item.iri }}"
+     data-label="{{ item.label }}"
+     data-index="{{ index if index is not none else '' }}"
+     onclick="SemPKM.selectReference(this.dataset.fieldId, this.dataset.iri, this.dataset.label, this.dataset.index === '' ? null : Number(this.dataset.index))">
+    <span class="suggestion-icon" style="color: {{ type_icon.color if type_icon else 'var(--color-text-muted)' }}">
+        <i data-lucide="{{ type_icon.icon if type_icon else 'circle-dot' }}"></i>
+    </span>
+    <span class="suggestion-body">
+        <span class="suggestion-header">
+            <span class="suggestion-label">{{ item.label }}</span>
+            <span class="suggestion-type-badge">{{ type_label }}</span>
+        </span>
+        {% if item.meta %}
+        <span class="suggestion-meta">{{ item.meta }}</span>
+        {% endif %}
+    </span>
 </div>
 {% endfor %}
+{% else %}
+<div class="suggestion-empty">
+    No matching {{ type_label }}{% if query %} for &ldquo;{{ query }}&rdquo;{% endif %}
+</div>
 {% endif %}
 <div class="suggestion-item create-new"
      hx-get="/browser/objects/new?type={{ type_iri | urlencode }}"
      hx-target="closest .group-editor-area"
      hx-swap="innerHTML">
-    + Create new {{ type_label }}...
+    <span class="suggestion-icon"><i data-lucide="plus"></i></span>
+    <span>Create new {{ type_label }}&hellip;</span>
 </div>
+<script>
+if (window.lucide && document.currentScript && document.currentScript.parentElement) {
+    lucide.createIcons({ root: document.currentScript.parentElement });
+}
+</script>

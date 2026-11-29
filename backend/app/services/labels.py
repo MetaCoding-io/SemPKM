@@ -190,8 +190,10 @@ class LabelService:
         PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
         PREFIX schema: <https://schema.org/>
         PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+        PREFIX res: <urn:sempkm:model:research:>
+        PREFIX crm: <urn:sempkm:model:crm:>
 
-        SELECT ?iri ?label ?t
+        SELECT ?iri ?label ?t ?nonProse ?prose ?cfn ?cln
         FROM <{CURRENT_GRAPH}>
         FROM <urn:sempkm:inferred>
         WHERE {{
@@ -201,7 +203,17 @@ class LabelService:
           OPTIONAL {{ ?iri skos:prefLabel ?s . {self._build_lang_filter("?s", lang)} }}
           OPTIONAL {{ ?iri schema:name ?n . {self._build_lang_filter("?n", lang)} }}
           OPTIONAL {{ ?iri foaf:name ?f . {self._build_lang_filter("?f", lang)} }}
-          BIND(COALESCE(?t, ?r, ?s, ?n, ?f) AS ?label)
+          OPTIONAL {{ ?iri res:title ?rt . {self._build_lang_filter("?rt", lang)} }}
+          OPTIONAL {{ ?iri crm:dealName ?cd . {self._build_lang_filter("?cd", lang)} }}
+          OPTIONAL {{ ?iri res:statement ?rs . {self._build_lang_filter("?rs", lang)} }}
+          OPTIONAL {{ ?iri res:question ?rq . {self._build_lang_filter("?rq", lang)} }}
+          OPTIONAL {{ ?iri res:thesis ?rth . {self._build_lang_filter("?rth", lang)} }}
+          OPTIONAL {{ ?iri res:description ?rd . {self._build_lang_filter("?rd", lang)} }}
+          OPTIONAL {{ ?iri crm:firstName ?cfn . {self._build_lang_filter("?cfn", lang)} }}
+          OPTIONAL {{ ?iri crm:lastName ?cln . {self._build_lang_filter("?cln", lang)} }}
+          BIND(COALESCE(?t, ?r, ?s, ?n, ?f, ?rt, ?cd) AS ?nonProse)
+          BIND(COALESCE(?rs, ?rq, ?rth, ?rd) AS ?prose)
+          BIND(COALESCE(?t, ?r, ?s, ?n, ?f, ?rt, ?cd, ?rs, ?rq, ?rth, ?rd) AS ?label)
         }}
         """
 
@@ -222,11 +234,22 @@ class LabelService:
         for binding in sparql_results.get("results", {}).get("bindings", []):
             iri_val = binding["iri"]["value"]
             resolved_iris.add(iri_val)
-            if "label" in binding and binding["label"].get("value"):
-                raw_label = binding["label"]["value"]
+            raw_label = binding.get("label", {}).get("value", "")
+            if not raw_label:
+                cfn = binding.get("cfn", {}).get("value", "").strip()
+                cln = binding.get("cln", {}).get("value", "").strip()
+                raw_label = " ".join(part for part in (cfn, cln) if part)
+
+            if raw_label:
                 has_explicit_title = bool(binding.get("t", {}).get("value"))
+                has_non_prose = bool(binding.get("nonProse", {}).get("value"))
+                prose_val = binding.get("prose", {}).get("value", "")
+                is_prose = (not has_non_prose) and bool(prose_val) and (raw_label == prose_val)
                 label = self._clean_resolved_label(
-                    iri_val, raw_label, has_explicit_title=has_explicit_title
+                    iri_val,
+                    raw_label,
+                    has_explicit_title=has_explicit_title,
+                    is_prose=is_prose,
                 )
                 self._cache[iri_val] = label
                 results[iri_val] = label
@@ -268,18 +291,28 @@ class LabelService:
         label: str,
         *,
         has_explicit_title: bool = False,
+        is_prose: bool = False,
+        max_prose_len: int = 120,
     ) -> str:
         """Clean a SPARQL-resolved label without altering explicit user titles.
 
         User-authored ``dcterms:title`` values and ordinary resource labels are
         returned verbatim. For SHACL shape IRIs (e.g. ``...ProjectShape`` or
         ``...:shapes:...``) whose ``rdfs:label`` carries a leaked ``" Shape"``
-        suffix, strip that suffix cleanly.
+        suffix, strip that suffix cleanly. Long prose fallback labels (e.g.
+        ``res:statement`` or ``res:description``) are trimmed cleanly at a
+        word boundary.
         """
         if has_explicit_title:
             return label
         if _is_shape_iri(iri):
             return strip_shape_suffix(label)
+        if is_prose:
+            collapsed = _WHITESPACE_RE.sub(" ", label).strip()
+            if len(collapsed) > max_prose_len:
+                clipped = collapsed[:max_prose_len].rsplit(" ", 1)[0].rstrip(" ,;:-")
+                return (clipped or collapsed[:max_prose_len]) + "…"
+            return collapsed
         return label
 
     def _iri_fallback(self, iri: str) -> str:

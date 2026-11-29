@@ -664,16 +664,15 @@
 
     if (panel) panel.classList.remove('open');
 
-    // Reload default tree
+    // Reload default tree without recursing back into refreshNavTree()
     var body = _treeBody(section);
     if (body) {
-      // Primary section uses the standard refreshNavTree
-      if (section === _primarySection() && typeof window.SemPKM.refreshNavTree === 'function') {
-        window.SemPKM.refreshNavTree();
+      if (section === _primarySection() && typeof window.SemPKM.reloadDefaultNavTree === 'function') {
+        window.SemPKM.reloadDefaultNavTree();
       } else {
         // Duplicate sections reload the default nav_tree
-        htmx.ajax('GET', '/browser/explorer/tree', { target: body, swap: 'innerHTML' }).then(function () {
-          if (typeof lucide !== 'undefined') lucide.createIcons();
+        htmx.ajax('GET', '/browser/explorer/tree?mode=by-type', { target: body, swap: 'innerHTML' }).then(function () {
+          if (typeof lucide !== 'undefined') lucide.createIcons({ root: body });
         });
       }
     }
@@ -694,11 +693,11 @@
     } else {
       var body = _treeBody(section);
       if (body) {
-        if (section === _primarySection() && typeof window.SemPKM.refreshNavTree === 'function') {
-          window.SemPKM.refreshNavTree();
+        if (section === _primarySection() && typeof window.SemPKM.reloadDefaultNavTree === 'function') {
+          window.SemPKM.reloadDefaultNavTree();
         } else {
-          htmx.ajax('GET', '/browser/explorer/tree', { target: body, swap: 'innerHTML' }).then(function () {
-            if (typeof lucide !== 'undefined') lucide.createIcons();
+          htmx.ajax('GET', '/browser/explorer/tree?mode=by-type', { target: body, swap: 'innerHTML' }).then(function () {
+            if (typeof lucide !== 'undefined') lucide.createIcons({ root: body });
           });
         }
       }

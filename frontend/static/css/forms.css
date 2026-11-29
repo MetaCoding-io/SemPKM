@@ -310,7 +310,7 @@ details.form-group[open] > .form-group-summary::before {
     background: var(--color-surface-elevated);
     border: 1px solid var(--color-border);
     border-radius: 0 0 var(--radius-md) var(--radius-md);
-    max-height: 200px;
+    max-height: 280px;
     overflow-y: auto;
     box-shadow: var(--shadow-elevated);
     display: none;
@@ -332,10 +332,97 @@ details.form-group[open] > .form-group-summary::before {
     background: var(--color-accent-subtle);
 }
 
+.suggestion-item-rich {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.suggestion-item-rich:last-of-type {
+    border-bottom: none;
+}
+
+.suggestion-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 2px;
+    flex-shrink: 0;
+    color: var(--color-text-muted);
+}
+
+.suggestion-icon svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+    stroke: currentColor;
+}
+
+.suggestion-body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+}
+
+.suggestion-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+}
+
+.suggestion-label {
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--color-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.suggestion-type-badge {
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--color-text-muted);
+    background: var(--color-surface-recessed, rgba(128, 128, 128, 0.14));
+    border: 1px solid var(--color-border-subtle);
+    border-radius: 999px;
+    padding: 1px 7px;
+    flex-shrink: 0;
+}
+
+.suggestion-meta {
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.suggestion-empty {
+    padding: 9px 12px;
+    font-size: 0.8rem;
+    color: var(--color-text-muted);
+}
+
 .suggestion-item.create-new {
+    display: flex;
+    align-items: center;
+    gap: 7px;
     border-top: 1px solid var(--color-border-subtle);
     color: var(--color-accent);
     font-weight: 500;
+}
+
+.suggestion-item.create-new .suggestion-icon {
+    margin-top: 0;
+    color: var(--color-accent);
 }
 
 /* ============================================

@@ -1736,13 +1736,7 @@
 
   // --- Nav Tree Refresh ---
 
-  function refreshNavTree() {
-    // If the composable config system has an active config, delegate to it
-    if (typeof window.SemPKM.refreshExplorerTree === 'function') {
-      window.SemPKM.refreshExplorerTree();
-      return;
-    }
-    // Fallback: load default by-type tree
+  function _reloadDefaultNavTree() {
     var body = document.getElementById('explorer-tree-body');
     if (!body) return;
     var url = '/browser/explorer/tree?mode=by-type';
@@ -1751,6 +1745,16 @@
       var ninja = document.querySelector('ninja-keys');
       if (ninja) _addTypeCreateEntries(ninja);
     });
+  }
+
+  function refreshNavTree() {
+    // If the composable config system is loaded, delegate to it (it calls
+    // reloadDefaultNavTree() when no custom explorer config is active).
+    if (typeof window.SemPKM.refreshExplorerTree === 'function') {
+      window.SemPKM.refreshExplorerTree();
+      return;
+    }
+    _reloadDefaultNavTree();
   }
 
   // --- Command Palette ---
@@ -4239,6 +4243,7 @@
   window.SemPKM.togglePane = togglePane;
   window.SemPKM.showTypePicker = showTypePicker;
   window.SemPKM.refreshNavTree = refreshNavTree;
+  window.SemPKM.reloadDefaultNavTree = _reloadDefaultNavTree;
   window.SemPKM.jumpToField = jumpToField;
   window.SemPKM.triggerValidation = triggerValidation;
   window.SemPKM.loadRightPane = loadRightPane;
