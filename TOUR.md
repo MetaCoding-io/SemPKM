@@ -537,20 +537,16 @@ _These need API keys/OAuth to test fully. Test at minimum: settings UI loads, co
 
 ---
 
-## Unmerged Branches (updated 2026-11-29 via #73)
+## Unmerged Branches (all 17 resolved on 2026-11-29 via #73, #74, #61, #52)
 
-> **Wave 1 completed on `develop` (`agent/branch-triage-merges`, GH #73):** Merged all 7 clean docs/research branches (`holons`, `notebook-sync`, `research-dashboard-workflows`, `research-finance-ontologies`, `review-project-status`, `sempkm-agents-review`, `semantic-agents-master-epic-v2`), safely copied `docs/research/pkm-community-gap-analysis-2026.md` from pre-scrub `claude/research-pkm-community-s0ziC` without merging its history, merged both CSP-safe 1-hunk branches (`readme-updates-screenshots-nxwphu` and `sempkm-onboarding-personas-p93rx4`), and deleted the 13 merged/superseded/pre-scrub remote branches on `origin` (keeping local branches per policy).
+> **Wave 1 (`#73`, `9ccc0138`):** Merged all 7 clean docs/research branches, safely copied `docs/research/pkm-community-gap-analysis-2026.md` from pre-scrub `claude/research-pkm-community-s0ziC` (without merging its history), merged `readme-updates-screenshots-nxwphu` & `sempkm-onboarding-personas-p93rx4`, and pruned 13 remote branches on `origin`.
 >
-> **4 unmerged remote branches remain** (all require dedicated review/decision):
-
-### Remaining Unmerged Remote Branches
-
-| Bucket | Branch | Content | Next Step |
-|--------|--------|---------|-----------|
-| Review code | `claude/busy-wright-i7dsxj` | Versioned Mental Model migrations + rollback (~4,200 lines: `models/migrations.py`, `services/models.py`, `events/store.py`, admin UI, 1,100 lines of tests, 2 guide chapters — GH #61) | Test in isolated worktree (verify strict CSP, migrations, E2E) before merging into `develop`. |
-| Merged (#52) | `claude/linkml-integration-assessment-b7vlrq` | LinkML assessment doc + 4 real SHACL/validation bugs (GH #52) | Merged via `agent/linkml-assessment-52`; `TOUR.md` bugs renumbered `#66–#69 → #75–#78` and all 4 verified still open on `develop`. |
-| Blocked by strict CSP & M050 | `claude/plan-3d-rdf-rendering-DHD6p` | `graph-3d` WebGL renderer (`3d-force-graph`) | Needs modernization before merging: loads `unpkg.com` CDN script (blocked by strict CSP), uses inline `onchange=`/`onclick=`, and includes removed `browser/type_filter_pills.html`. |
-| Needs decision | `claude/tweet-photo-retrieval-d28uqw` | `tools/repolens/` code-graph tool (~56k lines incl. 45k-line `.ttl` snapshot + `.githooks/pre-commit` check) | Decide whether to adopt `repolens` (and whether to enable its pre-commit hook or omit the committed snapshot). |
+> **Wave 2 (parallel lanes, 2026-11-29):** Dropped `claude/tweet-photo-retrieval-d28uqw` (RepoLens), and merged all 3 remaining branches into `develop` via isolated parallel worktrees:
+> - `claude/plan-3d-rdf-rendering-DHD6p` → modernized (vendored lazy `vendor-graph-3d`, strict CSP, M050 toolbar + E2E) via `agent/modernize-3d-graph` (**GH #74**, `2de194f8`).
+> - `claude/busy-wright-i7dsxj` → verified/CSP-hardened Versioned Mental Model Migrations (67 unit + 9 E2E tests) via `agent/model-migrations-61` (**GH #61**, `f6986bff`).
+> - `claude/linkml-integration-assessment-b7vlrq` → merged LinkML assessment + renumbered & verified bugs `#75–#78` via `agent/linkml-assessment-52` (**GH #52**, `c20ac778`).
+>
+> **0 unmerged remote branches remain on `origin`.** Local branches remain preserved per policy.
 
 ---
 

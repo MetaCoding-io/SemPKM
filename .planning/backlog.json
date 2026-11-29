@@ -345,30 +345,86 @@
     {
       "id": "br-migrations",
       "priority": "P2",
-      "status": "open",
+      "status": "done",
       "source": "Branch",
       "ref": "GH #61 · busy-wright-i7dsxj",
       "gh_issue": 61,
       "area": "Models / RDF",
       "lane": "backend-rdf",
-      "branch": "claude/busy-wright-i7dsxj",
-      "title": "Review & merge Versioned Mental Model Migrations (~4,200 lines already written!)",
-      "note": "Clean merge! Includes models/migrations.py, EventStore support, admin rollback UI, 1,100 lines of tests, 2 guide chapters.",
-      "next_action": "Test branch in worktree, verify strict CSP & E2E, merge to develop"
+      "branch": "agent/model-migrations-61",
+      "title": "Review & merge Versioned Mental Model Migrations (~4,200 lines)",
+      "note": "Merged into develop with strict-CSP tab/partial fixes, --color-surface-raised token fix, 67 migration unit tests & 9/9 E2E tests.",
+      "next_action": "Done in f6986bff"
     },
     {
       "id": "br-linkml",
       "priority": "P2",
-      "status": "open",
+      "status": "done",
       "source": "Branch",
       "ref": "GH #52 · linkml-assessment",
       "gh_issue": 52,
       "area": "Models / RDF",
+      "lane": "docs-hygiene",
+      "branch": "agent/linkml-assessment-52",
+      "title": "Review LinkML assessment & verify 4 backend validation/write-path bugs",
+      "note": "Merged linkml-integration-assessment.md; renumbered TOUR #66-69 -> #75-78 and confirmed all 4 still open on develop (queued below).",
+      "next_action": "Done in c20ac778"
+    },
+    {
+      "id": "tour-75",
+      "priority": "P1",
+      "status": "open",
+      "source": "TOUR.md",
+      "ref": "TOUR #75",
+      "gh_issue": null,
+      "area": "Models / RDF",
       "lane": "backend-rdf",
-      "branch": "claude/linkml-integration-assessment-b7vlrq",
-      "title": "Review LinkML assessment & cherry-pick 4 backend validation/write-path bugs",
-      "note": "Branch reports 4 real bugs (validator targetClass, write path ignoring SHACL datatypes, Pydantic dropping entailment_defaults, pyshacl without ontology).",
-      "next_action": "Review branch, renumber TOUR #66-69, open/fix bugs"
+      "branch": null,
+      "title": "Dead view->class reference-integrity check in model validator (wrong predicate IRI)",
+      "note": "validator.py:20 queries urn:sempkm:targetClass instead of urn:sempkm:vocab:targetClass used by all 8 bundled models and views/service.py.",
+      "next_action": "Fix predicate IRI in validator.py + unit test across all 8 models"
+    },
+    {
+      "id": "tour-76",
+      "priority": "P1",
+      "status": "open",
+      "source": "TOUR.md",
+      "ref": "TOUR #76",
+      "gh_issue": null,
+      "area": "Models / RDF",
+      "lane": "backend-rdf",
+      "branch": null,
+      "title": "Command write path (_to_rdf_value) ignores declared SHACL sh:datatype and sh:class",
+      "note": "object_create.py:49-76 string-sniffs values across all 4 write handlers, causing booleans/ints from forms to store as plain strings and fail SHACL lint.",
+      "next_action": "Thread PropertyShape datatype/target_class through dispatcher + unit & E2E tests"
+    },
+    {
+      "id": "tour-77",
+      "priority": "P1",
+      "status": "open",
+      "source": "TOUR.md",
+      "ref": "TOUR #77",
+      "gh_issue": null,
+      "area": "Models / RDF",
+      "lane": "backend-rdf",
+      "branch": null,
+      "title": "ManifestSchema silently drops entailment_defaults (ad-hoc raw YAML readers remain)",
+      "note": "manifest.py:61-97 omits entailment_defaults, forcing raw yaml.safe_load workarounds in inference/service.py:663 and admin/router.py:1968.",
+      "next_action": "Declare entailment_defaults on ManifestSchema and consolidate readers"
+    },
+    {
+      "id": "tour-78",
+      "priority": "P1",
+      "status": "open",
+      "source": "TOUR.md",
+      "ref": "TOUR #78",
+      "gh_issue": null,
+      "area": "Models / RDF",
+      "lane": "backend-rdf",
+      "branch": null,
+      "title": "ValidationService runs pyshacl without ont_graph or urn:sempkm:inferred",
+      "note": "validation.py:72-106 excludes model ontologies, gist, and inferred triples, breaking sh:class superclass constraints.",
+      "next_action": "Pass cached ontology graph + inferred triples into pyshacl.validate()"
     },
     {
       "id": "gh-53",
@@ -443,16 +499,16 @@
     {
       "id": "br-conflicts",
       "priority": "P2",
-      "status": "open",
+      "status": "done",
       "source": "Branch",
-      "ref": "2 Held Conflict Branches",
-      "gh_issue": null,
+      "ref": "GH #74 · 3D Graph Modernized + RepoLens Dropped",
+      "gh_issue": 74,
       "area": "Views / Graph",
       "lane": "views-graph",
-      "branch": null,
-      "title": "Decide on 2 held branches: 3D WebGL Graph (CSP/M050 rework) & RepoLens (56k lines + pre-commit hook)",
-      "note": "plan-3d-rdf-rendering-DHD6p needs strict CSP vendor bundle + inline-handler removal + M050 toolbar migration; tweet-photo-retrieval-d28uqw adds 56k lines & pre-commit hook.",
-      "next_action": "Decide: modernize 3D graph vs discard; adopt/strip RepoLens vs discard"
+      "branch": "agent/modernize-3d-graph",
+      "title": "Modernize 3D WebGL Graph (lazy bundle, strict CSP, M050 toolbar) & drop RepoLens branch",
+      "note": "Vendored 3d-force-graph + three-spritetext into lazy vendor-graph-3d bundle (0 CDN, 0 CSP violations, 56 unit + 9 E2E tests). Deleted RepoLens remote branch.",
+      "next_action": "Done in 2de194f8"
     },
     {
       "id": "br-cleanup",
@@ -740,34 +796,18 @@
       "summary": "Business Planning object read views show flat properties instead of inline custom renderer; Sec 5.2-5.7 untested."
     },
     {
-      "id": "#66-69*",
-      "severity": "Branch",
-      "summary": "4 validation/SHACL write-path bugs sitting unmerged on claude/linkml-integration-assessment-b7vlrq (renumber on merge)."
+      "id": "#75-#78",
+      "severity": "Bug",
+      "summary": "4 confirmed backend model-layer bugs from LinkML audit: dead validator targetClass (#75), _to_rdf_value ignoring sh:datatype (#76), ManifestSchema dropping entailment_defaults (#77), pyshacl missing ont_graph/inferred (#78)."
     }
   ],
-  "unmerged_branches": [
-    {
-      "bucket": "Review Code",
-      "branch": "claude/busy-wright-i7dsxj",
-      "summary": "Versioned Mental Model migrations + rollback (~4,200 lines, tests, 2 guide chapters) — resolves GH #61."
-    },
-    {
-      "bucket": "Review Code",
-      "branch": "claude/linkml-integration-assessment-b7vlrq",
-      "summary": "LinkML assessment (GH #52) + 4 backend bugs added to TOUR.md (renumber #66-69 -> #75-78 on merge)."
-    },
-    {
-      "bucket": "CSP / M050 Rework",
-      "branch": "claude/plan-3d-rdf-rendering-DHD6p",
-      "summary": "3D WebGL graph renderer (3d-force-graph); blocked by strict CSP (unpkg CDN + inline handlers) & removed M050 type_filter_pills.html."
-    },
-    {
-      "bucket": "Needs Decision",
-      "branch": "claude/tweet-photo-retrieval-d28uqw",
-      "summary": "tools/repolens/ code-graph tool (~56k lines incl. 45k-line .ttl snapshot + .githooks/pre-commit check)."
-    }
-  ],
+  "unmerged_branches": [],
   "research_docs": [
+    {
+      "path": ".planning/research/linkml-integration-assessment.md",
+      "status": "Resolved",
+      "takeaway": "Answers GH #52: LinkML useful only as optional compile-time authoring layer; surfaced confirmed backend bugs #75-#78."
+    },
     {
       "path": ".gsd/design/WORKSPACE-UI-POLISH-AND-PKM-GAPS.md",
       "status": "Proposed",

@@ -85,7 +85,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 | Module | Purpose |
 |--------|---------|
 | `services` | Domain service singletons: labels, shapes, webhooks, settings, search (Lucene), LLM connection, marketplace registry, ops log, email, icons, prefixes |
-| `models` | Mental Model loader, registry, manifest validation, bundled-model discovery |
+| `models` | Mental Model loader, registry, manifest validation, bundled-model discovery, versioned data migrations (`migrations.py`) |
 | `views` | ViewSpec service + paginated SPARQL query execution for all view renderers |
 | `validation` | Background SHACL validation queue (asyncio worker) |
 | `inference` | OWL 2 RL forward-chaining inference engine |
@@ -184,6 +184,7 @@ Mental Models are pluggable domain schemas containing:
 - `views/` — ViewSpec definitions for the view renderers (JSON-LD)
 - `seed/` — Seed data objects (JSON-LD)
 - `README.md` — Markdown documentation (`entrypoints.docs`, or root `README.md` by convention); rendered on the admin model detail page's Documentation tab, served at `GET /api/models/{id}/docs`, and mirrored into the user guide as `docs/guide/model-{id}.md` by `scripts/sync-model-docs.py` (generated files; the pre-commit hook and `test_model_docs.py` reject stale mirrors)
+- `migrations/{version}.yaml` — optional declarative data migrations named for the version they upgrade *to*
 - optionally dashboards, workflows, and rules
 
 **Bundled models** (`models/`, mounted read-only at `/app/models/`):
@@ -200,6 +201,8 @@ Mental Models are pluggable domain schemas containing:
 | `media-scheduler` | Types backing the Media Scheduler app |
 
 Models install via the admin UI (bundled catalog card grid) or from the **remote marketplace** (`MarketplaceRegistryService`: JSON registry + SHA-256-verified `.tar.gz` archives, version checking, downloads to `/app/data/models/`). Each model's artifacts land in named graphs: `urn:sempkm:model:{id}:ontology`, `:shapes`, `:views`, `:seed`.
+
+**Upgrades.** Versioned Mental Model upgrades (`backend/app/models/migrations.py`, `ModelService.plan_upgrade()` / `upgrade()` / `rollback_migration()`) run declarative `migrations/{version}.yaml` steps with dry-run previews, `sempkm:appliedMigration` provenance in the EventStore, and rollback controls on the Admin Model Detail **Migrations** tab.
 
 ---
 
