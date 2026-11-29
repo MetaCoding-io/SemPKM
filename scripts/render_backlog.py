@@ -289,8 +289,6 @@ def render_manager_md(data: dict[str, Any], tour_sections: list[list[Any]]) -> s
         "",
         "## Unmerged Remote Branches",
         "",
-        "> **Security warning:** Never merge `origin/claude/research-pkm-community-s0ziC` (contains pre-scrub `.env` secrets). Copy `docs/research/pkm-community-gap-analysis-2026.md` via `git show` only, then delete the remote branch.",
-        "",
         "| Bucket | Branch | Summary |",
         "|---|---|---|",
     ])
@@ -753,9 +751,6 @@ def render_dashboard_html(data: dict[str, Any], tour_sections: list[list[Any]]) 
   </section>
 
   <section class="tab-panel" id="tab-branches">
-    <div class="hazard-box">
-      <strong>⚠️ Security Hazard Branch (Do NOT Merge):</strong> <code>origin/claude/research-pkm-community-s0ziC</code> predates the March <code>git-filter-repo</code> scrub and still contains a committed <code>.env</code> with live keys. Extract only <code>docs/research/pkm-community-gap-analysis-2026.md</code> via <code>git show</code>, then delete the remote branch.
-    </div>
     <div class="grid-2">
       <div class="card">
         <h3>Unmerged Remote Branches</h3>

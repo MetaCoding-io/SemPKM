@@ -429,44 +429,44 @@
     {
       "id": "br-docs7",
       "priority": "P2",
-      "status": "open",
+      "status": "done",
       "source": "Branch",
-      "ref": "7 Clean Docs Branches",
-      "gh_issue": null,
+      "ref": "GH #73 · 7 Clean Docs + 2 1-Hunk Branches",
+      "gh_issue": 73,
       "area": "Docs / Hygiene",
       "lane": "docs-hygiene",
-      "branch": null,
-      "title": "Merge 7 clean docs/research branches (incl. 1,953-line SEMANTIC-AGENTS-EPIC.md)",
-      "note": "holons, notebook-sync, finance-ontologies, vfs-write-through, agents-review, semantic-agents-epic-v2, dashboard-workflows.",
-      "next_action": "Fast-review & merge clean docs branches into develop"
+      "branch": "agent/branch-triage-merges",
+      "title": "Merge 7 clean docs/research branches + 2 CSP-safe 1-hunk branches",
+      "note": "Merged all 7 docs branches plus readme-updates-screenshots and sempkm-onboarding-personas (with Driver.js lazy-loader fix & 8/8 E2E pass).",
+      "next_action": "Done in 9ccc0138"
     },
     {
       "id": "br-conflicts",
       "priority": "P2",
       "status": "open",
       "source": "Branch",
-      "ref": "4 Small-Conflict Branches",
+      "ref": "2 Held Conflict Branches",
       "gh_issue": null,
       "area": "Views / Graph",
-      "lane": "docs-hygiene",
+      "lane": "views-graph",
       "branch": null,
-      "title": "Decide on 4 small-conflict branches (3D Graph, Onboarding Tours, Homepage Clipper, RepoLens)",
-      "note": "Each has 1-hunk conflicts; 3D graph predates M050 views rework; RepoLens adds 56k lines + pre-commit hook.",
-      "next_action": "Triage keep/rebase vs discard"
+      "title": "Decide on 2 held branches: 3D WebGL Graph (CSP/M050 rework) & RepoLens (56k lines + pre-commit hook)",
+      "note": "plan-3d-rdf-rendering-DHD6p needs strict CSP vendor bundle + inline-handler removal + M050 toolbar migration; tweet-photo-retrieval-d28uqw adds 56k lines & pre-commit hook.",
+      "next_action": "Decide: modernize 3D graph vs discard; adopt/strip RepoLens vs discard"
     },
     {
       "id": "br-cleanup",
       "priority": "P2",
-      "status": "open",
+      "status": "done",
       "source": "Branch",
-      "ref": "4 Branches to Delete",
-      "gh_issue": null,
+      "ref": "GH #73 · 13 Remote Branches Pruned",
+      "gh_issue": 73,
       "area": "Docs / Hygiene",
       "lane": "docs-hygiene",
-      "branch": null,
-      "title": "Delete 3 superseded branches + scrub-hazard branch (copy single research doc first)",
-      "note": "NEVER merge claude/research-pkm-community-s0ziC (pre-scrub .env secrets). Copy pkm-community-gap-analysis-2026.md then delete remote branch.",
-      "next_action": "Extract single doc & delete 4 remote branches"
+      "branch": "agent/branch-triage-merges",
+      "title": "Delete 13 merged/superseded/pre-scrub remote branches (after safely copying pkm-community-gap-analysis-2026.md)",
+      "note": "Copied docs/research/pkm-community-gap-analysis-2026.md via git show and deleted pre-scrub secret-hazard branch + 12 merged/superseded remotes on origin.",
+      "next_action": "Done in 9ccc0138"
     },
     {
       "id": "queue-prune",
@@ -754,42 +754,17 @@
     {
       "bucket": "Review Code",
       "branch": "claude/linkml-integration-assessment-b7vlrq",
-      "summary": "LinkML assessment (GH #52) + 4 backend bugs added to TOUR.md (renumber #66-69 on merge)."
+      "summary": "LinkML assessment (GH #52) + 4 backend bugs added to TOUR.md (renumber #66-69 -> #75-78 on merge)."
     },
     {
-      "bucket": "1-Hunk Conflict",
+      "bucket": "CSP / M050 Rework",
       "branch": "claude/plan-3d-rdf-rendering-DHD6p",
-      "summary": "3D WebGL graph renderer (3d-force-graph); predates M050 view rework."
+      "summary": "3D WebGL graph renderer (3d-force-graph); blocked by strict CSP (unpkg CDN + inline handlers) & removed M050 type_filter_pills.html."
     },
     {
-      "bucket": "1-Hunk Conflict",
-      "branch": "claude/readme-updates-screenshots-nxwphu",
-      "summary": "Web Clipper + Capture extension section on homepage (docs/index.html)."
-    },
-    {
-      "bucket": "1-Hunk Conflict",
-      "branch": "claude/sempkm-onboarding-personas-p93rx4",
-      "summary": "A Day in the Graph interactive persona tours (tutorials.js, E2E, 13 screenshots)."
-    },
-    {
-      "bucket": "1-Hunk Conflict",
+      "bucket": "Needs Decision",
       "branch": "claude/tweet-photo-retrieval-d28uqw",
-      "summary": "tools/repolens/ code-graph tool (~56k lines + pre-commit hook change)."
-    },
-    {
-      "bucket": "Clean Docs (7)",
-      "branch": "holons / notebook-sync / finance-ontologies / vfs-write-through / agents-review / semantic-agents-epic-v2 / dashboard-workflows",
-      "summary": "7 docs/research-only branches that merge cleanly as-is (includes 1,953-line SEMANTIC-AGENTS-EPIC.md)."
-    },
-    {
-      "bucket": "Delete (3)",
-      "branch": "milestone/M043 / user-conversion-strategy-NGB0C / gsd/quick/2-screenshots",
-      "summary": "Superseded by shipped code on main — safe to delete after quick screenshot check."
-    },
-    {
-      "bucket": "DO NOT MERGE",
-      "branch": "origin/claude/research-pkm-community-s0ziC",
-      "summary": "Pre-scrub history containing committed .env secrets. Copy only docs/research/pkm-community-gap-analysis-2026.md via git show, then delete remote branch."
+      "summary": "tools/repolens/ code-graph tool (~56k lines incl. 45k-line .ttl snapshot + .githooks/pre-commit check)."
     }
   ],
   "research_docs": [
