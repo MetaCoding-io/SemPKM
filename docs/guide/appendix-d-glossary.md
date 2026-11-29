@@ -7,6 +7,9 @@ Alphabetical definitions of key terms used throughout the SemPKM documentation a
 **ABox**
 (Assertional Box) The set of individual instances (objects) in a knowledge base, as opposed to the class definitions (TBox).
 
+**AI Convo Note**
+A 3D-flippable Spatial Canvas card that hosts a growing, streaming Markdown conversation with your configured LLM (or a local heuristic fallback). Supports Visual Context Wiring, branching (`Branch ↗`), automatic `<canvas_ops>` draft card synthesis, and promotion to a permanent RDF Note. See [Chapter 28: Spatial Canvas](28-spatial-canvas.md) and [Chapter 36: AI Features](36-ai-features.md).
+
 **API Surface**
 The set of structured JSON endpoints that external clients — browser extensions, mobile apps, CLI tools, and integrations — use to interact with a SemPKM instance. Includes instance discovery, type listing, SHACL shapes, and context query. See [Chapter 33: API Surface](33-api-surface.md).
 
@@ -94,14 +97,20 @@ A business opportunity tracked through a pipeline from lead through qualificatio
 **Demo Mode**
 A configuration flag (`DEMO_MODE=true`) that makes SemPKM accessible without login for prospective users. Enables anonymous access via a synthetic guest user, bypasses the setup wizard, auto-starts the demo tour on first visit, and shows a CTA banner after tour completion. Combine with read-only nginx config to prevent data modification. See [Chapter 22: Hosted Demo](22-hosted-demo.md).
 
+**Drop-to-Assert**
+A write-enabled Smart Frame mode (`DROP-TO-ASSERT`) on the Spatial Canvas. Dragging an RDF card into a Drop-to-Assert frame executes `object.patch` to assert the frame's configured property and value (with Undo support); dragging an Ephemeral Draft into it triggers **Drop-to-Promote**, opening the Promote popover pre-filled with the frame's target type and property. See [Chapter 28: Spatial Canvas](28-spatial-canvas.md).
+
 **Edge**
 A typed, directional relationship between two objects. Unlike a simple link, an edge carries a specific predicate (relationship type) such as `hasParticipant` or `isAbout`. Edges are first-class resources in SemPKM with their own IRIs, meaning they can carry annotation properties (like labels or timestamps) in addition to connecting a source and target. See also: Object, Property.
 
 **Embed Node**
-A canvas node that displays live content from another part of SemPKM (view, dashboard, SPARQL result, or object) inside an iframe. Embeds are interactive and update in real-time. Maximum 8 per canvas. See [Chapter 28: Spatial Canvas](28-spatial-canvas.md).
+A Spatial Canvas node that displays live content from another part of SemPKM (view, dashboard, or SPARQL result) inside a persistent `?embed=1` iframe with automatic Dark/Light theme sync. Up to 8 simultaneous iframe embeds are allowed per canvas (unlike cap-free htmx Live Blocks and Nested Canvas Portals). See [Chapter 28: Spatial Canvas](28-spatial-canvas.md).
 
 **Entailment**
 The process of deriving new triples from existing data using ontological reasoning rules. SemPKM supports RDFS and OWL entailment (e.g., inferring that if Alice is a `Researcher` and `Researcher` is a subclass of `Person`, then Alice is also a `Person`). Configure entailment in Settings > Inference. See [Chapter 14: Settings](14-settings.md).
+
+**Ephemeral Draft**
+A lightweight, canvas-local scratchpad or mind-map card (`storage: "ephemeral"`, including Mind-Map cards and Yellow Sticky Notes) that lives in a Spatial Canvas session without cluttering the RDF triplestore. Supports `Tab` child branching, `Enter` sibling creation, Auto-Tidy tree layout, and one-click atomic promotion into a full RDF object. See [Chapter 28: Spatial Canvas](28-spatial-canvas.md).
 
 **Evidence** (Research Workflow)
 Empirical data, experimental results, or observations that support or refute research claims. Each piece of evidence has a type (e.g., empirical-data, case-study) and a strength assessment (strong through preliminary). See [Chapter 11: Mental Model Catalog](11-mental-model-catalog.md).
@@ -130,6 +139,9 @@ A horizontal bar chart showing tasks along a timeline with dependency arrows bet
 **Hosted Demo**
 A pre-populated, read-only SemPKM instance deployed for prospective users to explore. Includes 4 Mental Models with 74 sample objects, a guided Driver.js tour, and a pre-built dashboard demonstrating cross-view context filtering. See [Chapter 22: Hosted Demo](22-hosted-demo.md).
 
+**htmx Live Block**
+A zero-iframe, cap-free Spatial Canvas card that renders live themed HTML fragments from `GET /api/canvas/htmx-block` (such as the Graph Stats Card and Live Type Summary) with manual refresh and clickable links to workspace tabs. Added from the **Blocks** tab of the Embed Picker. See [Chapter 28: Spatial Canvas](28-spatial-canvas.md).
+
 **IndieAuth**
 An authentication and authorization protocol built on OAuth 2.0 that uses personal URLs (like WebID profiles) as identities. SemPKM acts as an IndieAuth provider, allowing you to sign into other IndieAuth-compatible services using your SemPKM identity. See [Chapter 49: IndieAuth](49-indieauth.md).
 
@@ -144,6 +156,9 @@ The `GET /.well-known/sempkm` endpoint that returns a JSON document describing a
 
 **IRI**
 Internationalized Resource Identifier. The globally unique identifier for every resource in SemPKM -- every object, every property, every type, every edge. IRIs look like URLs (e.g., `https://example.org/data/Person/alice-chen`) or URNs (e.g., `urn:sempkm:model:basic-pkm:Project`). They serve the same role as primary keys in a relational database, but are globally unique by design.
+
+**JSON Canvas 1.0**
+An open JSON file format (`.canvas`) popularized by Obsidian for infinite canvas boards. SemPKM supports lossless export and import of JSON Canvas 1.0 files via the Spatial Canvas `⋯` menu and `/import` slash command, embedding additive `sempkm` metadata alongside standard nodes, groups, and edges. See [Chapter 28: Spatial Canvas](28-spatial-canvas.md).
 
 **JSON-LD**
 JSON for Linking Data. The serialization format used by SemPKM for Mental Model files (ontologies, shapes, views, seed data). JSON-LD is standard JSON with a `@context` block that maps short keys to full IRIs, making it both human-readable and machine-processable as RDF.
@@ -196,6 +211,9 @@ An app that synchronizes Monday.com board items with SemPKM `bpkm:Task` objects.
 **Named Graph**
 An RDF concept where a set of triples is associated with a graph IRI. SemPKM uses named graphs extensively: the current state lives in `urn:sempkm:current`, each event occupies its own named graph, and each Mental Model's ontology, shapes, and views are stored in separate named graphs. Named graphs enable SemPKM to organize, query, and manage different sets of triples independently.
 
+**Nested Canvas Portal**
+A lightweight, cap-free Spatial Canvas card that links to another saved canvas session, displaying its card count and an **Enter Portal →** button to open the linked board in a tab. Inserted via **Embed → Portals**, `/portal`, or `⋯` → **Insert Canvas Portal…**. See [Chapter 28: Spatial Canvas](28-spatial-canvas.md).
+
 **Obsidian Import**
 The built-in wizard for migrating an Obsidian vault into SemPKM. Upload a `.zip` of your vault, map Obsidian folders and tags to SemPKM types, configure property mappings, and import notes as typed objects with relationships preserved. See [Chapter 26: Obsidian Onboarding](26-obsidian-onboarding.md).
 
@@ -221,7 +239,7 @@ A named workspace configuration that stores panel layout, sidebar arrangement, a
 Proof Key for Code Exchange. A security extension to the OAuth 2.0 authorization code flow that prevents authorization code interception attacks. SemPKM's IndieAuth provider requires PKCE for all authorization requests. The client generates a random `code_verifier`, sends a hashed `code_challenge` with the authorization request, then proves possession of the original verifier when exchanging the code for a token. See [Chapter 49: IndieAuth](49-indieauth.md). A W3C standard for defining ontologies -- formal descriptions of types, properties, and their relationships. SemPKM uses OWL Class and Property declarations in Mental Model ontology files.
 
 **Property Flip**
-A toggle on spatial canvas object nodes that switches between the Markdown body and a compact property table showing SHACL-derived metadata. See [Chapter 28: Spatial Canvas](28-spatial-canvas.md).
+A 3D flip toggle on Spatial Canvas cards (header button or `F` hotkey) that rotates between the front Markdown face and the back face showing SHACL-derived metadata (with `✦ OWL` badges on inferred properties), editable canvas-only Margin Notes, a copyable IRI pill, and Promote/Demote controls. See [Chapter 28: Spatial Canvas](28-spatial-canvas.md).
 
 **Property**
 A named attribute of an object. Properties can hold literal values (strings, dates, numbers, URIs) or references to other objects. In RDF terms, a property is a predicate in a subject-predicate-object triple. SemPKM distinguishes between datatype properties (literal values) and object properties (references to other resources). See also: Edge, Object.
@@ -256,11 +274,17 @@ A SHACL Advanced Features rule that generates new triples from existing data. Un
 **Scope Propagation**
 The mechanism by which a Saved View's scope query filters data across different renderers. When a view is saved with a scope (a SPARQL WHERE clause), that scope is injected into the renderer's data query at load time. Scope propagation ensures that switching renderers (e.g., from table to calendar) preserves the same data filter without the user reconfiguring it. See [Chapter 7: Browsing and Visualizing Data](07-browsing-and-visualizing.md).
 
+**Semantic Zoom**
+Adaptive level-of-detail rendering on the Spatial Canvas across four visual tiers: the floating interactive **Minimap**, **Macro** (`< 50%` compact title badges with counter-scaled frame labels), **Meso** (`50%–89%` type cards with SHACL chips and scrollable Markdown previews), and **Micro** (`≥ 90%` full prose and inline editing). See [Chapter 28: Spatial Canvas](28-spatial-canvas.md).
+
 **Shape**
 A SHACL node shape that describes the expected structure of a specific type. Each shape lists property constraints (what fields should exist, their data types, whether they are required, allowed values) and property groups (how fields are organized in the form). Shapes drive both form generation and data validation. See also: SHACL, Mental Model.
 
+**Smart Frame**
+A resizable glassmorphic container on the Spatial Canvas supporting three modes: **Group** (visual clustering with move-together dragging), **SPARQL Pull** (live read-only type/property or custom `SELECT` query that populates matching RDF cards), and **Drop-to-Assert** (write-enabled frame that asserts an RDF property on dropped cards or promotes dropped Ephemeral Drafts). See [Chapter 28: Spatial Canvas](28-spatial-canvas.md).
+
 **Spatial Canvas**
-An interactive freeform workspace for exploring your knowledge graph visually. Unlike auto-layout graph views, the canvas starts empty and lets you build a custom map by dragging objects from the navigation tree, expanding neighborhoods, and arranging nodes by hand. Named sessions let you save and switch between different explorations. See [Chapter 28: Spatial Canvas](28-spatial-canvas.md).
+An interactive, infinite freeform workspace for visual thinking, mind-mapping, knowledge graph exploration, and AI synthesis. Supports RDF cards with inline Markdown and `[[wikilinks]]`, 3D card flips, parallel curved edges, Smart Frames, Magnetic Drag-to-Connect ports, Ephemeral Drafts with atomic Promote/Demote, AI Convo Notes, Live Embeds, htmx Live Blocks, Nested Canvas Portals, JSON Canvas 1.0 interop, and first-class `urn:sempkm:Canvas` RDF backlinks. See [Chapter 28: Spatial Canvas](28-spatial-canvas.md).
 
 **Step** (workflow)
 An individual stage in a workflow. Three types: view (opens a view), dashboard (opens a dashboard), and form (opens a create form). Each step has an optional label displayed in the stepper bar. See [Chapter 29: Dashboards and Workflows](29-dashboards-and-workflows.md).
@@ -307,6 +331,9 @@ A personal identifier that is also a web URL pointing to a machine-readable prof
 **View**
 A named query-and-renderer combination that displays a collection of objects. Each view targets a specific type and uses a SPARQL query to fetch data, combined with a renderer type (table, card, or graph) to determine the visual layout. Views are defined in Mental Model bundles and appear in the Views menu. See also: Mental Model, SPARQL.
 
+**Visual Context Wiring**
+Connecting cards on a Spatial Canvas directly into an **AI Convo Note** via dotted `context wire` edges (by clicking `+ Wire`, dragging a magnetic port, or dropping an Explorer object onto the AI Convo card) so the linked cards' titles, types, and Markdown bodies are sent as explicit LLM prompt context. See [Chapter 28: Spatial Canvas](28-spatial-canvas.md) and [Chapter 36: AI Features](36-ai-features.md).
+
 **Workflow**
 An ordered sequence of steps that guides users through a multi-step process, with a stepper UI for navigation. Steps can be views, dashboards, or forms. Created and launched from the Explorer sidebar. See [Chapter 29: Dashboards and Workflows](29-dashboards-and-workflows.md).
 
@@ -318,4 +345,3 @@ An ordered sequence of steps that guides users through a multi-step process, wit
 ---
 
 **Previous:** [Appendix C: Command API Reference](appendix-c-command-api-reference.md) | **Next:** [Appendix E: Troubleshooting](appendix-e-troubleshooting.md)
-g.md)

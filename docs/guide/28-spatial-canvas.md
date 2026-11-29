@@ -1,251 +1,351 @@
 # Chapter 28: Spatial Canvas
 
-The **Spatial Canvas** is an interactive, freeform workspace for exploring your knowledge graph visually. Unlike the graph view (which auto-layouts all objects of a type), the canvas starts empty and lets you build a custom map by dragging objects from the navigation tree, expanding their neighborhoods, and arranging everything by hand. Named sessions let you save and switch between different explorations.
+The **Spatial Canvas** is an interactive, infinite freeform workspace for visual thinking, mind-mapping, knowledge graph exploration, and AI-assisted synthesis. Unlike the auto-arranged Graph View, a Spatial Canvas lets you combine permanent RDF objects from your knowledge graph with lightweight **Ephemeral Drafts**, **Yellow Sticky Notes**, **Smart Frames**, **AI Convo Notes**, **Live Embeds**, **htmx Live Blocks**, and **Nested Canvas Portals** on one continuous board.
 
-## Opening the Canvas
+![Spatial Canvas 2.1 overview with RDF cards, curved parallel edges, inline Markdown with wikilinks, and interactive minimap](images/23-spatial-canvas-overview.png)
 
-Open the command palette (`Alt+K`) and type **Spatial Canvas**, then press Enter. The canvas opens as a tab in the editor area, alongside your object and view tabs.
+---
 
-When you first open the canvas, it shows a centered hint: *"Drag items from the nav tree to start exploring."* The toolbar at the top provides zoom controls and session management.
+## Opening a Spatial Canvas
+
+You can open a Spatial Canvas in any of three ways:
+
+- **Explorer sidebar** — Expand the **CANVASES** section in the Explorer to click any saved canvas session (with its card count badge), click **New Canvas** (`+`), or rename/delete existing sessions inline.
+- **Workspace Home** — Click the **Spatial Canvas** quick action card or pick a canvas from the **Saved Spatial Canvases** list.
+- **Command Palette** — Press `Alt+K` (or `F1`), type **Spatial Canvas**, and press `Enter`.
+
+Each canvas runs as an independent tab in the editor area, so you can keep multiple saved canvases open side by side across split editor groups.
+
+When a canvas is empty, it displays the hint: *"Drag items from the Explorer or double-click to create a draft"*.
+
+---
 
 ## The Toolbar
 
-The toolbar runs across the top of the canvas:
+The toolbar spans the top of the canvas tab:
 
 | Control | Action |
 |---------|--------|
-| **-** | Zoom out (minimum 30%) |
-| **100%** | Current zoom level (read-only) |
-| **+** | Zoom in (maximum 250%) |
-| **Reset view** | Center the viewport and zoom to fit all nodes |
-| **Session dropdown** | Switch between saved sessions or start a new canvas |
-| **Save** | Save the current canvas to the active session |
-| **Save as...** | Create a new named session from the current canvas |
-| **Embed** | Open the embed picker to place a View, Dashboard, or SPARQL result on the canvas |
+| **Auto-save pill** | Shows live persistence state (`Draft`, `Unsaved`, `Saving…`, `Saved`, or `Save failed`). Named sessions auto-save 2 seconds after edits. |
+| **Undo / Redo** | Step backward (`Ctrl+Z` / `Cmd+Z`) or forward (`Ctrl+Shift+Z` / `Ctrl+Y`) through up to **40 history snapshots**. |
+| **Draft** | Place a new Ephemeral Draft card in the viewport. |
+| **Sticky** | Place a warm amber/yellow Quick Sticky note (`/sticky`). |
+| **AI Convo** | Create a new **AI Convo Note** (`✨ AI Convo` / `/convo`). |
+| **Frame** | Open the **New Smart Frame** popover (`Group`, `SPARQL Pull`, or `Drop-to-Assert`). |
+| **Tidy** | Auto-arrange ephemeral mind-map trees into a clean horizontal hierarchy without moving RDF cards or Smart Frames. |
+| **Macro / Meso / Micro** | Jump directly to the **Macro** (`42%`), **Meso** (`75%`), or **Micro** (`105%`) semantic zoom tier. |
+| **Minimap toggle** | Show or hide the floating interactive SVG minimap. |
+| **`-` / `100%` / `+`** | Zoom out, inspect the current zoom percentage, or zoom in (30%–250%). |
+| **Fit** | Compute the exact bounding box of all cards and frames (including negative coordinates) and zoom to fit with padding. |
+| **Embed** | Open the 5-tab Embed Picker (**Views**, **Dashboards**, **Queries**, **Blocks**, and **Portals**). |
+| **Session dropdown** | Switch between saved canvas sessions or start a **New canvas**. |
+| **Save** | Save the current canvas (`Ctrl+S` / `Cmd+S`). Prompts for a session name if the canvas is still an unnamed draft. |
+| **Save as…** | Save a copy of the current canvas under a new session name. |
+| **`⋯` (More)** | Open **Canvas Interop & Portals** (`Export .canvas`, `Import .canvas…`, `Insert Canvas Portal…`). |
 
-## Adding Nodes
+---
 
-### Drag-and-Drop from the Navigation Tree
+## Core Navigation, Selection & Editing
 
-The primary way to add objects to the canvas is by dragging them from the Explorer sidebar:
+### Infinite Pan, Zoom & Grid Placement
 
-1. Expand a type node in the Explorer (e.g., Notes, Projects, Concepts).
-2. Click and drag an individual object from the tree onto the canvas.
-3. A dashed blue border appears on the canvas as a drop zone indicator.
-4. Release to place the node where you dropped it.
+- **Pan:** Click and drag on empty canvas space to pan in any direction. The subtle 24-pixel dot grid and infinite world-transformed SVG edge layer scale and pan in lockstep, so cards and edges placed at negative coordinates or far from the origin never clip.
+- **Zoom:** Scroll the mouse wheel to zoom smoothly toward the cursor (30%–250%), or use `-`, `+`, **Fit**, and the **Macro / Meso / Micro** buttons.
+- **Drag cards:** Drag any card to reposition it; positions snap to a 24-pixel grid for clean alignment. Hold **`Alt`** while dragging for free unsnapped placement.
+- **Resize cards:** Hover over a card to grab its right edge, bottom edge, or bottom-right corner handle (24-pixel grid snapping; minimum 160 × 80 px; unresized default width is 260 px).
 
-The status bar at the bottom confirms: *"Added: [object name]"*. The hint text disappears once you have at least one node.
+### Selection, Multi-Select & Deletion
 
-> **Note:** Only individual objects (leaf nodes) are draggable. Type headers like "Notes" or "Projects" cannot be dragged. If you drop an object that already exists on the canvas, you see *"Already on canvas"* and no duplicate is created.
+- **Select a card:** Click any card to select it. Selecting an RDF card automatically syncs the workspace's right-hand **Details** panel (Relations and Lint) to that object. Click an RDF card's **title** to open the object in its own editor tab.
+- **Marquee multi-select:** Hold **`Shift`** and drag across empty canvas space to draw a selection marquee around multiple cards.
+- **Toggle selection:** **`Shift+Click`** individual cards to add or remove them from the current multi-selection.
+- **Move or delete together:** Drag any card in a multi-selection to move all selected cards together. Press **`Delete`** or **`Backspace`** (or click **`×`** on a card header) to remove selected card(s) from the canvas. Removing a card from the canvas never deletes the underlying RDF object from your knowledge base.
+- **Keyboard nudging:** Use the **Arrow keys** to nudge a selected card by 24 px (`Shift+Arrow` nudges by 120 px). Press **`Escape`** to clear selection.
 
-## Node Anatomy
+### Auto-Save & 40-Step Undo/Redo (with Event Log Integration)
 
-Each node on the canvas is a card with a header row and an expandable body:
+- **Debounced auto-save:** Once a canvas is saved as a named session, layout and content mutations automatically persist after a 2-second debounce. The toolbar pill transitions through `Unsaved` → `Saving…` → `Saved`. Unsaved unnamed canvases show `Draft` until you click **Save** or **Save as…**.
+- **Undo / Redo:** The canvas keeps a **40-step** undo/redo history of card, edge, and frame mutations (excluding small viewport pans so `Ctrl+Z` undoes real edits).
+- **Event Log undo sync:** When a canvas action creates a backend RDF event — such as creating an RDF edge via the Predicate Picker (`edge.create`) or creating and linking a new object via **Connect & Create Node** — pressing **`Ctrl+Z` / `Cmd+Z`** both restores the previous canvas snapshot and automatically reverts that event in the triplestore via `POST /browser/events/{event_iri}/undo`. Likewise, clicking **Undo** on the toast notification or in the Event Log propagates back to remove the undone edge or node from the canvas.
 
-**Header controls (left to right):**
+---
 
-- **Chevron** -- Click to expand or collapse the node body. The chevron rotates 90 degrees when the body is open.
-- **Title** -- The object's label. Click it to open the object in a separate editor tab (the canvas is not affected).
-- **Expand (+)** -- Loads 1-hop neighbors from the knowledge graph and places them in a circle around this node. The button turns blue when neighbors are loaded.
-- **Flip** -- Toggle between the object's Markdown body and a property table showing SHACL-derived metadata. The button turns accent blue when properties are shown.
-- **Delete (x)** -- Removes this node and its edges from the canvas. This only affects the canvas view -- the object is not deleted from your knowledge base.
+## Adding Objects & Inline Markdown with `[[wikilinks]]`
 
-**Body (when expanded):**
+### Dragging from the Explorer
 
-- The object's IRI displayed in a small monospace font.
-- The object's Markdown body content, fully rendered (headings, lists, bold, code blocks, etc.).
+Drag any individual object from the Explorer **OBJECTS** tree (or **FAVORITES**) onto the canvas to place it as a rich semantic RDF card with its Mental Model type accent color, Lucide icon, humanized type badge, and rendered Markdown body. Existing RDF relationships between cards on the canvas are discovered automatically in the background (`POST /api/canvas/batch-edges`).
 
-**Resize handles:**
+If you drop an object that is already on the canvas, the existing card highlights with a pulse and you see *"Already on canvas"* instead of creating a duplicate. (Dropping an Explorer object directly onto an **AI Convo Note** wires it as AI context — see [AI Convo Notes](#ai-convo-notes--visual-context-wiring).)
 
-Invisible resize handles appear on the right edge, bottom edge, and bottom-right corner when hovering a node. Drag any handle to resize the node. See [Resizing Nodes](#resizing-nodes) below.
+### Inline Click-to-Edit Markdown & `[[wikilink]]` Autocomplete
 
-## Pan and Zoom
+You do not need to leave the canvas to edit card prose:
 
-**Pan:** Click and drag on empty canvas space to move the viewport. The cursor changes to a grabbing hand while panning.
+1. Click anywhere inside an expanded card's Markdown body (or click the **pencil icon** in the card header) to enter inline edit mode.
+2. Edit the Markdown directly (on Ephemeral Drafts, a title input also appears above the body editor).
+3. Type **`[[`** to open live **`[[wikilink]]` autocomplete** powered by `/api/objects/suggest`. Use `ArrowUp` / `ArrowDown` to choose a target object, `Enter` or `Tab` to insert `[[Title]]`, and `Escape` to dismiss the suggestions.
+4. Press **`Ctrl+Enter` / `Cmd+Enter`** (or **`Ctrl+S` / `Cmd+S`**, or click **Save**) to commit, or **`Escape`** (or **Cancel**) to discard.
 
-**Zoom:** Scroll the mouse wheel to zoom in or out, centered on the cursor position. Alternatively, use the **+** and **-** toolbar buttons. Zoom ranges from 30% to 250%.
+On RDF cards, saving an inline Markdown edit writes directly to the triplestore via `body.set` with an **Undo** toast. On Ephemeral Drafts, edits stay local to the canvas document.
 
-**Reset view:** Click the toolbar button to center the viewport and zoom to fit all nodes. On an empty canvas, this resets to the default position.
+### Clicking & `Alt+Click` Expanding `[[wikilinks]]`
 
-## Dragging Nodes
+Rendered links inside any canvas card support two modes:
 
-Click and drag any node to reposition it on the canvas. Edges connected to the node follow automatically. Nodes do not snap to the grid -- you have full freeform placement.
+- **Click a `[[wikilink]]`** — Opens the linked object in a workspace editor tab. Standard external `http(s)://` links open safely in a new browser tab (`Ctrl+Click` / `Cmd+Click` works natively without triggering inline edit mode).
+- **`Alt+Click` a `[[wikilink]]`** — Expands the linked object **directly onto the canvas** to the right of the source card (snapped to the 24 px grid, nudging downward to avoid overlapping existing cards) and connects it with a **dashed wavy emerald arrow** labeled `[[link]]` originating from an anchor dot on the source card's edge. If the target object is already on the canvas, `Alt+Click` focuses and highlights that card and ensures the wikilink edge is displayed.
+- **Ghost nodes:** Wikilinks pointing to objects not yet placed on the canvas also appear as clickable ghost previews — click a ghost node to materialize that object onto the canvas.
 
-## Expanding Neighborhoods
+---
 
-The **expand (+)** button on each node lets you discover related objects:
+## Parallel Curved Edges, 3D Card Flip & Faceted Expand
 
-1. Click **(+)** on a node.
-2. The canvas fetches all objects one hop away (both outbound and inbound relationships).
-3. New neighbor nodes appear in a circle around the expanded node.
-4. Edges are drawn with directional arrows and relationship labels (e.g., "authored by", "related to").
-5. The **(+)** button turns accent blue to indicate the node has loaded neighbors.
+### Parallel Curved Bézier Edges
 
-**Collapsing:** Click **(+)** again to remove the neighbors that were loaded by that specific expand. The canvas tracks expand provenance -- if two expands share a neighbor, collapsing one does not remove the shared node.
+When multiple relationships — or bidirectional edges — connect the same pair of cards, the SVG edge engine automatically fans them out symmetrically as smooth **quadratic Bézier curves** (44 px spacing) with centered labels so neither curves nor labels ever overlap. Self-loops arc cleanly off the top-right corner of the card.
 
-> **Tip:** Use progressive expansion to explore your graph. Start with one object, expand it, then expand an interesting neighbor, and so on. This is one of the most powerful ways to discover unexpected connections in your knowledge base.
+Each relationship type has a distinct visual style:
 
-## Edges
+| Edge Kind | Visual Style |
+|-----------|--------------|
+| **Asserted RDF edge** | Solid directed arrow with predicate label |
+| **Inferred RDF edge** (`urn:sempkm:inferred`) | Styled inferred arrow with inferred label treatment |
+| **Mirrored RDF edge** (`urn:sempkm:mirrored`) | Styled mirrored arrow for federated/mirrored data |
+| **`[[wikilink]]` edge** | Dashed wavy emerald arrow with `[[link]]` pill and card-edge anchor dot |
+| **Mind-map branch** | Dashed organic cubic Bézier curve |
+| **Ephemeral link** | Dashed arrow connecting draft nodes |
+| **AI Context Wire** | Dotted arrow with `context wire` pill |
+| **AI Synthesized edge** | Dashed arrow from an AI Convo Note to spawned draft cards |
 
-Edges between nodes represent relationships from your knowledge graph:
+### 3D Flippable Cards (`F`) & Margin Notes
 
-- An **arrow** at the end of each edge indicates the relationship direction.
-- A **label** above the midpoint shows the relationship type (e.g., "references", "mentions").
-- Edges update automatically when you expand nodes or drag them to new positions.
+Click the **Flip** button in any card's header — or select a card and press **`F`** — to flip it in 3D (transitions respect `prefers-reduced-motion: reduce`):
 
-## Named Sessions
+- **Front face (RDF cards):** Type accent color bar, Lucide type icon, humanized type badge, compact SHACL property chips, and rendered/editable Markdown body.
+- **Back face (RDF cards):**
+  - **SHACL Property Table** showing explicit properties alongside OWL 2 RL inferred properties marked with a **`✦ OWL`** badge.
+  - **Margin Notes** — an editable textarea for personal canvas-only annotations saved with the canvas session (never mutates the underlying RDF object).
+  - **Copyable IRI pill** — click to copy the object's full IRI without cluttering the front face.
+  - **↓ Demote to Draft** button (see [Safe 2-Mode Demote](#safe-2-mode-demote)).
 
-Named sessions let you save and switch between different canvas explorations.
+Ephemeral Drafts flip to show **Margin Notes** and an **↑ Promote to RDF Store** button; AI Convo Notes flip to show their Context Scope, Wired Context Sources, Margin Notes, and **↑ Promote Thread to RDF Note**.
 
-### Saving
+![3D-flipped RDF card showing properties and Margin Notes alongside a Smart Frame and Ephemeral Mind-Map Drafts](images/24-spatial-canvas-flip-mindmap.png)
 
-**First save (no active session):** Click **Save** -- a dialog prompts you for a session name. Enter a name (e.g., "Project A exploration", "Research map") and confirm. The session is created and becomes active.
+### Neighborhood Expand (`+`) & Faceted Expand
 
-**Subsequent saves:** Click **Save** -- the current state is saved to the active session instantly. No dialog is shown.
+RDF cards provide two expansion controls in the header:
 
-**Save as...:** Click **Save as...** at any time to create a new session from the current canvas. The previous session's data is not affected.
+- **Expand (`+`)** (or press **`Enter`** on a selected RDF card) — Loads all 1-hop neighbors (outbound and inbound) around the card. Click `(+)` again to collapse only the neighbors uniquely introduced by that expansion (shared neighbors remain intact).
+- **Expand by relation** (circled `+` button next to `+`) — Queries `GET /api/canvas/expand-facets` and opens a **Faceted Expand** popover grouping 1-hop neighbors by **(predicate, direction)** with `→` (outbound) and `←` (inbound) arrows and item counts, plus an **Expand All** action. Click any single facet to pull only that relationship onto the canvas without flooding the board.
 
-### What Gets Saved
+---
 
-Each session preserves:
+## Semantic Zoom (`Macro` / `Meso` / `Micro`) & Minimap
 
-- All nodes with their positions, collapsed/expanded state, and body content
-- All edges with their labels and directions
-- The viewport state (pan position and zoom level)
-- Expand provenance (which nodes came from which expand operation)
-- Node dimensions (width and height) for resized nodes
-- Property flip state (which nodes show the property table)
-- Embed configurations (content type, URL, and label for each embed node)
+Spatial Canvas 2.1 adapts card density across **4 visual tiers** so large boards stay readable at any scale:
 
-### Switching Sessions
+1. **Minimap (spatial overview):** The floating interactive SVG minimap in the bottom-right corner renders Smart Frames, type-colored RDF cards, dashed ephemeral drafts, and a live translucent teal viewport rectangle. Click or drag inside the minimap to pan smoothly across large canvases, or toggle it with the toolbar **Map** button.
+2. **Macro (`< 50%`, toolbar preset `42%`):** High-level overview — card bodies, SHACL chips, and header action buttons hide so cards compact into bold, type-tinted title badges while Smart Frame titles counter-scale to stay crisp and readable.
+3. **Meso (`50%–89%`, toolbar preset `75%`):** Balanced working view — displays type badges, compact SHACL property chips, and scrollable Markdown previews (`max-height: 240px`).
+4. **Micro (`≥ 90%`, toolbar preset `105%`):** Full prose and editing view — displays unconstrained Markdown bodies, interactive wikilinks, inline editing, and full card detail.
 
-Open the **session dropdown** in the toolbar to see all saved sessions. Select one to load it -- the canvas clears and restores the saved state. Select **"New canvas"** to start fresh with an empty canvas.
+Click **Fit** at any time to frame all cards and Smart Frames in the viewport automatically.
 
-### Auto-Restore
+---
 
-When you reopen the canvas (or reload the page), your last active session loads automatically. You pick up exactly where you left off.
+## Smart Frames (`Group`, `SPARQL Pull`, `Drop-to-Assert`)
 
-> **Note:** The canvas does **not** auto-save. If you navigate away without clicking Save, unsaved changes are lost. Save frequently, especially after rearranging nodes or expanding neighborhoods.
+**Smart Frames** are resizable, glassmorphic containers that sit beneath cards and operate in three modes. Click **Frame** in the toolbar (or run `/frame` in the Slash Palette) to open **New Smart Frame**:
 
-## Resizing Nodes
+### 1. Group (`GROUP`)
 
-Every node on the canvas can be resized by dragging its edges or corner:
+A purely visual container for clustering cards — no triplestore queries or writes. Dragging a frame's header moves all cards enclosed within it together (hold **`Alt`** while dragging the header to reposition only the frame).
 
-- **Right edge** -- Drag the right edge horizontally to change width.
-- **Bottom edge** -- Drag the bottom edge vertically to change height.
-- **Bottom-right corner** -- Drag the corner diagonally to change both width and height at once. A small triangular indicator appears in the corner on hover.
+### 2. SPARQL Pull (`SPARQL PULL`)
 
-All three handles are invisible until you hover over the node, keeping the canvas visually clean.
+A read-only live query container powered by `POST /api/canvas/smart-frame/query` and `GET /api/canvas/smart-frame/presets`:
 
-**Grid snapping:** Dimensions snap to a 24-pixel grid as you drag, producing consistent alignment between nodes.
+- Configure a structured filter by **Object Type**, **Property**, and **Value** (enum properties show dropdown presets from your installed Mental Models), or supply a custom read-only `SELECT` SPARQL query.
+- Click the **Refresh** button on the frame header to fetch matching RDF objects (up to 20 per pull by default, auto-expanding the frame into a clean 2-column grid, skipping duplicates already on the canvas, and hydrating RDF edges between cards).
 
-**Minimum size:** Nodes cannot be smaller than 160 pixels wide or 80 pixels tall.
+### 3. Drop-to-Assert (`DROP-TO-ASSERT`) & Drop-to-Promote
 
-**Default size:** Nodes that have never been resized display at 260 pixels wide with automatic height. Once you resize a node, its explicit dimensions are stored and used from that point on.
+A write-enabled semantic container bound to a target **Object Type**, **Property**, and **Value** (for example, `Task` · `Status` → `"In Progress"`):
 
-**Persistence:** Resized dimensions are saved with the session. When you reload a session, resized nodes restore at their saved size. Sessions saved before resizing was available load normally -- all nodes appear at the default 260-pixel width.
+- **Drop-to-Assert (RDF cards):** Dragging an existing RDF card (or dragging an object directly from the Explorer sidebar) over the frame highlights a preview pill (e.g., `Assert Status → "In Progress"`). Releasing executes `object.patch` via the Command API, updates the card's SHACL chip optimistically, refreshes the right-hand Details panel, and displays an **Undo** toast.
+- **Drop-to-Promote (Ephemeral Drafts):** Dragging an Ephemeral Draft into a Drop-to-Assert frame shows `Promote + Assert → <Type>` and opens the **Promote to RDF Store** popover pre-populated with the frame's type and asserted property value.
 
-## Property Flip
+---
 
-The **Flip** button in a node's header (between Expand and Delete) toggles between the object's Markdown body and a compact property table.
+## Magnetic Drag-to-Connect Ports & "Connect & Create Node"
 
-**Property table contents:**
+Hovering any card reveals four **magnetic ports** along its top, right, bottom, and left edges. Drag from any port to draw a live curved connection wire:
 
-- A **type label** header (e.g., "Note", "Project") at the top of the table.
-- **Property rows** showing each property's name and value, derived from the object's SHACL shapes.
-- **Multi-value properties** displayed as individual pills side by side.
-- **Boolean values** rendered as ✓ (true) or ✗ (false).
-- **Inferred properties** from SHACL-AF rules are included alongside explicitly set properties.
-- Properties with no value show a dash (—).
+### Dropping onto Another Card
 
-Click **Flip** again to return to the Markdown body.
+- **RDF → RDF:** Opens the **Predicate Picker** popover (`GET /api/canvas/suggest-predicates`), ranking relationships by **SHACL** shape match (marked with a `SHACL` badge), **RBox** ontology/usage predicates, and common fallbacks (`dcterms:references`, `rdfs:seeAlso`, `skos:related`, `dcterms:isPartOf`, `prov:wasDerivedFrom`). Filter by typing, select with `Enter` or click, and SemPKM executes `edge.create` with an Undo toast (and `Ctrl+Z` Event Log undo).
+- **Any card → AI Convo Note:** Creates a dotted **context wire** (`context-wire`) attaching the source card as live context for the AI Convo Note.
+- **Involving an Ephemeral Draft:** Creates a dashed `ephemeral-link` edge on the canvas.
 
-**Persistence:** Flip state is saved with the session. When you reload, nodes that were showing the property table restore in that state and re-fetch their property data from the knowledge base.
+### Drag-to-Empty-Canvas ("Connect & Create Node")
 
-> **Tip:** Use property flip to quickly inspect an object's metadata without leaving the canvas. This is especially useful for reviewing SHACL-derived fields like type hierarchies or inferred relationships.
+Drag a magnetic port onto empty canvas space (at least 16 px away) to create and connect a new node in one motion:
 
-## Live Embeds
+- **From an RDF card:** Opens the **Connect & Create Node** popover at the drop position:
+  1. Filter and select a SHACL-ranked **Relationship (Predicate)** — predicates with a SHACL `targetClass` automatically pre-select the matching **RDF Type**.
+  2. Choose **RDF Object** (runs an atomic `@slot:new_node` batch of `object.create` + `edge.create` with Undo support) or **Ephemeral Draft** (creates a connected local draft).
+  3. Enter a **Title** and click **Create & Connect**.
+- **From an Ephemeral Draft:** Immediately spawns a connected child Ephemeral Draft (`mindmap-branch`) at the drop coordinates and focuses its inline title editor.
 
-**Embed nodes** display live, interactive content from other parts of SemPKM rendered inside the canvas as iframes. Unlike regular object nodes, embeds show full views, dashboards, or query results -- not just a single object's body.
+---
 
-### Embed Types
+## Ephemeral Drafts, Quick Sticky & Mind-Mapping
 
-| Type | What It Shows |
-|------|---------------|
-| **View** | A table, card, or graph view (the same views from Chapter 7) |
-| **Dashboard** | A full dashboard layout (the same dashboards from Chapter 30) |
-| **SPARQL Query Result** | The output of a saved SPARQL query rendered as a table |
-| **Object Read View** | A read-only view of a single object with its type label, properties, and Markdown body |
+Brainstorm freely on the canvas before committing structured objects to your RDF graph:
 
-### Adding Embeds — Toolbar Picker
+### Creating Drafts & the `/` Slash Palette
 
-1. Click **Embed** in the toolbar.
-2. A tabbed dropdown appears with three tabs: **Views**, **Dashboards**, and **Queries**.
-3. Each tab lists the available items fetched from your knowledge base.
-4. Click an item to place it as an embed node at the center of your current viewport.
-5. The status bar confirms: *"Embed added: [item label]"*.
+- Click **Draft** (slate scratchpad card) or **Sticky** (warm yellow/amber sticky note) in the toolbar.
+- **Double-click** anywhere on empty canvas space to spawn a new Ephemeral Draft and start typing immediately.
+- Press **`/`** anywhere on the focused canvas (outside text inputs) to open the keyboard-navigable **Canvas Quick Insert** Slash Palette:
 
-### Adding Embeds — Explorer Drag
+| Command | Action |
+|---------|--------|
+| `/note` | Insert an **Ephemeral Draft** scratchpad card |
+| `/sticky` | Insert a warm amber **Sticky Note** |
+| `/mindmap` | Insert a **Mind-Map Root** card to start a collapsible idea tree |
+| `/frame` | Open the **New Smart Frame** creator popover |
+| `/object` | Search existing RDF objects (`/api/objects/suggest`) and place on canvas |
+| `/convo` | Insert an **AI Convo Note** |
+| `/portal` | Insert a **Nested Canvas Portal** linking to another saved canvas |
+| `/import` | Open the **Import JSON Canvas 1.0 (`.canvas`)** dialog |
 
-You can also drag items from the Explorer sidebar directly onto the canvas:
+### Outliner Mind-Mapping Shortcuts & Auto-Tidy
 
-- Drag a **view** from the Views section of the Explorer.
-- Drag a **dashboard** from the Dashboards section of the Explorer.
-- Drag a **saved query** from the Queries section of the Explorer.
+When an Ephemeral Draft (mind-map or sticky card) is selected:
 
-Drop the item onto the canvas to place it as an embed node at the drop position.
+- **`Tab`** — Spawns a **child branch** to the right connected by a dashed `mindmap-branch` curve and opens inline editing.
+- **`Enter`** — Spawns a **sibling draft** below sharing the same parent.
+- **Branch collapse/expand** — Any parent card with child branches displays a **`(N ▾)` / `(N ▸)`** button in its header to collapse or expand its entire descendant subtree.
+- **Tidy** — Click **Tidy** in the toolbar to neatly arrange all ephemeral mind-map trees into a non-overlapping horizontal layout snapped to the 24 px grid. **Tidy** never moves RDF cards, stickies, AI Convo Notes, portals, live blocks, or Smart Frames.
 
-### Embed Limits and Behavior
+### One-Click Atomic Promote
 
-- A maximum of **8 simultaneous embeds** is enforced per canvas for performance. Attempting to add a 9th shows a notification: *"Maximum of 8 embeds reached."*
-- Embed nodes default to 400 × 300 pixels but are **resizable** using the same drag handles as regular nodes.
-- Embeds are **live** -- they reflect the current state of your data, not a snapshot. If you update an object that appears in an embedded view, the embed reflects the change.
+When an idea is ready to become a permanent semantic object:
 
-> **Tip:** Combine a Table View embed filtered to one type with an Object Read embed to build a mini research dashboard right on your canvas.
+1. Click **`↑ Promote`** on the draft card's badge row (or flip the card and click **`↑ Promote to RDF Store`**, or drop the draft into a Drop-to-Assert Smart Frame).
+2. SemPKM calls `POST /api/canvas/suggest-promotion` to suggest the best installed **RDF Type** (honoring any target frame first, then inspecting checklist items, meeting terms, project keywords, etc.), pre-fill **SHACL properties** (including `#hashtags` found in the draft), and list connected RDF neighbors under **Upgrade Connected Links**.
+3. Adjust the title, type, properties, or checked edges and click **Promote**.
+4. SemPKM executes an atomic `@slot:prom_1` command batch (`object.create` + optional `body.set` + `edge.create`s), morphs the card in place into an RDF card (preserving its position and child links), upgrades checked edges to asserted RDF edges, and refreshes the Explorer tree and Details pane.
 
-## Practical Workflows
+### Safe 2-Mode Demote
 
-### Mapping a Project's Context
+To detach an RDF card back into an ephemeral draft without risking accidental data loss, flip the card (`F`) and click **`↓ Demote to Draft`**. SemPKM queries `GET /api/canvas/inbound-count` to display how many objects in your graph link to it (along with sample referencing titles) and offers two explicit options:
 
-1. Drag a Project from the nav tree onto an empty canvas.
-2. Click **(+)** to expand it -- participants, related concepts, and linked notes appear.
-3. Expand a participant to see their other projects and contributions.
-4. Drag nodes to cluster related items together.
-5. Save the session as "Project X map".
+1. **Detach to Local Draft Copy (Store intact)** — Default safe mode. Leaves the RDF object completely untouched in the triplestore and converts only the canvas card into a local editable draft (preserving title, Markdown, and margin notes).
+2. **Detach & Archive in Store** — Marks the object as archived (`urn:sempkm:archived = true` via `object.patch`, undoable via the Event Log) and converts the canvas card to a local draft.
 
-### Tracing an Idea
+---
 
-1. Start with a Concept or Note.
-2. Expand to see what references it and what it references.
-3. Follow the chain: expand neighbors to go deeper.
-4. Collapse dead ends by clicking **(+)** again on nodes that did not lead anywhere useful.
+## AI Convo Notes & Visual Context Wiring
 
-### Comparing Two Topics
+**AI Convo Notes** turn your canvas into an interactive, growing Markdown conversation grounded in the cards you visually wire to it. See also [Chapter 36: AI Features](36-ai-features.md#spatial-canvas-ai-convo-notes) for LLM provider setup details.
 
-1. Drag two unrelated Concepts onto the canvas, spaced apart.
-2. Expand both. Look for shared neighbors -- objects that connect to both concepts.
-3. Shared nodes with edges to both starting points reveal hidden bridges in your knowledge base.
+![AI Convo Note with Visual Context Wiring, streamed synthesis, and spawned draft cards](images/25-spatial-canvas-ai-convo.png)
 
-### Building a Research Dashboard on Canvas
+### Creating & Wiring Context
 
-1. Click **Embed** in the toolbar and select a **Table View** filtered to Notes from the Views tab.
-2. Click **Embed** again and select a **Graph View** from the Views tab. Drag it next to the table.
-3. Click **Embed** once more and select a saved SPARQL query showing recent changes from the Queries tab.
-4. Resize each embed to fit your screen — drag the corner handles to adjust width and height.
-5. Save the session as "Research Dashboard".
+Create an AI Convo Note by clicking **`AI Convo`** (`✨`) in the toolbar or running `/convo` in the Slash Palette. Wire cards as context in any of three ways:
 
-You now have a live multi-view workspace that updates as your data changes, all on a single canvas.
+1. Click **`+ Wire`** in the card's top context bar to choose any eligible card on the canvas.
+2. Drag a **magnetic port** from any card (RDF object, Ephemeral Draft, Sticky, or another AI Convo Note) onto the AI Convo card.
+3. Drag an object straight from the **Explorer sidebar** onto the AI Convo card — SemPKM places the card nearby (if not already on the canvas) and wires it automatically.
+
+Wired sources appear as removable pills (`×`) in the context bar and connect with dotted **`context wire`** arrows. Click the scope badge in the context bar to cycle context scope between:
+
+- **`Wired (N)`** — Sends only cards wired directly into this AI Convo Note (default).
+- **`Canvas`** — Sends all non-embed cards currently on the canvas.
+- **`Isolated`** — Uses only the prompt and this card's conversation history.
+
+### Streaming Synthesis, `<canvas_ops>` & Branching
+
+- **Run a turn:** Type a prompt in the composer (`Enter` to run, `Shift+Enter` for a newline, or click **Run**). SemPKM streams typed SSE events (`markdown_delta`, `canvas_op`, `done`) from `POST /api/canvas/convo/turn` using your configured LLM in **Settings → AI / LLM Configuration**. If no LLM is configured, SemPKM falls back gracefully to a local structured heuristic synthesis so you can keep working without errors.
+- **✦ Spawn Nodes:** When the **✦ Spawn Nodes** toggle is active (on by default), structured `<canvas_ops>` synthesis instructions emitted by the assistant are stripped from prose and materialized as ephemeral mind-map and sticky cards to the right of the AI Convo Note, linked by dashed `synthesized` edges.
+- **Branch `↗`:** Click **`Branch ↗`** to fork a child AI Convo Note to the right seeded with a summary quote from the parent, inheriting all upstream context wires plus a wire from the parent thread.
+- **Promote Thread:** Click **`↑ Promote`** in the header — or flip the card (`F`) to manage context sources, write Margin Notes, and click **`↑ Promote Thread to RDF Note`** — to promote the conversation thread into a permanent RDF object linked to its wired RDF cards.
+
+---
+
+## Live Embeds, htmx Live Blocks & Nested Canvas Portals
+
+Click **Embed** in the toolbar to open the 5-tab Embed Picker, which combines full iframe embeds with two lightweight, **cap-free** native card types:
+
+![htmx Live Block Graph Stats Card, Nested Canvas Portal, and Embed Picker with Blocks and Portals tabs](images/26-spatial-canvas-blocks-portals.png)
+
+### Iframe Embeds (`Views`, `Dashboards`, `Queries`)
+
+- Embed live SemPKM **Views** (table, cards, graph, kanban, calendar, timeline), **Dashboards**, or saved **SPARQL Query Results** rendered with `?embed=1`.
+- You can also drag views, dashboards, or saved queries directly from the Explorer sidebar onto the canvas.
+- **Dark/Light theme sync:** Embedded iframes automatically stay in sync with the workspace's active Light or Dark theme.
+- **Persistent layer & cap:** Iframes live in a dedicated persistent layer so dragging or resizing sibling cards never reloads them. Up to **8 simultaneous iframe embeds** are allowed per canvas (`"Maximum of 8 embeds reached"`). Default size is 400 × 300 px and fully resizable.
+
+### Cap-Free htmx Live Blocks (`Blocks` Tab)
+
+**htmx Live Blocks** render compact, themed, zero-iframe HTML fragments directly inside canvas cards via `GET /api/canvas/htmx-block`, with **no 8-embed cap** and a **Refresh** button in each card header:
+
+- **Graph Stats Card** (`stat-card`) — Live counts of **Objects**, **Types**, and **Edges** in your knowledge graph.
+- **Live Type Summary** (`sparql-summary`) — Compact live table of graph objects with clickable links that open objects in workspace tabs.
+- The backend endpoint also supports compact `object-embed` fragments for single-object summaries.
+
+### Nested Canvas Portals (`Portals` Tab / `/portal`)
+
+**Nested Canvas Portals** are lightweight, **cap-free** cards that link to another saved canvas session, letting you organize complex maps hierarchically (boards inside boards):
+
+- Insert a portal from **Embed → Portals**, via **`/portal`** in the Slash Palette, or via **`⋯` → Insert Canvas Portal…**.
+- Each portal card displays the linked canvas's name, its card count badge, and an **`Enter Portal →`** button that opens the target canvas tab.
+
+---
+
+## Obsidian JSON Canvas 1.0 Interop & RDF Backlinks
+
+### Exporting & Importing `.canvas` Files
+
+Click **`⋯`** in the toolbar to open **Canvas Interop & Portals** (or run `/import` in the Slash Palette):
+
+- **Export `.canvas`** (`GET /api/canvas/sessions/{session_id}/export-jsoncanvas`, with client-side fallback for unsaved drafts) — Downloads a spec-compliant **Obsidian JSON Canvas 1.0** `.canvas` file. Smart Frames export as `group` nodes, cards as `text` nodes, and edges as standard `fromNode`/`toNode` links. Additive `sempkm` metadata is embedded alongside standard fields so exported files open cleanly in Obsidian **and** round-trip back into SemPKM losslessly (preserving RDF IRIs, Smart Frame queries/assertions, AI Convo metadata, margin notes, portals, and live blocks).
+- **Import `.canvas…`** (`POST /api/canvas/sessions/import-jsoncanvas`) — Upload a `.canvas`/`.json` file or paste JSON Canvas 1.0 directly to create and open a new saved canvas session. Standard Obsidian text/file/link cards import as editable Ephemeral Drafts; previously exported SemPKM cards restore their RDF links and metadata automatically.
+
+### First-Class `urn:sempkm:Canvas` RDF Backlinks
+
+Every time you create, save, rename, or import a canvas session, SemPKM synchronizes a compact first-class canvas resource into `urn:sempkm:current`:
+
+- Resource IRI: `urn:sempkm:canvas:{session_id}` (`rdf:type urn:sempkm:Canvas`)
+- Metadata: `dcterms:title` and `dcterms:modified`
+- Backlinks: `urn:sempkm:referencesObject <object_iri>` for every RDF object currently placed on the canvas
+
+Deleting a canvas session cleans up its RDF triples automatically. Because canvases participate in the knowledge graph directly, any object placed on a canvas automatically surfaces that canvas under **Inbound Relations** in the right-hand Details panel and is queryable via SPARQL.
+
+---
+
+## Dark Mode
+
+Spatial Canvas 2.1, its curved SVG edges, glassmorphic Smart Frames, 3D card faces, floating popovers, minimap, htmx Live Blocks, and `?embed=1` iframes all adapt automatically to SemPKM's **Dark** and **Light** themes.
+
+![Spatial Canvas 2.1 in Dark mode](images/27-spatial-canvas-dark.png)
+
+---
 
 ## Canvas vs. Graph View
 
-| | Graph View (Ch 7) | Spatial Canvas |
+| | Graph View (Ch 7) | Spatial Canvas 2.1 |
 |---|---|---|
-| **Starting state** | Shows all objects of a type | Starts empty |
-| **Layout** | Auto-arranged by algorithm | Manual freeform placement |
-| **Scope** | Fixed to one view definition | Build your own exploration |
-| **Persistence** | No save (regenerated each time) | Named sessions with save/restore |
-| **Best for** | Overview of a type's instances | Focused exploration and mapping |
-| **Embeds** | No | Views, dashboards, SPARQL results, and objects as live iframes |
+| **Starting state** | Auto-populates all objects of a view | Freeform blank board or SPARQL Pull Smart Frames |
+| **Layout** | Auto-arranged by layout algorithm | Freeform 24 px grid + Mind-Map Auto-Tidy |
+| **Card types** | RDF nodes only | RDF cards, Ephemeral Drafts, Stickies, AI Convo Notes, Live Embeds, htmx Live Blocks, Portals |
+| **Editing & graph writes** | Read-only exploration | Inline Markdown + `[[wikilinks]]`, Drag-to-Connect, Connect & Create, Drop-to-Assert, Atomic Promote/Demote |
+| **Persistence & interop** | Regenerated on load | Auto-saved named sessions, `urn:sempkm:Canvas` RDF backlinks, lossless JSON Canvas 1.0 export/import |
 
 ---
 

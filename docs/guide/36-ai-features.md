@@ -1,8 +1,11 @@
 # Chapter 36: AI Features
 
-SemPKM's browser extension can analyze web pages using AI to detect claims, match them against your existing knowledge graph, suggest new relationships, and generate personalized summaries that highlight what's new versus what you already know. These features appear in the **AI Insights** section of the extension sidebar when visiting any web page.
+SemPKM integrates AI capabilities in two places:
 
-By the end of this chapter you will understand how claim detection works, how detected claims are matched against your knowledge, how relationship suggestions are generated, and how personalized summaries incorporate your existing graph context.
+- **Browser Extension AI Insights** — Analyze web pages as you browse to detect claims, match them against your existing knowledge graph, suggest new relationships, and generate personalized summaries that highlight what is new versus what you already know.
+- **Spatial Canvas AI Convo Notes** — Run streaming, context-aware Markdown conversations directly on a [Spatial Canvas](28-spatial-canvas.md), visually wiring RDF objects and drafts into the prompt and automatically synthesizing structured follow-up cards onto the board.
+
+By the end of this chapter you will understand how claim detection, graph matching, relationship suggestions, personalized summaries, and Spatial Canvas AI Convo Notes work together with your configured LLM provider.
 
 ---
 
@@ -148,6 +151,54 @@ Each section shows a loading indicator until its data arrives. If any individual
 
 ---
 
+## Spatial Canvas AI Convo Notes
+
+Inside the [Spatial Canvas](28-spatial-canvas.md), **AI Convo Notes** let you hold multi-turn Markdown conversations anchored directly to the visual context on your board — no browser extension required.
+
+![AI Convo Note with Visual Context Wiring, streamed synthesis, and spawned draft cards](images/25-spatial-canvas-ai-convo.png)
+
+### Creating an AI Convo Note & Visual Context Wiring
+
+Create an AI Convo Note by clicking **`AI Convo`** (`✨`) in the Spatial Canvas toolbar or typing **`/convo`** in the canvas Slash Palette.
+
+Instead of copying and pasting text into a chat window, attach knowledge graph context visually with **Visual Context Wiring**:
+
+- Click **`+ Wire`** in the card's context bar to pick any eligible card currently on the canvas.
+- Drag a **magnetic port** from any card (RDF object, Ephemeral Draft, Sticky Note, or another AI Convo Note) onto the AI Convo card.
+- Drag an object directly from the **Explorer sidebar** onto the AI Convo card to place it nearby and wire it in one step.
+
+Wired sources connect via dotted **`context wire`** edges and appear as removable pills (`×`) in the card's context bar. Click the scope button in the context bar (or flip the card with **`F`**) to switch between three context modes:
+
+| Context Scope | Context Sent to the Model |
+|---------------|---------------------------|
+| **Wired (`Wired (N)`)** | Only cards explicitly wired into this AI Convo Note (default) |
+| **Canvas (`Canvas`)** | All non-embed cards currently placed on the canvas |
+| **Isolated (`Isolated`)** | Only your prompt and this card's conversation history |
+
+### `LLMConfigService` Integration & Heuristic Fallback
+
+AI Convo turns stream over `POST /api/canvas/convo/turn` as typed Server-Sent Events (`markdown_delta`, `canvas_op`, `done`):
+
+- **Configured LLM provider:** SemPKM reads your OpenAI-compatible provider settings (`api_base_url`, decrypted `api_key`, `default_model`) via `LLMConfigService` — the same settings configured under **Admin > Settings > LLM Configuration** — and streams chat completion tokens straight into the card's growing Markdown thread.
+- **Graceful heuristic fallback:** If no `api_base_url` is configured yet, `POST /api/canvas/convo/turn` never fails with an error. Instead, it degrades cleanly to a deterministic local synthesis (`heuristic-fallback`) that summarizes your prompt and wired cards, reminds you where to configure an LLM, and (when **✦ Spawn Nodes** is enabled) still emits starter follow-up cards so you can keep mapping ideas immediately.
+
+### `<canvas_ops>` Spatial Card Synthesis
+
+When the **✦ Spawn Nodes** toggle is enabled (on by default), SemPKM instructs the assistant that it may append a structured JSON block wrapped in `<canvas_ops>...</canvas_ops>` at the end of its response:
+
+1. An incremental streaming parser strips `<canvas_ops>...</canvas_ops>` cleanly across chunk boundaries so raw XML/JSON never leaks into visible Markdown prose.
+2. Each block is validated and sanitized on the server (`spawn_cluster` operation, capped at 8 `mindmap`/`sticky` nodes and 16 edges).
+3. The server emits a typed `canvas_op` SSE event, and the canvas materializes the synthesized draft cards in a collision-free column to the right of the AI Convo Note, linked by dashed `synthesized` edges.
+
+### Branching & Promoting Threads
+
+- **Branch (`Branch ↗`):** Forks a child AI Convo Note to the right seeded with a summary quote from the parent, inheriting all upstream context wires plus a new wire from the parent thread.
+- **Promote to RDF:** Click **`↑ Promote`** in the card header (or flip the card with **`F`** and click **`↑ Promote Thread to RDF Note`**) to promote the conversation thread into a permanent RDF object via the standard Promote popover, with pre-suggested links to any wired RDF objects.
+
+For full Spatial Canvas controls and workflows, see [Chapter 28: Spatial Canvas](28-spatial-canvas.md#ai-convo-notes--visual-context-wiring).
+
+---
+
 ## Troubleshooting
 
 ### "AI features require LLM configuration"
@@ -192,6 +243,7 @@ The LLM assigns confidence levels and types as best it can, but these are AI-gen
 
 ## See Also
 
+- [Chapter 28: Spatial Canvas](28-spatial-canvas.md) — AI Convo Notes, Visual Context Wiring, and `<canvas_ops>` synthesis
 - [Chapter 10: Managing Mental Models](10-managing-mental-models.md) — install the Research Workflow model for richer graph matching
 - [Chapter 34: Browser Extension](34-browser-extension.md) — extension installation and connection setup
 - [Appendix A: Environment Variable Reference](appendix-a-environment-variables.md) — LLM configuration environment variables
