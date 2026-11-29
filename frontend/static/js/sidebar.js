@@ -55,26 +55,72 @@
     if (cb) cb.checked = !!enabled;
   }
 
+  var _settingQueues = {};
+  var _settingSeq = {};
+  var _settingInternalEmit = {};
+
+  function _togglePersistedFlag(lsKey, settingKey, btnId) {
+    var prev = _readFlag(lsKey);
+    var next = !prev;
+    var btn = btnId ? document.getElementById(btnId) : null;
+
+    _writeFlag(lsKey, next);
+    _applySidebarVisibility();
+    _syncSettingCheckbox(settingKey, next);
+
+    if (!window.SemPKMSettings || typeof window.SemPKMSettings.set !== 'function') {
+      return Promise.resolve(true);
+    }
+
+    var seq = (_settingSeq[settingKey] || 0) + 1;
+    _settingSeq[settingKey] = seq;
+    if (btn) {
+      btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
+    }
+
+    var prevChain = _settingQueues[settingKey] || Promise.resolve();
+    var nextChain = prevChain.catch(function() {}).then(function() {
+      _settingInternalEmit[settingKey] = (_settingInternalEmit[settingKey] || 0) + 1;
+      return window.SemPKMSettings.set(settingKey, next ? 'true' : 'false');
+    }).then(function() {
+      if (btn && _settingSeq[settingKey] === seq) {
+        btn.disabled = false;
+        btn.removeAttribute('aria-busy');
+      }
+      return true;
+    }, function(err) {
+      console.error('[sidebar] Failed to persist setting "' + settingKey + '":', err);
+      if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+        window.SemPKM.showToast('Failed to save sidebar preference', 4000);
+      }
+      if (_settingSeq[settingKey] === seq) {
+        _writeFlag(lsKey, prev);
+        _applySidebarVisibility();
+        _syncSettingCheckbox(settingKey, prev);
+        if (typeof window.SemPKMSettings.fetch === 'function') {
+          window.SemPKMSettings.fetch().catch(function() {});
+        }
+        if (btn) {
+          btn.disabled = false;
+          btn.removeAttribute('aria-busy');
+        }
+      }
+      return false;
+    });
+
+    _settingQueues[settingKey] = nextChain;
+    return nextChain;
+  }
+
   /** Toggle Developer sidebar section visibility */
   window.SemPKM.toggleDeveloperMode = function() {
-    var next = !_readFlag(DEV_MODE_KEY);
-    _writeFlag(DEV_MODE_KEY, next);
-    _applySidebarVisibility();
-    _syncSettingCheckbox('core.developerMode', next);
-    if (window.SemPKMSettings && typeof window.SemPKMSettings.set === 'function') {
-      window.SemPKMSettings.set('core.developerMode', next ? 'true' : 'false').catch(function() {});
-    }
+    return _togglePersistedFlag(DEV_MODE_KEY, 'core.developerMode', 'toggle-dev-mode-btn');
   };
 
   /** Toggle Admin sidebar section visibility */
   window.SemPKM.toggleAdminNav = function() {
-    var next = !_readFlag(ADMIN_NAV_KEY);
-    _writeFlag(ADMIN_NAV_KEY, next);
-    _applySidebarVisibility();
-    _syncSettingCheckbox('core.showAdminInSidebar', next);
-    if (window.SemPKMSettings && typeof window.SemPKMSettings.set === 'function') {
-      window.SemPKMSettings.set('core.showAdminInSidebar', next ? 'true' : 'false').catch(function() {});
-    }
+    return _togglePersistedFlag(ADMIN_NAV_KEY, 'core.showAdminInSidebar', 'toggle-admin-nav-btn');
   };
 
   /** Toggle a sidebar submenu (e.g., consolidated Import entry) */
@@ -271,6 +317,10 @@
       document.addEventListener('sempkm:setting-changed', function(e) {
         var detail = e && e.detail;
         if (!detail) return;
+        if (_settingInternalEmit[detail.key] > 0) {
+          _settingInternalEmit[detail.key] -= 1;
+          return;
+        }
         if (detail.key === 'core.developerMode') {
           _writeFlag(DEV_MODE_KEY, detail.value === 'true');
           _applySidebarVisibility();

@@ -1678,7 +1678,7 @@
       var isObjectTab = !params.isView && !params.isSpecial &&
                         id.indexOf('__new-object-') !== 0 &&
                         id.indexOf('view:') !== 0;
-      return isObjectTab ? id : null;
+      return isObjectTab ? ((params && params.iri) || id) : null;
     }
     var lintPanel = document.querySelector('#lint-content [data-testid="lint-panel"]');
     return (lintPanel && lintPanel.dataset && lintPanel.dataset.objectIri) ? lintPanel.dataset.objectIri : null;
@@ -2612,7 +2612,7 @@
   }
 
   function triggerValidation() {
-    var activeIri = getActiveTabIri();
+    var activeIri = _resolveActiveLintTargetIri() || getActiveTabIri();
     if (!activeIri) return;
 
     // Save the current object (validation_queue emits lint:complete over SSE when dirty);
@@ -4496,6 +4496,7 @@
   window.SemPKM.loadRightPane = loadRightPane;
   window.SemPKM.refreshRightPane = refreshRightPane;
   window.SemPKM.refreshRightPaneSection = refreshRightPaneSection;
+  window.SemPKM._resolveActiveLintTargetIri = _resolveActiveLintTargetIri;
   window.SemPKM.showRightPaneEmpty = showRightPaneEmpty;
   window.SemPKM.toggleExplorerSection = toggleExplorerSection;
   window.SemPKM.toggleReplyForm = toggleReplyForm;

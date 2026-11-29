@@ -2,8 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
+import re
+import shutil
+import subprocess
+import uuid
 from pathlib import Path
 
+import pytest
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.auth.models import User, UserSetting
+from app.db.base import Base
 from app.services.settings import SettingsService
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -72,3 +84,271 @@ class TestShellDensityAndSettings:
 
         canvas_css = (CSS_DIR / "canvas.css").read_text(encoding="utf-8")
         assert ".spatial-canvas-viewport:focus-visible" in canvas_css
+
+
+class TestSettingsServiceConcurrency:
+    @pytest.mark.asyncio
+    async def test_set_override_concurrent_rapid_calls_no_integrity_error(
+        self, tmp_path: Path
+    ) -> None:
+        db_path = tmp_path / "settings_concurrency.db"
+        engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}")
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+
+            session_factory = async_sessionmaker(engine, expire_on_commit=False)
+            user_id = uuid.uuid4()
+            async with session_factory() as setup_db:
+                setup_db.add(
+                    User(id=user_id, email="concurrency@example.com", role="owner")
+                )
+                await setup_db.commit()
+
+            svc = SettingsService()
+
+            async def _write(val: str) -> None:
+                async with session_factory() as db:
+                    await svc.set_override(
+                        user_id, "core.showAdminInSidebar", val, db
+                    )
+
+            # Fire 12 concurrent upserts on the same (user_id, key) before any row exists
+            await asyncio.gather(
+                *[_write("true" if i % 2 == 0 else "false") for i in range(12)]
+            )
+
+            async with session_factory() as verify_db:
+                rows = (
+                    await verify_db.execute(
+                        select(UserSetting).where(
+                            UserSetting.user_id == user_id,
+                            UserSetting.key == "core.showAdminInSidebar",
+                        )
+                    )
+                ).scalars().all()
+                assert len(rows) == 1
+                assert rows[0].value in {"true", "false"}
+
+                # Sequential rapid toggles converge cleanly on final value
+                await svc.set_override(
+                    user_id, "core.showAdminInSidebar", "true", verify_db
+                )
+                await svc.set_override(
+                    user_id, "core.showAdminInSidebar", "false", verify_db
+                )
+                overrides = await svc.get_user_overrides(user_id, verify_db)
+                assert overrides["core.showAdminInSidebar"] == "false"
+
+                await svc.reset_override(
+                    user_id, "core.showAdminInSidebar", verify_db
+                )
+                assert await svc.get_user_overrides(user_id, verify_db) == {}
+        finally:
+            await engine.dispose()
+
+
+class TestSplitPaneAndSidebarErrorHandling:
+    def test_resolve_active_lint_target_iri_handles_split_panes_and_non_object_tabs(
+        self,
+    ) -> None:
+        workspace_js = (JS_DIR / "workspace.js").read_text(encoding="utf-8")
+        layout_js = (JS_DIR / "workspace-layout.js").read_text(encoding="utf-8")
+        assert "(params && params.iri) || id" in workspace_js
+        assert "(params && params.iri) || panel.id" in layout_js
+
+        if not shutil.which("node"):
+            pytest.skip("node not installed")
+
+        match = re.search(
+            r"function _resolveActiveLintTargetIri\(\)\s*\{.*?\n  \}",
+            workspace_js,
+            re.DOTALL,
+        )
+        assert match is not None
+        fn_src = match.group(0)
+
+        script = f"""
+const vm = require('vm');
+const sandbox = {{
+  window: {{ SemPKM: {{ _dockview: {{ activePanel: null }} }} }},
+  document: {{ querySelector: () => null }},
+}};
+vm.runInNewContext({json.dumps(fn_src)} + '; this._resolveActiveLintTargetIri = _resolveActiveLintTargetIri;', sandbox);
+const resolve = sandbox._resolveActiveLintTargetIri;
+
+sandbox.window.SemPKM._dockview.activePanel = {{
+  id: 'urn:sempkm:note:1',
+  params: {{ iri: 'urn:sempkm:note:1', isView: false, isSpecial: false }},
+}};
+const primary = resolve();
+
+sandbox.window.SemPKM._dockview.activePanel = {{
+  id: 'urn:sempkm:note:1-split-1732915000000',
+  params: {{ iri: 'urn:sempkm:note:1', isView: false, isSpecial: false }},
+}};
+const splitObj = resolve();
+
+sandbox.window.SemPKM._dockview.activePanel = {{
+  id: 'view:table-split-1732915000000',
+  params: {{ isView: true, isSpecial: false }},
+}};
+const splitView = resolve();
+
+sandbox.window.SemPKM._dockview.activePanel = {{
+  id: 'special:home-split-1732915000000',
+  params: {{ isView: false, isSpecial: true }},
+}};
+const splitSpecial = resolve();
+
+sandbox.window.SemPKM._dockview.activePanel = {{
+  id: '__new-object-1732915000000',
+  params: {{ isView: false, isSpecial: false }},
+}};
+const newObj = resolve();
+
+console.log(JSON.stringify({{ primary, splitObj, splitView, splitSpecial, newObj }}));
+"""
+        proc = subprocess.run(
+            ["node", "-e", script],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        out = json.loads(proc.stdout)
+        assert out["primary"] == "urn:sempkm:note:1"
+        assert out["splitObj"] == "urn:sempkm:note:1"
+        assert out["splitView"] is None
+        assert out["splitSpecial"] is None
+        assert out["newObj"] is None
+
+    def test_sidebar_js_reverts_and_logs_on_setting_save_failure(self) -> None:
+        if not shutil.which("node"):
+            pytest.skip("node not installed")
+
+        sidebar_path = JS_DIR / "sidebar.js"
+        script = f"""
+const fs = require('fs');
+const vm = require('vm');
+const src = fs.readFileSync({json.dumps(str(sidebar_path))}, 'utf8');
+
+const storage = new Map();
+const errors = [];
+const toasts = [];
+const callOrder = [];
+
+function makeEl(id) {{
+  return {{
+    id,
+    disabled: false,
+    textContent: '',
+    attrs: {{}},
+    classList: {{ contains: () => false, add: () => {{}}, remove: () => {{}}, toggle: () => false }},
+    setAttribute(k, v) {{ this.attrs[k] = String(v); }},
+    removeAttribute(k) {{ delete this.attrs[k]; }},
+    addEventListener() {{}},
+  }};
+}}
+
+const els = {{
+  'toggle-admin-nav-btn': makeEl('toggle-admin-nav-btn'),
+  'admin-nav-badge': makeEl('admin-nav-badge'),
+  'toggle-dev-mode-btn': makeEl('toggle-dev-mode-btn'),
+  'dev-mode-badge': makeEl('dev-mode-badge'),
+}};
+
+let mode = 'reject';
+let releaseFirst = null;
+const sandbox = {{
+  console: {{ error: (...args) => errors.push(args.join(' ')), log: () => {{}}, warn: () => {{}} }},
+  localStorage: {{
+    getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+    setItem: (k, v) => storage.set(k, String(v)),
+    removeItem: (k) => storage.delete(k),
+  }},
+  document: {{
+    readyState: 'complete',
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    getElementById: (id) => els[id] || null,
+    addEventListener: () => {{}},
+  }},
+  window: {{
+    location: {{ pathname: '/browser/' }},
+    SemPKM: {{ showToast: (msg) => toasts.push(msg) }},
+    SemPKMSettings: {{
+      set: (key, val) => {{
+        callOrder.push([key, val]);
+        if (mode === 'reject') {{
+          return Promise.reject(new Error('HTTP 500'));
+        }}
+        if (mode === 'deferFirst' && callOrder.length === 1) {{
+          return new Promise((resolve) => {{ releaseFirst = resolve; }});
+        }}
+        return Promise.resolve({{ ok: true }});
+      }},
+      fetch: () => Promise.resolve({{}}),
+    }},
+    addEventListener: () => {{}},
+  }},
+  setTimeout,
+  Promise,
+}};
+
+vm.runInNewContext(src, sandbox);
+
+(async () => {{
+  const ok1 = await sandbox.window.SemPKM.toggleAdminNav();
+  const afterReject = {{
+    ok1,
+    ls: storage.get('sempkm_show_admin'),
+    badge: els['admin-nav-badge'].textContent,
+    ariaPressed: els['toggle-admin-nav-btn'].attrs['aria-pressed'],
+    disabled: els['toggle-admin-nav-btn'].disabled,
+    errorsCount: errors.length,
+    toastsCount: toasts.length,
+  }};
+
+  // Now test serialization: trigger two toggles while first is deferred
+  callOrder.length = 0;
+  mode = 'deferFirst';
+  const p1 = sandbox.window.SemPKM.toggleDeveloperMode();
+  const p2 = sandbox.window.SemPKM.toggleDeveloperMode();
+  await Promise.resolve();
+  await Promise.resolve();
+  const callsWhileFirstPending = callOrder.slice();
+  releaseFirst({{ ok: true }});
+  await Promise.all([p1, p2]);
+
+  console.log(JSON.stringify({{
+    afterReject,
+    callsWhileFirstPending,
+    callsAfterBothDone: callOrder,
+    finalDevLs: storage.get('sempkm_dev_mode'),
+    finalDevDisabled: els['toggle-dev-mode-btn'].disabled,
+  }}));
+}})();
+"""
+        proc = subprocess.run(
+            ["node", "-e", script],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        out = json.loads(proc.stdout)
+        assert out["afterReject"]["ok1"] is False
+        assert out["afterReject"]["ls"] == "false"
+        assert out["afterReject"]["badge"] == "Off"
+        assert out["afterReject"]["ariaPressed"] == "false"
+        assert out["afterReject"]["disabled"] is False
+        assert out["afterReject"]["errorsCount"] >= 1
+        assert out["afterReject"]["toastsCount"] == 1
+
+        # Second call did NOT start until first settled
+        assert out["callsWhileFirstPending"] == [["core.developerMode", "true"]]
+        assert out["callsAfterBothDone"] == [
+            ["core.developerMode", "true"],
+            ["core.developerMode", "false"],
+        ]
+        assert out["finalDevLs"] == "false"
+        assert out["finalDevDisabled"] is False

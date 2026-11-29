@@ -14,6 +14,18 @@ import { SEED } from '../../fixtures/seed-data';
 import { waitForWorkspace, waitForIdle } from '../../helpers/wait-for';
 
 test.describe('Workspace Shell Density & Accessibility Polish', () => {
+  test.beforeEach(async ({ ownerRequest }) => {
+    const res1 = await ownerRequest.delete(`${BASE_URL}/browser/settings/core.showAdminInSidebar`);
+    const res2 = await ownerRequest.delete(`${BASE_URL}/browser/settings/core.developerMode`);
+    expect(res1.ok()).toBeTruthy();
+    expect(res2.ok()).toBeTruthy();
+  });
+
+  test.afterEach(async ({ ownerRequest }) => {
+    await ownerRequest.delete(`${BASE_URL}/browser/settings/core.showAdminInSidebar`);
+    await ownerRequest.delete(`${BASE_URL}/browser/settings/core.developerMode`);
+  });
+
   test('48px icon rail default, Alt+Shift+\\ toggle, Admin/Debug visibility toggles, and Import submenu', async ({ ownerPage }) => {
     await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
@@ -76,16 +88,33 @@ test.describe('Workspace Shell Density & Accessibility Polish', () => {
     await expect(popover).toBeVisible();
     await expect(popover.locator('a[href="/admin/"]')).toBeVisible();
 
+    const waitAdminOn = ownerPage.waitForResponse(
+      (r) => r.url().includes('/browser/settings/core.showAdminInSidebar') && r.request().method() === 'PUT'
+    );
     await ownerPage.locator('#toggle-admin-nav-btn').click();
+    expect((await waitAdminOn).status()).toBe(200);
     await expect(adminGroup).toBeVisible();
 
+    const waitDevOn = ownerPage.waitForResponse(
+      (r) => r.url().includes('/browser/settings/core.developerMode') && r.request().method() === 'PUT'
+    );
     await ownerPage.locator('#toggle-dev-mode-btn').click();
+    expect((await waitDevOn).status()).toBe(200);
     await expect(debugGroup).toBeVisible();
 
-    // Toggle back off so owner settings return to clean default
+    // Toggle back off and await PUT responses so owner settings return to clean default
+    const waitAdminOff = ownerPage.waitForResponse(
+      (r) => r.url().includes('/browser/settings/core.showAdminInSidebar') && r.request().method() === 'PUT'
+    );
     await ownerPage.locator('#toggle-admin-nav-btn').click();
-    await ownerPage.locator('#toggle-dev-mode-btn').click();
+    expect((await waitAdminOff).status()).toBe(200);
     await expect(adminGroup).toBeHidden();
+
+    const waitDevOff = ownerPage.waitForResponse(
+      (r) => r.url().includes('/browser/settings/core.developerMode') && r.request().method() === 'PUT'
+    );
+    await ownerPage.locator('#toggle-dev-mode-btn').click();
+    expect((await waitDevOff).status()).toBe(200);
     await expect(debugGroup).toBeHidden();
   });
 
@@ -113,21 +142,22 @@ test.describe('Workspace Shell Density & Accessibility Polish', () => {
     expect(inboxOpen).toBeNull();
 
     // 3. :focus-visible produces a visible outline on keyboard-tabbed controls
-    await ownerPage.locator('#quick-capture-btn').focus();
+    await ownerPage.locator('#app-sidebar .sidebar-toggle').focus();
+    await ownerPage.keyboard.press('Tab');
     const focusStyles = await ownerPage.evaluate(() => {
-      const btn = document.getElementById('quick-capture-btn');
-      if (!btn) return null;
-      const cs = getComputedStyle(btn);
+      const el = document.activeElement as HTMLElement | null;
+      if (!el || el === document.body) return null;
+      const cs = getComputedStyle(el);
       return {
-        matchesFocusVisible: btn.matches(':focus-visible'),
+        matchesFocusVisible: el.matches(':focus-visible'),
         outlineStyle: cs.outlineStyle,
         outlineWidth: cs.outlineWidth,
       };
     });
     expect(focusStyles).not.toBeNull();
-    if (focusStyles!.matchesFocusVisible) {
-      expect(focusStyles!.outlineStyle).not.toBe('none');
-    }
+    expect(focusStyles!.matchesFocusVisible).toBe(true);
+    expect(focusStyles!.outlineStyle).not.toBe('none');
+    expect(parseFloat(focusStyles!.outlineWidth)).toBeGreaterThan(0);
 
     // 4. prefers-reduced-motion: reduce applies crossfade without 3D transform on .object-face*
     await ownerPage.evaluate(({ iri, title }) => {
@@ -146,5 +176,26 @@ test.describe('Workspace Shell Density & Accessibility Polish', () => {
     expect(motionRule.innerTransform).toBe('none');
     // Under prefers-reduced-motion: reduce, transition duration is reduced to <= 0.01s
     expect(parseFloat(motionRule.faceTransitionDuration)).toBeLessThanOrEqual(0.02);
+
+    // 5. Split-pane active object tab resolves real params.iri (not synthetic -split-<ts> id) for lint
+    const lintRespPromise = ownerPage.waitForResponse(
+      (r) => r.url().includes('/browser/lint/') && r.request().method() === 'GET'
+    );
+    await ownerPage.keyboard.press('Alt+Backslash');
+    const lintResp = await lintRespPromise;
+    expect(lintResp.url()).not.toContain('-split-');
+    expect(decodeURIComponent(lintResp.url())).toContain(SEED.notes.architecture.iri);
+
+    const splitLintResolution = await ownerPage.evaluate(() => {
+      const dv = (window as any).SemPKM._dockview;
+      return {
+        activePanelId: dv && dv.activePanel ? dv.activePanel.id : null,
+        resolvedLintIri: (window as any).SemPKM._resolveActiveLintTargetIri
+          ? (window as any).SemPKM._resolveActiveLintTargetIri()
+          : null,
+      };
+    });
+    expect(splitLintResolution.activePanelId).toContain('-split-');
+    expect(splitLintResolution.resolvedLintIri).toBe(SEED.notes.architecture.iri);
   });
 });
