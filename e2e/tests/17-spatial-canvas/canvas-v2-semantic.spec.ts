@@ -33,6 +33,14 @@ async function openCanvas(page: any) {
     undefined,
     { timeout: 15000 },
   );
+  // Reset viewport pan/zoom so saved user sessions cannot push test nodes off-screen
+  await page.evaluate(() => {
+    (window as any).SemPKMCanvas?.importState?.({
+      nodes: [],
+      edges: [],
+      viewport: { x: 0, y: 0, zoom: 1 },
+    });
+  });
 }
 
 /** Perform a pointer drag between two screen coordinates. */
