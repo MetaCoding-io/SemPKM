@@ -367,6 +367,13 @@
                 hx-trigger="click once">
             <i data-lucide="git-branch"></i> Relationships
         </button>
+        <button class="model-tab" role="tab" aria-selected="false" data-tab="migrations" data-action="call" data-fn="switchModelTab" data-arg0="migrations"
+                hx-get="/admin/models/{{ detail.info.model_id }}/migrations"
+                hx-target="#migrations-content"
+                hx-swap="innerHTML"
+                hx-trigger="click once">
+            <i data-lucide="history"></i> Migrations
+        </button>
         <button class="model-tab" role="tab" aria-selected="false" data-tab="inference" data-action="call" data-fn="switchModelTab" data-arg0="inference"
                 hx-get="/admin/models/{{ detail.info.model_id }}/entailment"
                 hx-target="#inference-content"
@@ -724,6 +731,15 @@
         </div>
     </div>
 
+    <!-- Migrations Tab Panel -->
+    <div id="migrations-panel" class="model-tab-panel" style="display:none;">
+        <div id="migrations-content">
+            <div class="diagram-loading">
+                <i data-lucide="loader-2" class="spin"></i> Loading migrations...
+            </div>
+        </div>
+    </div>
+
     <!-- Inference Settings Tab Panel -->
     <div id="inference-panel" class="model-tab-panel" style="display:none;">
         <div id="inference-content">
@@ -982,6 +998,7 @@
             shapes: 'shapes-panel',
             docs: 'docs-panel',
             relationships: 'relationships-panel',
+            migrations: 'migrations-panel',
             inference: 'inference-panel'
         };
         Object.keys(panels).forEach(function(key) {
@@ -1051,6 +1068,12 @@
     if (inferenceEl) {
         inferenceEl.addEventListener('htmx:afterSwap', function() {
             enhanceInferenceExamples(inferenceEl);
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        });
+    }
+    var migrationsEl = document.getElementById('migrations-content');
+    if (migrationsEl) {
+        migrationsEl.addEventListener('htmx:afterSwap', function() {
             if (typeof lucide !== 'undefined') lucide.createIcons();
         });
     }
