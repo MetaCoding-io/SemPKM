@@ -404,6 +404,8 @@ async function build() {
     'canvas-frames.js',
     'canvas-mindmap.js',
     'canvas-promote.js',
+    'canvas-convo.js',
+    'canvas-interop.js',
     'canvas-engine.js',
   ];
 

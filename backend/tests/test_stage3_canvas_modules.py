@@ -383,6 +383,8 @@ def test_stage3_modules_syntax_and_build_order() -> None:
         "canvas-frames.js",
         "canvas-mindmap.js",
         "canvas-promote.js",
+        "canvas-convo.js",
+        "canvas-interop.js",
         "canvas-engine.js",
     ]
 

@@ -1,13 +1,41 @@
 /**
- * SemPKM Spatial Canvas — Persistent Embed Layer & 3-Tab Embed Picker
+ * SemPKM Spatial Canvas — Persistent Embed Layer, htmx-Native Live Blocks & Nested Canvas Portals
  *
- * Preserves MAX_EMBEDS = 8, persistent .spatial-canvas-embed-layer iframes,
- * 3-tab picker (Views / Dashboards / Queries), and nodeType: 'embed' contract.
+ * Exposes window.SemPKMCanvasEmbeds (and __SemPKMCanvasModules.embeds / module.exports):
+ * - Preserves MAX_EMBEDS = 8, persistent .spatial-canvas-embed-layer iframes,
+ *   3-tab iframe strip (Views / Dashboards / Queries in .canvas-embed-picker-tabs),
+ *   and nodeType: 'embed' contract for 100% E2E backward compatibility.
+ * - Adds lightweight cap-free Blocks (htmx-native live fragments) & Portals
+ *   (Nested Canvases via SemPKMCanvasInterop.createPortalNode) tabs.
+ * - Exports renderHtmxBlockBody(state, node, bodyEl, opts) for canvas-nodes.js.
  */
 (function (root) {
   'use strict';
 
   var SVG_X = '<svg class="spatial-icon spatial-icon-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
+
+  var HTMX_BLOCK_ITEMS = [
+    {
+      kind: 'htmx-embed',
+      blockType: 'stat-card',
+      label: 'Graph Stats Card',
+      description: 'Live object, type & edge counts',
+      blockConfig: { label: 'Graph Stats Card' },
+      width: 300,
+      height: 192,
+    },
+    {
+      kind: 'htmx-embed',
+      blockType: 'sparql-summary',
+      label: 'Live Type Summary',
+      description: 'Compact live table of recent graph objects',
+      blockConfig: { label: 'Live Type Summary' },
+      width: 340,
+      height: 240,
+    },
+  ];
+
+  var htmxBlockCounter = 0;
 
   function escapeHtml(value) {
     return String(value == null ? '' : value)
@@ -18,16 +46,128 @@
       .replace(/'/g, '&#39;');
   }
 
+  function getApiFetch() {
+    if (typeof root.apiFetch === 'function') return root.apiFetch;
+    if (typeof fetch === 'function') return fetch;
+    return function () { return Promise.reject(new Error('fetch unavailable')); };
+  }
+
+  function nextHtmxBlockId() {
+    htmxBlockCounter += 1;
+    return 'htmx_' + Date.now().toString(36) + '_' + htmxBlockCounter + '_' + Math.random().toString(36).slice(2, 6);
+  }
+
   function countEmbeds(state) {
     var count = 0;
-    for (var i = 0; i < state.nodes.length; i++) {
-      if (state.nodes[i].nodeType === 'embed') count++;
+    var nodes = (state && Array.isArray(state.nodes)) ? state.nodes : [];
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i].nodeType === 'embed') count++;
     }
     return count;
   }
 
+  function getInteropMod() {
+    return (root && root.SemPKMCanvasInterop)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.interop)
+      || null;
+  }
+
+  function addHtmxBlockNode(state, deps, config, clientX, clientY, onMutate) {
+    if (!state || !config) return false;
+    if (!Array.isArray(state.nodes)) state.nodes = [];
+    var world = (deps && deps.viewport && typeof deps.viewport.screenToWorld === 'function')
+      ? deps.viewport.screenToWorld(state, clientX, clientY)
+      : { x: Number(clientX || 120), y: Number(clientY || 120) };
+    var snapFn = (deps && deps.state && typeof deps.state.snapToGrid === 'function')
+      ? deps.state.snapToGrid
+      : function (v) { return Math.round(Number(v || 0) / 24) * 24; };
+
+    var label = config.label || 'Live Block';
+    var blockType = config.blockType || 'stat-card';
+    var blockConfig = Object.assign({ label: label }, config.blockConfig || {});
+
+    state.nodes.push({
+      id: config.id || nextHtmxBlockId(),
+      storage: 'ephemeral',
+      nodeType: 'htmx-embed',
+      title: label,
+      uri: '',
+      x: snapFn(world.x),
+      y: snapFn(world.y),
+      width: Number(config.width || 312),
+      height: Number(config.height || 216),
+      markdown: '',
+      collapsed: false,
+      blockType: blockType,
+      blockConfig: blockConfig,
+    });
+
+    if (typeof onMutate === 'function') {
+      onMutate('Live block added: ' + label);
+    }
+    return true;
+  }
+
+  function addPortalFromConfig(state, deps, config, clientX, clientY, onMutate) {
+    if (!state || !config) return false;
+    var world = (deps && deps.viewport && typeof deps.viewport.screenToWorld === 'function')
+      ? deps.viewport.screenToWorld(state, clientX, clientY)
+      : { x: Number(clientX || 120), y: Number(clientY || 120) };
+    var snapFn = (deps && deps.state && typeof deps.state.snapToGrid === 'function')
+      ? deps.state.snapToGrid
+      : function (v) { return Math.round(Number(v || 0) / 24) * 24; };
+
+    var interop = getInteropMod();
+    var node;
+    if (interop && typeof interop.createPortalNode === 'function') {
+      node = interop.createPortalNode(state, {
+        sessionId: config.sessionId || config.portalSessionId || '',
+        name: config.name || config.label || 'Linked Canvas',
+        x: snapFn(world.x),
+        y: snapFn(world.y),
+        nodeCount: Number(config.nodeCount || 0),
+      });
+    } else {
+      if (!Array.isArray(state.nodes)) state.nodes = [];
+      node = {
+        id: 'portal_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+        storage: 'ephemeral',
+        nodeType: 'portal',
+        portalSessionId: String(config.sessionId || config.portalSessionId || ''),
+        title: String(config.name || config.label || 'Linked Canvas'),
+        uri: '',
+        x: snapFn(world.x),
+        y: snapFn(world.y),
+        width: 260,
+        height: 116,
+        markdown: '',
+        collapsed: false,
+        portalMeta: { nodeCount: Number(config.nodeCount || 0) },
+      };
+      state.nodes.push(node);
+    }
+
+    if (typeof onMutate === 'function') {
+      onMutate('Portal added: ' + (node.title || 'Linked Canvas'));
+    }
+    return true;
+  }
+
   function addEmbedNode(state, deps, embedConfig, clientX, clientY, onMutate) {
-    if (!embedConfig || !embedConfig.url) return false;
+    if (!embedConfig) return false;
+
+    // Lightweight htmx-native live block — zero iframe cap!
+    if (embedConfig.kind === 'htmx-embed' || embedConfig.nodeType === 'htmx-embed') {
+      return addHtmxBlockNode(state, deps, embedConfig, clientX, clientY, onMutate);
+    }
+
+    // Nested Canvas Portal — zero iframe cap!
+    if (embedConfig.kind === 'portal' || embedConfig.nodeType === 'portal') {
+      return addPortalFromConfig(state, deps, embedConfig, clientX, clientY, onMutate);
+    }
+
+    // Standard ?embed=1 iframe embed — strictly capped at MAX_EMBEDS = 8
+    if (!embedConfig.url) return false;
     var maxEmbeds = deps.state.MAX_EMBEDS;
     if (countEmbeds(state) >= maxEmbeds) {
       if (window.SemPKM && window.SemPKM.showToast) {
@@ -58,6 +198,83 @@
       onMutate('Embed added: ' + (embedConfig.label || embedConfig.url));
     }
     return true;
+  }
+
+  /**
+   * Build the /api/canvas/htmx-block query URL for an htmx-embed card.
+   */
+  function buildHtmxBlockUrl(node) {
+    var blockType = (node && node.blockType) || 'stat-card';
+    var cfg = (node && node.blockConfig) || {};
+    var params = ['block_type=' + encodeURIComponent(blockType)];
+    if (cfg.label || (node && node.title)) {
+      params.push('label=' + encodeURIComponent(cfg.label || node.title));
+    }
+    if (cfg.iri) {
+      params.push('iri=' + encodeURIComponent(cfg.iri));
+    }
+    if (cfg.typeIri || cfg.type_iri) {
+      params.push('type_iri=' + encodeURIComponent(cfg.typeIri || cfg.type_iri));
+    }
+    if (cfg.queryId || cfg.query_id) {
+      params.push('query_id=' + encodeURIComponent(cfg.queryId || cfg.query_id));
+    }
+    return '/api/canvas/htmx-block?' + params.join('&');
+  }
+
+  /**
+   * Render / hydrate an htmx-native live block inside .spatial-node-htmx-embed body.
+   * Fetches /api/canvas/htmx-block?... and invokes htmx.process() + scoped lucide.createIcons().
+   */
+  function renderHtmxBlockBody(state, node, bodyEl, opts) {
+    if (!node || !bodyEl) return Promise.resolve({ ok: false });
+    var o = opts || {};
+    var forceRefresh = !!o.forceRefresh;
+    var url = buildHtmxBlockUrl(node);
+
+    // Avoid redundant network fetches during drag/resize re-renders unless forced
+    var loadedKey = bodyEl.dataset ? bodyEl.dataset.htmxBlockKey : (typeof bodyEl.getAttribute === 'function' ? bodyEl.getAttribute('data-htmx-block-key') : null);
+    if (!forceRefresh && loadedKey === url && bodyEl.dataset && bodyEl.dataset.htmxBlockLoaded === '1') {
+      return Promise.resolve({ ok: true, cached: true, url: url });
+    }
+
+    if (bodyEl.dataset) {
+      bodyEl.dataset.htmxBlockKey = url;
+      bodyEl.dataset.htmxBlockLoaded = 'loading';
+    }
+    bodyEl.innerHTML = '<div class="spatial-htmx-block-loading">Loading live block\u2026</div>';
+
+    var fetchImpl = (typeof o.fetchFn === 'function') ? o.fetchFn : getApiFetch();
+    return Promise.resolve()
+      .then(function () {
+        return fetchImpl(url, {
+          headers: { 'HX-Request': 'true' },
+          silent: true,
+        });
+      })
+      .then(function (resp) {
+        if (!resp || (typeof resp.ok === 'boolean' && !resp.ok)) {
+          throw new Error('HTTP ' + (resp ? resp.status : 'error'));
+        }
+        return resp.text();
+      })
+      .then(function (html) {
+        bodyEl.innerHTML = html || '<div class="spatial-htmx-block-empty">No data</div>';
+        if (bodyEl.dataset) bodyEl.dataset.htmxBlockLoaded = '1';
+
+        if (root.htmx && typeof root.htmx.process === 'function') {
+          try { root.htmx.process(bodyEl); } catch (_) {}
+        }
+        if (root.lucide && typeof root.lucide.createIcons === 'function') {
+          try { root.lucide.createIcons({ root: bodyEl }); } catch (_) {}
+        }
+        return { ok: true, url: url, html: html };
+      })
+      .catch(function (err) {
+        if (bodyEl.dataset) bodyEl.dataset.htmxBlockLoaded = 'error';
+        bodyEl.innerHTML = '<div class="spatial-htmx-block-error">Failed to load live block</div>';
+        return { ok: false, url: url, error: err && err.message ? err.message : 'error' };
+      });
   }
 
   /**
@@ -95,7 +312,7 @@
           '</header>',
           '<div class="spatial-node-embed-body">',
             '<iframe src="', escapeHtml(eNode.embedConfig.url), '" class="spatial-embed-iframe" loading="lazy"></iframe>',
-            '<div class="spatial-embed-loading">Loading…</div>',
+            '<div class="spatial-embed-loading">Loading\u2026</div>',
           '</div>',
           '<div class="spatial-node-resize-handle"></div>',
           '<div class="spatial-node-resize-handle-right"></div>',
@@ -157,6 +374,27 @@
       var qname = item.name || 'Query';
       return { type: 'query', id: qid, url: '/browser/sparql-result/' + encodeURIComponent(qid) + '?embed=1', label: qname };
     }
+    if (tab === 'blocks') {
+      return {
+        kind: 'htmx-embed',
+        blockType: item.blockType || 'stat-card',
+        label: item.label || 'Live Block',
+        blockConfig: item.blockConfig || { label: item.label || 'Live Block' },
+        width: item.width || 312,
+        height: item.height || 216,
+      };
+    }
+    if (tab === 'portals') {
+      var pid = item.id || item.session_id || '';
+      var pname = item.name || 'Linked Canvas';
+      return {
+        kind: 'portal',
+        sessionId: pid,
+        name: pname,
+        label: pname,
+        nodeCount: Number(item.node_count !== undefined ? item.node_count : (item.nodeCount || 0)) || 0,
+      };
+    }
     return null;
   }
 
@@ -170,7 +408,7 @@
     var vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
     var vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 720;
     var pickerW = 280;
-    var pickerH = 320;
+    var pickerH = 340;
     var desiredLeft = (typeof rect.right === 'number' && rect.right > 0) ? (rect.right - pickerW) : (rect.left || 240);
     var left = Math.max(12, Math.min(vw - pickerW - 12, desiredLeft));
     var top = Math.max(12, Math.min(vh - pickerH - 12, (rect.bottom || 84) + 6));
@@ -214,7 +452,53 @@
     if (!state.embedPickerEl) return;
     var body = state.embedPickerEl.querySelector('.canvas-embed-picker-body');
     if (!body) return;
-    body.innerHTML = '<div class="canvas-embed-picker-loading">Loading…</div>';
+
+    // Lightweight htmx-native Blocks tab — immediate, zero iframe cap
+    if (tab === 'blocks') {
+      var blocksHtml = HTMX_BLOCK_ITEMS.map(function (item) {
+        var config = buildEmbedConfig('blocks', item);
+        return '<div class="canvas-embed-picker-item canvas-embed-picker-item--block" data-config=\'' + escapeHtml(JSON.stringify(config)) + '\'>'
+          + escapeHtml(item.label)
+          + '</div>';
+      }).join('');
+      body.innerHTML = blocksHtml;
+      return;
+    }
+
+    body.innerHTML = '<div class="canvas-embed-picker-loading">Loading\u2026</div>';
+
+    // Nested Canvas Portals tab — lists other saved canvases
+    if (tab === 'portals') {
+      fetchFn('/api/canvas/sessions/list', { silent: true })
+        .then(function (r) {
+          if (!r || (typeof r.ok === 'boolean' && !r.ok)) throw new Error('HTTP error');
+          return r.json();
+        })
+        .then(function (data) {
+          var sessions = Array.isArray(data)
+            ? data
+            : (data && Array.isArray(data.sessions) ? data.sessions : []);
+          var currentId = state && state.currentSessionId;
+          var others = sessions.filter(function (s) {
+            return s && s.id && (!currentId || s.id !== currentId);
+          });
+          if (others.length === 0) {
+            body.innerHTML = '<div class="canvas-embed-picker-empty">No other saved canvases</div>';
+            return;
+          }
+          var portalsHtml = others.map(function (s) {
+            var config = buildEmbedConfig('portals', s);
+            return '<div class="canvas-embed-picker-item canvas-embed-picker-item--portal" data-config=\'' + escapeHtml(JSON.stringify(config)) + '\'>'
+              + escapeHtml(config.label)
+              + '</div>';
+          }).join('');
+          body.innerHTML = portalsHtml;
+        })
+        .catch(function () {
+          body.innerHTML = '<div class="canvas-embed-picker-empty">Failed to load canvases</div>';
+        });
+      return;
+    }
 
     var urls = {
       views: '/browser/views/available',
@@ -250,6 +534,18 @@
       });
   }
 
+  function updatePickerActiveTabButtons(picker, activeTab) {
+    if (!picker || !picker.querySelectorAll) return;
+    var allBtns = picker.querySelectorAll('button[data-tab]');
+    for (var i = 0; i < allBtns.length; i++) {
+      var b = allBtns[i];
+      var bTab = b.dataset ? b.dataset.tab : b.getAttribute('data-tab');
+      var isAct = bTab === activeTab;
+      b.classList.toggle('active', isAct);
+      b.classList.toggle('is-active', isAct);
+    }
+  }
+
   function openEmbedPicker(state, deps, anchorEl, fetchFn, onAddEmbed) {
     // Re-create if removed from DOM (e.g. by E2E cleanup)
     if (state.embedPickerEl && state.embedPickerEl.isConnected === false) {
@@ -267,40 +563,42 @@
       try { root.__sempkmActiveCanvasPopover.close(); } catch (_) {}
     }
 
-    if (countEmbeds(state) >= deps.state.MAX_EMBEDS) {
-      if (window.SemPKM && window.SemPKM.showToast) {
-        window.SemPKM.showToast('Maximum of ' + deps.state.MAX_EMBEDS + ' embeds reached');
-      }
-      return;
-    }
-
     if (!state.embedPickerEl) {
       var picker = document.createElement('div');
       picker.className = 'canvas-embed-picker';
       if (typeof picker.setAttribute === 'function') {
         picker.setAttribute('role', 'dialog');
-        picker.setAttribute('aria-label', 'Embed view, dashboard, or query');
+        picker.setAttribute('aria-label', 'Embed view, dashboard, query, block, or portal');
       }
+      // Keep exact 3 iframe tabs inside .canvas-embed-picker-tabs for canvas-embeds.spec.ts:158,
+      // and place lightweight cap-free Blocks & Portals tabs in .canvas-embed-picker-tabs-extra.
       picker.innerHTML = [
         '<div class="canvas-embed-picker-tabs">',
           '<button class="active" data-tab="views" type="button">Views</button>',
           '<button data-tab="dashboards" type="button">Dashboards</button>',
           '<button data-tab="queries" type="button">Queries</button>',
         '</div>',
+        '<div class="canvas-embed-picker-tabs-extra spatial-popover-tabs" role="tablist" aria-label="Lightweight Blocks and Portals">',
+          '<button class="spatial-popover-tab" data-tab="blocks" type="button">Blocks</button>',
+          '<button class="spatial-popover-tab" data-tab="portals" type="button">Portals</button>',
+        '</div>',
         '<div class="canvas-embed-picker-body">',
-          '<div class="canvas-embed-picker-loading">Loading…</div>',
+          '<div class="canvas-embed-picker-loading">Loading\u2026</div>',
         '</div>',
       ].join('');
 
-      picker.querySelector('.canvas-embed-picker-tabs').addEventListener('click', function (e) {
-        var btn = e.target.closest('button[data-tab]');
+      function onTabClick(e) {
+        var btn = e.target && e.target.closest ? e.target.closest('button[data-tab]') : null;
         if (!btn) return;
-        state.embedPickerActiveTab = btn.dataset.tab;
-        picker.querySelectorAll('.canvas-embed-picker-tabs button').forEach(function (b) {
-          b.classList.toggle('active', b.dataset.tab === state.embedPickerActiveTab);
-        });
+        state.embedPickerActiveTab = btn.dataset ? btn.dataset.tab : btn.getAttribute('data-tab');
+        updatePickerActiveTabButtons(picker, state.embedPickerActiveTab);
         fetchEmbedPickerTab(state, state.embedPickerActiveTab, fetchFn);
-      });
+      }
+
+      var iframeTabStrip = picker.querySelector('.canvas-embed-picker-tabs');
+      if (iframeTabStrip) iframeTabStrip.addEventListener('click', onTabClick);
+      var extraTabStrip = picker.querySelector('.canvas-embed-picker-tabs-extra');
+      if (extraTabStrip) extraTabStrip.addEventListener('click', onTabClick);
 
       picker.querySelector('.canvas-embed-picker-body').addEventListener('click', function (e) {
         var item = e.target.closest('.canvas-embed-picker-item');
@@ -329,11 +627,10 @@
 
     positionEmbedPicker(state.embedPickerEl, anchorEl, state);
     state.embedPickerEl.style.display = '';
-    state.embedPickerActiveTab = 'views';
-    state.embedPickerEl.querySelectorAll('.canvas-embed-picker-tabs button').forEach(function (b) {
-      b.classList.toggle('active', b.dataset.tab === 'views');
-    });
-    fetchEmbedPickerTab(state, 'views', fetchFn);
+    var initialTab = (deps && deps.state && countEmbeds(state) >= deps.state.MAX_EMBEDS) ? 'blocks' : 'views';
+    state.embedPickerActiveTab = initialTab;
+    updatePickerActiveTabButtons(state.embedPickerEl, initialTab);
+    fetchEmbedPickerTab(state, initialTab, fetchFn);
 
     root.__sempkmActiveCanvasPopover = {
       el: state.embedPickerEl,
@@ -365,8 +662,12 @@
   }
 
   var api = {
+    HTMX_BLOCK_ITEMS: HTMX_BLOCK_ITEMS,
     countEmbeds: countEmbeds,
     addEmbedNode: addEmbedNode,
+    addHtmxBlockNode: addHtmxBlockNode,
+    renderHtmxBlockBody: renderHtmxBlockBody,
+    buildHtmxBlockUrl: buildHtmxBlockUrl,
     syncEmbedLayer: syncEmbedLayer,
     buildEmbedConfig: buildEmbedConfig,
     positionEmbedPicker: positionEmbedPicker,
@@ -375,6 +676,7 @@
     destroyEmbedPicker: destroyEmbedPicker,
   };
 
+  root.SemPKMCanvasEmbeds = api;
   root.__SemPKMCanvasModules = root.__SemPKMCanvasModules || {};
   root.__SemPKMCanvasModules.embeds = api;
 
