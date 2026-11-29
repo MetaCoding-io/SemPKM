@@ -161,23 +161,30 @@ class TriplestoreClient:
             record_sparql_timing("sparql.construct", (time.monotonic() - t0) * 1000.0)
             return resp.content
 
-    async def insert_graph(self, turtle_data: str, graph_iri: str) -> None:
+    async def insert_graph(self, turtle_data: str | bytes, graph_iri: str) -> None:
         """Insert Turtle data into a named graph via RDF4J Graph Store protocol.
 
         POST to {repo_url}/statements?context=<graph_iri> with Turtle body.
         This avoids SPARQL INSERT DATA parsing issues with blank nodes
         by sending the data directly as Turtle content.
         """
+        raw_bytes = (
+            turtle_data.encode("utf-8")
+            if isinstance(turtle_data, str)
+            else turtle_data
+        )
         with tracer.start_as_current_span("sparql.insert_graph") as span:
             span.set_attribute("sparql.type", "INSERT_GRAPH")
             span.set_attribute("sparql.graph_iri", graph_iri)
             span.set_attribute("sparql.data_size", len(turtle_data))
+            if not raw_bytes.strip():
+                return
             t0 = time.monotonic()
             resp = await self._client.post(
                 f"{self._repo_url}/statements",
-                content=turtle_data.encode("utf-8"),
+                content=raw_bytes,
                 params={"context": f"<{graph_iri}>"},
-                headers={"Content-Type": "text/turtle"},
+                headers={"Content-Type": "text/turtle; charset=utf-8"},
             )
             resp.raise_for_status()
             record_sparql_timing(
