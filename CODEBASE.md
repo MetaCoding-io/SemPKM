@@ -104,7 +104,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 
 | Module | Purpose |
 |--------|---------|
-| `browser` | Main IDE-style workspace (nav tree, object tabs, forms, views, lint, explorer configs) plus Workspace Home, Quick Capture & object suggest (`browser/quickwins.py`: `/browser/home`, `/browser/quick-capture`, `/api/objects/suggest`) |
+| `browser` | Main IDE-style workspace (nav tree, object tabs, forms, views, lint, explorer configs) plus Workspace Home, Quick Capture, Daily Notes & object suggest (`browser/quickwins.py`: `/browser/home`, `/browser/quick-capture`, `/api/objects/suggest`; `browser/daily_notes.py`: `/browser/daily-notes/*`) |
 | `admin` | Admin portal (models + marketplace, webhooks, users, teams, API keys, applications, federation SPARQL-endpoint allowlist) |
 | `shell` | Top-level navigation pages, Docs & Tutorials hub (`GUIDE_SECTIONS` chapter registry) |
 | `debug` | SPARQL console, command executor (dev only) |
@@ -140,7 +140,7 @@ Vanilla JS modules under `frontend/static/js/` (IIFE, `window.SemPKM` namespace)
 |------|-------|
 | Core & Stage 1 primitives | `core-vendor.js` (esbuild bundle built by `frontend/build.js`), `lazy-loader.js` (on-demand vendor chunk loader), `island-host.js` (`<sempkm-island>` lifecycle + `AbortSignal`/resize/visibility), `command-client.js` (`SemPKM.command` + `@slot:` batches + Undo toasts + draft recovery), `ui-chrome.js` (top-layer toast stack, native `<dialog>` confirm/prompt, popovers, htmx error boundary), `event-bus.js` (cross-tab leader-elected SSE bus over `/api/events/stream`) |
 | Bootstrap & shared | `app.js`, `api-fetch.js`, `auth.js`, `cleanup.js`, `favicon-active.js`, `sempkm-shims.js`, `dropdown-dismiss.js`, `posthog.js`, `theme.js` |
-| Workspace shell | `workspace.js`, `workspace-layout.js` (Dockview, deep links, closed-tab recovery), `quick-capture.js` (`Alt+N` / `+ Capture` modal), `sidebar.js`, `named-layouts.js`, `explorer-config.js`, `context-indicator.js`, `tutorials.js` (Driver.js tours + persona walkthroughs registry, `?tour=` dispatcher, Docs page picker) |
+| Workspace shell | `workspace.js`, `workspace-layout.js` (Dockview, deep links, closed-tab recovery), `quick-capture.js` (`Alt+N` / `+ Capture` modal), `daily-notes.js` (`Alt+D` Daily Notes + prev/next nav), `sidebar.js`, `named-layouts.js`, `explorer-config.js`, `context-indicator.js`, `tutorials.js` (Driver.js tours + persona walkthroughs registry, `?tour=` dispatcher, Docs page picker) |
 | Editing | `editor.js` (writing-surface CodeMirror 6 + command dispatch), `markdown-render.js` (marked.js + DOMPurify), `recurrence-editor.js`, `column-prefs.js` |
 | View renderers | `graph.js` (Cytoscape), `graph-3d.js` (WebGL 3D force graph via lazy `vendor-graph-3d`), `kanban.js`, `calendar.js`, `okr.js`, `bmc.js`, `quadrant.js`, `decision-matrix.js` |
 | Spatial Canvas 2.1 | `canvas.js` (island bootstrap shell) + 12 modular files under `frontend/static/js/canvas/`: `canvas-state.js`, `canvas-viewport.js`, `canvas-edges.js`, `canvas-nodes.js`, `canvas-embeds.js`, `canvas-engine.js`, `canvas-lod.js`, `canvas-frames.js`, `canvas-mindmap.js`, `canvas-promote.js`, `canvas-convo.js`, `canvas-interop.js` |

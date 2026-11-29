@@ -37,6 +37,12 @@
     <div class="workspace-pane" id="nav-pane" data-testid="sidebar">
         <div class="pane-header">
             <span class="pane-title">Explorer</span>
+            <button type="button" class="panel-btn explorer-daily-btn" id="daily-note-btn"
+                    data-action="open-daily-note"
+                    data-testid="explorer-daily-note-btn"
+                    title="Today's Daily Note (Alt+D)" aria-label="Open Today's Daily Note">
+                <i data-lucide="calendar-days"></i>
+            </button>
             <button type="button" class="panel-btn explorer-capture-btn" id="quick-capture-btn"
                     data-action="open-quick-capture"
                     title="Quick Capture (Alt+N)" aria-label="Quick Capture">
@@ -405,6 +411,7 @@ document.addEventListener('sempkm:demo-tour-done', function() {
 <script src="{{ 'context-indicator.js' | asset_url }}"></script>
 <script src="{{ 'explorer-config.js' | asset_url }}"></script>
 <script src="{{ 'quick-capture.js' | asset_url }}"></script>
+<script src="{{ 'daily-notes.js' | asset_url }}"></script>
 <script>
 // Load explorer config list on page init
 if (window.SemPKM && window.SemPKM.loadConfigList) {

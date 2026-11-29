@@ -2217,6 +2217,11 @@
 
       // Load app command palette entries from running apps
       _loadAppCommandEntries(ninja);
+
+      // Register Daily Notes commands if daily-notes.js is loaded
+      if (typeof window.SemPKM.registerDailyNotesPalette === 'function') {
+        window.SemPKM.registerDailyNotesPalette(ninja);
+      }
     }).catch(function () {
       console.warn('ninja-keys custom element not available');
     });

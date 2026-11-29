@@ -79,6 +79,7 @@ At the top of every object tab is a toolbar showing:
 
 - The **object label** (resolved from the object's `rdfs:label` or equivalent property)
 - A **type badge** showing the object type (e.g., "Note"). Click the badge to copy the object's IRI to your clipboard.
+- On **Daily Notes** (`bpkm:noteType = "journal"` with `dcterms:date`), a compact **Daily Note navigation bar** (`< YYYY-MM-DD >`) to jump to or create the previous or next day's note.
 - An **Edit button** to switch to edit mode
 - A **Save button** (hidden in read mode, visible in edit mode)
 
@@ -267,6 +268,8 @@ An important design principle: validation provides **guidance, not enforcement**
 | Task | How |
 |------|-----|
 | Create an object | `Alt+K` then "New Object", or `Alt+N` |
+| Open Today's Daily Note | `Alt+D`, Explorer calendar button, Workspace Home **Today's Note**, or `Alt+K` |
+| Navigate adjacent Daily Notes | `<` / `>` buttons in the Daily Note toolbar, or `Alt+K` → Previous/Next Day |
 | Open an object | Click in Explorer tree, or `Alt+K` and search by name |
 | Switch to edit mode | `Alt+E` or click Edit button |
 | Save changes | `Alt+S` or click Save button |
