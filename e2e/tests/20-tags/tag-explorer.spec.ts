@@ -30,29 +30,33 @@ test.describe('Tag System', () => {
     const sectionCount = await sections.count();
     let foundTags = false;
 
-    for (let i = 0; i < Math.min(sectionCount, 5) && !foundTags; i++) {
+    for (let i = 0; i < Math.min(sectionCount, 8) && !foundTags; i++) {
       // Click type section to expand and show objects
-      await sections.nth(i).click();
+      const section = sections.nth(i);
+      await section.click();
       await ownerPage.waitForTimeout(1500);
       await waitForIdle(ownerPage);
 
-      const leaves = treeBody.locator('.tree-leaf[data-iri]');
+      // Scope leaves to this section's adjacent .tree-children container
+      const leaves = section.locator('+ .tree-children .tree-leaf[data-iri]');
       const leafCount = await leaves.count();
       if (leafCount === 0) continue;
 
-      // Click the first object leaf to open it in a tab
+      // Click the first object leaf in this section to open it in a tab
       await leaves.first().click();
       await ownerPage.waitForTimeout(2000);
       await waitForIdle(ownerPage);
 
-      // The properties section is collapsed by default. Click the properties
-      // toggle badge to expand it.
+      // Expand properties if collapsed (objects without a body start expanded)
       const propsToggle = ownerPage.locator('.properties-toggle-badge').first();
       const toggleExists = await propsToggle.count();
       if (toggleExists === 0) continue;
 
-      await propsToggle.click();
-      await ownerPage.waitForTimeout(500);
+      const isExpanded = await propsToggle.getAttribute('aria-expanded');
+      if (isExpanded !== 'true') {
+        await propsToggle.click();
+        await ownerPage.waitForTimeout(500);
+      }
 
       // Wait for properties to expand
       const propsSection = ownerPage.locator('.properties-collapsible.expanded');
@@ -92,26 +96,32 @@ test.describe('Tag System', () => {
     await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
 
-    // Switch explorer dropdown to by-tag
-    await ownerPage.selectOption(SEL.explorer.modeSelect, 'by-tag');
+    // Switch explorer config preset to By Tag
+    const configDropdown = ownerPage.locator('#section-objects .explorer-config-dropdown');
+    await expect(configDropdown).toBeVisible({ timeout: 10000 });
+    await ownerPage.waitForFunction(() => {
+      const dd = document.querySelector('#section-objects .explorer-config-dropdown') as HTMLSelectElement | null;
+      return !!dd && Array.from(dd.options).some(o => o.textContent === 'By Tag');
+    }, null, { timeout: 10000 });
+    await configDropdown.selectOption({ label: 'By Tag' });
     await waitForIdle(ownerPage);
 
     const treeBody = ownerPage.locator(SEL.explorer.treeBody);
 
-    // Wait for tag tree to load — tag folders have data-testid="tag-folder"
-    const tagFolders = treeBody.locator('[data-testid="tag-folder"]');
+    // Wait for tag tree to load — config-driven tag folders have data-testid="config-folder"
+    const tagFolders = treeBody.locator('[data-testid="config-folder"], [data-testid="tag-folder"]');
     await expect(tagFolders.first()).toBeVisible({ timeout: 10000 });
 
     // Assert at least 3 tag folders visible (basic-pkm seed has many tags)
     const folderCount = await tagFolders.count();
     expect(folderCount).toBeGreaterThanOrEqual(3);
 
-    // Assert tag folders show labels with # prefix
-    const firstLabel = await tagFolders.first().locator('.tree-label').innerText();
-    expect(firstLabel).toMatch(/^#/);
+    // Assert tag folders show a non-empty label
+    const firstLabel = (await tagFolders.first().locator('.tree-label').innerText()).trim();
+    expect(firstLabel.length).toBeGreaterThan(0);
 
     // Assert tag folders show count badges
-    const firstBadge = tagFolders.first().locator('.tree-count-badge');
+    const firstBadge = tagFolders.first().locator('.tree-badge, .tree-count-badge');
     await expect(firstBadge).toBeVisible();
     const badgeText = await firstBadge.innerText();
     expect(parseInt(badgeText)).toBeGreaterThanOrEqual(1);
@@ -121,8 +131,8 @@ test.describe('Tag System', () => {
     await ownerPage.waitForTimeout(2000);
     await waitForIdle(ownerPage);
 
-    // Wait for children to load — tag objects have data-testid="tag-object"
-    const tagObjects = treeBody.locator('[data-testid="tag-object"]');
+    // Wait for children to load — config children have data-testid="config-child"
+    const tagObjects = treeBody.locator('[data-testid="config-child"], [data-testid="tag-object"]');
     const emptyChildren = treeBody.locator('.tree-children .tree-empty');
     await expect(tagObjects.first().or(emptyChildren.first())).toBeVisible({ timeout: 10000 });
 

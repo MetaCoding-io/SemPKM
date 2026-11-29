@@ -26,9 +26,9 @@ test.describe('Admin Models Page', () => {
     await ownerPage.goto(`${BASE_URL}/admin/models`);
     await ownerPage.waitForSelector(SEL.admin.modelList, { timeout: 15000 });
 
-    // Table headers
+    // Table headers (use textContent to avoid CSS text-transform: uppercase)
     const headers = ownerPage.locator(`${SEL.admin.modelList} thead th`);
-    const headerTexts = await headers.allInnerTexts();
+    const headerTexts = (await headers.allTextContents()).map((t) => t.trim());
 
     expect(headerTexts).toContain('Name');
     expect(headerTexts).toContain('Version');
@@ -54,9 +54,10 @@ test.describe('Admin Models Page', () => {
     await ownerPage.goto(`${BASE_URL}/admin/models`);
     await ownerPage.waitForSelector(SEL.admin.modelList, { timeout: 15000 });
 
-    // Install form elements
+    // Install from custom path lives inside a collapsed <details> disclosure
+    await ownerPage.locator('details.install-path-details summary').click();
     await expect(ownerPage.locator('#model-path')).toBeVisible();
-    await expect(ownerPage.locator('button', { hasText: 'Install' })).toBeVisible();
+    await expect(ownerPage.locator('.install-path-form button[type="submit"]')).toBeVisible();
   });
 
   test('page title is "Mental Models"', async ({ ownerPage }) => {

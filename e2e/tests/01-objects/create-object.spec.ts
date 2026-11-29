@@ -75,13 +75,11 @@ test.describe('Object Creation via UI', () => {
     const titleInput = ownerPage.locator('input[name*="title"], input[name*="label"], input[name*="name"]').first();
     await titleInput.fill('E2E Test Note');
 
-    // Submit the form
+    // Submit the form — creates the object and opens it in its own object tab
     await ownerPage.click(`${SEL.editor.form} button[type="submit"], ${SEL.editor.form} [data-testid="save-button"]`);
     await waitForIdle(ownerPage);
 
-    // Should see success message
-    await expect(ownerPage.locator('.form-success')).toBeVisible({ timeout: 20000 });
-    await expect(ownerPage.locator('.form-success')).toContainText('Created');
+    await expect(ownerPage.locator('.object-toolbar-title', { hasText: 'E2E Test Note' }).first()).toBeVisible({ timeout: 20000 });
   });
 
   test('create a Concept with prefLabel and definition', async ({ ownerPage }) => {
@@ -110,7 +108,7 @@ test.describe('Object Creation via UI', () => {
     await ownerPage.click(`${SEL.editor.form} button[type="submit"], ${SEL.editor.form} [data-testid="save-button"]`);
     await waitForIdle(ownerPage);
 
-    await expect(ownerPage.locator('.form-success')).toBeVisible({ timeout: 20000 });
+    await expect(ownerPage.locator('.object-toolbar-title', { hasText: 'E2E Test Concept' }).first()).toBeVisible({ timeout: 20000 });
   });
 
   test('create a Project with title and status', async ({ ownerPage }) => {
@@ -137,7 +135,7 @@ test.describe('Object Creation via UI', () => {
     await ownerPage.click(`${SEL.editor.form} button[type="submit"], ${SEL.editor.form} [data-testid="save-button"]`);
     await waitForIdle(ownerPage);
 
-    await expect(ownerPage.locator('.form-success')).toBeVisible({ timeout: 20000 });
+    await expect(ownerPage.locator('.object-toolbar-title', { hasText: 'E2E Test Project' }).first()).toBeVisible({ timeout: 20000 });
   });
 
   test('create a Person with name and email', async ({ ownerPage }) => {
@@ -164,7 +162,7 @@ test.describe('Object Creation via UI', () => {
     await ownerPage.click(`${SEL.editor.form} button[type="submit"], ${SEL.editor.form} [data-testid="save-button"]`);
     await waitForIdle(ownerPage);
 
-    await expect(ownerPage.locator('.form-success')).toBeVisible({ timeout: 20000 });
+    await expect(ownerPage.locator('.object-toolbar-title', { hasText: 'E2E Test Person' }).first()).toBeVisible({ timeout: 20000 });
   });
 });
 

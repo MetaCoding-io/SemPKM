@@ -267,7 +267,10 @@
                         <i data-lucide="chevron-right" class="right-section-chevron"></i>
                         COMMENTS
                     </summary>
-                    <div class="right-section-body" id="comments-content"></div>
+                    <div class="right-section-body" id="comments-content"
+                         hx-trigger="commentsRefreshed from:body"
+                         hx-get=""
+                         hx-swap="innerHTML"></div>
                 </details>
             </div>
             {% include "browser/partials/inbox_panel.html" %}

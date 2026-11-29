@@ -588,6 +588,8 @@
           el.innerHTML = html;
           if (section === 'comments') {
             el.setAttribute('hx-get', url);
+            el.setAttribute('hx-trigger', 'commentsRefreshed from:body');
+            el.setAttribute('hx-swap', 'innerHTML');
           }
           if (window.htmx) htmx.process(el);
           if (typeof lucide !== 'undefined' && lucide.createIcons) {

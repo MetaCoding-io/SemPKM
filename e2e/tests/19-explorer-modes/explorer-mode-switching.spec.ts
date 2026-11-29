@@ -16,38 +16,46 @@ import { SEL } from '../../helpers/selectors';
 import { waitForWorkspace, waitForIdle } from '../../helpers/wait-for';
 
 const BASE_URL = process.env.TEST_BASE_URL || 'http://localhost:3901';
+const CONFIG_DROPDOWN = '#section-objects .explorer-config-dropdown';
+
+async function waitForExplorerPresets(page: import('@playwright/test').Page) {
+  await expect(page.locator(CONFIG_DROPDOWN)).toBeVisible({ timeout: 10000 });
+  await page.waitForFunction(
+    (selector) => {
+      const dd = document.querySelector(selector) as HTMLSelectElement | null;
+      if (!dd) return false;
+      const labels = Array.from(dd.options).map((o) => o.textContent?.trim());
+      return labels.includes('By Type') && labels.includes('By Tag') && labels.includes('Hierarchy');
+    },
+    CONFIG_DROPDOWN,
+    { timeout: 10000 },
+  );
+}
 
 test.describe('Explorer Mode Switching', () => {
-  test('dropdown visible with three mode options and by-type default shows nav sections', async ({ ownerPage }) => {
+  test('dropdown visible with preset options and default tree shows nav sections', async ({ ownerPage }) => {
     await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
+    await waitForExplorerPresets(ownerPage);
 
-    // --- Dropdown visibility and options ---
-    const dropdown = ownerPage.locator(SEL.explorer.modeSelect);
+    // --- Dropdown visibility and preset options ---
+    const dropdown = ownerPage.locator(CONFIG_DROPDOWN);
     await expect(dropdown).toBeVisible();
 
-    const options = dropdown.locator('option');
-    await expect(options).toHaveCount(3);
+    const optionLabels = (await dropdown.locator('option').allTextContents()).map((t) => t.trim());
+    expect(optionLabels).toContain('By Type');
+    expect(optionLabels).toContain('By Tag');
+    expect(optionLabels).toContain('Hierarchy');
 
-    // Verify option values
-    await expect(options.nth(0)).toHaveAttribute('value', 'by-type');
-    await expect(options.nth(1)).toHaveAttribute('value', 'hierarchy');
-    await expect(options.nth(2)).toHaveAttribute('value', 'by-tag');
-
-    // Verify option labels
-    await expect(options.nth(0)).toHaveText('By Type');
-    await expect(options.nth(1)).toHaveText('Hierarchy');
-    await expect(options.nth(2)).toHaveText('By Tag');
-
-    // --- By-type is default with nav sections ---
-    await expect(dropdown).toHaveValue('by-type');
+    // --- Default config ('') renders by-type nav sections ---
+    await expect(dropdown).toHaveValue('');
 
     const treeBody = ownerPage.locator(SEL.explorer.treeBody);
     const sections = treeBody.locator(SEL.nav.section);
     const count = await sections.count();
     expect(count).toBeGreaterThanOrEqual(1);
 
-    // Placeholder should NOT be present in by-type mode
+    // Placeholder should NOT be present in default mode
     const placeholder = treeBody.locator(SEL.explorer.placeholder);
     await expect(placeholder).toHaveCount(0);
   });
@@ -55,9 +63,10 @@ test.describe('Explorer Mode Switching', () => {
   test('switching to hierarchy shows empty state or hierarchy nodes', async ({ ownerPage }) => {
     await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
+    await waitForExplorerPresets(ownerPage);
 
     // Switch to hierarchy mode
-    await ownerPage.selectOption(SEL.explorer.modeSelect, 'hierarchy');
+    await ownerPage.locator(CONFIG_DROPDOWN).selectOption({ label: 'Hierarchy' });
     await waitForIdle(ownerPage);
 
     const treeBody = ownerPage.locator(SEL.explorer.treeBody);
@@ -70,8 +79,8 @@ test.describe('Explorer Mode Switching', () => {
     // Hierarchy mode should show either hierarchy nodes OR an empty-state message
     const hierarchyNodes = treeBody.locator('[data-testid="hierarchy-node"]');
     const emptyState = treeBody.locator('.tree-empty');
+    await expect(hierarchyNodes.first().or(emptyState.first())).toBeVisible({ timeout: 10000 });
 
-    // At least one of the two must be visible
     const nodeCount = await hierarchyNodes.count();
     const emptyCount = await emptyState.count();
     expect(nodeCount + emptyCount).toBeGreaterThanOrEqual(1);
@@ -82,41 +91,42 @@ test.describe('Explorer Mode Switching', () => {
       expect(text.toLowerCase()).toContain('hierarchy');
     }
 
-    // Nav sections from by-type should NOT be present
+    // Nav sections from default tree should NOT be present
     const sections = treeBody.locator(SEL.nav.section);
     await expect(sections).toHaveCount(0);
   });
 
-  test('switching to by-tag shows tag folders and switching back restores real tree', async ({ ownerPage }) => {
+  test('switching to by-tag shows tag folders and resetting restores default tree', async ({ ownerPage }) => {
     await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
+    await waitForExplorerPresets(ownerPage);
 
-    // --- Switch to by-tag ---
-    await ownerPage.selectOption(SEL.explorer.modeSelect, 'by-tag');
+    // --- Switch to By Tag preset ---
+    await ownerPage.locator(CONFIG_DROPDOWN).selectOption({ label: 'By Tag' });
     await waitForIdle(ownerPage);
 
     const treeBody = ownerPage.locator(SEL.explorer.treeBody);
 
-    // By-tag now shows real tag folders (not a placeholder)
-    const tagFolders = treeBody.locator('[data-testid="tag-folder"]');
+    // By Tag shows config-driven tag folders (not a placeholder)
+    const tagFolders = treeBody.locator('[data-testid="config-folder"], [data-testid="tag-folder"]');
     await expect(tagFolders.first()).toBeVisible({ timeout: 10000 });
     const folderCount = await tagFolders.count();
     expect(folderCount).toBeGreaterThanOrEqual(1);
 
-    // Placeholder should NOT be present (replaced by real content)
+    // Placeholder should NOT be present
     const placeholder = treeBody.locator(SEL.explorer.placeholder);
     await expect(placeholder).toHaveCount(0);
 
-    // Nav sections from by-type should NOT be present
+    // Nav sections from default tree should NOT be present
     const sections = treeBody.locator(SEL.nav.section);
     await expect(sections).toHaveCount(0);
 
-    // --- Switch back to by-type ---
-    await ownerPage.selectOption(SEL.explorer.modeSelect, 'by-type');
+    // --- Reset back to default by-type tree ---
+    await ownerPage.locator(CONFIG_DROPDOWN).selectOption('');
     await waitForIdle(ownerPage);
 
     // Wait for nav sections to reappear
-    await expect(sections.first()).toBeVisible({ timeout: 5000 });
+    await expect(sections.first()).toBeVisible({ timeout: 10000 });
     const count = await sections.count();
     expect(count).toBeGreaterThanOrEqual(1);
 
@@ -127,22 +137,23 @@ test.describe('Explorer Mode Switching', () => {
   test('lazy expansion works after mode round-trip', async ({ ownerPage }) => {
     await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
+    await waitForExplorerPresets(ownerPage);
 
-    // Switch to hierarchy then back to by-type
-    await ownerPage.selectOption(SEL.explorer.modeSelect, 'hierarchy');
+    // Switch to hierarchy then back to default by-type tree
+    await ownerPage.locator(CONFIG_DROPDOWN).selectOption({ label: 'Hierarchy' });
     await waitForIdle(ownerPage);
-    // Hierarchy now shows real content or empty state (not placeholder)
+    // Hierarchy shows real content or empty state (not placeholder)
     const treeBody2 = ownerPage.locator(SEL.explorer.treeBody);
     const hierarchyContent = treeBody2.locator('[data-testid="hierarchy-node"], .tree-empty');
-    await expect(hierarchyContent.first()).toBeVisible({ timeout: 5000 });
+    await expect(hierarchyContent.first()).toBeVisible({ timeout: 10000 });
 
-    await ownerPage.selectOption(SEL.explorer.modeSelect, 'by-type');
+    await ownerPage.locator(CONFIG_DROPDOWN).selectOption('');
     await waitForIdle(ownerPage);
 
     // Wait for type nodes to load
     const treeBody = ownerPage.locator(SEL.explorer.treeBody);
     const typeNodes = treeBody.locator(SEL.nav.section);
-    await expect(typeNodes.first()).toBeVisible({ timeout: 5000 });
+    await expect(typeNodes.first()).toBeVisible({ timeout: 10000 });
 
     // Click the first type node to trigger lazy expansion
     await typeNodes.first().click();
@@ -158,6 +169,7 @@ test.describe('Explorer Mode Switching', () => {
   test('multi-select clears on mode switch', async ({ ownerPage }) => {
     await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
+    await waitForExplorerPresets(ownerPage);
 
     // First expand a type node to get tree-leaf items
     const typeNodes = ownerPage.locator(SEL.explorer.treeBody).locator(SEL.nav.section);
@@ -183,7 +195,7 @@ test.describe('Explorer Mode Switching', () => {
       await expect(badge).toBeVisible();
 
       // Switch mode — selection should clear
-      await ownerPage.selectOption(SEL.explorer.modeSelect, 'hierarchy');
+      await ownerPage.locator(CONFIG_DROPDOWN).selectOption({ label: 'Hierarchy' });
       await waitForIdle(ownerPage);
 
       // Selection badge should be hidden

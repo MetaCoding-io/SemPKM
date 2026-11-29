@@ -482,19 +482,23 @@ LIMIT 1"""
             )
 
         elif "object.create" in op_type:
-            # Undo object creation by removing all triples from materialized state
+            # Undo object creation by removing all triples from materialized state.
+            # Use a wildcard Variable per unique (subject, predicate) so typed literals
+            # (e.g. xsd:dateTime on dcterms:created/modified) are deleted regardless of
+            # datatype (detail.data_triples stores lexical strings only).
             if not subject_iri or not detail.data_triples:
                 return None
             materialize_deletes = []
-            for s_str, p_str, o_str in detail.data_triples:
+            seen_sp: set[tuple[str, str]] = set()
+            for idx, (s_str, p_str, _o_str) in enumerate(detail.data_triples):
+                key = (s_str, p_str)
+                if key in seen_sp:
+                    continue
+                seen_sp.add(key)
                 try:
                     s = URIRef(s_str)
                     p = URIRef(p_str)
-                    if o_str.startswith("http") or o_str.startswith("urn"):
-                        o = URIRef(o_str)
-                    else:
-                        o = Literal(o_str)
-                    materialize_deletes.append((s, p, o))
+                    materialize_deletes.append((s, p, Variable(f"undo_{idx}")))
                 except Exception:
                     pass
             if not materialize_deletes:

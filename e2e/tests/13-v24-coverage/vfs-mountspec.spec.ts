@@ -14,8 +14,21 @@
  */
 import { test, expect, BASE_URL } from '../../fixtures/auth';
 
+async function cleanupTestMounts(ownerRequest: any): Promise<void> {
+  const resp = await ownerRequest.get(`${BASE_URL}/api/vfs/mounts`);
+  if (!resp.ok()) return;
+  const mounts = await resp.json();
+  for (const m of mounts) {
+    if (m.path === 'e2e-test-mount' || m.path === 'dup-test-path') {
+      await ownerRequest.delete(`${BASE_URL}/api/vfs/mounts/${m.id}`);
+    }
+  }
+}
+
 test.describe('VFS MountSpec', () => {
   test('mount CRUD lifecycle and preview/properties endpoints', async ({ ownerRequest }) => {
+    await cleanupTestMounts(ownerRequest);
+
     // 1. List mounts — initially may be empty
     const listResp = await ownerRequest.get(`${BASE_URL}/api/vfs/mounts`);
     expect(listResp.ok()).toBeTruthy();
@@ -101,6 +114,8 @@ test.describe('VFS MountSpec', () => {
   });
 
   test('VFS browser page and tree endpoint', async ({ ownerRequest }) => {
+    await cleanupTestMounts(ownerRequest);
+
     // 1. VFS browser page — should return 200 HTML
     const pageResp = await ownerRequest.get(`${BASE_URL}/browser/vfs`);
     expect(pageResp.ok()).toBeTruthy();
@@ -126,11 +141,11 @@ test.describe('VFS MountSpec', () => {
       }
     }
 
-    // 3. Validate invalid strategy is rejected
+    // 3. Validate invalid strategy is rejected (FastAPI Pydantic returns 422, service may return 400)
     const badPreview = await ownerRequest.post(`${BASE_URL}/api/vfs/mounts/preview`, {
       data: { strategy: 'nonexistent-strategy' },
     });
-    expect(badPreview.status()).toBe(400);
+    expect([400, 422]).toContain(badPreview.status());
 
     // 4. Validate duplicate path is rejected
     // Create a mount first
@@ -182,11 +197,10 @@ test.describe('VFS MountSpec', () => {
     expect(found).toBeDefined();
     expect(found.name).toBe('E2E Test Mount');
 
-    // VFS settings may be a category/section on the settings page
-    const pageContent = await ownerPage.textContent('body');
-    // Check for VFS-related settings text
-    const hasVfsSection = /VFS|Virtual File|Mount|WebDAV/i.test(pageContent || '');
-    // VFS settings should be referenced somewhere
-    expect(typeof pageContent).toBe('string');
+    // 4. Clean up test mount
+    await ownerRequest.delete(`${BASE_URL}/api/vfs/mounts/${mountId}`);
+
+    // VFS browser HTML should reference VFS / Mount / WebDAV content
+    expect(/VFS|Virtual File|Mount|WebDAV/i.test(pageHtml)).toBe(true);
   });
 });
