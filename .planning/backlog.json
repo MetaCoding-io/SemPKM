@@ -1,0 +1,1068 @@
+{
+  "schema_version": 1,
+  "project": "SemPKM",
+  "repo": "MetaCoding-io/SemPKM",
+  "integration_branch": "develop",
+  "production_branch": "main",
+  "last_synced": "2026-11-29",
+  "lanes": {
+    "setup-infra": {
+      "label": "Setup & Infra",
+      "owns": "Setup wizard, startup seed hooks, docker-compose, auth bootstrap"
+    },
+    "app-sdk": {
+      "label": "App SDK & Command API",
+      "owns": "backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/"
+    },
+    "backend-rdf": {
+      "label": "RDF, Validation & Models",
+      "owns": "backend/app/services/validation.py, backend/app/models/, models/, importers"
+    },
+    "shacl-forms": {
+      "label": "SHACL Forms & Object CRUD",
+      "owns": "backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit"
+    },
+    "workspace-shell": {
+      "label": "Workspace Shell & UX",
+      "owns": "_sidebar.html, workspace.html/css/js, lint_panel.html, theme.css"
+    },
+    "views-graph": {
+      "label": "Views, Graph & Renderers",
+      "owns": "backend/app/views/, graph.js, cards/timeline/map/business-planning renderers"
+    },
+    "research-pkm": {
+      "label": "Research Workflow & PKM",
+      "owns": "models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree"
+    },
+    "vfs-sync": {
+      "label": "VFS & WebDAV",
+      "owns": "backend/app/vfs/"
+    },
+    "agents-ai": {
+      "label": "MCP & Semantic Agents",
+      "owns": "MCP server, PROV-O alignment, agent runtime, AI Copilot"
+    },
+    "docs-hygiene": {
+      "label": "Docs, Branches & QA",
+      "owns": "docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage"
+    }
+  },
+  "items": [
+    {
+      "id": "gh-68",
+      "priority": "P0",
+      "status": "open",
+      "source": "GitHub",
+      "ref": "GH #68",
+      "gh_issue": 68,
+      "area": "Setup / Infra",
+      "lane": "setup-infra",
+      "branch": null,
+      "title": "Setup wizard refuses instance configuration on every fresh install",
+      "note": "Sentinel triple guard matches SemPKM's own sentinel, blocking fresh instance configuration.",
+      "next_action": "Fix sentinel guard + add fresh-install E2E test"
+    },
+    {
+      "id": "gh-69",
+      "priority": "P0",
+      "status": "open",
+      "source": "GitHub",
+      "ref": "GH #69",
+      "gh_issue": 69,
+      "area": "Setup / Infra",
+      "lane": "setup-infra",
+      "branch": null,
+      "title": "Basic PKM starter auto-installs seed data before setup wizard runs",
+      "note": "Seed data lands under default namespace before user picks domain/base namespace.",
+      "next_action": "Defer starter seed until setup completes (pair with #68)"
+    },
+    {
+      "id": "gh-71",
+      "priority": "P0",
+      "status": "open",
+      "source": "GitHub",
+      "ref": "GH #71",
+      "gh_issue": 71,
+      "area": "SDK / API",
+      "lane": "app-sdk",
+      "branch": null,
+      "title": "POST /api/commands with empty batch still records an event",
+      "note": "Should reject or no-op empty command batches instead of polluting EventStore.",
+      "next_action": "Validate non-empty batch + unit test"
+    },
+    {
+      "id": "gh-12",
+      "priority": "P0",
+      "status": "open",
+      "source": "GitHub",
+      "ref": "GH #12",
+      "gh_issue": 12,
+      "area": "SDK / API",
+      "lane": "app-sdk",
+      "branch": null,
+      "title": "sempkm_app_sdk: CommandClient.execute() sends payload rejected by POST /api/commands",
+      "note": "SDK builds {\"commands\": [{\"type\": ...}]} which fails server schema validation.",
+      "next_action": "Align SDK payload schema + integration test"
+    },
+    {
+      "id": "gh-13",
+      "priority": "P0",
+      "status": "open",
+      "source": "GitHub",
+      "ref": "GH #13",
+      "gh_issue": 13,
+      "area": "SDK / API",
+      "lane": "app-sdk",
+      "branch": null,
+      "title": "sempkm_app_sdk: ctx.graph checks sparql_read permission manifest cannot express",
+      "note": "Permission key mismatch prevents apps from declaring/using graph read permission.",
+      "next_action": "Align manifest schema & SDK permission key"
+    },
+    {
+      "id": "gh-14",
+      "priority": "P0",
+      "status": "open",
+      "source": "GitHub",
+      "ref": "GH #14",
+      "gh_issue": 14,
+      "area": "SDK / API",
+      "lane": "app-sdk",
+      "branch": null,
+      "title": "sempkm_app_sdk: StateClient/SettingsClient post SPARQL UPDATE to query-only /api/sparql",
+      "note": "App state persistence fails against read-only SPARQL query endpoint.",
+      "next_action": "Route app state writes to dedicated state endpoint"
+    },
+    {
+      "id": "gh-15",
+      "priority": "P0",
+      "status": "open",
+      "source": "GitHub",
+      "ref": "GH #15",
+      "gh_issue": 15,
+      "area": "SDK / API",
+      "lane": "app-sdk",
+      "branch": null,
+      "title": "rss-reader: object.create passes iri that server silently ignores",
+      "note": "Defeats article deduplication / idempotency key in RSS Reader app.",
+      "next_action": "Fix alongside #17 deterministic IRI / upsert"
+    },
+    {
+      "id": "kbe-415",
+      "priority": "P0",
+      "status": "open",
+      "source": "GSD Design",
+      "ref": "KNOWN-BACKEND-ERRORS",
+      "gh_issue": null,
+      "area": "Models / RDF",
+      "lane": "backend-rdf",
+      "branch": null,
+      "title": "Validation report persistence returns HTTP 415 Unsupported Media Type",
+      "note": "ValidationService._store_report() POST to RDF4J statements fails Content-Type check.",
+      "next_action": "Open GH issue, fix Content-Type header + verify live"
+    },
+    {
+      "id": "kbe-dt",
+      "priority": "P0",
+      "status": "open",
+      "source": "GSD Design",
+      "ref": "KNOWN-BACKEND-ERRORS",
+      "gh_issue": null,
+      "area": "Models / RDF",
+      "lane": "backend-rdf",
+      "branch": null,
+      "title": "Obsidian import writes malformed xsd:dateTime literals (note title concatenated)",
+      "note": "Causes repeated rdflib lexical cast warnings; needs import sanitization + migration/lint rule.",
+      "next_action": "Open GH issue, sanitize importer date parsing + test"
+    },
+    {
+      "id": "wt-lint-sse",
+      "priority": "P0",
+      "status": "open",
+      "source": "Walkthrough",
+      "ref": "Walkthrough QA",
+      "gh_issue": null,
+      "area": "UX / UI Polish",
+      "lane": "workspace-shell",
+      "branch": null,
+      "title": "Lint panel (#lint-content) does not auto-refresh on save via unified SSE eventBus",
+      "note": "lint_panel.html still listens on legacy /api/lint/stream instead of SemPKM.eventBus.",
+      "next_action": "Open GH issue, wire lint_panel.html to eventBus + E2E test"
+    },
+    {
+      "id": "wt-research",
+      "priority": "P1",
+      "status": "open",
+      "source": "Walkthrough",
+      "ref": "Walkthrough + academic-workspace.md",
+      "gh_issue": null,
+      "area": "Research / PKM",
+      "lane": "research-pkm",
+      "branch": null,
+      "title": "Research Workflow v2: DOI/arXiv/PDF auto-import + split-pane Paper reader with inline Claim extraction",
+      "note": "Eliminates manual Paper metadata entry & blind Claim creation without seeing the source paper side-by-side.",
+      "next_action": "Open GH issue & design slice (DOI lookup + split reader)"
+    },
+    {
+      "id": "wt-forms",
+      "priority": "P1",
+      "status": "open",
+      "source": "GSD Design",
+      "ref": "WORKSPACE-UI-POLISH + TOUR #18,#21,#22",
+      "gh_issue": null,
+      "area": "UX / UI Polish",
+      "lane": "shacl-forms",
+      "branch": null,
+      "title": "Create/Edit Object SHACL Form visual redesign",
+      "note": "Responsive input widths (#21), tighter helptext (#18), replace tiny orange squares (#22) & stray ◁▷ glyph, calm Form Guide box, Save=primary / Cancel=ghost.",
+      "next_action": "Open GH issue, polish forms CSS/templates + E2E visual check"
+    },
+    {
+      "id": "wt-graph",
+      "priority": "P1",
+      "status": "open",
+      "source": "Walkthrough",
+      "ref": "WORKSPACE-UI-POLISH D.2 + TOUR #43",
+      "gh_issue": null,
+      "area": "Views / Graph",
+      "lane": "views-graph",
+      "branch": null,
+      "title": "Graph View legibility & structured Claims/Evidence debate layout",
+      "note": "Label halos beside nodes, hover-only edge labels, fit() on load, popover row alignment (#43), plus layered Paper → Claim → Support/Refute Evidence layout.",
+      "next_action": "Open GH issue, update graph.js Cytoscape styles & layouts + E2E"
+    },
+    {
+      "id": "polish-shell",
+      "priority": "P1",
+      "status": "open",
+      "source": "GSD Design",
+      "ref": "WORKSPACE-UI-POLISH B & E",
+      "gh_issue": null,
+      "area": "UX / UI Polish",
+      "lane": "workspace-shell",
+      "branch": null,
+      "title": "Workspace shell density & accessibility pass",
+      "note": "Default 48px icon rail so nav stops eating 1/3 of screen; hide Admin/Debug behind toggles; global :focus-visible rings; prefers-reduced-motion crossfade.",
+      "next_action": "Open GH issue, update _sidebar.html/workspace.css + E2E"
+    },
+    {
+      "id": "polish-cards",
+      "priority": "P1",
+      "status": "open",
+      "source": "GSD Design",
+      "ref": "WORKSPACE-UI-POLISH D.1,D.4,D.6 + TOUR #23",
+      "gh_issue": null,
+      "area": "Views / Graph",
+      "lane": "views-graph",
+      "branch": null,
+      "title": "Cards view density, Read view wrapping, Lucide editor toolbar & systemic borders",
+      "note": "Compact cards with excerpt/tags/counts, fix clipped inferred pills, replace emoji link icon in editor toolbar, subtle borders/separators across lists.",
+      "next_action": "Open GH issue, polish cards/read view + E2E"
+    },
+    {
+      "id": "tour-walk",
+      "priority": "P1",
+      "status": "open",
+      "source": "TOUR.md",
+      "ref": "TOUR Sec 5, 7–21",
+      "gh_issue": null,
+      "area": "Setup / Infra",
+      "lane": "docs-hygiene",
+      "branch": null,
+      "title": "Complete remaining 100 checks across 15 untested TOUR.md sections",
+      "note": "Sections 7–21 (SPARQL, Search, Lint, VFS, Importers, Apps, Sync, Copilot, Auth, Federation, Dashboards, Inference, Event Log, Docs, UI Quality) are 0% walked.",
+      "next_action": "Run guided QA pass section-by-section & log any bugs"
+    },
+    {
+      "id": "tour-bp",
+      "priority": "P1",
+      "status": "open",
+      "source": "TOUR.md",
+      "ref": "TOUR #61, #62, #64 (Sec 5)",
+      "gh_issue": null,
+      "area": "Views / Graph",
+      "lane": "views-graph",
+      "branch": null,
+      "title": "Business Planning inline custom renderers on object read view & empty-state guidance",
+      "note": "Eisenhower Matrix / BMC / OKR / Decision Matrix object read views show flat properties instead of inline visual grids; Sec 5.2–5.7 untested.",
+      "next_action": "Open GH issue, wire inline custom renderers + E2E"
+    },
+    {
+      "id": "gh-72",
+      "priority": "P1",
+      "status": "open",
+      "source": "GitHub",
+      "ref": "GH #72",
+      "gh_issue": 72,
+      "area": "Setup / Infra",
+      "lane": "setup-infra",
+      "branch": null,
+      "title": "Let users skip seed data when installing a Mental Model (UI + API)",
+      "note": "Users setting up a real knowledge base don't want demo seed objects polluting their graph.",
+      "next_action": "Add skip_seed toggle to API, admin UI, docs & E2E"
+    },
+    {
+      "id": "gh-70",
+      "priority": "P1",
+      "status": "open",
+      "source": "GitHub",
+      "ref": "GH #70",
+      "gh_issue": 70,
+      "area": "Setup / Infra",
+      "lane": "setup-infra",
+      "branch": null,
+      "title": "Setup wizard: Custom domain cannot express a namespace path",
+      "note": "Restricts valid RDF base URIs with path prefixes during onboarding.",
+      "next_action": "Relax URL validation + update setup docs & test"
+    },
+    {
+      "id": "gh-17",
+      "priority": "P1",
+      "status": "open",
+      "source": "GitHub",
+      "ref": "GH #17",
+      "gh_issue": 17,
+      "area": "SDK / API",
+      "lane": "app-sdk",
+      "branch": null,
+      "title": "Deterministic identity for external writers (client-supplied IRI or object.upsert)",
+      "note": "Required for idempotent sync apps, RSS reader (#15), and external importers.",
+      "next_action": "Implement object.upsert / IRI param + API docs & tests"
+    },
+    {
+      "id": "gh-18",
+      "priority": "P1",
+      "status": "open",
+      "source": "GitHub",
+      "ref": "GH #18",
+      "gh_issue": 18,
+      "area": "SDK / API",
+      "lane": "app-sdk",
+      "branch": null,
+      "title": "First-class object.delete / tombstone command in Command API",
+      "note": "UI delete uses bulk endpoint; external clients & SDK need a canonical event-sourced object.delete command.",
+      "next_action": "Add object.delete handler + Command API docs & tests"
+    },
+    {
+      "id": "br-migrations",
+      "priority": "P2",
+      "status": "open",
+      "source": "Branch",
+      "ref": "GH #61 · busy-wright-i7dsxj",
+      "gh_issue": 61,
+      "area": "Models / RDF",
+      "lane": "backend-rdf",
+      "branch": "claude/busy-wright-i7dsxj",
+      "title": "Review & merge Versioned Mental Model Migrations (~4,200 lines already written!)",
+      "note": "Clean merge! Includes models/migrations.py, EventStore support, admin rollback UI, 1,100 lines of tests, 2 guide chapters.",
+      "next_action": "Test branch in worktree, verify strict CSP & E2E, merge to develop"
+    },
+    {
+      "id": "br-linkml",
+      "priority": "P2",
+      "status": "open",
+      "source": "Branch",
+      "ref": "GH #52 · linkml-assessment",
+      "gh_issue": 52,
+      "area": "Models / RDF",
+      "lane": "backend-rdf",
+      "branch": "claude/linkml-integration-assessment-b7vlrq",
+      "title": "Review LinkML assessment & cherry-pick 4 backend validation/write-path bugs",
+      "note": "Branch reports 4 real bugs (validator targetClass, write path ignoring SHACL datatypes, Pydantic dropping entailment_defaults, pyshacl without ontology).",
+      "next_action": "Review branch, renumber TOUR #66-69, open/fix bugs"
+    },
+    {
+      "id": "gh-53",
+      "priority": "P2",
+      "status": "open",
+      "source": "GitHub",
+      "ref": "GH #53 · prof-alignment.md",
+      "gh_issue": 53,
+      "area": "Models / RDF",
+      "lane": "docs-hygiene",
+      "branch": null,
+      "title": "PROF 1.0 Mental Model research resolved — close issue or spawn small derived-export task",
+      "note": "docs/research/prof-mental-models-alignment.md concludes: keep manifest contract intact, optionally emit derived PROF triples in registry graph.",
+      "next_action": "Close #53 with research summary"
+    },
+    {
+      "id": "gh-29",
+      "priority": "P2",
+      "status": "open",
+      "source": "GitHub",
+      "ref": "GH #29",
+      "gh_issue": 29,
+      "area": "Docs / Hygiene",
+      "lane": "docs-hygiene",
+      "branch": null,
+      "title": "Document Bearer / API-token auth for /api/commands, /api/commands/bulk & /api/sparql",
+      "note": "Split from #16 as the #1 integration-blocking documentation gap for external clients.",
+      "next_action": "Update docs/guide/18-command-api.md & 19-sparql-endpoint.md"
+    },
+    {
+      "id": "gh-16",
+      "priority": "P2",
+      "status": "open",
+      "source": "GitHub",
+      "ref": "GH #16",
+      "gh_issue": 16,
+      "area": "Docs / Hygiene",
+      "lane": "docs-hygiene",
+      "branch": null,
+      "title": "Docs drift: Command API auth/bulk/@slot/target_graph (ch.17) & VFS read-only claim (ch.23)",
+      "note": "User guide chapters lag behind shipped bulk commands and WebDAV PUT write-back.",
+      "next_action": "Update guide chapters alongside #29"
+    },
+    {
+      "id": "gh-26",
+      "priority": "P2",
+      "status": "open",
+      "source": "GitHub",
+      "ref": "GH #26",
+      "gh_issue": 26,
+      "area": "UX / UI Polish",
+      "lane": "workspace-shell",
+      "branch": null,
+      "title": "Disambiguate \"Federation\" naming collision in UI & codebase",
+      "note": "Same word used for two unrelated features (ActivityPub/LDN sync vs. Federated SPARQL endpoints).",
+      "next_action": "Rename UI labels & update docs/guide/50-federation.md"
+    },
+    {
+      "id": "br-docs7",
+      "priority": "P2",
+      "status": "open",
+      "source": "Branch",
+      "ref": "7 Clean Docs Branches",
+      "gh_issue": null,
+      "area": "Docs / Hygiene",
+      "lane": "docs-hygiene",
+      "branch": null,
+      "title": "Merge 7 clean docs/research branches (incl. 1,953-line SEMANTIC-AGENTS-EPIC.md)",
+      "note": "holons, notebook-sync, finance-ontologies, vfs-write-through, agents-review, semantic-agents-epic-v2, dashboard-workflows.",
+      "next_action": "Fast-review & merge clean docs branches into develop"
+    },
+    {
+      "id": "br-conflicts",
+      "priority": "P2",
+      "status": "open",
+      "source": "Branch",
+      "ref": "4 Small-Conflict Branches",
+      "gh_issue": null,
+      "area": "Views / Graph",
+      "lane": "docs-hygiene",
+      "branch": null,
+      "title": "Decide on 4 small-conflict branches (3D Graph, Onboarding Tours, Homepage Clipper, RepoLens)",
+      "note": "Each has 1-hunk conflicts; 3D graph predates M050 views rework; RepoLens adds 56k lines + pre-commit hook.",
+      "next_action": "Triage keep/rebase vs discard"
+    },
+    {
+      "id": "br-cleanup",
+      "priority": "P2",
+      "status": "open",
+      "source": "Branch",
+      "ref": "4 Branches to Delete",
+      "gh_issue": null,
+      "area": "Docs / Hygiene",
+      "lane": "docs-hygiene",
+      "branch": null,
+      "title": "Delete 3 superseded branches + scrub-hazard branch (copy single research doc first)",
+      "note": "NEVER merge claude/research-pkm-community-s0ziC (pre-scrub .env secrets). Copy pkm-community-gap-analysis-2026.md then delete remote branch.",
+      "next_action": "Extract single doc & delete 4 remote branches"
+    },
+    {
+      "id": "queue-prune",
+      "priority": "P2",
+      "status": "open",
+      "source": "GSD Design",
+      "ref": ".gsd/QUEUE.md",
+      "gh_issue": null,
+      "area": "Docs / Hygiene",
+      "lane": "docs-hygiene",
+      "branch": null,
+      "title": "Archive ~40 already-shipped M008–M056 entries in .gsd/QUEUE.md & .planning/todos/backlog.md",
+      "note": "QUEUE.md still lists M008–M056 as Queued/Ready; point historical readers to .planning/MANAGER.md.",
+      "next_action": "Add archive banner / prune stale entries"
+    },
+    {
+      "id": "tour-56-60",
+      "priority": "P2",
+      "status": "open",
+      "source": "TOUR.md",
+      "ref": "TOUR #56, #60",
+      "gh_issue": null,
+      "area": "Views / Graph",
+      "lane": "views-graph",
+      "branch": null,
+      "title": "Timeline bar detail panel (#56) & Map View geo seed data (#60)",
+      "note": "Timeline bar selection lacks detail pane; no bundled model defines wgs84:lat/long seed objects for Map View.",
+      "next_action": "Open GH issue when scheduling Views polish"
+    },
+    {
+      "id": "gh-24",
+      "priority": "P2",
+      "status": "open",
+      "source": "GitHub",
+      "ref": "GH #24",
+      "gh_issue": 24,
+      "area": "SDK / API",
+      "lane": "app-sdk",
+      "branch": null,
+      "title": "Relax app settings key pattern (allow underscores) & unify with model-manifest schema",
+      "note": "AppSettingDef.key regex currently rejects underscores.",
+      "next_action": "Relax regex + update schema tests"
+    },
+    {
+      "id": "pkm-part2",
+      "priority": "P3",
+      "status": "open",
+      "source": "GSD Design",
+      "ref": "WORKSPACE-UI-POLISH Part 2",
+      "gh_issue": null,
+      "area": "Research / PKM",
+      "lane": "research-pkm",
+      "branch": null,
+      "title": "PKM Table Stakes Part 2: Daily Notes, Transclusion, Unlinked Mentions, History Tab & Export",
+      "note": "Daily Notes (Alt+D), ![[embed]] transclusion, Lucene unlinked mentions, hover preview excerpts, TOC/word count, per-object History tab, VFS Markdown ZIP export, image drop.",
+      "next_action": "Break into sub-issues when ready for next PKM wave"
+    },
+    {
+      "id": "gh-64",
+      "priority": "P3",
+      "status": "open",
+      "source": "GitHub",
+      "ref": "GH #64 · ZETTEL-TREE-PRD",
+      "gh_issue": 64,
+      "area": "Research / PKM",
+      "lane": "research-pkm",
+      "branch": null,
+      "title": "Zettel Tree Viewer: Folgezettel / train-of-thought renderer for Zettelkasten",
+      "note": "Full PRD ready in .gsd/design/ZETTEL-TREE-VIEWER-PRD.md (branching card tree, Train focus mode, Phase 2 drag-reparenting).",
+      "next_action": "Schedule Phase 1 tree renderer from PRD"
+    },
+    {
+      "id": "mcp-srv",
+      "priority": "P3",
+      "status": "open",
+      "source": "GSD Design",
+      "ref": ".planning/todos/pending/",
+      "gh_issue": null,
+      "area": "Agents / AI",
+      "lane": "agents-ai",
+      "branch": null,
+      "title": "Build MCP Server for AI Agent access to SemPKM (stdio + SSE)",
+      "note": "Expose browse/search, read/write SHACL-validated properties, read-only SPARQL, graph traversal, and lint triggers to Claude/Codex/GPT.",
+      "next_action": "Open GH issue & design MCP server transport"
+    },
+    {
+      "id": "agents-prereq",
+      "priority": "P3",
+      "status": "open",
+      "source": "GSD Design",
+      "ref": "SEMANTIC-AGENTS-EPIC-REVIEW",
+      "gh_issue": null,
+      "area": "Agents / AI",
+      "lane": "agents-ai",
+      "branch": null,
+      "title": "Semantic Agent Platform — Phase 0 Prerequisites + PROV-O Alignment",
+      "note": "Durable event outbox, command idempotency_key, server-side per-app capability grants, PROV-O delegated actor provenance, structured LLMActivity layer.",
+      "next_action": "Split Phase 0 platform prerequisites into GH issues"
+    },
+    {
+      "id": "click-edit",
+      "priority": "P3",
+      "status": "open",
+      "source": "GSD Design",
+      "ref": "WORKSPACE-UI-POLISH D.7",
+      "gh_issue": null,
+      "area": "UX / UI Polish",
+      "lane": "shacl-forms",
+      "branch": null,
+      "title": "Click-to-edit object view (replace 3D flip card Read/Edit mode)",
+      "note": "Eliminates historical flip-card compositing bugs; inline body editing + explicit Edit properties sheet.",
+      "next_action": "Design RFC after SHACL form polish lands"
+    },
+    {
+      "id": "gh-21",
+      "priority": "P3",
+      "status": "open",
+      "source": "GitHub",
+      "ref": "GH #21",
+      "gh_issue": 21,
+      "area": "SDK / API",
+      "lane": "app-sdk",
+      "branch": null,
+      "title": "Platform-rendered app settings UI + settings-changed lifecycle hook",
+      "note": "Auto-render forms from AppSettingDef manifest declarations instead of bespoke per-app settings HTML.",
+      "next_action": "Schedule in App Platform v2"
+    },
+    {
+      "id": "gh-20",
+      "priority": "P3",
+      "status": "open",
+      "source": "GitHub",
+      "ref": "GH #20",
+      "gh_issue": 20,
+      "area": "SDK / API",
+      "lane": "app-sdk",
+      "branch": null,
+      "title": "Server-side body content hash + conditional body.set (optimistic concurrency)",
+      "note": "Prevents silent overwrites across concurrent VFS, browser, and sync app writers.",
+      "next_action": "Schedule in Command API v2"
+    },
+    {
+      "id": "gh-23",
+      "priority": "P3",
+      "status": "open",
+      "source": "GitHub",
+      "ref": "GH #23",
+      "gh_issue": 23,
+      "area": "VFS / Sync",
+      "lane": "vfs-sync",
+      "branch": null,
+      "title": "Read-only marking and write authorization for VFS WebDAV PUT",
+      "note": "Protect read-only/system projections and enforce user permissions on WebDAV writes.",
+      "next_action": "Schedule in VFS hardening pass"
+    },
+    {
+      "id": "gh-19",
+      "priority": "P3",
+      "status": "open",
+      "source": "GitHub",
+      "ref": "GH #19",
+      "gh_issue": 19,
+      "area": "VFS / Sync",
+      "lane": "vfs-sync",
+      "branch": null,
+      "title": "Pluggable or template-driven VFS mount strategies",
+      "note": "Move beyond closed enum (flat/by-type/by-date/by-tag/by-property) to user-defined path templates.",
+      "next_action": "Schedule in VFS v3"
+    },
+    {
+      "id": "gh-38",
+      "priority": "P3",
+      "status": "open",
+      "source": "GitHub",
+      "ref": "GH #38",
+      "gh_issue": 38,
+      "area": "Models / RDF",
+      "lane": "backend-rdf",
+      "branch": null,
+      "title": "Experimental SPARQL-RL inference support",
+      "note": "Alternative/complement to owlrl Python reasoner running inside RDF4J via SPARQL rules.",
+      "next_action": "Spike when revisiting inference perf"
+    },
+    {
+      "id": "block-forms",
+      "priority": "P3",
+      "status": "open",
+      "source": "GSD Design",
+      "ref": "QUEUE.md + newms.txt",
+      "gh_issue": null,
+      "area": "Views / Graph",
+      "lane": "views-graph",
+      "branch": null,
+      "title": "Block-Based Custom Multi-Object SHACL Forms & Widget Library",
+      "note": "Extend M032 POC so users compose custom multi-object capture screens and Notion/Zabbix-style layouts in RDF.",
+      "next_action": "Schedule after SHACL form redesign"
+    },
+    {
+      "id": "res-hyp",
+      "priority": "P3",
+      "status": "open",
+      "source": "Research",
+      "ref": "docs/research/rss-reader-hypothesis-integration.md",
+      "gh_issue": null,
+      "area": "Research / PKM",
+      "lane": "research-pkm",
+      "branch": null,
+      "title": "Hypothes.is Web/PDF Annotation Integration",
+      "note": "RSS reader shipped in M010; Hypothes.is highlight ingestion into Research/Zettelkasten objects remains unbuilt.",
+      "next_action": "Evaluate alongside Research Workflow v2"
+    },
+    {
+      "id": "res-wc",
+      "priority": "P3",
+      "status": "open",
+      "source": "Research",
+      "ref": ".planning/research/web-components-for-mental-models.md",
+      "gh_issue": null,
+      "area": "Models / RDF",
+      "lane": "views-graph",
+      "branch": null,
+      "title": "Web Components / Custom Renderers packaged inside Mental Models",
+      "note": "Allow Mental Models to ship encapsulated custom view renderers cleanly.",
+      "next_action": "Future extensibility epic"
+    }
+  ],
+  "tour_open_bugs": [
+    {
+      "id": "#18",
+      "severity": "Polish",
+      "summary": "Form helptext vertical spacing wastes screen real estate on Create/Edit forms."
+    },
+    {
+      "id": "#21",
+      "severity": "Polish",
+      "summary": "Edit form inputs fixed at ~55% panel width leaving dead whitespace."
+    },
+    {
+      "id": "#22",
+      "severity": "Polish",
+      "summary": "Tiny orange-square section headers (Content, Relationships, Metadata) lack visual separation."
+    },
+    {
+      "id": "#23",
+      "severity": "Polish",
+      "summary": "Systemic borders, subtle separators & row contrast across lists/panels."
+    },
+    {
+      "id": "#43",
+      "severity": "Polish",
+      "summary": "Graph view node hover popover needs label/value alignment & row separators."
+    },
+    {
+      "id": "#56",
+      "severity": "Polish",
+      "summary": "Timeline/Gantt bar click should open object detail panel (like Calendar view)."
+    },
+    {
+      "id": "#60",
+      "severity": "Polish",
+      "summary": "Map View has no geo properties (wgs84:lat/long) or seed data in bundled models."
+    },
+    {
+      "id": "#61",
+      "severity": "Polish",
+      "summary": "Eisenhower Matrix / Business Planning container creation lacks inline 2x2 empty-state workflow guidance."
+    },
+    {
+      "id": "#62, #64",
+      "severity": "Broken",
+      "summary": "Business Planning object read views show flat properties instead of inline custom renderer; Sec 5.2-5.7 untested."
+    },
+    {
+      "id": "#66-69*",
+      "severity": "Branch",
+      "summary": "4 validation/SHACL write-path bugs sitting unmerged on claude/linkml-integration-assessment-b7vlrq (renumber on merge)."
+    }
+  ],
+  "unmerged_branches": [
+    {
+      "bucket": "Review Code",
+      "branch": "claude/busy-wright-i7dsxj",
+      "summary": "Versioned Mental Model migrations + rollback (~4,200 lines, tests, 2 guide chapters) — resolves GH #61."
+    },
+    {
+      "bucket": "Review Code",
+      "branch": "claude/linkml-integration-assessment-b7vlrq",
+      "summary": "LinkML assessment (GH #52) + 4 backend bugs added to TOUR.md (renumber #66-69 on merge)."
+    },
+    {
+      "bucket": "1-Hunk Conflict",
+      "branch": "claude/plan-3d-rdf-rendering-DHD6p",
+      "summary": "3D WebGL graph renderer (3d-force-graph); predates M050 view rework."
+    },
+    {
+      "bucket": "1-Hunk Conflict",
+      "branch": "claude/readme-updates-screenshots-nxwphu",
+      "summary": "Web Clipper + Capture extension section on homepage (docs/index.html)."
+    },
+    {
+      "bucket": "1-Hunk Conflict",
+      "branch": "claude/sempkm-onboarding-personas-p93rx4",
+      "summary": "A Day in the Graph interactive persona tours (tutorials.js, E2E, 13 screenshots)."
+    },
+    {
+      "bucket": "1-Hunk Conflict",
+      "branch": "claude/tweet-photo-retrieval-d28uqw",
+      "summary": "tools/repolens/ code-graph tool (~56k lines + pre-commit hook change)."
+    },
+    {
+      "bucket": "Clean Docs (7)",
+      "branch": "holons / notebook-sync / finance-ontologies / vfs-write-through / agents-review / semantic-agents-epic-v2 / dashboard-workflows",
+      "summary": "7 docs/research-only branches that merge cleanly as-is (includes 1,953-line SEMANTIC-AGENTS-EPIC.md)."
+    },
+    {
+      "bucket": "Delete (3)",
+      "branch": "milestone/M043 / user-conversion-strategy-NGB0C / gsd/quick/2-screenshots",
+      "summary": "Superseded by shipped code on main — safe to delete after quick screenshot check."
+    },
+    {
+      "bucket": "DO NOT MERGE",
+      "branch": "origin/claude/research-pkm-community-s0ziC",
+      "summary": "Pre-scrub history containing committed .env secrets. Copy only docs/research/pkm-community-gap-analysis-2026.md via git show, then delete remote branch."
+    }
+  ],
+  "research_docs": [
+    {
+      "path": ".gsd/design/WORKSPACE-UI-POLISH-AND-PKM-GAPS.md",
+      "status": "Proposed",
+      "takeaway": "Best single checklist for UI polish + PKM Part 2 (Daily notes, transclusion, History tab)."
+    },
+    {
+      "path": ".gsd/design/ZETTEL-TREE-VIEWER-PRD.md",
+      "status": "Draft PRD",
+      "takeaway": "Complete Folgezettel branching tree renderer spec (GH #64)."
+    },
+    {
+      "path": ".gsd/design/SEMANTIC-AGENTS-EPIC-REVIEW.md",
+      "status": "Design Review",
+      "takeaway": "Identifies 5 platform prereqs needed before Semantic Agents (outbox, idempotency, grants, PROV-O, LLMActivity)."
+    },
+    {
+      "path": ".gsd/design/PROV-O-ALIGNMENT.md",
+      "status": "Accepted",
+      "takeaway": "Aligns EventStore & ops-log with W3C PROV-O (prov:actedOnBehalfOf)."
+    },
+    {
+      "path": ".gsd/design/KNOWN-BACKEND-ERRORS.md",
+      "status": "Open Bugs",
+      "takeaway": "Obsidian invalid xsd:dateTime strings + Validation store HTTP 415."
+    },
+    {
+      "path": ".planning/research/academic-workspace.md",
+      "status": "Research",
+      "takeaway": "3-pane Academic Workspace (Read/Think/Organize/Plan/Publish) with PDF reader & Argument Map — informs Research Workflow v2."
+    },
+    {
+      "path": "docs/research/prof-mental-models-alignment.md",
+      "status": "Resolved",
+      "takeaway": "Answers GH #53: emit derived PROF triples only; do not alter manifest contract."
+    },
+    {
+      "path": "docs/research/rss-reader-hypothesis-integration.md",
+      "status": "Research",
+      "takeaway": "Hypothes.is annotation sync + RSS reading bridge (RSS shipped in M010; Hypothes.is unbuilt)."
+    },
+    {
+      "path": ".planning/research/web-components-for-mental-models.md",
+      "status": "Research",
+      "takeaway": "Future plugin architecture for custom Mental Model UI renderers."
+    }
+  ],
+  "completed_milestones": [
+    [
+      "M001",
+      "Migration"
+    ],
+    [
+      "M002",
+      "Hardening & Polish"
+    ],
+    [
+      "M003",
+      "Workspace UX & Knowledge Org"
+    ],
+    [
+      "M004",
+      "Ontology & Type System"
+    ],
+    [
+      "M005",
+      "Platform Polish & Foundation"
+    ],
+    [
+      "M006",
+      "Dashboards & Workflows"
+    ],
+    [
+      "M007",
+      "Generic Views & VFS"
+    ],
+    [
+      "M008",
+      "Spatial Canvas v1"
+    ],
+    [
+      "M009",
+      "App Platform"
+    ],
+    [
+      "M010",
+      "RSS Reader App"
+    ],
+    [
+      "M011",
+      "Mental Models Expansion"
+    ],
+    [
+      "M012",
+      "Workspace & Event Log Polish"
+    ],
+    [
+      "M013",
+      "API Surface for External Clients"
+    ],
+    [
+      "M014",
+      "Browser Ext Ph1: Capture"
+    ],
+    [
+      "M015",
+      "Browser Ext Ph2: Overlay"
+    ],
+    [
+      "M016",
+      "Linear Sync App"
+    ],
+    [
+      "M017",
+      "GitHub Issues Sync App"
+    ],
+    [
+      "M018",
+      "Google Calendar Sync"
+    ],
+    [
+      "M019",
+      "Todoist Sync App"
+    ],
+    [
+      "M020",
+      "Outlook Calendar Sync"
+    ],
+    [
+      "M021",
+      "CalDAV Calendar Sync"
+    ],
+    [
+      "M022",
+      "Asana Sync App"
+    ],
+    [
+      "M023",
+      "Jira Sync App"
+    ],
+    [
+      "M024",
+      "Monday.com Sync App"
+    ],
+    [
+      "M025",
+      "Hosted Demo Instance"
+    ],
+    [
+      "M026",
+      "Homepage & Messaging"
+    ],
+    [
+      "M027",
+      "Notion Import Wizard"
+    ],
+    [
+      "M028",
+      "Browser Ext Ph3: Active AI"
+    ],
+    [
+      "M029",
+      "Frontend Perf & Build Pipeline"
+    ],
+    [
+      "M030",
+      "Data Quality Linting"
+    ],
+    [
+      "M031",
+      "Views Overhaul & Saved Queries"
+    ],
+    [
+      "M032",
+      "Block-Based Custom UI Design"
+    ],
+    [
+      "M033",
+      "Federated SPARQL & Renderers"
+    ],
+    [
+      "M034",
+      "Task Planning & Time-Blocking"
+    ],
+    [
+      "M035",
+      "AI Copilot & LLM Harness"
+    ],
+    [
+      "M036",
+      "Business Planning Models"
+    ],
+    [
+      "M037",
+      "User Context & Mobile App"
+    ],
+    [
+      "M038",
+      "Personal Media Scheduler"
+    ],
+    [
+      "M039",
+      "RDF Import & API Docs"
+    ],
+    [
+      "M040",
+      "Cleanup & Bug Squashing"
+    ],
+    [
+      "M041",
+      "Code Quality Audit"
+    ],
+    [
+      "M042",
+      "Security Audit (OWASP)"
+    ],
+    [
+      "M043",
+      "Security Hardening I"
+    ],
+    [
+      "M044",
+      "Frontend Code Quality"
+    ],
+    [
+      "M045",
+      "Security Hardening II"
+    ],
+    [
+      "M046",
+      "E2E Test Remediation"
+    ],
+    [
+      "M047",
+      "PPV Model v2"
+    ],
+    [
+      "M048",
+      "Critical Bug Fixes"
+    ],
+    [
+      "M049",
+      "Backend Perf & Observability"
+    ],
+    [
+      "M050",
+      "View System Rework"
+    ],
+    [
+      "M051",
+      "Workspace UX Improvements"
+    ],
+    [
+      "M052",
+      "UI Design System & Polish"
+    ],
+    [
+      "M053",
+      "Model Marketplace"
+    ],
+    [
+      "M054",
+      "Explorer Composable Filter/Sort"
+    ],
+    [
+      "M055",
+      "Browser History & Tab Recovery"
+    ],
+    [
+      "M056",
+      "Ontology Visualization Overhaul"
+    ]
+  ]
+}

@@ -2,7 +2,7 @@
 
 SemPKM supports running multiple AI agent sessions in parallel against the same repository using **git worktrees** paired with an isolated, hot-reloading Docker Compose stack (`docker-compose.agent.yml`) managed by `scripts/worktree.py`.
 
-> **Antigravity Integration:** Workspace rules in [`GEMINI.md`](../GEMINI.md) (always-on) and the on-demand skill [`.agents/skills/sempkm-agent-workflow/SKILL.md`](../.agents/skills/sempkm-agent-workflow/SKILL.md) automatically teach Antigravity agents this branching, port-claiming, seeding, and merge workflow.
+> **Antigravity Integration:** Workspace rules in [`GEMINI.md`](../GEMINI.md) (always-on), the worker runbook [`.agents/skills/sempkm-agent-workflow/SKILL.md`](../.agents/skills/sempkm-agent-workflow/SKILL.md), and the project-manager skill [`.agents/skills/sempkm-project-manager/SKILL.md`](../.agents/skills/sempkm-project-manager/SKILL.md) automatically teach Antigravity agents this branching, port-claiming, seeding, backlog, documentation, and E2E workflow.
 
 ## Branching & Production Model (`develop` vs `main`)
 
@@ -122,5 +122,6 @@ git push origin develop
 3. **Stay inside your assigned worktree directory.** Never edit files or run `git checkout` in the main checkout (`/home/james/Code/SemPKM`) while another session owns it.
 4. **Always run `docker compose` from your worktree root** (or via `./scripts/worktree.py up|down|seed <name>`) so `.env` scopes `COMPOSE_FILE` and `COMPOSE_PROJECT_NAME`. Never run `docker-compose.yml` against main's external volumes from a worktree.
 5. **Never touch `frontend/node_modules` when symlinked.** If your task updates npm dependencies in `package.json`, create the worktree with `--install-deps` (or remove the symlink and run `npm ci` inside your worktree).
-6. **Keep lane boundaries clear.** Agree up front on feature ownership and avoid overlapping edits in shared files (`workspace.css`, `base.html`, `theme.css`) until merge time.
+6. **Keep lane boundaries clear.** Check [`.planning/MANAGER.md`](../.planning/MANAGER.md) or [`.planning/dashboard.html`](../.planning/dashboard.html) before dispatching parallel sessions and assign at most one active worktree per `lane`. Never edit `.planning/backlog.json`, `.planning/MANAGER.md`, or `.planning/dashboard.html` on worker branches — only the manager/merge step on `develop` updates them via `python3 scripts/render_backlog.py --sync-gh`.
 7. **Verify `frontend/dist` exists before `docker compose up`.** Using `./scripts/worktree.py create` / `up` handles this automatically; if starting manually, run `cd frontend && node build.js` first so Docker doesn't create an empty root-owned `frontend/dist/` directory.
+8. **Enforce the Docs + E2E Definition of Done.** Update applicable docs (`docs/guide/*.md`, `CODEBASE.md`, `TOUR.md`), create/update and run Playwright E2E specs + `pytest` guards against your worktree stack before merging into `develop`, and close your assigned GitHub issue with a structured summary.
