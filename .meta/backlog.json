@@ -527,7 +527,7 @@
     {
       "id": "queue-prune",
       "priority": "P2",
-      "status": "in_progress",
+      "status": "done",
       "source": "GSD Design",
       "ref": "GH #76 · .meta/ migration & TOUR/QUEUE cleanup",
       "gh_issue": 76,

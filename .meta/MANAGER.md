@@ -9,8 +9,8 @@
 | Metric | Value | Notes |
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
-| **Active Backlog Items** | **45** open · **1** in progress · **5** done | P0: 10, P1: 15, P2: 7, P3: 13 |
-| **Tracked Open GitHub Issues** | **23** | Just-in-time issues opened when dispatching unfiled items |
+| **Active Backlog Items** | **44** open · **0** in progress · **6** done | P0: 10, P1: 15, P2: 6, P3: 13 |
+| **Tracked Open GitHub Issues** | **22** | Just-in-time issues opened when dispatching unfiled items |
 | **TOUR.md Walkthrough** | **57 / 157** (36%) | 100 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
 | **Last Synced** | `2026-11-29` | Integration: `develop` · Prod: `main` |
@@ -30,7 +30,7 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | `research-pkm` | 🟢 Free | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 4 | `P1` Walkthrough + academic-workspace.md: Research Workflow v2: DOI/arXiv/PDF auto-import + split-pa; `P3` GH #64 · ZETTEL-TREE-PRD: Zettel Tree Viewer: Folgezettel / train-of-thought rendere |
 | `vfs-sync` | 🟢 Free | backend/app/vfs/ | 2 | `P3` GH #19: Pluggable or template-driven VFS mount strategies; `P3` GH #23: Read-only marking and write authorization for VFS WebDAV P |
 | `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 2 | `P3` SEMANTIC-AGENTS-EPIC-REVIEW: Semantic Agent Platform — Phase 0 Prerequisites + PROV-O A; `P3` docs/research/mcp-server-proposal.md: Build MCP Server for AI Agent access to SemPKM (stdio + SS |
-| `docs-hygiene` | 🟡 Busy (GH #76 · .meta/ migration & TOUR/QUEUE cleanup) | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 5 | `P1` TOUR Sec 5, 7–21: Complete remaining 100 checks across 15 untested TOUR.md s; `P2` GH #16: Docs drift: Command API auth/bulk/@slot/target_graph (ch.1 |
+| `docs-hygiene` | 🟢 Free | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 4 | `P1` TOUR Sec 5, 7–21: Complete remaining 100 checks across 15 untested TOUR.md s; `P2` GH #16: Docs drift: Command API auth/bulk/@slot/target_graph (ch.1 |
 
 ## Prioritized Backlog
 
@@ -69,11 +69,10 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | ⚪ Open | `WORKSPACE-UI-POLISH D.2 + TOUR #43` | `views-graph` | **Graph View legibility & structured Claims/Evidence debate layout** | Open GH issue, update graph.js Cytoscape styles & layouts + E2E |
 | ⚪ Open | `WORKSPACE-UI-POLISH B & E` | `workspace-shell` | **Workspace shell density & accessibility pass** | Open GH issue, update _sidebar.html/workspace.css + E2E |
 
-### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (7)
+### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (6)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
-| 🟡 In Progress | [GH #76 · .meta/ migration & TOUR/QUEUE cleanup](https://github.com/MetaCoding-io/SemPKM/issues/76) | `docs-hygiene` | **Move AI manager to .meta/, archive legacy .planning/, & tidy TOUR.md / .gsd/QUEUE.md** | Done in #76 |
 | ⚪ Open | [GH #24](https://github.com/MetaCoding-io/SemPKM/issues/24) | `app-sdk` | **Relax app settings key pattern (allow underscores) & unify with model-manifest schema** | Relax regex + update schema tests |
 | ⚪ Open | [GH #16](https://github.com/MetaCoding-io/SemPKM/issues/16) | `docs-hygiene` | **Docs drift: Command API auth/bulk/@slot/target_graph (ch.17) & VFS read-only claim (ch.23)** | Update guide chapters alongside #29 |
 | ⚪ Open | [GH #29](https://github.com/MetaCoding-io/SemPKM/issues/29) | `docs-hygiene` | **Document Bearer / API-token auth for /api/commands, /api/commands/bulk & /api/sparql** | Update docs/guide/18-command-api.md & 19-sparql-endpoint.md |
@@ -99,13 +98,14 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | ⚪ Open | `QUEUE.md + newms.txt` | `views-graph` | **Block-Based Custom Multi-Object SHACL Forms & Widget Library** | Schedule after SHACL form redesign |
 | ⚪ Open | `docs/research/web-components-for-mental-models.md` | `views-graph` | **Web Components / Custom Renderers packaged inside Mental Models** | Future extensibility epic |
 
-### Completed Since Transition (5)
+### Completed Since Transition (6)
 
 - ✅ [GH #61 · busy-wright-i7dsxj](https://github.com/MetaCoding-io/SemPKM/issues/61) — Review & merge Versioned Mental Model Migrations (~4,200 lines)
 - ✅ [GH #52 · linkml-assessment](https://github.com/MetaCoding-io/SemPKM/issues/52) — Review LinkML assessment & verify 4 backend validation/write-path bugs
 - ✅ [GH #73 · 7 Clean Docs + 2 1-Hunk Branches](https://github.com/MetaCoding-io/SemPKM/issues/73) — Merge 7 clean docs/research branches + 2 CSP-safe 1-hunk branches
 - ✅ [GH #74 · 3D Graph Modernized + RepoLens Dropped](https://github.com/MetaCoding-io/SemPKM/issues/74) — Modernize 3D WebGL Graph (lazy bundle, strict CSP, M050 toolbar) & drop RepoLens branch
 - ✅ [GH #73 · 13 Remote Branches Pruned](https://github.com/MetaCoding-io/SemPKM/issues/73) — Delete 13 merged/superseded/pre-scrub remote branches (after safely copying pkm-community-gap-analysis-2026.md)
+- ✅ [GH #76 · .meta/ migration & TOUR/QUEUE cleanup](https://github.com/MetaCoding-io/SemPKM/issues/76) — Move AI manager to .meta/, archive legacy .planning/, & tidy TOUR.md / .gsd/QUEUE.md
 
 ## TOUR.md Walkthrough Coverage
 
