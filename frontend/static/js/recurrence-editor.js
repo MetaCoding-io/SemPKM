@@ -199,6 +199,7 @@
     btn.type = 'button';
     btn.className = 'rrule-editor-btn';
     btn.title = 'Edit recurrence rule';
+    btn.setAttribute('aria-label', 'Edit recurrence rule');
     btn.innerHTML = '&#8635;'; // ↻
     wrapper.appendChild(btn);
 
@@ -498,6 +499,7 @@
     btn.type = 'button';
     btn.className = 'rrule-editor-btn';
     btn.title = 'Manage exception dates';
+    btn.setAttribute('aria-label', 'Manage exception dates');
     btn.textContent = '✕';
     wrapper.appendChild(btn);
 

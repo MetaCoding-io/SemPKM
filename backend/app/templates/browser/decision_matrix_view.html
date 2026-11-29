@@ -1,4 +1,4 @@
-<link rel="stylesheet" href="/css/decision-matrix.css">
+<link rel="stylesheet" href="{{ 'decision-matrix.css' | asset_url }}">
 <div class="view-flex-column">
 {% if is_generic | default(false) %}
 {% include "browser/type_filter_dropdown.html" %}
@@ -69,15 +69,15 @@
 (function() {
     function _boot() {
         var board = document.querySelector('.dm-board');
-        if (board && typeof initDecisionMatrix === 'function') {
-            initDecisionMatrix(board);
+        if (board && window.SemPKM && typeof SemPKM.initDecisionMatrix === 'function') {
+            SemPKM.initDecisionMatrix(board);
         }
     }
-    if (typeof initDecisionMatrix === 'function') {
+    if (window.SemPKM && typeof SemPKM.initDecisionMatrix === 'function') {
         _boot();
     } else {
         var s = document.createElement('script');
-        s.src = '/js/decision-matrix.js';
+        s.src = {{ 'decision-matrix.js' | asset_url | tojson }};
         s.onload = _boot;
         document.head.appendChild(s);
     }

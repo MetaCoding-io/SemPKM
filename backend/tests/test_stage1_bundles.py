@@ -40,6 +40,7 @@ NEW_JS_MODULES = [
     "lazy-loader.js",
     "island-host.js",
     "command-client.js",
+    "command-palette.js",
     "ui-chrome.js",
 ]
 
@@ -154,10 +155,18 @@ class TestBundleDietAndSyntax:
         assert hljs_bytes > 50_000, "vendor-highlight.js should hold highlight.js"
         assert tour_bytes > 5_000, "vendor-tour.js should hold driver.js"
 
-        # Core bundle must not contain heavy lazy-only libraries
+        # Core bundle must not contain heavy lazy-only or retired libraries
         core_text = (dist_dir / manifest["core-vendor.js"]).read_text(encoding="utf-8", errors="ignore")
         assert "cytoscape-dagre" not in core_text
         assert "cytoscape-fcose" not in core_text
+        assert "ninja-keys" not in core_text
+
+        # Shared CodeMirror 6 core deduplication contract
+        assert "codemirror-core.js" in manifest
+        assert "codemirror-markdown.js" in manifest
+        assert "codemirror-sparql.js" in manifest
+        cm_sparql_bytes = (dist_dir / manifest["codemirror-sparql.js"]).stat().st_size
+        assert cm_sparql_bytes < 100_000, f"codemirror-sparql.js should be a thin lang pack, got {cm_sparql_bytes}"
 
 
 # ---------------------------------------------------------------------------
@@ -202,14 +211,18 @@ class TestBaseTemplates:
         assert lazy_cfg["vendor-tour.js"] == "/js/vendor-tour.js"
         assert lazy_cfg["vendor-tour.css"] == "/css/vendor-tour.css"
         assert lazy_cfg["gridstack.js"] == "/js/gridstack.js"
+        assert lazy_cfg["codemirror-core.js"] == "/js/codemirror-core.js"
         assert lazy_cfg["codemirror-markdown.js"] == "/js/codemirror-markdown.js"
+        assert lazy_cfg["codemirror-sparql.js"] == "/js/codemirror-sparql.js"
 
         # Single top-layer toast stack present
         assert 'id="sempkm-toasts"' in html
         assert 'popover="manual"' in html
 
-        # Stage 1 shared scripts load BEFORE workspace.js
-        ws_pos = html.index('/js/workspace.js')
+        # Stage 1 shared scripts load in base.html BEFORE actions.js (which replaced sempkm-shims.js)
+        actions_pos = html.index('/js/actions.js')
+        assert '/js/theme-init.js' in html
+        assert '/js/sempkm-shims.js' not in html
         for script_name in (
             "/js/lazy-loader.js",
             "/js/ui-chrome.js",
@@ -218,12 +231,36 @@ class TestBaseTemplates:
             "/js/event-bus.js",
         ):
             assert script_name in html, f"{script_name} missing from base.html"
-            assert html.index(script_name) < ws_pos, (
-                f"{script_name} must load before workspace.js"
+            assert html.index(script_name) < actions_pos, (
+                f"{script_name} must load before actions.js"
             )
 
-        # Heavy optional scripts use defer
+        # Route-split: non-workspace pages using base.html stay lean (no workspace/editor/gridstack bundles)
+        assert '/js/workspace.js' not in html
+        assert '/js/gridstack.js" defer>' not in html
+        assert '/js/codemirror-markdown.js" defer>' not in html
+        assert '/css/workspace.css' not in html
+
+    def test_workspace_html_loads_workspace_and_deferred_editor_bundles(self):
+        th._manifest = None
+        th._manifest_loaded = True
+        env = _make_jinja_env()
+
+        # Render workspace.html with stubbed body to verify route-split CSS & scripts
+        ws_src = (TEMPLATES_DIR / "browser" / "workspace.html").read_text(encoding="utf-8")
+        # Extract blocks cleanly by rendering a child that overrides heavy includes
+        child = env.from_string(
+            '{% extends "browser/workspace.html" %}'
+            "{% block body %}<main>Workspace</main>{% endblock %}"
+        )
+        html = child.render()
+
+        assert '<link rel="stylesheet" href="/css/workspace.css">' in html
+        assert '<script src="/js/command-palette.js"></script>' in html
+        assert '<script src="/js/workspace.js"></script>' in html
+        assert html.index('/js/lazy-loader.js') < html.index('/js/workspace.js')
         assert '<script src="/js/gridstack.js" defer></script>' in html
+        assert '<script src="/js/codemirror-core.js" defer></script>' in html
         assert '<script src="/js/codemirror-markdown.js" defer></script>' in html
 
     def test_base_html_renders_production_manifest_urls(self):

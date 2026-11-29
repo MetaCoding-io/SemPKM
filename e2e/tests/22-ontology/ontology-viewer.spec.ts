@@ -39,9 +39,13 @@ test.describe('Ontology Viewer', () => {
     const tboxTab = ownerPage.locator(SEL.ontology.tabTbox);
     await expect(tboxTab).toHaveClass(/ontology-tab--active/, { timeout: 5000 });
 
-    // Wait for TBox tree to load (htmx load trigger)
+    // Wait for TBox pane to load and switch from default Graph view to Tree view
     const tboxTree = ownerPage.locator(SEL.ontology.tboxTree);
     await expect(tboxTree).toBeVisible({ timeout: 10000 });
+    const treeToggleBtn = ownerPage.locator('#ontology-tbox button', { hasText: 'Tree' }).first();
+    if (await treeToggleBtn.isVisible()) {
+      await treeToggleBtn.click();
+    }
 
     // Wait for the TBox nodes to appear (htmx loads content into the pane)
     const tboxNodes = ownerPage.locator(SEL.ontology.tboxNode);

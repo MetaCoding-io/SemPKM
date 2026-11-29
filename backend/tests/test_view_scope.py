@@ -108,7 +108,7 @@ class TestBuildDynamicQueryNoScope:
 
 
 class TestBuildDynamicQueryWithScope:
-    """Tests that scope_filter injects a { SELECT ?s WHERE { ... } }
+    """Tests that scope_filter injects a { SELECT DISTINCT ?s WHERE { ... } }
     sub-select into the generated query."""
 
     SCOPE = "?s a <urn:test:Type> ."
@@ -120,7 +120,7 @@ class TestBuildDynamicQueryWithScope:
         query, _ = await svc.build_dynamic_query(
             None, "table", scope_filter=self.SCOPE,
         )
-        assert "{ SELECT ?s WHERE { ?s a <urn:test:Type> . } }" in query
+        assert "{ SELECT DISTINCT ?s WHERE { ?s a <urn:test:Type> . } }" in query
 
     @pytest.mark.asyncio
     async def test_typed_select_with_scope(self):
@@ -130,7 +130,7 @@ class TestBuildDynamicQueryWithScope:
             "http://example.org/Note", "table", scope_filter=self.SCOPE,
         )
         assert "rdf:type <http://example.org/Note>" in query
-        assert "{ SELECT ?s WHERE { ?s a <urn:test:Type> . } }" in query
+        assert "{ SELECT DISTINCT ?s WHERE { ?s a <urn:test:Type> . } }" in query
 
     @pytest.mark.asyncio
     async def test_shacl_select_with_scope(self):
@@ -146,7 +146,7 @@ class TestBuildDynamicQueryWithScope:
             "http://example.org/Note", "table",
             scope_filter="?s <urn:ex:tag> 'important' .",
         )
-        assert "{ SELECT ?s WHERE { ?s <urn:ex:tag> 'important' . } }" in query
+        assert "{ SELECT DISTINCT ?s WHERE { ?s <urn:ex:tag> 'important' . } }" in query
         assert "OPTIONAL" in query
         assert cols == ["title", "body", "status"]
 
@@ -158,7 +158,7 @@ class TestBuildDynamicQueryWithScope:
             None, "graph", scope_filter=self.SCOPE,
         )
         assert "CONSTRUCT" in query
-        assert "{ SELECT ?s WHERE { ?s a <urn:test:Type> . } }" in query
+        assert "{ SELECT DISTINCT ?s WHERE { ?s a <urn:test:Type> . } }" in query
 
     @pytest.mark.asyncio
     async def test_construct_typed_with_scope(self):
@@ -169,7 +169,7 @@ class TestBuildDynamicQueryWithScope:
         )
         assert "CONSTRUCT" in query
         assert "rdf:type <http://example.org/Note>" in query
-        assert "{ SELECT ?s WHERE { ?s a <urn:test:Type> . } }" in query
+        assert "{ SELECT DISTINCT ?s WHERE { ?s a <urn:test:Type> . } }" in query
 
     @pytest.mark.asyncio
     async def test_scope_subselect_uses_s_variable(self):
@@ -179,8 +179,8 @@ class TestBuildDynamicQueryWithScope:
         query, _ = await svc.build_dynamic_query(
             None, "table", scope_filter="?s <urn:ex:status> 'active' .",
         )
-        # The sub-select must be exactly: { SELECT ?s WHERE { ... } }
-        assert "SELECT ?s WHERE" in query
+        # The sub-select must be: { SELECT DISTINCT ?s WHERE { ... } }
+        assert "SELECT DISTINCT ?s WHERE" in query
 
 
 # ── extract_scope_where_body ───────────────────────────────────
@@ -198,12 +198,11 @@ class TestExtractScopeWhereBody:
         assert "?s a <urn:Type>" in body
         assert "?s <urn:title> ?title" in body
 
-    def test_query_with_limit_returns_empty(self):
-        """Queries with LIMIT after closing brace aren't matched by the
-        end-of-string regex — returns empty (known limitation)."""
-        query = "SELECT ?s WHERE { ?s a <urn:Type> } LIMIT 100"
+    def test_query_with_limit_and_order_by_extracts_where_body(self):
+        """Queries with trailing ORDER BY / LIMIT modifiers still extract WHERE body."""
+        query = "SELECT ?s WHERE { ?s a <urn:Type> } ORDER BY ?s LIMIT 100"
         body = extract_scope_where_body(query)
-        assert body == ""
+        assert body == "?s a <urn:Type>"
 
     def test_renames_primary_var_to_s(self):
         """Primary SELECT variable (?iri) is renamed to ?s."""

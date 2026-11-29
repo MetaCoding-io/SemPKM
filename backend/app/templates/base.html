@@ -8,16 +8,7 @@
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <script src="{{ 'favicon-active.js' | asset_url }}" defer></script>
-    <script>
-    (function(){
-      var s=localStorage.getItem('sempkm_theme');
-      var t='light';
-      if(s==='dark'){t='dark';}
-      else if(s==='system'||!s){t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}
-      document.documentElement.setAttribute('data-theme',t);
-      document.documentElement.classList.add('no-transition');
-    })();
-    </script>
+    <script src="{{ 'theme-init.js' | asset_url }}"></script>
     <link rel="stylesheet" href="{{ 'theme.css' | asset_url }}">
     <link rel="stylesheet" href="{{ 'style.css' | asset_url }}">
     {# Core vendor libraries — lean shell-boot bundle (heavy libs lazy-loaded via lazy-loader.js) #}
@@ -29,24 +20,20 @@
       "vendor-tour.css": {{ 'vendor-tour.css' | asset_url | tojson }},
       "gridstack.js": {{ 'gridstack.js' | asset_url | tojson }},
       "gridstack.css": {{ 'gridstack.css' | asset_url | tojson }},
+      "codemirror-core.js": {{ 'codemirror-core.js' | asset_url | tojson }},
       "codemirror-markdown.js": {{ 'codemirror-markdown.js' | asset_url | tojson }},
-      "editor.js": {{ 'editor.js' | asset_url | tojson }}
+      "codemirror-sparql.js": {{ 'codemirror-sparql.js' | asset_url | tojson }},
+      "editor.js": {{ 'editor.js' | asset_url | tojson }},
+      "copilot.js": {{ 'copilot.js' | asset_url | tojson }}
     }</script>
     <link id="hljs-theme" rel="stylesheet"
           href="{{ 'hljs-github.css' | asset_url }}"
           data-light-href="{{ 'hljs-github.css' | asset_url }}"
           data-dark-href="{{ 'hljs-github-dark.css' | asset_url }}">
-    <link rel="stylesheet" href="{{ 'gridstack.css' | asset_url }}" media="print" onload="this.media='all'">
     <script src="{{ 'api-fetch.js' | asset_url }}"></script>
     <script src="{{ 'posthog.js' | asset_url }}"></script>
     <script src="{{ 'auth.js' | asset_url }}"></script>
-    {% block page_css %}
-    <link rel="stylesheet" href="{{ 'workspace.css' | asset_url }}">
-    <link rel="stylesheet" href="{{ 'forms.css' | asset_url }}">
-    <link rel="stylesheet" href="{{ 'views.css' | asset_url }}">
-    <link rel="stylesheet" href="{{ 'settings.css' | asset_url }}">
-    <link rel="stylesheet" href="{{ 'vfs-browser.css' | asset_url }}">
-    {% endblock page_css %}
+    {% block page_css %}{% endblock page_css %}
     <script src="{{ 'tutorials.js' | asset_url }}"></script>
     {% block head %}{% endblock %}
 </head>
@@ -65,44 +52,6 @@
     {# Unified single top-layer toast stack managed by ui-chrome.js #}
     <div id="sempkm-toasts" popover="manual" role="status" aria-live="polite" aria-atomic="false"></div>
 
-    <script>
-        // Highlight the active sidebar link based on current URL
-        function updateActiveNav() {
-            var path = window.location.pathname;
-            var bestLink = null;
-            var bestLen = 0;
-            var links = document.querySelectorAll('.sidebar-nav .nav-link');
-            links.forEach(function(link) {
-                link.classList.remove('active');
-                var href = link.getAttribute('href');
-                if (!href || href === '#') return;
-                var match = (path === '/' && href === '/') ||
-                            (href !== '/' && path.startsWith(href));
-                if (match && href.length > bestLen) {
-                    bestLen = href.length;
-                    bestLink = link;
-                }
-            });
-            if (bestLink) bestLink.classList.add('active');
-        }
-        updateActiveNav();
-        checkAuthStatus();
-
-        function loadDocsIframe(url, linkEl) {
-            var content = document.getElementById('app-content');
-            content.innerHTML = '<iframe src="' + url + '" class="docs-iframe"></iframe>';
-            history.pushState(null, '', url);
-            // Update active nav manually
-            document.querySelectorAll('.sidebar-nav .nav-link').forEach(function(l) {
-                l.classList.remove('active');
-            });
-            if (linkEl) linkEl.classList.add('active');
-            return false;
-        }
-        // Update active state after htmx navigation
-        document.body.addEventListener('htmx:pushedIntoHistory', updateActiveNav);
-        document.body.addEventListener('htmx:historyRestore', updateActiveNav);
-    </script>
     {# Stage 1 shared client primitives — initialize SemPKM namespace before workspace.js #}
     <script src="{{ 'lazy-loader.js' | asset_url }}"></script>
     <script src="{{ 'ui-chrome.js' | asset_url }}"></script>
@@ -110,24 +59,13 @@
     <script src="{{ 'island-host.js' | asset_url }}"></script>
     <script src="{{ 'event-bus.js' | asset_url }}"></script>
     <script src="{{ 'cleanup.js' | asset_url }}"></script>
+    <script src="{{ 'actions.js' | asset_url }}"></script>
     <script src="{{ 'markdown-render.js' | asset_url }}"></script>
     <script src="{{ 'sidebar.js' | asset_url }}"></script>
     <script src="{{ 'theme.js' | asset_url }}"></script>
     <script src="{{ 'settings.js' | asset_url }}"></script>
-    <script src="{{ 'workspace-layout.js' | asset_url }}"></script>
-    <script src="{{ 'named-layouts.js' | asset_url }}"></script>
-    <script src="{{ 'workspace.js' | asset_url }}"></script>
-    <script src="{{ 'graph.js' | asset_url }}"></script>
-    <script src="{{ 'ontology-graph.js' | asset_url }}"></script>
-    <script src="{{ 'kanban.js' | asset_url }}"></script>
-    <script src="{{ 'canvas.js' | asset_url }}"></script>
-    <script src="{{ 'column-prefs.js' | asset_url }}"></script>
     <script src="{{ 'dropdown-dismiss.js' | asset_url }}"></script>
-    <script src="{{ 'sempkm-shims.js' | asset_url }}"></script>
-    {# Non-blocking deferred heavy dependencies (kept backward-compatible for dashboards & editors) #}
-    <script src="{{ 'gridstack.js' | asset_url }}" defer></script>
-    <script src="{{ 'codemirror-markdown.js' | asset_url }}" defer></script>
-    <script type="module" src="{{ 'editor.js' | asset_url }}"></script>
+    {% block workspace_scripts %}{% endblock workspace_scripts %}
     {% block scripts %}{% endblock %}
 </body>
 </html>

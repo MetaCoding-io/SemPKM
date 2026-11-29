@@ -126,7 +126,7 @@ Switch from read mode to edit mode using any of these methods:
 - Press `Alt+E`
 - Use the command palette (`Alt+K`) and select **Toggle Edit Mode**
 
-The transition uses a crossfade animation: the read-only view fades out and the edit form fades in over 0.25 seconds. The toolbar button changes from "Edit" to "Done", and the **Save** button becomes visible.
+The transition uses a crossfade animation: the read-only view fades out and the edit form fades in over 0.25 seconds. The toolbar button changes from "Edit" to "Cancel", and the **Save** button becomes visible.
 
 ![Object edit form with SHACL-driven properties and markdown editor](images/03-object-edit-form.png)
 

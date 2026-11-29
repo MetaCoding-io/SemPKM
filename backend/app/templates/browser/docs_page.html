@@ -82,7 +82,7 @@
 (function () {
   // Re-initialize Lucide icons added by this fragment
   if (typeof lucide !== 'undefined' && lucide.createIcons) {
-    lucide.createIcons();
+    lucide.createIcons({ root: (document.currentScript && document.currentScript.parentElement) || document });
   }
 })();
 </script>

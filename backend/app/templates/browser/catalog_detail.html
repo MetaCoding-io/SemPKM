@@ -5,7 +5,7 @@
 
 <div class="catalog-detail">
   <!-- Back link -->
-  <a href="javascript:void(0)" class="catalog-back-link" onclick="openCatalogTab()">
+  <a href="#" class="catalog-back-link" data-action="open-catalog-tab">
     <i data-lucide="arrow-left"></i> Back to Catalog
   </a>
 
@@ -167,5 +167,5 @@
 
 <script>
   // Initialize Lucide icons for this fragment
-  if (typeof lucide !== 'undefined') { lucide.createIcons(); }
+  if (typeof lucide !== 'undefined') { lucide.createIcons({ root: (document.currentScript && document.currentScript.parentElement) || document }); }
 </script>

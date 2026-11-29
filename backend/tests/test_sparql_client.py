@@ -154,6 +154,12 @@ class TestScopeToCurrentGraph:
         # The FROM inside the string should NOT prevent scoping
         assert f"FROM <{CURRENT_GRAPH}>" in result
 
+    def test_filter_excluding_current_graph_still_gets_scoped(self):
+        """FILTER(?s != <urn:sempkm:current>) must NOT bypass FROM scoping."""
+        query = f"CONSTRUCT {{ ?s ?p ?o }} WHERE {{ ?s ?p ?o . FILTER(?s != <{CURRENT_GRAPH}>) }}"
+        result = scope_to_current_graph(query)
+        assert f"FROM <{CURRENT_GRAPH}>" in result
+
     def test_no_where_clause_returned_as_is(self):
         """Query without WHERE clause returned as-is."""
         query = "DESCRIBE <urn:example:thing>"

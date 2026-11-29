@@ -12,7 +12,7 @@
         {% for spec in group.specs %}
         <a class="view-menu-item"
            href="#"
-           onclick="openViewTab('{{ spec.spec_iri }}', '{{ spec.label }}', '{{ spec.renderer_type }}'); return false;">
+           data-action="open-view-tab" data-view-id="{{ spec.spec_iri }}" data-label="{{ spec.label }}" data-renderer="{{ spec.renderer_type }}">
             <span class="view-menu-icon">
                 {% if spec.renderer_type == 'table' %}&#9638;{% elif spec.renderer_type == 'card' %}&#9641;{% elif spec.renderer_type == 'graph' %}&#9672;{% else %}&#9654;{% endif %}
             </span>

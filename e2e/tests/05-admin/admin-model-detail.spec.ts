@@ -98,23 +98,28 @@ test.describe('Admin Model Detail & Webhook CRUD', () => {
     await ownerPage.goto(`${BASE_URL}/admin/webhooks`);
     await ownerPage.waitForSelector(SEL.admin.webhookList, { timeout: 15000 });
 
-    // Create a webhook
-    await ownerPage.fill('#webhook-url', 'https://example.com/e2e-lifecycle-test');
+    // Create a webhook with a unique suffix so leftover rows from prior runs cannot interfere
+    const uniqueSlug = `e2e-lifecycle-test-${Date.now()}`;
+    await ownerPage.fill('#webhook-url', `https://example.com/${uniqueSlug}`);
     await ownerPage.locator('.checkbox-group input[value="object.changed"]').check();
     await ownerPage.click('button:has-text("Create")');
 
     // Wait for the webhook to appear in the list (replaces waitForIdle + fixed timeout)
     await expect(ownerPage.locator(SEL.admin.webhookList)).toContainText(
-      'example.com/e2e-lifecycle-test',
+      `example.com/${uniqueSlug}`,
       { timeout: 20000 },
     );
 
-    // Delete the webhook
+    // Delete the webhook (hx-confirm opens styled <dialog class="sempkm-dialog">)
     const testRow = ownerPage.locator(`${SEL.admin.webhookList} tbody tr`).filter({
-      hasText: 'e2e-lifecycle-test',
+      hasText: uniqueSlug,
     });
     const deleteBtn = testRow.locator('button:has-text("Delete")');
     await deleteBtn.click();
+
+    const confirmBtn = ownerPage.locator('dialog.sempkm-dialog [data-dialog-action="confirm"]');
+    await expect(confirmBtn).toBeVisible({ timeout: 5000 });
+    await confirmBtn.click();
 
     // Wait for the deletion to take effect — navigate to webhooks and verify
     await ownerPage.waitForTimeout(1000);
@@ -124,7 +129,7 @@ test.describe('Admin Model Detail & Webhook CRUD', () => {
     await ownerPage.waitForSelector(SEL.admin.webhookList, { timeout: 15000 });
 
     const remainingRows = await ownerPage.locator(`${SEL.admin.webhookList} tbody tr`).filter({
-      hasText: 'e2e-lifecycle-test',
+      hasText: uniqueSlug,
     }).count();
     expect(remainingRows).toBe(0);
   });

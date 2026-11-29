@@ -93,20 +93,27 @@ def _sparql_binding_to_term(cell: dict) -> URIRef | Literal | BNode:
 
 
 def _build_delete_terms(detail: EventDetail) -> list[tuple]:
-    """Reconstruct exact (s, p, o) rdflib triples to delete when compensating a create event."""
+    """Reconstruct exact (s, p, o) rdflib triples to delete when compensating a create event.
+
+    When exact SPARQL-typed ``data_triple_terms`` are present, delete those exact
+    terms. Otherwise fall back to wildcard ``Variable`` objects per unique
+    ``(subject, predicate)`` so typed literals (e.g. ``xsd:dateTime``) are still
+    deleted cleanly even though ``data_triples`` only preserves lexical strings.
+    """
     if detail.data_triple_terms:
         return list(detail.data_triple_terms)
 
     materialize_deletes: list[tuple] = []
-    for s_str, p_str, o_str in detail.data_triples:
+    seen_sp: set[tuple[str, str]] = set()
+    for idx, (s_str, p_str, _o_str) in enumerate(detail.data_triples):
+        key = (s_str, p_str)
+        if key in seen_sp:
+            continue
+        seen_sp.add(key)
         try:
             s = URIRef(s_str)
             p = URIRef(p_str)
-            if o_str.startswith("http") or o_str.startswith("urn"):
-                o: URIRef | Literal = URIRef(o_str)
-            else:
-                o = Literal(o_str)
-            materialize_deletes.append((s, p, o))
+            materialize_deletes.append((s, p, Variable(f"undo_{idx}")))
         except Exception:
             pass
     return materialize_deletes

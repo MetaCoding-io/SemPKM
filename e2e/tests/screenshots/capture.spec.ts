@@ -266,7 +266,7 @@ test.describe('Marketing screenshots', () => {
     await openWorkspace(page);
 
     // Open settings via Alt+,
-    await page.keyboard.press('Control+,');
+    await page.keyboard.press('Alt+,');
     await page.waitForTimeout(1500);
     await waitForIdle(page);
 
@@ -363,9 +363,13 @@ test.describe('Marketing screenshots', () => {
 
   test('13c — admin ontology diagram (Basic PKM)', async ({ ownerPage: page }) => {
     await page.setViewportSize(VIEWPORT);
-    await page.goto('/admin/models/basic-pkm/ontology-diagram');
+    await page.goto('/admin/models/basic-pkm');
     await waitForIdle(page);
-    // Diagram may need extra render time for SVG/canvas
+    const relTab = page.locator('button.model-tab[data-tab="relationships"]');
+    await relTab.click();
+    await page.waitForSelector('#relationships-panel .ontology-cy-container', { state: 'visible', timeout: 10000 }).catch(() => {});
+    await waitForIdle(page);
+    // Diagram may need extra render time for Cytoscape layout
     await page.waitForTimeout(2000);
 
     await screenshotBoth(page, path.join(SCREENSHOTS_DIR, '13c-ontology-diagram.png'));
@@ -416,8 +420,15 @@ test.describe('Marketing screenshots', () => {
     await expandNavTree(page);
     await openObjectByLabel(page, SEED.projects.sempkm.title);
 
-    // The lint panel is in the right-pane Details section
-    // Wait for lint content to load
+    // The lint panel is in the right-pane Details section — ensure it is expanded
+    const lintDetails = page.locator('details.right-section[data-panel-name="lint"]');
+    if (await lintDetails.count() > 0) {
+      const isOpen = await lintDetails.evaluate((el) => el.hasAttribute('open'));
+      if (!isOpen) {
+        await lintDetails.locator('summary').click();
+      }
+    }
+    await waitForIdle(page);
     await page.waitForTimeout(1500);
 
     // Helper to capture the right pane (or full page) in the current theme
@@ -495,8 +506,13 @@ test.describe('Marketing screenshots', () => {
     await expandNavTree(page);
     await openObjectByLabel(page, SEED.projects.sempkm.title);
 
-    // Open bottom panel via Alt+J
+    // Open bottom panel via Alt+J and wait for expansion + event log load
     await page.keyboard.press('Alt+j');
+    await page.waitForFunction(() => {
+      const el = document.getElementById('bottom-panel');
+      return !!el && el.getBoundingClientRect().height > 80;
+    }, null, { timeout: 5000 }).catch(() => {});
+    await waitForIdle(page);
     await page.waitForTimeout(800);
 
     await screenshotBoth(page, path.join(SCREENSHOTS_DIR, '20-bottom-panel.png'));

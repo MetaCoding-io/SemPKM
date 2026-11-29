@@ -1160,13 +1160,16 @@ async def admin_model_ontology_diagram(
 
     context = {
         "request": request,
+        "user": user,
         "model_id": model_id,
         "nodes": nodes,
         "edges": edges,
         "node_data": node_data,
         "has_edges": len(edges) > 0,
     }
-    return templates_response(request, "admin/model_ontology_diagram.html", context)
+    if _is_htmx_request(request):
+        return templates_response(request, "admin/model_ontology_diagram.html", context)
+    return templates_response(request, "admin/model_ontology_diagram_page.html", context)
 
 
 @router.post("/models/install")

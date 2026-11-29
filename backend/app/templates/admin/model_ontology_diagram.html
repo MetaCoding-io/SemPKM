@@ -184,9 +184,38 @@
         };
         window.addEventListener('resize', onResize);
 
+        function applyDiagramTheme() {
+          if (!document.body.contains(cyContainer)) return;
+          var tcs = getComputedStyle(document.documentElement);
+          var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+          var nText = (tcs.getPropertyValue('--color-text') || '').trim() || (dark ? '#e2e8f0' : '#333');
+          var eText = (tcs.getPropertyValue('--color-text-muted') || '').trim() || (dark ? '#94a3b8' : '#64748b');
+          var eBg = (tcs.getPropertyValue('--color-surface') || '').trim() || (dark ? '#1e242c' : '#ffffff');
+          var eLine = dark ? '#475569' : '#cbd5e1';
+          cy.style()
+            .selector('node').style('color', nText)
+            .selector('edge').style({
+              'color': eText,
+              'text-background-color': eBg,
+              'line-color': eLine,
+              'target-arrow-color': eLine
+            })
+            .update();
+        }
+        var themeObserver = new MutationObserver(function(mutations) {
+          for (var mi = 0; mi < mutations.length; mi++) {
+            if (mutations[mi].attributeName === 'data-theme') {
+              applyDiagramTheme();
+              break;
+            }
+          }
+        });
+        themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
         if (window.SemPKM && typeof window.SemPKM.registerCleanup === 'function') {
           window.SemPKM.registerCleanup('ontology-cy', function() {
             window.removeEventListener('resize', onResize);
+            themeObserver.disconnect();
             try { cy.destroy(); } catch (_) {}
           });
         }

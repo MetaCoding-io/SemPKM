@@ -12,7 +12,7 @@ Press **Alt+J** to open the bottom panel, then click the **SPARQL** tab. The con
 SELECT ?s ?p ?o WHERE { ?s ?p ?o } LIMIT 20
 ```
 
-You can also access the standalone SPARQL page by navigating to `/sparql` in the sidebar.
+You can also jump directly to it via **Admin → SPARQL Console** in the sidebar (`/browser/?panel=sparql`). The SPARQL Console is powered by CodeMirror 6 and is available to `owner` and `member` users (`guest` accounts cannot run queries).
 
 ### Running Your First Query
 

@@ -228,6 +228,10 @@
     var section = _findSection(selectEl);
     var value = selectEl.value;
 
+    if (section === _primarySection() && typeof window.SemPKM.clearSelection === 'function') {
+      window.SemPKM.clearSelection();
+    }
+
     _updateDeleteButton(section);
 
     if (!value) {
@@ -292,7 +296,7 @@
     if (!body) return;
 
     htmx.ajax('GET', '/browser/explorer/tree?mode=hierarchy', { target: body, swap: 'innerHTML' }).then(function () {
-      if (typeof lucide !== 'undefined') lucide.createIcons();
+      if (typeof lucide !== 'undefined') lucide.createIcons({ root: body });
     });
 
     _updateSummaryWithName(section, 'Hierarchy');
@@ -570,7 +574,7 @@
     _updateSummary(section, typeFilter, groupBy, sortBy, sortOrder);
 
     htmx.ajax('GET', url, { target: body, swap: 'innerHTML' }).then(function () {
-      if (typeof lucide !== 'undefined') lucide.createIcons();
+      if (typeof lucide !== 'undefined') lucide.createIcons({ root: body });
     });
   }
 
@@ -869,7 +873,7 @@
     }
 
     // Re-init Lucide icons in the clone
-    if (typeof lucide !== 'undefined') lucide.createIcons();
+    if (typeof lucide !== 'undefined') lucide.createIcons({ root: clone });
   }
 
   /**

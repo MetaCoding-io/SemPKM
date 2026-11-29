@@ -841,6 +841,11 @@ code {
     .nav-links a:not(.nav-cta) { display: none; }
 }
 
+:focus-visible {
+    outline: 2px solid var(--accent-orange, #e8772e);
+    outline-offset: 2px;
+}
+
 /* ── Reduced motion: prefer crisp still screenshots over autoplay ── */
 @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }

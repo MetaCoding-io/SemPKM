@@ -490,7 +490,7 @@ pre.json-output {
 
 .upper-ontology-card {
   border: 1px solid var(--color-border);
-  border-left: 3px solid var(--color-primary, #6366f1);
+  border-left: 3px solid var(--color-primary);
   border-radius: 6px;
   padding: 16px 20px;
   background: var(--color-surface-recessed);
@@ -505,7 +505,7 @@ pre.json-output {
 
 .upper-ontology-icon {
   font-size: 1.4rem;
-  color: var(--color-primary, #6366f1);
+  color: var(--color-primary);
 }
 
 .upper-ontology-name {
@@ -520,7 +520,7 @@ pre.json-output {
 }
 
 .upper-ontology-meta a {
-  color: var(--color-primary, #6366f1);
+  color: var(--color-primary);
   text-decoration: none;
 }
 
@@ -558,10 +558,21 @@ pre.json-output {
 }
 
 .upper-ontology-btn {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin-top: 12px;
   font-size: 0.82rem;
   text-decoration: none;
+  color: var(--color-accent);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+.upper-ontology-btn:hover {
+  background: var(--color-surface-hover);
+  border-color: var(--color-accent);
+  color: var(--color-accent-hover);
 }
 
 /* Available (bundled) models card grid */
@@ -811,13 +822,13 @@ pre.json-output {
 }
 
 .custom-type-badge--object {
-  background: var(--color-primary-subtle, rgba(99, 102, 241, 0.1));
-  color: var(--color-primary, #6366f1);
+  background: var(--color-primary-subtle);
+  color: var(--color-primary);
 }
 
 .custom-type-badge--datatype {
-  background: var(--color-success-bg, rgba(34, 197, 94, 0.1));
-  color: var(--color-success, #22c55e);
+  background: var(--color-success-bg);
+  color: var(--color-success);
 }
 
 /* Webhook badges */
@@ -997,6 +1008,7 @@ pre.json-output {
   flex-direction: column;
   padding: 4px 0;
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
 }
@@ -1121,6 +1133,9 @@ pre.json-output {
   border-top: 1px solid var(--color-border-subtle);
   flex-shrink: 0;
   margin-top: auto;
+  position: relative;
+  z-index: 2;
+  background: var(--color-surface);
 }
 
 .user-area-btn {
@@ -1304,7 +1319,7 @@ pre.json-output {
 .dashboard-layout.sidebar-collapsed .sidebar-nav .nav-link,
 .workspace-layout.sidebar-collapsed .sidebar-nav .nav-link {
   justify-content: center;
-  padding: 8px 0;
+  padding: 5px 0;
   overflow: visible;
 }
 
@@ -2984,7 +2999,7 @@ kbd {
 }
 
 .status-dot-running {
-  background: var(--color-success, #28a745);
+  background: var(--color-success);
 }
 
 .status-dot-stopped {
@@ -3115,7 +3130,7 @@ kbd {
   width: 16px;
   height: 16px;
   flex-shrink: 0;
-  color: var(--color-success, #28a745);
+  color: var(--color-success);
 }
 
 .feature-check-icon svg {

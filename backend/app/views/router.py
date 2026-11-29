@@ -310,20 +310,19 @@ async def generic_view(
                 status_code=400,
             )
 
-    # Resolve scope_query to a WHERE body filter if set
+    # Resolve scope_query (user UUID or model query slug) to a WHERE body filter
     scope_filter_text: str | None = None
     if scope_query:
         try:
-            query_uuid = uuid.UUID(scope_query)
-            saved = await query_service.get_query(query_uuid, user.id)
+            saved = await query_service.resolve_query(scope_query, user.id)
             if saved:
                 scope_filter_text = extract_scope_where_body(saved.query_text)
                 if not scope_filter_text:
                     logger.warning("generic_view: scope_query=%s WHERE body extraction failed", scope_query)
             else:
                 logger.warning("generic_view: scope_query=%s not found — rendering unfiltered", scope_query)
-        except (ValueError, Exception):
-            logger.warning("generic_view: invalid scope_query=%s — rendering unfiltered", scope_query, exc_info=True)
+        except Exception:
+            logger.warning("generic_view: failed resolving scope_query=%s — rendering unfiltered", scope_query, exc_info=True)
 
     # Fetch saved queries for the scope dropdown
     user_saved_queries = await query_service.list_user_queries(user.id)
@@ -1329,16 +1328,15 @@ async def generic_view_data(
             logger.warning("generic_view_data: rejected invalid type IRI: %s", type_iri)
             return JSONResponse(content={"error": "Invalid type IRI"}, status_code=400)
 
-    # Resolve scope filter if scope_query is set
+    # Resolve scope filter if scope_query is set (user UUID or model query slug)
     scope_filter_text: str | None = None
     if scope_query:
         try:
-            query_uuid = uuid.UUID(scope_query)
-            saved = await query_service.get_query(query_uuid, user.id)
+            saved = await query_service.resolve_query(scope_query, user.id)
             if saved:
                 scope_filter_text = extract_scope_where_body(saved.query_text)
-        except (ValueError, Exception):
-            logger.warning("generic_view_data: invalid scope_query=%s", scope_query, exc_info=True)
+        except Exception:
+            logger.warning("generic_view_data: failed resolving scope_query=%s", scope_query, exc_info=True)
 
     if renderer == "calendar":
         # Merged mode: combine events from all known calendar types

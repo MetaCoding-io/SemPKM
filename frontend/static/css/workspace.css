@@ -399,7 +399,7 @@
     font-size: 0.7rem;
     padding: 1px 6px;
     border-radius: 8px;
-    background: var(--color-primary-subtle, rgba(99, 102, 241, 0.12));
+    background: var(--color-primary-subtle);
     color: var(--color-primary);
     font-weight: 600;
     flex-shrink: 0;
@@ -433,7 +433,7 @@
 }
 
 .badge-gist {
-    background: var(--color-primary-subtle, rgba(99, 102, 241, 0.15));
+    background: var(--color-primary-subtle);
     color: var(--color-primary);
 }
 
@@ -623,8 +623,10 @@ tr:hover .rbox-edit-btn {
    ============================================ */
 
 .ontology-viewer {
-    padding: var(--spacing-md);
+    padding: var(--spacing-sm) var(--spacing-md);
     height: 100%;
+    min-width: 0;
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -654,11 +656,26 @@ tr:hover .rbox-edit-btn {
 
 .ontology-tabs {
     display: flex;
-    gap: 16px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
     border-bottom: 1px solid var(--color-border);
     margin-bottom: var(--spacing-sm);
     padding: var(--spacing-xs) 0;
     flex-shrink: 0;
+    min-width: 0;
+}
+
+.ontology-tab-actions {
+    margin-left: auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.ontology-tab-actions .ccf-trigger-btn {
+    margin-left: 0;
 }
 
 .ontology-tab {
@@ -689,10 +706,13 @@ tr:hover .rbox-edit-btn {
     font-size: 0.7rem;
     opacity: 0.6;
     font-weight: 400;
+    margin-left: 4px;
 }
 
 .ontology-tab-content {
     flex: 1;
+    min-width: 0;
+    min-height: 0;
     overflow: hidden;
     position: relative;
 }
@@ -700,8 +720,10 @@ tr:hover .rbox-edit-btn {
 .ontology-pane {
     display: none;
     height: 100%;
+    min-width: 0;
     overflow-y: auto;
-    padding: 0 24px;
+    padding: 0 8px;
+    box-sizing: border-box;
 }
 
 .ontology-pane--active {
@@ -714,21 +736,25 @@ tr:hover .rbox-edit-btn {
     display: flex;
     flex-direction: column;
     height: 100%;
+    min-width: 0;
 }
 
 .tbox-main-view {
     flex: 1;
     min-height: 0;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     position: relative;
+    container-type: inline-size;
 }
 
 .tbox-view-toolbar {
     flex-shrink: 0;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    gap: 6px 12px;
     padding: 4px 8px;
     border-bottom: 1px solid var(--color-border);
     background: var(--color-surface-recessed);
@@ -1016,11 +1042,11 @@ tr:hover .rbox-edit-btn {
 }
 
 .tbox-node:hover {
-    background: var(--color-surface-hover, rgba(128, 128, 128, 0.06));
+    background: var(--color-surface-hover);
 }
 
 .tbox-node--selected {
-    background: var(--color-primary-subtle, rgba(99, 102, 241, 0.12));
+    background: var(--color-primary-subtle);
 }
 
 .tbox-toggle {
@@ -1044,7 +1070,7 @@ tr:hover .rbox-edit-btn {
 .tbox-children {
     padding-left: 16px;
     margin-left: 14px;
-    border-left: 1px solid var(--color-border, rgba(128, 128, 128, 0.15));
+    border-left: 1px solid var(--color-border);
 }
 
 .tbox-node:not(.expanded) + .tbox-children {
@@ -1080,7 +1106,7 @@ tr:hover .rbox-edit-btn {
 }
 
 .ccf-trigger-btn:hover {
-    background: var(--color-primary-subtle, rgba(99, 102, 241, 0.1));
+    background: var(--color-primary-subtle);
     border-color: var(--color-primary);
 }
 
@@ -1141,7 +1167,7 @@ tr:hover .rbox-edit-btn {
     font-size: 0.7rem;
     padding: 1px 6px;
     border-radius: 8px;
-    background: var(--color-primary-subtle, rgba(99, 102, 241, 0.12));
+    background: var(--color-primary-subtle);
     color: var(--color-primary);
     font-weight: 600;
     flex-shrink: 0;
@@ -1201,7 +1227,7 @@ tr:hover .rbox-edit-btn {
     font-size: 0.7rem;
     padding: 1px 6px;
     border-radius: 8px;
-    background: var(--color-primary-subtle, rgba(99, 102, 241, 0.12));
+    background: var(--color-primary-subtle);
     color: var(--color-primary);
     font-weight: 600;
 }
@@ -1233,7 +1259,7 @@ tr:hover .rbox-edit-btn {
 
 .rbox-table td {
     padding: var(--spacing-xs) var(--spacing-sm);
-    border-bottom: 1px solid var(--color-border-subtle, rgba(128,128,128,0.1));
+    border-bottom: 1px solid var(--color-border-subtle);
     color: var(--color-text);
 }
 
@@ -1308,7 +1334,7 @@ tr:hover .rbox-edit-btn {
 }
 
 .rbox-group-badge--gist {
-    background: var(--color-primary-subtle, rgba(99, 102, 241, 0.12));
+    background: var(--color-primary-subtle);
     color: var(--color-primary);
 }
 
@@ -1324,18 +1350,21 @@ tr:hover .rbox-edit-btn {
 }
 
 /* ============================================
-   Split.js Gutter
+   Native Pointer Events Pane Gutter
    ============================================ */
 
 .gutter {
     background: var(--color-border);
     cursor: col-resize;
     flex-shrink: 0;
+    touch-action: none;
     transition: background 0.15s;
 }
 
-.gutter:hover {
-    background: var(--color-primary);
+.gutter:hover,
+.gutter.is-dragging,
+.gutter:focus-visible {
+    background: var(--color-accent);
 }
 
 .gutter.gutter-horizontal {
@@ -1697,7 +1726,7 @@ tr:hover .rbox-edit-btn {
     border: none;
     border-radius: 4px;
     background: var(--color-accent);
-    color: var(--color-on-accent, #fff);
+    color: var(--color-on-accent);
     cursor: pointer;
     transition: opacity 0.15s;
 }
@@ -1799,7 +1828,7 @@ tr:hover .rbox-edit-btn {
 }
 
 .comment-delete-btn:hover {
-    color: var(--color-error, #e53e3e);
+    color: var(--color-error);
 }
 
 .comment-reply-form {
@@ -1848,9 +1877,186 @@ tr:hover .rbox-edit-btn {
 }
 
 /* ============================================
-   Command Palette (ninja-keys overrides)
-   Now in theme.css -- keep only z-index fallback
+   Native <dialog> Command Palette (<ninja-keys>)
    ============================================ */
+
+.sempkm-cmdp-dialog {
+    width: min(620px, calc(100vw - 32px));
+    max-height: min(520px, 78vh);
+    margin: min(12vh, 96px) auto auto;
+    padding: 0;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: var(--shadow-elevated);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.sempkm-cmdp-dialog:not([open]) {
+    display: none;
+}
+
+.sempkm-cmdp-dialog::backdrop {
+    background: var(--color-overlay);
+    backdrop-filter: blur(2px);
+}
+
+.sempkm-cmdp-header {
+    border-bottom: 1px solid var(--color-border);
+    padding: 10px 14px;
+    background: var(--color-surface-raised);
+    flex-shrink: 0;
+}
+
+.sempkm-cmdp-search-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.sempkm-cmdp-search-icon {
+    color: var(--color-text-muted);
+    display: inline-flex;
+    flex-shrink: 0;
+}
+
+.sempkm-cmdp-crumb {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-recessed);
+    color: var(--color-accent);
+    font-size: 0.78rem;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.sempkm-cmdp-crumb:hover {
+    background: var(--color-surface-hover);
+}
+
+.sempkm-cmdp-input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    color: var(--color-text);
+    font-size: 0.95rem;
+    font-family: inherit;
+    padding: 4px 2px;
+}
+
+.sempkm-cmdp-input:focus:not(:focus-visible) {
+    outline: none;
+}
+
+.sempkm-cmdp-input::placeholder {
+    color: var(--color-text-faint);
+}
+
+.sempkm-cmdp-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px;
+}
+
+.sempkm-cmdp-section {
+    padding: 8px 10px 4px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--color-text-faint);
+}
+
+.sempkm-cmdp-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-size: 0.875rem;
+    color: var(--color-text);
+    transition: background 0.1s;
+}
+
+.sempkm-cmdp-item.is-active,
+.sempkm-cmdp-item:hover {
+    background: var(--color-surface-hover);
+}
+
+.sempkm-cmdp-item.is-active {
+    box-shadow: inset 2px 0 0 var(--color-accent);
+}
+
+.sempkm-cmdp-item-icon {
+    display: inline-flex;
+    align-items: center;
+    color: var(--color-text-muted);
+    flex-shrink: 0;
+}
+
+.sempkm-cmdp-item-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sempkm-cmdp-item-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.sempkm-cmdp-kbd {
+    display: inline-block;
+    padding: 1px 5px;
+    border: 1px solid var(--color-border);
+    border-radius: 3px;
+    background: var(--color-surface-recessed);
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    line-height: 1.4;
+}
+
+.sempkm-cmdp-chevron {
+    color: var(--color-text-faint);
+    font-size: 1rem;
+    line-height: 1;
+    margin-left: 2px;
+}
+
+.sempkm-cmdp-empty {
+    padding: 28px 16px;
+    text-align: center;
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+}
+
+.sempkm-cmdp-footer {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 7px 14px;
+    border-top: 1px solid var(--color-border);
+    background: var(--color-surface-recessed);
+    color: var(--color-text-muted);
+    font-size: 0.74rem;
+    flex-shrink: 0;
+}
 
 /* ============================================
    Responsive Narrow-Desktop & Drawer Breakpoints
@@ -1949,6 +2155,9 @@ tr:hover .rbox-edit-btn {
     display: flex;
     flex-direction: column;
     height: 100%;
+    min-width: 0;
+    overflow-x: hidden;
+    container-type: inline-size;
 }
 
 .object-toolbar {
@@ -1960,9 +2169,11 @@ tr:hover .rbox-edit-btn {
     background: var(--color-surface);
     min-height: 42px;
     gap: 8px;
+    min-width: 0;
 }
 
 .object-toolbar-title {
+    flex: 1 1 auto;
     font-size: 0.92rem;
     font-weight: 600;
     color: var(--color-text);
@@ -1987,7 +2198,11 @@ tr:hover .rbox-edit-btn {
     white-space: nowrap;
     cursor: pointer;
     user-select: none;
-    flex-shrink: 0;
+    flex-shrink: 1;
+    min-width: 0;
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 .object-toolbar-type svg {
     width: 12px;
@@ -2004,6 +2219,20 @@ tr:hover .rbox-edit-btn {
     display: flex;
     gap: 8px;
     align-items: center;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+}
+
+@container (max-width: 640px) {
+    .object-toolbar {
+        flex-wrap: wrap;
+        row-gap: 6px;
+        padding: 6px 10px;
+    }
+    .object-toolbar-type {
+        max-width: 140px;
+        margin-left: 0;
+    }
 }
 
 /* Star / favorite button */
@@ -2243,6 +2472,11 @@ tr:hover .rbox-edit-btn {
 }
 
 .codemirror-container .cm-editor.cm-focused {
+    outline: 2px solid var(--color-accent);
+    outline-offset: -2px;
+}
+
+.codemirror-container .cm-editor.cm-focused:not(:focus-within) {
     outline: none;
 }
 
@@ -2484,7 +2718,7 @@ tr:hover .rbox-edit-btn {
     background: var(--color-danger);
     color: var(--color-on-accent);
     border: none;
-    border-radius: 3px;
+    border-radius: var(--radius-sm);
     cursor: pointer;
     margin-top: 4px;
 }
@@ -2598,9 +2832,9 @@ tr:hover .rbox-edit-btn {
     line-height: 1;
     padding: 2px 6px;
     border-radius: 8px;
-    background: var(--color-surface-recessed, #f0f0f0);
-    color: var(--color-text-muted, #888);
-    border: 1px solid var(--color-border, #ddd);
+    background: var(--color-surface-recessed);
+    color: var(--color-text-muted);
+    border: 1px solid var(--color-border);
     vertical-align: middle;
     margin-left: 4px;
     white-space: nowrap;
@@ -2619,9 +2853,9 @@ tr:hover .rbox-edit-btn {
 }
 
 .inferred-stale .inferred-badge {
-    background: var(--color-warning-bg, #fff3cd);
-    color: var(--color-warning-text, #856404);
-    border-color: var(--color-warning-border, #ffc107);
+    background: var(--color-warning-bg);
+    color: var(--color-warning-text);
+    border-color: var(--color-warning-border);
 }
 
 .inferred-stale .inferred-badge svg {
@@ -2830,6 +3064,7 @@ tr:hover .rbox-edit-btn {
     height: 100%;
     transition: opacity 0.2s ease, visibility 0.2s ease;
     overflow-y: auto;
+    overflow-x: hidden;
     background: var(--color-surface);
 }
 
@@ -2875,7 +3110,7 @@ tr:hover .rbox-edit-btn {
 
 .app-renderer-loading {
     padding: 2rem;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
     font-style: italic;
 }
 
@@ -3311,7 +3546,7 @@ tr:hover .rbox-edit-btn {
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: 4px;
-    box-shadow: var(--shadow-elevated, 0 4px 12px rgba(0,0,0,0.2));
+    box-shadow: var(--shadow-elevated);
     min-width: 160px;
     z-index: 10000;
     padding: 4px 0;
@@ -3466,19 +3701,9 @@ tr:hover .rbox-edit-btn {
   display: block;
 }
 
-/* SPARQL Console (Phase 23): Yasgui needs explicit height to render editor */
+/* SPARQL Console bottom panel */
 #panel-sparql {
   overflow: hidden;
-}
-
-#yasgui-container {
-  height: 100%;
-  width: 100%;
-}
-
-/* Ensure Yasgui tab bar and result area fill the container */
-#yasgui-container .yasgui {
-  height: 100%;
 }
 
 /* Placeholder text in empty panel panes */
@@ -3794,7 +4019,7 @@ tr:hover .rbox-edit-btn {
 }
 
 .docs-error {
-  color: var(--color-error, #e05252);
+  color: var(--color-error);
   font-size: 13px;
 }
 
@@ -3811,9 +4036,9 @@ tr:hover .rbox-edit-btn {
     padding: 2px 8px;
     border-radius: 12px;
     font-size: 0.75rem;
-    background: var(--color-accent-muted, rgba(0, 120, 212, 0.12));
-    color: var(--color-accent, #0078d4);
-    border: 1px solid var(--color-accent-border, rgba(0, 120, 212, 0.3));
+    background: var(--color-accent-muted);
+    color: var(--color-accent);
+    border: 1px solid var(--color-accent-border);
     margin: 2px 2px 2px 0;
     white-space: nowrap;
 }
@@ -3823,7 +4048,7 @@ tr:hover .rbox-edit-btn {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    background: var(--color-accent-muted, rgba(0, 120, 212, 0.12));
+    background: var(--color-accent-muted);
     border-radius: 12px;
     padding: 2px 4px 2px 8px;
     margin: 2px;
@@ -3834,7 +4059,7 @@ tr:hover .rbox-edit-btn {
     border: none;
     padding: 0;
     font-size: 0.75rem;
-    color: var(--color-accent, #0078d4);
+    color: var(--color-accent);
     width: auto;
     min-width: 60px;
 }
@@ -3847,13 +4072,13 @@ tr:hover .rbox-edit-btn {
 .nav-tree-tooltip {
     position: fixed;
     z-index: 9999;
-    background: var(--color-surface-elevated, #fff);
+    background: var(--color-surface-elevated);
     border: 1px solid var(--color-border);
     border-radius: 6px;
     padding: 6px 10px;
     font-size: 0.8rem;
     pointer-events: none;
-    box-shadow: var(--shadow-md, 0 4px 12px rgba(0,0,0,0.15));
+    box-shadow: var(--shadow-md);
     max-width: 240px;
 }
 
@@ -4002,13 +4227,13 @@ tr:hover .rbox-edit-btn {
 /* INBOX and COLLABORATION use a fixed accent — not the contextual tab color */
 [data-panel-name="inbox"].contextual-panel-active > summary.right-section-header,
 [data-panel-name="collaboration"].contextual-panel-active > summary.right-section-header {
-    border-left-color: var(--color-warning, #e67e22);
+    border-left-color: var(--color-warning);
 }
 
 /* Also show the accent when no object is open (these panels are always relevant) */
 [data-panel-name="inbox"] > summary.right-section-header,
 [data-panel-name="collaboration"] > summary.right-section-header {
-    border-left: 3px solid var(--color-warning, #e67e22);
+    border-left: 3px solid var(--color-warning);
     padding-left: 9px;
 }
 
@@ -4263,7 +4488,7 @@ tr:hover .rbox-edit-btn {
 }
 
 .spatial-node-selected {
-  outline: 2px solid var(--color-accent, #2563eb);
+  outline: 2px solid var(--color-accent);
   outline-offset: 2px;
   box-shadow: 0 0 0 4px var(--_color-canvas-select);
   z-index: 10;
@@ -4282,7 +4507,7 @@ tr:hover .rbox-edit-btn {
   transition: opacity 0.15s ease;
   z-index: 2;
   /* Triangular grip indicator via border trick */
-  background: linear-gradient(135deg, transparent 50%, var(--color-accent, #2563eb) 50%);
+  background: linear-gradient(135deg, transparent 50%, var(--color-accent) 50%);
 }
 .spatial-node:hover .spatial-node-resize-handle,
 .spatial-node-selected .spatial-node-resize-handle {
@@ -4363,7 +4588,7 @@ tr:hover .rbox-edit-btn {
 }
 
 .spatial-node-delete:hover {
-  color: var(--color-danger, #dc2626);
+  color: var(--color-danger);
 }
 
 .spatial-icon {
@@ -4381,15 +4606,15 @@ tr:hover .rbox-edit-btn {
 }
 
 .spatial-node.is-expanded .spatial-node-expand {
-  color: var(--color-accent, #2563eb);
+  color: var(--color-accent);
 }
 
 /* Flip button active state */
 .spatial-node-flip.is-flipped {
-  color: var(--color-accent, #2563eb);
+  color: var(--color-accent);
 }
 .spatial-node-flip.is-flipped svg {
-  stroke: var(--color-accent, #2563eb);
+  stroke: var(--color-accent);
 }
 .spatial-node-flip svg {
   flex-shrink: 0;
@@ -4416,7 +4641,7 @@ tr:hover .rbox-edit-btn {
   display: flex;
   gap: 8px;
   padding: 3px 0;
-  border-bottom: 1px solid var(--color-border-subtle, rgba(255,255,255,0.05));
+  border-bottom: 1px solid var(--color-border-subtle);
 }
 .prop-label {
   flex-shrink: 0;
@@ -4437,14 +4662,14 @@ tr:hover .rbox-edit-btn {
 }
 .prop-pill {
   display: inline-block;
-  background: var(--color-surface-raised, rgba(255,255,255,0.08));
+  background: var(--color-surface-raised);
   padding: 1px 6px;
   border-radius: 3px;
   margin-right: 4px;
   font-size: 11px;
 }
 .prop-empty {
-  color: var(--color-text-faint, rgba(255,255,255,0.3));
+  color: var(--color-text-faint);
 }
 
 .spatial-canvas-hint {
@@ -4481,14 +4706,14 @@ tr:hover .rbox-edit-btn {
 }
 
 .spatial-edge-line {
-  stroke: var(--color-accent, #2563eb);
+  stroke: var(--color-accent);
   stroke-width: 2;
   marker-end: url(#spatial-edge-arrow);
   opacity: 0.85;
 }
 
 .spatial-edge-arrow-path {
-  fill: var(--color-accent, #2563eb);
+  fill: var(--color-accent);
 }
 
 .spatial-edge-label {
@@ -4606,7 +4831,7 @@ tr:hover .rbox-edit-btn {
 }
 
 .spatial-node-markdown a {
-  color: var(--color-accent, #2563eb);
+  color: var(--color-accent);
   text-decoration: underline;
 }
 
@@ -4657,7 +4882,7 @@ tr:hover .rbox-edit-btn {
     width: 18px;
     height: 18px;
     flex-shrink: 0;
-    accent-color: var(--color-accent, #4e79a7);
+    accent-color: var(--color-accent);
 }
 
 .entailment-name {
@@ -5484,7 +5709,7 @@ tr:hover .rbox-edit-btn {
 
 .lint-settings-remove-btn:hover {
     background: var(--color-error-bg);
-    color: var(--color-danger, #dc2626);
+    color: var(--color-danger);
 }
 
 .lint-settings-remove-btn svg {
@@ -5541,9 +5766,9 @@ tr:hover .rbox-edit-btn {
     margin-top: 8px;
     padding: 4px 12px;
     font-size: 12px;
-    color: var(--color-danger, #dc2626);
+    color: var(--color-danger);
     background: transparent;
-    border: 1px solid var(--color-danger, #dc2626);
+    border: 1px solid var(--color-danger);
     border-radius: 4px;
     cursor: pointer;
     transition: background 0.15s, color 0.15s;
@@ -5787,7 +6012,7 @@ tr:hover .rbox-edit-btn {
     border-radius: 3px;
 }
 .sparql-dropdown-action:hover {
-    color: var(--color-danger, #c62828);
+    color: var(--color-danger);
     background: var(--color-surface-hover);
 }
 .sparql-dropdown-action svg {
@@ -5860,10 +6085,10 @@ tr:hover .rbox-edit-btn {
     flex-shrink: 0;
 }
 .sparql-star-btn:hover {
-    color: var(--color-warning, #f9a825);
+    color: var(--color-warning);
 }
 .sparql-delete-btn:hover {
-    color: var(--color-danger, #c62828);
+    color: var(--color-danger);
 }
 .sparql-star-btn svg,
 .sparql-delete-btn svg {
@@ -5873,18 +6098,19 @@ tr:hover .rbox-edit-btn {
     stroke: currentColor;
 }
 
-/* --- Main: Editor + Results side-by-side --- */
+/* --- Main: Editor + Results side-by-side (stacks on narrow panes) --- */
 .sparql-main {
     display: flex;
     flex-direction: row;
     flex: 1;
     overflow: hidden;
     min-height: 0;
+    container-type: inline-size;
 }
 
 .sparql-editor-wrap {
-    flex: 0 0 25%;
-    min-width: 0;
+    flex: 0 0 42%;
+    min-width: 240px;
     overflow: hidden;
     display: flex;
     flex-direction: column;
@@ -5904,6 +6130,20 @@ tr:hover .rbox-edit-btn {
     border-left: 1px solid var(--color-border);
     display: flex;
     flex-direction: column;
+}
+
+@container (max-width: 640px) {
+    .sparql-main {
+        flex-direction: column;
+    }
+    .sparql-editor-wrap {
+        flex: 0 0 42%;
+        min-width: 0;
+        border-bottom: 1px solid var(--color-border);
+    }
+    .sparql-results-wrap {
+        border-left: none;
+    }
 }
 
 .sparql-results-info {
@@ -5929,7 +6169,7 @@ tr:hover .rbox-edit-btn {
 
 .sparql-error {
     padding: 12px;
-    color: var(--color-danger, #c62828);
+    color: var(--color-danger);
     background: var(--color-error-bg);
     border-radius: 4px;
     margin: 8px;
@@ -6026,18 +6266,18 @@ tr:hover .rbox-edit-btn {
 /* --- Vocab Pill (ontology class/property without full enrichment) --- */
 .sparql-vocab-pill {
     border-style: dashed;
-    background: var(--color-surface, #fafafa);
+    background: var(--color-surface);
     cursor: default;
 }
 .sparql-vocab-pill .sparql-pill-icon {
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
 }
 .sparql-vocab-pill .sparql-pill-label {
     color: var(--color-text-muted);
     font-style: italic;
 }
 .sparql-vocab-pill:hover {
-    border-color: var(--color-text-muted, #888);
+    border-color: var(--color-text-muted);
 }
 
 /* --- Load More --- */
@@ -6293,7 +6533,7 @@ tr:hover .rbox-edit-btn {
 }
 
 .mount-form-error {
-    color: var(--color-danger, #ef4444);
+    color: var(--color-danger);
     font-size: var(--font-size-sm);
     margin-bottom: var(--spacing-sm, 8px);
 }
@@ -6416,7 +6656,7 @@ tr:hover .rbox-edit-btn {
 }
 
 .chain-level-remove:hover {
-    color: var(--color-danger, #ef4444);
+    color: var(--color-danger);
     background: var(--color-surface-raised);
 }
 
@@ -6536,7 +6776,7 @@ tr:hover .rbox-edit-btn {
     background: transparent;
     border: 1px solid var(--color-border);
     color: var(--color-text);
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     padding: 2px 8px;
     font-size: 0.75rem;
     cursor: pointer;
@@ -6827,7 +7067,7 @@ tr:hover .rbox-edit-btn {
 .dashboard-slot {
     min-height: 100px;
     overflow: auto;
-    border: 1px solid var(--color-border, #333);
+    border: 1px solid var(--color-border);
     border-radius: 6px;
     background: var(--color-surface);
 }
@@ -6837,13 +7077,13 @@ tr:hover .rbox-edit-btn {
     align-items: center;
     justify-content: center;
     height: 100%;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
     font-size: 0.9em;
 }
 
 .dashboard-block-error {
     padding: 12px;
-    color: var(--color-warning, #e5c07b);
+    color: var(--color-warning);
     font-size: 0.85em;
 }
 
@@ -6859,7 +7099,7 @@ tr:hover .rbox-edit-btn {
 
 .dashboard-block-divider {
     border: none;
-    border-top: 1px solid var(--color-border, #333);
+    border-top: 1px solid var(--color-border);
     margin: 8px 0;
 }
 
@@ -6880,7 +7120,7 @@ tr:hover .rbox-edit-btn {
 
 .dashboard-sparql-label {
     font-size: 0.8em;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
     text-transform: uppercase;
     letter-spacing: 0.05em;
 }
@@ -6888,7 +7128,7 @@ tr:hover .rbox-edit-btn {
 .dashboard-sparql-value {
     font-size: 1.8em;
     font-weight: 600;
-    color: var(--color-accent, #61afef);
+    color: var(--color-accent);
 }
 
 /* ── Stat-card block ────────────────────────────────────────────── */
@@ -6908,7 +7148,7 @@ tr:hover .rbox-edit-btn {
 
 .stat-card-label {
     font-size: 0.8em;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
     text-transform: uppercase;
     letter-spacing: 0.05em;
 }
@@ -6916,7 +7156,7 @@ tr:hover .rbox-edit-btn {
 .stat-card-value {
     font-size: 1.8em;
     font-weight: 600;
-    color: var(--color-accent, #61afef);
+    color: var(--color-accent);
 }
 
 .stat-card-icon svg {
@@ -6943,7 +7183,7 @@ tr:hover .rbox-edit-btn {
 
 .chart-label {
     font-size: 0.85em;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
     margin-bottom: 8px;
 }
 
@@ -6967,7 +7207,7 @@ tr:hover .rbox-edit-btn {
 .heading-subtitle {
     margin: 4px 0 0;
     font-size: 0.85em;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
 }
 
 /* ── SPARQL result table ───────────────────────────────────────── */
@@ -6981,8 +7221,8 @@ tr:hover .rbox-edit-btn {
 .sparql-table-container th {
     text-align: left;
     padding: 6px 8px;
-    border-bottom: 2px solid var(--color-border, #333);
-    color: var(--color-text-muted, #888);
+    border-bottom: 2px solid var(--color-border);
+    color: var(--color-text-muted);
     font-weight: 600;
     text-transform: uppercase;
     font-size: 0.8em;
@@ -6991,7 +7231,7 @@ tr:hover .rbox-edit-btn {
 
 .sparql-table-container td {
     padding: 5px 8px;
-    border-bottom: 1px solid var(--color-border-subtle, #2a2a2a);
+    border-bottom: 1px solid var(--color-border-subtle);
     color: var(--color-text);
 }
 
@@ -7003,7 +7243,7 @@ tr:hover .rbox-edit-btn {
 
 .dashboard-block-error-inline {
     padding: 8px 12px;
-    color: var(--color-warning, #e5c07b);
+    color: var(--color-warning);
     font-size: 0.85em;
     font-style: italic;
 }
@@ -7014,7 +7254,7 @@ tr:hover .rbox-edit-btn {
 }
 
 .context-selected td {
-    border-color: var(--color-accent, #61afef);
+    border-color: var(--color-accent);
 }
 
 .dashboard-row {
@@ -7046,7 +7286,7 @@ tr:hover .rbox-edit-btn {
 .workflow-description {
     margin: 0;
     font-size: 0.85em;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
 }
 
 .workflow-stepper {
@@ -7065,7 +7305,7 @@ tr:hover .rbox-edit-btn {
     padding: 6px 12px;
     border-radius: 20px;
     font-size: 0.85em;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
     background: var(--color-surface-recessed);
     white-space: nowrap;
     transition: background 0.2s, color 0.2s;
@@ -7090,7 +7330,7 @@ tr:hover .rbox-edit-btn {
     height: 22px;
     border-radius: 50%;
     background: var(--color-surface);
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
     font-size: 0.8em;
     font-weight: 600;
 }
@@ -7104,14 +7344,14 @@ tr:hover .rbox-edit-btn {
 .workflow-step-connector {
     width: 24px;
     height: 2px;
-    background: var(--color-border, #333);
+    background: var(--color-border);
     flex-shrink: 0;
 }
 
 .workflow-content {
     flex: 1;
     overflow: auto;
-    border: 1px solid var(--color-border, #333);
+    border: 1px solid var(--color-border);
     border-radius: 6px;
     background: var(--color-surface);
 }
@@ -7121,12 +7361,12 @@ tr:hover .rbox-edit-btn {
     align-items: center;
     justify-content: center;
     height: 100%;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
 }
 
 .workflow-step-error {
     padding: 16px;
-    color: var(--color-warning, #e5c07b);
+    color: var(--color-warning);
 }
 
 .workflow-nav {
@@ -7139,7 +7379,7 @@ tr:hover .rbox-edit-btn {
 
 .workflow-nav-btn {
     padding: 8px 20px;
-    border: 1px solid var(--color-border, #333);
+    border: 1px solid var(--color-border);
     border-radius: 6px;
     background: var(--color-surface-recessed);
     color: var(--color-text);
@@ -7149,7 +7389,7 @@ tr:hover .rbox-edit-btn {
 }
 
 .workflow-nav-btn:hover:not(:disabled) {
-    background: var(--color-surface-hover, #3a3a3a);
+    background: var(--color-surface-hover);
 }
 
 .workflow-nav-btn:disabled {
@@ -7159,13 +7399,13 @@ tr:hover .rbox-edit-btn {
 
 .workflow-step-counter {
     font-size: 0.85em;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
 }
 
 .workflow-empty {
     padding: 24px;
     text-align: center;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
 }
 
 /* ---------------------------------------------------------------------------
@@ -7183,7 +7423,7 @@ tr:hover .rbox-edit-btn {
 
 .dashboard-page .grid-stack-item-content.dashboard-widget-content {
     background: var(--color-surface);
-    border: 1px solid var(--color-border, #333);
+    border: 1px solid var(--color-border);
     border-radius: 6px;
     overflow: auto;
 }
@@ -7193,7 +7433,7 @@ tr:hover .rbox-edit-btn {
     align-items: center;
     justify-content: center;
     height: 100%;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
     font-size: 0.9em;
 }
 
@@ -7231,7 +7471,7 @@ tr:hover .rbox-edit-btn {
 .dashboard-page .dashboard-block-divider {
     margin: 0;
     border: none;
-    border-top: 1px solid var(--color-border, #333);
+    border-top: 1px solid var(--color-border);
     position: relative;
     top: 50%;
 }
@@ -7268,7 +7508,7 @@ tr:hover .rbox-edit-btn {
 }
 
 .form-group-slot {
-    border: 1px solid var(--color-border, #333);
+    border: 1px solid var(--color-border);
     border-radius: 6px;
     padding: 12px;
     background: var(--color-surface-recessed);
@@ -7279,7 +7519,7 @@ tr:hover .rbox-edit-btn {
     align-items: center;
     margin-bottom: 8px;
     padding-bottom: 6px;
-    border-bottom: 1px solid var(--color-border, #333);
+    border-bottom: 1px solid var(--color-border);
 }
 
 .form-group-slot-label {
@@ -7335,7 +7575,7 @@ tr:hover .rbox-edit-btn {
 }
 
 .form-group-loading {
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
     padding: 8px 12px;
     font-size: 0.9em;
     font-style: italic;
@@ -7398,7 +7638,7 @@ tr:hover .rbox-edit-btn {
 }
 
 .fg-remove-btn:hover {
-    color: var(--color-danger, #e06c75);
+    color: var(--color-danger);
     background: var(--color-surface-hover);
 }
 
@@ -7584,14 +7824,14 @@ tr:hover .rbox-edit-btn {
 }
 
 .builder-canvas-wrap .grid-stack-item-content {
-    background: var(--color-surface, #2a2a2a);
-    border: 1px solid var(--color-border, #333);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
     border-radius: 6px;
     overflow: hidden;
 }
 
 .builder-canvas-wrap .grid-stack-placeholder > .placeholder-content {
-    border: 2px dashed var(--color-primary, #61afef) !important;
+    border: 2px dashed var(--color-primary) !important;
     border-radius: 6px;
     background: color-mix(in srgb, var(--color-primary) 10%, transparent) !important;
 }
@@ -7608,7 +7848,7 @@ tr:hover .rbox-edit-btn {
     align-items: center;
     justify-content: space-between;
     padding: 6px 10px;
-    border-bottom: 1px solid var(--color-border, #333);
+    border-bottom: 1px solid var(--color-border);
     background: var(--color-surface);
     flex-shrink: 0;
     cursor: move;
@@ -7740,8 +7980,8 @@ tr:hover .rbox-edit-btn {
 }
 
 .gs-drag-helper .grid-stack-item-content {
-    background: var(--color-surface, #2a2a2a);
-    border: 2px dashed var(--color-primary, #61afef);
+    background: var(--color-surface);
+    border: 2px dashed var(--color-primary);
     border-radius: 6px;
     opacity: 0.85;
 }
@@ -8177,11 +8417,11 @@ tr:hover .rbox-edit-btn {
 }
 
 .persona-selector-item.active {
-    color: var(--color-accent, #4f8ff7);
+    color: var(--color-accent);
 }
 
 .persona-selector-item.active .persona-item-icon {
-    color: var(--color-accent, #4f8ff7);
+    color: var(--color-accent);
 }
 
 .persona-item-icon {
@@ -8252,7 +8492,7 @@ tr:hover .rbox-edit-btn {
     right: 0;
     z-index: 50;
     background: var(--color-surface-elevated);
-    border-top: 1px solid var(--color-border, #334155);
+    border-top: 1px solid var(--color-border);
     padding: 12px 24px;
     animation: slideUpCta 0.3s ease-out;
 }
@@ -8283,7 +8523,7 @@ tr:hover .rbox-edit-btn {
     width: 24px;
     height: 24px;
     flex-shrink: 0;
-    stroke: var(--color-accent, #3b82f6);
+    stroke: var(--color-accent);
 }
 
 .demo-cta-text {
@@ -8292,13 +8532,13 @@ tr:hover .rbox-edit-btn {
 }
 
 .demo-cta-text strong {
-    color: var(--color-text, #f1f5f9);
+    color: var(--color-text);
     display: block;
     margin-bottom: 2px;
 }
 
 .demo-cta-text span {
-    color: var(--color-text-muted, #94a3b8);
+    color: var(--color-text-muted);
     font-size: 0.875rem;
 }
 
@@ -8333,12 +8573,12 @@ tr:hover .rbox-edit-btn {
     border: none;
     cursor: pointer;
     padding: 4px;
-    color: var(--color-text-muted, #94a3b8);
+    color: var(--color-text-muted);
     flex-shrink: 0;
 }
 
 .demo-cta-dismiss:hover {
-    color: var(--color-text, #f1f5f9);
+    color: var(--color-text);
 }
 
 .demo-cta-dismiss svg {

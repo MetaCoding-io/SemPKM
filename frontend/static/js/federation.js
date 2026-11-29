@@ -15,8 +15,15 @@
         type = type || 'info';
         duration = duration || 4000;
 
+        if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+            window.SemPKM.showToast(message, type, duration);
+            return;
+        }
+
         var toast = document.createElement('div');
         toast.className = 'federation-toast federation-toast-' + type;
+        toast.setAttribute('role', 'status');
+        toast.setAttribute('aria-live', 'polite');
         toast.textContent = message;
         document.body.appendChild(toast);
 
@@ -115,7 +122,7 @@
             var graphId = targetGraphIri.replace('urn:sempkm:shared:', '');
             await window.SemPKM.syncSharedGraph(graphId);
         }
-        await dismissNotification(notifId, 'acted');
+        await window.SemPKM.dismissNotification(notifId, 'acted');
     };
 
     // -----------------------------------------------------------------------
@@ -152,7 +159,7 @@
             });
 
             showToast('Shared graph "' + name + '" created', 'success');
-            hideCreateSharedGraph();
+            window.SemPKM.hideCreateSharedGraph();
             if (nameEl) nameEl.value = '';
             if (descEl) descEl.value = '';
 

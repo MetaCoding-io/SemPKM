@@ -166,12 +166,23 @@
      * @param {string} ruleName — name of the rule that triggered the switch
      */
     function _showAutoSwitchNotice(personaName, ruleName) {
-        // Remove any existing toast first
+        var label = 'Auto-switched to ' + personaName;
+        if (ruleName && ruleName !== 'auto') {
+            label += ' (Rule: ' + ruleName + ')';
+        }
+        if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+            window.SemPKM.showToast(label, 'info');
+            return;
+        }
+
+        // Fallback toast when ui-chrome.js is not present
         var existing = document.querySelector('.context-auto-switch-toast');
         if (existing) existing.remove();
 
         var toast = document.createElement('div');
         toast.className = 'context-auto-switch-toast';
+        toast.setAttribute('role', 'status');
+        toast.setAttribute('aria-live', 'polite');
 
         var msg = '<strong>Auto-switched to ' + _esc(personaName) + '</strong>';
         if (ruleName && ruleName !== 'auto') {
@@ -180,27 +191,57 @@
         toast.innerHTML = msg;
 
         document.body.appendChild(toast);
-
-        // Force reflow then trigger enter animation
         toast.offsetHeight; // eslint-disable-line no-unused-expressions
         toast.classList.add('context-toast-visible');
 
-        // Auto-dismiss after 3 seconds
         setTimeout(function () {
             toast.classList.add('context-toast-exit');
             toast.addEventListener('animationend', function () {
                 if (toast.parentNode) toast.remove();
             });
-            // Safety fallback removal after animation duration
             setTimeout(function () {
                 if (toast.parentNode) toast.remove();
             }, 500);
         }, 3000);
     }
 
-    // ── SSE connection ──────────────────────────────────────────
+    // ── SSE connection (prefers unified SemPKM.eventBus) ────────
+
+    function _handlePersonaSwitched(data) {
+        if (!data) return;
+        var personaId = data.persona_id;
+        var personaName = data.persona_name || 'Unknown';
+        var ruleName = data.rule_name || '';
+
+        if (typeof window.SemPKM.switchPersona === 'function') {
+            window.SemPKM.switchPersona(personaId);
+            _showAutoSwitchNotice(personaName, ruleName);
+        } else {
+            console.warn('[context-indicator] window.SemPKM.switchPersona not available');
+        }
+    }
+
+    function _handleContextStale() {
+        if (_el) {
+            _el.classList.add('context-stale');
+            var statusSpan = _el.querySelector('.context-status');
+            if (statusSpan) {
+                statusSpan.textContent = 'Context unknown';
+            }
+        }
+    }
 
     function _connectSSE() {
+        if (window.SemPKM && window.SemPKM.eventBus && typeof window.SemPKM.eventBus.subscribe === 'function') {
+            window.SemPKM.eventBus.subscribe('context:update', function (data) {
+                _renderContext(data);
+            });
+            window.SemPKM.eventBus.subscribe('persona:switched', _handlePersonaSwitched);
+            window.SemPKM.eventBus.subscribe('context:stale', _handleContextStale);
+            return;
+        }
+
+        // Legacy fallback when unified eventBus is not loaded
         if (_sse) {
             _sse.close();
         }
@@ -209,8 +250,7 @@
 
         _sse.addEventListener('context_update', function (e) {
             try {
-                var data = JSON.parse(e.data);
-                _renderContext(data);
+                _renderContext(JSON.parse(e.data));
             } catch (err) {
                 console.warn('[context-indicator] Failed to parse SSE data:', err);
             }
@@ -218,38 +258,26 @@
 
         _sse.addEventListener('persona_switched', function (e) {
             try {
-                var data = JSON.parse(e.data);
-                var personaId = data.persona_id;
-                var personaName = data.persona_name || 'Unknown';
-                var ruleName = data.rule_name || '';
-
-                if (typeof window.SemPKM.switchPersona === 'function') {
-                    window.SemPKM.switchPersona(personaId);
-                    _showAutoSwitchNotice(personaName, ruleName);
-                } else {
-                    console.warn('[context-indicator] window.SemPKM.switchPersona not available');
-                }
+                _handlePersonaSwitched(JSON.parse(e.data));
             } catch (err) {
                 console.error('[context-indicator] persona_switched parse error:', err);
             }
         });
 
-        _sse.addEventListener('context_stale', function () {
-            if (_el) {
-                _el.classList.add('context-stale');
-                var statusSpan = _el.querySelector('.context-status');
-                if (statusSpan) {
-                    statusSpan.textContent = 'Context unknown';
-                }
-            }
-        });
+        _sse.addEventListener('context_stale', _handleContextStale);
 
         _sse.onerror = function () {
-            // SSE disconnected — mark as stale
             if (_el) {
                 _el.classList.add('context-stale');
             }
         };
+
+        window.addEventListener('beforeunload', function () {
+            if (_sse) {
+                _sse.close();
+                _sse = null;
+            }
+        }, { once: true });
     }
 
     // ── Init ────────────────────────────────────────────────────

@@ -13,6 +13,7 @@ These shortcuts work from anywhere in the workspace.
 | `Alt+W` | Close current tab | Closes the active tab in the active editor group. |
 | `Ctrl+Shift+T` | Reopen closed tab | Reopens the most recently closed workspace tab. |
 | `Alt+N` (or `Ctrl+Shift+N`) | Quick Capture | Opens the Global Quick Capture modal anywhere outside a text input (`Ctrl+Enter` / `Cmd+Enter` captures; `Shift+Ctrl+Enter` / `Shift+Cmd+Enter` creates & opens). |
+| `Alt+Shift+V` | Run validation | Runs SHACL validation on the knowledge graph. |
 | `Alt+E` | Toggle edit mode | Switches the active object between read mode and edit mode. |
 | `Alt+,` | Open Settings | Opens the Settings tab in the active editor group. |
 | `Alt+J` | Toggle bottom panel | Opens or closes the bottom panel (SPARQL console, event log). |

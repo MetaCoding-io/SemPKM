@@ -25,8 +25,8 @@ The triplestore (RDF4J) is configured with a 1 GB Java heap (`-Xmx1g`). If you p
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/your-org/sempkm.git
-cd sempkm
+git clone https://github.com/MetaCoding-io/SemPKM.git
+cd SemPKM
 ```
 
 ### 2. Start the Services
@@ -56,9 +56,9 @@ Once all services are healthy, open your browser and navigate to:
 http://localhost:4000
 ```
 
-The frontend is served by nginx on port 3000. If this is a fresh instance, you will be redirected to the **Setup** page to complete first-run configuration.
+The frontend is served by nginx on port 4000 (`http://localhost:4000`). If this is a fresh instance, you will be redirected to the **Setup** page to complete first-run configuration.
 
-> **Tip:** If port 3000 is already in use on your machine, edit the `ports` mapping in `docker-compose.yml` under the `frontend` service. For example, change `"3000:80"` to `"8080:80"` and access the app at `http://localhost:8080`.
+> **Tip:** If port 4000 is already in use on your machine, edit the `ports` mapping in `docker-compose.yml` under the `frontend` service. For example, change `"4000:80"` to `"8080:80"` and access the app at `http://localhost:8080`.
 
 ## First-Run Setup Wizard
 
@@ -125,10 +125,11 @@ After verification, the system sets an httpOnly session cookie (`sempkm_session`
 
 ### User Roles
 
-SemPKM has two user roles:
+SemPKM has three user roles:
 
 - **Owner** -- Full access, including user management (inviting members) and admin operations. Created during the setup wizard.
 - **Member** -- Standard access to create, edit, and browse objects. Created when invited by the owner or when a new email authenticates via magic link.
+- **Guest** -- Read-only access to browse objects and views (cannot execute write commands, admin actions, or SPARQL queries).
 
 The owner can invite additional users from the workspace by sending invitations via `POST /api/auth/invite`. Invitation tokens are valid for 7 days.
 
@@ -209,7 +210,7 @@ Additional variables can be added to this file. Docker Compose automatically loa
 SemPKM runs as three Docker services on a shared network called `sempkm`. Here is how they connect:
 
 ```
-                         Port 3000
+                         Port 4000
                             |
                      +------+------+
                      |   frontend  |
@@ -288,7 +289,7 @@ The frontend service is a lightweight nginx reverse proxy that serves static ass
 |---------|-------|
 | Image | `nginx:stable-alpine` |
 | Internal port | 80 |
-| External port | 3000 |
+| External port | 4000 |
 | Depends on | `api` (healthy) |
 
 Nginx handles the following routing:

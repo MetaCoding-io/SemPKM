@@ -21,7 +21,7 @@
 }
 
 .import-upload-zone {
-    border: 2px dashed var(--color-border, #ccc);
+    border: 2px dashed var(--color-border);
     border-radius: var(--radius-lg);
     padding: 3rem 2rem;
     text-align: center;
@@ -33,16 +33,16 @@
 
 .import-upload-zone:hover,
 .import-upload-zone.drag-over {
-    border-color: var(--color-primary, #4a90d9);
+    border-color: var(--color-primary);
     background-color: color-mix(in srgb, var(--color-primary) 15%, transparent);
-    box-shadow: inset 0 0 0 2px var(--color-primary, #4a90d9);
+    box-shadow: inset 0 0 0 2px var(--color-primary);
 }
 
 .import-upload-zone svg {
     width: 48px;
     height: 48px;
     flex-shrink: 0;
-    stroke: var(--color-text-muted, #888);
+    stroke: var(--color-text-muted);
     margin-bottom: 1rem;
 }
 
@@ -54,7 +54,7 @@
 
 .upload-zone-hint {
     font-size: 0.85rem;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
     margin: 0 0 1rem;
 }
 
@@ -84,7 +84,7 @@
     align-items: center;
     gap: 0.75rem;
     padding: 1rem;
-    border: 1px solid var(--color-border, #ccc);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     margin-top: 1rem;
     width: 100%;
@@ -95,7 +95,7 @@
     width: 24px;
     height: 24px;
     flex-shrink: 0;
-    stroke: var(--color-text-muted, #888);
+    stroke: var(--color-text-muted);
 }
 
 .upload-selected-file span {
@@ -107,7 +107,7 @@
 .import-existing-notice {
     margin-top: 2rem;
     padding: 1rem;
-    border: 1px solid var(--color-border, #ccc);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     text-align: center;
     max-width: 500px;
@@ -147,25 +147,25 @@
 
 .import-progress-bar {
     height: 100%;
-    background: var(--color-primary, #4a90d9);
+    background: var(--color-primary);
     border-radius: 4px;
     transition: width 0.3s ease;
 }
 
 .import-scan-status {
     font-size: 0.9rem;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
     margin: 0.5rem 0 0.25rem;
     word-break: break-all;
 }
 
 .import-scan-status.error {
-    color: var(--color-danger, #e74c3c);
+    color: var(--color-danger);
 }
 
 .import-scan-counter {
     font-size: 0.85rem;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
 }
 
 /* --- Stat Cards --- */
@@ -177,7 +177,7 @@
 }
 
 .import-stat-card {
-    border: 1px solid var(--color-border, #ccc);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     padding: 1.25rem 1rem;
     text-align: center;
@@ -195,7 +195,7 @@
 .import-stat-card .stat-label {
     display: block;
     font-size: 0.8rem;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
     text-transform: uppercase;
     letter-spacing: 0.05em;
     margin-top: 0.25rem;
@@ -230,7 +230,7 @@
 
 /* --- Type Groups --- */
 .import-type-group {
-    border: 1px solid var(--color-border, #ccc);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     margin-bottom: 0.5rem;
     overflow: hidden;
@@ -257,7 +257,7 @@
 
 .type-group-count {
     font-size: 0.85rem;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
 }
 
 .import-signal-badge {
@@ -266,7 +266,7 @@
     padding: 0.15em 0.5em;
     border-radius: 9999px;
     background: var(--color-surface-raised);
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
     margin-left: auto;
     white-space: nowrap;
 }
@@ -285,12 +285,12 @@
 
 .type-group-more {
     font-style: italic;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
 }
 
 /* --- Collapsible Sections --- */
 .import-collapsible {
-    border: 1px solid var(--color-border, #ccc);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     margin-bottom: 0.75rem;
     overflow: hidden;
@@ -324,8 +324,8 @@
 .import-detail-table th {
     text-align: left;
     padding: 0.4rem 0.75rem;
-    border-bottom: 1px solid var(--color-border, #ccc);
-    color: var(--color-text-muted, #888);
+    border-bottom: 1px solid var(--color-border);
+    color: var(--color-text-muted);
     font-weight: 500;
     font-size: 0.8rem;
     text-transform: uppercase;
@@ -362,7 +362,7 @@
 }
 
 .import-tag-item .tag-count {
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
     font-size: 0.8rem;
     min-width: 2rem;
     text-align: right;
@@ -435,7 +435,7 @@
 }
 
 .warning-file {
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
     font-family: monospace;
     font-size: 0.8rem;
     word-break: break-all;
@@ -449,7 +449,7 @@
 .import-folders-note {
     padding: 0.5rem 0.75rem;
     font-size: 0.85rem;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
 }
 
 /* --- Actions --- */
@@ -458,7 +458,7 @@
     gap: 0.75rem;
     margin-top: 1.5rem;
     padding-top: 1rem;
-    border-top: 1px solid var(--color-border, #ccc);
+    border-top: 1px solid var(--color-border);
 }
 
 .import-actions .btn svg {
@@ -477,7 +477,7 @@
 /* --- Scan Duration --- */
 .import-scan-duration {
     font-size: 0.8rem;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
     margin-top: 1rem;
     text-align: right;
 }
@@ -485,7 +485,7 @@
 /* --- Button Styles (reuse existing or define minimal) --- */
 .import-actions .btn-outline {
     background: transparent;
-    border: 1px solid var(--color-border, #ccc);
+    border: 1px solid var(--color-border);
     color: var(--color-text);
     padding: 0.5rem 1rem;
     border-radius: var(--radius-md);
@@ -493,8 +493,8 @@
 }
 
 .import-actions .btn-danger {
-    border-color: var(--color-danger, #e74c3c);
-    color: var(--color-danger, #e74c3c);
+    border-color: var(--color-danger);
+    color: var(--color-danger);
 }
 
 .import-actions .btn-primary {
@@ -536,15 +536,15 @@
     width: 32px;
     height: 32px;
     border-radius: 50%;
-    border: 2px solid var(--color-border, #ccc);
+    border: 2px solid var(--color-border);
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 0.85rem;
     font-weight: 600;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
     background: var(--color-surface);
-    transition: all 0.2s;
+    transition: background-color 0.2s, border-color 0.2s, color 0.2s;
 }
 
 .step-circle svg {
@@ -568,29 +568,29 @@
 
 .step-label {
     font-size: 0.75rem;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
     white-space: nowrap;
 }
 
 .step-active .step-label {
-    color: var(--color-primary, #4a90d9);
+    color: var(--color-primary);
     font-weight: 600;
 }
 
 .step-complete .step-label {
-    color: var(--color-success, #27ae60);
+    color: var(--color-success);
 }
 
 .step-connector {
     width: 40px;
     height: 2px;
-    background: var(--color-border, #ccc);
+    background: var(--color-border);
     margin: 0 0.25rem;
     margin-bottom: 1.1rem;
 }
 
 .step-connector-complete {
-    background: var(--color-success, #27ae60);
+    background: var(--color-success);
 }
 
 @media (max-width: 600px) {
@@ -646,7 +646,7 @@
     width: 100%;
     max-width: 220px;
     padding: 0.35rem 0.5rem;
-    border: 1px solid var(--color-border, #ccc);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-sm);
     background: var(--color-surface);
     color: var(--color-text);
@@ -669,7 +669,7 @@
 
 .property-mapping-section {
     margin-bottom: 1.5rem;
-    border: 1px solid var(--color-border, #ccc);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     overflow: hidden;
 }
@@ -681,7 +681,7 @@
     font-weight: 600;
     background: var(--color-surface-raised);
     color: var(--color-text);
-    border-bottom: 1px solid var(--color-border, #ccc);
+    border-bottom: 1px solid var(--color-border);
 }
 
 .property-mapping-table {
@@ -690,7 +690,7 @@
 
 .sample-values {
     font-size: 0.8rem;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
     max-width: 180px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -705,7 +705,7 @@
     width: 100%;
     max-width: 220px;
     padding: 0.3rem 0.5rem;
-    border: 1px solid var(--color-border, #ccc);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-sm);
     background: var(--color-surface);
     color: var(--color-text);
@@ -730,7 +730,7 @@
     padding: 0.5rem 0.75rem;
     font-size: 0.85rem;
     font-style: italic;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
     background: var(--color-surface-raised);
     border-bottom: 1px solid var(--color-border-subtle);
 }
@@ -752,7 +752,7 @@
     justify-content: space-between;
     margin-top: 1.5rem;
     padding-top: 1rem;
-    border-top: 1px solid var(--color-border, #ccc);
+    border-top: 1px solid var(--color-border);
 }
 
 .mapping-nav .btn {
@@ -774,7 +774,7 @@
 
 .mapping-nav .btn-outline {
     background: transparent;
-    border: 1px solid var(--color-border, #ccc);
+    border: 1px solid var(--color-border);
     color: var(--color-text);
 }
 
@@ -799,8 +799,8 @@
 .preview-summary-table th {
     text-align: left;
     padding: 0.5rem 0.75rem;
-    border-bottom: 2px solid var(--color-border, #ccc);
-    color: var(--color-text-muted, #888);
+    border-bottom: 2px solid var(--color-border);
+    color: var(--color-text-muted);
     font-weight: 600;
     font-size: 0.8rem;
     text-transform: uppercase;
@@ -820,7 +820,7 @@
 
 /* --- Sample Card --- */
 .preview-sample-card {
-    border: 1px solid var(--color-border, #ccc);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     padding: 0.75rem 1rem;
     margin-bottom: 0.5rem;
@@ -844,7 +844,7 @@
     width: 14px;
     height: 14px;
     flex-shrink: 0;
-    stroke: var(--color-text-muted, #888);
+    stroke: var(--color-text-muted);
 }
 
 /* --- Key-Value Rows --- */
@@ -862,7 +862,7 @@
 }
 
 .preview-kv-key {
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
     min-width: 120px;
     flex-shrink: 0;
     font-weight: 500;
@@ -879,7 +879,7 @@
     align-items: center;
     gap: 0.3rem;
     font-size: 0.8rem;
-    color: var(--color-success, #27ae60);
+    color: var(--color-success);
     margin-top: 0.4rem;
     padding-top: 0.4rem;
     border-top: 1px solid var(--color-border-subtle);
@@ -900,7 +900,7 @@
     justify-content: center;
     min-height: 30vh;
     text-align: center;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
 }
 
 .preview-empty svg {
@@ -933,14 +933,14 @@
 
 .import-progress-fill {
     height: 100%;
-    background: var(--color-primary, #4a90d9);
+    background: var(--color-primary);
     border-radius: 4px;
     transition: width 0.3s ease;
 }
 
 .import-progress-counter {
     font-size: 0.85rem;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
     margin-top: 0.5rem;
     margin-bottom: 0.75rem;
 }
@@ -954,7 +954,7 @@
     overflow-y: auto;
     padding: 0.75rem;
     border-radius: var(--radius-md);
-    border: 1px solid var(--color-border, #ccc);
+    border: 1px solid var(--color-border);
 }
 
 .import-log-line {
@@ -965,7 +965,7 @@
 }
 
 .import-log-error {
-    color: var(--color-danger, #e74c3c);
+    color: var(--color-danger);
     font-weight: 600;
 }
 
@@ -974,11 +974,11 @@
    ========================================================================== */
 
 .import-stat-card.success .stat-number {
-    color: var(--color-success, #27ae60);
+    color: var(--color-success);
 }
 
 .import-stat-card.warning .stat-number {
-    color: var(--color-warning, #f39c12);
+    color: var(--color-warning);
 }
 
 /* --- Info Notice --- */
@@ -988,9 +988,9 @@
     gap: 0.5rem;
     padding: 0.6rem 0.75rem;
     font-size: 0.85rem;
-    color: var(--color-text-muted, #888);
+    color: var(--color-text-muted);
     background: var(--color-surface-raised);
-    border: 1px solid var(--color-border, #ccc);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     margin-bottom: 1rem;
 }

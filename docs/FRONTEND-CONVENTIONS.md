@@ -2,7 +2,7 @@
 
 Developer-facing reference for the frontend architecture, patterns, and conventions.
 
-All frontend code lives in `frontend/static/` (JS, CSS, images) and `backend/app/templates/` (Jinja2 HTML). There is no build step — files are served directly by nginx.
+All frontend source code lives in `frontend/static/` (JS, CSS, images) and `backend/app/templates/` (Jinja2 HTML). Production bundles are built with `cd frontend && node build.js` (esbuild), which vendors npm dependencies, splits shared CodeMirror 6 core (`codemirror-core.js`) and lazy domain bundles (`vendor-graph.js`, `vendor-highlight.js`, `vendor-tour.js`), minifies app assets, generates `.gz` siblings, and writes `frontend/dist/manifest.json` consumed by Jinja's `asset_url` filter. Templates must never bypass `asset_url` with raw `/css/` or `/js/` paths.
 
 ---
 
@@ -84,10 +84,10 @@ All page-specific JS files use the Immediately Invoked Function Expression (IIFE
 })();
 ```
 
-24 of 29 JS files follow this pattern. The exceptions are:
-- **copilot.js** — lazy-loaded via dynamic `import()`, uses module-level vars
-- **editor.js** — CodeMirror integration, script-level scope
-- **sparql-console.js** — Yasgui integration, script-level scope
+Most app JS modules (35+ files, including Stage 1 shared primitives `lazy-loader.js`, `ui-chrome.js`, `command-client.js`, `island-host.js`, `event-bus.js`, and the native `<dialog>` `command-palette.js`) follow this IIFE pattern. The exceptions are:
+- **copilot.js** — lazy-loaded via dynamic `import()`, uses module-level exports
+- **editor.js** — CodeMirror 6 Markdown integration (`<script type="module">`)
+- **sparql-console.js** — CodeMirror 6 SPARQL integration (lazy-loaded on SPARQL tab activation)
 - **auth.js** — standalone auth page, no workspace dependencies
 - **app.js** — admin debug page, local functions only
 
@@ -138,7 +138,7 @@ html[data-theme="dark"] {
 
 ### Color Rules
 
-- **All colors** must use `var(--color-*)` or `var(--_color-*)` tokens — no standalone hex, rgb, or rgba values in CSS files outside `theme.css`
+- **All colors** must use `var(--color-*)` or `var(--_color-*)` tokens — no standalone hex, rgb, or rgba values (nor hardcoded hex/rgba fallbacks inside `var(--token, #...)`) in CSS files outside `theme.css`. Enforced in CI by `scripts/check-css-tokens.py`.
 - **Transparent variants** use `color-mix()`:
   ```css
   background: color-mix(in srgb, var(--color-accent) 12%, transparent);

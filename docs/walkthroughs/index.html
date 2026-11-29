@@ -281,7 +281,6 @@
 
   </div>
 </div>
-
 <!-- ── Compact Finale ── -->
 <footer class="wt-finale">
   <div class="wt-finale-copy">
@@ -670,6 +669,7 @@
       var on = t.getAttribute('data-flow') === id;
       t.classList.toggle('flow-tab-active', on);
       t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.setAttribute('tabindex', on ? '0' : '-1');
     });
     if (activeFlow) {
       var activeStep = activeFlow.querySelector('.step-active') || activeFlow.querySelector('.step');
@@ -681,13 +681,25 @@
     }
   }
 
-  tabs.forEach(function (t) {
+  tabs.forEach(function (t, idx) {
     t.addEventListener('click', function () {
       var id = t.getAttribute('data-flow');
       if (currentFlowId() !== id) {
         location.hash = id;
       } else {
         showFlow(id);
+      }
+    });
+    t.addEventListener('keydown', function (e) {
+      var nextIdx = -1;
+      if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+      else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+      else if (e.key === 'Home') nextIdx = 0;
+      else if (e.key === 'End') nextIdx = tabs.length - 1;
+      if (nextIdx !== -1) {
+        e.preventDefault();
+        tabs[nextIdx].focus();
+        location.hash = tabs[nextIdx].getAttribute('data-flow');
       }
     });
   });

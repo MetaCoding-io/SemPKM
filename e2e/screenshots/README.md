@@ -64,7 +64,7 @@ After capturing screenshots into `e2e/screenshots/`, sync light-mode guide shots
 | `20-bottom-panel.png` | Bottom panel open with Event Log |
 | `21-vfs-browser.png` | Virtual Filesystem file browser (markdown projections) |
 | `22-spatial-canvas.png` | Legacy Spatial Canvas v1 capture (superseded by `23`–`27` below) |
-| `23-sparql-console.png` | Interactive SPARQL console (Yasgui) |
+| `23-sparql-console.png` | Interactive SPARQL console (CodeMirror 6) |
 
 ### Stage 2–4 Workspace Home, Quick Capture & Spatial Canvas 2.1 (`canvas-v2-capture.spec.ts`)
 

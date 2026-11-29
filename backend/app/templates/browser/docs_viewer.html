@@ -19,7 +19,7 @@
 <script>
 (function () {
   if (typeof lucide !== 'undefined' && lucide.createIcons) {
-    lucide.createIcons();
+    lucide.createIcons({ root: (document.currentScript && document.currentScript.parentElement) || document });
   }
   var filename = {{ filename | tojson }};
   if (typeof SemPKM.renderMarkdownFromUrl === 'function') {

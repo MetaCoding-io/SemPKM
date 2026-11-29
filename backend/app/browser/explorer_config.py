@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 
 # Well-known tag predicates checked when group_by='tag'
 _TAG_PREDICATES = [
+    "urn:sempkm:model:basic-pkm:tags",
     "urn:sempkm:vocab:basic-pkm:tags",
     "https://schema.org/keywords",
 ]

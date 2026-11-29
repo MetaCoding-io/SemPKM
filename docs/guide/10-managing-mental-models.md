@@ -10,13 +10,12 @@ The **Admin Portal** is a separate section of SemPKM dedicated to system configu
 
 ### Accessing the Admin Portal
 
-1. Click your user avatar or name in the bottom-left corner of the sidebar to open the user menu.
-2. Select **Admin** from the menu. This navigates to the admin portal at `/admin/`.
-3. The admin landing page shows links to the available management sections: **Models** and **Webhooks**.
+1. Expand the **Admin** section in the left sidebar.
+2. Click **Mental Models** (or navigate directly to `/admin/models`).
 
 ![Admin portal showing Mental Models management page](images/13-admin-models.png)
 
-> **Warning:** The Admin Portal is restricted to users with the owner role. If you do not see the Admin option in your user menu, contact your instance administrator.
+> **Warning:** The Admin Portal is restricted to users with the owner role. If you do not see unlocked Admin links in your sidebar, contact your instance administrator.
 
 ### The Models Management Page
 
@@ -351,7 +350,7 @@ Properties are displayed in a table with three columns reading left to right: **
 
 ### Creating Custom Classes
 
-Click the **+ Create Class** button in the TBox tab to open the class creation modal:
+Click the **+ Create Class** button in the Ontology Viewer tab bar (available across TBox, RBox, and ABox tabs) to open the class creation modal:
 
 1. **Identity** — Enter a display name, description (`rdfs:comment`), and optional usage example (`skos:example`)
 2. **Appearance** — Choose a Lucide icon and color for the class
@@ -362,7 +361,7 @@ The new class is stored in the user types graph and immediately appears in the T
 
 ### Creating Properties
 
-Click the **+ Create Property** button in the RBox tab header to open the property creation modal:
+Click the **+ Create Property** button in the Ontology Viewer tab bar to open the property creation modal:
 
 1. **Name** — Enter a display name for the property (e.g., "has deadline", "relates to").
 2. **Type** — Select **Object Property** (links between objects) or **Datatype Property** (a literal value like text, date, or number). This choice is permanent and cannot be changed after creation.

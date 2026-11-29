@@ -4,14 +4,14 @@
             <i data-lucide="hexagon" class="brand-icon"></i>
             <span class="brand-text">SemPKM</span>
         </a>
-        <button class="sidebar-toggle" onclick="toggleSidebar()" title="Toggle sidebar (Alt+\)" aria-label="Toggle sidebar" aria-expanded="true">
+        <button class="sidebar-toggle" data-action="toggle-sidebar" title="Toggle navigation sidebar" aria-label="Toggle sidebar" aria-expanded="true">
             <i data-lucide="panel-left"></i><span class="icon-fallback">&#9776;</span>
         </button>
     </div>
     <nav class="sidebar-nav" aria-label="Primary navigation">
         <!-- Workspace / Apps section (primary) -->
         <div class="sidebar-group" data-group="apps">
-            <button class="sidebar-group-header" onclick="toggleSidebarGroup(this)" aria-expanded="true">
+            <button class="sidebar-group-header" data-action="toggle-sidebar-group" aria-expanded="true">
                 <i data-lucide="chevron-right" class="group-chevron"></i>
                 <span class="group-label">Workspace</span>
             </button>
@@ -52,7 +52,7 @@
 
         <!-- Meta / Help section -->
         <div class="sidebar-group" data-group="meta">
-            <button class="sidebar-group-header" onclick="toggleSidebarGroup(this)" aria-expanded="true">
+            <button class="sidebar-group-header" data-action="toggle-sidebar-group" aria-expanded="true">
                 <i data-lucide="chevron-right" class="group-chevron"></i>
                 <span class="group-label">Help</span>
             </button>
@@ -73,7 +73,7 @@
 
         <!-- Admin section -->
         <div class="sidebar-group" data-group="admin">
-            <button class="sidebar-group-header" onclick="toggleSidebarGroup(this)" aria-expanded="true">
+            <button class="sidebar-group-header" data-action="toggle-sidebar-group" aria-expanded="true">
                 <i data-lucide="chevron-right" class="group-chevron"></i>
                 <span class="group-label">Admin</span>
             </button>
@@ -105,7 +105,7 @@
                     <span class="nav-label">API Keys</span>
                 </a>
                 {% else %}
-                <span class="nav-link disabled nav-hint" data-tooltip="Requires owner role">
+                <span class="nav-link disabled nav-hint" aria-disabled="true" data-tooltip="Requires owner role">
                     <i data-lucide="brain" class="nav-icon"></i>
                     <span class="nav-label">Mental Models</span>
                     <i data-lucide="lock" class="nav-lock-icon"></i>
@@ -124,7 +124,7 @@
 
         <!-- Debug / Developer section -->
         <div class="sidebar-group" data-group="debug">
-            <button class="sidebar-group-header" onclick="toggleSidebarGroup(this)" aria-expanded="true">
+            <button class="sidebar-group-header" data-action="toggle-sidebar-group" aria-expanded="true">
                 <i data-lucide="chevron-right" class="group-chevron"></i>
                 <span class="group-label">Developer</span>
             </button>
@@ -153,7 +153,7 @@
         </div>
     </nav>
     <div class="sidebar-user" id="sidebar-user-area">
-        <button popovertarget="user-popover" class="user-area-btn" aria-label="User menu and workspace profiles">
+        <button popovertarget="user-popover" class="user-area-btn" aria-haspopup="menu" aria-controls="user-popover" aria-expanded="false" aria-label="User menu and workspace profiles">
             <span class="user-avatar" id="user-avatar"></span>
             <span class="user-name">{{ (user.display_name or user.email or 'User') if user is defined else 'User' }}</span>
         </button>
@@ -171,13 +171,13 @@
         </div>
     </div>
     <div class="popover-divider"></div>
-    <a href="/browser/settings" class="popover-item" onclick="var pop = document.getElementById('user-popover'); if (pop) pop.hidePopover();">
+    <a href="/browser/settings" class="popover-item" data-action="hide-popover" data-popover-id="user-popover">
         <i data-lucide="settings" class="popover-icon"></i>
         <span>Settings</span>
     </a>
     <a href="#" class="popover-item"
        title="Pane arrangements saved locally in this browser (tabs and splits only)"
-       onclick="var n = document.querySelector('ninja-keys'); if (n) n.open({parent: 'layout-restore'}); var pop = document.getElementById('user-popover'); if (pop) pop.hidePopover(); return false;">
+       data-action="open-command-palette" data-parent="layout-restore" data-hide-popover="true" data-popover-id="user-popover">
         <i data-lucide="layout-dashboard" class="popover-icon"></i>
         <span>Saved Layouts</span>
     </a>
@@ -190,22 +190,22 @@
     </div>
     <div class="popover-divider"></div>
     <div class="popover-theme-row" role="group" aria-label="Color theme">
-        <button class="theme-btn" data-theme-value="light" onclick="setTheme('light')" title="Light theme" aria-label="Light theme">
+        <button class="theme-btn" data-theme-value="light" data-action="set-theme" title="Light theme" aria-label="Light theme">
             <i data-lucide="sun" class="popover-icon"></i>
         </button>
-        <button class="theme-btn" data-theme-value="system" onclick="setTheme('system')" title="System theme" aria-label="System theme">
+        <button class="theme-btn" data-theme-value="system" data-action="set-theme" title="System theme" aria-label="System theme">
             <i data-lucide="monitor" class="popover-icon"></i>
         </button>
-        <button class="theme-btn" data-theme-value="dark" onclick="setTheme('dark')" title="Dark theme" aria-label="Dark theme">
+        <button class="theme-btn" data-theme-value="dark" data-action="set-theme" title="Dark theme" aria-label="Dark theme">
             <i data-lucide="moon" class="popover-icon"></i>
         </button>
     </div>
-    <button class="popover-item" title="Reset locally cached workspace layout and reload" onclick="window.SemPKM._sempkmSkipLayoutSave = true; localStorage.clear(); location.reload();">
+    <button class="popover-item" title="Reset locally cached workspace layout and reload" data-action="clear-and-reload">
         <i data-lucide="trash-2" class="popover-icon"></i>
         <span>Clear &amp; Reload</span>
     </button>
     <div class="popover-divider"></div>
-    <button class="popover-item popover-item-danger" onclick="handleLogout()">
+    <button class="popover-item popover-item-danger" data-action="logout">
         <i data-lucide="log-out" class="popover-icon"></i>
         <span>Log out</span>
     </button>

@@ -59,7 +59,7 @@ test.describe('Admin Webhooks Page', () => {
     const tableCount = await table.count();
 
     if (tableCount > 0) {
-      const headers = await table.locator('thead th').allInnerTexts();
+      const headers = (await table.locator('thead th').allTextContents()).map((t) => t.trim());
       expect(headers).toContain('Target URL');
       expect(headers).toContain('Events');
       expect(headers).toContain('Status');
@@ -99,10 +99,11 @@ test.describe('Admin Webhooks Page', () => {
     const beforeCount = await deleteButtons.count();
 
     if (beforeCount > 0) {
-      // Accept the confirmation dialog
-      ownerPage.on('dialog', (dialog) => dialog.accept());
-
+      // Accept the styled hx-confirm modal dialog
       await deleteButtons.first().click();
+      const confirmBtn = ownerPage.locator('dialog.sempkm-dialog [data-dialog-action="confirm"]');
+      await expect(confirmBtn).toBeVisible({ timeout: 5000 });
+      await confirmBtn.click();
       await waitForIdle(ownerPage);
       await ownerPage.waitForTimeout(2000);
 

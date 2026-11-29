@@ -263,7 +263,7 @@ Resource Description Framework. The W3C standard data model that underpins SemPK
 An open question driving a research investigation. Research questions can be addressed by arguments that synthesize claims and evidence. Status tracks progress from open through partially-answered to answered. See [Chapter 11: Mental Model Catalog](11-mental-model-catalog.md).
 
 **Review Workflow**
-A seeded workflow that guides a structured review process through a sequence of view, dashboard, and form steps. SemPKM ships with five review workflows: Weekly Review, Monthly Review, Quarterly Review, Project Status Review, and Goal Alignment Review. Launched from the command palette with Ctrl+K → "review". See [Chapter 29: Dashboards and Workflows](29-dashboards-and-workflows.md).
+A seeded workflow that guides a structured review process through a sequence of view, dashboard, and form steps. SemPKM ships with five review workflows: Weekly Review, Monthly Review, Quarterly Review, Project Status Review, and Goal Alignment Review. Launched from the command palette with `Alt+K` → "review". See [Chapter 29: Dashboards and Workflows](29-dashboards-and-workflows.md).
 
 **SHACL**
 Shapes Constraint Language.

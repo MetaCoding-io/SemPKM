@@ -12,46 +12,51 @@
     <!-- Left: category sidebar -->
     <nav class="settings-sidebar" id="settings-sidebar">
       {% for category_name, settings_list in categories.items() %}
+      {% set cat_slug = category_name | lower | replace(' ', '-') %}
       <button class="settings-category-btn {% if loop.first %}active{% endif %}"
-              data-category="{{ category_name | lower | replace(' ', '-') }}"
-              onclick="SemPKM.showSettingsCategory('{{ category_name | lower | replace(' ', '-') }}')">
-        {{ category_name }}
+              data-category="{{ cat_slug }}"
+              onclick="SemPKM.showSettingsCategory('{{ cat_slug }}')">
+        <i data-lucide="{% if cat_slug == 'general' %}sliders-horizontal{% elif 'appearance' in cat_slug or 'theme' in cat_slug %}palette{% elif 'editor' in cat_slug %}file-pen-line{% else %}settings{% endif %}" aria-hidden="true"></i>
+        <span>{{ category_name }}</span>
       </button>
       {% endfor %}
       {% if llm_config is not none %}
       <button class="settings-category-btn"
               data-category="llm-connection"
               onclick="SemPKM.showSettingsCategory('llm-connection')">
-        LLM Connection
+        <i data-lucide="cpu" aria-hidden="true"></i>
+        <span>LLM Connection</span>
       </button>
       {% endif %}
       <button class="settings-category-btn"
               data-category="virtual-filesystem"
               onclick="SemPKM.showSettingsCategory('virtual-filesystem')">
-        Virtual Filesystem
+        <i data-lucide="hard-drive" aria-hidden="true"></i>
+        <span>Virtual Filesystem</span>
       </button>
       <button class="settings-category-btn"
               data-category="webid-profile"
               onclick="SemPKM.showSettingsCategory('webid-profile')">
-        WebID Profile
+        <i data-lucide="globe" aria-hidden="true"></i>
+        <span>WebID Profile</span>
       </button>
       <button class="settings-category-btn"
               data-category="authorized-apps"
               onclick="SemPKM.showSettingsCategory('authorized-apps')">
-        <i data-lucide="key" style="width:14px;height:14px;vertical-align:middle;margin-right:4px;"></i>
-        Authorized Apps
+        <i data-lucide="key" aria-hidden="true"></i>
+        <span>Authorized Apps</span>
       </button>
       <button class="settings-category-btn"
               data-category="context-rules"
               onclick="SemPKM.showSettingsCategory('context-rules')">
-        <i data-lucide="brain" style="width:14px;height:14px;vertical-align:middle;margin-right:4px;"></i>
-        Context Rules
+        <i data-lucide="brain" aria-hidden="true"></i>
+        <span>Context Rules</span>
       </button>
       <button class="settings-category-btn"
               data-category="notifications"
               onclick="SemPKM.showSettingsCategory('notifications')">
-        <i data-lucide="bell" style="width:14px;height:14px;vertical-align:middle;margin-right:4px;"></i>
-        Notifications
+        <i data-lucide="bell" aria-hidden="true"></i>
+        <span>Notifications</span>
       </button>
     </nav>
 

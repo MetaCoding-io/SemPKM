@@ -46,7 +46,7 @@ There are two ways to create a new persona:
 
 ### Via the Command Palette
 
-1. Press **Ctrl+K** (or **Cmd+K** on macOS) to open the command palette.
+1. Press **Alt+K** (or **F1**) to open the command palette.
 2. Type **"Persona: Create New..."** and select it.
 3. Enter a name for the persona.
 4. The workspace state is captured into the new persona.
@@ -65,7 +65,7 @@ The newly created persona becomes the **active** persona immediately.
 
 ### Via the Command Palette
 
-1. Press **Ctrl+K** to open the command palette.
+1. Press **Alt+K** to open the command palette.
 2. Type **"Persona: Switch To..."** and select it.
 3. Choose the target persona from the list.
 
@@ -94,7 +94,7 @@ the current workspace layout into the active persona.
 
 ### Via the Command Palette
 
-Press **Ctrl+K** and type **"Persona: Save Current"**. This is equivalent to
+Press **Alt+K** and type **"Persona: Save Current"**. This is equivalent to
 clicking the Save button in the sidebar.
 
 > **Tip:** Manual saves are useful after you have arranged the workspace exactly

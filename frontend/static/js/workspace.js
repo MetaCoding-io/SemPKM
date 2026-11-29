@@ -62,19 +62,150 @@
   // --- Bottom Panel State ---
   var panelState = { open: false, height: 30, activeTab: 'event-log', maximized: false };
 
-  // --- Split.js Initialization ---
+  // --- Native Pointer Events 3-Pane Splitter (replaces split.js@1.6.5) ---
   var splitInstance = null;
   var lastFullSizes = null;   // canonical 3-pane sizes [nav%, editor%, right%]
   var hiddenPanes = {};       // { 'nav-pane': true, 'right-pane': true }
   var defaultSizes = [20, 50, 30];
 
+  function _createPaneSplitter(selectors, opts) {
+    var elements = selectors.map(function (sel) { return document.querySelector(sel); }).filter(Boolean);
+    var sizes = (opts.sizes && opts.sizes.length === elements.length)
+      ? opts.sizes.slice()
+      : elements.map(function () { return 100 / Math.max(1, elements.length); });
+    var minSizes = Array.isArray(opts.minSize)
+      ? opts.minSize.slice()
+      : elements.map(function () { return opts.minSize || 120; });
+    var gutterSize = opts.gutterSize || 5;
+    var onDragEnd = typeof opts.onDragEnd === 'function' ? opts.onDragEnd : null;
+    var gutters = [];
+
+    function _applySizes() {
+      var n = elements.length;
+      if (n === 0) return;
+      var totalGutterPx = Math.max(0, n - 1) * gutterSize;
+      for (var i = 0; i < n; i++) {
+        var share = totalGutterPx / n;
+        elements[i].style.width = share > 0
+          ? 'calc(' + sizes[i].toFixed(3) + '% - ' + share.toFixed(2) + 'px)'
+          : sizes[i].toFixed(3) + '%';
+      }
+      for (var g = 0; g < gutters.length; g++) {
+        gutters[g].setAttribute('aria-valuenow', String(Math.round(sizes[g])));
+      }
+    }
+
+    function _nudgePair(idx, deltaPct) {
+      var parent = elements[0] ? elements[0].parentElement : null;
+      var totalW = parent ? parent.getBoundingClientRect().width : 0;
+      var usableW = Math.max(1, totalW - gutters.length * gutterSize);
+      var minLeftPct = totalW > 0 ? (minSizes[idx] / usableW) * 100 : 10;
+      var minRightPct = totalW > 0 ? (minSizes[idx + 1] / usableW) * 100 : 10;
+      var pairSum = sizes[idx] + sizes[idx + 1];
+      var nextLeft = Math.max(minLeftPct, Math.min(pairSum - minRightPct, sizes[idx] + deltaPct));
+      sizes[idx] = nextLeft;
+      sizes[idx + 1] = pairSum - nextLeft;
+      _applySizes();
+      if (onDragEnd) onDragEnd(sizes.slice());
+    }
+
+    for (var i = 0; i < elements.length - 1; i++) {
+      (function (idx) {
+        var gutter = document.createElement('div');
+        gutter.className = 'gutter gutter-horizontal';
+        gutter.setAttribute('role', 'separator');
+        gutter.setAttribute('aria-orientation', 'vertical');
+        gutter.setAttribute('tabindex', '0');
+        gutter.setAttribute('aria-label', idx === 0 ? 'Resize Explorer and Editor panes' : 'Resize Editor and Details panes');
+        gutter.setAttribute('aria-valuemin', '10');
+        gutter.setAttribute('aria-valuemax', '80');
+        gutter.style.width = gutterSize + 'px';
+
+        var startX = 0;
+        var startLeftPct = 0;
+        var startRightPct = 0;
+        var dragging = false;
+
+        gutter.addEventListener('pointerdown', function (e) {
+          if (e.button !== 0 && e.pointerType === 'mouse') return;
+          e.preventDefault();
+          dragging = true;
+          startX = e.clientX;
+          startLeftPct = sizes[idx];
+          startRightPct = sizes[idx + 1];
+          gutter.classList.add('is-dragging');
+          document.body.style.cursor = 'col-resize';
+          document.body.style.userSelect = 'none';
+          try { gutter.setPointerCapture(e.pointerId); } catch (_) {}
+        });
+
+        gutter.addEventListener('pointermove', function (e) {
+          if (!dragging) return;
+          var parent = elements[0].parentElement;
+          var totalW = parent ? parent.getBoundingClientRect().width : 0;
+          var usableW = Math.max(1, totalW - gutters.length * gutterSize);
+          var deltaPct = ((e.clientX - startX) / usableW) * 100;
+          var pairSum = startLeftPct + startRightPct;
+          var minLeftPct = (minSizes[idx] / usableW) * 100;
+          var minRightPct = (minSizes[idx + 1] / usableW) * 100;
+          var nextLeft = Math.max(minLeftPct, Math.min(pairSum - minRightPct, startLeftPct + deltaPct));
+          sizes[idx] = nextLeft;
+          sizes[idx + 1] = pairSum - nextLeft;
+          _applySizes();
+        });
+
+        function _endDrag(e) {
+          if (!dragging) return;
+          dragging = false;
+          gutter.classList.remove('is-dragging');
+          document.body.style.cursor = '';
+          document.body.style.userSelect = '';
+          try { gutter.releasePointerCapture(e.pointerId); } catch (_) {}
+          if (onDragEnd) onDragEnd(sizes.slice());
+        }
+
+        gutter.addEventListener('pointerup', _endDrag);
+        gutter.addEventListener('pointercancel', _endDrag);
+
+        gutter.addEventListener('keydown', function (e) {
+          var step = e.shiftKey ? 5 : 2;
+          if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            _nudgePair(idx, -step);
+          } else if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            _nudgePair(idx, step);
+          } else if (e.key === 'Enter' && elements.length === 3) {
+            e.preventDefault();
+            sizes = defaultSizes.slice();
+            _applySizes();
+            if (onDragEnd) onDragEnd(sizes.slice());
+          }
+        });
+
+        elements[idx].parentNode.insertBefore(gutter, elements[idx + 1]);
+        gutters.push(gutter);
+      })(i);
+    }
+
+    _applySizes();
+
+    return {
+      getSizes: function () { return sizes.slice(); },
+      destroy: function () {
+        for (var j = 0; j < gutters.length; j++) {
+          if (gutters[j].parentNode) gutters[j].parentNode.removeChild(gutters[j]);
+        }
+        for (var k = 0; k < elements.length; k++) {
+          elements[k].style.width = '';
+        }
+        gutters = [];
+      }
+    };
+  }
+
   function initSplit() {
     if (!document.getElementById('nav-pane')) return; // not on workspace page
-    if (typeof Split === 'undefined') {
-      console.warn('Split.js not loaded yet, retrying...');
-      setTimeout(initSplit, 100);
-      return;
-    }
 
     // Restore saved pane sizes (only accept valid 3-element arrays)
     try {
@@ -89,11 +220,11 @@
       lastFullSizes = null;
     }
 
-    splitInstance = Split(['#nav-pane', '#editor-pane', '#right-pane'], {
+    if (splitInstance) splitInstance.destroy();
+    splitInstance = _createPaneSplitter(['#nav-pane', '#editor-pane', '#right-pane'], {
       sizes: lastFullSizes || defaultSizes,
       minSize: [180, 300, 200],
       gutterSize: 5,
-      cursor: 'col-resize',
       onDragEnd: function (sizes) {
         if (Object.keys(hiddenPanes).length === 0) {
           lastFullSizes = sizes.slice();
@@ -457,6 +588,8 @@
           el.innerHTML = html;
           if (section === 'comments') {
             el.setAttribute('hx-get', url);
+            el.setAttribute('hx-trigger', 'commentsRefreshed from:body');
+            el.setAttribute('hx-swap', 'innerHTML');
           }
           if (window.htmx) htmx.process(el);
           if (typeof lucide !== 'undefined' && lucide.createIcons) {
@@ -582,6 +715,11 @@
         }
         if (window.CM_Sparql) {
           _loadSparqlConsole();
+        } else if (window.SemPKM && window.SemPKM.lazyLoad && typeof window.SemPKM.lazyLoad.ensureCodeMirrorSparql === 'function') {
+          window.SemPKM.lazyLoad.ensureCodeMirrorSparql().then(_loadSparqlConsole).catch(function(err) {
+            console.error('Failed to load CodeMirror SPARQL bundle:', err);
+            window.SemPKM._sparqlConsoleInit = false;
+          });
         } else {
           var cmsc = document.createElement('script');
           cmsc.src = sparqlBundleUrl;
@@ -599,7 +737,8 @@
     if (panelState.open && panelState.activeTab === 'ai-copilot') {
       if (!window.SemPKM._copilotInit) {
         window.SemPKM._copilotInit = true;
-        import('/js/copilot.js').then(function(mod) {
+        var copilotUrl = (window.SemPKM && window.SemPKM.lazyLoad && window.SemPKM.lazyLoad.resolveAsset('copilot.js')) || '/js/copilot.js';
+        import(copilotUrl).then(function(mod) {
           mod.initCopilotChat();
         }).catch(function(err) {
           console.error('Failed to load copilot:', err);
@@ -783,11 +922,10 @@
 
     var sizes = visibleSizes || ids.map(function () { return 100 / ids.length; });
 
-    splitInstance = Split(ids, {
+    splitInstance = _createPaneSplitter(ids, {
       sizes: sizes,
       minSize: minSizes,
       gutterSize: 5,
-      cursor: 'col-resize',
       onDragEnd: function (s) {
         if (Object.keys(hiddenPanes).length === 0) {
           lastFullSizes = s.slice();
@@ -1355,8 +1493,15 @@
         return;
       }
 
+      // Alt+Shift+V: Run SHACL validation
+      if (alt && e.shiftKey && (e.key === 'V' || e.key === 'v')) {
+        e.preventDefault();
+        triggerValidation();
+        return;
+      }
+
       // Ctrl+Shift+T: Reopen last closed tab
-      if (e.ctrlKey && e.shiftKey && e.key === 'T' && !e.altKey && !e.metaKey) {
+      if (e.ctrlKey && e.shiftKey && (e.key === 'T' || e.key === 't') && !e.altKey && !e.metaKey) {
         e.preventDefault();
         if (typeof window.SemPKM.reopenClosedTab === 'function') {
           window.SemPKM.reopenClosedTab();
@@ -1914,19 +2059,19 @@
           id: 'theme-light',
           title: 'Theme: Light',
           section: 'Appearance',
-          handler: function () { setTheme('light'); }
+          handler: function () { SemPKM.setTheme('light'); }
         },
         {
           id: 'theme-dark',
           title: 'Theme: Dark',
           section: 'Appearance',
-          handler: function () { setTheme('dark'); }
+          handler: function () { SemPKM.setTheme('dark'); }
         },
         {
           id: 'theme-system',
           title: 'Theme: System Default',
           section: 'Appearance',
-          handler: function () { setTheme('system'); }
+          handler: function () { SemPKM.setTheme('system'); }
         },
         {
           id: 'toggle-edit-mode',
@@ -3284,8 +3429,9 @@
       }
     });
 
-    // Capture ?tab= before initWorkspaceLayout's replaceState overwrites it
+    // Capture ?tab= and #hash BEFORE initWorkspaceLayout's replaceState overwrites them
     var _deepLinkTabId = new URLSearchParams(window.location.search).get('tab');
+    var _deepLinkHash = window.location.hash;
 
     // Initialize workspace layout (dockview)
     if (typeof window.SemPKM.initWorkspaceLayout === 'function') {
@@ -3387,14 +3533,26 @@
     initCommandPalette();
 
     // --- Handle deep-link hash to auto-open special tabs ---
-    if (window.location.hash === '#ontology-viewer' && typeof openOntologyTab === 'function') {
-      // Small delay to ensure dockview is fully initialized
-      setTimeout(function() { openOntologyTab(); }, 100);
+    // Uses _deepLinkHash captured before initWorkspaceLayout() because
+    // initWorkspaceLayout calls history.replaceState(), stripping window.location.hash.
+    if ((_deepLinkHash === '#ontology-viewer' || window.location.hash === '#ontology-viewer') && typeof openOntologyTab === 'function') {
+      openOntologyTab();
       // Clean hash from URL — preserve search params (e.g. ?tab=)
-      if (history.replaceState) {
+      if (window.location.hash && history.replaceState) {
         var noHashUrl = window.location.pathname + (window.location.search || '');
         history.replaceState(null, '', noHashUrl);
       }
+    }
+    if (!window.SemPKM._ontologyHashListenerBound) {
+      window.SemPKM._ontologyHashListenerBound = true;
+      window.addEventListener('hashchange', function () {
+        if (window.location.hash === '#ontology-viewer' && typeof openOntologyTab === 'function') {
+          openOntologyTab();
+          if (history.replaceState) {
+            history.replaceState(null, '', window.location.pathname + (window.location.search || ''));
+          }
+        }
+      });
     }
 
     // --- Explorer config: composable filter/group/sort system ---
@@ -4172,9 +4330,15 @@
     var params = [];
     if (selectedType) params.push('type=' + encodeURIComponent(selectedType));
     if (queryId) params.push('scope_query=' + encodeURIComponent(queryId));
+    var toolbar = sourceEl && typeof sourceEl.closest === 'function' ? sourceEl.closest('.view-toolbar') : null;
+    var filterInput = toolbar ? toolbar.querySelector('.view-filter-input') : null;
+    if (filterInput && filterInput.value.trim()) {
+      params.push('filter=' + encodeURIComponent(filterInput.value.trim()));
+    }
     if (params.length) url += '?' + params.join('&');
 
-    var target = document.querySelector('.group-editor-area');
+    var target = (sourceEl && typeof sourceEl.closest === 'function' && sourceEl.closest('.group-editor-area'))
+      || document.querySelector('.group-editor-area');
     if (target && typeof htmx !== 'undefined') {
       htmx.ajax('GET', url, { target: target, swap: 'innerHTML' });
     }

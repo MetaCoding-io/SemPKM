@@ -42,8 +42,8 @@
   {% if violations %}
   <ul class="lint-results-list">
     {% for v in violations %}
-    <li class="lint-result" data-testid="lint-violation"
-        onclick="jumpToField('{{ v.path | e }}')"
+    <li class="lint-result" data-testid="lint-violation" role="button" tabindex="0"
+        data-action="jump-to-field" data-path="{{ v.path }}"
         title="Click to jump to field">
       <span class="lint-icon-violation">&#9679;</span>
       <div>
@@ -61,8 +61,8 @@
   {% if warnings %}
   <ul class="lint-results-list">
     {% for w in warnings %}
-    <li class="lint-result"
-        onclick="jumpToField('{{ w.path | e }}')"
+    <li class="lint-result" role="button" tabindex="0"
+        data-action="jump-to-field" data-path="{{ w.path }}"
         title="Click to jump to field">
       <span class="lint-icon-warning">&#9650;</span>
       <div>
@@ -75,9 +75,11 @@
       <button class="lint-dismiss-btn" type="button"
               data-object-iri="{{ object_iri }}"
               data-source-shape="{{ w.source_shape }}"
-              onclick="event.stopPropagation(); dismissLintResult('{{ object_iri | e }}', '{{ w.source_shape | e }}', this)"
-              title="Dismiss this warning">
-        <i data-lucide="x"></i>
+              data-action="dismiss-lint-result"
+              data-stop-propagation="true"
+              title="Dismiss this warning"
+              aria-label="Dismiss warning">
+        <i data-lucide="x" aria-hidden="true"></i>
       </button>
       {% endif %}
     </li>
@@ -104,9 +106,11 @@
       <button class="lint-dismiss-btn" type="button"
               data-object-iri="{{ object_iri }}"
               data-source-shape="{{ i.source_shape }}"
-              onclick="event.stopPropagation(); dismissLintResult('{{ object_iri | e }}', '{{ i.source_shape | e }}', this)"
-              title="Dismiss this info">
-        <i data-lucide="x"></i>
+              data-action="dismiss-lint-result"
+              data-stop-propagation="true"
+              title="Dismiss this info"
+              aria-label="Dismiss info">
+        <i data-lucide="x" aria-hidden="true"></i>
       </button>
       {% endif %}
     </li>
@@ -132,27 +136,42 @@
 
   window.SemPKM = window.SemPKM || {};
 
-  // Reuse the shared EventSource connection (created by workspace.js)
-  if (!window.SemPKM._lintSSE) {
-    window.SemPKM._lintSSE = new EventSource('/api/lint/stream');
+  function _refreshActiveLintPanel() {
+    var activePanel = document.querySelector('[data-testid="lint-panel"]');
+    if (!activePanel || !activePanel.isConnected) return;
+    var objectIri = activePanel.dataset.objectIri;
+    if (objectIri && typeof htmx !== 'undefined') {
+      htmx.ajax('GET', '/browser/lint/' + encodeURIComponent(objectIri), {
+        target: activePanel,
+        swap: 'outerHTML'
+      });
+    }
   }
 
-  // Bind once per EventSource instance and resolve the live panel dynamically
-  // to avoid leaking listeners capturing detached panels on tab/object switches.
+  // Prefer unified multiplexed SSE EventBus (falls back to shared EventSource if unavailable)
+  if (window.SemPKM.eventBus && typeof window.SemPKM.eventBus.subscribe === 'function') {
+    if (!window.SemPKM._lintPanelBusBound) {
+      window.SemPKM._lintPanelBusBound = true;
+      window.SemPKM.eventBus.subscribe('lint:complete', _refreshActiveLintPanel);
+    }
+    return;
+  }
+
+  // Legacy fallback: reuse shared EventSource connection (created by workspace.js)
+  if (!window.SemPKM._lintSSE) {
+    window.SemPKM._lintSSE = new EventSource('/api/lint/stream');
+    window.addEventListener('beforeunload', function() {
+      if (window.SemPKM._lintSSE) {
+        window.SemPKM._lintSSE.close();
+        window.SemPKM._lintSSE = null;
+      }
+    }, { once: true });
+  }
+
   var sse = window.SemPKM._lintSSE;
   if (!sse._lintPanelBound) {
     sse._lintPanelBound = true;
-    sse.addEventListener('validation_complete', function() {
-      var activePanel = document.querySelector('[data-testid="lint-panel"]');
-      if (!activePanel || !activePanel.isConnected) return;
-      var objectIri = activePanel.dataset.objectIri;
-      if (objectIri && typeof htmx !== 'undefined') {
-        htmx.ajax('GET', '/browser/lint/' + encodeURIComponent(objectIri), {
-          target: activePanel,
-          swap: 'outerHTML'
-        });
-      }
-    });
+    sse.addEventListener('validation_complete', _refreshActiveLintPanel);
   }
 })();
 </script>

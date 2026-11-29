@@ -60,7 +60,7 @@ At the bottom of the sidebar sits the **User Area**, displaying your avatar (an 
 
 The left column of the workspace is titled **Explorer**. Its header includes a **`+ Capture`** button (opening [Global Quick Capture](#global-quick-capture)) and a pane collapse toggle (`Alt+[`), followed by a **Search & commands…** bar that opens the Command Palette.
 
-Below the header, the Explorer organizes workspace resources into collapsible, lazy-loaded sections: **FAVORITES**, **OBJECTS**, **VIEWS**, **CANVASES**, **QUERIES**, **DASHBOARDS**, **WORKFLOWS**, and **APPS**. Click any section header to expand or collapse it; the **CANVASES** section lets you open, create, rename, or delete saved Spatial Canvas sessions directly (see [Chapter 28: Spatial Canvas](28-spatial-canvas.md)).
+Below the header, the Explorer organizes workspace resources into collapsible, lazy-loaded sections: **FAVORITES**, **OBJECTS**, **VIEWS**, **CANVASES**, **QUERIES**, **DASHBOARDS**, **WORKFLOWS**, **APPS**, and **SHARED** (when federated graphs are configured). Click any section header to expand or collapse it; the **CANVASES** section lets you open, create, rename, or delete saved Spatial Canvas sessions directly (see [Chapter 28: Spatial Canvas](28-spatial-canvas.md)).
 
 ### The Objects Section
 
@@ -329,7 +329,7 @@ The panel's open/closed state, height, active tab, and maximized state are all s
 
 ### Panel Tabs
 
-The bottom panel has three tabs:
+The bottom panel has five tabs: **EVENT LOG**, **INFERENCE**, **AI COPILOT**, **LINT**, and **SPARQL** (for non-guest users):
 
 | Tab | Description |
 |-----|-------------|

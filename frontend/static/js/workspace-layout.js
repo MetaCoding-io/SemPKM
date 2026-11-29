@@ -691,8 +691,12 @@
     });
 
     // Wire active panel change: dispatch sempkm:tab-activated
-    dv.onDidActivePanelChange(function (panel) {
-      if (!panel) return;
+    // Dockview 8.x emits { panel, ... } (DockviewActivePanelChangeEvent); support both shapes.
+    dv.onDidActivePanelChange(function (evtOrPanel) {
+      var panel = (evtOrPanel && typeof evtOrPanel === 'object' && 'panel' in evtOrPanel)
+        ? evtOrPanel.panel
+        : evtOrPanel;
+      if (!panel || !panel.id) return;
       var params = panel.params || {};
       var isObjectTab = !params.isView && !params.isSpecial;
       var groupId = panel.group ? panel.group.id : null;
@@ -896,7 +900,10 @@
     if (!dv) return;
     var activePanel = dv.activePanel;
     if (!activePanel) {
-      // No active panel: create an empty group to the right
+      // No active panel: ensure a left group exists, then create a split group to the right
+      if (dv.groups.length === 0) {
+        dv.addGroup();
+      }
       dv.addGroup({ direction: 'right' });
       return;
     }

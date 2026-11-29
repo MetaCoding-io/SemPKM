@@ -10,25 +10,25 @@
 #}
 <div class="explorer-config-selector">
     <select class="explorer-config-select explorer-config-selector-dropdown explorer-config-dropdown"
-            onchange="if(window.SemPKM.onConfigSelectorChange) window.SemPKM.onConfigSelectorChange(this);">
+            data-change-action="config-selector">
         <option value="">— Select Config —</option>
     </select>
     <input class="explorer-config-name-input explorer-config-name"
            type="text" placeholder="Config name…" maxlength="100">
     <button class="explorer-config-btn primary explorer-config-save-btn"
             title="Save current config"
-            onclick="if(window.SemPKM.saveCurrentConfig) window.SemPKM.saveCurrentConfig(this);">Save</button>
+            data-action="config-save">Save</button>
     <button class="explorer-config-btn explorer-config-delete-btn"
             title="Delete selected config"
             disabled
-            onclick="if(window.SemPKM.deleteSelectedConfig) window.SemPKM.deleteSelectedConfig(this);">Del</button>
+            data-action="config-delete">Del</button>
 </div>
 
 <div class="explorer-config-summary"
-     onclick="window.SemPKM._openPanelFromSummary && window.SemPKM._openPanelFromSummary(this);">
+     data-action="config-open-summary">
     <span class="explorer-config-summary-text"></span>
-    <button class="explorer-config-summary-clear" title="Clear config"
-            onclick="event.stopPropagation(); window.SemPKM._resetFromSummary && window.SemPKM._resetFromSummary(this);">&times;</button>
+    <button class="explorer-config-summary-clear" title="Clear config" aria-label="Clear config"
+            data-action="config-reset-summary" data-stop-propagation="true">&times;</button>
 </div>
 
 <div class="explorer-config-panel">
@@ -54,13 +54,14 @@
         </select>
         <button class="explorer-sort-toggle explorer-config-sort-order"
                 title="Toggle sort order"
-                onclick="this.dataset.order = this.dataset.order === 'asc' ? 'desc' : 'asc'; this.innerHTML = this.dataset.order === 'asc' ? '&#9650;' : '&#9660;';"
+                aria-label="Toggle sort order"
+                data-action="config-toggle-sort"
                 data-order="asc">&#9650;</button>
     </div>
     <div class="explorer-config-actions">
         <button class="explorer-config-btn primary"
-                onclick="window.SemPKM._applyFromPanel && window.SemPKM._applyFromPanel(this);">Apply</button>
+                data-action="config-apply">Apply</button>
         <button class="explorer-config-btn"
-                onclick="window.SemPKM._resetFromPanel && window.SemPKM._resetFromPanel(this);">Reset</button>
+                data-action="config-reset">Reset</button>
     </div>
 </div>
