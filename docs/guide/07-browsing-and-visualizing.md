@@ -455,6 +455,8 @@ Graph View adapts to light and dark themes automatically. When you switch themes
 
 ## 3D Graph View
 
+![3D Graph View in dark mode](images/28-graph-3d-dark.png)
+
 3D Graph View renders your knowledge graph as an interactive WebGL 3D force-directed network powered by `3d-force-graph` and Three.js. It shares the same server-side CONSTRUCT query, type color resolution, label precedence, and inferred/mirrored edge semantics as the 2D Graph View, while letting you orbit and inspect dense graphs in three dimensions.
 
 The 3D renderer bundle (`vendor-graph-3d`) is self-hosted and loaded lazily on demand when you first open a 3D Graph View, so workspace startup stays fast and works offline under strict Content-Security-Policy rules.
