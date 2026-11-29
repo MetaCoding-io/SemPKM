@@ -35,6 +35,9 @@
           <button class="canvas-tb-btn canvas-tb-btn-sticky" data-role="canvas-add-sticky" type="button" title="New yellow sticky note (/sticky)" aria-label="Sticky note" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.createSticky(null, this)">
             <i data-lucide="sticky-note"></i><span class="canvas-tb-label">Sticky</span>
           </button>
+          <button class="canvas-tb-btn canvas-tb-btn-convo" data-role="canvas-add-convo" type="button" title="New AI Convo Note (/convo)" aria-label="AI Convo" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.createAiConvo(null, this)">
+            <i data-lucide="sparkles"></i><span class="canvas-tb-label">AI Convo</span>
+          </button>
           <button class="canvas-tb-btn" data-role="canvas-add-frame" type="button" title="Create Smart Frame (Group / SPARQL Pull / Drop-to-Assert)" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.openCreateFramePopover(this)">
             <i data-lucide="frame"></i><span class="canvas-tb-label">Frame</span>
           </button>
@@ -75,6 +78,9 @@
         </button>
         <button class="canvas-tb-btn" type="button" title="Save as new named session" aria-label="Save as…" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.saveAs(this)">
           <i data-lucide="copy-plus"></i><span class="canvas-tb-label">Save as…</span>
+        </button>
+        <button class="canvas-tb-btn canvas-tb-btn-icon" data-role="canvas-io-menu" type="button" title="Export / Import (JSON Canvas 1.0) &amp; Portals" aria-label="Export or Import JSON Canvas" aria-haspopup="menu" onclick="if(window.SemPKMCanvas) window.SemPKMCanvas.openIoMenu(this)">
+          <i data-lucide="more-horizontal"></i>
         </button>
       </div>
     </div>

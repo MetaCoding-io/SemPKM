@@ -66,6 +66,8 @@
     var mirroredArrowId = 'spatial-edge-arrow-mirrored-' + idSuffix;
     var wikilinkArrowId = 'spatial-edge-arrow-wikilink-' + idSuffix;
     var ephemeralArrowId = 'spatial-edge-arrow-ephemeral-' + idSuffix;
+    var contextWireArrowId = 'spatial-edge-arrow-context-wire-' + idSuffix;
+    var synthesizedArrowId = 'spatial-edge-arrow-synthesized-' + idSuffix;
     var previewArrowId = 'spatial-edge-arrow-preview-' + idSuffix;
 
     var svg = document.createElementNS(SVG_NS, 'svg');
@@ -91,6 +93,12 @@
         '</marker>',
         '<marker id="', ephemeralArrowId, '" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">',
           '<path d="M0,0 L0,6 L7,3 z" class="spatial-edge-arrow-path spatial-edge-arrow-ephemeral"></path>',
+        '</marker>',
+        '<marker id="', contextWireArrowId, '" markerWidth="11" markerHeight="9" refX="9" refY="4.5" orient="auto" markerUnits="userSpaceOnUse">',
+          '<path d="M1,1 L9.5,4.5 L1,8 L3.2,4.5 z" class="spatial-edge-arrow-path spatial-edge-arrow-context-wire"></path>',
+        '</marker>',
+        '<marker id="', synthesizedArrowId, '" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto">',
+          '<path d="M0,0.5 L0,7.5 L8,4 z" class="spatial-edge-arrow-path spatial-edge-arrow-synthesized"></path>',
         '</marker>',
         '<marker id="', previewArrowId, '" markerWidth="9" markerHeight="9" refX="8" refY="3.5" orient="auto">',
           '<path d="M0,0 L0,7 L8,3.5 z" class="spatial-edge-arrow-path spatial-edge-arrow-preview"></path>',
@@ -123,6 +131,8 @@
       mirrored: mirroredArrowId,
       wikilink: wikilinkArrowId,
       ephemeral: ephemeralArrowId,
+      contextWire: contextWireArrowId,
+      synthesized: synthesizedArrowId,
       preview: previewArrowId,
     };
     return svg;
@@ -617,14 +627,22 @@
         var source = nodeBoxes[edge.source];
         var target = nodeBoxes[edge.target];
 
+        var isContextWire = edge.edgeKind === 'context-wire';
+        var isSynthesized = edge.edgeKind === 'synthesized';
         var isMindmapBranch = edge.edgeKind === 'mindmap-branch';
         var isEphemeralLink = edge.edgeKind === 'ephemeral-link';
-        var isMarkdown = !isMindmapBranch && !isEphemeralLink
+        var isMarkdown = !isContextWire && !isSynthesized && !isMindmapBranch && !isEphemeralLink
           && (edge.id.indexOf('md|') === 0 || !!edge.wikilink || edge.id.indexOf('wikilink|') === 0 || edge.edgeKind === 'wikilink');
         var lineClasses = ['spatial-edge-line'];
         var markerAttr = '';
 
-        if (isMindmapBranch) {
+        if (isContextWire) {
+          lineClasses.push('spatial-edge-context-wire');
+          markerAttr = ' marker-end="url(#' + (arrowIds.contextWire || arrowIds.asserted) + ')"';
+        } else if (isSynthesized) {
+          lineClasses.push('spatial-edge-synthesized');
+          markerAttr = ' marker-end="url(#' + (arrowIds.synthesized || arrowIds.contextWire || arrowIds.asserted) + ')"';
+        } else if (isMindmapBranch) {
           lineClasses.push('spatial-edge-mindmap');
         } else if (isEphemeralLink) {
           lineClasses.push('spatial-edge-ephemeral');
@@ -657,10 +675,21 @@
           mx = Math.round(loopMid.x);
           my = Math.round(loopMid.y) - 6;
 
-          var loopDashAttr = isMarkdown ? ' stroke-dasharray="7 5"' : '';
+          var loopDashAttr = isContextWire
+            ? ' stroke-dasharray="3 5"'
+            : (isMarkdown ? ' stroke-dasharray="7 5"' : '');
           linesHtml.push(
             '<path class="', lineClasses.join(' '), '" fill="none"', loopDashAttr, ' d="M ',
             sx1, ' ', sy1, ' Q ', scx, ' ', scy, ' ', sx2, ' ', sy2, '"', markerAttr, '></path>'
+          );
+        } else if ((isContextWire || isSynthesized) && count === 1) {
+          var wireCurve = buildMindmapBranchPath(source, target);
+          mx = wireCurve.mx;
+          my = wireCurve.my;
+          var wireDashAttr = isContextWire ? ' stroke-dasharray="3 5"' : ' stroke-dasharray="5 4"';
+          linesHtml.push(
+            '<path class="', lineClasses.join(' '), '" fill="none"', wireDashAttr, ' d="',
+            wireCurve.d, '"', markerAttr, '></path>'
           );
         } else if (isMindmapBranch && count === 1) {
           var mmCurve = buildMindmapBranchPath(source, target);
@@ -726,14 +755,29 @@
             mx = Math.round(mid.x);
             my = Math.round(mid.y);
 
+            var parallelDashAttr = isContextWire
+              ? ' stroke-dasharray="3 5"'
+              : (isSynthesized ? ' stroke-dasharray="5 4"' : '');
             linesHtml.push(
-              '<path class="', lineClasses.join(' '), '" fill="none" d="M ',
+              '<path class="', lineClasses.join(' '), '" fill="none"', parallelDashAttr, ' d="M ',
               x1, ' ', y1, ' Q ', cx, ' ', cy, ' ', x2, ' ', y2, '"', markerAttr, '></path>'
             );
           }
         }
 
-        if (isMarkdown) {
+        if (isContextWire) {
+          var cwPillText = 'context wire';
+          var cwPillW = 72;
+          var cwPillH = 16;
+          var cwPillX = Math.round(mx - cwPillW / 2);
+          var cwPillY = Math.round(my - cwPillH / 2);
+          labelsHtml.push(
+            '<g class="spatial-edge-pill spatial-edge-pill-context-wire">',
+              '<rect class="spatial-edge-pill-bg spatial-edge-pill-bg-context-wire" x="', cwPillX, '" y="', cwPillY, '" width="', cwPillW, '" height="', cwPillH, '" rx="8" ry="8"></rect>',
+              '<text class="spatial-edge-label spatial-edge-label-context-wire" x="', mx, '" y="', my, '">', cwPillText, '</text>',
+            '</g>'
+          );
+        } else if (isMarkdown) {
           var pillText = '[[link]]';
           var pillW = 54;
           var pillH = 16;
@@ -744,6 +788,11 @@
               '<rect class="spatial-edge-pill-bg" x="', pillX, '" y="', pillY, '" width="', pillW, '" height="', pillH, '" rx="8" ry="8"></rect>',
               '<text class="spatial-edge-label spatial-edge-label-wikilink" x="', mx, '" y="', my, '">', pillText, '</text>',
             '</g>'
+          );
+        } else if (isSynthesized) {
+          var synText = edge.label || 'synthesized';
+          labelsHtml.push(
+            '<text class="spatial-edge-label spatial-edge-label-synthesized" x="', mx, '" y="', my, '">', escapeHtml(synText), '</text>'
           );
         } else if (edge.label) {
           var labelClass = 'spatial-edge-label' + (edge.inferred ? ' spatial-edge-label-inferred' : (edge.mirrored ? ' spatial-edge-label-mirrored' : ''));

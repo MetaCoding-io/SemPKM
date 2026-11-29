@@ -69,6 +69,18 @@
       || null;
   }
 
+  function getConvoMod() {
+    return (root && root.SemPKMCanvasConvo)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.convo)
+      || null;
+  }
+
+  function getInteropMod() {
+    return (root && root.SemPKMCanvasInterop)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.interop)
+      || null;
+  }
+
   function createCanvasInstance(hostEl, props, ctx, deps) {
     var stateMod = deps.state;
     var viewportMod = deps.viewport;
@@ -206,7 +218,11 @@
     }
 
     function render(options) {
-      nodesMod.renderAll(state, deps, options);
+      var renderOpts = Object.assign({
+        convoCallbacks: buildConvoCallbacks(),
+        portalCallbacks: buildPortalCallbacks(),
+      }, options || {});
+      nodesMod.renderAll(state, deps, renderOpts);
       renderFramesLayer();
       if (viewportMod && typeof viewportMod.updateLodAndMinimap === 'function') {
         viewportMod.updateLodAndMinimap(state);
@@ -959,7 +975,7 @@
 
     function flipNode(nodeId) {
       var model = stateMod.findNode(state, nodeId);
-      if (!model || model.nodeType === 'embed') return;
+      if (!model || model.nodeType === 'embed' || model.nodeType === 'portal' || model.nodeType === 'htmx-embed') return;
       if (state.editingNodeId === nodeId) {
         closeWikilinkDropdown();
         state.editingNodeId = null;
@@ -1057,6 +1073,446 @@
         color: 'amber',
       }, opts || {});
       return createDraftNode(merged);
+    }
+
+    // ── Stage 4: AI Convo Notes, Visual Context Wiring, Portals & JSON Canvas 1.0 ──
+
+    function wireContextBetween(sourceNodeId, convoNodeId) {
+      if (!sourceNodeId || !convoNodeId || sourceNodeId === convoNodeId) return null;
+      var convoMod = getConvoMod();
+      if (convoMod && typeof convoMod.wireContextNode === 'function') {
+        return convoMod.wireContextNode(state, sourceNodeId, convoNodeId);
+      }
+      for (var i = 0; i < state.edges.length; i++) {
+        var existing = state.edges[i];
+        if (existing.source === sourceNodeId && existing.target === convoNodeId && existing.edgeKind === 'context-wire') {
+          return existing;
+        }
+      }
+      var edge = {
+        id: 'cw_' + sourceNodeId + '->' + convoNodeId,
+        source: sourceNodeId,
+        target: convoNodeId,
+        edgeKind: 'context-wire',
+        label: 'context wire',
+      };
+      state.edges.push(edge);
+      return edge;
+    }
+
+    function createAiConvoNode(opts) {
+      var o = opts || {};
+      var center = getViewportCenterWorld();
+      var spot = (typeof o.x === 'number' && typeof o.y === 'number')
+        ? { x: stateMod.snapToGrid(o.x), y: stateMod.snapToGrid(o.y) }
+        : findFreeSpot(center.x - 170, center.y - 165);
+      var nodeOpts = Object.assign({}, o, {
+        x: spot.x,
+        y: spot.y,
+        title: o.title || 'AI Convo Note',
+      });
+      var convoMod = getConvoMod();
+      var created = null;
+      if (convoMod && typeof convoMod.createConvoNode === 'function') {
+        created = convoMod.createConvoNode(state, nodeOpts);
+      } else {
+        created = {
+          id: 'convo_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+          storage: 'ephemeral',
+          nodeType: 'ai-convo',
+          x: spot.x,
+          y: spot.y,
+          width: o.width || 340,
+          height: o.height || 330,
+          title: nodeOpts.title,
+          uri: '',
+          markdown: o.markdown || '',
+          collapsed: false,
+          convoMeta: {
+            contextMode: o.contextMode || 'wired',
+            model: o.model || 'default',
+            spawnNodes: o.spawnNodes !== false,
+            turns: Array.isArray(o.turns) ? o.turns : [],
+          },
+        };
+        state.nodes.push(created);
+      }
+      if (!created) return null;
+      if (created.uri === undefined) created.uri = '';
+      clearMultiSelection();
+      commitMutation('Created AI Convo Note');
+      selectNode(created.id);
+      return created;
+    }
+
+    function spawnClusterFromConvo(convoNode, op) {
+      if (!convoNode || !op) return [];
+      var rawItems = Array.isArray(op.nodes)
+        ? op.nodes
+        : (Array.isArray(op.items)
+          ? op.items
+          : (Array.isArray(op.cards) ? op.cards : (op.title || op.markdown || op.text ? [op] : [])));
+      if (!rawItems.length) return [];
+
+      var el = state.nodeElements.get(convoNode.id);
+      var convoW = (el && el.offsetWidth) ? el.offsetWidth : (convoNode.width || 340);
+      var baseX = stateMod.snapToGrid(Number(convoNode.x || 0) + convoW + 96);
+      var baseY = Number(convoNode.y || 0);
+      var mmMod = getMindmapMod();
+      var spawned = [];
+
+      for (var i = 0; i < rawItems.length; i++) {
+        var item = rawItems[i];
+        if (!item) continue;
+        var spot = findFreeSpot(baseX, baseY + i * 144);
+        var kind = (item.nodeType === 'sticky' || item.kind === 'sticky') ? 'sticky' : 'mindmap';
+        var nodeOpts = {
+          nodeType: kind,
+          x: spot.x,
+          y: spot.y,
+          title: String(item.title || item.label || 'Synthesized Idea'),
+          markdown: String(item.markdown || item.text || item.body || ''),
+          color: item.color || (kind === 'sticky' ? 'amber' : 'slate'),
+        };
+        var created = null;
+        if (mmMod && typeof mmMod.createEphemeralNode === 'function') {
+          created = mmMod.createEphemeralNode(state, nodeOpts);
+        } else {
+          created = {
+            id: 'eph_syn_' + Date.now().toString(36) + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
+            storage: 'ephemeral',
+            nodeType: nodeOpts.nodeType,
+            x: nodeOpts.x,
+            y: nodeOpts.y,
+            title: nodeOpts.title,
+            markdown: nodeOpts.markdown,
+            uri: '',
+            parentId: null,
+            collapsed: false,
+            color: nodeOpts.color,
+          };
+          state.nodes.push(created);
+        }
+        if (!created) continue;
+        if (created.uri === undefined) created.uri = '';
+        state.edges.push({
+          id: 'syn_' + convoNode.id + '->' + created.id,
+          source: convoNode.id,
+          target: created.id,
+          edgeKind: 'synthesized',
+          label: item.edgeLabel || op.edgeLabel || 'synthesized',
+        });
+        spawned.push(created);
+      }
+
+      if (spawned.length > 0) {
+        commitMutation('Synthesized ' + spawned.length + ' ' + (spawned.length === 1 ? 'card' : 'cards'));
+      }
+      return spawned;
+    }
+
+    function createPortalNode(opts) {
+      var o = opts || {};
+      var center = getViewportCenterWorld();
+      var spot = (typeof o.x === 'number' && typeof o.y === 'number')
+        ? { x: stateMod.snapToGrid(o.x), y: stateMod.snapToGrid(o.y) }
+        : findFreeSpot(center.x - 130, center.y - 58);
+      var nodeOpts = {
+        sessionId: o.sessionId || o.portalSessionId || o.id || '',
+        name: o.name || o.title || 'Linked Canvas',
+        nodeCount: typeof o.nodeCount === 'number' ? o.nodeCount : 0,
+        x: spot.x,
+        y: spot.y,
+      };
+      var interopMod = getInteropMod();
+      var created = null;
+      if (interopMod && typeof interopMod.createPortalNode === 'function') {
+        created = interopMod.createPortalNode(state, nodeOpts);
+      } else {
+        created = {
+          id: 'portal_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+          storage: 'ephemeral',
+          nodeType: 'portal',
+          portalSessionId: nodeOpts.sessionId,
+          title: nodeOpts.name,
+          uri: '',
+          x: spot.x,
+          y: spot.y,
+          width: 260,
+          height: 116,
+          markdown: '',
+          collapsed: false,
+          portalMeta: { nodeCount: nodeOpts.nodeCount },
+        };
+        state.nodes.push(created);
+      }
+      if (!created) return null;
+      if (created.uri === undefined) created.uri = '';
+      clearMultiSelection();
+      commitMutation('Added Canvas Portal: ' + (created.title || 'Linked Canvas'));
+      selectNode(created.id);
+      return created;
+    }
+
+    function buildConvoCallbacks() {
+      return {
+        onMutated: function (msg) {
+          commitMutation(msg || 'Updated AI Convo');
+        },
+        onRender: function () {
+          render();
+        },
+        onSpawnCluster: function (convoNode, op) {
+          return spawnClusterFromConvo(convoNode, op);
+        },
+        onPromote: function (node, anchorEl) {
+          openPromoteForNode(node, null, anchorEl);
+        },
+        onSelectNode: function (nodeId) {
+          selectNode(nodeId);
+        },
+        onStatus: function (msg, isError) {
+          setStatus(msg, isError);
+        },
+      };
+    }
+
+    function buildPortalCallbacks() {
+      return {
+        onOpenPortal: function (sessionId, title) {
+          if (!sessionId) return;
+          if (root.SemPKM && typeof root.SemPKM.openCanvasTab === 'function') {
+            root.SemPKM.openCanvasTab(sessionId, title || 'Canvas');
+          } else {
+            loadSession(sessionId);
+          }
+        },
+        onMutated: function (msg) {
+          commitMutation(msg || 'Updated portal');
+        },
+        onStatus: function (msg, isError) {
+          setStatus(msg, isError);
+        },
+      };
+    }
+
+    function getActiveSessionName() {
+      var select = state.hostEl
+        ? (state.hostEl.querySelector('[data-role="session-select"]') || state.hostEl.querySelector('.canvas-session-select'))
+        : null;
+      if (select && state.currentSessionId && select.options) {
+        for (var i = 0; i < select.options.length; i++) {
+          if (select.options[i].value === state.currentSessionId) {
+            return select.options[i].textContent || 'spatial-canvas';
+          }
+        }
+      }
+      return 'spatial-canvas';
+    }
+
+    function exportJsonCanvas() {
+      var interopMod = getInteropMod();
+      if (!interopMod || typeof interopMod.exportJsonCanvas !== 'function') {
+        setStatus('JSON Canvas export module unavailable');
+        return null;
+      }
+      setStatus('Exporting JSON Canvas 1.0…');
+      return interopMod.exportJsonCanvas(state, state.currentSessionId, getActiveSessionName());
+    }
+
+    function openImportDialog() {
+      var interopMod = getInteropMod();
+      if (!interopMod || typeof interopMod.openImportDialog !== 'function') {
+        setStatus('JSON Canvas import module unavailable');
+        return null;
+      }
+      return interopMod.openImportDialog(state, {
+        onImported: function (sessionId, name) {
+          try {
+            document.dispatchEvent(new CustomEvent('sempkm:canvas-saved', {
+              detail: { sessionId: sessionId, name: name, imported: true },
+            }));
+          } catch (_) {}
+          setStatus('Imported "' + (name || 'canvas') + '"');
+          if (root.SemPKM && root.SemPKM.showToast) {
+            root.SemPKM.showToast('Imported "' + (name || 'canvas') + '"');
+          }
+          loadSessionList({ skipLoad: true }).then(function () {
+            if (sessionId) loadSession(sessionId);
+          });
+        },
+        onStatus: function (msg, isError) {
+          setStatus(msg, isError);
+        },
+      });
+    }
+
+    function mountAnchoredPopover(className, ariaLabel, anchorEl, preferredWidth) {
+      dismissActiveCanvasPopover();
+      var popover = document.createElement('div');
+      popover.className = 'spatial-popover ' + className;
+      popover.setAttribute('role', 'dialog');
+      popover.setAttribute('aria-label', ariaLabel);
+
+      var rect = (anchorEl && typeof anchorEl.getBoundingClientRect === 'function')
+        ? anchorEl.getBoundingClientRect()
+        : { left: 260, right: 320, top: 44, bottom: 72 };
+      var vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
+      var vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 720;
+      var width = preferredWidth || 260;
+      var desiredLeft = (typeof rect.right === 'number' && rect.right > 0) ? (rect.right - width) : (rect.left || 240);
+      var left = Math.max(12, Math.min(vw - width - 12, desiredLeft));
+      var top = Math.max(12, Math.min(vh - 220, (rect.bottom || 72) + 6));
+      popover.style.position = 'fixed';
+      popover.style.left = Math.round(left) + 'px';
+      popover.style.top = Math.round(top) + 'px';
+
+      function close() {
+        if (popover.parentNode) popover.parentNode.removeChild(popover);
+        document.removeEventListener('pointerdown', onOutside, true);
+        document.removeEventListener('keydown', onKey, true);
+        if (root.__sempkmActiveCanvasPopover && root.__sempkmActiveCanvasPopover.el === popover) {
+          root.__sempkmActiveCanvasPopover = null;
+        }
+      }
+      function onOutside(e) {
+        if (popover.contains && popover.contains(e.target)) return;
+        if (anchorEl && anchorEl.contains && anchorEl.contains(e.target)) return;
+        close();
+      }
+      function onKey(e) {
+        if (e && e.key === 'Escape') {
+          e.preventDefault();
+          close();
+        }
+      }
+
+      document.body.appendChild(popover);
+      document.addEventListener('pointerdown', onOutside, true);
+      document.addEventListener('keydown', onKey, true);
+      root.__sempkmActiveCanvasPopover = { el: popover, close: close };
+      return { popover: popover, close: close };
+    }
+
+    function openPortalPicker(anchorEl, worldX, worldY) {
+      var anchor = anchorEl
+        || (state.hostEl && state.hostEl.querySelector('[data-role="canvas-io-menu"]'))
+        || state.viewport;
+      var mounted = mountAnchoredPopover('spatial-portal-picker', 'Insert Canvas Portal', anchor, 280);
+      var popover = mounted.popover;
+      var close = mounted.close;
+
+      popover.innerHTML = [
+        '<div class="spatial-popover-header">',
+          '<span class="spatial-popover-title">Insert Canvas Portal</span>',
+          '<button type="button" class="spatial-popover-close" aria-label="Close">×</button>',
+        '</div>',
+        '<div class="spatial-popover-list" role="listbox">',
+          '<div class="spatial-popover-loading">Loading saved canvases…</div>',
+        '</div>',
+      ].join('');
+
+      var closeBtn = popover.querySelector('.spatial-popover-close');
+      if (closeBtn) closeBtn.addEventListener('click', close);
+      var listEl = popover.querySelector('.spatial-popover-list');
+
+      getApiFetch()('/api/canvas/sessions/list', { silent: true })
+        .then(function (r) { return r && r.ok ? r.json() : { sessions: [] }; })
+        .catch(function () { return { sessions: [] }; })
+        .then(function (data) {
+          if (!popover.parentNode) return;
+          var sessions = (data && Array.isArray(data.sessions)) ? data.sessions : [];
+          if (sessions.length === 0) {
+            listEl.innerHTML = '<div class="spatial-popover-empty">No saved canvases yet — save a canvas first</div>';
+            return;
+          }
+          listEl.innerHTML = sessions.map(function (s, idx) {
+            var isCurrent = state.currentSessionId && s.id === state.currentSessionId;
+            var badge = isCurrent ? '<span class="spatial-popover-badge">Current</span>' : '';
+            return '<button type="button" class="spatial-popover-item" data-session-idx="' + idx + '" role="option">'
+              + '<span class="spatial-popover-item-title">' + nodesMod.escapeHtml(s.name || s.id) + '</span>'
+              + badge
+              + '</button>';
+          }).join('');
+
+          listEl.addEventListener('click', function (e) {
+            var btn = e.target && e.target.closest ? e.target.closest('.spatial-popover-item') : null;
+            if (!btn) return;
+            var idx = parseInt(btn.getAttribute('data-session-idx'), 10);
+            var chosen = !isNaN(idx) ? sessions[idx] : null;
+            if (!chosen) return;
+            close();
+            createPortalNode({
+              sessionId: chosen.id,
+              name: chosen.name || 'Linked Canvas',
+              nodeCount: typeof chosen.node_count === 'number' ? chosen.node_count : 0,
+              x: typeof worldX === 'number' ? worldX : undefined,
+              y: typeof worldY === 'number' ? worldY : undefined,
+            });
+          });
+        });
+
+      return popover;
+    }
+
+    function openIoMenu(anchorEl) {
+      var anchor = anchorEl
+        || (state.hostEl && state.hostEl.querySelector('[data-role="canvas-io-menu"]'))
+        || state.viewport;
+      if (root.__sempkmActiveCanvasPopover && root.__sempkmActiveCanvasPopover.el
+        && root.__sempkmActiveCanvasPopover.el.classList
+        && root.__sempkmActiveCanvasPopover.el.classList.contains('spatial-io-popover')) {
+        dismissActiveCanvasPopover();
+        return null;
+      }
+
+      var mounted = mountAnchoredPopover('spatial-io-popover', 'Export or Import JSON Canvas', anchor, 248);
+      var popover = mounted.popover;
+      var close = mounted.close;
+
+      popover.innerHTML = [
+        '<div class="spatial-popover-header">',
+          '<span class="spatial-popover-title">Canvas Interop &amp; Portals</span>',
+          '<button type="button" class="spatial-popover-close" aria-label="Close">×</button>',
+        '</div>',
+        '<div class="spatial-popover-list" role="menu">',
+          '<button type="button" class="spatial-popover-item" data-io-action="export" role="menuitem">',
+            '<span class="spatial-popover-item-title">Export .canvas</span>',
+            '<span class="spatial-popover-badge">JSON Canvas 1.0</span>',
+          '</button>',
+          '<button type="button" class="spatial-popover-item" data-io-action="import" role="menuitem">',
+            '<span class="spatial-popover-item-title">Import .canvas…</span>',
+            '<span class="spatial-popover-badge">Obsidian</span>',
+          '</button>',
+          '<div class="spatial-popover-divider"></div>',
+          '<button type="button" class="spatial-popover-item" data-io-action="portal" role="menuitem">',
+            '<span class="spatial-popover-item-title">Insert Canvas Portal…</span>',
+            '<span class="spatial-popover-badge">/portal</span>',
+          '</button>',
+        '</div>',
+      ].join('');
+
+      var closeBtn = popover.querySelector('.spatial-popover-close');
+      if (closeBtn) closeBtn.addEventListener('click', close);
+
+      var listEl = popover.querySelector('.spatial-popover-list');
+      if (listEl) {
+        listEl.addEventListener('click', function (e) {
+          var btn = e.target && e.target.closest ? e.target.closest('[data-io-action]') : null;
+          if (!btn) return;
+          var action = btn.getAttribute('data-io-action');
+          close();
+          if (action === 'export') {
+            exportJsonCanvas();
+          } else if (action === 'import') {
+            openImportDialog();
+          } else if (action === 'portal') {
+            openPortalPicker(anchor);
+          }
+        });
+      }
+
+      return popover;
     }
 
     function spawnChildForNode(parentNode) {
@@ -1416,6 +1872,19 @@
       }
 
       var slashCallbacks = {
+        onCreateConvo: function (opts) {
+          var merged = Object.assign({ x: world.x, y: world.y }, opts || {});
+          createAiConvoNode(merged);
+        },
+        onOpenPortalPicker: function (wx, wy) {
+          openPortalPicker(null, typeof wx === 'number' ? wx : world.x, typeof wy === 'number' ? wy : world.y);
+        },
+        onCreatePortal: function (opts) {
+          createPortalNode(Object.assign({ x: world.x, y: world.y }, opts || {}));
+        },
+        onOpenImport: function () {
+          openImportDialog();
+        },
         onCreateDraft: function (optsOrX, maybeY) {
           createDraftNode(normalizeDraftOpts(optsOrX, maybeY, { nodeType: 'mindmap', title: 'New Idea', color: 'slate' }));
         },
@@ -1789,35 +2258,62 @@
     function addNodeFromDrag(iri, label, clientX, clientY) {
       var normIri = stateMod.normalizeIri ? stateMod.normalizeIri(iri) : String(iri || '').trim();
       if (!normIri) return;
+      var world = viewportMod.screenToWorld(state, clientX, clientY);
+      var hitTarget = findNodeAtWorldPoint(world.x, world.y, null, 12);
+      var targetConvo = (hitTarget && hitTarget.nodeType === 'ai-convo') ? hitTarget : null;
+
       var existing = stateMod.findNodeByIri ? stateMod.findNodeByIri(state, normIri) : stateMod.findNode(state, normIri);
       if (existing) {
+        if (targetConvo && existing.id !== targetConvo.id) {
+          wireContextBetween(existing.id, targetConvo.id);
+          commitMutation('Wired ' + (existing.title || label || normIri) + ' to ' + (targetConvo.title || 'AI Convo'));
+          pulseExistingNode(existing.id);
+          pulseExistingNode(targetConvo.id);
+          return;
+        }
         pulseExistingNode(existing.id);
         setStatus('Already on canvas');
         if (root.SemPKM && root.SemPKM.showToast) root.SemPKM.showToast('Already on canvas');
         return;
       }
-      var world = viewportMod.screenToWorld(state, clientX, clientY);
+
+      var placeX = stateMod.snapToGrid(world.x);
+      var placeY = stateMod.snapToGrid(world.y);
+      if (targetConvo) {
+        var nearSpot = findFreeSpot(Number(targetConvo.x || 0) - 312, Number(targetConvo.y || 0));
+        placeX = nearSpot.x;
+        placeY = nearSpot.y;
+      }
+
       var newNode = {
         id: normIri,
         title: label || 'Resource',
         uri: normIri,
-        x: stateMod.snapToGrid(world.x),
-        y: stateMod.snapToGrid(world.y),
+        x: placeX,
+        y: placeY,
         markdown: '',
         collapsed: false,
       };
       state.nodes.push(newNode);
-      commitMutation('Added: ' + (label || normIri));
+      if (targetConvo) {
+        wireContextBetween(newNode.id, targetConvo.id);
+        commitMutation('Added & wired: ' + (label || normIri));
+        pulseExistingNode(targetConvo.id);
+      } else {
+        commitMutation('Added: ' + (label || normIri));
+      }
       fetchNodeBody(normIri);
       hydrateNodesMeta([normIri]);
-      fetchBulkEdges();
+      fetchBulkEdges({ mergeHistory: !!targetConvo });
 
       // Drop-to-Assert Smart Frame hook for Explorer objects dropped directly into a Push Frame
-      var framesMod = getFramesMod();
-      if (framesMod && typeof framesMod.findDropTargetFrame === 'function' && typeof framesMod.handleDropIntoFrame === 'function') {
-        var hitFrame = framesMod.findDropTargetFrame(state, world.x, world.y);
-        if (hitFrame && hitFrame.mode === 'push') {
-          framesMod.handleDropIntoFrame(state, hitFrame, newNode, buildFrameCallbacks());
+      if (!targetConvo) {
+        var framesMod = getFramesMod();
+        if (framesMod && typeof framesMod.findDropTargetFrame === 'function' && typeof framesMod.handleDropIntoFrame === 'function') {
+          var hitFrame = framesMod.findDropTargetFrame(state, world.x, world.y);
+          if (hitFrame && hitFrame.mode === 'push') {
+            framesMod.handleDropIntoFrame(state, hitFrame, newNode, buildFrameCallbacks());
+          }
         }
       }
     }
@@ -1861,6 +2357,44 @@
     }
 
     function addEmbedNode(embedConfig, clientX, clientY) {
+      if (embedConfig && embedConfig.nodeType === 'portal') {
+        var portalWorld = (typeof clientX === 'number' && typeof clientY === 'number')
+          ? viewportMod.screenToWorld(state, clientX, clientY)
+          : null;
+        return !!createPortalNode({
+          sessionId: embedConfig.portalSessionId || embedConfig.sessionId || embedConfig.id || '',
+          name: embedConfig.title || embedConfig.label || embedConfig.name || 'Linked Canvas',
+          nodeCount: embedConfig.nodeCount || (embedConfig.portalMeta && embedConfig.portalMeta.nodeCount) || 0,
+          x: portalWorld ? portalWorld.x : undefined,
+          y: portalWorld ? portalWorld.y : undefined,
+        });
+      }
+      if (embedConfig && embedConfig.nodeType === 'htmx-embed') {
+        var blockWorld = (typeof clientX === 'number' && typeof clientY === 'number')
+          ? viewportMod.screenToWorld(state, clientX, clientY)
+          : getViewportCenterWorld();
+        var blockSpot = findFreeSpot(blockWorld.x, blockWorld.y);
+        var blockNode = {
+          id: 'htmx_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+          storage: 'ephemeral',
+          nodeType: 'htmx-embed',
+          title: embedConfig.label || embedConfig.title || 'Live Block',
+          uri: '',
+          x: blockSpot.x,
+          y: blockSpot.y,
+          width: embedConfig.width || 300,
+          height: embedConfig.height || 200,
+          markdown: '',
+          collapsed: false,
+          blockType: embedConfig.blockType || 'stat-card',
+          blockConfig: embedConfig.blockConfig || {},
+        };
+        state.nodes.push(blockNode);
+        clearMultiSelection();
+        commitMutation('Added Live Block: ' + blockNode.title);
+        selectNode(blockNode.id);
+        return true;
+      }
       return embedsMod.addEmbedNode(state, deps, embedConfig, clientX, clientY, function (msg) {
         commitMutation(msg);
       });
@@ -1893,9 +2427,9 @@
       state.lastDragOverCanvas = { x: event.clientX, y: event.clientY };
 
       var framesMod = getFramesMod();
+      var dragWorld = viewportMod.screenToWorld(state, event.clientX, event.clientY);
       if (framesMod && typeof framesMod.findDropTargetFrame === 'function' && typeof framesMod.highlightDropTarget === 'function' && state.framesLayer) {
-        var w = viewportMod.screenToWorld(state, event.clientX, event.clientY);
-        var hit = framesMod.findDropTargetFrame(state, w.x, w.y);
+        var hit = framesMod.findDropTargetFrame(state, dragWorld.x, dragWorld.y);
         var p = root.SemPKM.__canvasDragPayload;
         framesMod.highlightDropTarget(state, state.framesLayer, hit, {
           id: p && p.iri ? p.iri : '',
@@ -1903,11 +2437,19 @@
           storage: 'rdf',
         });
       }
+      // Highlight AI Convo target card when dragging an Explorer object directly onto it
+      clearPortDropHighlights();
+      var dragHitNode = findNodeAtWorldPoint(dragWorld.x, dragWorld.y, null, 12);
+      if (dragHitNode && dragHitNode.nodeType === 'ai-convo') {
+        var convoEl = state.nodeElements.get(dragHitNode.id);
+        if (convoEl) convoEl.classList.add('is-context-wire-target');
+      }
     }
 
     function onDragLeave(event) {
       if (!isOverCanvas(event)) {
         state.viewport.classList.remove('canvas-drop-active');
+        clearPortDropHighlights();
         var framesMod = getFramesMod();
         if (framesMod && typeof framesMod.highlightDropTarget === 'function' && state.framesLayer) {
           framesMod.highlightDropTarget(state, state.framesLayer, null, null);
@@ -1949,6 +2491,7 @@
       event.preventDefault();
       event.stopPropagation();
       state.viewport.classList.remove('canvas-drop-active');
+      clearPortDropHighlights();
       var framesMod = getFramesMod();
       if (framesMod && typeof framesMod.highlightDropTarget === 'function' && state.framesLayer) {
         framesMod.highlightDropTarget(state, state.framesLayer, null, null);
@@ -1962,6 +2505,7 @@
 
     function onDragEnd() {
       state.viewport.classList.remove('canvas-drop-active');
+      clearPortDropHighlights();
       var framesMod = getFramesMod();
       if (framesMod && typeof framesMod.highlightDropTarget === 'function' && state.framesLayer) {
         framesMod.highlightDropTarget(state, state.framesLayer, null, null);
@@ -1982,9 +2526,9 @@
 
     function onWheel(event) {
       notifyActive();
-      // Allow smooth vertical reading inside scrollable Meso/Micro card bodies
+      // Allow smooth vertical reading inside scrollable Meso/Micro card bodies & AI Convo threads
       if (!event.ctrlKey && !event.metaKey && event.target && event.target.closest) {
-        var scrollableMd = event.target.closest('.spatial-node-markdown, .spatial-node-properties-slot');
+        var scrollableMd = event.target.closest('.spatial-node-markdown, .spatial-node-properties-slot, .spatial-convo-thread, .spatial-htmx-embed-body');
         if (scrollableMd && scrollableMd.scrollHeight > scrollableMd.clientHeight + 2) {
           var atTop = scrollableMd.scrollTop <= 0;
           var atBottom = scrollableMd.scrollTop + scrollableMd.clientHeight >= scrollableMd.scrollHeight - 1;
@@ -2021,6 +2565,7 @@
     function clearPortDropHighlights() {
       state.nodeElements.forEach(function (el) {
         el.classList.remove('is-port-drop-target');
+        el.classList.remove('is-context-wire-target');
       });
     }
 
@@ -2149,7 +2694,11 @@
         target.closest('.spatial-node-promote-cta') ||
         target.closest('.spatial-node-demote') ||
         target.closest('.spatial-node-margin-input') ||
-        target.closest('.spatial-node-iri-pill')
+        target.closest('.spatial-node-iri-pill') ||
+        target.closest('.spatial-convo-front-slot') ||
+        target.closest('.spatial-convo-back-slot') ||
+        target.closest('.spatial-portal-enter-btn') ||
+        target.closest('.spatial-htmx-refresh')
       )) {
         state.nodeDragMoved = false;
         // Still select the owning card if clicked on interactive child
@@ -2306,7 +2855,12 @@
           clearPortDropHighlights();
           if (hitNode) {
             var hitEl = state.nodeElements.get(hitNode.id);
-            if (hitEl) hitEl.classList.add('is-port-drop-target');
+            if (hitEl) {
+              hitEl.classList.add('is-port-drop-target');
+              if (hitNode.nodeType === 'ai-convo') {
+                hitEl.classList.add('is-context-wire-target');
+              }
+            }
           }
         }
         if (hitNode) {
@@ -2500,31 +3054,38 @@
         if (targetId && targetId !== drag.sourceId) {
           var tgtNode = stateMod.findNode(state, targetId);
           if (srcNode && tgtNode) {
-            var bothRdf = srcNode.storage !== 'ephemeral' && tgtNode.storage !== 'ephemeral'
-              && srcNode.nodeType !== 'embed' && tgtNode.nodeType !== 'embed';
-            var promoteMod = getPromoteMod();
-            if (bothRdf && promoteMod && typeof promoteMod.openPredicatePicker === 'function') {
-              promoteMod.openPredicatePicker(state, srcNode, tgtNode, sx, sy, {
-                onEdgeCreated: function (edge, meta) {
-                  if (edge && !state.edges.some(function (e) { return e.id === edge.id; })) {
-                    state.edges.push(edge);
-                  }
-                  var edgeEventIri = meta && meta.eventIri ? meta.eventIri : (edge && edge.createdEventIri ? edge.createdEventIri : null);
-                  commitMutation('Connected cards', edgeEventIri ? { eventIri: edgeEventIri } : undefined);
-                },
-              });
+            if (tgtNode.nodeType === 'ai-convo') {
+              wireContextBetween(srcNode.id, tgtNode.id);
+              commitMutation('Wired context to ' + (tgtNode.title || 'AI Convo'));
             } else {
-              state.edges.push({
-                id: 'eph-link|' + srcNode.id + '|' + tgtNode.id + '|' + Date.now().toString(36),
-                source: srcNode.id,
-                target: tgtNode.id,
-                edgeKind: 'ephemeral-link',
-                label: '',
-              });
-              commitMutation('Connected draft');
+              var bothRdf = srcNode.storage !== 'ephemeral' && tgtNode.storage !== 'ephemeral'
+                && srcNode.nodeType !== 'embed' && tgtNode.nodeType !== 'embed'
+                && srcNode.nodeType !== 'portal' && tgtNode.nodeType !== 'portal'
+                && srcNode.nodeType !== 'htmx-embed' && tgtNode.nodeType !== 'htmx-embed';
+              var promoteMod = getPromoteMod();
+              if (bothRdf && promoteMod && typeof promoteMod.openPredicatePicker === 'function') {
+                promoteMod.openPredicatePicker(state, srcNode, tgtNode, sx, sy, {
+                  onEdgeCreated: function (edge, meta) {
+                    if (edge && !state.edges.some(function (e) { return e.id === edge.id; })) {
+                      state.edges.push(edge);
+                    }
+                    var edgeEventIri = meta && meta.eventIri ? meta.eventIri : (edge && edge.createdEventIri ? edge.createdEventIri : null);
+                    commitMutation('Connected cards', edgeEventIri ? { eventIri: edgeEventIri } : undefined);
+                  },
+                });
+              } else {
+                state.edges.push({
+                  id: 'eph-link|' + srcNode.id + '|' + tgtNode.id + '|' + Date.now().toString(36),
+                  source: srcNode.id,
+                  target: tgtNode.id,
+                  edgeKind: 'ephemeral-link',
+                  label: '',
+                });
+                commitMutation('Connected draft');
+              }
             }
           }
-        } else if (srcNode && srcNode.nodeType !== 'embed') {
+        } else if (srcNode && srcNode.nodeType !== 'embed' && srcNode.nodeType !== 'portal' && srcNode.nodeType !== 'htmx-embed' && srcNode.nodeType !== 'ai-convo') {
           // Released magnetic port drag on empty canvas (ignore tiny accidental clicks < 16px)
           var dragDist = Math.hypot(upWorld.x - drag.startX, upWorld.y - drag.startY);
           if (dragDist >= 16) {
@@ -3114,11 +3675,29 @@
         return;
       }
 
+      var htmxRefreshBtn = target.closest('.spatial-htmx-refresh');
+      if (htmxRefreshBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var hrNodeEl = htmxRefreshBtn.closest('.spatial-node');
+        var hrModel = hrNodeEl ? stateMod.findNode(state, hrNodeEl.dataset.nodeId) : null;
+        if (hrModel) {
+          hrModel._htmxRefreshSeq = (hrModel._htmxRefreshSeq || 0) + 1;
+          hrNodeEl._renderedHtmxSig = '';
+          render();
+          setStatus('Refreshed live block');
+        }
+        return;
+      }
+
       // Clicking .spatial-node-title opens the object tab for RDF cards, or edits title for ephemeral drafts
       var titleEl = target.closest('.spatial-node-title');
       if (titleEl && !state.nodeDragMoved) {
         var tNodeEl = titleEl.closest('.spatial-node');
         var tModel = tNodeEl ? stateMod.findNode(state, tNodeEl.dataset.nodeId) : null;
+        if (tModel && (tModel.nodeType === 'ai-convo' || tModel.nodeType === 'portal' || tModel.nodeType === 'htmx-embed')) {
+          return;
+        }
         if (tModel && tModel.storage === 'ephemeral') {
           enterInlineEdit(tModel.id, { focusTitle: true });
           return;
@@ -3431,7 +4010,7 @@
       if (key === 'Tab') {
         event.preventDefault();
         var tabNode = state.selectedNodeId ? stateMod.findNode(state, state.selectedNodeId) : null;
-        if (tabNode && tabNode.storage === 'ephemeral' && !event.shiftKey) {
+        if (tabNode && tabNode.storage === 'ephemeral' && tabNode.nodeType !== 'ai-convo' && tabNode.nodeType !== 'portal' && tabNode.nodeType !== 'htmx-embed' && !event.shiftKey) {
           spawnChildForNode(tabNode);
           return;
         }
@@ -3527,6 +4106,9 @@
           // Scoped Enter shortcut:
           // - Ephemeral Draft selected: spawn sibling mind-map node
           // - RDF node selected: expand 1-hop neighbors (100% E2E-safe!)
+          if (node.nodeType === 'ai-convo' || node.nodeType === 'portal' || node.nodeType === 'htmx-embed') {
+            break;
+          }
           if (node.storage === 'ephemeral') {
             spawnSiblingForNode(node);
           } else {
@@ -3675,6 +4257,7 @@
 
     function importState(doc) {
       if (!stateMod.normalizeDocument(state, doc)) return;
+      state.streamingConvoIds = {};
       stateMod.resetHistory(state);
       render();
       viewportMod.applyTransform(state);
@@ -4112,6 +4695,14 @@
       saveInlineEdit: saveInlineEdit,
       createDraft: function (opts) { notifyActive(); return createDraftNode(opts); },
       createSticky: function (opts) { notifyActive(); return createStickyNode(opts); },
+      createAiConvo: function (opts) { notifyActive(); return createAiConvoNode(opts); },
+      createPortal: function (opts) { notifyActive(); return createPortalNode(opts); },
+      exportJsonCanvas: function () { notifyActive(); return exportJsonCanvas(); },
+      openImportDialog: function () { notifyActive(); return openImportDialog(); },
+      openIoMenu: function (anchorEl) { notifyActive(); return openIoMenu(anchorEl); },
+      openPortalPicker: function (anchorEl, wx, wy) { notifyActive(); return openPortalPicker(anchorEl, wx, wy); },
+      spawnClusterFromConvo: spawnClusterFromConvo,
+      wireContextNode: wireContextBetween,
       openCreateFramePopover: function (anchorEl) { notifyActive(); openCreateFramePopover(anchorEl); },
       autoTidy: function () { notifyActive(); autoTidyTree(); },
       setLodTier: function (tier) { notifyActive(); setLodTier(tier); },

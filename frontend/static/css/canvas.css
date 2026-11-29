@@ -149,6 +149,18 @@
   color: var(--color-on-accent);
 }
 
+.canvas-tb-btn-convo {
+  background: color-mix(in srgb, var(--_color-violet-500) 12%, var(--color-accent-subtle));
+  border-color: color-mix(in srgb, var(--_color-violet-500) 36%, var(--color-accent-muted));
+  color: color-mix(in srgb, var(--_color-violet-500) 68%, var(--color-accent));
+}
+
+.canvas-tb-btn-convo:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--_color-violet-500) 75%, var(--color-accent));
+  border-color: color-mix(in srgb, var(--_color-violet-500) 75%, var(--color-accent));
+  color: var(--color-on-accent);
+}
+
 .canvas-tb-btn svg,
 .canvas-embed-picker-btn svg {
   width: 13px;
@@ -351,26 +363,55 @@
     gap: 2px;
   }
 
+  .canvas-page-actions {
+    gap: 1px;
+  }
+
   .canvas-autosave-pill {
     padding: 0 4px;
-    font-size: 9.5px;
+    font-size: 9px;
+    max-width: 48px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .canvas-session-select {
-    min-width: 44px;
-    max-width: 60px;
+    min-width: 38px;
+    max-width: 52px;
+    height: 23px;
+    font-size: 9.5px;
   }
 
   .canvas-tb-btn {
+    height: 23px;
     padding: 0 3px;
+    font-size: 10px;
   }
 
   .canvas-tb-btn-icon {
-    width: 21px;
+    width: 20px;
+    padding: 0;
+  }
+
+  .canvas-tb-btn svg,
+  .canvas-embed-picker-btn svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .canvas-lod-pill {
+    height: 23px;
   }
 
   .canvas-lod-btn {
+    height: 19px;
     padding: 0 3px;
+    font-size: 9px;
+  }
+
+  .canvas-page-zoom {
+    min-width: 24px;
+    font-size: 9.5px;
   }
 }
 
@@ -1553,6 +1594,10 @@ html[data-theme="dark"] .spatial-ghost-node {
 }
 
 .spatial-canvas-root[data-lod="macro"] .spatial-node-body,
+.spatial-canvas-root[data-lod="macro"] .spatial-convo-front-slot,
+.spatial-canvas-root[data-lod="macro"] .spatial-portal-body,
+.spatial-canvas-root[data-lod="macro"] .spatial-htmx-embed-body,
+.spatial-canvas-root[data-lod="macro"] .spatial-htmx-refresh,
 .spatial-canvas-root[data-lod="macro"] .spatial-shacl-chips,
 .spatial-canvas-root[data-lod="macro"] .spatial-node-chevron,
 .spatial-canvas-root[data-lod="macro"] .spatial-node-edit,
@@ -2854,4 +2899,699 @@ html[data-theme="dark"] .spatial-node-sticky {
   text-align: center;
   color: var(--color-text-faint);
   font-size: 11.5px;
+}
+
+/* ============================================================
+   Stage 4 — AI Convo Notes, Visual Context Wiring,
+   Nested Canvas Portals, htmx Live Blocks & JSON Canvas 1.0
+   ============================================================ */
+
+/* ── AI Convo Note Card (.spatial-node-ai-convo) ───────────── */
+.spatial-node-ai-convo {
+  width: 340px;
+  min-width: 260px;
+  min-height: 220px;
+  border: 1.5px dashed color-mix(in srgb, var(--_color-violet-500) 58%, var(--color-accent));
+  border-left: 3px solid color-mix(in srgb, var(--_color-violet-500) 68%, var(--color-accent));
+  background: color-mix(in srgb, var(--_color-violet-500) 5%, var(--color-surface-elevated));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--_color-violet-500) 14%, transparent), var(--shadow-md);
+}
+
+html[data-theme="dark"] .spatial-node-ai-convo {
+  background: color-mix(in srgb, var(--_color-violet-500) 8%, var(--color-surface-elevated));
+  border-color: color-mix(in srgb, var(--_color-violet-500) 52%, var(--color-accent));
+  border-left-color: color-mix(in srgb, var(--_color-violet-500) 72%, var(--color-accent));
+}
+
+.spatial-node-ai-convo.is-context-wire-target,
+.spatial-node.is-context-wire-target {
+  outline: 2px solid var(--_color-violet-500);
+  outline-offset: 3px;
+  box-shadow:
+    0 0 0 5px color-mix(in srgb, var(--_color-violet-500) 24%, var(--color-accent-subtle)),
+    var(--shadow-elevated);
+}
+
+@keyframes spatial-convo-pulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 2px color-mix(in srgb, var(--_color-violet-500) 32%, transparent),
+      var(--shadow-md);
+  }
+  50% {
+    box-shadow:
+      0 0 0 5px color-mix(in srgb, var(--_color-violet-500) 24%, var(--color-accent-muted)),
+      var(--shadow-elevated);
+  }
+}
+
+.spatial-node-ai-convo.spatial-convo-streaming {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--_color-violet-500) 70%, var(--color-accent));
+  animation: spatial-convo-pulse 1.8s ease-in-out infinite;
+}
+
+.spatial-convo-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: color-mix(in srgb, var(--_color-violet-500) 74%, var(--color-accent));
+  flex-shrink: 0;
+}
+
+.spatial-convo-icon svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+
+.spatial-convo-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: color-mix(in srgb, var(--_color-violet-500) 78%, var(--color-accent));
+  background: color-mix(in srgb, var(--_color-violet-500) 12%, var(--color-accent-subtle));
+  border: 1px solid color-mix(in srgb, var(--_color-violet-500) 32%, var(--color-accent-muted));
+}
+
+.spatial-convo-front-slot,
+.spatial-convo-back-slot {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 6px;
+  user-select: text;
+}
+
+.spatial-convo-context-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 6px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--_color-violet-500) 6%, var(--color-surface-recessed));
+  border: 1px solid color-mix(in srgb, var(--_color-violet-500) 20%, var(--color-border-subtle));
+  flex-shrink: 0;
+}
+
+.spatial-convo-scope-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--_color-violet-500) 38%, var(--color-accent-muted));
+  background: color-mix(in srgb, var(--_color-violet-500) 14%, var(--color-surface));
+  color: color-mix(in srgb, var(--_color-violet-500) 76%, var(--color-accent));
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background var(--dur-fast), border-color var(--dur-fast), color var(--dur-fast);
+}
+
+.spatial-convo-scope-btn:hover {
+  background: color-mix(in srgb, var(--_color-violet-500) 22%, var(--color-accent-subtle));
+  border-color: var(--_color-violet-500);
+}
+
+.spatial-convo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 140px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 32%, var(--color-border));
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spatial-convo-pill-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.spatial-convo-pill-remove:hover {
+  background: var(--color-error-bg);
+  color: var(--color-error-text);
+}
+
+.spatial-convo-wire-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast);
+}
+
+.spatial-convo-wire-btn:hover {
+  border-color: var(--_color-violet-500);
+  background: color-mix(in srgb, var(--_color-violet-500) 10%, var(--color-surface));
+  color: var(--color-text);
+}
+
+.spatial-convo-thread {
+  flex: 1;
+  min-height: 84px;
+  max-height: 280px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-subtle);
+  font-size: 12px;
+  line-height: 1.48;
+  color: var(--color-text);
+  user-select: text;
+}
+
+.spatial-convo-thread blockquote {
+  margin: 6px 0;
+  padding: 4px 8px;
+  border-left: 2.5px solid color-mix(in srgb, var(--_color-violet-500) 70%, var(--color-accent));
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: color-mix(in srgb, var(--_color-violet-500) 7%, var(--color-surface-recessed));
+  color: var(--color-text);
+}
+
+.spatial-convo-thread p {
+  margin: 0 0 6px 0;
+}
+
+.spatial-convo-thread > :last-child {
+  margin-bottom: 0;
+}
+
+.spatial-convo-empty {
+  margin: 0;
+  font-size: 11px;
+  font-style: italic;
+  color: var(--color-text-faint);
+}
+
+.spatial-convo-streaming-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 10px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--_color-violet-500) 76%, var(--color-accent));
+  background: color-mix(in srgb, var(--_color-violet-500) 12%, var(--color-surface-recessed));
+}
+
+.spatial-convo-error {
+  padding: 5px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-border);
+  color: var(--color-error-text);
+  font-size: 11px;
+}
+
+.spatial-convo-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 4px;
+  border-top: 1px solid var(--color-border-subtle);
+  flex-shrink: 0;
+}
+
+.spatial-convo-input {
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 8px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  line-height: 1.35;
+  resize: none;
+  user-select: text;
+}
+
+.spatial-convo-input:focus {
+  outline: 1.5px solid color-mix(in srgb, var(--_color-violet-500) 72%, var(--color-accent));
+  border-color: color-mix(in srgb, var(--_color-violet-500) 72%, var(--color-accent));
+}
+
+.spatial-convo-composer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.spatial-convo-spawn-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-recessed);
+  color: var(--color-text-muted);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast);
+}
+
+.spatial-convo-spawn-toggle.is-active,
+.spatial-convo-spawn-toggle[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--_color-violet-500) 48%, var(--color-accent));
+  background: color-mix(in srgb, var(--_color-violet-500) 14%, var(--color-accent-subtle));
+  color: color-mix(in srgb, var(--_color-violet-500) 76%, var(--color-accent));
+}
+
+.spatial-convo-run-btn,
+.spatial-convo-branch-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dur-fast), border-color var(--dur-fast), color var(--dur-fast);
+}
+
+.spatial-convo-run-btn {
+  border: 1px solid color-mix(in srgb, var(--_color-violet-500) 70%, var(--color-accent));
+  background: color-mix(in srgb, var(--_color-violet-500) 72%, var(--color-accent));
+  color: var(--color-on-accent);
+}
+
+.spatial-convo-run-btn:hover:not(:disabled) {
+  background: var(--_color-violet-500);
+  border-color: var(--_color-violet-500);
+}
+
+.spatial-convo-run-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.spatial-convo-branch-btn {
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+}
+
+.spatial-convo-branch-btn:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+  border-color: var(--color-border-strong);
+}
+
+.spatial-convo-back-sources {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.spatial-convo-back-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-recessed);
+  border: 1px solid var(--color-border-subtle);
+  font-size: 11px;
+  color: var(--color-text);
+}
+
+/* ── Glowing Animated Context Wire & Synthesized Edges ─────── */
+@keyframes spatial-context-wire-flow {
+  from {
+    stroke-dashoffset: 32;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.spatial-edge-context-wire {
+  stroke: color-mix(in srgb, var(--_color-violet-500) 68%, var(--color-accent));
+  stroke-dasharray: 3 5;
+  stroke-linecap: round;
+  stroke-width: 2.25;
+  opacity: 0.94;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--_color-violet-500) 45%, var(--color-accent)));
+  animation: spatial-context-wire-flow 1.4s linear infinite;
+}
+
+.spatial-edge-arrow-context-wire {
+  fill: color-mix(in srgb, var(--_color-violet-500) 68%, var(--color-accent));
+}
+
+.spatial-edge-pill-bg-context-wire {
+  fill: color-mix(in srgb, var(--_color-violet-500) 14%, var(--color-surface-elevated));
+  stroke: color-mix(in srgb, var(--_color-violet-500) 54%, var(--color-accent));
+  stroke-width: 1;
+}
+
+.spatial-edge-label-context-wire {
+  fill: color-mix(in srgb, var(--_color-violet-500) 78%, var(--color-accent));
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  stroke: none;
+  paint-order: normal;
+  dominant-baseline: central;
+}
+
+.spatial-edge-synthesized {
+  stroke: color-mix(in srgb, var(--_color-violet-500) 56%, var(--color-accent));
+  stroke-dasharray: 5 4;
+  stroke-linecap: round;
+  stroke-width: 1.85;
+  opacity: 0.88;
+}
+
+.spatial-edge-arrow-synthesized {
+  fill: color-mix(in srgb, var(--_color-violet-500) 56%, var(--color-accent));
+}
+
+.spatial-edge-label-synthesized {
+  fill: color-mix(in srgb, var(--_color-violet-500) 72%, var(--color-accent));
+  font-size: 10px;
+  font-weight: 600;
+}
+
+/* ── Nested Canvas Portal Card (.spatial-node-portal) ──────── */
+.spatial-node-portal {
+  width: 260px;
+  min-width: 200px;
+  min-height: 96px;
+  border: 1.5px solid color-mix(in srgb, var(--color-accent) 48%, var(--color-border));
+  border-left: 3px solid var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent-subtle) 65%, var(--color-surface-elevated));
+  perspective: none;
+}
+
+.spatial-portal-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-accent);
+  flex-shrink: 0;
+}
+
+.spatial-portal-icon svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+
+.spatial-portal-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--color-accent);
+  background: var(--color-accent-subtle);
+  border: 1px solid var(--color-accent-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.spatial-portal-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  margin-top: 2px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.spatial-portal-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.spatial-portal-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-recessed);
+  border: 1px solid var(--color-border-subtle);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.spatial-portal-enter-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background var(--dur-fast), border-color var(--dur-fast);
+}
+
+.spatial-portal-enter-btn:hover {
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
+}
+
+/* ── Lightweight htmx Live Block Card (.spatial-node-htmx-embed) ── */
+.spatial-node-htmx-embed {
+  width: 300px;
+  min-width: 220px;
+  min-height: 120px;
+  border: 1px solid var(--color-border-strong);
+  border-left: 3px solid var(--color-info);
+  background: var(--color-surface-elevated);
+  perspective: none;
+}
+
+.spatial-htmx-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-info);
+  flex-shrink: 0;
+}
+
+.spatial-htmx-icon svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+
+.spatial-htmx-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--color-info);
+  background: var(--color-info-bg);
+  border: 1px solid var(--color-info-border);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.spatial-htmx-refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background var(--dur-fast), color var(--dur-fast);
+}
+
+.spatial-htmx-refresh:hover {
+  background: var(--color-surface-recessed);
+  color: var(--color-accent);
+}
+
+.spatial-htmx-embed-body {
+  flex: 1;
+  min-height: 56px;
+  max-height: 300px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--color-border-subtle);
+  font-size: 11.5px;
+  color: var(--color-text);
+  user-select: text;
+}
+
+.spatial-htmx-block-loading {
+  padding: 12px 6px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.spatial-htmx-block-error {
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-border);
+  color: var(--color-error-text);
+  font-size: 11px;
+}
+
+.spatial-htmx-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
+  gap: 6px;
+}
+
+.spatial-htmx-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-recessed);
+  border: 1px solid var(--color-border-subtle);
+}
+
+.spatial-htmx-stat-value {
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+  line-height: 1.2;
+}
+
+.spatial-htmx-stat-label {
+  font-size: 10px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spatial-htmx-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.spatial-htmx-table th,
+.spatial-htmx-table td {
+  padding: 4px 6px;
+  text-align: left;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.spatial-htmx-table th {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  background: var(--color-surface-recessed);
+}
+
+/* ── Stage 4 IO / Portal / Import Popovers ─────────────────── */
+.spatial-io-popover {
+  width: 248px;
+}
+
+.spatial-portal-picker {
+  width: 280px;
+}
+
+.spatial-import-popover {
+  width: 340px;
+}
+
+/* ── Stage 4 Reduced Motion Accessibility ──────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .spatial-edge-context-wire,
+  .spatial-node-ai-convo.spatial-convo-streaming {
+    animation: none;
+  }
 }

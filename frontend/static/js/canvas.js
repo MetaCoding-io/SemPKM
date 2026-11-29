@@ -23,6 +23,8 @@
     '/js/canvas/canvas-frames.js',
     '/js/canvas/canvas-mindmap.js',
     '/js/canvas/canvas-promote.js',
+    '/js/canvas/canvas-convo.js',
+    '/js/canvas/canvas-interop.js',
     '/js/canvas/canvas-engine.js',
   ];
 
@@ -259,6 +261,11 @@
     flipNode: function (nodeId, el) { var i = _resolveInstance(el); if (i) i.flipNode(nodeId); },
     createDraft: function (opts, el) { var i = _resolveInstance(el); return i ? i.createDraft(opts) : null; },
     createSticky: function (opts, el) { var i = _resolveInstance(el); return i ? i.createSticky(opts) : null; },
+    createAiConvo: function (opts, el) { var i = _resolveInstance(el); return i && i.createAiConvo ? i.createAiConvo(opts) : null; },
+    createPortal: function (opts, el) { var i = _resolveInstance(el); return i && i.createPortal ? i.createPortal(opts) : null; },
+    exportJsonCanvas: function (el) { var i = _resolveInstance(el); return i && i.exportJsonCanvas ? i.exportJsonCanvas() : null; },
+    openImportDialog: function (el) { var i = _resolveInstance(el); return i && i.openImportDialog ? i.openImportDialog() : null; },
+    openIoMenu: function (anchorEl) { var i = _resolveInstance(anchorEl); return i && i.openIoMenu ? i.openIoMenu(anchorEl) : null; },
     openCreateFramePopover: function (anchorEl) { var i = _resolveInstance(anchorEl); if (i) i.openCreateFramePopover(anchorEl); },
     autoTidy: function (el) { var i = _resolveInstance(el); if (i) i.autoTidy(); },
     setLodTier: function (tier, el) { var i = _resolveInstance(el); if (i) i.setLodTier(tier); },

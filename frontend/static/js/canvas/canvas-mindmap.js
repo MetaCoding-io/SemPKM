@@ -29,6 +29,9 @@
     { id: 'mindmap', cmd: '/mindmap', label: 'Mind-Map Root', hint: 'Start a collapsible idea tree' },
     { id: 'frame', cmd: '/frame', label: 'Smart Frame', hint: 'Group, SPARQL Pull, or Drop-to-Assert' },
     { id: 'object', cmd: '/object', label: 'Add Existing RDF Object', hint: 'Search knowledge graph objects' },
+    { id: 'convo', cmd: '/convo', label: 'AI Convo Note', hint: 'Growing Markdown LLM thread + canvas synthesis' },
+    { id: 'portal', cmd: '/portal', label: 'Canvas Portal', hint: 'Link to another saved canvas' },
+    { id: 'import', cmd: '/import', label: 'Import .canvas', hint: 'Obsidian JSON Canvas 1.0' },
   ];
 
   function snap(value) {
@@ -298,7 +301,15 @@
   }
 
   function isTidyEligible(node) {
-    return !!(node && node.storage === 'ephemeral' && node.nodeType !== 'sticky' && node.nodeType !== 'embed');
+    return !!(
+      node
+      && node.storage === 'ephemeral'
+      && node.nodeType !== 'sticky'
+      && node.nodeType !== 'embed'
+      && node.nodeType !== 'ai-convo'
+      && node.nodeType !== 'portal'
+      && node.nodeType !== 'htmx-embed'
+    );
   }
 
   /**
@@ -426,7 +437,7 @@
     popover.innerHTML = [
       '<div class="spatial-popover-search-wrap">',
         '<span class="spatial-slash-prefix">/</span>',
-        '<input type="text" class="spatial-popover-search" placeholder="Insert note, sticky, mindmap, frame, object…" autocomplete="off">',
+        '<input type="text" class="spatial-popover-search" placeholder="Insert convo, note, sticky, frame, portal, object, import…" autocomplete="off">',
       '</div>',
       '<div class="spatial-popover-list" role="listbox"></div>',
     ].join('');
@@ -524,7 +535,26 @@
 
       close();
 
-      if (item.id === 'note') {
+      if (item.id === 'convo') {
+        if (typeof cb.onCreateConvo === 'function') {
+          cb.onCreateConvo({ x: worldX, y: worldY });
+        } else if (root.SemPKMCanvasConvo && typeof root.SemPKMCanvasConvo.createConvoNode === 'function') {
+          root.SemPKMCanvasConvo.createConvoNode(state, { x: worldX, y: worldY });
+          if (typeof cb.onMutated === 'function') cb.onMutated('Added AI Convo Note');
+        }
+      } else if (item.id === 'portal') {
+        if (typeof cb.onOpenPortalPicker === 'function') {
+          cb.onOpenPortalPicker(worldX, worldY);
+        } else if (typeof cb.onCreatePortal === 'function') {
+          cb.onCreatePortal({ x: worldX, y: worldY });
+        }
+      } else if (item.id === 'import') {
+        if (typeof cb.onOpenImport === 'function') {
+          cb.onOpenImport();
+        } else if (root.SemPKMCanvasInterop && typeof root.SemPKMCanvasInterop.openImportDialog === 'function') {
+          root.SemPKMCanvasInterop.openImportDialog(state, {});
+        }
+      } else if (item.id === 'note') {
         if (typeof cb.onCreateDraft === 'function') {
           cb.onCreateDraft({ nodeType: 'mindmap', x: worldX, y: worldY, title: 'New Idea' });
         } else {

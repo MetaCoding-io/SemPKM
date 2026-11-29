@@ -135,6 +135,8 @@
       lastDragOverCanvas: null,
       // In-flight expand guard
       expandingNodes: {},
+      // Ephemeral AI Convo streaming tracker (never serialized)
+      streamingConvoIds: {},
     };
   }
 
@@ -226,6 +228,18 @@
         if (Array.isArray(n.shaclChips) && n.shaclChips.length > 0) {
           serialized.shaclChips = deepClone(n.shaclChips);
         }
+        // Stage 4 additive fields (AI Convo, Nested Portal, htmx Block — omitted on regular RDF nodes)
+        if (n.convoMeta && typeof n.convoMeta === 'object') {
+          serialized.convoMeta = deepClone(n.convoMeta);
+        }
+        if (n.portalSessionId) serialized.portalSessionId = String(n.portalSessionId);
+        if (n.portalMeta && typeof n.portalMeta === 'object') {
+          serialized.portalMeta = deepClone(n.portalMeta);
+        }
+        if (n.blockType) serialized.blockType = String(n.blockType);
+        if (n.blockConfig && typeof n.blockConfig === 'object') {
+          serialized.blockConfig = deepClone(n.blockConfig);
+        }
         // Optional semantic metadata (present only if populated)
         if (n.typeIri) serialized.typeIri = n.typeIri;
         if (n.typeLabel) serialized.typeLabel = n.typeLabel;
@@ -273,11 +287,15 @@
         if (!n) continue;
         var isEphemeral = n.storage === 'ephemeral';
         var isEmbed = n.nodeType === 'embed';
+        var isSpecialNode = isEmbed
+          || n.nodeType === 'ai-convo'
+          || n.nodeType === 'portal'
+          || n.nodeType === 'htmx-embed';
         var rawId = String(n.id || '');
-        var rawUri = isEphemeral ? String(n.uri || '') : String(n.uri || n.id || '');
-        var normId = (isEphemeral || isEmbed) ? rawId : normalizeIri(rawId);
-        var normUri = (isEphemeral || isEmbed) ? rawUri : normalizeIri(rawUri);
-        var dedupKey = (!isEphemeral && !isEmbed && (normUri || normId))
+        var rawUri = (isEphemeral || isSpecialNode) ? String(n.uri || '') : String(n.uri || n.id || '');
+        var normId = (isEphemeral || isSpecialNode) ? rawId : normalizeIri(rawId);
+        var normUri = (isEphemeral || isSpecialNode) ? rawUri : normalizeIri(rawUri);
+        var dedupKey = (!isEphemeral && !isSpecialNode && (normUri || normId))
           ? ('iri:' + (normUri || normId))
           : ('id:' + rawId);
         if (rawId && seenNodeKeys[dedupKey]) continue;
@@ -306,15 +324,27 @@
         if (Array.isArray(n.shaclChips) && n.shaclChips.length > 0) {
           node.shaclChips = deepClone(n.shaclChips);
         }
+        // Stage 4 additive fields (AI Convo, Nested Portal, htmx Block)
+        if (n.convoMeta && typeof n.convoMeta === 'object') {
+          node.convoMeta = deepClone(n.convoMeta);
+        }
+        if (n.portalSessionId) node.portalSessionId = String(n.portalSessionId);
+        if (n.portalMeta && typeof n.portalMeta === 'object') {
+          node.portalMeta = deepClone(n.portalMeta);
+        }
+        if (n.blockType) node.blockType = String(n.blockType);
+        if (n.blockConfig && typeof n.blockConfig === 'object') {
+          node.blockConfig = deepClone(n.blockConfig);
+        }
         // Additive M-C1 metadata (camelCase or snake_case tolerant)
         var typeIri = n.typeIri || n.type_iri;
         var typeLabel = n.typeLabel || n.type_label;
         var typeIcon = n.typeIcon || n.type_icon || n.icon;
         var typeColor = n.typeColor || n.type_color;
-        if (!typeColor && n.color && !isEphemeral && /^(#|rgb|hsl|var\()/i.test(String(n.color))) {
+        if (!typeColor && n.color && !isEphemeral && !isSpecialNode && /^(#|rgb|hsl|var\()/i.test(String(n.color))) {
           typeColor = n.color;
         }
-        if (n.color && (isEphemeral || !typeColor)) {
+        if (n.color && (isEphemeral || isSpecialNode || !typeColor)) {
           node.color = String(n.color);
         }
         if (typeIri) node.typeIri = String(typeIri);

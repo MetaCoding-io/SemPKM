@@ -27,6 +27,37 @@
   var SVG_FLIP = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"></polyline><path d="M3 11V9a4 4 0 0 1 4-4h14"></path><polyline points="7 23 3 19 7 15"></polyline><path d="M21 13v2a4 4 0 0 1-4 4H3"></path></svg>';
   var SVG_PENCIL = '<svg class="spatial-icon spatial-icon-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>';
   var SVG_COPY = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
+  var SVG_SPARKLES = '<svg class="spatial-icon spatial-icon-convo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z"></path></svg>';
+  var SVG_PORTAL = '<svg class="spatial-icon spatial-icon-portal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon><line x1="9" y1="3" x2="9" y2="18"></line><line x1="15" y1="6" x2="15" y2="21"></line></svg>';
+  var SVG_BLOCKS = '<svg class="spatial-icon spatial-icon-htmx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect></svg>';
+  var SVG_REFRESH = '<svg class="spatial-icon spatial-icon-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>';
+
+  function getConvoMod() {
+    return (root && root.SemPKMCanvasConvo)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.convo)
+      || null;
+  }
+
+  function getInteropMod() {
+    return (root && root.SemPKMCanvasInterop)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.interop)
+      || null;
+  }
+
+  function getEmbedsMod(deps) {
+    return (root && root.SemPKMCanvasEmbeds)
+      || (deps && deps.embeds)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.embeds)
+      || null;
+  }
+
+  function getNodeRenderKind(node) {
+    if (!node) return 'standard';
+    if (node.nodeType === 'ai-convo') return 'ai-convo';
+    if (node.nodeType === 'portal') return 'portal';
+    if (node.nodeType === 'htmx-embed') return 'htmx-embed';
+    return 'standard';
+  }
 
   function getMindmapMod() {
     return (root && root.SemPKMCanvasMindmap)
@@ -494,12 +525,110 @@
   }
 
   /**
-   * Create a brand-new DOM <article class="spatial-node"> for a regular RDF node.
+   * Create a brand-new DOM <article class="spatial-node"> dispatched by node.nodeType:
+   *   - ai-convo   -> .spatial-node-ai-convo (3D flippable AI Convo Note)
+   *   - portal     -> .spatial-node-portal (Nested Canvas Portal)
+   *   - htmx-embed -> .spatial-node-htmx-embed (Lightweight htmx Live Block)
+   *   - default    -> Regular RDF / Ephemeral Draft / Sticky card
    */
+  function createAiConvoElement(state, node) {
+    var article = document.createElement('article');
+    article.className = 'spatial-node spatial-node-ai-convo';
+    article.dataset.nodeId = node.id;
+    article.dataset.renderKind = 'ai-convo';
+
+    article.innerHTML = [
+      '<header class="spatial-node-header">',
+        '<span class="spatial-convo-icon" aria-hidden="true">', SVG_SPARKLES, '</span>',
+        '<span class="spatial-node-title" role="button" tabindex="0"></span>',
+        '<span class="spatial-convo-badge">AI Convo · MD</span>',
+        '<button class="spatial-node-promote" type="button" title="Promote AI Convo thread to RDF Store">↑ Promote</button>',
+        '<button class="spatial-node-flip" type="button" title="Flip card (F)">', SVG_FLIP, '</button>',
+        '<button class="spatial-node-delete" type="button" title="Remove from canvas" aria-label="Remove from canvas">', SVG_X, '</button>',
+      '</header>',
+      '<div class="card-flip-inner">',
+        '<div class="card-face card-face-front">',
+          '<div class="spatial-convo-front-slot"></div>',
+        '</div>',
+        '<div class="card-face card-face-back face-hidden">',
+          '<div class="spatial-convo-back-slot"></div>',
+        '</div>',
+      '</div>',
+      '<div class="spatial-port spatial-port-top" data-port="top" title="Drag to connect"></div>',
+      '<div class="spatial-port spatial-port-right" data-port="right" title="Drag to connect"></div>',
+      '<div class="spatial-port spatial-port-bottom" data-port="bottom" title="Drag to connect"></div>',
+      '<div class="spatial-port spatial-port-left" data-port="left" title="Drag to connect"></div>',
+      '<div class="spatial-node-resize-handle"></div>',
+      '<div class="spatial-node-resize-handle-right"></div>',
+      '<div class="spatial-node-resize-handle-bottom"></div>',
+    ].join('');
+
+    return article;
+  }
+
+  function createPortalElement(state, node) {
+    var article = document.createElement('article');
+    article.className = 'spatial-node spatial-node-portal';
+    article.dataset.nodeId = node.id;
+    article.dataset.renderKind = 'portal';
+
+    article.innerHTML = [
+      '<header class="spatial-node-header">',
+        '<span class="spatial-portal-icon" aria-hidden="true">', SVG_PORTAL, '</span>',
+        '<span class="spatial-node-title" role="button" tabindex="0"></span>',
+        '<span class="spatial-portal-badge">Portal</span>',
+        '<button class="spatial-node-delete" type="button" title="Remove portal" aria-label="Remove portal">', SVG_X, '</button>',
+      '</header>',
+      '<div class="spatial-portal-body"></div>',
+      '<div class="spatial-port spatial-port-top" data-port="top" title="Drag to connect"></div>',
+      '<div class="spatial-port spatial-port-right" data-port="right" title="Drag to connect"></div>',
+      '<div class="spatial-port spatial-port-bottom" data-port="bottom" title="Drag to connect"></div>',
+      '<div class="spatial-port spatial-port-left" data-port="left" title="Drag to connect"></div>',
+      '<div class="spatial-node-resize-handle"></div>',
+      '<div class="spatial-node-resize-handle-right"></div>',
+      '<div class="spatial-node-resize-handle-bottom"></div>',
+    ].join('');
+
+    return article;
+  }
+
+  function createHtmxEmbedElement(state, node) {
+    var article = document.createElement('article');
+    article.className = 'spatial-node spatial-node-htmx-embed';
+    article.dataset.nodeId = node.id;
+    article.dataset.renderKind = 'htmx-embed';
+
+    article.innerHTML = [
+      '<header class="spatial-node-header">',
+        '<span class="spatial-htmx-icon" aria-hidden="true">', SVG_BLOCKS, '</span>',
+        '<span class="spatial-node-title" role="button" tabindex="0"></span>',
+        '<span class="spatial-htmx-badge">Live Block</span>',
+        '<button class="spatial-htmx-refresh" type="button" title="Refresh live block" aria-label="Refresh live block">', SVG_REFRESH, '</button>',
+        '<button class="spatial-node-delete" type="button" title="Remove block" aria-label="Remove block">', SVG_X, '</button>',
+      '</header>',
+      '<div class="spatial-htmx-embed-body"></div>',
+      '<div class="spatial-port spatial-port-top" data-port="top" title="Drag to connect"></div>',
+      '<div class="spatial-port spatial-port-right" data-port="right" title="Drag to connect"></div>',
+      '<div class="spatial-port spatial-port-bottom" data-port="bottom" title="Drag to connect"></div>',
+      '<div class="spatial-port spatial-port-left" data-port="left" title="Drag to connect"></div>',
+      '<div class="spatial-node-resize-handle"></div>',
+      '<div class="spatial-node-resize-handle-right"></div>',
+      '<div class="spatial-node-resize-handle-bottom"></div>',
+    ].join('');
+
+    return article;
+  }
+
   function createNodeElement(state, node) {
+    var kind = getNodeRenderKind(node);
+    if (kind === 'ai-convo') return createAiConvoElement(state, node);
+    if (kind === 'portal') return createPortalElement(state, node);
+    if (kind === 'htmx-embed') return createHtmxEmbedElement(state, node);
+
     var article = document.createElement('article');
     article.className = 'spatial-node';
     article.dataset.nodeId = node.id;
+    article.dataset.renderKind = 'standard';
 
     article.innerHTML = [
       '<header class="spatial-node-header">',
@@ -566,12 +695,219 @@
     return article;
   }
 
+  function buildWiredSignature(state, nodeId) {
+    var edges = (state && Array.isArray(state.edges)) ? state.edges : [];
+    var parts = [];
+    for (var i = 0; i < edges.length; i++) {
+      var e = edges[i];
+      if (e && e.edgeKind === 'context-wire' && e.target === nodeId) {
+        parts.push(e.source);
+      }
+    }
+    return parts.sort().join(',');
+  }
+
+  function updateAiConvoElement(state, article, node, opts) {
+    var isSelected = state.selectedNodeId === node.id;
+    var isMultiSelected = !!(state.selectedNodeIds && state.selectedNodeIds.has(node.id));
+    var isBranchHidden = !!(opts.hiddenIds && opts.hiddenIds.has(node.id));
+    var isStreaming = !!(state.streamingConvoIds && state.streamingConvoIds[node.id]);
+
+    article.style.transform = 'translate3d(' + node.x + 'px, ' + node.y + 'px, 0)';
+    article.style.width = (node.width !== undefined ? node.width : 340) + 'px';
+    if (node.height !== undefined) {
+      article.style.height = node.height + 'px';
+    } else {
+      article.style.height = '';
+    }
+
+    article.classList.add('spatial-node-ai-convo');
+    article.classList.toggle('is-branch-hidden', isBranchHidden);
+    article.classList.toggle('spatial-node-selected', isSelected);
+    article.classList.toggle('is-multi-selected', isMultiSelected);
+    article.classList.toggle('spatial-convo-streaming', isStreaming);
+    if (article.setAttribute) {
+      article.setAttribute('data-node-type', 'ai-convo');
+      article.setAttribute('data-storage', 'ephemeral');
+    }
+
+    var titleEl = article.querySelector('.spatial-node-title');
+    if (titleEl) {
+      var titleText = node.title || 'AI Convo Note';
+      if (titleEl.textContent !== titleText) titleEl.textContent = titleText;
+      titleEl.setAttribute('title', titleText + ' — AI Convo Note');
+    }
+
+    var convoMod = getConvoMod();
+    var convoCallbacks = opts.convoCallbacks || {};
+    var wiredSig = buildWiredSignature(state, node.id);
+    var metaSig = '';
+    try { metaSig = JSON.stringify(node.convoMeta || {}); } catch (_) {}
+
+    var frontSlot = article.querySelector('.spatial-convo-front-slot');
+    if (frontSlot) {
+      var frontSig = wiredSig + '|' + (node.markdown || '') + '|' + metaSig + '|' + (isStreaming ? '1' : '0') + '|' + (convoMod ? '1' : '0');
+      if (article._renderedConvoFrontSig !== frontSig || frontSlot.children.length === 0) {
+        if (convoMod && typeof convoMod.renderConvoFront === 'function') {
+          convoMod.renderConvoFront(state, node, frontSlot, convoCallbacks);
+        } else {
+          var wiredCount = wiredSig ? wiredSig.split(',').length : 0;
+          frontSlot.innerHTML = [
+            '<div class="spatial-convo-context-bar">',
+              '<span class="spatial-convo-scope-btn">Wired (', wiredCount, ')</span>',
+            '</div>',
+            '<div class="spatial-convo-thread">',
+              node.markdown ? renderMarkdown(state, node.markdown) : '<p class="spatial-convo-empty">Ask a question or wire cards for context…</p>',
+            '</div>',
+          ].join('');
+        }
+        article._renderedConvoFrontSig = frontSig;
+      }
+    }
+
+    var backSlot = article.querySelector('.spatial-convo-back-slot');
+    if (backSlot) {
+      if (node.showProperties) {
+        var backSig = wiredSig + '|' + metaSig + '|' + (node.marginNotes || '') + '|' + (convoMod ? '1' : '0');
+        if (article._renderedConvoBackSig !== backSig || backSlot.children.length === 0) {
+          if (convoMod && typeof convoMod.renderConvoBack === 'function') {
+            convoMod.renderConvoBack(state, node, backSlot, convoCallbacks);
+          } else {
+            backSlot.innerHTML = [
+              '<div class="spatial-node-margin-notes">',
+                '<label class="margin-notes-label">Margin Notes</label>',
+                '<textarea class="spatial-node-margin-input" rows="3" placeholder="Add personal notes for this conversation…">', escapeHtml(node.marginNotes || ''), '</textarea>',
+              '</div>',
+            ].join('');
+          }
+          article._renderedConvoBackSig = backSig;
+        }
+      }
+    }
+
+    applyCardFlipState(state, article, node.id, !!node.showProperties, !!opts.animateFlip, opts.onFlipSettled);
+  }
+
+  function updatePortalElement(state, article, node, opts) {
+    var isSelected = state.selectedNodeId === node.id;
+    var isMultiSelected = !!(state.selectedNodeIds && state.selectedNodeIds.has(node.id));
+    var isBranchHidden = !!(opts.hiddenIds && opts.hiddenIds.has(node.id));
+
+    article.style.transform = 'translate3d(' + node.x + 'px, ' + node.y + 'px, 0)';
+    article.style.width = (node.width !== undefined ? node.width : 260) + 'px';
+    if (node.height !== undefined) {
+      article.style.height = node.height + 'px';
+    } else {
+      article.style.height = '';
+    }
+
+    article.classList.add('spatial-node-portal');
+    article.classList.toggle('is-branch-hidden', isBranchHidden);
+    article.classList.toggle('spatial-node-selected', isSelected);
+    article.classList.toggle('is-multi-selected', isMultiSelected);
+    if (article.setAttribute) {
+      article.setAttribute('data-node-type', 'portal');
+      article.setAttribute('data-storage', 'ephemeral');
+      if (node.portalSessionId) {
+        article.setAttribute('data-portal-session-id', node.portalSessionId);
+      }
+    }
+
+    var titleEl = article.querySelector('.spatial-node-title');
+    if (titleEl) {
+      var titleText = node.title || 'Linked Canvas';
+      if (titleEl.textContent !== titleText) titleEl.textContent = titleText;
+      titleEl.setAttribute('title', titleText + ' — Canvas Portal');
+    }
+
+    var bodyEl = article.querySelector('.spatial-portal-body');
+    if (bodyEl) {
+      var interopMod = getInteropMod();
+      var portalCallbacks = opts.portalCallbacks || {};
+      var portalSig = (node.portalSessionId || '') + '|' + (node.title || '') + '|' + JSON.stringify(node.portalMeta || {}) + '|' + (interopMod ? '1' : '0');
+      if (article._renderedPortalSig !== portalSig || bodyEl.children.length === 0) {
+        if (interopMod && typeof interopMod.renderPortalBody === 'function') {
+          interopMod.renderPortalBody(state, node, bodyEl, portalCallbacks);
+        } else {
+          var nodeCount = (node.portalMeta && typeof node.portalMeta.nodeCount === 'number') ? node.portalMeta.nodeCount : 0;
+          bodyEl.innerHTML = [
+            '<div class="spatial-portal-meta">',
+              '<span class="spatial-portal-count">', nodeCount, (nodeCount === 1 ? ' card' : ' cards'), '</span>',
+            '</div>',
+            '<button type="button" class="spatial-portal-enter-btn" data-portal-session-id="', escapeHtml(node.portalSessionId || ''), '">Enter Portal →</button>',
+          ].join('');
+        }
+        article._renderedPortalSig = portalSig;
+      }
+    }
+  }
+
+  function updateHtmxEmbedElement(state, article, node, opts) {
+    var isSelected = state.selectedNodeId === node.id;
+    var isMultiSelected = !!(state.selectedNodeIds && state.selectedNodeIds.has(node.id));
+    var isBranchHidden = !!(opts.hiddenIds && opts.hiddenIds.has(node.id));
+
+    article.style.transform = 'translate3d(' + node.x + 'px, ' + node.y + 'px, 0)';
+    article.style.width = (node.width !== undefined ? node.width : 300) + 'px';
+    if (node.height !== undefined) {
+      article.style.height = node.height + 'px';
+    } else {
+      article.style.height = '';
+    }
+
+    article.classList.add('spatial-node-htmx-embed');
+    article.classList.toggle('is-branch-hidden', isBranchHidden);
+    article.classList.toggle('spatial-node-selected', isSelected);
+    article.classList.toggle('is-multi-selected', isMultiSelected);
+    if (article.setAttribute) {
+      article.setAttribute('data-node-type', 'htmx-embed');
+      article.setAttribute('data-storage', node.storage || 'ephemeral');
+      if (node.blockType) article.setAttribute('data-block-type', node.blockType);
+    }
+
+    var titleEl = article.querySelector('.spatial-node-title');
+    if (titleEl) {
+      var titleText = node.title || 'Live Block';
+      if (titleEl.textContent !== titleText) titleEl.textContent = titleText;
+      titleEl.setAttribute('title', titleText + ' — htmx Live Block');
+    }
+
+    var bodyEl = article.querySelector('.spatial-htmx-embed-body');
+    if (bodyEl) {
+      var embedsMod = getEmbedsMod(opts.deps);
+      var hasRenderer = !!(embedsMod && typeof embedsMod.renderHtmxBlockBody === 'function');
+      var htmxSig = (node.blockType || '') + '|' + JSON.stringify(node.blockConfig || {}) + '|' + (node._htmxRefreshSeq || 0) + '|' + (hasRenderer ? '1' : '0');
+      if (article._renderedHtmxSig !== htmxSig || bodyEl.children.length === 0) {
+        if (hasRenderer) {
+          embedsMod.renderHtmxBlockBody(state, node, bodyEl);
+        } else {
+          bodyEl.innerHTML = '<div class="spatial-htmx-block-loading">Live Block: ' + escapeHtml(node.blockType || 'block') + '</div>';
+        }
+        article._renderedHtmxSig = htmxSig;
+      }
+    }
+  }
+
   /**
    * Update a single node DOM element in place without destroying sibling cards
    * or breaking focus / active CSS transitions.
    */
   function updateNodeElement(state, article, node, options) {
     var opts = options || {};
+    var kind = getNodeRenderKind(node);
+    if (kind === 'ai-convo') {
+      updateAiConvoElement(state, article, node, opts);
+      return;
+    }
+    if (kind === 'portal') {
+      updatePortalElement(state, article, node, opts);
+      return;
+    }
+    if (kind === 'htmx-embed') {
+      updateHtmxEmbedElement(state, article, node, opts);
+      return;
+    }
+
     var isEphemeral = node.storage === 'ephemeral';
     var isSticky = isEphemeral && node.nodeType === 'sticky';
     var isExpanded = !!(state.expandProvenance && state.expandProvenance[node.id]);
@@ -905,9 +1241,14 @@
       activeRegularIds[node.id] = true;
 
       var existingEl = state.nodeElements.get(node.id);
+      var desiredKind = getNodeRenderKind(node);
       var isNew = false;
-      if (!existingEl || existingEl.parentNode !== state.layer) {
-        if (existingEl) unobserveNodeElement(state, existingEl);
+      if (!existingEl || existingEl.parentNode !== state.layer || (existingEl.dataset && existingEl.dataset.renderKind && existingEl.dataset.renderKind !== desiredKind)) {
+        if (existingEl) {
+          cancelFlipPending(state, node.id);
+          unobserveNodeElement(state, existingEl);
+          if (existingEl.parentNode) existingEl.parentNode.removeChild(existingEl);
+        }
         existingEl = createNodeElement(state, node);
         state.nodeElements.set(node.id, existingEl);
         state.layer.appendChild(existingEl);
@@ -921,6 +1262,9 @@
         animateFlip: animateThis,
         hiddenIds: hiddenIds,
         onFlipSettled: onFlipSettled,
+        deps: deps,
+        convoCallbacks: options && options.convoCallbacks ? options.convoCallbacks : null,
+        portalCallbacks: options && options.portalCallbacks ? options.portalCallbacks : null,
       });
     }
 

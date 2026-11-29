@@ -61,6 +61,9 @@ def test_canvas_page_template_primary_and_secondary_sessions() -> None:
     assert 'data-role="canvas-undo"' in primary_html
     assert 'data-role="canvas-redo"' in primary_html
     assert 'data-role="canvas-add-draft"' in primary_html
+    assert 'data-role="canvas-add-sticky"' in primary_html
+    assert 'data-role="canvas-add-convo"' in primary_html
+    assert 'data-role="canvas-io-menu"' in primary_html
     assert 'data-role="canvas-add-frame"' in primary_html
     assert 'data-role="canvas-auto-tidy"' in primary_html
     assert 'canvas-lod-pill' in primary_html
@@ -153,6 +156,18 @@ def test_canvas_css_3d_flip_and_lucide_guardrails() -> None:
         ".spatial-popover-item-cmd",
         ".spatial-popover-item-hint",
         ".spatial-popover-item-title",
+        ".spatial-node-ai-convo",
+        ".spatial-convo-context-bar",
+        ".spatial-convo-pill",
+        ".spatial-convo-scope-btn",
+        ".spatial-convo-thread",
+        ".spatial-convo-composer",
+        ".spatial-convo-spawn-toggle",
+        ".spatial-convo-streaming",
+        ".spatial-edge-context-wire",
+        ".spatial-node-portal",
+        ".spatial-portal-enter-btn",
+        ".spatial-node-htmx-embed",
     ):
         assert cls in css, f"Missing CSS rule for {cls}"
 
@@ -2896,6 +2911,333 @@ def test_expand_and_hydrate_immediate_type_color_and_in_place_dom_update() -> No
     assert res["lateReexpandedColor"] == "#0d9488"
     assert res["allLucideUseRoot"] is True
     assert res["subgraphCalls"] == 2
+
+
+def test_stage4_ai_convo_portal_htmx_context_wire_and_v1_invariants() -> None:
+    """Stage 4 Track 4C integration test in Node VM:
+    1. canvas.js exposes createAiConvo, exportJsonCanvas, openImportDialog, openIoMenu & preloads convo/interop.
+    2. ai-convo, portal, and htmx-embed cards dispatch & delegate to Track 4B contracts + 3D flip + refresh.
+    3. context-wire & synthesized edges render with distinct classes, arrowheads, and context wire pill.
+    4. Magnetic port drag onto ai-convo AND Explorer drop onto ai-convo wire context-wire edges cleanly.
+    5. onSpawnCluster spawns collision-free 24px-snapped draft/sticky cards + synthesized edges in 1 undo step.
+    6. Slash palette includes /convo, /portal, /import; IO menu popover mounts on document.body.
+    7. exportState() preserves Stage 4 fields, omits streamingConvoIds, and keeps E2E v1 RDF invariants 100%.
+    """
+    script = DOM_HARNESS_JS + r"""
+(async () => {
+  const mods = [
+    'canvas-state.js', 'canvas-viewport.js', 'canvas-edges.js',
+    'canvas-nodes.js', 'canvas-embeds.js', 'canvas-lod.js',
+    'canvas-frames.js', 'canvas-mindmap.js', 'canvas-promote.js',
+    'canvas-engine.js',
+  ];
+  for (const m of mods) {
+    require('./frontend/static/js/canvas/' + m);
+  }
+  require('./frontend/static/js/canvas.js');
+
+  const canvasSrc = fs.readFileSync('./frontend/static/js/canvas.js', 'utf8');
+  const preloadsConvo = canvasSrc.indexOf("'/js/canvas/canvas-convo.js'") !== -1
+    && canvasSrc.indexOf("'/js/canvas/canvas-convo.js'") < canvasSrc.indexOf("'/js/canvas/canvas-engine.js'");
+  const preloadsInterop = canvasSrc.indexOf("'/js/canvas/canvas-interop.js'") !== -1
+    && canvasSrc.indexOf("'/js/canvas/canvas-interop.js'") < canvasSrc.indexOf("'/js/canvas/canvas-engine.js'");
+
+  // Mock Track 4B contracts on window
+  let convoFrontCalls = 0;
+  let convoBackCalls = 0;
+  let wireCalls = [];
+  let capturedConvoCallbacks = null;
+  window.SemPKMCanvasConvo = {
+    createConvoNode(st, opts) {
+      const n = {
+        id: 'convo_test_1',
+        storage: 'ephemeral',
+        nodeType: 'ai-convo',
+        x: opts.x !== undefined ? opts.x : 240,
+        y: opts.y !== undefined ? opts.y : 120,
+        width: 340,
+        height: 330,
+        title: opts.title || 'AI Convo Note',
+        uri: '',
+        markdown: opts.markdown || '',
+        collapsed: false,
+        convoMeta: { contextMode: 'wired', model: 'default', spawnNodes: true, turns: [] },
+      };
+      st.nodes.push(n);
+      return n;
+    },
+    getWiredNodes(st, convoNode) {
+      const ids = new Set(st.edges.filter(e => e.edgeKind === 'context-wire' && e.target === convoNode.id).map(e => e.source));
+      return st.nodes.filter(n => ids.has(n.id));
+    },
+    wireContextNode(st, srcId, tgtId) {
+      wireCalls.push({ srcId, tgtId });
+      if (srcId === tgtId) return null;
+      const existing = st.edges.find(e => e.source === srcId && e.target === tgtId && e.edgeKind === 'context-wire');
+      if (existing) return existing;
+      const edge = { id: 'cw_' + srcId + '->' + tgtId, source: srcId, target: tgtId, edgeKind: 'context-wire', label: 'context wire' };
+      st.edges.push(edge);
+      return edge;
+    },
+    unwireContextNode(st, srcId, tgtId) {
+      const before = st.edges.length;
+      st.edges = st.edges.filter(e => !(e.source === srcId && e.target === tgtId && e.edgeKind === 'context-wire'));
+      return st.edges.length < before;
+    },
+    renderConvoFront(st, node, containerEl, callbacks) {
+      convoFrontCalls++;
+      capturedConvoCallbacks = callbacks;
+      const wired = this.getWiredNodes(st, node);
+      containerEl.innerHTML = '<div class="spatial-convo-context-bar"><span class="spatial-convo-scope-btn">Wired (' + wired.length + ')</span></div><div class="spatial-convo-thread">Rendered Front</div>';
+    },
+    renderConvoBack(st, node, containerEl, callbacks) {
+      convoBackCalls++;
+      containerEl.innerHTML = '<div class="spatial-convo-back-sources">Back Sources</div>';
+    },
+  };
+
+  let portalRenderCalls = 0;
+  let exportCalls = 0;
+  let importCalls = 0;
+  window.SemPKMCanvasInterop = {
+    exportJsonCanvas(st, sid, sname) {
+      exportCalls++;
+      return { sid, sname, count: st.nodes.length };
+    },
+    openImportDialog(st, cb) {
+      importCalls++;
+      return true;
+    },
+    createPortalNode(st, opts) {
+      const p = {
+        id: 'portal_test_1',
+        storage: 'ephemeral',
+        nodeType: 'portal',
+        portalSessionId: opts.sessionId || 'sess-99',
+        title: opts.name || 'Linked Canvas',
+        uri: '',
+        x: opts.x || 0,
+        y: opts.y || 360,
+        width: 260,
+        height: 116,
+        markdown: '',
+        collapsed: false,
+        portalMeta: { nodeCount: opts.nodeCount || 4 },
+      };
+      st.nodes.push(p);
+      return p;
+    },
+    renderPortalBody(st, node, bodyEl, cb) {
+      portalRenderCalls++;
+      bodyEl.innerHTML = '<button type="button" class="spatial-portal-enter-btn">Enter Portal →</button>';
+    },
+  };
+
+  let htmxRenderCalls = 0;
+  window.SemPKMCanvasEmbeds = Object.assign({}, window.__SemPKMCanvasModules.embeds, {
+    renderHtmxBlockBody(st, node, bodyEl) {
+      htmxRenderCalls++;
+      bodyEl.innerHTML = '<div class="spatial-htmx-stat-grid">Block ' + (node.blockType || '') + ' #' + htmxRenderCalls + '</div>';
+    },
+  });
+
+  global.apiFetch = async (url) => {
+    if (url.startsWith('/api/canvas/sessions/list')) {
+      return { ok: true, status: 200, json: async () => ({ sessions: [{ id: 'sess-99', name: 'Project Map', node_count: 4 }], active_session_id: null }) };
+    }
+    if (url.startsWith('/api/canvas/body')) {
+      return { ok: true, status: 200, json: async () => ({ body: '' }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ nodes: {}, edges: [] }) };
+  };
+
+  const host = createCanvasDom('');
+  const inst = window.SemPKMCanvas.mount(host);
+  const layer = host.querySelector('.spatial-canvas-layer');
+  const viewport = host.querySelector('.spatial-canvas-viewport');
+
+  // Seed one plain RDF node (to verify v1 E2E invariants!), one portal, one htmx-embed
+  inst.importState({
+    nodes: [
+      { id: 'urn:obj:alpha', uri: 'urn:obj:alpha', title: 'Alpha Note', x: 0, y: 0, markdown: 'Plain RDF' },
+      { id: 'portal_1', storage: 'ephemeral', nodeType: 'portal', portalSessionId: 'sess-99', title: 'Architecture Map', x: 0, y: 240, width: 260, height: 116, portalMeta: { nodeCount: 4 } },
+      { id: 'htmx_1', storage: 'ephemeral', nodeType: 'htmx-embed', title: 'Graph Stats', x: 0, y: 408, width: 300, height: 192, blockType: 'stat-card', blockConfig: { limit: 5 } },
+    ],
+    edges: [],
+  });
+
+  // 1. Create AI Convo via facade
+  const convo = window.SemPKMCanvas.createAiConvo({ x: 384, y: 0, title: 'Synthesis Thread' });
+  const convoEl = layer.querySelector('.spatial-node-ai-convo[data-node-id="' + convo.id + '"]');
+  const portalEl = layer.querySelector('.spatial-node-portal[data-node-id="portal_1"]');
+  const htmxEl = layer.querySelector('.spatial-node-htmx-embed[data-node-id="htmx_1"]');
+
+  // Verify streaming class toggle (ephemeral only)
+  inst.state.streamingConvoIds[convo.id] = true;
+  window.__SemPKMCanvasModules.nodes.renderAll(inst.state, {
+    state: window.__SemPKMCanvasModules.state,
+    viewport: window.__SemPKMCanvasModules.viewport,
+    edges: window.__SemPKMCanvasModules.edges,
+    nodes: window.__SemPKMCanvasModules.nodes,
+    embeds: window.__SemPKMCanvasModules.embeds,
+  }, {});
+  const streamingClassOn = convoEl.classList.contains('spatial-convo-streaming');
+  delete inst.state.streamingConvoIds[convo.id];
+
+  // Verify 3D flip on AI Convo delegates to renderConvoBack
+  inst.flipNode(convo.id);
+  const convoBackFlipped = convoEl.classList.contains('is-flipped') && convoBackCalls >= 1;
+  inst.flipNode(convo.id); // flip back to front
+
+  // Verify htmx-embed refresh button triggers re-render
+  const htmxCallsBeforeRefresh = htmxRenderCalls;
+  layer.dispatchEvent({ type: 'click', target: htmxEl.querySelector('.spatial-htmx-refresh') });
+  const htmxRefreshed = htmxRenderCalls > htmxCallsBeforeRefresh;
+
+  // 2. Visual Context Wiring #1: Magnetic port drag from RDF alpha -> ai-convo
+  const alphaEl = layer.querySelector('.spatial-node[data-node-id="urn:obj:alpha"]');
+  const alphaPort = alphaEl.querySelector('.spatial-port-right');
+  viewport.dispatchEvent({ type: 'pointerdown', target: alphaPort, clientX: 260, clientY: 60 });
+  window.dispatchEvent({ type: 'pointermove', clientX: 460, clientY: 80 });
+  const targetHighlightedDuringDrag = convoEl.classList.contains('is-context-wire-target');
+  window.dispatchEvent({ type: 'pointerup', clientX: 460, clientY: 80 });
+
+  // Verify context-wire edge + SVG classes + pill rendered
+  const cwEdge = inst.state.edges.find(e => e.edgeKind === 'context-wire' && e.source === 'urn:obj:alpha' && e.target === convo.id);
+  const svgLinesHtml = inst.state.svgLinesG ? inst.state.svgLinesG.innerHTML : '';
+  const svgLabelsHtml = inst.state.svgLabelsG ? inst.state.svgLabelsG.innerHTML : '';
+  const hasContextWireSvg = svgLinesHtml.indexOf('spatial-edge-context-wire') !== -1
+    && svgLinesHtml.indexOf('spatial-edge-arrow-context-wire') !== -1
+    && svgLabelsHtml.indexOf('context wire') !== -1;
+
+  // 3. Visual Context Wiring #2: Explorer drag-and-drop directly onto AI Convo card
+  window.SemPKM = Object.assign(window.SemPKM || {}, {
+    __canvasDragPayload: { iri: 'urn:obj:beta', label: 'Beta Spec' },
+  });
+  document.dispatchEvent({ type: 'drop', clientX: 460, clientY: 80, dataTransfer: { getData: () => '' } });
+  const betaNode = inst.state.nodes.find(n => n.id === 'urn:obj:beta');
+  const betaWired = inst.state.edges.some(e => e.edgeKind === 'context-wire' && e.source === 'urn:obj:beta' && e.target === convo.id);
+
+  // 4. onSpawnCluster spawns collision-free 24px-snapped cards + synthesized edges in 1 Undo snapshot
+  const nodeCountBeforeSpawn = inst.state.nodes.length;
+  const spawned = capturedConvoCallbacks.onSpawnCluster(convo, {
+    nodes: [
+      { title: 'Cluster A', markdown: 'Idea A', nodeType: 'mindmap' },
+      { title: 'Cluster B', markdown: 'Idea B', nodeType: 'sticky' },
+    ],
+  });
+  const spawnedCount = spawned.length;
+  const spawnedAllToRightAndSnapped = spawned.every(s => s.x > convo.x && s.x % 24 === 0 && s.y % 24 === 0);
+  const synthesizedEdgeCount = inst.state.edges.filter(e => e.edgeKind === 'synthesized' && e.source === convo.id).length;
+  const hasSynthesizedSvg = (inst.state.svgLinesG ? inst.state.svgLinesG.innerHTML : '').indexOf('spatial-edge-synthesized') !== -1;
+  // Single Undo reverts the entire spawned cluster!
+  inst.undo();
+  const undoRevertedCluster = inst.state.nodes.length === nodeCountBeforeSpawn;
+
+  // 5. Slash palette includes /convo, /portal, /import
+  const slashCmds = window.SemPKMCanvasMindmap.SLASH_COMMANDS.map(c => c.cmd);
+
+  // 6. IO Menu popover mounts on document.body and triggers export/import
+  const ioPop = window.SemPKMCanvas.openIoMenu();
+  const ioOnBody = Boolean(ioPop && ioPop.parentNode === document.body);
+  ioPop.querySelector('.spatial-popover-list').dispatchEvent({ type: 'click', target: ioPop.querySelector('[data-io-action="export"]') });
+  const ioPop2 = window.SemPKMCanvas.openIoMenu();
+  ioPop2.querySelector('.spatial-popover-list').dispatchEvent({ type: 'click', target: ioPop2.querySelector('[data-io-action="import"]') });
+
+  // 7. exportState() Stage 4 preservation & E2E v1 RDF omission invariants
+  const exported = window.SemPKMCanvas.exportState();
+  const expAlpha = exported.nodes.find(n => n.id === 'urn:obj:alpha');
+  const expConvo = exported.nodes.find(n => n.id === convo.id);
+  const expPortal = exported.nodes.find(n => n.id === 'portal_1');
+  const expHtmx = exported.nodes.find(n => n.id === 'htmx_1');
+
+  const v1AlphaClean = expAlpha
+    && !('nodeType' in expAlpha)
+    && !('embedConfig' in expAlpha)
+    && !('width' in expAlpha)
+    && !('height' in expAlpha)
+    && !('showProperties' in expAlpha)
+    && !('marginNotes' in expAlpha)
+    && !('storage' in expAlpha)
+    && !('convoMeta' in expAlpha)
+    && !('portalSessionId' in expAlpha)
+    && !('portalMeta' in expAlpha)
+    && !('blockType' in expAlpha)
+    && !('blockConfig' in expAlpha);
+
+  const stage4FieldsPreserved = Boolean(
+    expConvo && expConvo.nodeType === 'ai-convo' && expConvo.convoMeta && expConvo.convoMeta.contextMode === 'wired'
+    && expPortal && expPortal.nodeType === 'portal' && expPortal.portalSessionId === 'sess-99' && expPortal.portalMeta && expPortal.portalMeta.nodeCount === 4
+    && expHtmx && expHtmx.nodeType === 'htmx-embed' && expHtmx.blockType === 'stat-card' && expHtmx.blockConfig && expHtmx.blockConfig.limit === 5
+    && !('streamingConvoIds' in exported)
+  );
+
+  inst.destroy();
+  console.log(JSON.stringify({
+    preloadsConvo,
+    preloadsInterop,
+    facadeMethodsOk: typeof window.SemPKMCanvas.createAiConvo === 'function'
+      && typeof window.SemPKMCanvas.exportJsonCanvas === 'function'
+      && typeof window.SemPKMCanvas.openImportDialog === 'function',
+    convoElExists: Boolean(convoEl),
+    portalElExists: Boolean(portalEl),
+    htmxElExists: Boolean(htmxEl),
+    convoFrontCalls,
+    convoBackFlipped,
+    streamingClassOn,
+    portalRenderCalls,
+    htmxRefreshed,
+    targetHighlightedDuringDrag,
+    cwEdgeCreated: Boolean(cwEdge),
+    wireCallsCount: wireCalls.length,
+    hasContextWireSvg,
+    betaPlacedNearby: Boolean(betaNode && betaNode.x !== convo.x),
+    betaWired,
+    spawnedCount,
+    spawnedAllToRightAndSnapped,
+    synthesizedEdgeCount,
+    hasSynthesizedSvg,
+    undoRevertedCluster,
+    slashCmds,
+    ioOnBody,
+    exportCalls,
+    importCalls,
+    v1AlphaClean,
+    stage4FieldsPreserved,
+  }));
+})();
+"""
+    res = _run_node(script)
+    assert res["preloadsConvo"] is True
+    assert res["preloadsInterop"] is True
+    assert res["facadeMethodsOk"] is True
+    assert res["convoElExists"] is True
+    assert res["portalElExists"] is True
+    assert res["htmxElExists"] is True
+    assert res["convoFrontCalls"] >= 1
+    assert res["convoBackFlipped"] is True
+    assert res["streamingClassOn"] is True
+    assert res["portalRenderCalls"] >= 1
+    assert res["htmxRefreshed"] is True
+    assert res["targetHighlightedDuringDrag"] is True
+    assert res["cwEdgeCreated"] is True
+    assert res["wireCallsCount"] >= 2
+    assert res["hasContextWireSvg"] is True
+    assert res["betaPlacedNearby"] is True
+    assert res["betaWired"] is True
+    assert res["spawnedCount"] == 2
+    assert res["spawnedAllToRightAndSnapped"] is True
+    assert res["synthesizedEdgeCount"] == 2
+    assert res["hasSynthesizedSvg"] is True
+    assert res["undoRevertedCluster"] is True
+    assert "/convo" in res["slashCmds"]
+    assert "/portal" in res["slashCmds"]
+    assert "/import" in res["slashCmds"]
+    assert res["ioOnBody"] is True
+    assert res["exportCalls"] == 1
+    assert res["importCalls"] == 1
+    assert res["v1AlphaClean"] is True
+    assert res["stage4FieldsPreserved"] is True
 
 
 
