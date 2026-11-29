@@ -1246,10 +1246,10 @@ async def suggest_predicates(
         if t not in _GENERIC_RDF_TYPES
     }
 
-    # Tiered candidates: (predicate_iri, initial_label, source_kind)
-    shacl_target_matches: list[tuple[str, str | None]] = []
-    shacl_general_refs: list[tuple[str, str | None]] = []
-    rbox_candidates: list[tuple[str, str | None]] = []
+    # Tiered candidates: (predicate_iri, initial_label, target_class_iri)
+    shacl_target_matches: list[tuple[str, str | None, str | None]] = []
+    shacl_general_refs: list[tuple[str, str | None, str | None]] = []
+    rbox_candidates: list[tuple[str, str | None, str | None]] = []
 
     for s_type in source_types:
         if s_type in _GENERIC_RDF_TYPES:
@@ -1265,9 +1265,9 @@ async def suggest_predicates(
             if not _is_object_ref_property(prop):
                 continue
             if prop.target_class and prop.target_class in target_types:
-                shacl_target_matches.append((prop.path, prop.name))
+                shacl_target_matches.append((prop.path, prop.name, prop.target_class))
             else:
-                shacl_general_refs.append((prop.path, prop.name))
+                shacl_general_refs.append((prop.path, prop.name, prop.target_class))
 
     # Discover additional RBOX predicates from installed shapes matching target type
     if target_types:
@@ -1278,7 +1278,7 @@ async def suggest_predicates(
                     continue
                 for prop in form.properties:
                     if prop.target_class and prop.target_class in target_types:
-                        rbox_candidates.append((prop.path, prop.name))
+                        rbox_candidates.append((prop.path, prop.name, prop.target_class))
         except Exception:
             pass
 
@@ -1299,31 +1299,36 @@ async def suggest_predicates(
             for b in rbox_res.get("results", {}).get("bindings", []):
                 p_val = b.get("p", {}).get("value", "")
                 if p_val and _is_valid_iri(p_val) and p_val not in _SKIP_PREDICATES:
-                    rbox_candidates.append((p_val, None))
+                    rbox_candidates.append((p_val, None, None))
         except Exception:
             logger.warning("Failed to query RBOX predicates for %s", primary_source_type, exc_info=True)
 
     # Merge with strict precedence and deduplication: SHACL (target match -> general) > RBOX > Common
-    ordered_entries: list[tuple[str, str | None, str, str | None]] = []
+    ordered_entries: list[tuple[str, str | None, str, str | None, str | None]] = []
     seen_preds: set[str] = set()
 
-    for pred_iri, raw_label in shacl_target_matches + shacl_general_refs:
+    for pred_iri, raw_label, target_cls in shacl_target_matches + shacl_general_refs:
         if pred_iri not in seen_preds:
             seen_preds.add(pred_iri)
-            ordered_entries.append((pred_iri, raw_label, "shacl", None))
+            ordered_entries.append((pred_iri, raw_label, "shacl", None, target_cls))
 
-    for pred_iri, raw_label in rbox_candidates:
+    for pred_iri, raw_label, target_cls in rbox_candidates:
         if pred_iri not in seen_preds:
             seen_preds.add(pred_iri)
-            ordered_entries.append((pred_iri, raw_label, "rbox", None))
+            ordered_entries.append((pred_iri, raw_label, "rbox", None, target_cls))
 
     for pred_iri, fallback_label, fallback_qname in _COMMON_PREDICATE_FALLBACKS:
         if pred_iri not in seen_preds:
             seen_preds.add(pred_iri)
-            ordered_entries.append((pred_iri, fallback_label, "common", fallback_qname))
+            ordered_entries.append((pred_iri, fallback_label, "common", fallback_qname, None))
 
-    # Batch resolve missing labels via LabelService
-    unresolved_iris = [p for p, lbl, _, _ in ordered_entries if not lbl]
+    # Batch resolve missing predicate labels and target class labels via LabelService
+    unresolved_iris = list(
+        dict.fromkeys(
+            [p for p, lbl, _, _, _ in ordered_entries if not lbl]
+            + [tc for _, _, _, _, tc in ordered_entries if tc]
+        )
+    )
     resolved_labels: dict[str, str] = {}
     if unresolved_iris:
         try:
@@ -1332,7 +1337,7 @@ async def suggest_predicates(
             logger.warning("Failed to resolve predicate labels", exc_info=True)
 
     suggestions: list[PredicateSuggestion] = []
-    for pred_iri, initial_label, source_kind, fallback_qname in ordered_entries:
+    for pred_iri, initial_label, source_kind, fallback_qname, target_cls in ordered_entries:
         label = _clean_predicate_label(
             pred_iri,
             initial_label or resolved_labels.get(pred_iri),
@@ -1340,12 +1345,19 @@ async def suggest_predicates(
         qname = _compact_qname(pred_iri, prefix_registry)
         if qname == pred_iri and fallback_qname:
             qname = fallback_qname
+        target_cls_label = (
+            _clean_type_label(target_cls, resolved_labels.get(target_cls))
+            if target_cls
+            else None
+        )
         suggestions.append(
             PredicateSuggestion(
                 predicate=pred_iri,
                 label=label,
                 qname=qname,
                 source=source_kind,
+                targetClass=target_cls,
+                targetClassLabel=target_cls_label,
             )
         )
 

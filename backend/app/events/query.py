@@ -12,7 +12,7 @@ import logging
 from collections import OrderedDict
 from dataclasses import dataclass, field
 
-from rdflib import URIRef, Literal, Variable
+from rdflib import BNode, URIRef, Literal, Variable
 
 from app.triplestore.client import TriplestoreClient
 
@@ -70,6 +70,46 @@ class EventDetail:
     before_values: dict[str, str]             # predicate_iri -> old_value_string
     new_values: dict[str, str]                # predicate_iri -> new_value_string
     body_diff: list[dict] | None              # for body.set: [{type: add|remove|context, text: str}]
+    data_triple_terms: list[tuple[URIRef, URIRef, URIRef | Literal | BNode]] = field(
+        default_factory=list
+    )
+
+
+def _sparql_binding_to_term(cell: dict) -> URIRef | Literal | BNode:
+    """Convert a SPARQL JSON result binding cell into its exact rdflib term."""
+    term_type = cell.get("type", "literal")
+    val = cell.get("value", "")
+    if term_type == "uri":
+        return URIRef(val)
+    if term_type == "bnode":
+        return BNode(val)
+    lang = cell.get("xml:lang")
+    datatype = cell.get("datatype")
+    if lang:
+        return Literal(val, lang=lang)
+    if datatype:
+        return Literal(val, datatype=URIRef(datatype))
+    return Literal(val)
+
+
+def _build_delete_terms(detail: EventDetail) -> list[tuple]:
+    """Reconstruct exact (s, p, o) rdflib triples to delete when compensating a create event."""
+    if detail.data_triple_terms:
+        return list(detail.data_triple_terms)
+
+    materialize_deletes: list[tuple] = []
+    for s_str, p_str, o_str in detail.data_triples:
+        try:
+            s = URIRef(s_str)
+            p = URIRef(p_str)
+            if o_str.startswith("http") or o_str.startswith("urn"):
+                o: URIRef | Literal = URIRef(o_str)
+            else:
+                o = Literal(o_str)
+            materialize_deletes.append((s, p, o))
+        except Exception:
+            pass
+    return materialize_deletes
 
 
 class EventQueryService:
@@ -243,11 +283,18 @@ WHERE {{
             data_rows = []
 
         data_triples: list[tuple[str, str, str]] = []
+        data_triple_terms: list[tuple[URIRef, URIRef, URIRef | Literal | BNode]] = []
         for row in data_rows:
             s = row["s"]["value"]
             p = row["p"]["value"]
             o = row["o"]["value"]
             data_triples.append((s, p, o))
+            try:
+                data_triple_terms.append(
+                    (URIRef(s), URIRef(p), _sparql_binding_to_term(row["o"]))
+                )
+            except Exception:
+                pass
 
         # Build new_values: predicate -> object for the primary affected IRI
         subject_iri = affected_iris[0] if affected_iris else None
@@ -290,6 +337,7 @@ WHERE {{
             before_values=before_values,
             new_values=new_values,
             body_diff=body_diff,
+            data_triple_terms=data_triple_terms,
         )
 
     async def _query_before_value(
@@ -427,27 +475,18 @@ LIMIT 1"""
                 materialize_deletes=[(URIRef(subject_iri), URIRef(body_pred), new_literal)],
             )
 
-        elif op_type == "edge.create":
-            if not detail.data_triples:
+        elif op_type == "edge.create" or ("edge.create" in op_type and "object.create" not in op_type and "undo" not in op_type):
+            if not detail.data_triples and not detail.data_triple_terms:
                 return None
-            materialize_deletes = []
-            for s_str, p_str, o_str in detail.data_triples:
-                try:
-                    s = URIRef(s_str)
-                    p = URIRef(p_str)
-                    # Object may be a URI or a literal
-                    if o_str.startswith("http") or o_str.startswith("urn"):
-                        o = URIRef(o_str)
-                    else:
-                        o = Literal(o_str)
-                    materialize_deletes.append((s, p, o))
-                except Exception:
-                    pass
+            materialize_deletes = _build_delete_terms(detail)
             if not materialize_deletes:
                 return None
+            affected = list(detail.summary.affected_iris) or list(
+                dict.fromkeys(str(s) for s, _, _ in materialize_deletes)
+            )
             return Operation(
                 operation_type="edge.create.undo",
-                affected_iris=detail.summary.affected_iris,
+                affected_iris=affected,
                 description=f"Undo edge.create: {event_iri}",
                 data_triples=[],
                 materialize_inserts=[],
@@ -481,27 +520,20 @@ LIMIT 1"""
                 materialize_deletes=materialize_deletes,
             )
 
-        elif "object.create" in op_type:
-            # Undo object creation by removing all triples from materialized state
-            if not subject_iri or not detail.data_triples:
+        elif "object.create" in op_type and "undo" not in op_type:
+            # Undo object creation (including compound batches like object.create + edge.create)
+            # by removing all triples from materialized state
+            if not detail.data_triples and not detail.data_triple_terms:
                 return None
-            materialize_deletes = []
-            for s_str, p_str, o_str in detail.data_triples:
-                try:
-                    s = URIRef(s_str)
-                    p = URIRef(p_str)
-                    if o_str.startswith("http") or o_str.startswith("urn"):
-                        o = URIRef(o_str)
-                    else:
-                        o = Literal(o_str)
-                    materialize_deletes.append((s, p, o))
-                except Exception:
-                    pass
+            materialize_deletes = _build_delete_terms(detail)
             if not materialize_deletes:
                 return None
+            affected = list(detail.summary.affected_iris) or list(
+                dict.fromkeys(str(s) for s, _, _ in materialize_deletes)
+            )
             return Operation(
                 operation_type="object.create.undo",
-                affected_iris=detail.summary.affected_iris,
+                affected_iris=affected,
                 description=f"Undo object.create: {event_iri}",
                 data_triples=[],
                 materialize_inserts=[],

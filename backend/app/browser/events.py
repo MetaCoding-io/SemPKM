@@ -381,4 +381,9 @@ async def undo_event(
     user_iri = URIRef(f"urn:sempkm:user:{user.id}")
     event_result = await event_store.commit([compensation], performed_by=user_iri, performed_by_role=user.role)
     label_service.invalidate(event_result.affected_iris)
-    return JSONResponse(content={"status": "ok", "message": "Undo applied successfully"})
+    return JSONResponse(content={
+        "status": "ok",
+        "message": "Undo applied successfully",
+        "undo_event_iri": str(event_result.event_iri),
+        "undone_event_iri": decoded_iri,
+    })

@@ -113,6 +113,9 @@
       // History & autosave
       undoStack: [],
       redoStack: [],
+      undoMeta: [],
+      redoMeta: [],
+      undoneEventIris: new Set(),
       autosaveTimer: null,
       saveStatus: 'idle',
       lastSavedJson: '',
@@ -392,18 +395,33 @@
   function resetHistory(state) {
     state.undoStack = [createHistorySnapshot(state)];
     state.redoStack = [];
+    state.undoMeta = [null];
+    state.redoMeta = [];
   }
 
-  function pushHistory(state) {
+  function pushHistory(state, meta) {
     var snap = createHistorySnapshot(state);
     var top = state.undoStack.length > 0 ? state.undoStack[state.undoStack.length - 1] : null;
     if (snap === top) return false;
     state.undoStack.push(snap);
+    if (!Array.isArray(state.undoMeta)) state.undoMeta = [];
+    while (state.undoMeta.length < state.undoStack.length - 1) {
+      state.undoMeta.push(null);
+    }
+    state.undoMeta.push(meta ? deepClone(meta) : null);
     if (state.undoStack.length > MAX_HISTORY) {
       state.undoStack.shift();
+      if (state.undoMeta.length > 0) state.undoMeta.shift();
     }
     state.redoStack = [];
+    state.redoMeta = [];
     return true;
+  }
+
+  function peekUndoMeta(state) {
+    if (!canUndo(state) || !Array.isArray(state.undoMeta)) return null;
+    var idx = state.undoStack.length - 1;
+    return idx >= 0 && idx < state.undoMeta.length ? state.undoMeta[idx] : null;
   }
 
   function canUndo(state) {
@@ -418,6 +436,11 @@
     if (!canUndo(state)) return null;
     var current = state.undoStack.pop();
     state.redoStack.push(current);
+    var meta = (Array.isArray(state.undoMeta) && state.undoMeta.length > 0)
+      ? state.undoMeta.pop()
+      : null;
+    if (!Array.isArray(state.redoMeta)) state.redoMeta = [];
+    state.redoMeta.push(meta);
     var prevJson = state.undoStack[state.undoStack.length - 1];
     try {
       return JSON.parse(prevJson);
@@ -430,6 +453,11 @@
     if (!canRedo(state)) return null;
     var nextJson = state.redoStack.pop();
     state.undoStack.push(nextJson);
+    var meta = (Array.isArray(state.redoMeta) && state.redoMeta.length > 0)
+      ? state.redoMeta.pop()
+      : null;
+    if (!Array.isArray(state.undoMeta)) state.undoMeta = [];
+    state.undoMeta.push(meta);
     try {
       return JSON.parse(nextJson);
     } catch (_) {
@@ -480,6 +508,7 @@
     createHistorySnapshot: createHistorySnapshot,
     resetHistory: resetHistory,
     pushHistory: pushHistory,
+    peekUndoMeta: peekUndoMeta,
     canUndo: canUndo,
     canRedo: canRedo,
     undo: undo,

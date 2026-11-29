@@ -234,6 +234,8 @@ class PredicateSuggestion(BaseModel):
     label: str
     qname: str
     source: Literal["shacl", "rbox", "common"]
+    targetClass: str | None = None
+    targetClassLabel: str | None = None
 
 
 class SuggestPredicatesResponse(BaseModel):

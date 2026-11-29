@@ -185,13 +185,19 @@
       }
 
       var data = await response.json();
+      var resolvedEventIri = (data && data.event_iri)
+        || (data && Array.isArray(data.results) && data.results[0] && data.results[0].event_iri)
+        || null;
+      if (data && typeof data === 'object' && !data.event_iri && resolvedEventIri) {
+        data.event_iri = resolvedEventIri;
+      }
 
       // 3. Notify workspace listeners
       if (typeof document !== 'undefined') {
         document.dispatchEvent(new CustomEvent('sempkm:command-executed', {
           detail: {
             results: data && data.results ? data.results : [],
-            event_iri: data && data.event_iri ? data.event_iri : null,
+            event_iri: resolvedEventIri,
             timestamp: data && data.timestamp ? data.timestamp : null,
             commands: isArray ? cmdOrBatch : [cmdOrBatch]
           }
@@ -204,15 +210,20 @@
 
       // 4. Show crisp Undo toast when server returns an event_iri
       if (!opts.silent) {
-        if (data && data.event_iri) {
-          var eventIri = data.event_iri;
+        if (resolvedEventIri) {
+          var eventIri = resolvedEventIri;
           var label = opts.successMessage || 'Saved';
           _notifyToast(label, {
             type: 'success',
             duration: 6000,
             undoLabel: opts.undoLabel || 'Undo',
             undoAction: function () {
-              return undoEvent(eventIri).catch(function (undoErr) {
+              return undoEvent(eventIri).then(function (undoPayload) {
+                if (typeof opts.onUndo === 'function') {
+                  try { opts.onUndo(undoPayload, eventIri); } catch (_) {}
+                }
+                return undoPayload;
+              }).catch(function (undoErr) {
                 _notifyToast(_extractError(undoErr, 'Could not undo change'), { type: 'error', duration: 5000 });
               });
             }

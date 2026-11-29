@@ -215,7 +215,10 @@
     }
 
     function commitMutation(statusMsg, options) {
-      stateMod.pushHistory(state);
+      var historyMeta = (options && options.eventIri)
+        ? { eventIri: options.eventIri, label: statusMsg || '' }
+        : null;
+      stateMod.pushHistory(state, historyMeta);
       render(options);
       if (statusMsg) setStatus(statusMsg);
       stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
@@ -907,8 +910,9 @@
       };
 
       try {
+        var cmdResp = null;
         if (root.SemPKM && typeof root.SemPKM.command === 'function') {
-          await root.SemPKM.command(cmdPayload, { undoLabel: 'Updated note body' });
+          cmdResp = await root.SemPKM.command(cmdPayload, { undoLabel: 'Updated note body' });
         } else {
           var resp = await getApiFetch()('/api/commands', {
             method: 'POST',
@@ -920,6 +924,7 @@
           if (!resp || !resp.ok) {
             throw new Error('HTTP ' + (resp ? resp.status : 'error'));
           }
+          cmdResp = resp.json ? await resp.json().catch(function () { return null; }) : null;
         }
 
         if (!state.mounted) return true;
@@ -928,7 +933,10 @@
         model.markdown = newText;
         state.bodyLoaded[targetIri] = true;
         if (article) article._renderedMdSig = '';
-        commitMutation('Updated note body');
+        var bodyEventIri = (cmdResp && cmdResp.event_iri)
+          || (cmdResp && Array.isArray(cmdResp.results) && cmdResp.results[0] && cmdResp.results[0].event_iri)
+          || null;
+        commitMutation('Updated note body', bodyEventIri ? { eventIri: bodyEventIri } : undefined);
         focusViewport();
 
         // Re-run wiki-link resolution so newly inserted [[...]] spawn/update canvas edges
@@ -1040,6 +1048,15 @@
         enterInlineEdit(created.id, { focusTitle: true });
       }
       return created;
+    }
+
+    function createStickyNode(opts) {
+      var merged = Object.assign({
+        nodeType: 'sticky',
+        title: 'Sticky Note',
+        color: 'amber',
+      }, opts || {});
+      return createDraftNode(merged);
     }
 
     function spawnChildForNode(parentNode) {
@@ -1965,6 +1982,17 @@
 
     function onWheel(event) {
       notifyActive();
+      // Allow smooth vertical reading inside scrollable Meso/Micro card bodies
+      if (!event.ctrlKey && !event.metaKey && event.target && event.target.closest) {
+        var scrollableMd = event.target.closest('.spatial-node-markdown, .spatial-node-properties-slot');
+        if (scrollableMd && scrollableMd.scrollHeight > scrollableMd.clientHeight + 2) {
+          var atTop = scrollableMd.scrollTop <= 0;
+          var atBottom = scrollableMd.scrollTop + scrollableMd.clientHeight >= scrollableMd.scrollHeight - 1;
+          if ((event.deltaY < 0 && !atTop) || (event.deltaY > 0 && !atBottom)) {
+            return;
+          }
+        }
+      }
       event.preventDefault();
       var factor = event.deltaY > 0 ? 0.92 : 1.08;
       viewportMod.zoomAtPoint(state, event.clientX, event.clientY, factor);
@@ -2457,28 +2485,32 @@
         edgesMod.renderPortPreview(state);
 
         var targetId = drag.hoverTargetId;
+        var upWorld = (event && typeof event.clientX === 'number')
+          ? viewportMod.screenToWorld(state, event.clientX, event.clientY)
+          : { x: drag.currentX, y: drag.currentY };
         if (!targetId && event && typeof event.clientX === 'number') {
-          var upWorld = viewportMod.screenToWorld(state, event.clientX, event.clientY);
           var upHit = findNodeAtWorldPoint(upWorld.x, upWorld.y, drag.sourceId, 14);
           if (upHit) targetId = upHit.id;
         }
 
+        var srcNode = stateMod.findNode(state, drag.sourceId);
+        var sx = (event && typeof event.clientX === 'number') ? event.clientX : 300;
+        var sy = (event && typeof event.clientY === 'number') ? event.clientY : 200;
+
         if (targetId && targetId !== drag.sourceId) {
-          var srcNode = stateMod.findNode(state, drag.sourceId);
           var tgtNode = stateMod.findNode(state, targetId);
           if (srcNode && tgtNode) {
             var bothRdf = srcNode.storage !== 'ephemeral' && tgtNode.storage !== 'ephemeral'
               && srcNode.nodeType !== 'embed' && tgtNode.nodeType !== 'embed';
             var promoteMod = getPromoteMod();
             if (bothRdf && promoteMod && typeof promoteMod.openPredicatePicker === 'function') {
-              var sx = (event && typeof event.clientX === 'number') ? event.clientX : 300;
-              var sy = (event && typeof event.clientY === 'number') ? event.clientY : 200;
               promoteMod.openPredicatePicker(state, srcNode, tgtNode, sx, sy, {
-                onEdgeCreated: function (edge) {
+                onEdgeCreated: function (edge, meta) {
                   if (edge && !state.edges.some(function (e) { return e.id === edge.id; })) {
                     state.edges.push(edge);
                   }
-                  commitMutation('Connected cards');
+                  var edgeEventIri = meta && meta.eventIri ? meta.eventIri : (edge && edge.createdEventIri ? edge.createdEventIri : null);
+                  commitMutation('Connected cards', edgeEventIri ? { eventIri: edgeEventIri } : undefined);
                 },
               });
             } else {
@@ -2490,6 +2522,100 @@
                 label: '',
               });
               commitMutation('Connected draft');
+            }
+          }
+        } else if (srcNode && srcNode.nodeType !== 'embed') {
+          // Released magnetic port drag on empty canvas (ignore tiny accidental clicks < 16px)
+          var dragDist = Math.hypot(upWorld.x - drag.startX, upWorld.y - drag.startY);
+          if (dragDist >= 16) {
+            if (srcNode.storage === 'ephemeral') {
+              // Directly spawn a connected child Ephemeral Draft at drop coordinates
+              var mmMod = getMindmapMod();
+              var childX = stateMod.snapToGrid(upWorld.x - 130);
+              var childY = stateMod.snapToGrid(upWorld.y - 44);
+              var childDraft = null;
+              if (mmMod && typeof mmMod.createEphemeralNode === 'function') {
+                childDraft = mmMod.createEphemeralNode(state, {
+                  x: childX,
+                  y: childY,
+                  title: 'New Idea',
+                  markdown: '',
+                  nodeType: 'mindmap',
+                  parentId: srcNode.id,
+                  color: srcNode.color || 'slate',
+                });
+              } else {
+                childDraft = {
+                  id: 'eph_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+                  storage: 'ephemeral',
+                  nodeType: 'mindmap',
+                  title: 'New Idea',
+                  uri: '',
+                  x: childX,
+                  y: childY,
+                  markdown: '',
+                  parentId: srcNode.id,
+                  collapsed: false,
+                  color: srcNode.color || 'slate',
+                };
+                state.nodes.push(childDraft);
+              }
+              if (childDraft) {
+                if (childDraft.uri === undefined) childDraft.uri = '';
+                srcNode.collapsed = false;
+                state.edges.push({
+                  id: 'mm_' + srcNode.id + '->' + childDraft.id,
+                  source: srcNode.id,
+                  target: childDraft.id,
+                  edgeKind: 'mindmap-branch',
+                  label: '',
+                });
+                clearMultiSelection();
+                commitMutation('Added child branch');
+                selectNode(childDraft.id);
+                enterInlineEdit(childDraft.id, { focusTitle: true });
+              }
+            } else {
+              // RDF card dragged onto empty canvas -> Connect & Create Node popover
+              var ccPromoteMod = getPromoteMod();
+              if (ccPromoteMod && typeof ccPromoteMod.openConnectCreatePopover === 'function') {
+                ccPromoteMod.openConnectCreatePopover(state, srcNode, sx, sy, upWorld.x, upWorld.y, {
+                  onNodeAndEdgeCreated: function (newNode, edgeObj, meta) {
+                    if (newNode && !stateMod.findNode(state, newNode.id)) {
+                      state.nodes.push(newNode);
+                    }
+                    if (edgeObj && !state.edges.some(function (e) { return e.id === edgeObj.id; })) {
+                      state.edges.push(edgeObj);
+                    }
+                    clearMultiSelection();
+                    var ccEventIri = meta && meta.eventIri ? meta.eventIri : null;
+                    commitMutation(
+                      'Created & connected: ' + (newNode && newNode.title ? newNode.title : 'node'),
+                      ccEventIri ? { eventIri: ccEventIri } : undefined
+                    );
+                    if (newNode && newNode.id) {
+                      selectNode(newNode.id);
+                      if (looksLikeIri(newNode.id)) {
+                        hydrateNodesMeta([newNode.id]);
+                      }
+                    }
+                  },
+                  onDraftAndEdgeCreated: function (draftNode, edgeObj) {
+                    if (draftNode && !stateMod.findNode(state, draftNode.id)) {
+                      state.nodes.push(draftNode);
+                    }
+                    if (edgeObj && !state.edges.some(function (e) { return e.id === edgeObj.id; })) {
+                      state.edges.push(edgeObj);
+                    }
+                    clearMultiSelection();
+                    commitMutation('Created connected draft');
+                    if (draftNode && draftNode.id) {
+                      selectNode(draftNode.id);
+                      enterInlineEdit(draftNode.id, { focusTitle: true });
+                    }
+                  },
+                });
+              }
             }
           }
         }
@@ -3425,11 +3551,111 @@
       stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
     }
 
+    function revertBackendEvent(eventIri) {
+      if (!eventIri) return Promise.resolve(null);
+      if (!state.undoneEventIris) state.undoneEventIris = new Set();
+      if (state.undoneEventIris.has(eventIri)) return Promise.resolve(null);
+      state.undoneEventIris.add(eventIri);
+
+      var undoPromise;
+      if (root.SemPKM && typeof root.SemPKM.undoEvent === 'function') {
+        undoPromise = root.SemPKM.undoEvent(eventIri, { silent: true });
+      } else {
+        var url = '/browser/events/' + encodeURIComponent(eventIri) + '/undo';
+        undoPromise = getApiFetch()(url, {
+          method: 'POST',
+          credentials: 'same-origin',
+          silent: true,
+        }).then(function (resp) {
+          if (!resp || !resp.ok) {
+            throw new Error('Undo failed (' + (resp ? resp.status : 'network') + ')');
+          }
+          return resp.json ? resp.json().catch(function () { return { status: 'ok' }; }) : { status: 'ok' };
+        });
+      }
+
+      return Promise.resolve(undoPromise)
+        .then(function (payload) {
+          if (state.mounted) {
+            setStatus('Undone (reverted in Event Log)');
+          }
+          if (root.SemPKM && typeof root.SemPKM.showToast === 'function') {
+            root.SemPKM.showToast('Undone in Event Log', { type: 'info', duration: 3000 });
+          }
+          if (root.SemPKM && typeof root.SemPKM.sempkmRefreshEventLog === 'function') {
+            try { root.SemPKM.sempkmRefreshEventLog(); } catch (_) {}
+          }
+          if (root.SemPKM && typeof root.SemPKM.refreshNavTree === 'function') {
+            try { root.SemPKM.refreshNavTree(); } catch (_) {}
+          }
+          return payload;
+        })
+        .catch(function (err) {
+          state.undoneEventIris.delete(eventIri);
+          if (state.mounted) {
+            setStatus('Failed to undo in Event Log', true);
+          }
+          if (root.SemPKM && typeof root.SemPKM.showToast === 'function') {
+            root.SemPKM.showToast('Could not undo in Event Log: ' + (err && err.message ? err.message : 'error'), { type: 'error', duration: 5000 });
+          }
+          return null;
+        });
+    }
+
+    function onBackendEventUndone(evt) {
+      if (!state.mounted || !evt || !evt.detail || !evt.detail.event_iri) return;
+      var eventIri = evt.detail.event_iri;
+      if (!state.undoneEventIris) state.undoneEventIris = new Set();
+      if (state.undoneEventIris.has(eventIri)) return;
+      state.undoneEventIris.add(eventIri);
+
+      // If the undone event matches the top of the canvas undo stack, pop cleanly
+      var topMeta = stateMod.peekUndoMeta ? stateMod.peekUndoMeta(state) : null;
+      if (topMeta && topMeta.eventIri === eventIri) {
+        var prev = stateMod.undo(state);
+        if (prev) {
+          applyHistorySnapshot(prev);
+          setStatus('Undone (reverted in Event Log)');
+          return;
+        }
+      }
+
+      // Otherwise strip any transient edges/nodes tagged with this eventIri
+      var beforeNodes = state.nodes.length;
+      var beforeEdges = state.edges.length;
+      var removedNodeIds = {};
+      state.nodes = state.nodes.filter(function (n) {
+        if (n && n.createdEventIri === eventIri) {
+          removedNodeIds[n.id] = true;
+          return false;
+        }
+        return true;
+      });
+      state.edges = state.edges.filter(function (e) {
+        if (e && e.createdEventIri === eventIri) return false;
+        if (removedNodeIds[e.source] || removedNodeIds[e.target]) return false;
+        return true;
+      });
+      if (state.nodes.length !== beforeNodes || state.edges.length !== beforeEdges) {
+        if (state.selectedNodeId && removedNodeIds[state.selectedNodeId]) {
+          state.selectedNodeId = null;
+          syncWorkspaceSelection(null);
+        }
+        render();
+        stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+        setStatus('Undone (reverted in Event Log)');
+      }
+    }
+
     function undo() {
+      var topMeta = stateMod.peekUndoMeta ? stateMod.peekUndoMeta(state) : null;
       var prev = stateMod.undo(state);
       if (!prev) return false;
       applyHistorySnapshot(prev);
       setStatus('Undone');
+      if (topMeta && topMeta.eventIri) {
+        revertBackendEvent(topMeta.eventIri);
+      }
       return true;
     }
 
@@ -3765,6 +3991,7 @@
       document.addEventListener('drop', onDrop, captureOpt);
       document.addEventListener('dragend', onDragEnd, captureOpt);
       document.addEventListener('keydown', onKeyDown, opt);
+      document.addEventListener('sempkm:event-undone', onBackendEventUndone, opt);
 
       // Session dropdown change
       var select = state.hostEl.querySelector('[data-role="session-select"]')
@@ -3884,6 +4111,7 @@
       cancelInlineEdit: cancelInlineEdit,
       saveInlineEdit: saveInlineEdit,
       createDraft: function (opts) { notifyActive(); return createDraftNode(opts); },
+      createSticky: function (opts) { notifyActive(); return createStickyNode(opts); },
       openCreateFramePopover: function (anchorEl) { notifyActive(); openCreateFramePopover(anchorEl); },
       autoTidy: function () { notifyActive(); autoTidyTree(); },
       setLodTier: function (tier) { notifyActive(); setLodTier(tier); },

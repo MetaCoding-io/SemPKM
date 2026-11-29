@@ -341,6 +341,8 @@ class TestSuggestPredicates:
             "label": "Related Project",
             "qname": "bpkm:project",
             "source": "shacl",
+            "targetClass": PROJECT_TYPE,
+            "targetClassLabel": "Project",
         }
 
         # All SHACL items appear before RBOX, and RBOX before common
@@ -1251,3 +1253,251 @@ class TestRouteOrderingAndStage3RoundTrip:
             "marginNotes",
         ):
             assert absent not in dumped_plain
+
+
+# ---------------------------------------------------------------------------
+# 8. Stage 3 Polish: suggest-predicates targetClass + edge.create Undo flow
+# ---------------------------------------------------------------------------
+
+
+class TestStage3PolishBackend:
+    @pytest.mark.asyncio
+    async def test_suggest_predicates_includes_shacl_target_class(self):
+        """GET /api/canvas/suggest-predicates enriches SHACL predicates with targetClass & label."""
+        user = _make_user()
+        note_iri = "urn:sempkm:obj:note-1"
+        forms = _make_sample_forms()
+
+        client = AsyncMock()
+        client.query = AsyncMock(
+            side_effect=[
+                {
+                    "results": {
+                        "bindings": [
+                            {
+                                "s": {"type": "uri", "value": note_iri},
+                                "type": {"type": "uri", "value": NOTE_TYPE},
+                                "src": {"type": "literal", "value": "current"},
+                            },
+                        ]
+                    }
+                },
+                {"results": {"bindings": []}},
+            ]
+        )
+
+        shapes_service = AsyncMock()
+        shapes_service.get_form_for_type = AsyncMock(return_value=forms[0])
+        shapes_service.get_node_shapes = AsyncMock(return_value=forms)
+
+        label_service = AsyncMock()
+        label_service.resolve_batch = AsyncMock(
+            return_value={
+                PROJECT_TYPE: "Project",
+                PERSON_TYPE: "Person",
+            }
+        )
+
+        app = _build_test_app(
+            user=user,
+            triplestore_client=client,
+            shapes_service=shapes_service,
+            label_service=label_service,
+        )
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.get(
+                "/api/canvas/suggest-predicates",
+                params={"source_iri": note_iri},
+            )
+        assert resp.status_code == 200
+        preds = resp.json()["predicates"]
+        by_iri = {p["predicate"]: p for p in preds}
+        assert by_iri["urn:sempkm:model:basic-pkm:project"]["targetClass"] == PROJECT_TYPE
+        assert by_iri["urn:sempkm:model:basic-pkm:project"]["targetClassLabel"] == "Project"
+        assert by_iri["urn:sempkm:model:basic-pkm:mentions"]["targetClass"] == PERSON_TYPE
+        assert by_iri["urn:sempkm:model:basic-pkm:mentions"]["targetClassLabel"] == "Person"
+        # Common fallbacks omit targetClass
+        assert by_iri["http://purl.org/dc/terms/references"]["targetClass"] is None
+
+    @pytest.mark.asyncio
+    async def test_edge_create_undo_endpoint_compensates_edge_triples_and_logs_undo_event(self):
+        """edge.create -> POST /browser/events/{encoded_event_iri}/undo deletes all
+        sempkm:Edge triples from urn:sempkm:current and appends an edge.create.undo event."""
+        from urllib.parse import quote
+        from rdflib import URIRef
+        from app.browser.events import events_router
+        from app.commands.handlers.edge_create import handle_edge_create
+        from app.commands.schemas import EdgeCreateParams
+        from app.dependencies import get_event_store
+        from app.events.store import EventStore
+
+        user = _make_user("owner")
+        source_iri = "urn:sempkm:obj:note-a"
+        target_iri = "urn:sempkm:obj:note-b"
+        pred_iri = "http://purl.org/dc/terms/references"
+
+        # Step 1: Produce real edge.create Operation via command handler
+        edge_op = await handle_edge_create(
+            EdgeCreateParams(source=source_iri, target=target_iri, predicate=pred_iri),
+            base_namespace="urn:sempkm:data:",
+        )
+        edge_iri = edge_op.affected_iris[0]
+        event_iri = "urn:sempkm:event:edge-undo-test-1"
+
+        # Step 2: Simulate triplestore holding the edge.create event graph
+        executed_updates: list[str] = []
+
+        async def mock_query(sparql: str) -> dict:
+            if "prov:startedAtTime ?timestamp" in sparql and f"GRAPH <{event_iri}>" in sparql:
+                return {
+                    "results": {
+                        "bindings": [
+                            {
+                                "timestamp": {"type": "literal", "value": "2026-11-29T00:00:00+00:00"},
+                                "opType": {"type": "literal", "value": "edge.create"},
+                                "affectedIRI": {"type": "uri", "value": iri},
+                            }
+                            for iri in edge_op.affected_iris
+                        ]
+                    }
+                }
+            if "SELECT ?s ?p ?o" in sparql and f"GRAPH <{event_iri}>" in sparql:
+                return {
+                    "results": {
+                        "bindings": [
+                            {
+                                "s": {"type": "uri", "value": str(s)},
+                                "p": {"type": "uri", "value": str(p)},
+                                "o": (
+                                    {"type": "uri", "value": str(o)}
+                                    if isinstance(o, URIRef)
+                                    else {"type": "literal", "value": str(o)}
+                                ),
+                            }
+                            for (s, p, o) in edge_op.data_triples
+                        ]
+                    }
+                }
+            return {"results": {"bindings": []}}
+
+        client = AsyncMock()
+        client.query = AsyncMock(side_effect=mock_query)
+        client.begin_transaction = AsyncMock(return_value="http://rdf4j/txn/1")
+        client.transaction_update = AsyncMock(
+            side_effect=lambda _txn, sparql: executed_updates.append(sparql)
+        )
+        client.commit_transaction = AsyncMock()
+        client.rollback_transaction = AsyncMock()
+
+        label_service = AsyncMock()
+        label_service.invalidate = lambda iris: None
+        event_store = EventStore(client)
+
+        app = FastAPI()
+        app.include_router(events_router, prefix="/browser")
+        app.dependency_overrides[get_current_user] = lambda: user
+        app.dependency_overrides[get_triplestore_client] = lambda: client
+        app.dependency_overrides[get_event_store] = lambda: event_store
+        app.dependency_overrides[get_label_service] = lambda: label_service
+
+        encoded_iri = quote(event_iri, safe="")
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            resp = await ac.post(f"/browser/events/{encoded_iri}/undo")
+
+        assert resp.status_code == 200, resp.text
+        payload = resp.json()
+        assert payload["status"] == "ok"
+        assert payload["undone_event_iri"] == event_iri
+        assert payload["undo_event_iri"].startswith("urn:sempkm:event:")
+
+        # Verify EventStore committed the compensating event + DELETE WHERE for every edge triple
+        assert client.commit_transaction.await_count == 1
+        assert len(executed_updates) == 1 + len(edge_op.data_triples)
+
+        # First SPARQL update creates the compensating edge.create.undo event graph
+        event_insert_sparql = executed_updates[0]
+        assert '"edge.create.undo"' in event_insert_sparql
+        assert f"<{edge_iri}>" in event_insert_sparql
+        assert f"Undo edge.create: {event_iri}" in event_insert_sparql
+
+        # Subsequent SPARQL updates delete all 4 sempkm:Edge triples from urn:sempkm:current
+        deletes_joined = "\n".join(executed_updates[1:])
+        assert "DELETE WHERE" in deletes_joined
+        assert "<urn:sempkm:current>" in deletes_joined
+        assert f"<{edge_iri}> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <urn:sempkm:Edge>" in deletes_joined
+        assert f"<{edge_iri}> <urn:sempkm:source> <{source_iri}>" in deletes_joined
+        assert f"<{edge_iri}> <urn:sempkm:target> <{target_iri}>" in deletes_joined
+        assert f"<{edge_iri}> <urn:sempkm:predicate> <{pred_iri}>" in deletes_joined
+
+    @pytest.mark.asyncio
+    async def test_compound_object_and_edge_create_compensation_preserves_datatypes(self):
+        """Undoing an atomic [object.create, edge.create] batch preserves xsd:dateTime
+        literal datatypes so RDF4J DELETE WHERE actually removes typed literals."""
+        from rdflib import Literal, URIRef
+        from rdflib.namespace import XSD
+        from app.events.query import EventQueryService
+
+        event_iri = "urn:sempkm:event:cc-batch-1"
+        obj_iri = "urn:sempkm:data:Note/new-1"
+        edge_iri = "urn:sempkm:data:Edge/e-1"
+
+        client = AsyncMock()
+        client.query = AsyncMock(
+            side_effect=[
+                {
+                    "results": {
+                        "bindings": [
+                            {
+                                "timestamp": {"type": "literal", "value": "2026-11-29T00:00:00+00:00"},
+                                "opType": {"type": "literal", "value": "edge.create,object.create"},
+                                "affectedIRI": {"type": "uri", "value": obj_iri},
+                            },
+                            {
+                                "timestamp": {"type": "literal", "value": "2026-11-29T00:00:00+00:00"},
+                                "opType": {"type": "literal", "value": "edge.create,object.create"},
+                                "affectedIRI": {"type": "uri", "value": edge_iri},
+                            },
+                        ]
+                    }
+                },
+                {
+                    "results": {
+                        "bindings": [
+                            {
+                                "s": {"type": "uri", "value": obj_iri},
+                                "p": {"type": "uri", "value": "http://purl.org/dc/terms/created"},
+                                "o": {
+                                    "type": "literal",
+                                    "value": "2026-11-29T00:00:00+00:00",
+                                    "datatype": str(XSD.dateTime),
+                                },
+                            },
+                            {
+                                "s": {"type": "uri", "value": edge_iri},
+                                "p": {"type": "uri", "value": "urn:sempkm:target"},
+                                "o": {"type": "uri", "value": obj_iri},
+                            },
+                        ]
+                    }
+                },
+            ]
+        )
+
+        svc = EventQueryService(client)
+        detail = await svc.get_event_detail(event_iri)
+        assert detail is not None
+        comp = await svc.build_compensation(event_iri, detail)
+        assert comp is not None
+        assert comp.operation_type == "object.create.undo"
+        assert (
+            URIRef(obj_iri),
+            URIRef("http://purl.org/dc/terms/created"),
+            Literal("2026-11-29T00:00:00+00:00", datatype=XSD.dateTime),
+        ) in comp.materialize_deletes
+        assert (
+            URIRef(edge_iri),
+            URIRef("urn:sempkm:target"),
+            URIRef(obj_iri),
+        ) in comp.materialize_deletes
+

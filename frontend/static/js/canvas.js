@@ -258,6 +258,7 @@
     redo: function (el) { var i = _resolveInstance(el); return i ? i.redo() : false; },
     flipNode: function (nodeId, el) { var i = _resolveInstance(el); if (i) i.flipNode(nodeId); },
     createDraft: function (opts, el) { var i = _resolveInstance(el); return i ? i.createDraft(opts) : null; },
+    createSticky: function (opts, el) { var i = _resolveInstance(el); return i ? i.createSticky(opts) : null; },
     openCreateFramePopover: function (anchorEl) { var i = _resolveInstance(anchorEl); if (i) i.openCreateFramePopover(anchorEl); },
     autoTidy: function (el) { var i = _resolveInstance(el); if (i) i.autoTidy(); },
     setLodTier: function (tier, el) { var i = _resolveInstance(el); if (i) i.setLodTier(tier); },

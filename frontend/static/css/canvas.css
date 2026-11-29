@@ -137,6 +137,18 @@
   color: var(--color-on-accent);
 }
 
+.canvas-tb-btn-sticky {
+  background: var(--color-warning-bg);
+  border-color: var(--color-warning-border);
+  color: var(--color-warning-text);
+}
+
+.canvas-tb-btn-sticky:hover:not(:disabled) {
+  background: var(--color-warning);
+  border-color: var(--color-warning);
+  color: var(--color-on-accent);
+}
+
 .canvas-tb-btn svg,
 .canvas-embed-picker-btn svg {
   width: 13px;
@@ -293,11 +305,11 @@
   }
 
   .canvas-session-select {
-    min-width: 58px;
-    max-width: 80px;
+    min-width: 52px;
+    max-width: 72px;
     height: 24px;
-    padding: 0 4px;
-    font-size: 10.5px;
+    padding: 0 3px;
+    font-size: 10px;
   }
 
   .canvas-tb-btn {
@@ -324,8 +336,41 @@
   }
 
   .canvas-page-zoom {
-    min-width: 28px;
+    min-width: 26px;
     font-size: 10px;
+  }
+}
+
+@container (max-width: 640px) {
+  .canvas-page-toolbar {
+    gap: 2px;
+    padding: 3px 4px;
+  }
+
+  .canvas-toolbar-left {
+    gap: 2px;
+  }
+
+  .canvas-autosave-pill {
+    padding: 0 4px;
+    font-size: 9.5px;
+  }
+
+  .canvas-session-select {
+    min-width: 44px;
+    max-width: 60px;
+  }
+
+  .canvas-tb-btn {
+    padding: 0 3px;
+  }
+
+  .canvas-tb-btn-icon {
+    width: 21px;
+  }
+
+  .canvas-lod-btn {
+    padding: 0 3px;
   }
 }
 
@@ -1071,6 +1116,10 @@ html[data-theme="dark"] .spatial-node.has-type-accent {
   margin: 0 0 6px 0;
 }
 
+.spatial-node-markdown > :last-child {
+  margin-bottom: 0;
+}
+
 .spatial-node-markdown ul,
 .spatial-node-markdown ol {
   padding-left: 18px;
@@ -1532,9 +1581,12 @@ html[data-theme="dark"] .spatial-ghost-node {
   white-space: nowrap;
 }
 
-.spatial-canvas-root[data-lod="meso"] .spatial-node:not(.is-editing) .spatial-node-markdown {
-  max-height: 112px;
-  overflow: hidden;
+.spatial-canvas-root[data-lod="meso"] .spatial-node:not(.is-editing):not([style*="height:"]) .spatial-node-markdown {
+  max-height: 240px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-bottom: 4px;
 }
 
 /* ── Smart Frames (Glassmorphic Group / Pull / Push) ───────── */
@@ -2129,8 +2181,88 @@ html[data-theme="dark"] .spatial-node-sticky {
 }
 
 .spatial-slash-palette,
-.spatial-predicate-popover {
+.spatial-predicate-popover,
+.spatial-connect-create-popover {
   width: 340px;
+}
+
+.spatial-connect-create-popover {
+  max-height: min(440px, calc(100vh - 24px));
+}
+
+.spatial-connect-create-popover .spatial-popover-form {
+  gap: 6px;
+  padding: 7px 10px 8px;
+}
+
+.spatial-connect-create-source {
+  padding: 5px 10px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border-subtle);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+}
+
+.spatial-connect-create-source strong {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.spatial-connect-create-pred-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 108px;
+  overflow-y: auto;
+  padding: 3px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.spatial-connect-create-pred-list .spatial-popover-item {
+  padding: 4px 6px;
+  font-size: 11.5px;
+}
+
+.spatial-connect-create-mode-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 2px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-recessed);
+}
+
+.spatial-connect-create-mode-btn {
+  height: 24px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--dur-fast), color var(--dur-fast);
+}
+
+.spatial-connect-create-mode-btn:hover {
+  color: var(--color-text);
+}
+
+.spatial-connect-create-mode-btn.is-active {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.spatial-connect-create-type-field[hidden] {
+  display: none;
 }
 
 .spatial-facets-popover {

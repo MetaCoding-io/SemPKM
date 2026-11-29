@@ -21,6 +21,20 @@
   ];
 
   var demoteCounter = 0;
+  var connectDraftCounter = 0;
+
+  function snapToGrid(value) {
+    return Math.round(Number(value || 0) / 24) * 24;
+  }
+
+  function extractEventIri(data) {
+    if (!data || typeof data !== 'object') return null;
+    if (data.event_iri) return data.event_iri;
+    if (Array.isArray(data.results) && data.results[0] && data.results[0].event_iri) {
+      return data.results[0].event_iri;
+    }
+    return null;
+  }
 
   function escapeHtml(value) {
     return String(value == null ? '' : value)
@@ -72,11 +86,16 @@
   function positionAtPoint(popover, x, y, widthEstimate, heightEstimate) {
     var vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
     var vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 720;
-    var left = Math.max(12, Math.min(vw - (widthEstimate || 340), Number(x || 160)));
-    var top = Math.max(12, Math.min(vh - (heightEstimate || 340), Number(y || 120)));
+    var rect = (popover && typeof popover.getBoundingClientRect === 'function')
+      ? popover.getBoundingClientRect()
+      : null;
+    var w = (rect && rect.width > 0) ? rect.width : (widthEstimate || 340);
+    var h = (rect && rect.height > 0) ? rect.height : (heightEstimate || 340);
+    var left = Math.max(12, Math.min(vw - w - 12, Number(x || 160)));
+    var top = Math.max(12, Math.min(vh - h - 12, Number(y || 120)));
     popover.style.position = 'fixed';
-    popover.style.left = left + 'px';
-    popover.style.top = top + 'px';
+    popover.style.left = Math.round(left) + 'px';
+    popover.style.top = Math.round(top) + 'px';
   }
 
   function positionNearAnchor(popover, anchorEl, widthEstimate, heightEstimate) {
@@ -198,10 +217,11 @@
       };
 
       return executeCommand(cmd, {
-        undoLabel: 'Linked ' + (item.label || item.qname || 'objects'),
+        undoLabel: 'Undo',
         successMessage: 'Created edge: ' + (item.label || item.qname || item.predicate),
       })
-        .then(function () {
+        .then(function (data) {
+          var eventIri = extractEventIri(data);
           if (!Array.isArray(state.edges)) state.edges = [];
           var edgeId = 'edge_' + sourceNode.id + '->' + targetNode.id + ':' + item.predicate;
           var existing = null;
@@ -220,12 +240,15 @@
             label: item.label || item.qname || item.predicate,
             edgeKind: 'rdf-asserted',
           };
+          if (eventIri) {
+            edgeObj.createdEventIri = eventIri;
+          }
           if (!existing) {
             state.edges.push(edgeObj);
           }
           close();
           if (typeof cb.onEdgeCreated === 'function') {
-            cb.onEdgeCreated(edgeObj);
+            cb.onEdgeCreated(edgeObj, { eventIri: eventIri, response: data });
           }
           return edgeObj;
         })
@@ -998,11 +1021,451 @@
     return popover;
   }
 
+  /**
+   * Build the atomic @slot:new_node command batch for Connect & Create Node.
+   */
+  function buildConnectCreateBatch(sourceIri, predicateIri, typeIri, title) {
+    return [
+      {
+        command: 'object.create',
+        slot: 'new_node',
+        params: {
+          type: typeIri,
+          properties: {
+            'dcterms:title': String(title || 'Untitled').trim(),
+          },
+        },
+      },
+      {
+        command: 'edge.create',
+        params: {
+          source: sourceIri,
+          target: '@slot:new_node',
+          predicate: predicateIri,
+        },
+      },
+    ];
+  }
+
+  /**
+   * 5. Connect & Create Node Popover (Drag Magnetic Port from RDF Card onto Empty Canvas)
+   */
+  function openConnectCreatePopover(state, sourceNode, screenX, screenY, worldX, worldY, callbacks) {
+    var cb = callbacks || {};
+    dismissActivePopover();
+    if (!state || !sourceNode) return null;
+
+    var popover = document.createElement('div');
+    popover.className = 'spatial-popover spatial-connect-create-popover';
+    popover.setAttribute('role', 'dialog');
+    popover.setAttribute('aria-label', 'Connect & Create Node');
+
+    popover.innerHTML = [
+      '<div class="spatial-popover-header">',
+        '<span class="spatial-popover-title">Connect &amp; Create Node</span>',
+        '<button type="button" class="spatial-popover-close" aria-label="Close">', SVG_X, '</button>',
+      '</div>',
+      '<div class="spatial-connect-create-source">From: <strong>', escapeHtml(sourceNode.title || sourceNode.id), '</strong></div>',
+      '<form class="spatial-popover-form">',
+        '<label class="spatial-popover-field">',
+          '<span>Relationship (Predicate)</span>',
+          '<input type="text" class="spatial-popover-search" data-role="cc-pred-filter" placeholder="Filter predicates\u2026" autocomplete="off">',
+        '</label>',
+        '<div class="spatial-connect-create-pred-list" role="listbox"><div class="spatial-popover-loading">Loading predicates\u2026</div></div>',
+        '<div class="spatial-popover-field">',
+          '<span>Create as</span>',
+          '<div class="spatial-connect-create-mode-toggle" role="radiogroup" aria-label="Create as">',
+            '<button type="button" class="spatial-connect-create-mode-btn is-active" data-create-mode="rdf" aria-pressed="true">RDF Object</button>',
+            '<button type="button" class="spatial-connect-create-mode-btn" data-create-mode="draft" aria-pressed="false">Ephemeral Draft</button>',
+          '</div>',
+        '</div>',
+        '<label class="spatial-popover-field spatial-connect-create-type-field">',
+          '<span>RDF Type</span>',
+          '<select name="typeIri" class="spatial-popover-select"></select>',
+        '</label>',
+        '<label class="spatial-popover-field">',
+          '<span>Title</span>',
+          '<input type="text" name="title" class="spatial-popover-input" placeholder="New node title\u2026" autocomplete="off">',
+        '</label>',
+        '<div class="spatial-popover-error" hidden></div>',
+        '<div class="spatial-popover-actions">',
+          '<button type="button" class="spatial-popover-btn-secondary" data-action="cancel">Cancel</button>',
+          '<button type="submit" class="spatial-popover-btn-primary">Create &amp; Connect</button>',
+        '</div>',
+      '</form>',
+    ].join('');
+
+    positionAtPoint(popover, screenX, screenY, 356, 440);
+    document.body.appendChild(popover);
+    positionAtPoint(popover, screenX, screenY, 356, 440);
+
+    var detach = null;
+    function close() {
+      if (popover.parentNode) popover.parentNode.removeChild(popover);
+      if (detach) detach();
+      if (root.__sempkmActiveCanvasPopover && root.__sempkmActiveCanvasPopover.el === popover) {
+        root.__sempkmActiveCanvasPopover = null;
+      }
+    }
+    detach = attachDismissHandlers(popover, null, close);
+    registerActivePopover(popover, close);
+
+    popover.querySelector('.spatial-popover-close').addEventListener('click', close);
+    popover.querySelector('[data-action="cancel"]').addEventListener('click', close);
+
+    var formEl = popover.querySelector('.spatial-popover-form');
+    var predFilterInput = popover.querySelector('[data-role="cc-pred-filter"]');
+    var predListEl = popover.querySelector('.spatial-connect-create-pred-list');
+    var modeBtns = popover.querySelectorAll('.spatial-connect-create-mode-btn');
+    var typeFieldWrap = popover.querySelector('.spatial-connect-create-type-field');
+    var typeSelect = popover.querySelector('select[name="typeIri"]');
+    var titleInput = popover.querySelector('input[name="title"]');
+    var errorEl = popover.querySelector('.spatial-popover-error');
+    var submitBtn = popover.querySelector('button[type="submit"]');
+
+    var createMode = 'rdf';
+    var allPredicates = FALLBACK_PREDICATES.slice();
+    var filteredPredicates = allPredicates.slice();
+    var selectedPredicate = allPredicates[0];
+    var availableTypes = [
+      { iri: 'urn:sempkm:model:basic-pkm:Note', label: 'Note', icon: 'file-text', color: '#0d9488' },
+    ];
+    var userTouchedType = false;
+    var submitting = false;
+
+    function syncTypeDropdownFromPredicate(pred, force) {
+      if (!typeSelect || !availableTypes.length) return;
+      if (!force && userTouchedType) return;
+      var targetClass = pred && pred.targetClass ? String(pred.targetClass) : '';
+      if (targetClass) {
+        for (var i = 0; i < availableTypes.length; i++) {
+          if (availableTypes[i].iri === targetClass) {
+            typeSelect.value = targetClass;
+            return;
+          }
+        }
+      }
+      if (!typeSelect.value) {
+        var noteOpt = null;
+        for (var j = 0; j < availableTypes.length; j++) {
+          if (String(availableTypes[j].label || '').toLowerCase() === 'note') {
+            noteOpt = availableTypes[j];
+            break;
+          }
+        }
+        typeSelect.value = (noteOpt ? noteOpt.iri : availableTypes[0].iri) || '';
+      }
+    }
+
+    function renderTypes() {
+      if (!typeSelect) return;
+      var prevVal = typeSelect.value;
+      typeSelect.innerHTML = availableTypes.map(function (t) {
+        return '<option value="' + escapeHtml(t.iri) + '">' + escapeHtml(t.label || t.iri) + '</option>';
+      }).join('');
+      if (prevVal && availableTypes.some(function (t) { return t.iri === prevVal; })) {
+        typeSelect.value = prevVal;
+      }
+      syncTypeDropdownFromPredicate(selectedPredicate, false);
+    }
+
+    function renderPredicates() {
+      if (!predListEl) return;
+      if (filteredPredicates.length === 0) {
+        predListEl.innerHTML = '<div class="spatial-popover-empty">No matching predicates</div>';
+        return;
+      }
+      predListEl.innerHTML = filteredPredicates.map(function (item, idx) {
+        var isSel = selectedPredicate && selectedPredicate.predicate === item.predicate;
+        var activeCls = isSel ? ' is-active' : '';
+        var shaclBadge = item.source === 'shacl'
+          ? '<span class="spatial-badge-shacl">SHACL</span>'
+          : '';
+        var hintText = item.targetClassLabel
+          ? ('\u2192 ' + item.targetClassLabel)
+          : (item.qname || '');
+        var hintEl = hintText
+          ? '<span class="spatial-popover-item-hint">' + escapeHtml(hintText) + '</span>'
+          : '';
+        return '<button type="button" class="spatial-popover-item' + activeCls + '" data-pred-idx="' + idx + '" role="option" aria-selected="' + (isSel ? 'true' : 'false') + '">'
+          + '<span class="spatial-popover-item-label">' + escapeHtml(item.label || item.qname || item.predicate) + '</span>'
+          + shaclBadge
+          + hintEl
+          + '</button>';
+      }).join('');
+    }
+
+    function setCreateMode(mode) {
+      createMode = mode === 'draft' ? 'draft' : 'rdf';
+      for (var i = 0; i < modeBtns.length; i++) {
+        var btnMode = modeBtns[i].getAttribute('data-create-mode');
+        var active = btnMode === createMode;
+        modeBtns[i].classList.toggle('is-active', active);
+        modeBtns[i].setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+      if (typeFieldWrap) {
+        typeFieldWrap.hidden = createMode !== 'rdf';
+        if (createMode === 'rdf') typeFieldWrap.removeAttribute('hidden');
+        else typeFieldWrap.setAttribute('hidden', '');
+      }
+      if (errorEl) errorEl.hidden = true;
+    }
+
+    for (var mi = 0; mi < modeBtns.length; mi++) {
+      modeBtns[mi].addEventListener('click', function () {
+        setCreateMode(this.getAttribute('data-create-mode'));
+        if (titleInput && typeof titleInput.focus === 'function') {
+          try { titleInput.focus(); } catch (_) {}
+        }
+      });
+    }
+
+    if (typeSelect) {
+      typeSelect.addEventListener('change', function () {
+        userTouchedType = true;
+      });
+    }
+
+    if (predFilterInput) {
+      predFilterInput.addEventListener('input', function () {
+        var needle = (predFilterInput.value || '').trim().toLowerCase();
+        filteredPredicates = allPredicates.filter(function (p) {
+          if (!needle) return true;
+          return String(p.label || '').toLowerCase().indexOf(needle) !== -1
+            || String(p.qname || '').toLowerCase().indexOf(needle) !== -1
+            || String(p.predicate || '').toLowerCase().indexOf(needle) !== -1
+            || String(p.targetClassLabel || '').toLowerCase().indexOf(needle) !== -1;
+        });
+        if (filteredPredicates.length > 0 && (!selectedPredicate || !filteredPredicates.some(function (p) { return p.predicate === selectedPredicate.predicate; }))) {
+          selectedPredicate = filteredPredicates[0];
+          syncTypeDropdownFromPredicate(selectedPredicate, false);
+        }
+        renderPredicates();
+      });
+    }
+
+    if (predListEl) {
+      predListEl.addEventListener('click', function (e) {
+        var btn = e.target.closest ? e.target.closest('.spatial-popover-item') : null;
+        if (!btn) return;
+        var idx = parseInt(btn.getAttribute('data-pred-idx') || btn.dataset.predIdx, 10);
+        if (!isNaN(idx) && filteredPredicates[idx]) {
+          selectedPredicate = filteredPredicates[idx];
+          userTouchedType = false;
+          syncTypeDropdownFromPredicate(selectedPredicate, true);
+          renderPredicates();
+          if (titleInput && typeof titleInput.focus === 'function') {
+            try { titleInput.focus(); } catch (_) {}
+          }
+        }
+      });
+    }
+
+    formEl.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (submitting) return;
+      if (errorEl) errorEl.hidden = true;
+
+      var pred = selectedPredicate || filteredPredicates[0] || FALLBACK_PREDICATES[0];
+      var predLabel = (pred && (pred.label || pred.qname || pred.predicate)) || 'References';
+      var rawTitle = titleInput ? (titleInput.value || '').trim() : '';
+
+      var posX = snapToGrid(Number(worldX || 0) - 130);
+      var posY = snapToGrid(Number(worldY || 0) - 44);
+
+      if (createMode === 'draft') {
+        connectDraftCounter += 1;
+        var draftId = 'eph_' + Date.now().toString(36) + '_cc' + connectDraftCounter + '_' + Math.random().toString(36).slice(2, 6);
+        var draftNode = {
+          id: draftId,
+          storage: 'ephemeral',
+          nodeType: 'mindmap',
+          title: rawTitle || 'New Idea',
+          uri: '',
+          x: posX,
+          y: posY,
+          markdown: '',
+          parentId: null,
+          collapsed: false,
+          color: 'slate',
+        };
+        var draftEdge = {
+          id: 'eph-link|' + sourceNode.id + '|' + draftId + '|' + Date.now().toString(36),
+          source: sourceNode.id,
+          target: draftId,
+          edgeKind: 'ephemeral-link',
+          label: predLabel,
+        };
+        if (!Array.isArray(state.nodes)) state.nodes = [];
+        if (!Array.isArray(state.edges)) state.edges = [];
+        state.nodes.push(draftNode);
+        state.edges.push(draftEdge);
+        close();
+        if (typeof cb.onDraftAndEdgeCreated === 'function') {
+          cb.onDraftAndEdgeCreated(draftNode, draftEdge);
+        }
+        return;
+      }
+
+      if (!rawTitle) {
+        if (errorEl) {
+          errorEl.textContent = 'Please enter a title for the new object.';
+          errorEl.hidden = false;
+        }
+        if (titleInput && typeof titleInput.focus === 'function') {
+          try { titleInput.focus(); } catch (_) {}
+        }
+        return;
+      }
+
+      var selectedTypeIri = typeSelect ? (typeSelect.value || '') : '';
+      if (!selectedTypeIri && availableTypes.length > 0) {
+        selectedTypeIri = availableTypes[0].iri;
+      }
+      if (!selectedTypeIri) {
+        if (errorEl) {
+          errorEl.textContent = 'Please select an RDF type.';
+          errorEl.hidden = false;
+        }
+        return;
+      }
+
+      var selectedType = null;
+      for (var ti = 0; ti < availableTypes.length; ti++) {
+        if (availableTypes[ti].iri === selectedTypeIri) {
+          selectedType = availableTypes[ti];
+          break;
+        }
+      }
+
+      var batch = buildConnectCreateBatch(sourceNode.id, pred.predicate, selectedTypeIri, rawTitle);
+      submitting = true;
+      if (submitBtn) submitBtn.disabled = true;
+
+      executeCommand(batch, {
+        undoLabel: 'Undo',
+        successMessage: 'Created & connected: ' + rawTitle,
+      })
+        .then(function (data) {
+          var mintedIri = '';
+          if (data && Array.isArray(data.results) && data.results.length > 0 && data.results[0].iri) {
+            mintedIri = data.results[0].iri;
+          } else if (data && data.iri) {
+            mintedIri = data.iri;
+          }
+          if (!mintedIri) {
+            throw new Error('Server did not return a minted IRI');
+          }
+          var eventIri = extractEventIri(data);
+
+          var newNode = {
+            id: mintedIri,
+            uri: mintedIri,
+            title: rawTitle,
+            x: posX,
+            y: posY,
+            markdown: '',
+            collapsed: false,
+            typeIri: selectedTypeIri,
+          };
+          if (selectedType && selectedType.label) newNode.typeLabel = selectedType.label;
+          if (selectedType && selectedType.icon) newNode.typeIcon = selectedType.icon;
+          if (selectedType && selectedType.color) newNode.typeColor = selectedType.color;
+          if (eventIri) newNode.createdEventIri = eventIri;
+
+          var edgeObj = {
+            id: 'edge_' + sourceNode.id + '->' + mintedIri + ':' + pred.predicate,
+            source: sourceNode.id,
+            target: mintedIri,
+            predicate: pred.predicate,
+            label: predLabel,
+            edgeKind: 'rdf-asserted',
+          };
+          if (eventIri) edgeObj.createdEventIri = eventIri;
+
+          if (!Array.isArray(state.nodes)) state.nodes = [];
+          if (!Array.isArray(state.edges)) state.edges = [];
+          state.nodes.push(newNode);
+          state.edges.push(edgeObj);
+
+          if (root.SemPKM && typeof root.SemPKM.refreshNavTree === 'function') {
+            try { root.SemPKM.refreshNavTree(); } catch (_) {}
+          }
+          if (root.SemPKM && typeof root.SemPKM.refreshRightPane === 'function') {
+            try { root.SemPKM.refreshRightPane(mintedIri); } catch (_) {}
+          }
+
+          close();
+          if (typeof cb.onNodeAndEdgeCreated === 'function') {
+            cb.onNodeAndEdgeCreated(newNode, edgeObj, { eventIri: eventIri, response: data });
+          }
+        })
+        .catch(function (err) {
+          submitting = false;
+          if (submitBtn) submitBtn.disabled = false;
+          if (errorEl) {
+            errorEl.textContent = (err && err.message) ? err.message : 'Failed to create & connect node.';
+            errorEl.hidden = false;
+          }
+        });
+    });
+
+    renderTypes();
+    renderPredicates();
+
+    // Fetch SHACL-ranked predicates + installed Mental Model types in parallel
+    var predUrl = '/api/canvas/suggest-predicates?source_iri=' + encodeURIComponent(sourceNode.id);
+    var fetcher = getApiFetch();
+
+    Promise.all([
+      fetcher(predUrl, { silent: true })
+        .then(function (r) { return r && r.ok ? r.json() : null; })
+        .catch(function () { return null; }),
+      fetcher('/api/canvas/smart-frame/presets', { silent: true })
+        .then(function (r) { return r && r.ok ? r.json() : null; })
+        .catch(function () { return null; }),
+    ]).then(function (results) {
+      var predData = results[0];
+      var presetData = results[1];
+
+      if (predData && Array.isArray(predData.predicates) && predData.predicates.length > 0) {
+        allPredicates = predData.predicates;
+        var needle = predFilterInput ? (predFilterInput.value || '').trim().toLowerCase() : '';
+        filteredPredicates = allPredicates.filter(function (p) {
+          if (!needle) return true;
+          return String(p.label || '').toLowerCase().indexOf(needle) !== -1
+            || String(p.qname || '').toLowerCase().indexOf(needle) !== -1
+            || String(p.predicate || '').toLowerCase().indexOf(needle) !== -1
+            || String(p.targetClassLabel || '').toLowerCase().indexOf(needle) !== -1;
+        });
+        if (filteredPredicates.length > 0) {
+          selectedPredicate = filteredPredicates[0];
+        }
+      }
+
+      if (presetData && Array.isArray(presetData.types) && presetData.types.length > 0) {
+        availableTypes = presetData.types;
+      }
+
+      renderTypes();
+      renderPredicates();
+      positionAtPoint(popover, screenX, screenY, 356, 440);
+    });
+
+    if (titleInput && typeof titleInput.focus === 'function') {
+      try { titleInput.focus(); } catch (_) {}
+    }
+
+    return popover;
+  }
+
   var api = {
     FALLBACK_PREDICATES: FALLBACK_PREDICATES,
     buildPromoteBatch: buildPromoteBatch,
+    buildConnectCreateBatch: buildConnectCreateBatch,
     demoteNodeLocally: demoteNodeLocally,
     openPredicatePicker: openPredicatePicker,
+    openConnectCreatePopover: openConnectCreatePopover,
     openPromotePopover: openPromotePopover,
     openDemotePopover: openDemotePopover,
     openFacetedExpandPopover: openFacetedExpandPopover,

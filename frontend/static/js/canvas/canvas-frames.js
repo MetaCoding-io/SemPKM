@@ -423,7 +423,7 @@
       node.shaclChips = nextChips;
 
       return executeCommand(cmdPayload, {
-        undoLabel: 'Assert ' + propLabel + ' \u2192 ' + propVal,
+        undoLabel: 'Undo',
         successMessage: 'Asserted ' + propLabel + ' \u2192 ' + propVal,
       })
         .then(function (resp) {

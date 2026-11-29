@@ -1334,3 +1334,236 @@ const framesMod = require('./frontend/static/js/canvas/canvas-frames.js');
     assert res["nodeIds"] == ["legacy-1", "urn:obj:fresh"]
     assert res["existingTitle"] == "Updated Existing"
 
+
+def test_meso_mode_markdown_css_no_midline_cutoff() -> None:
+    """Meso mode Markdown cards must use clean scrolling (overflow-y: auto) instead of
+    a fixed overflow: hidden clamp that slices lines horizontally in half."""
+    css_text = (FRONTEND_DIR / "static" / "css" / "canvas.css").read_text(encoding="utf-8")
+    m = re.search(
+        r'\.spatial-canvas-root\[data-lod="meso"\][^{]*\.spatial-node-markdown\s*\{([^}]*)\}',
+        css_text,
+        re.DOTALL,
+    )
+    assert m is not None, "Expected Meso mode .spatial-node-markdown rule in canvas.css"
+    body = m.group(1)
+    assert "overflow-y: auto" in body
+    assert "overflow: hidden" not in body
+    assert "112px" not in body
+
+
+def test_connect_create_popover_atomic_batch_and_ephemeral_draft() -> None:
+    """Dragging an RDF magnetic port onto empty canvas opens Connect & Create Node,
+    auto-preselects targetClass type, executes atomic @slot:new_node batch for RDF Object,
+    and supports local Ephemeral Draft creation."""
+    res = _run_node(
+        DOM_HARNESS_JS
+        + r"""
+const promoteMod = require('./frontend/static/js/canvas/canvas-promote.js');
+
+(async () => {
+  const executedCommands = [];
+  global.window.SemPKM = {
+    command: async (cmdOrBatch, opts) => {
+      executedCommands.push({ cmdOrBatch, opts });
+      return {
+        results: [
+          { iri: 'urn:obj:minted-proj-1', event_iri: 'urn:sempkm:event:cc-1', command: 'object.create' },
+          { iri: 'urn:edge:cc-1', event_iri: 'urn:sempkm:event:cc-1', command: 'edge.create' },
+        ],
+        event_iri: 'urn:sempkm:event:cc-1',
+      };
+    },
+    refreshNavTree: () => {},
+    refreshRightPane: () => {},
+  };
+
+  global.apiFetch = async (url) => {
+    if (url.startsWith('/api/canvas/suggest-predicates')) {
+      return {
+        ok: true,
+        json: async () => ({
+          predicates: [
+            {
+              predicate: 'urn:sempkm:model:basic-pkm:project',
+              label: 'Related Project',
+              qname: 'bpkm:project',
+              source: 'shacl',
+              targetClass: 'urn:sempkm:model:basic-pkm:Project',
+              targetClassLabel: 'Project',
+            },
+            {
+              predicate: 'http://purl.org/dc/terms/references',
+              label: 'References',
+              qname: 'dcterms:references',
+              source: 'common',
+              targetClass: null,
+              targetClassLabel: null,
+            },
+          ],
+        }),
+      };
+    }
+    if (url === '/api/canvas/smart-frame/presets') {
+      return {
+        ok: true,
+        json: async () => ({
+          types: [
+            { iri: 'urn:sempkm:model:basic-pkm:Note', label: 'Note', icon: 'file-text', color: '#0d9488' },
+            { iri: 'urn:sempkm:model:basic-pkm:Project', label: 'Project', icon: 'folder-kanban', color: '#2563eb' },
+          ],
+        }),
+      };
+    }
+    return { ok: true, json: async () => ({}) };
+  };
+
+  const state = {
+    nodes: [{ id: 'urn:obj:note-1', uri: 'urn:obj:note-1', title: 'Source Note', x: 0, y: 0 }],
+    edges: [],
+  };
+
+  // 1. RDF Object creation flow
+  let rdfCreated = null;
+  const pop1 = promoteMod.openConnectCreatePopover(state, state.nodes[0], 420, 260, 480, 240, {
+    onNodeAndEdgeCreated: (node, edge, meta) => { rdfCreated = { node, edge, meta }; },
+  });
+  await new Promise(r => setTimeout(r, 15));
+
+  const preselectedType = pop1.querySelector('select[name="typeIri"]').value;
+  pop1.querySelector('input[name="title"]').value = 'Q4 Roadmap';
+  pop1.querySelector('.spatial-popover-form').dispatchEvent({ type: 'submit' });
+  await new Promise(r => setTimeout(r, 15));
+
+  // 2. Ephemeral Draft creation flow
+  let draftCreated = null;
+  const pop2 = promoteMod.openConnectCreatePopover(state, state.nodes[0], 500, 320, 600, 360, {
+    onDraftAndEdgeCreated: (node, edge) => { draftCreated = { node, edge }; },
+  });
+  await new Promise(r => setTimeout(r, 15));
+  const draftModeBtn = pop2.querySelector('button[data-create-mode="draft"]');
+  draftModeBtn.dispatchEvent({ type: 'click' });
+  pop2.querySelector('input[name="title"]').value = 'Scratchpad Idea';
+  pop2.querySelector('.spatial-popover-form').dispatchEvent({ type: 'submit' });
+
+  console.log(JSON.stringify({
+    preselectedType,
+    commandCount: executedCommands.length,
+    batch: executedCommands[0] ? executedCommands[0].cmdOrBatch : null,
+    undoLabel: executedCommands[0] ? executedCommands[0].opts.undoLabel : null,
+    rdfCreated,
+    draftCreated,
+  }));
+})();
+"""
+    )
+    assert res["preselectedType"] == "urn:sempkm:model:basic-pkm:Project"
+    assert res["commandCount"] == 1
+    assert res["undoLabel"] == "Undo"
+    assert res["batch"] == [
+        {
+            "command": "object.create",
+            "slot": "new_node",
+            "params": {
+                "type": "urn:sempkm:model:basic-pkm:Project",
+                "properties": {"dcterms:title": "Q4 Roadmap"},
+            },
+        },
+        {
+            "command": "edge.create",
+            "params": {
+                "source": "urn:obj:note-1",
+                "target": "@slot:new_node",
+                "predicate": "urn:sempkm:model:basic-pkm:project",
+            },
+        },
+    ]
+    assert res["rdfCreated"]["node"]["id"] == "urn:obj:minted-proj-1"
+    assert res["rdfCreated"]["node"]["typeLabel"] == "Project"
+    assert res["rdfCreated"]["node"]["typeColor"] == "#2563eb"
+    assert res["rdfCreated"]["edge"]["edgeKind"] == "rdf-asserted"
+    assert res["rdfCreated"]["meta"]["eventIri"] == "urn:sempkm:event:cc-1"
+    assert res["draftCreated"]["node"]["storage"] == "ephemeral"
+    assert res["draftCreated"]["node"]["title"] == "Scratchpad Idea"
+    assert res["draftCreated"]["edge"]["edgeKind"] == "ephemeral-link"
+    assert res["draftCreated"]["edge"]["label"] == "Related Project"
+
+
+def test_edge_create_undo_and_sticky_toolbar_wiring() -> None:
+    """Verify:
+    1. canvas_page.html exposes 1-click Sticky toolbar button next to Draft
+    2. canvas-state.js tracks undoMeta alongside undoStack (preserving eventIri)
+    3. openPredicatePicker uses undoLabel='Undo' and forwards eventIri to onEdgeCreated."""
+    tpl = (
+        REPO_ROOT / "backend" / "app" / "templates" / "browser" / "canvas_page.html"
+    ).read_text(encoding="utf-8")
+    assert 'data-role="canvas-add-sticky"' in tpl
+    assert "SemPKMCanvas.createSticky" in tpl
+
+    res = _run_node(
+        DOM_HARNESS_JS
+        + r"""
+const stateMod = require('./frontend/static/js/canvas/canvas-state.js');
+const promoteMod = require('./frontend/static/js/canvas/canvas-promote.js');
+
+(async () => {
+  const st = stateMod.createState('test-undo', null);
+  st.nodes = [
+    { id: 'urn:obj:a', uri: 'urn:obj:a', title: 'Alpha', x: 0, y: 0 },
+    { id: 'urn:obj:b', uri: 'urn:obj:b', title: 'Beta', x: 300, y: 0 },
+  ];
+  stateMod.resetHistory(st);
+
+  let seenOpts = null;
+  global.window.SemPKM = {
+    command: async (cmd, opts) => {
+      seenOpts = opts;
+      return {
+        results: [{ iri: 'urn:edge:1', event_iri: 'urn:sempkm:event:edge-42', command: 'edge.create' }],
+        event_iri: 'urn:sempkm:event:edge-42',
+      };
+    },
+  };
+  global.apiFetch = async () => ({
+    ok: true,
+    json: async () => ({
+      predicates: [
+        { predicate: 'http://purl.org/dc/terms/references', label: 'References', qname: 'dcterms:references', source: 'common' },
+      ],
+    }),
+  });
+
+  let callbackMeta = null;
+  const pop = promoteMod.openPredicatePicker(st, st.nodes[0], st.nodes[1], 100, 100, {
+    onEdgeCreated: (edge, meta) => {
+      callbackMeta = meta;
+      stateMod.pushHistory(st, { eventIri: meta.eventIri, label: 'Connected cards' });
+    },
+  });
+  await new Promise(r => setTimeout(r, 15));
+  pop.querySelector('.spatial-popover-list').dispatchEvent({
+    type: 'click',
+    target: pop.querySelector('.spatial-popover-item'),
+  });
+  await new Promise(r => setTimeout(r, 15));
+
+  const peekBeforeUndo = stateMod.peekUndoMeta(st);
+  const undoneDoc = stateMod.undo(st);
+  const peekAfterUndo = stateMod.peekUndoMeta(st);
+
+  console.log(JSON.stringify({
+    undoLabel: seenOpts ? seenOpts.undoLabel : null,
+    callbackMeta,
+    peekBeforeUndo,
+    edgesAfterUndo: undoneDoc ? undoneDoc.edges.length : -1,
+    peekAfterUndo,
+  }));
+})();
+"""
+    )
+    assert res["undoLabel"] == "Undo"
+    assert res["callbackMeta"]["eventIri"] == "urn:sempkm:event:edge-42"
+    assert res["peekBeforeUndo"]["eventIri"] == "urn:sempkm:event:edge-42"
+    assert res["edgesAfterUndo"] == 0
+    assert res["peekAfterUndo"] is None
+
+
