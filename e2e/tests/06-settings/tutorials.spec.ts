@@ -78,7 +78,8 @@ test.describe('Tutorials and Docs', () => {
     await waitForWorkspace(ownerPage);
     await ownerPage.evaluate(() => {
       const w = window as any;
-      if (typeof w.openDocsTab === 'function') w.openDocsTab();
+      const fn = (w.SemPKM && w.SemPKM.openDocsTab) || w.openDocsTab;
+      if (typeof fn === 'function') fn();
     });
     await waitForIdle(ownerPage);
 
@@ -112,7 +113,8 @@ test.describe('Tutorials and Docs', () => {
     await ownerPage.evaluate(() => localStorage.removeItem('sempkm_walkthrough_progress'));
     await ownerPage.evaluate(() => {
       const w = window as any;
-      if (typeof w.openDocsTab === 'function') w.openDocsTab();
+      const fn = (w.SemPKM && w.SemPKM.openDocsTab) || w.openDocsTab;
+      if (typeof fn === 'function') fn();
     });
     await waitForIdle(ownerPage);
 
