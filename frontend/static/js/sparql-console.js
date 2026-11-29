@@ -22,21 +22,24 @@ try {
   console.warn("SPARQL language extension failed to load, using plain text:", e);
 }
 
-// --- Theme Compartment ---
+// --- Theme Compartment (uses CSS custom properties from theme.css) ---
 var themeCompartment = new Compartment();
 
 var darkEditorTheme = EditorView.theme({
-  '&': { backgroundColor: '#282c34', color: '#abb2bf' },
-  '.cm-cursor, .cm-dropCursor': { borderLeftColor: '#56b6c2' },
-  '.cm-gutters': { backgroundColor: '#21252b', color: '#5c6370', borderRight: '1px solid #3e4452' },
-  '.cm-activeLineGutter': { backgroundColor: '#2c313a' },
-  '.cm-activeLine': { backgroundColor: '#2c313a' },
-  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': { backgroundColor: '#3E4451' }
+  '&': { backgroundColor: 'var(--color-surface)', color: 'var(--color-text)' },
+  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--color-accent)' },
+  '.cm-gutters': { backgroundColor: 'var(--color-surface-recessed)', color: 'var(--color-text-muted)', borderRight: '1px solid var(--color-border)' },
+  '.cm-activeLineGutter': { backgroundColor: 'var(--color-surface-raised)' },
+  '.cm-activeLine': { backgroundColor: 'var(--color-surface-raised)' },
+  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': { backgroundColor: 'var(--color-accent-muted)' }
 }, { dark: true });
 
 var lightEditorTheme = EditorView.theme({
-  '&': { backgroundColor: '#ffffff', color: '#1a1a2e' },
-  '.cm-gutters': { backgroundColor: '#f8f9fb', color: '#666', borderRight: '1px solid #e0e0e0' }
+  '&': { backgroundColor: 'var(--color-surface)', color: 'var(--color-text)' },
+  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--color-accent)' },
+  '.cm-gutters': { backgroundColor: 'var(--color-surface-recessed)', color: 'var(--color-text-muted)', borderRight: '1px solid var(--color-border)' },
+  '.cm-activeLineGutter': { backgroundColor: 'var(--color-surface-raised)' },
+  '.cm-activeLine': { backgroundColor: 'var(--color-surface-raised)' }
 }, { dark: false });
 
 function getCurrentTheme() {
@@ -263,14 +266,26 @@ function createEditor(container) {
     parent: container
   });
 
-  // Theme change listener
-  document.addEventListener('sempkm:theme-changed', function() {
+  // Theme change listener (both custom event and direct data-theme attribute mutations)
+  function _reconfigureEditorTheme() {
     if (editorView) {
       editorView.dispatch({
         effects: themeCompartment.reconfigure(getCurrentTheme())
       });
     }
-  });
+  }
+  document.addEventListener('sempkm:theme-changed', _reconfigureEditorTheme);
+  if (typeof MutationObserver !== 'undefined') {
+    var _themeObserver = new MutationObserver(function(mutations) {
+      for (var i = 0; i < mutations.length; i++) {
+        if (mutations[i].attributeName === 'data-theme') {
+          _reconfigureEditorTheme();
+          break;
+        }
+      }
+    });
+    _themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  }
 }
 
 // --- SERVICE Clause Detection & Mirror Support ---
@@ -456,7 +471,7 @@ async function executeQuery() {
             mirrorBtn.title = 'This endpoint is not in the allowlist \u2014 mirroring may be blocked';
           }
           // Re-render Lucide icons for the button
-          if (window.lucide) window.lucide.createIcons();
+          if (window.lucide) window.lucide.createIcons({ root: mirrorBtn });
         });
 
         mirrorBtn.addEventListener('click', function() {
@@ -465,7 +480,7 @@ async function executeQuery() {
         infoEl.appendChild(mirrorBtn);
 
         // Render Lucide icon immediately (allowlist check may update later)
-        if (window.lucide) window.lucide.createIcons();
+        if (window.lucide) window.lucide.createIcons({ root: mirrorBtn });
       }
     }
 
@@ -499,7 +514,7 @@ async function handleMirrorClick(btn, queryText, endpointUrl) {
   btn.disabled = true;
   var originalHtml = btn.innerHTML;
   btn.innerHTML = '<i data-lucide="loader-2"></i> Mirroring\u2026';
-  if (window.lucide) window.lucide.createIcons();
+  if (window.lucide) window.lucide.createIcons({ root: btn });
 
   try {
     var resp = await apiFetch('/api/sparql/mirror', {
@@ -514,7 +529,7 @@ async function handleMirrorClick(btn, queryText, endpointUrl) {
     var count = data.mirrored_count || 0;
     btn.innerHTML = '<i data-lucide="check"></i> <span class="sparql-mirror-success">Mirrored ' + count + ' triple' + (count !== 1 ? 's' : '') + '</span>';
     btn.classList.add('mirror-success');
-    if (window.lucide) window.lucide.createIcons();
+    if (window.lucide) window.lucide.createIcons({ root: btn });
     // Keep disabled — mirroring is done
   } catch (err) {
     if (err.status === 403) {
@@ -523,7 +538,7 @@ async function handleMirrorClick(btn, queryText, endpointUrl) {
       btn.innerHTML = '<i data-lucide="shield-alert"></i> Not allowed';
       btn.title = errDetail + '. Ask an admin to add it to the federation allowlist.';
       btn.classList.add('mirror-error');
-      if (window.lucide) window.lucide.createIcons();
+      if (window.lucide) window.lucide.createIcons({ root: btn });
       btn.disabled = false;
     } else if (err.status) {
       var errBody = '';
@@ -531,13 +546,13 @@ async function handleMirrorClick(btn, queryText, endpointUrl) {
       btn.innerHTML = '<i data-lucide="alert-triangle"></i> Error';
       btn.title = errBody;
       btn.classList.add('mirror-error');
-      if (window.lucide) window.lucide.createIcons();
+      if (window.lucide) window.lucide.createIcons({ root: btn });
       btn.disabled = false;
     } else {
       btn.innerHTML = '<i data-lucide="alert-triangle"></i> Network error';
       btn.title = err.message;
       btn.classList.add('mirror-error');
-      if (window.lucide) window.lucide.createIcons();
+      if (window.lucide) window.lucide.createIcons({ root: btn });
       btn.disabled = false;
     }
   }

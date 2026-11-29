@@ -1,0 +1,88 @@
+{# Global Quick Capture native <dialog> partial — loaded on demand by quick-capture.js.
+   Submits atomically via window.SemPKM.command([...]) using @slot:qc_1 batching. #}
+<dialog id="sempkm-quick-capture-dialog"
+        class="sempkm-dialog sempkm-quick-capture"
+        aria-labelledby="qc-dialog-title"
+        data-default-type="{{ default_type_iri }}">
+  <form id="qc-form" class="sempkm-dialog-form" novalidate>
+    <div class="sempkm-dialog-header qc-header">
+      <div class="qc-header-left">
+        <span class="qc-header-icon"><i data-lucide="zap"></i></span>
+        <h3 id="qc-dialog-title" class="sempkm-dialog-title">Quick Capture</h3>
+      </div>
+      <div class="qc-header-right">
+        <button type="button"
+                class="qc-full-form-link"
+                id="qc-open-type-picker"
+                title="Open full SHACL creation form">
+          Full form
+        </button>
+        <button type="button"
+                class="panel-btn qc-close-btn"
+                id="qc-close-btn"
+                aria-label="Close Quick Capture">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="sempkm-dialog-body qc-body">
+      <div id="qc-created-banner" class="qc-created-banner" hidden role="status" aria-live="polite">
+        <span class="qc-created-msg" id="qc-created-msg"></span>
+        <button type="button" class="qc-created-open-btn" id="qc-created-open-btn">
+          <i data-lucide="external-link"></i>
+          <span>Open</span>
+        </button>
+      </div>
+
+      <div id="qc-error-banner" class="qc-error-banner" hidden role="alert"></div>
+
+      <div class="qc-field">
+        <label for="qc-type-select" class="qc-label">Type</label>
+        <select id="qc-type-select" name="type_iri" class="sempkm-dialog-input qc-select" required>
+          {% if types %}
+            {% for t in types %}
+            <option value="{{ t.iri }}"
+                    data-type-label="{{ t.label }}"
+                    {% if t.iri == default_type_iri %}selected{% endif %}>{{ t.label }}</option>
+            {% endfor %}
+          {% else %}
+            <option value="urn:sempkm:model:basic-pkm:Note" data-type-label="Note" selected>Note</option>
+          {% endif %}
+        </select>
+      </div>
+
+      <div class="qc-field">
+        <label for="qc-title-input" class="qc-label">Title</label>
+        <input type="text"
+               id="qc-title-input"
+               name="title"
+               class="sempkm-dialog-input qc-title-input"
+               placeholder="What's on your mind?"
+               autocomplete="off"
+               required>
+      </div>
+
+      <div class="qc-field">
+        <div class="qc-label-row">
+          <label for="qc-body-input" class="qc-label">Body <span class="qc-optional">(Markdown, optional)</span></label>
+          <span class="qc-hint">Supports <code>[[wikilinks]]</code></span>
+        </div>
+        <textarea id="qc-body-input"
+                  name="body"
+                  class="sempkm-dialog-input qc-textarea"
+                  rows="5"
+                  placeholder="Write notes, bullet points, or [[links]]..."></textarea>
+      </div>
+    </div>
+
+    <div class="sempkm-dialog-actions qc-actions">
+      <span class="qc-shortcut-hint"><kbd>Ctrl/&#8984;+Enter</kbd> to save</span>
+      <div class="qc-action-buttons">
+        <button type="button" class="btn btn-secondary" id="qc-cancel-btn">Cancel</button>
+        <button type="button" class="btn btn-secondary" id="qc-create-open-btn">Create &amp; Open</button>
+        <button type="submit" class="btn btn-primary" id="qc-submit-btn">Capture</button>
+      </div>
+    </div>
+  </form>
+</dialog>

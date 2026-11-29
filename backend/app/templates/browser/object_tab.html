@@ -9,9 +9,10 @@
   <div class="object-toolbar">
     <span class="object-toolbar-title">{{ object_label }}</span>
     {% if object_type_label %}
-    <span class="object-toolbar-type" title="{{ object_iri }}" data-iri="{{ object_iri }}"
+    <span class="object-toolbar-type" role="button" tabindex="0" title="Click to copy IRI: {{ object_iri }}" aria-label="Object type {{ object_type_label }}, click to copy IRI" data-iri="{{ object_iri }}"
+          data-kbd-click="true"
           style="--type-color: {{ type_icon.color if type_icon else '' }}">
-      {% if type_icon %}<i data-lucide="{{ type_icon.icon }}"></i>{% endif %}{{ object_type_label }}
+      {% if type_icon %}<i data-lucide="{{ type_icon.icon }}"></i>{% endif %}<span class="object-toolbar-type-label">{{ object_type_label }}</span>
     </span>
     {% endif %}
     <div class="object-toolbar-actions">
@@ -19,20 +20,28 @@
       <button class="star-btn{% if is_favorite %} is-favorited{% endif %}"
               id="star-btn-{{ safe_id }}"
               data-iri="{{ object_iri }}"
-              onclick="SemPKM.toggleFavorite('{{ object_iri }}')"
-              title="{{ 'Remove from favorites' if is_favorite else 'Add to favorites' }}">
+              data-action="toggle-favorite"
+              aria-pressed="{{ 'true' if is_favorite else 'false' }}"
+              title="{{ 'Remove from favorites' if is_favorite else 'Add to favorites' }}"
+              aria-label="{{ 'Remove from favorites' if is_favorite else 'Add to favorites' }}">
         <i data-lucide="star"></i>
       </button>
 
       <button class="refresh-btn"
-              onclick="SemPKM.refreshObjectTab('{{ object_iri }}')"
-              title="Refresh">
+              data-action="refresh-object-tab"
+              data-iri="{{ object_iri }}"
+              title="Refresh object"
+              aria-label="Refresh object">
         <i data-lucide="refresh-cw"></i>
       </button>
 
       <button class="delete-btn"
-              onclick="event.stopPropagation(); SemPKM.deleteObject('{{ object_iri }}', '{{ object_label | e }}')"
-              title="Delete object">
+              data-action="delete-object"
+              data-stop-propagation="true"
+              data-iri="{{ object_iri }}"
+              data-label="{{ object_label }}"
+              title="Delete object"
+              aria-label="Delete object">
         <i data-lucide="trash-2"></i>
       </button>
 
@@ -40,22 +49,27 @@
       <button class="btn btn-sm properties-toggle-badge"
               id="props-toggle-{{ safe_id }}"
               data-object-iri="{{ object_iri }}"
+              data-iri="{{ object_iri }}"
+              data-safe-id="{{ safe_id }}"
               data-has-body="{{ 'true' if body_text and body_text.strip() else 'false' }}"
               data-property-count="{{ property_count }}"
-              onclick="SemPKM.toggleProperties('{{ safe_id }}', '{{ object_iri }}')"
-              title="Toggle properties">
-        <span class="props-badge-icon">&#9656;</span>
-        {{ property_count }} propert{{ 'y' if property_count == 1 else 'ies' }}
+              aria-expanded="false"
+              data-action="toggle-properties"
+              title="Show or hide object metadata ({{ property_count }} propert{{ 'y' if property_count == 1 else 'ies' }})">
+        <span class="props-badge-icon" aria-hidden="true"><i data-lucide="chevron-right"></i></span>
+        <span class="props-badge-action">Show</span> {{ property_count }} propert{{ 'y' if property_count == 1 else 'ies' }}
       </button>
       {% endif %}
 
       <button class="btn btn-sm mode-toggle" id="mode-toggle-{{ safe_id }}"
-              onclick="SemPKM.toggleObjectMode('{{ safe_id }}', '{{ object_iri }}')"
+              data-action="toggle-object-mode"
+              data-safe-id="{{ safe_id }}"
+              data-iri="{{ object_iri }}"
               title="Toggle Edit (Alt+E)">
         Edit
       </button>
       <button class="btn btn-sm btn-save" id="save-btn-{{ safe_id }}"
-              onclick="SemPKM.saveCurrentObject()" title="Save (Alt+S)" style="display: none;">
+              data-action="save-current-object" title="Save (Alt+S)" style="display: none;">
         Save
       </button>
     </div>
@@ -65,11 +79,11 @@
   <div class="object-flip-container" id="flip-{{ safe_id }}" data-mode="{{ mode }}" data-edit-initialized="false">
     <div class="object-flip-inner" id="flip-inner-{{ safe_id }}">
       <!-- Read-only face (front) -->
-      <div class="object-face object-face-read">
+      <div class="object-face object-face-read{% if mode != 'edit' %} face-visible{% endif %}"{% if mode == 'edit' %} inert{% endif %}>
         {% include "browser/object_read.html" %}
       </div>
-      <!-- Edit face (back, pre-rotated 180deg) -->
-      <div class="object-face object-face-edit">
+      <!-- Edit face (back, inert when hidden so Tab focus never leaks into hidden inputs) -->
+      <div class="object-face object-face-edit{% if mode == 'edit' %} face-visible{% endif %}"{% if mode != 'edit' %} inert{% endif %}>
         <div class="properties-collapsible" id="edit-props-{{ safe_id }}">
           <div class="properties-inner">
             <div class="object-form-section" id="form-section-{{ safe_id }}">
@@ -84,13 +98,16 @@
           </div>
         </div>
         <div class="object-editor-section" id="editor-section-{{ safe_id }}">
-          <div class="editor-toolbar">
-            <button type="button" class="editor-btn" onclick="SemPKM.editorAction('bold')" title="Bold (Ctrl+B)"><b>B</b></button>
-            <button type="button" class="editor-btn" onclick="SemPKM.editorAction('italic')" title="Italic (Ctrl+I)"><i>I</i></button>
-            <button type="button" class="editor-btn" onclick="SemPKM.editorAction('heading')" title="Heading">H</button>
-            <button type="button" class="editor-btn" onclick="SemPKM.editorAction('link')" title="Link">&#128279;</button>
+          <div class="editor-toolbar" role="toolbar" aria-label="Markdown formatting">
+            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="bold" title="Bold (Ctrl+B)" aria-label="Bold"><i data-lucide="bold"></i></button>
+            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i data-lucide="italic"></i></button>
+            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="heading" title="Heading" aria-label="Heading"><i data-lucide="heading-2"></i></button>
+            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="list" title="Bullet list" aria-label="Bullet list"><i data-lucide="list"></i></button>
+            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="quote" title="Blockquote" aria-label="Blockquote"><i data-lucide="quote"></i></button>
+            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="code" title="Inline code" aria-label="Inline code"><i data-lucide="code"></i></button>
+            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="link" title="Insert link" aria-label="Insert link"><i data-lucide="link"></i></button>
             <span class="editor-toolbar-separator"></span>
-            <span class="editor-status" id="editor-status"></span>
+            <span class="editor-status" id="editor-status-{{ safe_id }}"></span>
           </div>
           <div class="editor-skeleton" id="skeleton-{{ safe_id }}">
             <div class="skeleton-line" style="width: 80%"></div>
@@ -122,7 +139,7 @@
     border: 1px solid var(--color-border, #e0e0e0);
     border-top: none;
     padding: 10px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
     font-size: 0.85rem;
     resize: vertical;
   }
@@ -194,8 +211,10 @@
     });
 
     if (badge) {
-      var icon = badge.querySelector('.props-badge-icon');
-      if (icon) icon.textContent = newCollapsed ? '\u25B8' : '\u25BE';
+      badge.classList.toggle('is-expanded', !newCollapsed);
+      badge.setAttribute('aria-expanded', newCollapsed ? 'false' : 'true');
+      var actionEl = badge.querySelector('.props-badge-action');
+      if (actionEl) actionEl.textContent = newCollapsed ? 'Show' : 'Hide';
     }
 
     SemPKM.setPropsPreference(objectIri, newCollapsed);
@@ -226,8 +245,10 @@
 
     var badge = document.getElementById('props-toggle-' + safeId);
     if (badge) {
-      var icon = badge.querySelector('.props-badge-icon');
-      if (icon) icon.textContent = collapsed ? '\u25B8' : '\u25BE';
+      badge.classList.toggle('is-expanded', !collapsed);
+      badge.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      var actionEl = badge.querySelector('.props-badge-action');
+      if (actionEl) actionEl.textContent = collapsed ? 'Show' : 'Hide';
     }
   };
 </script>
@@ -240,14 +261,19 @@
     var editorId = 'editor-section-' + safeId;
     var fallbackId = 'body-fallback-' + safeId;
 
-    // Click-to-copy IRI from type badge
+    // Click-to-copy IRI from type badge (preserve child Lucide SVG icon)
     var typeEl = document.querySelector('.object-tab[data-object-iri="{{ object_iri }}"] .object-toolbar-type');
-    if (typeEl) {
+    if (typeEl && !typeEl.dataset.copyBound) {
+      typeEl.dataset.copyBound = '1';
       typeEl.addEventListener('click', function() {
         navigator.clipboard.writeText(typeEl.dataset.iri).then(function() {
-          var orig = typeEl.textContent;
-          typeEl.textContent = 'Copied!';
-          setTimeout(function() { typeEl.textContent = orig; }, 1200);
+          var labelEl = typeEl.querySelector('.object-toolbar-type-label');
+          var targetEl = labelEl || typeEl;
+          var orig = targetEl.dataset.origLabel || targetEl.textContent;
+          targetEl.dataset.origLabel = orig;
+          targetEl.textContent = 'Copied!';
+          if (typeEl._copyTimer) clearTimeout(typeEl._copyTimer);
+          typeEl._copyTimer = setTimeout(function() { targetEl.textContent = orig; }, 1200);
         });
       });
     }
@@ -266,9 +292,8 @@
         var initialContent = container.dataset.initialContent || '';
         var objectIri = container.dataset.objectIri || '';
 
-        if (typeof SemPKM.initEditor === 'function') {
-          SemPKM.initEditor(containerId, initialContent, objectIri);
-          return true;
+        if (typeof SemPKM.initEditor === 'function' && window.CM_Markdown) {
+          return !!SemPKM.initEditor(containerId, initialContent, objectIri);
         }
         return false;
       }
@@ -298,22 +323,31 @@
         if (skeleton) skeleton.style.display = 'none';
       }
 
-      // Try immediate init (editor.js may already be loaded)
+      // Try immediate init (both CM_Markdown and editor.js already loaded)
       if (initBodyEditor()) {
         hideSkeleton();
       } else {
-        // Load editor module via dynamic import with 3-second timeout
+        // Lazy-load CodeMirror bundle (via lazyLoad if present) + editor.js module with 5s timeout
         var timeout = new Promise(function(_, reject) {
-          setTimeout(function() { reject(new Error('Editor load timeout')); }, 3000);
+          setTimeout(function() { reject(new Error('Editor load timeout')); }, 5000);
         });
-        var load = import('/js/editor.js').then(function(mod) {
-          if (mod && typeof mod.initEditor === 'function') {
-            window.SemPKM.initEditor = mod.initEditor;
-            window.SemPKM.editorAction = mod.editorAction;
-            window.SemPKM.getEditor = mod.getEditor;
-            window.SemPKM.destroyEditor = mod.destroyEditor;
+        var cmReady = (!window.CM_Markdown && window.SemPKM && window.SemPKM.lazyLoad && typeof window.SemPKM.lazyLoad.ensureCodeMirror === 'function')
+          ? window.SemPKM.lazyLoad.ensureCodeMirror()
+          : Promise.resolve();
+        var load = cmReady.then(function() {
+          if (typeof SemPKM.initEditor === 'function') {
+            return initBodyEditor();
           }
-          return initBodyEditor();
+          var editorUrl = (window.SemPKM.lazyLoad && window.SemPKM.lazyLoad.resolveAsset('editor.js')) || '/js/editor.js';
+          return import(editorUrl).then(function(mod) {
+            if (mod && typeof mod.initEditor === 'function') {
+              window.SemPKM.initEditor = mod.initEditor;
+              window.SemPKM.editorAction = mod.editorAction;
+              window.SemPKM.getEditor = mod.getEditor;
+              window.SemPKM.destroyEditor = mod.destroyEditor;
+            }
+            return initBodyEditor();
+          });
         });
         Promise.race([load, timeout])
           .then(function(result) {

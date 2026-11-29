@@ -163,8 +163,9 @@ ORDER BY ?opType"""
     try:
         result = await client.query(sparql)
         for row in result.get("results", {}).get("bindings", []):
-            op = row["opType"]["value"]
-            suggestions.append({"value": op, "label": op})
+            op = row["opType"]["value"].strip()
+            if op:
+                suggestions.append({"value": op, "label": op})
     except Exception:
         logger.warning("Failed to query suggestion types from events", exc_info=True)
 
@@ -380,4 +381,9 @@ async def undo_event(
     user_iri = URIRef(f"urn:sempkm:user:{user.id}")
     event_result = await event_store.commit([compensation], performed_by=user_iri, performed_by_role=user.role)
     label_service.invalidate(event_result.affected_iris)
-    return JSONResponse(content={"status": "ok", "message": "Undo applied successfully"})
+    return JSONResponse(content={
+        "status": "ok",
+        "message": "Undo applied successfully",
+        "undo_event_iri": str(event_result.event_iri),
+        "undone_event_iri": decoded_iri,
+    })

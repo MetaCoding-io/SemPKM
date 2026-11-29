@@ -134,8 +134,8 @@
 }
 
 .vfs-tree-row.active {
-    background: var(--color-primary-bg, rgba(74, 144, 217, 0.12));
-    color: var(--color-primary, #4A90D9);
+    background: var(--color-primary-subtle);
+    color: var(--color-primary);
 }
 
 /* Indentation */
@@ -223,7 +223,7 @@
 
 .vfs-tree-separator {
     padding: 10px 12px 4px;
-    border-top: 1px solid var(--color-border-subtle, #333);
+    border-top: 1px solid var(--color-border-subtle);
     margin-top: 6px;
 }
 
@@ -232,22 +232,22 @@
     font-weight: 600;
     letter-spacing: 0.05em;
     text-transform: uppercase;
-    color: var(--color-text-faint, #888);
+    color: var(--color-text-faint);
 }
 
 .vfs-tree-icon--mount {
-    color: var(--color-primary, #4A90D9);
+    color: var(--color-primary);
 }
 
 .vfs-mount-empty {
     padding: 8px 12px;
     font-size: 0.78rem;
-    color: var(--color-text-faint, #888);
+    color: var(--color-text-faint);
     line-height: 1.5;
 }
 
 .vfs-mount-empty-link {
-    color: var(--color-primary, #4A90D9);
+    color: var(--color-primary);
     text-decoration: none;
 }
 
@@ -261,7 +261,7 @@
 
 @keyframes vfs-mount-pulse {
     0% { background: transparent; }
-    50% { background: var(--color-primary-soft, rgba(74, 144, 217, 0.1)); }
+    50% { background: var(--color-primary-subtle); }
     100% { background: transparent; }
 }
 
@@ -278,7 +278,7 @@
 
 .vfs-resize-handle:hover,
 .vfs-resize-handle.dragging {
-    background: var(--color-primary, #4A90D9);
+    background: var(--color-primary);
 }
 
 /* ── Editor pane (right) ─────────────────────── */
@@ -364,7 +364,7 @@
 .vfs-tab.active {
     background: var(--tab-active-bg, var(--color-surface));
     color: var(--color-text);
-    border-bottom: 2px solid var(--color-primary, #4A90D9);
+    border-bottom: 2px solid var(--color-primary);
 }
 
 .vfs-tab-label {
@@ -498,7 +498,7 @@
 }
 
 .vfs-editor-status.saving {
-    color: var(--color-primary, #4A90D9);
+    color: var(--color-primary);
 }
 
 .vfs-editor-status.saved {
@@ -535,7 +535,7 @@
 
 .vfs-split-handle:hover,
 .vfs-split-handle.dragging {
-    background: var(--color-primary, #4A90D9);
+    background: var(--color-primary);
 }
 
 .vfs-split-right {
@@ -611,7 +611,7 @@
 
 .vfs-tab-preview-btn.active {
     opacity: 1;
-    color: var(--color-primary, #4A90D9);
+    color: var(--color-primary);
 }
 
 .vfs-tab-preview-btn svg {
@@ -627,7 +627,7 @@
     width: 18px;
     height: 18px;
     border: 2px solid var(--color-border);
-    border-top-color: var(--color-primary, #4A90D9);
+    border-top-color: var(--color-primary);
     border-radius: 50%;
     animation: vfs-spin 0.6s linear infinite;
     flex-shrink: 0;

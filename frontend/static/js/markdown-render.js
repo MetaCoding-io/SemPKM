@@ -8,37 +8,265 @@
 (function () {
   'use strict';
 
+  window.SemPKM = window.SemPKM || {};
+
   var _marked = null;
+  var _wikilinkResolveCache = {};
+
+  function _escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function _isWikilinkIri(value) {
+    return /^(?:https?:\/\/|urn:)/i.test(String(value || '').trim());
+  }
 
   /**
-   * Lazily initialize the Marked instance with highlight.js integration.
-   * Returns null if CDN libraries are not yet loaded.
+   * Parse the inner content of a `[[...]]` wikilink token.
+   *
+   * Supports:
+   *   - `[[Title]]` -> { iri: '', title: 'Title', display: 'Title' }
+   *   - `[[Title|Alias]]` -> { iri: '', title: 'Title', display: 'Alias' }
+   *   - `[[Title#Heading]]` -> { iri: '', title: 'Title', display: 'Title#Heading' }
+   *   - `[[Title#Heading|Alias]]` -> { iri: '', title: 'Title', display: 'Alias' }
+   *   - `[[iri|Title]]` -> { iri: 'iri', title: 'Title', display: 'Title' }
+   *   - `[[iri]]` -> { iri: 'iri', title: 'iri', display: 'iri' }
+   *
+   * @param {string} inner - Text between `[[` and `]]`
+   * @returns {{ iri: string, title: string, display: string } | null}
+   */
+  function parseWikilinkToken(inner) {
+    if (typeof inner !== 'string') return null;
+    var trimmed = inner.trim();
+    if (!trimmed || trimmed.indexOf('[') !== -1 || trimmed.indexOf(']') !== -1) {
+      return null;
+    }
+
+    var pipeIdx = trimmed.indexOf('|');
+    var rawTarget = (pipeIdx !== -1 ? trimmed.slice(0, pipeIdx) : trimmed).trim();
+    var rawAlias = (pipeIdx !== -1 ? trimmed.slice(pipeIdx + 1) : '').trim();
+    if (!rawTarget) return null;
+
+    if (_isWikilinkIri(rawTarget)) {
+      var iriDisplay = rawAlias || rawTarget;
+      return {
+        iri: rawTarget,
+        title: iriDisplay,
+        display: iriDisplay
+      };
+    }
+
+    var hashIdx = rawTarget.indexOf('#');
+    var targetTitle = (hashIdx !== -1 ? rawTarget.slice(0, hashIdx) : rawTarget).trim();
+    if (!targetTitle) return null;
+
+    return {
+      iri: '',
+      title: targetTitle,
+      display: rawAlias || rawTarget
+    };
+  }
+
+  /**
+   * Marked inline extension converting `[[Title]]`, `[[Title|Alias]]`,
+   * `[[Title#Heading]]`, and `[[iri|Title]]` into clickable `.sempkm-wikilink`
+   * anchors while leaving `![[embeds]]`, inline code, and fenced code blocks untouched.
+   */
+  function _createWikilinkExtension() {
+    return {
+      name: 'sempkmWikilink',
+      level: 'inline',
+      start: function (src) {
+        var m = src.match(/!?\[\[/);
+        return m ? m.index : undefined;
+      },
+      tokenizer: function (src) {
+        // Leave image embeds `![[...]]` untouched as plain text
+        var embedMatch = src.match(/^!\[\[[^\]\n]+\]\]/);
+        if (embedMatch) {
+          return {
+            type: 'text',
+            raw: embedMatch[0],
+            text: embedMatch[0]
+          };
+        }
+
+        var match = src.match(/^\[\[([^\]\n]+)\]\]/);
+        if (!match) return undefined;
+
+        var parsed = parseWikilinkToken(match[1]);
+        if (!parsed) return undefined;
+
+        return {
+          type: 'sempkmWikilink',
+          raw: match[0],
+          iri: parsed.iri,
+          title: parsed.title,
+          display: parsed.display
+        };
+      },
+      renderer: function (token) {
+        var displayHtml = _escapeHtml(token.display || token.title || token.iri);
+        var titleAttr = _escapeHtml(token.title || token.display || token.iri);
+        if (token.iri) {
+          var iriAttr = _escapeHtml(token.iri);
+          return '<a href="#" class="sempkm-wikilink" data-wikilink-iri="' + iriAttr +
+            '" data-wikilink-title="' + titleAttr + '">' + displayHtml + '</a>';
+        }
+        return '<a href="#" class="sempkm-wikilink" data-wikilink-title="' + titleAttr +
+          '">' + displayHtml + '</a>';
+      }
+    };
+  }
+
+  /**
+   * Lazily initialize the Marked instance with highlight.js integration and
+   * SemPKM [[wikilink]] inline support.
+   * Returns null if marked is not yet loaded.
    */
   function getMarked() {
     if (_marked) return _marked;
 
-    if (typeof globalThis.marked === 'undefined' ||
-        typeof globalThis.markedHighlight === 'undefined') {
+    if (typeof globalThis.marked === 'undefined') {
       return null;
     }
 
     var Marked = globalThis.marked.Marked;
-    var markedHighlight = globalThis.markedHighlight.markedHighlight;
+    if (typeof Marked !== 'function') {
+      return null;
+    }
 
-    _marked = new Marked(
-      markedHighlight({
-        emptyLangClass: 'hljs',
-        langPrefix: 'hljs language-',
-        highlight: function (code, lang) {
-          if (typeof hljs === 'undefined') return code;
-          var language = hljs.getLanguage(lang) ? lang : 'plaintext';
-          return hljs.highlight(code, { language: language }).value;
-        }
-      })
-    );
+    if (typeof globalThis.markedHighlight !== 'undefined' &&
+        typeof globalThis.markedHighlight.markedHighlight === 'function') {
+      var markedHighlight = globalThis.markedHighlight.markedHighlight;
+      _marked = new Marked(
+        markedHighlight({
+          emptyLangClass: 'hljs',
+          langPrefix: 'hljs language-',
+          highlight: function (code, lang) {
+            if (typeof hljs === 'undefined') return code;
+            var language = hljs.getLanguage(lang) ? lang : 'plaintext';
+            return hljs.highlight(code, { language: language }).value;
+          }
+        })
+      );
+    } else {
+      _marked = new Marked();
+    }
 
+    _marked.use({ extensions: [_createWikilinkExtension()] });
     return _marked;
   }
+
+  function _sanitizeHtml(rawHtml) {
+    if (typeof DOMPurify !== 'undefined' && typeof DOMPurify.sanitize === 'function') {
+      return DOMPurify.sanitize(rawHtml, {
+        ADD_ATTR: ['data-wikilink-iri', 'data-wikilink-title']
+      });
+    }
+    return rawHtml;
+  }
+
+  function _resolveWikilinkTitle(title) {
+    var key = String(title || '').trim().toLowerCase();
+    if (!key) return Promise.resolve(null);
+    if (_wikilinkResolveCache[key]) {
+      return Promise.resolve(_wikilinkResolveCache[key]);
+    }
+
+    var fetchFn = (window.SemPKM && window.SemPKM.apiFetch) || window.apiFetch || window.fetch;
+    if (typeof fetchFn !== 'function') {
+      return Promise.resolve(null);
+    }
+
+    var suggestUrl = '/api/objects/suggest?q=' + encodeURIComponent(title) + '&limit=10';
+    return Promise.resolve(fetchFn(suggestUrl, { credentials: 'same-origin', silent: true }))
+      .then(function (resp) { return resp && resp.ok ? resp.json() : []; })
+      .catch(function () { return []; })
+      .then(function (items) {
+        if (Array.isArray(items) && items.length > 0) {
+          for (var i = 0; i < items.length; i++) {
+            var item = items[i];
+            if (item && item.iri && String(item.title || '').trim().toLowerCase() === key) {
+              var found = { iri: item.iri, title: item.title || title };
+              _wikilinkResolveCache[key] = found;
+              return found;
+            }
+          }
+        }
+        // Fallback to exact RDF label lookup via canvas resolve-wikilinks endpoint
+        return Promise.resolve(fetchFn('/api/canvas/resolve-wikilinks', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ titles: [title] }),
+          silent: true
+        }))
+          .then(function (resp) { return resp && resp.ok ? resp.json() : null; })
+          .catch(function () { return null; })
+          .then(function (data) {
+            var iri = data && data.resolved ? data.resolved[title] : null;
+            if (iri) {
+              var resolved = { iri: iri, title: title };
+              _wikilinkResolveCache[key] = resolved;
+              return resolved;
+            }
+            return null;
+          });
+      });
+  }
+
+  function _installWikilinkClickHandler() {
+    if (typeof document === 'undefined' || !document.addEventListener) return;
+    if (window.SemPKM._wikilinkClickInit) return;
+    window.SemPKM._wikilinkClickInit = true;
+
+    document.addEventListener('click', function (e) {
+      if (!e.target || typeof e.target.closest !== 'function') return;
+      var link = e.target.closest('a.sempkm-wikilink');
+      if (!link) return;
+      e.preventDefault();
+
+      var openTab = window.SemPKM && typeof window.SemPKM.openTab === 'function'
+        ? window.SemPKM.openTab
+        : null;
+      var directIri = link.getAttribute('data-wikilink-iri') || '';
+      var title = link.getAttribute('data-wikilink-title') || (link.textContent || '').trim();
+
+      if (directIri) {
+        if (openTab) openTab(directIri, title || directIri);
+        return;
+      }
+
+      if (!title || link.classList.contains('is-resolving')) return;
+      link.classList.add('is-resolving');
+      _resolveWikilinkTitle(title)
+        .then(function (match) {
+          link.classList.remove('is-resolving');
+          if (match && match.iri) {
+            link.setAttribute('data-wikilink-iri', match.iri);
+            if (openTab) openTab(match.iri, match.title || title);
+          } else if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+            window.SemPKM.showToast('Object not found: ' + title);
+          }
+        })
+        .catch(function () {
+          link.classList.remove('is-resolving');
+          if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+            window.SemPKM.showToast('Could not open wikilink: ' + title);
+          }
+        });
+    });
+  }
+
+  _installWikilinkClickHandler();
+
+  window.SemPKM.parseWikilinkToken = parseWikilinkToken;
 
   // ── Callouts: blockquotes that open with a bold label become Bootstrap-style
   //    alerts. Warning/Important/Caution/Danger -> red with "!", Tip/Example ->
@@ -69,6 +297,22 @@
   window.SemPKM.decorateCallouts = decorateCallouts;
 
   /**
+   * Render a Markdown string into sanitized HTML (including [[wikilinks]]).
+   * Returns null if marked is not yet loaded.
+   *
+   * @param {string} rawText - Raw Markdown text
+   * @returns {string|null} Sanitized HTML string, or null if marked unavailable
+   */
+  window.SemPKM.renderMarkdownToHtml = function (rawText) {
+    rawText = rawText || '';
+    if (!rawText.trim()) return '';
+    var md = getMarked();
+    if (!md) return null;
+    var rawHtml = md.parse(rawText);
+    return _sanitizeHtml(rawHtml);
+  };
+
+  /**
    * Render a Markdown string into a target element.
    *
    * @param {string} rawText  - Raw Markdown text
@@ -84,21 +328,14 @@
       return;
     }
 
-    var md = getMarked();
-    if (!md) {
+    var safeHtml = window.SemPKM.renderMarkdownToHtml(rawText);
+    if (safeHtml === null) {
       // Fallback: show raw text if libraries not loaded
       target.textContent = rawText;
       return;
     }
 
-    var rawHtml = md.parse(rawText);
-
-    // Sanitize to prevent XSS from user-generated Markdown content
-    if (typeof DOMPurify !== 'undefined') {
-      rawHtml = DOMPurify.sanitize(rawHtml);
-    }
-
-    target.innerHTML = rawHtml;
+    target.innerHTML = safeHtml;
   };
 
   /**
@@ -156,15 +393,11 @@
     apiFetch(url, { silent: true })
       .then(function (response) { return response.text(); })
       .then(function (rawText) {
-        var md = getMarked();
-        if (!md) {
+        var rawHtml = window.SemPKM.renderMarkdownToHtml(rawText);
+        if (rawHtml === null) {
           // Fallback: show raw text if CDN not loaded
           target.textContent = rawText;
           return;
-        }
-        var rawHtml = md.parse(rawText);
-        if (typeof DOMPurify !== 'undefined') {
-          rawHtml = DOMPurify.sanitize(rawHtml);
         }
         target.innerHTML = rawHtml;
         decorateCallouts(target);

@@ -4,12 +4,14 @@
 
 {% if workflows %}
   {% for wf in workflows %}
-  <div class="tree-leaf" onclick="openWorkflowTab('{{ wf.id }}', '{{ wf.name | e }}')">
-    <i data-lucide="git-branch" class="tree-icon"></i>
+  <div class="tree-leaf" role="button" tabindex="0"
+       data-action="open-workflow-tab" data-workflow-id="{{ wf.id }}" data-label="{{ wf.name }}"
+       onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
+    <i data-lucide="git-branch" class="tree-icon" aria-hidden="true"></i>
     <span class="tree-label" title="{{ wf.description | e if wf.description else wf.name | e }}">{{ wf.name }}</span>
-    <button class="tree-leaf-action btn-icon" title="Delete workflow"
+    <button type="button" class="tree-leaf-action btn-icon" title="Delete workflow" aria-label="Delete workflow {{ wf.name | e }}"
             onclick="event.stopPropagation(); SemPKM._deleteWorkflow('{{ wf.id }}', '{{ wf.name | e }}')">
-      <i data-lucide="trash-2"></i>
+      <i data-lucide="trash-2" aria-hidden="true"></i>
     </button>
   </div>
   {% endfor %}

@@ -34,7 +34,7 @@ WebDAV uses HTTP Basic authentication. Your password is an API token, not your a
 You can also generate a token via the API:
 
 ```bash
-curl -X POST http://localhost:3901/api/auth/tokens \
+curl -X POST http://localhost:4000/api/auth/tokens \
   -H "Content-Type: application/json" \
   -H "Cookie: sempkm_session=<your-session-cookie>" \
   -d '{"name": "WebDAV mount"}'
@@ -47,7 +47,7 @@ The token is shown exactly once -- save it somewhere safe.
 1. Open **Finder**
 2. Press **Cmd+K** or go to **Go > Connect to Server**
 3. Enter the server address:
-   - Local development: `http://localhost:3901/dav/`
+   - Local development: `http://localhost:4000/dav/`
    - Production: `https://your-domain.com/dav/`
 4. Click **Connect**
 5. When prompted for credentials:
@@ -61,14 +61,14 @@ The knowledge base appears as a mounted drive in Finder's sidebar.
 1. Open **File Explorer**
 2. Right-click **This PC** and select **Map Network Drive**
 3. Enter the folder path:
-   - `http://localhost:3901/dav/` (local) or `https://your-domain.com/dav/` (production)
+   - `http://localhost:4000/dav/` (local) or `https://your-domain.com/dav/` (production)
 4. Check **Connect using different credentials**
 5. Enter your SemPKM email and API token when prompted
 
 Alternatively, use the command line:
 
 ```cmd
-net use Z: http://localhost:3901/dav/ /user:you@example.com YOUR_TOKEN
+net use Z: http://localhost:4000/dav/ /user:you@example.com YOUR_TOKEN
 ```
 
 ## Connecting from Linux
@@ -78,13 +78,13 @@ net use Z: http://localhost:3901/dav/ /user:you@example.com YOUR_TOKEN
 1. Open **Files**
 2. Click **Other Locations** in the sidebar
 3. In the **Connect to Server** field at the bottom, enter:
-   - `dav://localhost:3901/dav/` (local) or `davs://your-domain.com/dav/` (production)
+   - `dav://localhost:4000/dav/` (local) or `davs://your-domain.com/dav/` (production)
 4. Enter your email and API token when prompted
 
 ### Command Line (cadaver)
 
 ```bash
-cadaver http://localhost:3901/dav/
+cadaver http://localhost:4000/dav/
 # Username: you@example.com
 # Password: <your API token>
 ```
@@ -92,7 +92,7 @@ cadaver http://localhost:3901/dav/
 ### Mount via davfs2
 
 ```bash
-sudo mount -t davfs http://localhost:3901/dav/ /mnt/sempkm
+sudo mount -t davfs http://localhost:4000/dav/ /mnt/sempkm
 # Enter email and token when prompted
 ```
 
@@ -174,7 +174,7 @@ In addition to the default model-based mount (which projects your Mental Model t
 
 ### Viewing Mounts in the Explorer
 
-Custom mounts appear in the Object Explorer when you select **VFS Mounts** mode from the mode dropdown. The explorer shows:
+Custom mounts appear in the **VFS Browser** (`/browser/vfs`) and can be browsed in the Object Explorer via the **Explorer Config Builder** (click the settings icon in the **OBJECTS** header to choose grouping/mount presets). The VFS Browser shows:
 
 - **Model mounts** at the top — read-only directory trees generated from your installed Mental Models (shown with a "System" badge and dashed border)
 - **Custom mounts** below — your user-defined mounts with Edit and Delete actions

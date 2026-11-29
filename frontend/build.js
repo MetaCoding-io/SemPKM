@@ -44,25 +44,57 @@ async function build() {
   const startTime = Date.now();
   const manifest = {};
 
-  // Clean dist/
-  if (fs.existsSync(DIST)) {
-    fs.rmSync(DIST, { recursive: true });
-  }
+  // Ensure dist/ exists in-place (preserving directory inode for Docker bind mounts)
   fs.mkdirSync(DIST, { recursive: true });
 
   console.log('Building SemPKM frontend assets...\n');
 
   // =========================================================================
-  // 1. VENDOR JS BUNDLE — concatenated in dependency order
+  // 1. CORE VENDOR JS BUNDLE — lean shell-boot dependencies only
+  //    Heavy domain libraries (cytoscape/dagre/fcose, highlight.js, driver.js)
+  //    are split into dedicated lazy bundles below and loaded on demand via
+  //    window.SemPKM.lazyLoad.
   // =========================================================================
-  console.log('1. Building vendor JS bundle...');
+  console.log('1. Building core-vendor JS bundle...');
 
-  // These are all UMD/IIFE and can be concatenated directly
-  const vendorJsSources = [
+  const coreVendorJsSources = [
     // htmx (IIFE, registers window.htmx)
     'htmx.org/dist/htmx.min.js',
-    // split.js (IIFE, registers window.Split)
-    'split.js/dist/split.min.js',
+    // marked UMD (registers window.marked)
+    'marked/lib/marked.umd.js',
+    // marked-highlight UMD
+    'marked-highlight/lib/index.umd.js',
+    // DOMPurify (UMD, registers window.DOMPurify)
+    'dompurify/dist/purify.min.js',
+    // lucide UMD (registers window.lucide)
+    'lucide/dist/umd/lucide.min.js',
+  ];
+
+  let coreVendorConcat = '';
+  for (const src of coreVendorJsSources) {
+    const code = readVendor(src);
+    coreVendorConcat += `/* ${src} */\n${code}\n;\n`;
+  }
+
+  // Minify with keepNames for htmx compatibility
+  const coreVendorMinified = await esbuild.transform(coreVendorConcat, {
+    minify: true,
+    keepNames: true,
+    target: 'es2020',
+  });
+
+  const coreVendorJsFile = writeHashed('core-vendor', '.min.js', coreVendorMinified.code);
+  manifest['core-vendor.js'] = coreVendorJsFile;
+  // Backward-compatible alias for legacy templates (e.g. errors/403.html)
+  manifest['vendor.js'] = coreVendorJsFile;
+  console.log(`   ${coreVendorJsFile} (${(Buffer.byteLength(coreVendorMinified.code) / 1024).toFixed(0)}KB)`);
+
+  // =========================================================================
+  // 1b. LAZY VENDOR-GRAPH BUNDLE — cytoscape + fcose + dagre
+  // =========================================================================
+  console.log('1b. Building lazy vendor-graph JS bundle...');
+
+  const graphVendorSources = [
     // cytoscape (UMD, registers window.cytoscape)
     'cytoscape/dist/cytoscape.min.js',
     // cytoscape layout plugins — must load after cytoscape
@@ -72,27 +104,28 @@ async function build() {
     // dagre + cytoscape-dagre — must load after cytoscape
     'dagre/dist/dagre.min.js',
     'cytoscape-dagre/cytoscape-dagre.js',
-    // marked UMD (registers window.marked)
-    'marked/lib/marked.umd.js',
-    // marked-highlight UMD
-    'marked-highlight/lib/index.umd.js',
-    // DOMPurify (UMD, registers window.DOMPurify)
-    'dompurify/dist/purify.min.js',
-    // lucide UMD (registers window.lucide)
-    'lucide/dist/umd/lucide.min.js',
-    // driver.js IIFE
-    'driver.js/dist/driver.js.iife.js',
   ];
 
-  // Concatenate UMD/IIFE sources with separators
-  let vendorConcat = '';
-  for (const src of vendorJsSources) {
+  let graphVendorConcat = '';
+  for (const src of graphVendorSources) {
     const code = readVendor(src);
-    vendorConcat += `/* ${src} */\n${code}\n;\n`;
+    graphVendorConcat += `/* ${src} */\n${code}\n;\n`;
   }
 
-  // highlight.js needs esbuild bundling (CJS module, not UMD)
-  // Bundle it as IIFE that assigns to window.hljs
+  const graphVendorMinified = await esbuild.transform(graphVendorConcat, {
+    minify: true,
+    target: 'es2020',
+  });
+
+  const graphVendorJsFile = writeHashed('vendor-graph', '.min.js', graphVendorMinified.code);
+  manifest['vendor-graph.js'] = graphVendorJsFile;
+  console.log(`   ${graphVendorJsFile} (${(Buffer.byteLength(graphVendorMinified.code) / 1024).toFixed(0)}KB)`);
+
+  // =========================================================================
+  // 1c. LAZY VENDOR-HIGHLIGHT BUNDLE — highlight.js (window.hljs)
+  // =========================================================================
+  console.log('1c. Building lazy vendor-highlight JS bundle...');
+
   const hljsEntryContent = `
     var hljs = require('highlight.js/lib/common');
     if (typeof window !== 'undefined') { window.hljs = hljs; }
@@ -113,53 +146,34 @@ async function build() {
   fs.unlinkSync(hljsTmpEntry);
   const hljsCode = hljsResult.outputFiles[0].text;
 
-  // ninja-keys is ESM with decorators — needs esbuild bundling
-  const ninjaEntryContent = `import 'ninja-keys';`;
-  const ninjaTmpEntry = path.join(DIST, '_ninja_entry.js');
-  fs.writeFileSync(ninjaTmpEntry, ninjaEntryContent);
-
-  const ninjaResult = await esbuild.build({
-    entryPoints: [ninjaTmpEntry],
-    bundle: true,
-    format: 'iife',
-    minify: true,
-    write: false,
-    platform: 'browser',
-    target: 'es2020',
-    nodePaths: [NODE_MODULES],
-  });
-  fs.unlinkSync(ninjaTmpEntry);
-  const ninjaCode = ninjaResult.outputFiles[0].text;
-
-  // Assemble final vendor bundle: concat + hljs + ninja-keys
-  const vendorFull = vendorConcat +
-    `/* highlight.js (bundled) */\n${hljsCode}\n;\n` +
-    `/* ninja-keys (bundled) */\n${ninjaCode}\n;\n`;
-
-  // Minify the concatenated vendor bundle with keepNames for htmx compatibility
-  const vendorMinified = await esbuild.transform(vendorFull, {
-    minify: true,
-    keepNames: true,
-    target: 'es2020',
-  });
-
-  const vendorJsFile = writeHashed('vendor', '.min.js', vendorMinified.code);
-  manifest['vendor.js'] = vendorJsFile;
-  console.log(`   ${vendorJsFile} (${(Buffer.byteLength(vendorMinified.code) / 1024).toFixed(0)}KB)`);
+  const highlightVendorJsFile = writeHashed('vendor-highlight', '.min.js', hljsCode);
+  manifest['vendor-highlight.js'] = highlightVendorJsFile;
+  console.log(`   ${highlightVendorJsFile} (${(Buffer.byteLength(hljsCode) / 1024).toFixed(0)}KB)`);
 
   // =========================================================================
-  // 2. VENDOR CSS BUNDLE — driver.js CSS
+  // 1d. LAZY VENDOR-TOUR BUNDLES — driver.js JS + CSS
   // =========================================================================
-  console.log('2. Building vendor CSS bundle...');
+  console.log('1d. Building lazy vendor-tour JS/CSS bundles...');
+
+  const driverJs = readVendor('driver.js/dist/driver.js.iife.js');
+  const driverJsMinified = await esbuild.transform(driverJs, {
+    minify: true,
+    target: 'es2020',
+  });
+  const tourVendorJsFile = writeHashed('vendor-tour', '.min.js', driverJsMinified.code);
+  manifest['vendor-tour.js'] = tourVendorJsFile;
+  console.log(`   ${tourVendorJsFile} (${(Buffer.byteLength(driverJsMinified.code) / 1024).toFixed(0)}KB)`);
 
   const driverCss = readVendor('driver.js/dist/driver.css');
   const vendorCssMinified = await esbuild.transform(driverCss, {
     minify: true,
     loader: 'css',
   });
-  const vendorCssFile = writeHashed('vendor', '.min.css', vendorCssMinified.code);
-  manifest['vendor.css'] = vendorCssFile;
-  console.log(`   ${vendorCssFile}`);
+  const tourVendorCssFile = writeHashed('vendor-tour', '.min.css', vendorCssMinified.code);
+  manifest['vendor-tour.css'] = tourVendorCssFile;
+  // Backward-compatible alias for templates referencing vendor.css
+  manifest['vendor.css'] = tourVendorCssFile;
+  console.log(`   ${tourVendorCssFile}`);
 
   // =========================================================================
   // 3. WORKSPACE-VENDOR JS — dockview-core
@@ -172,14 +186,13 @@ async function build() {
   console.log(`   ${wsVendorJsFile}`);
 
   // =========================================================================
-  // 4. WORKSPACE-VENDOR CSS — dockview CSS + bridge CSS
+  // 4. WORKSPACE-VENDOR CSS — dockview-sempkm-bridge CSS
+  //    (dockview-core 8.x injects its own core styles via dockview-core.min.js)
   // =========================================================================
-  const dockviewCss = readVendor('dockview-core/dist/styles/dockview.css');
   const bridgeCss = fs.readFileSync(
     path.join(STATIC, 'css', 'dockview-sempkm-bridge.css'), 'utf8'
   );
-  const wsVendorCssConcat = `${dockviewCss}\n${bridgeCss}`;
-  const wsVendorCssMinified = await esbuild.transform(wsVendorCssConcat, {
+  const wsVendorCssMinified = await esbuild.transform(bridgeCss, {
     minify: true,
     loader: 'css',
   });
@@ -211,16 +224,36 @@ async function build() {
   console.log(`   ${gridstackCssFile}`);
 
   // =========================================================================
-  // 5b. FULLCALENDAR BUNDLE — pre-built global IIFE, just content-hash
+  // 5b. FULLCALENDAR 7 BUNDLES — Temporal polyfill + FullCalendar all/global
+  //     + classic theme JS & CSS
   // =========================================================================
-  console.log('4b. Building fullcalendar bundle...');
+  console.log('4b. Building fullcalendar bundles...');
 
-  const fullcalendarJs = fs.readFileSync(
-    path.join(NODE_MODULES, 'fullcalendar/index.global.min.js')
-  );
-  const fullcalendarJsFile = writeHashed('fullcalendar', '.min.js', fullcalendarJs);
+  const temporalGlobal = readVendor('temporal-polyfill/global.js');
+  const fullcalendarAllGlobal = readVendor('fullcalendar/all/global.js');
+  const fullcalendarThemeGlobal = readVendor('fullcalendar/themes/classic/global.js');
+  const fullcalendarConcat =
+    `/* temporal-polyfill */\nif (typeof globalThis.Temporal === 'undefined') {\n${temporalGlobal}\n}\n;\n` +
+    `/* fullcalendar/all/global.js */\n${fullcalendarAllGlobal}\n;\n` +
+    `/* fullcalendar/themes/classic/global.js */\n${fullcalendarThemeGlobal}\n;\n`;
+  const fullcalendarJsMinified = await esbuild.transform(fullcalendarConcat, {
+    minify: true,
+    target: 'es2020',
+  });
+  const fullcalendarJsFile = writeHashed('fullcalendar', '.min.js', fullcalendarJsMinified.code);
   manifest['fullcalendar.js'] = fullcalendarJsFile;
-  console.log(`   ${fullcalendarJsFile} (${(fullcalendarJs.length / 1024).toFixed(0)}KB)`);
+  console.log(`   ${fullcalendarJsFile} (${(Buffer.byteLength(fullcalendarJsMinified.code) / 1024).toFixed(0)}KB)`);
+
+  const fcSkeletonCss = readVendor('fullcalendar/skeleton.css');
+  const fcThemeCss = readVendor('fullcalendar/themes/classic/theme.css');
+  const fcPaletteCss = readVendor('fullcalendar/themes/classic/palette.css');
+  const fcCssMinified = await esbuild.transform(`${fcSkeletonCss}\n${fcThemeCss}\n${fcPaletteCss}`, {
+    minify: true,
+    loader: 'css',
+  });
+  const fullcalendarCssFile = writeHashed('fullcalendar', '.min.css', fcCssMinified.code);
+  manifest['fullcalendar.css'] = fullcalendarCssFile;
+  console.log(`   ${fullcalendarCssFile}`);
 
   // =========================================================================
   // 5c. LEAFLET + MARKERCLUSTER BUNDLES — UMD JS concat + CSS concat
@@ -274,10 +307,62 @@ async function build() {
   console.log(`   ${frappeGanttCssFile}`);
 
   // =========================================================================
-  // 5e. CODEMIRROR BUNDLES — ESM, bundled via esbuild
-  //     Two bundles: markdown (editor.js, vfs-browser.js) and sparql (sparql-console.js)
+  // 5e. CODEMIRROR BUNDLES — ESM, bundled via esbuild with shared CM6 core
+  //     codemirror-core.js holds @codemirror/{state,view,language,autocomplete,
+  //     commands,search,lint}, @lezer/{common,highlight,lr}, and codemirror once.
+  //     Language bundles (markdown, sparql) reference window.CM_Core.packages
+  //     so @codemirror/state remains a single instance and ~400KB+ is deduplicated.
   // =========================================================================
-  console.log('4e. Building CodeMirror bundles...');
+  console.log('4e. Building CodeMirror bundles (shared core + language packs)...');
+
+  const CM_CORE_PACKAGES = new Set([
+    '@codemirror/state',
+    '@codemirror/view',
+    '@codemirror/language',
+    '@codemirror/autocomplete',
+    '@codemirror/commands',
+    '@codemirror/search',
+    '@codemirror/lint',
+    '@lezer/common',
+    '@lezer/highlight',
+    '@lezer/lr',
+    'codemirror',
+  ]);
+
+  const cmCoreExternalPlugin = {
+    name: 'sempkm-cm-core-external',
+    setup(build) {
+      build.onResolve({ filter: /^(@codemirror\/|@lezer\/|codemirror$)/ }, (args) => {
+        if (CM_CORE_PACKAGES.has(args.path)) {
+          return { path: args.path, namespace: 'cm-core-shim' };
+        }
+        return null;
+      });
+      build.onLoad({ filter: /.*/, namespace: 'cm-core-shim' }, (args) => {
+        return {
+          contents: `module.exports = window.CM_Core.packages[${JSON.stringify(args.path)}];`,
+          loader: 'js',
+        };
+      });
+    },
+  };
+
+  // Shared CodeMirror 6 core bundle — IIFE, exposes window.CM_Core
+  const cmCoreResult = await esbuild.build({
+    entryPoints: [path.join(__dirname, 'src', 'codemirror-core-entry.js')],
+    bundle: true,
+    format: 'iife',
+    globalName: 'CM_Core',
+    minify: true,
+    write: false,
+    platform: 'browser',
+    target: 'es2020',
+    nodePaths: [NODE_MODULES],
+  });
+  const cmCoreCode = cmCoreResult.outputFiles[0].text;
+  const cmCoreFile = writeHashed('codemirror-core', '.min.js', cmCoreCode);
+  manifest['codemirror-core.js'] = cmCoreFile;
+  console.log(`   ${cmCoreFile} (${(Buffer.byteLength(cmCoreCode) / 1024).toFixed(0)}KB)`);
 
   // CodeMirror Markdown bundle — IIFE, exposes window.CM_Markdown
   const cmMarkdownResult = await esbuild.build({
@@ -290,6 +375,7 @@ async function build() {
     platform: 'browser',
     target: 'es2020',
     nodePaths: [NODE_MODULES],
+    plugins: [cmCoreExternalPlugin],
   });
   const cmMarkdownCode = cmMarkdownResult.outputFiles[0].text;
   const cmMarkdownFile = writeHashed('codemirror-markdown', '.min.js', cmMarkdownCode);
@@ -307,6 +393,7 @@ async function build() {
     platform: 'browser',
     target: 'es2020',
     nodePaths: [NODE_MODULES],
+    plugins: [cmCoreExternalPlugin],
   });
   const cmSparqlCode = cmSparqlResult.outputFiles[0].text;
   const cmSparqlFile = writeHashed('codemirror-sparql', '.min.js', cmSparqlCode);
@@ -353,9 +440,42 @@ async function build() {
 
   const jsDir = path.join(STATIC, 'js');
   const jsFiles = fs.readdirSync(jsDir).filter(f => f.endsWith('.js')).sort();
+  const canvasModulesDir = path.join(jsDir, 'canvas');
+  const CANVAS_MODULE_ORDER = [
+    'canvas-state.js',
+    'canvas-viewport.js',
+    'canvas-edges.js',
+    'canvas-nodes.js',
+    'canvas-embeds.js',
+    'canvas-lod.js',
+    'canvas-frames.js',
+    'canvas-mindmap.js',
+    'canvas-promote.js',
+    'canvas-convo.js',
+    'canvas-interop.js',
+    'canvas-engine.js',
+  ];
 
   for (const file of jsFiles) {
-    const src = fs.readFileSync(path.join(jsDir, file), 'utf8');
+    let src = fs.readFileSync(path.join(jsDir, file), 'utf8');
+
+    // Bundle modular canvas/ helpers ahead of canvas.js so production builds
+    // serve a single minified content-hashed canvas-<hash>.min.js while dev
+    // mode loads /js/canvas/*.js seamlessly.
+    if (file === 'canvas.js' && fs.existsSync(canvasModulesDir)) {
+      const present = fs.readdirSync(canvasModulesDir).filter(f => f.endsWith('.js')).sort();
+      const ordered = [
+        ...CANVAS_MODULE_ORDER.filter(f => present.includes(f)),
+        ...present.filter(f => !CANVAS_MODULE_ORDER.includes(f)),
+      ];
+      let bundleParts = '';
+      for (const modFile of ordered) {
+        const modSrc = fs.readFileSync(path.join(canvasModulesDir, modFile), 'utf8');
+        bundleParts += `/* canvas/${modFile} */\n${modSrc}\n;\n`;
+      }
+      src = `${bundleParts}/* canvas.js */\n${src}`;
+    }
+
     const result = await esbuild.transform(src, {
       minify: true,
       target: 'esnext',
@@ -393,16 +513,10 @@ async function build() {
   // =========================================================================
   // 10. WRITE MANIFEST
   // =========================================================================
-  console.log('\n9. Writing manifest.json...');
-
-  const manifestJson = JSON.stringify(manifest, null, 2);
-  fs.writeFileSync(path.join(DIST, 'manifest.json'), manifestJson);
-  console.log(`   ${Object.keys(manifest).length} entries`);
-
   // =========================================================================
   // 10a. STABLE-NAMED COPIES — for static HTML files that can't use manifest
   // =========================================================================
-  console.log('9a. Creating stable-named copies for static HTML...');
+  console.log('\n9. Creating stable-named copies for static HTML...');
 
   // vendor.min.js — used by frontend/static/index.html (dev console)
   fs.copyFileSync(
@@ -412,21 +526,49 @@ async function build() {
   console.log('   vendor.min.js');
 
   // =========================================================================
-  // 11. GENERATE .gz PRE-COMPRESSED SIBLINGS (D269)
+  // 10b. ATOMIC MANIFEST SWAP — write temp then rename so live readers never
+  //      see a partial manifest or missing referenced asset
+  // =========================================================================
+  console.log('9a. Writing manifest.json...');
+
+  const manifestJson = JSON.stringify(manifest, null, 2);
+  const manifestTmp = path.join(DIST, '.manifest.json.tmp');
+  fs.writeFileSync(manifestTmp, manifestJson);
+  fs.renameSync(manifestTmp, path.join(DIST, 'manifest.json'));
+  console.log(`   ${Object.keys(manifest).length} entries`);
+
+  // =========================================================================
+  // 11. GENERATE .gz PRE-COMPRESSED SIBLINGS (D269) & PRUNE STALE ASSETS
   // =========================================================================
   console.log('10. Generating .gz pre-compressed files...');
 
-  const distFiles = fs.readdirSync(DIST).filter(f =>
-    f.endsWith('.js') || f.endsWith('.css') || f.endsWith('.json')
-  );
+  const currentOutputs = new Set([
+    ...Object.values(manifest),
+    'vendor.min.js',
+    'manifest.json',
+  ]);
 
   let gzCount = 0;
-  for (const file of distFiles) {
+  for (const file of currentOutputs) {
     const filePath = path.join(DIST, file);
-    execSync(`gzip -k -9 "${filePath}"`);
-    gzCount++;
+    if (fs.existsSync(filePath)) {
+      execSync(`gzip -f -k -9 "${filePath}"`);
+      gzCount++;
+    }
   }
   console.log(`   ${gzCount} .gz files created`);
+
+  // Prune stale hashed files left over from prior builds while keeping dist/ inode intact
+  const keepFiles = new Set();
+  for (const file of currentOutputs) {
+    keepFiles.add(file);
+    keepFiles.add(`${file}.gz`);
+  }
+  for (const existing of fs.readdirSync(DIST)) {
+    if (!keepFiles.has(existing)) {
+      fs.rmSync(path.join(DIST, existing), { recursive: true, force: true });
+    }
+  }
 
   // =========================================================================
   // DONE

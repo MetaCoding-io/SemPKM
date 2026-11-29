@@ -1,8 +1,27 @@
-<div class="view-flex-column">
+<div class="view-flex-column calendar-view-root" style="display:flex;flex-direction:column;height:100%;width:100%;min-height:0;">
 {% if is_generic | default(false) %}
 {% include "browser/type_filter_dropdown.html" %}
 {% endif %}
 {% include "browser/view_toolbar.html" %}
+<script>
+(function() {
+    var root = document.currentScript ? document.currentScript.closest('.calendar-view-root') : null;
+    if (!root) return;
+    function _humanizeLabel(raw) {
+        if (!raw) return raw;
+        var s = String(raw).trim();
+        if (s.indexOf('://') !== -1 || s.indexOf('urn:') === 0 || (s.indexOf(':') !== -1 && s.indexOf(' ') === -1)) {
+            var seg = s.split('#').pop().split('/').pop().split(':').pop();
+            seg = seg.replace(/Shape$/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim();
+            return seg || s;
+        }
+        return s.replace(/\s+Shape$/, '');
+    }
+    root.querySelectorAll('.type-filter-select option').forEach(function(opt) {
+        if (opt.value) opt.textContent = _humanizeLabel(opt.textContent);
+    });
+})();
+</script>
 
 {% if error_message is defined and error_message %}
 <div class="view-empty-state">
@@ -10,22 +29,47 @@
 </div>
 
 {% elif date_fields %}
-<div id="calendar-container" class="calendar-container" data-testid="calendar-view"></div>
-<script id="fullcalendar-loader-config" data-fullcalendar-src="{{ 'fullcalendar.js' | asset_url }}"></script>
+<div id="calendar-container" class="calendar-container" data-testid="calendar-view" style="flex:1 1 auto;min-height:0;width:100%;height:100%;"></div>
+<script id="fullcalendar-loader-config" data-fullcalendar-src="{{ 'fullcalendar.js' | asset_url }}" data-fullcalendar-css-src="{{ 'fullcalendar.css' | asset_url }}"></script>
 
 <script>
 (function() {
     var dataUrl = {{ calendar_data_url | tojson }};
+    var calendarJsUrl = {{ 'calendar.js' | asset_url | tojson }};
+    var container = document.getElementById('calendar-container');
+
+    // Keep FullCalendar sized to 100% width/height when Dockview or side panes resize (TOUR #48)
+    var _calResizeObserver = null;
+    function _bindCalendarResize() {
+        if (!container || typeof ResizeObserver === 'undefined') return;
+        if (_calResizeObserver) _calResizeObserver.disconnect();
+        _calResizeObserver = new ResizeObserver(function() {
+            if (window.SemPKM && window.SemPKM._sempkmCalendar && typeof window.SemPKM._sempkmCalendar.updateSize === 'function') {
+                window.SemPKM._sempkmCalendar.updateSize();
+            }
+        });
+        _calResizeObserver.observe(container);
+        if (window.SemPKM && typeof window.SemPKM.registerCleanup === 'function') {
+            window.SemPKM.registerCleanup('calendar-container-resize', function() {
+                if (_calResizeObserver) {
+                    _calResizeObserver.disconnect();
+                    _calResizeObserver = null;
+                }
+            });
+        }
+    }
+
     function _boot() {
         if (typeof SemPKM !== 'undefined' && typeof SemPKM.initCalendar === 'function') {
             SemPKM.initCalendar('calendar-container', dataUrl);
+            _bindCalendarResize();
         }
     }
     if (typeof SemPKM !== 'undefined' && typeof SemPKM.initCalendar === 'function') {
         _boot();
     } else {
         var s = document.createElement('script');
-        s.src = '/js/calendar.js';
+        s.src = calendarJsUrl;
         s.onload = _boot;
         document.head.appendChild(s);
     }

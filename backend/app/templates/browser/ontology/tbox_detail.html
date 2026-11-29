@@ -57,7 +57,7 @@
         <td class="tbox-detail-key">Parent{{ 's' if cls.parent_classes | length > 1 }}</td>
         <td>
           {% for p in cls.parent_classes %}
-          <span class="tbox-detail-class-link" onclick="loadClassDetail('{{ p.iri }}')" title="{{ p.iri }}">{{ p.label }}</span>{{ ', ' if not loop.last }}
+          <span class="tbox-detail-class-link" role="button" tabindex="0" onclick="loadClassDetail('{{ p.iri }}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}" title="{{ p.iri }}">{{ p.label }}</span>{{ ', ' if not loop.last }}
           {% endfor %}
         </td>
       </tr>
@@ -67,7 +67,7 @@
         <td class="tbox-detail-key">Siblings</td>
         <td>
           {% for s in cls.sibling_classes[:10] %}
-          <span class="tbox-detail-class-link" onclick="loadClassDetail('{{ s.iri }}')" title="{{ s.iri }}">{{ s.label }}</span>{{ ', ' if not loop.last }}
+          <span class="tbox-detail-class-link" role="button" tabindex="0" onclick="loadClassDetail('{{ s.iri }}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}" title="{{ s.iri }}">{{ s.label }}</span>{{ ', ' if not loop.last }}
           {% endfor %}
           {% if cls.sibling_classes | length > 10 %}
           <span class="tbox-detail-more">+{{ cls.sibling_classes | length - 10 }} more</span>
@@ -100,7 +100,7 @@
         <td class="tbox-detail-key"{% if p.description %} title="{{ p.description }}"{% endif %}>{{ p.label }}</td>
         <td class="tbox-detail-val">→
           {% if p.range_iri and 'XMLSchema' not in p.range_iri and p.range_label %}
-          <span class="tbox-detail-class-link" onclick="loadClassDetail('{{ p.range_iri }}')" title="{{ p.range_iri }}">{{ p.range_label }}</span>
+          <span class="tbox-detail-class-link" role="button" tabindex="0" onclick="loadClassDetail('{{ p.range_iri }}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}" title="{{ p.range_iri }}">{{ p.range_label }}</span>
           {% else %}
           {{ p.range_label or '—' }}
           {% endif %}

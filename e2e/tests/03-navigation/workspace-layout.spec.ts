@@ -75,10 +75,17 @@ test.describe('Workspace Layout', () => {
     const rightPane = ownerPage.locator(SEL.workspace.propertiesPanel);
     await expect(rightPane.locator('.pane-title')).toContainText('Details');
 
-    // Relations and Lint sections exist
-    await expect(rightPane.locator('summary')).toContainText(['RELATIONS']);
-    await expect(rightPane.locator('#relations-content')).toBeVisible();
-    await expect(rightPane.locator('#lint-content')).toBeVisible();
+    // Empty state shown until an object is selected; Relations and Lint sections exist in DOM
+    await expect(rightPane.locator('#right-pane-empty')).toBeVisible();
+    await expect(rightPane.locator('summary')).toContainText(['RELATIONS', 'LINT']);
+
+    // Open a seed object — right pane sections expand and show Relations & Lint content
+    await ownerPage.evaluate(() => {
+      (window as any).SemPKM.openTab('urn:sempkm:model:basic-pkm:seed-project-sempkm', 'SemPKM Development');
+    });
+    await ownerPage.waitForSelector('.object-tab', { timeout: 15000 });
+    await expect(rightPane.locator('#relations-content')).toBeVisible({ timeout: 10000 });
+    await expect(rightPane.locator('#lint-content')).toBeVisible({ timeout: 10000 });
   });
 
   test('bottom panel exists with EVENT LOG, AI COPILOT tabs', async ({ ownerPage }) => {

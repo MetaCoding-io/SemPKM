@@ -1,25 +1,69 @@
-"""Canvas API endpoints for save/load (C1)."""
+"""Canvas API & Explorer endpoints for save/load, semantic enrichment, and sessions."""
 
+import html
+import inspect
+import json
 import logging
+import re
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user
 from app.auth.models import User
+from app.browser._helpers import get_icon_service
+from app.canvas.convo import stream_convo_turn
+from app.canvas.jsoncanvas import (
+    canvas_document_to_jsoncanvas,
+    jsoncanvas_to_canvas_document,
+    slugify_canvas_filename,
+)
+from app.canvas.rdf_sync import (
+    SEMPKM_CANVAS_TYPE,
+    delete_canvas_from_rdf,
+    sync_canvas_to_rdf,
+)
 from app.canvas.schemas import (
     BatchEdge,
     BatchEdgesRequest,
     BatchEdgesResponse,
     CanvasPutBody,
     CanvasResponse,
+    ConvoTurnRequest,
+    ExpandFacetGroup,
+    ExpandFacetItem,
+    ExpandFacetsResponse,
+    InboundCountResponse,
+    InboundSampleSource,
+    JsonCanvasImportRequest,
+    JsonCanvasImportResponse,
+    NodeMetaEntry,
+    NodesMetaRequest,
+    NodesMetaResponse,
+    PredicateSuggestion,
+    PromotionEdgeSuggestion,
+    PromotionPropertySuggestion,
+    PromotionTypeOption,
     SessionCreateBody,
     SessionListResponse,
+    SessionRenameBody,
+    SessionRenameResponse,
+    ShaclChip,
+    SmartFrameNodeEntry,
+    SmartFramePresetProperty,
+    SmartFramePresetType,
+    SmartFramePresetsResponse,
+    SmartFrameQueryRequest,
+    SmartFrameQueryResponse,
+    SuggestPredicatesResponse,
+    SuggestPromotionRequest,
+    SuggestPromotionResponse,
     WikilinkResolveRequest,
     WikilinkResolveResponse,
 )
-from app.canvas.service import CanvasService
+from app.canvas.service import CanvasService, RevisionConflictError
 from app.db.session import get_db_session
 from app.dependencies import (
     get_label_service,
@@ -27,15 +71,31 @@ from app.dependencies import (
     get_triplestore_client,
     get_view_spec_service,
 )
-from app.services.labels import LabelService
+from app.rdf.namespaces import CURRENT_GRAPH, INFERRED_GRAPH, MIRRORED_GRAPH, QUERIES_GRAPH
+from app.services.icons import IconService
+from app.services.labels import LabelService, humanize_iri, strip_shape_suffix
+from app.services.prefixes import PrefixRegistry
 from app.services.shapes import NodeShapeForm, PropertyShape, ShapesService
+from app.sparql.client import (
+    _strip_sparql_strings,
+    check_member_query_safety,
+    inject_prefixes,
+    scope_to_current_graph,
+)
 from app.triplestore.client import TriplestoreClient
 from app.views.service import ViewSpecService
-from app.rdf.namespaces import CURRENT_GRAPH
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/canvas", tags=["canvas"])
+api_router = APIRouter(prefix="/api/canvas", tags=["canvas"])
+browser_router = APIRouter(prefix="/browser/canvas", tags=["canvas-browser"])
+
+# Generic meta-types that should not shadow a concrete domain rdf:type
+_GENERIC_RDF_TYPES = {
+    "http://www.w3.org/2002/07/owl#NamedIndividual",
+    "http://www.w3.org/2002/07/owl#Thing",
+    "http://www.w3.org/2000/01/rdf-schema#Resource",
+}
 
 
 def _is_valid_iri(value: str) -> bool:
@@ -59,21 +119,125 @@ def get_canvas_service() -> CanvasService:
     return CanvasService()
 
 
-@router.get("/subgraph")
+def get_canvas_icon_service(request: Request) -> IconService:
+    """FastAPI dependency returning IconService with user-type overrides."""
+    return get_icon_service(request)
+
+
+def get_canvas_prefix_registry(request: Request) -> PrefixRegistry:
+    """FastAPI dependency returning PrefixRegistry from app state with built-in fallback."""
+    reg = getattr(request.app.state, "prefix_registry", None)
+    if reg is not None:
+        return reg
+    return PrefixRegistry()
+
+
+async def _resolve_optional_dep(request: Request, dep_fn, state_attr: str):
+    """Resolve an optional dependency via dependency_overrides or app.state without failing."""
+    override = request.app.dependency_overrides.get(dep_fn)
+    if override is not None:
+        try:
+            sig = inspect.signature(override)
+            res = override(request) if len(sig.parameters) >= 1 else override()
+        except (TypeError, ValueError):
+            res = override()
+        if inspect.isawaitable(res):
+            return await res
+        return res
+    return getattr(request.app.state, state_attr, None)
+
+
+async def get_optional_triplestore_client(request: Request) -> TriplestoreClient | None:
+    """Return TriplestoreClient when configured or overridden, else None."""
+    return await _resolve_optional_dep(request, get_triplestore_client, "triplestore_client")
+
+
+async def get_optional_label_service(request: Request) -> LabelService | None:
+    """Return LabelService when configured or overridden, else None."""
+    return await _resolve_optional_dep(request, get_label_service, "label_service")
+
+
+async def get_optional_shapes_service(request: Request) -> ShapesService | None:
+    """Return ShapesService when configured or overridden, else None."""
+    return await _resolve_optional_dep(request, get_shapes_service, "shapes_service")
+
+
+def _clean_type_label(type_iri: str, resolved_label: str | None) -> str:
+    """Return a clean human-readable type label with no raw QName or ' Shape' leak."""
+    if resolved_label:
+        cleaned = strip_shape_suffix(resolved_label).strip()
+        if cleaned and ":" not in cleaned and not cleaned.startswith(("http://", "https://", "urn:")):
+            return cleaned
+    return humanize_iri(type_iri)
+
+
+def _select_primary_type(candidates: list[tuple[str, str]]) -> str | None:
+    """Choose the best primary rdf:type from (source_graph, type_iri) pairs.
+
+    Prefers concrete domain types over generic OWL/RDFS meta-types and
+    prefers current > inferred > mirrored graph provenance.
+    """
+    if not candidates:
+        return None
+    priority = {"current": 0, "inferred": 1, "mirrored": 2}
+    sorted_candidates = sorted(
+        candidates,
+        key=lambda item: (
+            1 if item[1] in _GENERIC_RDF_TYPES else 0,
+            priority.get(item[0], 3),
+        ),
+    )
+    return sorted_candidates[0][1]
+
+
+def enrich_node_with_type_meta(
+    node: dict,
+    type_labels: dict[str, str],
+    icon_service: IconService,
+) -> dict:
+    """Attach additive semantic metadata (typeIri, typeLabel, typeIcon, typeColor) to a node dict.
+
+    Preserves every existing field on *node* for 100% backward compatibility.
+    """
+    enriched = dict(node)
+    type_iri = enriched.get("type") or enriched.get("typeIri") or None
+    if type_iri:
+        clean_label = _clean_type_label(
+            type_iri,
+            type_labels.get(type_iri) or enriched.get("type_label"),
+        )
+        icon_info = icon_service.get_type_icon(type_iri, "tree")
+        enriched["type_label"] = clean_label
+        enriched["typeIri"] = type_iri
+        enriched["typeLabel"] = clean_label
+        enriched["typeIcon"] = icon_info["icon"]
+        enriched["typeColor"] = icon_info["color"]
+    else:
+        enriched["typeIri"] = None
+        enriched["typeLabel"] = None
+        enriched["typeIcon"] = None
+        enriched["typeColor"] = None
+    return enriched
+
+
+@api_router.get("/subgraph")
 async def get_canvas_subgraph(
     root_uri: str = Query(..., description="Root resource URI"),
     depth: int = Query(1, ge=1, le=2),
     user: User = Depends(get_current_user),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
+    label_service: LabelService = Depends(get_label_service),
+    icon_service: IconService = Depends(get_canvas_icon_service),
 ):
-    """Return a neighborhood subgraph for canvas expansion."""
+    """Return a neighborhood subgraph for canvas expansion with semantic metadata."""
     if not _is_valid_iri(root_uri):
         raise HTTPException(status_code=400, detail="Invalid root_uri")
 
     frontier = {root_uri}
     expanded: set[str] = set()
     seen_nodes: dict[str, dict] = {}
-    seen_edges: dict[tuple[str, str, str], str] = {}
+    seen_edges: dict[tuple[str, str, str], dict] = {}
 
     for _ in range(depth):
         if not frontier:
@@ -89,7 +253,7 @@ async def get_canvas_subgraph(
             for node in result.get("nodes", []):
                 node_id = node.get("id")
                 if node_id and node_id not in seen_nodes:
-                    seen_nodes[node_id] = node
+                    seen_nodes[node_id] = dict(node)
                 if node_id and node_id not in expanded:
                     next_frontier.add(node_id)
             for edge in result.get("edges", []):
@@ -97,30 +261,184 @@ async def get_canvas_subgraph(
                 target = edge.get("target", "")
                 predicate = edge.get("predicate", "")
                 key = (source, target, predicate)
-                if source and target and key not in seen_edges:
-                    seen_edges[key] = edge.get("predicate_label") or predicate
+                if not (source and target):
+                    continue
+                is_inferred = bool(edge.get("inferred", False))
+                is_mirrored = bool(edge.get("mirrored", False))
+                label = edge.get("predicate_label") or predicate
+                if key not in seen_edges:
+                    seen_edges[key] = {
+                        "predicate_label": label,
+                        "inferred": is_inferred,
+                        "mirrored": is_mirrored,
+                    }
+                else:
+                    # Asserted (not inferred and not mirrored) wins over inferred/mirrored
+                    existing = seen_edges[key]
+                    if not is_inferred and not is_mirrored:
+                        existing["inferred"] = False
+                        existing["mirrored"] = False
+                    elif is_inferred and not existing["inferred"] and existing["mirrored"]:
+                        existing["inferred"] = True
+                        existing["mirrored"] = False
 
         frontier = next_frontier
+
+    # Hydrate missing rdf:type for expanded neighbor nodes (expand_neighbors CONSTRUCT
+    # only returns triples incident to root_uri, not neighbor rdf:type triples).
+    untyped_iris = [
+        node_id
+        for node_id, node in seen_nodes.items()
+        if not (node.get("type") or node.get("typeIri")) and _is_valid_iri(node_id)
+    ]
+    if untyped_iris and client is not None:
+        try:
+            type_candidates = await _fetch_types_for_iris(client, untyped_iris)
+            for node_id in untyped_iris:
+                primary = _select_primary_type(type_candidates.get(node_id, []))
+                if primary:
+                    seen_nodes[node_id]["type"] = primary
+        except Exception:
+            logger.warning("Failed to hydrate subgraph neighbor types", exc_info=True)
+
+    # Batch-resolve humanized type labels for all node types
+    type_iris: list[str] = []
+    seen_types: set[str] = set()
+    for node in seen_nodes.values():
+        t_iri = node.get("type") or node.get("typeIri")
+        if t_iri and t_iri not in seen_types:
+            seen_types.add(t_iri)
+            type_iris.append(t_iri)
+
+    type_labels: dict[str, str] = {}
+    if type_iris:
+        try:
+            type_labels = await label_service.resolve_batch(type_iris)
+        except Exception:
+            logger.warning("Failed to resolve subgraph type labels", exc_info=True)
+            type_labels = {}
+
+    nodes_out = [
+        enrich_node_with_type_meta(node, type_labels, icon_service)
+        for node in seen_nodes.values()
+    ]
 
     edges_out = [
         {
             "source": s,
             "target": t,
             "predicate": p,
-            "predicate_label": label,
+            "predicate_label": info["predicate_label"],
+            "inferred": info["inferred"],
+            "mirrored": info["mirrored"],
         }
-        for ((s, t, p), label) in seen_edges.items()
+        for ((s, t, p), info) in seen_edges.items()
     ]
 
     return {
         "root_uri": root_uri,
         "depth": depth,
-        "nodes": list(seen_nodes.values()),
+        "nodes": nodes_out,
         "edges": edges_out,
     }
 
 
-@router.get("/body")
+@api_router.post("/nodes-meta", response_model=NodesMetaResponse)
+async def get_nodes_meta(
+    body: NodesMetaRequest,
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    label_service: LabelService = Depends(get_label_service),
+    icon_service: IconService = Depends(get_canvas_icon_service),
+):
+    """Batch-hydrate semantic type metadata (typeIri/typeLabel/typeIcon/typeColor) for node IRIs."""
+    valid_iris: list[str] = []
+    seen_iris: set[str] = set()
+    for iri in body.iris:
+        if _is_valid_iri(iri) and iri not in seen_iris:
+            seen_iris.add(iri)
+            valid_iris.append(iri)
+
+    if not valid_iris:
+        return NodesMetaResponse(nodes={})
+
+    values_clause = " ".join(f"<{iri}>" for iri in valid_iris)
+    sparql = f"""
+    SELECT ?s ?type ?src WHERE {{
+      VALUES ?s {{ {values_clause} }}
+      {{
+        GRAPH <{CURRENT_GRAPH}> {{
+          ?s <{RDF_TYPE}> ?type .
+        }}
+        BIND("current" AS ?src)
+      }}
+      UNION
+      {{
+        GRAPH <{INFERRED_GRAPH}> {{
+          ?s <{RDF_TYPE}> ?type .
+        }}
+        BIND("inferred" AS ?src)
+      }}
+      UNION
+      {{
+        GRAPH <{MIRRORED_GRAPH}> {{
+          ?s <{RDF_TYPE}> ?type .
+        }}
+        BIND("mirrored" AS ?src)
+      }}
+      FILTER(isIRI(?type))
+    }}
+    """
+
+    candidates_by_iri: dict[str, list[tuple[str, str]]] = {iri: [] for iri in valid_iris}
+    try:
+        result = await client.query(sparql)
+        for binding in result.get("results", {}).get("bindings", []):
+            s_val = binding.get("s", {}).get("value", "")
+            t_val = binding.get("type", {}).get("value", "")
+            src_val = binding.get("src", {}).get("value", "current")
+            if s_val in candidates_by_iri and t_val:
+                candidates_by_iri[s_val].append((src_val, t_val))
+    except Exception:
+        logger.warning("Failed to query node types for /api/canvas/nodes-meta", exc_info=True)
+
+    primary_types: dict[str, str | None] = {}
+    unique_type_iris: list[str] = []
+    seen_types: set[str] = set()
+    for iri in valid_iris:
+        primary = _select_primary_type(candidates_by_iri[iri])
+        primary_types[iri] = primary
+        if primary and primary not in seen_types:
+            seen_types.add(primary)
+            unique_type_iris.append(primary)
+
+    resolved_type_labels: dict[str, str] = {}
+    if unique_type_iris:
+        try:
+            resolved_type_labels = await label_service.resolve_batch(unique_type_iris)
+        except Exception:
+            logger.warning("Failed to resolve type labels for /api/canvas/nodes-meta", exc_info=True)
+
+    nodes_map: dict[str, NodeMetaEntry] = {}
+    for iri in valid_iris:
+        t_iri = primary_types[iri]
+        if t_iri:
+            type_label = _clean_type_label(t_iri, resolved_type_labels.get(t_iri))
+            icon_info = icon_service.get_type_icon(t_iri, "tree")
+            nodes_map[iri] = NodeMetaEntry(
+                iri=iri,
+                typeIri=t_iri,
+                typeLabel=type_label,
+                typeIcon=icon_info["icon"],
+                typeColor=icon_info["color"],
+            )
+        else:
+            nodes_map[iri] = NodeMetaEntry(iri=iri)
+
+    return NodesMetaResponse(nodes=nodes_map)
+
+
+@api_router.get("/body")
 async def get_node_body(
     iri: str = Query(..., description="Object IRI"),
     user: User = Depends(get_current_user),
@@ -289,13 +607,14 @@ def build_property_list(
     return properties
 
 
-@router.get("/properties")
+@api_router.get("/properties")
 async def get_node_properties(
     iri: str = Query(..., description="Object IRI"),
     user: User = Depends(get_current_user),
     client: TriplestoreClient = Depends(get_triplestore_client),
     shapes_service: ShapesService = Depends(get_shapes_service),
     label_service: LabelService = Depends(get_label_service),
+    icon_service: IconService = Depends(get_canvas_icon_service),
 ):
     """Return SHACL-derived property data for an object node."""
     if not _is_valid_iri(iri):
@@ -319,7 +638,7 @@ async def get_node_properties(
     # --- Query inferred graph ---
     inferred_sparql = f"""
     SELECT ?p ?o WHERE {{
-      GRAPH <urn:sempkm:inferred> {{
+      GRAPH <{INFERRED_GRAPH}> {{
         <{iri}> ?p ?o .
       }}
     }}
@@ -346,14 +665,18 @@ async def get_node_properties(
             if form:
                 break
 
-    # --- Resolve type label ---
+    # --- Resolve type label and icon metadata ---
+    primary_type_iri = _select_primary_type([("current", t) for t in type_iris])
     type_label: str | None = None
+    type_icon: str | None = None
+    type_color: str | None = None
     if type_iris:
         type_labels = await label_service.resolve_batch(type_iris)
-        for t_iri in type_iris:
-            if t_iri in type_labels:
-                type_label = type_labels[t_iri]
-                break
+        chosen = primary_type_iri or type_iris[0]
+        type_label = _clean_type_label(chosen, type_labels.get(chosen))
+        icon_info = icon_service.get_type_icon(chosen, "tree")
+        type_icon = icon_info["icon"]
+        type_color = icon_info["color"]
 
     # --- Collect all IRI values for label resolution ---
     all_iri_values: list[str] = []
@@ -368,7 +691,13 @@ async def get_node_properties(
     # --- Build property list ---
     properties = build_property_list(bindings, inferred_bindings, form, ref_labels)
 
-    return {"type_label": type_label, "properties": properties}
+    return {
+        "type_label": type_label,
+        "type_iri": primary_type_iri,
+        "type_icon": type_icon,
+        "type_color": type_color,
+        "properties": properties,
+    }
 
 
 # ------------------------------------------------------------------
@@ -376,7 +705,7 @@ async def get_node_properties(
 # ------------------------------------------------------------------
 
 
-@router.get("/sessions/list", response_model=SessionListResponse)
+@api_router.get("/sessions/list", response_model=SessionListResponse)
 async def list_canvas_sessions(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db_session),
@@ -389,33 +718,115 @@ async def list_canvas_sessions(
     return SessionListResponse(sessions=sessions, active_session_id=active)
 
 
-@router.post("/sessions")
+@api_router.post("/sessions")
 async def create_canvas_session(
     body: SessionCreateBody,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db_session),
     service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
 ):
     """Create a new named canvas session."""
     session_id = await service.save_session_as(user.id, body.name, body.document, db)
+    await sync_canvas_to_rdf(client, session_id, body.name, body.document)
     return {"session_id": session_id, "name": body.name}
 
 
-@router.delete("/sessions/{session_id}")
-async def delete_canvas_session(
+@api_router.post("/sessions/import-jsoncanvas", response_model=JsonCanvasImportResponse)
+async def import_jsoncanvas_session(
+    body: JsonCanvasImportRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+):
+    """Import an Obsidian JSON Canvas 1.0 payload into a new saved canvas session."""
+    try:
+        document, stats = jsoncanvas_to_canvas_document(body.jsonCanvas)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    service.validate_document(document)
+    session_id = await service.create_session(user.id, body.name, document, db)
+    await sync_canvas_to_rdf(client, session_id, body.name, document)
+    return JsonCanvasImportResponse(
+        session_id=session_id,
+        name=body.name,
+        node_count=stats["node_count"],
+        edge_count=stats["edge_count"],
+        frame_count=stats["frame_count"],
+    )
+
+
+@api_router.get("/sessions/{session_id}/export-jsoncanvas")
+async def export_jsoncanvas_session(
     session_id: str,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db_session),
     service: CanvasService = Depends(get_canvas_service),
 ):
+    """Export a saved canvas session as a valid Obsidian JSON Canvas 1.0 ``.canvas`` file."""
+    entry = await service.get_session_entry(user.id, session_id, db)
+    document, _, _ = await service.load_document_with_meta(user.id, session_id, db)
+
+    if entry is None and session_id != "default" and not document.get("nodes"):
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    canvas_name = (
+        entry.get("name")
+        if entry and entry.get("name")
+        else ("My Canvas" if session_id == "default" else session_id)
+    )
+    payload = canvas_document_to_jsoncanvas(document, name=canvas_name)
+    slug = slugify_canvas_filename(canvas_name, fallback=session_id)
+    return JSONResponse(
+        content=payload,
+        headers={
+            "Content-Disposition": f'attachment; filename="{slug}.canvas"',
+        },
+    )
+
+
+@api_router.patch("/sessions/{session_id}", response_model=SessionRenameResponse)
+async def rename_canvas_session(
+    session_id: str,
+    body: SessionRenameBody,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+):
+    """Rename an existing saved canvas session."""
+    updated = await service.rename_session(user.id, session_id, body.name, db)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Session not found")
+    document, _, _ = await service.load_document_with_meta(user.id, session_id, db)
+    await sync_canvas_to_rdf(client, session_id, updated["name"], document)
+    return SessionRenameResponse(
+        session_id=updated["id"],
+        id=updated["id"],
+        name=updated["name"],
+        updated_at=updated["updated_at"],
+    )
+
+
+@api_router.delete("/sessions/{session_id}")
+async def delete_canvas_session(
+    session_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+):
     """Delete a saved canvas session."""
     deleted = await service.delete_session(user.id, session_id, db)
     if not deleted:
         raise HTTPException(status_code=404, detail="Session not found")
+    await delete_canvas_from_rdf(client, session_id)
     return {"deleted": True}
 
 
-@router.put("/sessions/{session_id}/activate")
+@api_router.put("/sessions/{session_id}/activate")
 async def activate_canvas_session(
     session_id: str,
     user: User = Depends(get_current_user),
@@ -432,7 +843,7 @@ async def activate_canvas_session(
 # ------------------------------------------------------------------
 
 
-@router.post("/resolve-wikilinks", response_model=WikilinkResolveResponse)
+@api_router.post("/resolve-wikilinks", response_model=WikilinkResolveResponse)
 async def resolve_wikilinks(
     body: WikilinkResolveRequest,
     user: User = Depends(get_current_user),
@@ -487,13 +898,13 @@ async def resolve_wikilinks(
 # ------------------------------------------------------------------
 
 
-@router.post("/batch-edges", response_model=BatchEdgesResponse)
+@api_router.post("/batch-edges", response_model=BatchEdgesResponse)
 async def batch_edges(
     body: BatchEdgesRequest,
     user: User = Depends(get_current_user),
     client: TriplestoreClient = Depends(get_triplestore_client),
 ):
-    """Find all RDF edges between a given set of IRIs."""
+    """Find all RDF edges between a given set of IRIs with graph provenance flags."""
     # Validate IRIs and build SPARQL VALUES entries
     valid_iris = [iri for iri in body.iris if _is_valid_iri(iri)]
     if not valid_iris:
@@ -502,19 +913,29 @@ async def batch_edges(
     values_clause = " ".join(f"<{iri}>" for iri in valid_iris)
 
     sparql = f"""
-    SELECT DISTINCT ?s ?p ?o ?plabel WHERE {{
+    SELECT DISTINCT ?s ?p ?o ?plabel ?graph_src WHERE {{
       {{
         GRAPH <{CURRENT_GRAPH}> {{
           ?s ?p ?o .
           FILTER(isIRI(?o))
         }}
+        BIND("current" AS ?graph_src)
       }}
       UNION
       {{
-        GRAPH <urn:sempkm:inferred> {{
+        GRAPH <{INFERRED_GRAPH}> {{
           ?s ?p ?o .
           FILTER(isIRI(?o))
         }}
+        BIND("inferred" AS ?graph_src)
+      }}
+      UNION
+      {{
+        GRAPH <{MIRRORED_GRAPH}> {{
+          ?s ?p ?o .
+          FILTER(isIRI(?o))
+        }}
+        BIND("mirrored" AS ?graph_src)
       }}
       VALUES ?s {{ {values_clause} }}
       VALUES ?o {{ {values_clause} }}
@@ -526,8 +947,9 @@ async def batch_edges(
     }}
     """
 
-    seen: set[tuple[str, str, str]] = set()
-    edges: list[BatchEdge] = []
+    edge_order: list[tuple[str, str, str]] = []
+    edge_labels: dict[tuple[str, str, str], str] = {}
+    edge_sources: dict[tuple[str, str, str], set[str]] = {}
 
     try:
         result = await client.query(sparql)
@@ -536,33 +958,1661 @@ async def batch_edges(
             s = binding.get("s", {}).get("value", "")
             p = binding.get("p", {}).get("value", "")
             o = binding.get("o", {}).get("value", "")
-            key = (s, p, o)
-            if key in seen:
+            if not (s and p and o):
                 continue
-            seen.add(key)
+            key = (s, p, o)
+            graph_src = binding.get("graph_src", {}).get("value", "current") or "current"
+
+            if key not in edge_sources:
+                edge_order.append(key)
+                edge_sources[key] = set()
+            edge_sources[key].add(graph_src)
 
             plabel = binding.get("plabel", {}).get("value", "")
-            if not plabel:
-                # Fallback: extract local name from predicate IRI
+            if plabel and key not in edge_labels:
+                edge_labels[key] = plabel
+            elif key not in edge_labels:
                 if "#" in p:
-                    plabel = p.rsplit("#", 1)[-1]
+                    edge_labels[key] = p.rsplit("#", 1)[-1]
                 elif "/" in p:
-                    plabel = p.rsplit("/", 1)[-1]
+                    edge_labels[key] = p.rsplit("/", 1)[-1]
                 else:
-                    plabel = p
-
-            edges.append(
-                BatchEdge(
-                    source=s,
-                    target=o,
-                    predicate=p,
-                    predicate_label=plabel,
-                )
-            )
+                    edge_labels[key] = p
     except Exception:
         pass  # Return whatever we collected
 
+    edges: list[BatchEdge] = []
+    for key in edge_order:
+        s, p, o = key
+        sources = edge_sources[key]
+        is_inferred = ("inferred" in sources) and ("current" not in sources)
+        is_mirrored = (
+            ("mirrored" in sources)
+            and ("current" not in sources)
+            and ("inferred" not in sources)
+        )
+        edges.append(
+            BatchEdge(
+                source=s,
+                target=o,
+                predicate=p,
+                predicate_label=edge_labels[key],
+                inferred=is_inferred,
+                mirrored=is_mirrored,
+            )
+        )
+
     return BatchEdgesResponse(edges=edges)
+
+
+# ------------------------------------------------------------------
+# Stage 3 Spatial Canvas 2.0 + 2.1 endpoints (MUST be before /{canvas_id})
+# ------------------------------------------------------------------
+
+_LABEL_PREDICATES = {
+    "http://purl.org/dc/terms/title",
+    "http://www.w3.org/2000/01/rdf-schema#label",
+    "http://www.w3.org/2004/02/skos/core#prefLabel",
+    "https://schema.org/name",
+    "http://xmlns.com/foaf/0.1/name",
+}
+
+_LITERAL_DEFAULT_PREDICATES = _LABEL_PREDICATES | {
+    "http://www.w3.org/2000/01/rdf-schema#comment",
+    "http://purl.org/dc/terms/description",
+    "http://purl.org/dc/terms/created",
+    "http://purl.org/dc/terms/modified",
+    "https://schema.org/description",
+}
+
+_COMMON_PREDICATE_FALLBACKS: list[tuple[str, str, str]] = [
+    ("http://purl.org/dc/terms/references", "References", "dcterms:references"),
+    ("http://www.w3.org/2000/01/rdf-schema#seeAlso", "See Also", "rdfs:seeAlso"),
+    ("http://www.w3.org/2004/02/skos/core#related", "Related To", "skos:related"),
+    ("http://purl.org/dc/terms/isPartOf", "Is Part Of", "dcterms:isPartOf"),
+    ("http://www.w3.org/ns/prov#wasDerivedFrom", "Derived From", "prov:wasDerivedFrom"),
+]
+
+_SPARQL_MUTATION_RE = re.compile(
+    r"\b(INSERT|DELETE|DROP|CLEAR|LOAD|CREATE|COPY|MOVE|ADD)\b",
+    re.IGNORECASE,
+)
+_SPARQL_SELECT_RE = re.compile(r"\bSELECT\b", re.IGNORECASE)
+_SPARQL_LIMIT_OR_OFFSET_RE = re.compile(r"\b(LIMIT|OFFSET)\b", re.IGNORECASE)
+_HASHTAG_RE = re.compile(r"(?<!\w)#([A-Za-z][A-Za-z0-9_-]{1,32})")
+
+_PREFERRED_SUBJECT_VARS = ("s", "iri", "subject", "item", "node", "uri")
+
+
+def _escape_sparql_literal(value: str) -> str:
+    """Escape a string literal safely for SPARQL double-quoted interpolation."""
+    return (
+        value.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+    )
+
+
+def _clean_predicate_label(pred_iri: str, resolved_label: str | None) -> str:
+    """Return a clean human-readable predicate label with no raw URI or QName leak."""
+    if resolved_label:
+        cleaned = resolved_label.strip()
+        if cleaned and ":" not in cleaned and not cleaned.startswith(("http://", "https://", "urn:")):
+            return cleaned
+    return humanize_iri(pred_iri)
+
+
+def _compact_qname(iri: str, prefix_registry: PrefixRegistry) -> str:
+    """Compact an IRI to a QName using PrefixRegistry, falling back to the raw IRI."""
+    try:
+        return prefix_registry.compact(iri)
+    except Exception:
+        return iri
+
+
+def _is_object_ref_property(prop: PropertyShape) -> bool:
+    """Return True if a SHACL PropertyShape represents an object-to-object RDF link."""
+    if prop.path in _SKIP_PREDICATES or _is_body_property(prop):
+        return False
+    if prop.target_class:
+        return True
+    if prop.datatype is not None or prop.in_values:
+        return False
+    if prop.path in _LITERAL_DEFAULT_PREDICATES:
+        return False
+    return True
+
+
+def _validate_readonly_select_sparql(query: str) -> str:
+    """Validate that *query* is a read-only SELECT SPARQL query with no mutations."""
+    cleaned = (query or "").strip()
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="SPARQL query must not be empty")
+    stripped = _strip_sparql_strings(cleaned)
+    mut_match = _SPARQL_MUTATION_RE.search(stripped)
+    if mut_match:
+        raise HTTPException(
+            status_code=400,
+            detail=f"SPARQL mutation keyword '{mut_match.group(1).upper()}' is not allowed in Smart Frame queries",
+        )
+    if not _SPARQL_SELECT_RE.search(stripped):
+        raise HTTPException(
+            status_code=400,
+            detail="Smart Frame custom queries must be read-only SELECT statements",
+        )
+    return cleaned
+
+
+def _resolve_filter_iri(raw: str, prefix_registry: PrefixRegistry) -> str:
+    """Resolve an IRI or QName for structured Smart Frame filters, raising 400 if invalid."""
+    candidate = (raw or "").strip()
+    if _is_valid_iri(candidate):
+        return candidate
+    if ":" in candidate:
+        expanded = prefix_registry.expand(candidate)
+        if expanded and _is_valid_iri(expanded):
+            return expanded
+    raise HTTPException(status_code=400, detail=f"Invalid IRI: {raw}")
+
+
+async def _fetch_types_for_iris(
+    client: TriplestoreClient, iris: list[str]
+) -> dict[str, list[tuple[str, str]]]:
+    """Query rdf:type provenance pairs across current/inferred/mirrored graphs for *iris*."""
+    candidates_by_iri: dict[str, list[tuple[str, str]]] = {iri: [] for iri in iris}
+    if not iris:
+        return candidates_by_iri
+
+    values_clause = " ".join(f"<{iri}>" for iri in iris)
+    sparql = f"""
+    SELECT ?s ?type ?src WHERE {{
+      VALUES ?s {{ {values_clause} }}
+      {{
+        GRAPH <{CURRENT_GRAPH}> {{
+          ?s <{RDF_TYPE}> ?type .
+        }}
+        BIND("current" AS ?src)
+      }}
+      UNION
+      {{
+        GRAPH <{INFERRED_GRAPH}> {{
+          ?s <{RDF_TYPE}> ?type .
+        }}
+        BIND("inferred" AS ?src)
+      }}
+      UNION
+      {{
+        GRAPH <{MIRRORED_GRAPH}> {{
+          ?s <{RDF_TYPE}> ?type .
+        }}
+        BIND("mirrored" AS ?src)
+      }}
+      FILTER(isIRI(?type))
+    }}
+    """
+    try:
+        result = await client.query(sparql)
+        for binding in result.get("results", {}).get("bindings", []):
+            s_val = binding.get("s", {}).get("value", "")
+            t_val = binding.get("type", {}).get("value", "")
+            src_val = binding.get("src", {}).get("value", "current")
+            if s_val in candidates_by_iri and t_val:
+                candidates_by_iri[s_val].append((src_val, t_val))
+    except Exception:
+        logger.warning("Failed to query node rdf:type metadata", exc_info=True)
+
+    return candidates_by_iri
+
+
+def _build_shacl_chips(
+    prop_literals: dict[str, str],
+    form: NodeShapeForm | None,
+    *,
+    max_chips: int = 3,
+) -> list[ShaclChip]:
+    """Build up to *max_chips* compact scalar SHACL chips for a node."""
+    chips: list[ShaclChip] = []
+    used_paths: set[str] = set()
+
+    if form:
+        ordered_props = sorted(
+            form.properties,
+            key=lambda p: (0 if p.in_values else 1, p.order),
+        )
+        for prop in ordered_props:
+            if len(chips) >= max_chips:
+                break
+            if prop.path in _SKIP_PREDICATES or prop.path in _LABEL_PREDICATES or _is_body_property(prop):
+                continue
+            raw_val = prop_literals.get(prop.path)
+            if not raw_val:
+                continue
+            used_paths.add(prop.path)
+            display_val = raw_val if len(raw_val) <= 48 else raw_val[:45].rstrip() + "..."
+            chips.append(
+                ShaclChip(
+                    label=_clean_predicate_label(prop.path, prop.name),
+                    value=display_val,
+                )
+            )
+
+    if len(chips) < max_chips:
+        for pred, raw_val in prop_literals.items():
+            if len(chips) >= max_chips:
+                break
+            if pred in used_paths or pred in _SKIP_PREDICATES or pred in _LABEL_PREDICATES:
+                continue
+            display_val = raw_val if len(raw_val) <= 48 else raw_val[:45].rstrip() + "..."
+            chips.append(
+                ShaclChip(
+                    label=humanize_iri(pred),
+                    value=display_val,
+                )
+            )
+
+    return chips
+
+
+def _extract_target_frame_hints(
+    target_frame: dict | None,
+) -> tuple[str | None, str | None, str | None]:
+    """Extract optional (type_iri, property_path, property_value) from a Smart Frame payload."""
+    if not isinstance(target_frame, dict):
+        return None, None, None
+    assert_cfg = (
+        target_frame.get("assertConfig")
+        if isinstance(target_frame.get("assertConfig"), dict)
+        else {}
+    )
+    query_cfg = (
+        target_frame.get("queryConfig")
+        if isinstance(target_frame.get("queryConfig"), dict)
+        else {}
+    )
+
+    type_iri = (
+        target_frame.get("typeIri")
+        or assert_cfg.get("typeIri")
+        or query_cfg.get("filterType")
+        or None
+    )
+    prop_path = (
+        target_frame.get("property")
+        or assert_cfg.get("property")
+        or query_cfg.get("filterProperty")
+        or None
+    )
+    prop_val = target_frame.get("value")
+    if prop_val is None:
+        prop_val = assert_cfg.get("value")
+    if prop_val is None:
+        prop_val = query_cfg.get("filterValue")
+
+    return (
+        str(type_iri).strip() if type_iri else None,
+        str(prop_path).strip() if prop_path else None,
+        str(prop_val).strip() if prop_val is not None and str(prop_val).strip() != "" else None,
+    )
+
+
+def _pick_heuristic_type(
+    title: str,
+    markdown: str,
+    available_types: list[PromotionTypeOption],
+) -> PromotionTypeOption:
+    """Select the best matching installed type using lightweight deterministic heuristics."""
+    combined = f"{title}\n{markdown}".lower()
+
+    def _find_type(keywords: tuple[str, ...]) -> PromotionTypeOption | None:
+        for opt in available_types:
+            haystack = f"{opt.label} {_local_name(opt.iri)}".lower()
+            if any(kw in haystack for kw in keywords):
+                return opt
+        return None
+
+    # Checklist / action indicators -> Task / ActionItem
+    if (
+        "- [ ]" in combined
+        or "- [x]" in combined
+        or any(
+            kw in combined
+            for kw in ("todo:", "action item", "due:", "deadline", "next step", "task:")
+        )
+    ):
+        found = _find_type(("task", "action", "todo"))
+        if found:
+            return found
+
+    # Meeting / calendar indicators -> Event / Meeting
+    if any(
+        kw in combined
+        for kw in ("meeting", "agenda", "attendees", "minutes", "standup", "1:1", "sync call")
+    ):
+        found = _find_type(("event", "meeting"))
+        if found:
+            return found
+
+    # Person / contact indicators -> Person / Contact
+    if any(kw in combined for kw in ("email:", "phone:", "role:", "contact:", "ceo", "founder")):
+        found = _find_type(("person", "contact"))
+        if found:
+            return found
+
+    # Project / roadmap indicators -> Project
+    if any(
+        kw in combined
+        for kw in ("milestone", "roadmap", "deliverable", "okr", "project:", "sprint", "epic")
+    ):
+        found = _find_type(("project",))
+        if found:
+            return found
+
+    # Concept / definition indicators -> Concept
+    if any(kw in combined for kw in ("definition:", "principle:", "concept:", "framework", "theory")):
+        found = _find_type(("concept",))
+        if found:
+            return found
+
+    # Default to Note if installed, else first available type
+    default_note = _find_type(("note",))
+    if default_note:
+        return default_note
+    return available_types[0]
+
+
+@api_router.get("/suggest-predicates", response_model=SuggestPredicatesResponse)
+async def suggest_predicates(
+    source_iri: str = Query(..., description="Source node IRI"),
+    target_iri: str | None = Query(None, description="Optional target node IRI"),
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    label_service: LabelService = Depends(get_label_service),
+    prefix_registry: PrefixRegistry = Depends(get_canvas_prefix_registry),
+):
+    """Suggest ranked RDF predicates for linking source_iri -> target_iri."""
+    if not _is_valid_iri(source_iri):
+        raise HTTPException(status_code=400, detail="Invalid source_iri")
+    if target_iri is not None and target_iri != "" and not _is_valid_iri(target_iri):
+        raise HTTPException(status_code=400, detail="Invalid target_iri")
+
+    query_iris = [source_iri]
+    if target_iri and target_iri != source_iri:
+        query_iris.append(target_iri)
+
+    type_candidates = await _fetch_types_for_iris(client, query_iris)
+
+    # Prioritize concrete domain types for source and target
+    source_types_raw = [t for _, t in type_candidates.get(source_iri, [])]
+    source_types = sorted(
+        dict.fromkeys(source_types_raw),
+        key=lambda t: 1 if t in _GENERIC_RDF_TYPES else 0,
+    )
+    target_types = {
+        t
+        for _, t in type_candidates.get(target_iri or "", [])
+        if t not in _GENERIC_RDF_TYPES
+    }
+
+    # Tiered candidates: (predicate_iri, initial_label, target_class_iri)
+    shacl_target_matches: list[tuple[str, str | None, str | None]] = []
+    shacl_general_refs: list[tuple[str, str | None, str | None]] = []
+    rbox_candidates: list[tuple[str, str | None, str | None]] = []
+
+    for s_type in source_types:
+        if s_type in _GENERIC_RDF_TYPES:
+            continue
+        try:
+            form = await shapes_service.get_form_for_type(s_type)
+        except Exception:
+            logger.warning("Failed to load SHACL form for %s", s_type, exc_info=True)
+            form = None
+        if not form:
+            continue
+        for prop in form.properties:
+            if not _is_object_ref_property(prop):
+                continue
+            if prop.target_class and prop.target_class in target_types:
+                shacl_target_matches.append((prop.path, prop.name, prop.target_class))
+            else:
+                shacl_general_refs.append((prop.path, prop.name, prop.target_class))
+
+    # Discover additional RBOX predicates from installed shapes matching target type
+    if target_types:
+        try:
+            all_forms = await shapes_service.get_node_shapes()
+            for form in all_forms:
+                if form.target_class in source_types:
+                    continue
+                for prop in form.properties:
+                    if prop.target_class and prop.target_class in target_types:
+                        rbox_candidates.append((prop.path, prop.name, prop.target_class))
+        except Exception:
+            pass
+
+    # Discover existing RBOX object predicates used on instances of source's primary type
+    primary_source_type = _select_primary_type(type_candidates.get(source_iri, []))
+    if primary_source_type and primary_source_type not in _GENERIC_RDF_TYPES:
+        rbox_sparql = f"""
+        SELECT DISTINCT ?p WHERE {{
+          GRAPH <{CURRENT_GRAPH}> {{
+            ?x <{RDF_TYPE}> <{primary_source_type}> ;
+               ?p ?y .
+            FILTER(isIRI(?y) && ?p != <{RDF_TYPE}>)
+          }}
+        }} LIMIT 15
+        """
+        try:
+            rbox_res = await client.query(rbox_sparql)
+            for b in rbox_res.get("results", {}).get("bindings", []):
+                p_val = b.get("p", {}).get("value", "")
+                if p_val and _is_valid_iri(p_val) and p_val not in _SKIP_PREDICATES:
+                    rbox_candidates.append((p_val, None, None))
+        except Exception:
+            logger.warning("Failed to query RBOX predicates for %s", primary_source_type, exc_info=True)
+
+    # Merge with strict precedence and deduplication: SHACL (target match -> general) > RBOX > Common
+    ordered_entries: list[tuple[str, str | None, str, str | None, str | None]] = []
+    seen_preds: set[str] = set()
+
+    for pred_iri, raw_label, target_cls in shacl_target_matches + shacl_general_refs:
+        if pred_iri not in seen_preds:
+            seen_preds.add(pred_iri)
+            ordered_entries.append((pred_iri, raw_label, "shacl", None, target_cls))
+
+    for pred_iri, raw_label, target_cls in rbox_candidates:
+        if pred_iri not in seen_preds:
+            seen_preds.add(pred_iri)
+            ordered_entries.append((pred_iri, raw_label, "rbox", None, target_cls))
+
+    for pred_iri, fallback_label, fallback_qname in _COMMON_PREDICATE_FALLBACKS:
+        if pred_iri not in seen_preds:
+            seen_preds.add(pred_iri)
+            ordered_entries.append((pred_iri, fallback_label, "common", fallback_qname, None))
+
+    # Batch resolve missing predicate labels and target class labels via LabelService
+    unresolved_iris = list(
+        dict.fromkeys(
+            [p for p, lbl, _, _, _ in ordered_entries if not lbl]
+            + [tc for _, _, _, _, tc in ordered_entries if tc]
+        )
+    )
+    resolved_labels: dict[str, str] = {}
+    if unresolved_iris:
+        try:
+            resolved_labels = await label_service.resolve_batch(unresolved_iris)
+        except Exception:
+            logger.warning("Failed to resolve predicate labels", exc_info=True)
+
+    suggestions: list[PredicateSuggestion] = []
+    for pred_iri, initial_label, source_kind, fallback_qname, target_cls in ordered_entries:
+        label = _clean_predicate_label(
+            pred_iri,
+            initial_label or resolved_labels.get(pred_iri),
+        )
+        qname = _compact_qname(pred_iri, prefix_registry)
+        if qname == pred_iri and fallback_qname:
+            qname = fallback_qname
+        target_cls_label = (
+            _clean_type_label(target_cls, resolved_labels.get(target_cls))
+            if target_cls
+            else None
+        )
+        suggestions.append(
+            PredicateSuggestion(
+                predicate=pred_iri,
+                label=label,
+                qname=qname,
+                source=source_kind,
+                targetClass=target_cls,
+                targetClassLabel=target_cls_label,
+            )
+        )
+
+    return SuggestPredicatesResponse(predicates=suggestions)
+
+
+@api_router.get("/smart-frame/presets", response_model=SmartFramePresetsResponse)
+async def get_smart_frame_presets(
+    user: User = Depends(get_current_user),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    label_service: LabelService = Depends(get_label_service),
+    icon_service: IconService = Depends(get_canvas_icon_service),
+):
+    """Return installed Mental Model types and key/enum SHACL properties for Smart Frames."""
+    try:
+        forms = await shapes_service.get_node_shapes()
+    except Exception:
+        logger.warning("Failed to load SHACL node shapes for smart-frame presets", exc_info=True)
+        forms = []
+
+    forms_by_type: dict[str, NodeShapeForm] = {}
+    for form in forms:
+        if form.target_class and form.target_class not in forms_by_type:
+            forms_by_type[form.target_class] = form
+
+    type_iris = list(forms_by_type.keys())
+    resolved_labels: dict[str, str] = {}
+    if type_iris:
+        try:
+            resolved_labels = await label_service.resolve_batch(type_iris)
+        except Exception:
+            logger.warning("Failed to resolve type labels for smart-frame presets", exc_info=True)
+
+    preset_types: list[SmartFramePresetType] = []
+    for type_iri, form in forms_by_type.items():
+        clean_label = _clean_type_label(type_iri, resolved_labels.get(type_iri) or form.label)
+        icon_info = icon_service.get_type_icon(type_iri, "tree")
+
+        ordered_props = sorted(
+            form.properties,
+            key=lambda p: (0 if p.in_values else 1, p.order),
+        )
+        props_out: list[SmartFramePresetProperty] = []
+        seen_paths: set[str] = set()
+        for prop in ordered_props:
+            if (
+                prop.path in seen_paths
+                or prop.path in _SKIP_PREDICATES
+                or _is_body_property(prop)
+            ):
+                continue
+            seen_paths.add(prop.path)
+            props_out.append(
+                SmartFramePresetProperty(
+                    path=prop.path,
+                    label=_clean_predicate_label(prop.path, prop.name),
+                    values=list(prop.in_values),
+                )
+            )
+
+        preset_types.append(
+            SmartFramePresetType(
+                iri=type_iri,
+                label=clean_label,
+                icon=icon_info["icon"],
+                color=icon_info["color"],
+                properties=props_out,
+            )
+        )
+
+    preset_types.sort(key=lambda item: item.label.lower())
+    return SmartFramePresetsResponse(types=preset_types)
+
+
+@api_router.post("/smart-frame/query", response_model=SmartFrameQueryResponse)
+async def query_smart_frame(
+    body: SmartFrameQueryRequest,
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    label_service: LabelService = Depends(get_label_service),
+    icon_service: IconService = Depends(get_canvas_icon_service),
+    prefix_registry: PrefixRegistry = Depends(get_canvas_prefix_registry),
+):
+    """Execute a structured or read-only SELECT SPARQL pull query for a Smart Frame."""
+    resolved_filter_type: str | None = None
+
+    if body.sparql is not None and body.sparql.strip():
+        raw_sparql = _validate_readonly_select_sparql(body.sparql)
+        if user.role == "member":
+            check_member_query_safety(raw_sparql)
+        scoped_sparql = scope_to_current_graph(
+            raw_sparql,
+            include_inferred=True,
+            include_mirrored=False,
+        )
+        scoped_sparql = inject_prefixes(scoped_sparql)
+        if not _SPARQL_LIMIT_OR_OFFSET_RE.search(_strip_sparql_strings(scoped_sparql)):
+            scoped_sparql = f"{scoped_sparql}\nLIMIT 200"
+        try:
+            query_result = await client.query(scoped_sparql)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.warning("Custom Smart Frame SPARQL query failed", exc_info=True)
+            raise HTTPException(status_code=400, detail=f"SPARQL query failed: {exc}") from exc
+
+        head_vars = query_result.get("head", {}).get("vars", [])
+        bindings = query_result.get("results", {}).get("bindings", [])
+        all_iris: list[str] = []
+        seen_iris: set[str] = set()
+        for row in bindings:
+            chosen_iri: str | None = None
+            for pref_var in _PREFERRED_SUBJECT_VARS:
+                cell = row.get(pref_var)
+                if cell and cell.get("type") == "uri" and _is_valid_iri(cell.get("value", "")):
+                    chosen_iri = cell["value"]
+                    break
+            if chosen_iri is None:
+                search_keys = head_vars if head_vars else list(row.keys())
+                for key in search_keys:
+                    cell = row.get(key)
+                    if cell and cell.get("type") == "uri" and _is_valid_iri(cell.get("value", "")):
+                        chosen_iri = cell["value"]
+                        break
+            if chosen_iri and chosen_iri not in seen_iris:
+                seen_iris.add(chosen_iri)
+                all_iris.append(chosen_iri)
+    else:
+        if not body.filterType and not body.filterProperty:
+            raise HTTPException(
+                status_code=400,
+                detail="Provide either sparql or at least one of filterType / filterProperty",
+            )
+
+        triple_patterns: list[str] = []
+        if body.filterType:
+            resolved_filter_type = _resolve_filter_iri(body.filterType, prefix_registry)
+            triple_patterns.append(f"?s <{RDF_TYPE}> <{resolved_filter_type}> .")
+
+        if body.filterProperty:
+            resolved_prop = _resolve_filter_iri(body.filterProperty, prefix_registry)
+            triple_patterns.append(f"?s <{resolved_prop}> ?val .")
+            if body.filterValue is not None and str(body.filterValue).strip() != "":
+                escaped_val = _escape_sparql_literal(str(body.filterValue).strip())
+                triple_patterns.append(
+                    f'FILTER(STR(?val) = "{escaped_val}" || LCASE(STR(?val)) = LCASE("{escaped_val}"))'
+                )
+        elif body.filterValue is not None and str(body.filterValue).strip() != "":
+            escaped_val = _escape_sparql_literal(str(body.filterValue).strip())
+            triple_patterns.append("?s ?anyProp ?val .")
+            triple_patterns.append(
+                f'FILTER(STR(?val) = "{escaped_val}" || LCASE(STR(?val)) = LCASE("{escaped_val}"))'
+            )
+
+        patterns_block = "\n          ".join(triple_patterns)
+        structured_sparql = f"""
+        SELECT DISTINCT ?s WHERE {{
+          GRAPH <{CURRENT_GRAPH}> {{
+            {patterns_block}
+          }}
+          FILTER(isIRI(?s))
+        }} LIMIT 200
+        """
+        try:
+            query_result = await client.query(structured_sparql)
+        except Exception as exc:
+            logger.warning("Structured Smart Frame query failed", exc_info=True)
+            raise HTTPException(status_code=400, detail=f"Smart Frame query failed: {exc}") from exc
+
+        all_iris = []
+        seen_iris = set()
+        for row in query_result.get("results", {}).get("bindings", []):
+            s_val = row.get("s", {}).get("value", "")
+            if _is_valid_iri(s_val) and s_val not in seen_iris:
+                seen_iris.add(s_val)
+                all_iris.append(s_val)
+
+    total = len(all_iris)
+    page_iris = all_iris[: body.limit]
+    if not page_iris:
+        return SmartFrameQueryResponse(nodes=[], total=0)
+
+    # Hydrate titles, rdf:type, and scalar properties for returned nodes
+    values_clause = " ".join(f"<{iri}>" for iri in page_iris)
+    details_sparql = f"""
+    SELECT ?s ?p ?o WHERE {{
+      VALUES ?s {{ {values_clause} }}
+      GRAPH <{CURRENT_GRAPH}> {{
+        ?s ?p ?o .
+      }}
+    }}
+    """
+    type_candidates_by_node: dict[str, list[tuple[str, str]]] = {iri: [] for iri in page_iris}
+    literal_props_by_node: dict[str, dict[str, str]] = {iri: {} for iri in page_iris}
+
+    try:
+        details_res = await client.query(details_sparql)
+        for row in details_res.get("results", {}).get("bindings", []):
+            s_val = row.get("s", {}).get("value", "")
+            p_val = row.get("p", {}).get("value", "")
+            o_cell = row.get("o", {})
+            o_val = o_cell.get("value", "")
+            o_type = o_cell.get("type", "literal")
+            if s_val not in type_candidates_by_node or not p_val or not o_val:
+                continue
+            if p_val == RDF_TYPE and o_type == "uri":
+                type_candidates_by_node[s_val].append(("current", o_val))
+            elif o_type != "uri" and p_val not in _SKIP_PREDICATES and p_val not in _LABEL_PREDICATES:
+                literal_props_by_node[s_val].setdefault(p_val, o_val.strip())
+    except Exception:
+        logger.warning("Failed to hydrate Smart Frame node properties", exc_info=True)
+
+    primary_types: dict[str, str | None] = {}
+    unique_type_iris: list[str] = []
+    seen_types: set[str] = set()
+    for iri in page_iris:
+        primary = _select_primary_type(type_candidates_by_node[iri]) or resolved_filter_type
+        primary_types[iri] = primary
+        if primary and primary not in seen_types:
+            seen_types.add(primary)
+            unique_type_iris.append(primary)
+
+    # Resolve titles + type labels via LabelService
+    labels_to_resolve = list(dict.fromkeys(page_iris + unique_type_iris))
+    resolved_labels: dict[str, str] = {}
+    if labels_to_resolve:
+        try:
+            resolved_labels = await label_service.resolve_batch(labels_to_resolve)
+        except Exception:
+            logger.warning("Failed to resolve Smart Frame labels", exc_info=True)
+
+    # Cache SHACL forms per type for chip ordering
+    forms_by_type: dict[str, NodeShapeForm | None] = {}
+    for t_iri in unique_type_iris:
+        try:
+            forms_by_type[t_iri] = await shapes_service.get_form_for_type(t_iri)
+        except Exception:
+            forms_by_type[t_iri] = None
+
+    nodes_out: list[SmartFrameNodeEntry] = []
+    for iri in page_iris:
+        t_iri = primary_types[iri]
+        title = resolved_labels.get(iri) or humanize_iri(iri)
+        if t_iri:
+            type_label = _clean_type_label(t_iri, resolved_labels.get(t_iri))
+            icon_info = icon_service.get_type_icon(t_iri, "tree")
+            type_icon = icon_info["icon"]
+            type_color = icon_info["color"]
+        else:
+            type_label = None
+            type_icon = None
+            type_color = None
+
+        chips = _build_shacl_chips(
+            literal_props_by_node[iri],
+            forms_by_type.get(t_iri) if t_iri else None,
+            max_chips=3,
+        )
+        nodes_out.append(
+            SmartFrameNodeEntry(
+                id=iri,
+                title=title,
+                typeIri=t_iri,
+                typeLabel=type_label,
+                typeIcon=type_icon,
+                typeColor=type_color,
+                shaclChips=chips,
+            )
+        )
+
+    return SmartFrameQueryResponse(nodes=nodes_out, total=total)
+
+
+@api_router.post("/suggest-promotion", response_model=SuggestPromotionResponse)
+async def suggest_promotion(
+    body: SuggestPromotionRequest,
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    label_service: LabelService = Depends(get_label_service),
+    icon_service: IconService = Depends(get_canvas_icon_service),
+):
+    """Suggest RDF type, SHACL properties, and neighbor edges to promote an ephemeral draft."""
+    try:
+        forms = await shapes_service.get_node_shapes()
+    except Exception:
+        logger.warning("Failed to load SHACL shapes for suggest-promotion", exc_info=True)
+        forms = []
+
+    forms_by_type: dict[str, NodeShapeForm] = {}
+    for form in forms:
+        if form.target_class and form.target_class not in forms_by_type:
+            forms_by_type[form.target_class] = form
+
+    frame_type_iri, frame_prop_path, frame_prop_val = _extract_target_frame_hints(
+        body.targetFrame
+    )
+
+    type_iris_to_resolve = list(forms_by_type.keys())
+    if frame_type_iri and frame_type_iri not in forms_by_type:
+        type_iris_to_resolve.append(frame_type_iri)
+
+    resolved_type_labels: dict[str, str] = {}
+    if type_iris_to_resolve:
+        try:
+            resolved_type_labels = await label_service.resolve_batch(type_iris_to_resolve)
+        except Exception:
+            logger.warning("Failed to resolve type labels for suggest-promotion", exc_info=True)
+
+    available_types: list[PromotionTypeOption] = []
+    for type_iri, form in forms_by_type.items():
+        clean_label = _clean_type_label(
+            type_iri, resolved_type_labels.get(type_iri) or form.label
+        )
+        icon_info = icon_service.get_type_icon(type_iri, "tree")
+        available_types.append(
+            PromotionTypeOption(
+                iri=type_iri,
+                label=clean_label,
+                icon=icon_info["icon"],
+                color=icon_info["color"],
+            )
+        )
+    available_types.sort(key=lambda t: t.label.lower())
+
+    if not available_types:
+        fallback_iri = frame_type_iri or "urn:sempkm:model:basic-pkm:Note"
+        fallback_icon = icon_service.get_type_icon(fallback_iri, "tree")
+        available_types.append(
+            PromotionTypeOption(
+                iri=fallback_iri,
+                label=_clean_type_label(fallback_iri, resolved_type_labels.get(fallback_iri)),
+                icon=fallback_icon["icon"],
+                color=fallback_icon["color"],
+            )
+        )
+
+    # Honor targetFrame.typeIri first, otherwise deterministic text heuristics
+    suggested_type: PromotionTypeOption | None = None
+    if frame_type_iri:
+        for opt in available_types:
+            if opt.iri == frame_type_iri:
+                suggested_type = opt
+                break
+        if suggested_type is None:
+            icon_info = icon_service.get_type_icon(frame_type_iri, "tree")
+            suggested_type = PromotionTypeOption(
+                iri=frame_type_iri,
+                label=_clean_type_label(frame_type_iri, resolved_type_labels.get(frame_type_iri)),
+                icon=icon_info["icon"],
+                color=icon_info["color"],
+            )
+            available_types.insert(0, suggested_type)
+    else:
+        suggested_type = _pick_heuristic_type(body.title, body.markdown, available_types)
+
+    # Build suggested SHACL properties for the chosen type
+    chosen_form = forms_by_type.get(suggested_type.iri)
+    if chosen_form is None:
+        try:
+            chosen_form = await shapes_service.get_form_for_type(suggested_type.iri)
+        except Exception:
+            chosen_form = None
+
+    combined_lower = f"{body.title}\n{body.markdown}".lower()
+    extracted_tags = list(dict.fromkeys(_HASHTAG_RE.findall(body.markdown or "")))
+
+    suggested_props: list[PromotionPropertySuggestion] = []
+    seen_prop_paths: set[str] = set()
+
+    if chosen_form:
+        for prop in chosen_form.properties:
+            if (
+                prop.path in seen_prop_paths
+                or prop.path in _SKIP_PREDICATES
+                or _is_body_property(prop)
+            ):
+                continue
+            # Skip object-reference properties here (they belong in suggestedEdges)
+            if prop.target_class:
+                continue
+            seen_prop_paths.add(prop.path)
+
+            prefill = ""
+            if frame_prop_path and prop.path == frame_prop_path and frame_prop_val is not None:
+                prefill = frame_prop_val
+            elif prop.path == "http://purl.org/dc/terms/title":
+                prefill = body.title.strip()
+            elif prop.in_values:
+                matched_opt = next(
+                    (opt for opt in prop.in_values if opt.lower() in combined_lower),
+                    None,
+                )
+                if matched_opt is not None:
+                    prefill = matched_opt
+                elif prop.default_value:
+                    prefill = prop.default_value
+            elif _local_name(prop.path).lower() in ("tags", "tag", "keywords") and extracted_tags:
+                prefill = ", ".join(extracted_tags[:5])
+            elif prop.default_value:
+                prefill = prop.default_value
+
+            suggested_props.append(
+                PromotionPropertySuggestion(
+                    path=prop.path,
+                    label=_clean_predicate_label(prop.path, prop.name),
+                    value=prefill,
+                    options=list(prop.in_values),
+                )
+            )
+
+    # Ensure Drop-to-Promote frame assertion property is always present
+    if frame_prop_path and frame_prop_path not in seen_prop_paths:
+        suggested_props.insert(
+            0,
+            PromotionPropertySuggestion(
+                path=frame_prop_path,
+                label=humanize_iri(frame_prop_path),
+                value=frame_prop_val or "",
+                options=[],
+            ),
+        )
+
+    # Build suggestedEdges for connected RDF neighbor IRIs
+    valid_connected: list[str] = []
+    seen_conn: set[str] = set()
+    for iri in body.connectedRdfIris:
+        if _is_valid_iri(iri) and iri not in seen_conn:
+            seen_conn.add(iri)
+            valid_connected.append(iri)
+
+    suggested_edges: list[PromotionEdgeSuggestion] = []
+    if valid_connected:
+        conn_labels: dict[str, str] = {}
+        try:
+            conn_labels = await label_service.resolve_batch(valid_connected)
+        except Exception:
+            logger.warning("Failed to resolve connected IRI labels for suggest-promotion", exc_info=True)
+
+        conn_types_map = await _fetch_types_for_iris(client, valid_connected)
+        form_ref_props = (
+            [p for p in chosen_form.properties if _is_object_ref_property(p)]
+            if chosen_form
+            else []
+        )
+
+        for target_iri in valid_connected:
+            target_type_set = {
+                t
+                for _, t in conn_types_map.get(target_iri, [])
+                if t not in _GENERIC_RDF_TYPES
+            }
+            matched_prop: PropertyShape | None = None
+            for prop in form_ref_props:
+                if prop.target_class and prop.target_class in target_type_set:
+                    matched_prop = prop
+                    break
+
+            if matched_prop is not None:
+                pred_iri = matched_prop.path
+                pred_label = _clean_predicate_label(matched_prop.path, matched_prop.name)
+            else:
+                pred_iri = "http://purl.org/dc/terms/references"
+                pred_label = "References"
+
+            suggested_edges.append(
+                PromotionEdgeSuggestion(
+                    targetIri=target_iri,
+                    targetLabel=conn_labels.get(target_iri) or humanize_iri(target_iri),
+                    predicate=pred_iri,
+                    predicateLabel=pred_label,
+                )
+            )
+
+    return SuggestPromotionResponse(
+        suggestedType=suggested_type,
+        availableTypes=available_types,
+        suggestedProperties=suggested_props,
+        suggestedEdges=suggested_edges,
+    )
+
+
+@api_router.get("/inbound-count", response_model=InboundCountResponse)
+async def get_inbound_count(
+    iri: str = Query(..., description="Target object IRI"),
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    label_service: LabelService = Depends(get_label_service),
+):
+    """Return distinct inbound referencing object count and up to 5 sample sources."""
+    if not _is_valid_iri(iri):
+        raise HTTPException(status_code=400, detail="Invalid IRI")
+
+    sparql = f"""
+    SELECT DISTINCT ?s WHERE {{
+      GRAPH <{CURRENT_GRAPH}> {{
+        ?s ?p <{iri}> .
+        FILTER(isIRI(?s) && ?s != <{iri}>)
+      }}
+    }}
+    """
+    unique_subjects: list[str] = []
+    seen_subjects: set[str] = set()
+    try:
+        result = await client.query(sparql)
+        for row in result.get("results", {}).get("bindings", []):
+            s_val = row.get("s", {}).get("value", "")
+            if _is_valid_iri(s_val) and s_val != iri and s_val not in seen_subjects:
+                seen_subjects.add(s_val)
+                unique_subjects.append(s_val)
+    except Exception:
+        logger.warning("Failed to query inbound references for %s", iri, exc_info=True)
+
+    sample_iris = unique_subjects[:5]
+    resolved_labels: dict[str, str] = {}
+    if sample_iris:
+        try:
+            resolved_labels = await label_service.resolve_batch(sample_iris)
+        except Exception:
+            logger.warning("Failed to resolve inbound sample labels for %s", iri, exc_info=True)
+
+    sample_sources = [
+        InboundSampleSource(
+            iri=src_iri,
+            label=resolved_labels.get(src_iri) or humanize_iri(src_iri),
+        )
+        for src_iri in sample_iris
+    ]
+
+    return InboundCountResponse(
+        iri=iri,
+        inboundCount=len(unique_subjects),
+        sampleSources=sample_sources,
+    )
+
+
+@api_router.get("/expand-facets", response_model=ExpandFacetsResponse)
+async def get_expand_facets(
+    iri: str = Query(..., description="Root object IRI to inspect 1-hop neighbor facets"),
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    label_service: LabelService = Depends(get_label_service),
+    icon_service: IconService = Depends(get_canvas_icon_service),
+):
+    """Return 1-hop neighbors grouped by (predicate, direction) across current and inferred graphs."""
+    if not _is_valid_iri(iri):
+        raise HTTPException(status_code=400, detail="Invalid IRI")
+
+    sparql = f"""
+    SELECT DISTINCT ?p ?neighbor ?dir ?src WHERE {{
+      {{
+        GRAPH <{CURRENT_GRAPH}> {{
+          <{iri}> ?p ?neighbor .
+          FILTER(isIRI(?neighbor) && ?p != <{RDF_TYPE}> && ?neighbor != <{iri}>)
+        }}
+        BIND("out" AS ?dir)
+        BIND("current" AS ?src)
+      }}
+      UNION
+      {{
+        GRAPH <{INFERRED_GRAPH}> {{
+          <{iri}> ?p ?neighbor .
+          FILTER(isIRI(?neighbor) && ?p != <{RDF_TYPE}> && ?neighbor != <{iri}>)
+        }}
+        BIND("out" AS ?dir)
+        BIND("inferred" AS ?src)
+      }}
+      UNION
+      {{
+        GRAPH <{CURRENT_GRAPH}> {{
+          ?neighbor ?p <{iri}> .
+          FILTER(isIRI(?neighbor) && ?p != <{RDF_TYPE}> && ?neighbor != <{iri}>)
+        }}
+        BIND("in" AS ?dir)
+        BIND("current" AS ?src)
+      }}
+      UNION
+      {{
+        GRAPH <{INFERRED_GRAPH}> {{
+          ?neighbor ?p <{iri}> .
+          FILTER(isIRI(?neighbor) && ?p != <{RDF_TYPE}> && ?neighbor != <{iri}>)
+        }}
+        BIND("in" AS ?dir)
+        BIND("inferred" AS ?src)
+      }}
+    }}
+    """
+
+    # Deduplicate (predicate, direction, neighbor) while preserving provenance
+    triple_sources: dict[tuple[str, str, str], set[str]] = {}
+    try:
+        result = await client.query(sparql)
+        for row in result.get("results", {}).get("bindings", []):
+            p_val = row.get("p", {}).get("value", "")
+            n_val = row.get("neighbor", {}).get("value", "")
+            dir_val = row.get("dir", {}).get("value", "")
+            src_val = row.get("src", {}).get("value", "current") or "current"
+            if (
+                not p_val
+                or p_val == RDF_TYPE
+                or not _is_valid_iri(n_val)
+                or n_val == iri
+                or dir_val not in ("out", "in")
+            ):
+                continue
+            triple_sources.setdefault((p_val, dir_val, n_val), set()).add(src_val)
+    except Exception:
+        logger.warning("Failed to query expand facets for %s", iri, exc_info=True)
+
+    if not triple_sources:
+        return ExpandFacetsResponse(iri=iri, total=0, facets=[])
+
+    unique_neighbors = list(dict.fromkeys(n for _, _, n in triple_sources))
+    unique_predicates = list(dict.fromkeys(p for p, _, _ in triple_sources))
+
+    # Hydrate neighbor rdf:types
+    type_candidates = await _fetch_types_for_iris(client, unique_neighbors)
+    primary_types: dict[str, str | None] = {}
+    unique_types: list[str] = []
+    seen_types: set[str] = set()
+    for n_iri in unique_neighbors:
+        primary = _select_primary_type(type_candidates.get(n_iri, []))
+        primary_types[n_iri] = primary
+        if primary and primary not in seen_types:
+            seen_types.add(primary)
+            unique_types.append(primary)
+
+    # Resolve predicate labels from SHACL shapes first, then batch-resolve all labels
+    shacl_pred_labels: dict[str, str] = {}
+    try:
+        shacl_pred_labels = await shapes_service.get_labels_for_predicates(unique_predicates)
+    except Exception:
+        logger.warning("Failed to resolve SHACL predicate labels for expand-facets", exc_info=True)
+
+    all_label_iris = list(dict.fromkeys(unique_neighbors + unique_types + unique_predicates))
+    resolved_labels: dict[str, str] = {}
+    if all_label_iris:
+        try:
+            resolved_labels = await label_service.resolve_batch(all_label_iris)
+        except Exception:
+            logger.warning("Failed to resolve labels for expand-facets", exc_info=True)
+
+    # Group into (predicate, direction) facets
+    facets_map: dict[tuple[str, str], list[ExpandFacetItem]] = {}
+    for (pred, direction, n_iri), srcs in triple_sources.items():
+        is_inferred = ("inferred" in srcs) and ("current" not in srcs)
+        t_iri = primary_types.get(n_iri)
+        if t_iri:
+            type_label = _clean_type_label(t_iri, resolved_labels.get(t_iri))
+            icon_info = icon_service.get_type_icon(t_iri, "tree")
+            type_icon = icon_info["icon"]
+            type_color = icon_info["color"]
+        else:
+            type_label = None
+            type_icon = None
+            type_color = None
+
+        item = ExpandFacetItem(
+            iri=n_iri,
+            label=resolved_labels.get(n_iri) or humanize_iri(n_iri),
+            typeIri=t_iri,
+            typeLabel=type_label,
+            typeIcon=type_icon,
+            typeColor=type_color,
+            inferred=is_inferred,
+        )
+        facets_map.setdefault((pred, direction), []).append(item)
+
+    facets_out: list[ExpandFacetGroup] = []
+    for (pred, direction), items in facets_map.items():
+        items.sort(key=lambda x: x.label.lower())
+        pred_label = _clean_predicate_label(
+            pred,
+            shacl_pred_labels.get(pred) or resolved_labels.get(pred),
+        )
+        facets_out.append(
+            ExpandFacetGroup(
+                predicate=pred,
+                label=pred_label,
+                direction=direction,
+                count=len(items),
+                items=items,
+            )
+        )
+
+    facets_out.sort(
+        key=lambda f: (-f.count, 0 if f.direction == "out" else 1, f.label.lower())
+    )
+    total = sum(f.count for f in facets_out)
+    return ExpandFacetsResponse(iri=iri, total=total, facets=facets_out)
+
+
+# ------------------------------------------------------------------
+# Stage 4 Spatial Canvas M-C4 endpoints (MUST be before /{canvas_id})
+# ------------------------------------------------------------------
+
+
+@api_router.post("/convo/turn")
+async def canvas_convo_turn(
+    body: ConvoTurnRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+):
+    """Stream an AI Convo Note turn as typed SSE (`markdown_delta`, `canvas_op`, `done`)."""
+    return StreamingResponse(
+        stream_convo_turn(body, db),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+def _open_tab_onclick(iri: str, label: str) -> str:
+    js_iri = json.dumps(iri)
+    js_label = json.dumps(label)
+    return html.escape(
+        f"if(window.SemPKM&&window.SemPKM.openTab){{window.SemPKM.openTab({js_iri},{js_label});}}return false;",
+        quote=True,
+    )
+
+
+@api_router.get("/htmx-block", response_class=HTMLResponse)
+async def get_canvas_htmx_block(
+    block_type: str = Query("stat-card", description="Block type: stat-card | object-embed | sparql-summary"),
+    iri: str | None = Query(None, description="Optional target object IRI, type IRI, or saved query IRI"),
+    type_iri: str | None = Query(None, description="Optional rdf:type IRI filter"),
+    query_id: str | None = Query(None, description="Optional saved query ID for sparql-summary"),
+    label: str | None = Query(None, description="Optional display title override"),
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    shapes_service: ShapesService | None = Depends(get_optional_shapes_service),
+    label_service: LabelService | None = Depends(get_optional_label_service),
+    icon_service: IconService = Depends(get_canvas_icon_service),
+    prefix_registry: PrefixRegistry = Depends(get_canvas_prefix_registry),
+):
+    """Return a compact, themed, zero-iframe HTML fragment for htmx-native canvas blocks."""
+    normalized_type = (block_type or "").strip().lower()
+    if normalized_type not in ("stat-card", "object-embed", "sparql-summary"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported block_type '{block_type}'. Expected stat-card, object-embed, or sparql-summary.",
+        )
+
+    # ── 1. stat-card ────────────────────────────────────────────────
+    if normalized_type == "stat-card":
+        raw_filter = (type_iri or iri or "").strip()
+        resolved_type: str | None = None
+        if raw_filter:
+            resolved_type = _resolve_filter_iri(raw_filter, prefix_registry)
+
+        objects_count = 0
+        types_count = 0
+        edges_count = 0
+
+        if resolved_type:
+            counts_sparql = f"""
+            SELECT (COUNT(DISTINCT ?s) AS ?objects) WHERE {{
+              GRAPH <{CURRENT_GRAPH}> {{
+                ?s <{RDF_TYPE}> <{resolved_type}> .
+                FILTER(isIRI(?s))
+              }}
+            }}
+            """
+            edges_sparql = f"""
+            SELECT (COUNT(*) AS ?edges) WHERE {{
+              GRAPH <{CURRENT_GRAPH}> {{
+                ?s <{RDF_TYPE}> <{resolved_type}> ;
+                   ?p ?o .
+                FILTER(isIRI(?s) && isIRI(?o) && ?p != <{RDF_TYPE}>)
+              }}
+            }}
+            """
+            types_count = 1
+        else:
+            counts_sparql = f"""
+            SELECT (COUNT(DISTINCT ?s) AS ?objects) (COUNT(DISTINCT ?t) AS ?types) WHERE {{
+              GRAPH <{CURRENT_GRAPH}> {{
+                ?s <{RDF_TYPE}> ?t .
+                FILTER(isIRI(?s) && isIRI(?t))
+              }}
+            }}
+            """
+            edges_sparql = f"""
+            SELECT (COUNT(*) AS ?edges) WHERE {{
+              GRAPH <{CURRENT_GRAPH}> {{
+                ?s ?p ?o .
+                FILTER(isIRI(?s) && isIRI(?o) && ?p != <{RDF_TYPE}>)
+              }}
+            }}
+            """
+
+        try:
+            res_counts = await client.query(counts_sparql)
+            b_counts = res_counts.get("results", {}).get("bindings", [])
+            if b_counts:
+                row = b_counts[0]
+                objects_count = int(row.get("objects", {}).get("value", 0) or 0)
+                if "types" in row:
+                    types_count = int(row.get("types", {}).get("value", 0) or 0)
+                if "edges" in row:
+                    edges_count = int(row.get("edges", {}).get("value", 0) or 0)
+        except Exception:
+            logger.warning("canvas.htmx_block.stat_card counts query failed", exc_info=True)
+
+        if edges_count == 0:
+            try:
+                res_edges = await client.query(edges_sparql)
+                b_edges = res_edges.get("results", {}).get("bindings", [])
+                if b_edges:
+                    edges_count = int(b_edges[0].get("edges", {}).get("value", 0) or 0)
+            except Exception:
+                logger.warning("canvas.htmx_block.stat_card edges query failed", exc_info=True)
+
+        header_title = (label or "").strip()
+        if not header_title:
+            if resolved_type:
+                resolved_map = {}
+                if label_service is not None:
+                    try:
+                        resolved_map = await label_service.resolve_batch([resolved_type])
+                    except Exception:
+                        resolved_map = {}
+                header_title = f"{_clean_type_label(resolved_type, resolved_map.get(resolved_type))} Stats"
+            else:
+                header_title = "Knowledge Graph Stats"
+
+        fragment = (
+            f'<div class="canvas-htmx-block canvas-htmx-stat-card" data-block-type="stat-card">'
+            f'<div class="canvas-htmx-header">'
+            f'<span class="canvas-htmx-title">{html.escape(header_title)}</span>'
+            f'<span class="canvas-htmx-badge">Live</span>'
+            f'</div>'
+            f'<div class="canvas-htmx-stats-grid">'
+            f'<div class="canvas-htmx-stat">'
+            f'<span class="canvas-htmx-stat-value" data-metric="objects">{objects_count}</span>'
+            f'<span class="canvas-htmx-stat-label">Objects</span>'
+            f'</div>'
+            f'<div class="canvas-htmx-stat">'
+            f'<span class="canvas-htmx-stat-value" data-metric="types">{types_count}</span>'
+            f'<span class="canvas-htmx-stat-label">Types</span>'
+            f'</div>'
+            f'<div class="canvas-htmx-stat">'
+            f'<span class="canvas-htmx-stat-value" data-metric="edges">{edges_count}</span>'
+            f'<span class="canvas-htmx-stat-label">Edges</span>'
+            f'</div>'
+            f'</div>'
+            f'</div>'
+        )
+        return HTMLResponse(content=fragment, headers={"Cache-Control": "no-cache"})
+
+    # ── 2. object-embed ─────────────────────────────────────────────
+    if normalized_type == "object-embed":
+        target_iri = (iri or "").strip()
+        if not _is_valid_iri(target_iri):
+            raise HTTPException(status_code=400, detail="Valid iri is required for object-embed")
+
+        obj_sparql = f"""
+        SELECT ?p ?o WHERE {{
+          GRAPH <{CURRENT_GRAPH}> {{
+            <{target_iri}> ?p ?o .
+          }}
+        }}
+        """
+        bindings: list[dict] = []
+        try:
+            res_obj = await client.query(obj_sparql)
+            bindings = res_obj.get("results", {}).get("bindings", [])
+        except Exception:
+            logger.warning("canvas.htmx_block.object_embed query failed for %s", target_iri, exc_info=True)
+
+        type_iris: list[str] = []
+        body_text = ""
+        title_from_graph = ""
+        ref_iris: list[str] = []
+
+        for b in bindings:
+            pred = b.get("p", {}).get("value", "")
+            o_cell = b.get("o", {})
+            o_val = o_cell.get("value", "")
+            o_type = o_cell.get("type", "literal")
+            if pred == RDF_TYPE and o_val:
+                type_iris.append(o_val)
+            elif pred == SEMPKM_BODY or pred.endswith(":body"):
+                if not body_text and o_val:
+                    body_text = o_val
+            elif pred in _LABEL_PREDICATES and not title_from_graph and o_val:
+                title_from_graph = o_val
+            elif o_type == "uri" and o_val:
+                ref_iris.append(o_val)
+
+        primary_type = _select_primary_type([("current", t) for t in type_iris])
+        form: NodeShapeForm | None = None
+        if primary_type and shapes_service is not None:
+            try:
+                form = await shapes_service.get_form_for_type(primary_type)
+            except Exception:
+                form = None
+
+        iris_to_resolve = list(
+            dict.fromkeys(([target_iri] if not title_from_graph else []) + type_iris + ref_iris)
+        )
+        resolved_labels: dict[str, str] = {}
+        if iris_to_resolve and label_service is not None:
+            try:
+                resolved_labels = await label_service.resolve_batch(iris_to_resolve)
+            except Exception:
+                resolved_labels = {}
+
+        obj_title = (
+            (label or "").strip()
+            or resolved_labels.get(target_iri)
+            or title_from_graph
+            or humanize_iri(target_iri)
+        )
+        type_label = (
+            _clean_type_label(primary_type, resolved_labels.get(primary_type))
+            if primary_type
+            else "Object"
+        )
+        type_color = (
+            icon_service.get_type_icon(primary_type, "tree")["color"]
+            if primary_type
+            else "var(--color-accent)"
+        )
+
+        all_props = build_property_list(bindings, [], form, resolved_labels)
+        top_props = [p for p in all_props if p.get("path") not in _LABEL_PREDICATES][:4]
+
+        prop_rows_html: list[str] = []
+        for prop in top_props:
+            p_name = html.escape(str(prop.get("name") or ""))
+            val_parts = [
+                str(v.get("ref_label") or v.get("value") or "")
+                for v in prop.get("values", [])[:3]
+            ]
+            p_val = html.escape(", ".join(v for v in val_parts if v)[:96])
+            if p_val:
+                prop_rows_html.append(
+                    f'<div class="canvas-htmx-prop-row">'
+                    f'<span class="canvas-htmx-prop-key">{p_name}</span>'
+                    f'<span class="canvas-htmx-prop-val">{p_val}</span>'
+                    f'</div>'
+                )
+
+        excerpt_clean = " ".join((body_text or "").split())
+        if len(excerpt_clean) > 200:
+            excerpt_clean = excerpt_clean[:197].rstrip() + "..."
+        excerpt_html = (
+            f'<p class="canvas-htmx-excerpt">{html.escape(excerpt_clean)}</p>'
+            if excerpt_clean
+            else ""
+        )
+        props_section = (
+            f'<div class="canvas-htmx-props">{"".join(prop_rows_html)}</div>'
+            if prop_rows_html
+            else ""
+        )
+        open_onclick = _open_tab_onclick(target_iri, obj_title)
+
+        fragment = (
+            f'<div class="canvas-htmx-block canvas-htmx-object-embed" data-block-type="object-embed" '
+            f'data-iri="{html.escape(target_iri, quote=True)}">'
+            f'<div class="canvas-htmx-header">'
+            f'<span class="canvas-htmx-type-badge" style="--badge-color:{html.escape(str(type_color), quote=True)}">'
+            f'{html.escape(type_label)}</span>'
+            f'<button type="button" class="canvas-htmx-open-btn" onclick="{open_onclick}">Open</button>'
+            f'</div>'
+            f'<div class="canvas-htmx-obj-title">{html.escape(obj_title)}</div>'
+            f'{props_section}'
+            f'{excerpt_html}'
+            f'</div>'
+        )
+        return HTMLResponse(content=fragment, headers={"Cache-Control": "no-cache"})
+
+    # ── 3. sparql-summary ───────────────────────────────────────────
+    query_iri: str | None = None
+    if query_id and query_id.strip():
+        raw_qid = query_id.strip()
+        query_iri = raw_qid if raw_qid.startswith("urn:sempkm:query:") else f"urn:sempkm:query:{raw_qid}"
+    elif iri and iri.strip().startswith("urn:sempkm:query:"):
+        query_iri = iri.strip()
+
+    header_title = (label or "").strip()
+    summary_iris: list[str] = []
+
+    if query_iri:
+        if not _is_valid_iri(query_iri):
+            raise HTTPException(status_code=400, detail="Invalid query IRI")
+        lookup_sparql = f"""
+        SELECT ?qtext ?qlabel WHERE {{
+          GRAPH <{QUERIES_GRAPH}> {{
+            <{query_iri}> <urn:sempkm:vocab:queryText> ?qtext .
+            OPTIONAL {{ <{query_iri}> <http://www.w3.org/2000/01/rdf-schema#label> ?qlabel . }}
+          }}
+        }} LIMIT 1
+        """
+        saved_query_text = ""
+        try:
+            q_res = await client.query(lookup_sparql)
+            q_bindings = q_res.get("results", {}).get("bindings", [])
+            if q_bindings:
+                saved_query_text = q_bindings[0].get("qtext", {}).get("value", "")
+                if not header_title:
+                    header_title = q_bindings[0].get("qlabel", {}).get("value", "") or "Saved Query"
+        except Exception:
+            logger.warning("canvas.htmx_block.sparql_summary query lookup failed for %s", query_iri, exc_info=True)
+
+        if saved_query_text:
+            clean_sparql = _validate_readonly_select_sparql(saved_query_text)
+            if user.role == "member":
+                check_member_query_safety(clean_sparql)
+            scoped = scope_to_current_graph(clean_sparql, include_inferred=True, include_mirrored=False)
+            scoped = inject_prefixes(scoped)
+            if not _SPARQL_LIMIT_OR_OFFSET_RE.search(_strip_sparql_strings(scoped)):
+                scoped = f"{scoped}\nLIMIT 8"
+            try:
+                exec_res = await client.query(scoped)
+                head_vars = exec_res.get("head", {}).get("vars", [])
+                seen: set[str] = set()
+                for row in exec_res.get("results", {}).get("bindings", []):
+                    chosen = None
+                    for pv in _PREFERRED_SUBJECT_VARS:
+                        cell = row.get(pv)
+                        if cell and cell.get("type") == "uri" and _is_valid_iri(cell.get("value", "")):
+                            chosen = cell["value"]
+                            break
+                    if chosen is None:
+                        for k in (head_vars or list(row.keys())):
+                            cell = row.get(k)
+                            if cell and cell.get("type") == "uri" and _is_valid_iri(cell.get("value", "")):
+                                chosen = cell["value"]
+                                break
+                    if chosen and chosen not in seen:
+                        seen.add(chosen)
+                        summary_iris.append(chosen)
+                        if len(summary_iris) >= 8:
+                            break
+            except Exception:
+                logger.warning("canvas.htmx_block.sparql_summary execution failed", exc_info=True)
+    else:
+        raw_type_filter = (type_iri or iri or "").strip()
+        resolved_type: str | None = None
+        if raw_type_filter:
+            resolved_type = _resolve_filter_iri(raw_type_filter, prefix_registry)
+
+        if resolved_type:
+            list_sparql = f"""
+            SELECT DISTINCT ?s WHERE {{
+              GRAPH <{CURRENT_GRAPH}> {{
+                ?s <{RDF_TYPE}> <{resolved_type}> .
+                FILTER(isIRI(?s))
+              }}
+            }} LIMIT 8
+            """
+            if not header_title:
+                t_labels = {}
+                if label_service is not None:
+                    try:
+                        t_labels = await label_service.resolve_batch([resolved_type])
+                    except Exception:
+                        t_labels = {}
+                header_title = f"{_clean_type_label(resolved_type, t_labels.get(resolved_type))} Summary"
+        else:
+            list_sparql = f"""
+            SELECT DISTINCT ?s WHERE {{
+              GRAPH <{CURRENT_GRAPH}> {{
+                ?s <{RDF_TYPE}> ?t .
+                FILTER(isIRI(?s) && isIRI(?t) && ?t != <{SEMPKM_CANVAS_TYPE}>)
+              }}
+            }} LIMIT 8
+            """
+            if not header_title:
+                header_title = "Live Graph Summary"
+
+        try:
+            list_res = await client.query(list_sparql)
+            seen = set()
+            for row in list_res.get("results", {}).get("bindings", []):
+                s_val = row.get("s", {}).get("value", "")
+                if _is_valid_iri(s_val) and s_val not in seen:
+                    seen.add(s_val)
+                    summary_iris.append(s_val)
+                    if len(summary_iris) >= 8:
+                        break
+        except Exception:
+            logger.warning("canvas.htmx_block.sparql_summary list query failed", exc_info=True)
+
+    summary_iris = summary_iris[:8]
+    type_map: dict[str, str | None] = {}
+    unique_types: list[str] = []
+    if summary_iris:
+        type_candidates = await _fetch_types_for_iris(client, summary_iris)
+        seen_t: set[str] = set()
+        for item_iri in summary_iris:
+            primary = _select_primary_type(type_candidates.get(item_iri, []))
+            type_map[item_iri] = primary
+            if primary and primary not in seen_t:
+                seen_t.add(primary)
+                unique_types.append(primary)
+
+    resolved_all: dict[str, str] = {}
+    if (summary_iris or unique_types) and label_service is not None:
+        try:
+            resolved_all = await label_service.resolve_batch(
+                list(dict.fromkeys(summary_iris + unique_types))
+            )
+        except Exception:
+            resolved_all = {}
+
+    rows_html: list[str] = []
+    for item_iri in summary_iris:
+        item_label = resolved_all.get(item_iri) or humanize_iri(item_iri)
+        t_iri = type_map.get(item_iri)
+        t_label = _clean_type_label(t_iri, resolved_all.get(t_iri)) if t_iri else "Object"
+        row_onclick = _open_tab_onclick(item_iri, item_label)
+        rows_html.append(
+            f'<tr>'
+            f'<td><a href="#" class="canvas-htmx-link" onclick="{row_onclick}">{html.escape(item_label)}</a></td>'
+            f'<td><span class="canvas-htmx-type-pill">{html.escape(t_label)}</span></td>'
+            f'</tr>'
+        )
+
+    if rows_html:
+        body_html = (
+            '<table class="canvas-htmx-table">'
+            '<thead><tr><th>Object</th><th>Type</th></tr></thead>'
+            f'<tbody>{"".join(rows_html)}</tbody>'
+            '</table>'
+        )
+    else:
+        body_html = '<div class="canvas-htmx-empty">No matching objects found.</div>'
+
+    fragment = (
+        f'<div class="canvas-htmx-block canvas-htmx-sparql-summary" data-block-type="sparql-summary">'
+        f'<div class="canvas-htmx-header">'
+        f'<span class="canvas-htmx-title">{html.escape(header_title or "Graph Summary")}</span>'
+        f'<span class="canvas-htmx-badge">{len(summary_iris)}</span>'
+        f'</div>'
+        f'{body_html}'
+        f'</div>'
+    )
+    return HTMLResponse(content=fragment, headers={"Cache-Control": "no-cache"})
 
 
 # ------------------------------------------------------------------
@@ -570,7 +2620,7 @@ async def batch_edges(
 # ------------------------------------------------------------------
 
 
-@router.get("/{canvas_id}", response_model=CanvasResponse)
+@api_router.get("/{canvas_id}", response_model=CanvasResponse)
 async def get_canvas_document(
     canvas_id: str,
     user: User = Depends(get_current_user),
@@ -578,18 +2628,84 @@ async def get_canvas_document(
     service: CanvasService = Depends(get_canvas_service),
 ):
     """Load a user-scoped canvas document by canvas_id."""
-    document, updated_at = await service.load_document(user.id, canvas_id, db)
-    return CanvasResponse(canvas_id=canvas_id, document=document, updated_at=updated_at)
+    document, updated_at, revision = await service.load_document_with_meta(
+        user.id, canvas_id, db
+    )
+    return CanvasResponse(
+        canvas_id=canvas_id,
+        document=document,
+        updated_at=updated_at,
+        revision=revision,
+    )
 
 
-@router.put("/{canvas_id}", response_model=CanvasResponse)
+@api_router.put("/{canvas_id}", response_model=CanvasResponse)
 async def put_canvas_document(
     canvas_id: str,
     body: CanvasPutBody,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db_session),
     service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
 ):
     """Save a user-scoped canvas document by canvas_id."""
-    updated_at = await service.save_document(user.id, canvas_id, body.document, db)
-    return CanvasResponse(canvas_id=canvas_id, document=body.document, updated_at=updated_at)
+    try:
+        updated_at, revision = await service.save_document_with_meta(
+            user.id,
+            canvas_id,
+            body.document,
+            db,
+            expected_revision=body.revision,
+        )
+    except RevisionConflictError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Revision conflict: expected {exc.expected_revision}, current is {exc.current_revision}",
+        ) from exc
+
+    entry = await service.get_session_entry(user.id, canvas_id, db)
+    canvas_name = (
+        entry.get("name")
+        if entry and entry.get("name")
+        else ("My Canvas" if canvas_id == "default" else canvas_id)
+    )
+    await sync_canvas_to_rdf(client, canvas_id, canvas_name, body.document)
+
+    return CanvasResponse(
+        canvas_id=canvas_id,
+        document=body.document,
+        updated_at=updated_at,
+        revision=revision,
+    )
+
+
+# ------------------------------------------------------------------
+# Browser Explorer HTMX Partial (GET /browser/canvas/explorer)
+# ------------------------------------------------------------------
+
+
+@browser_router.get("/explorer", response_class=HTMLResponse)
+async def canvases_explorer(
+    request: Request,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+):
+    """Render CANVASES Explorer sidebar section listing saved canvas sessions."""
+    templates = request.app.state.templates
+    sessions = await service.list_sessions_with_stats(user.id, db)
+    return templates.TemplateResponse(
+        request,
+        "browser/canvases_explorer.html",
+        {
+            "request": request,
+            "user": user,
+            "sessions": sessions,
+        },
+    )
+
+
+# Combined router imported as `canvas_router` in app.main
+router = APIRouter()
+router.include_router(api_router)
+router.include_router(browser_router)

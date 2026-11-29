@@ -33,18 +33,20 @@
       ABox <span class="ontology-tab-hint">Instances</span>
     </button>
 
-    {# Create Class button — right-aligned in tab bar #}
-    <button class="btn-sm ccf-trigger-btn" data-testid="create-class-btn"
-            onclick="toggleClassCreationForm()"
-            title="Create a new class">
-      <i data-lucide="plus"></i> Create Class
-    </button>
-    {# Create Property button #}
-    <button class="btn-sm ccf-trigger-btn" data-testid="create-property-btn"
-            onclick="togglePropertyCreationForm()"
-            title="Create a new property">
-      <i data-lucide="plus"></i> Create Property
-    </button>
+    <div class="ontology-tab-actions">
+      {# Create Class button — right-aligned action group in tab bar #}
+      <button class="btn-sm ccf-trigger-btn" data-testid="create-class-btn"
+              onclick="toggleClassCreationForm()"
+              title="Create a new class">
+        <i data-lucide="plus"></i> Create Class
+      </button>
+      {# Create Property button #}
+      <button class="btn-sm ccf-trigger-btn" data-testid="create-property-btn"
+              onclick="togglePropertyCreationForm()"
+              title="Create a new property">
+        <i data-lucide="plus"></i> Create Property
+      </button>
+    </div>
   </div>
 
   {# Class creation modal — loaded via htmx on demand #}
@@ -300,8 +302,8 @@ function closePropertyEditForm() {
 // Listen for propertyEdited event — close modal, show toast, RBox refreshes via hx-trigger
 document.body.addEventListener('propertyEdited', function() {
   closePropertyEditForm();
-  if (typeof showToast === 'function') {
-    showToast('Property updated');
+  if (window.SemPKM && typeof SemPKM.showToast === 'function') {
+    SemPKM.showToast('Property updated');
   }
 });
 
@@ -360,11 +362,15 @@ function toggleTboxView(btn, viewName) {
   if (viewName === 'graph') {
     graphContainer.style.display = '';
     treeContainer.style.display = 'none';
-    // Resize Cytoscape if it exists — it needs recalculation after display change
+    // Resize Cytoscape if it exists — or initialize it if it hasn't rendered yet
     var cy = (window.SemPKM && window.SemPKM._tboxGraph) || window._tboxCy;
-    if (cy) {
-      cy.resize();
-      cy.fit();
+    if (cy && !cy.destroyed()) {
+      requestAnimationFrame(function() {
+        cy.resize();
+        cy.fit();
+      });
+    } else if (typeof SemPKM !== 'undefined' && typeof SemPKM.initTboxGraph === 'function') {
+      SemPKM.initTboxGraph('tbox-graph');
     }
   } else {
     graphContainer.style.display = 'none';
@@ -382,13 +388,12 @@ function toggleGistFilter(hideGist) {
 }
 
 // Delegated click handler for TBox tree — handles both expand/collapse and detail loading
-(function() {
-  var treePane = null;
-
+if (!window.SemPKM || !window.SemPKM._tboxTreeClickBound) {
+  if (window.SemPKM) window.SemPKM._tboxTreeClickBound = true;
   document.addEventListener('click', function(e) {
-    // Only handle clicks inside the TBox tree pane
-    if (!treePane) treePane = document.querySelector('.tbox-tree-container');
-    if (!treePane || !treePane.contains(e.target)) return;
+    // Only handle clicks inside an active TBox tree pane
+    var treePane = e.target && e.target.closest ? e.target.closest('.tbox-tree-container') : null;
+    if (!treePane) return;
 
     var node = e.target.closest('.tbox-node');
     if (!node) return;
@@ -404,7 +409,7 @@ function toggleGistFilter(hideGist) {
       loadClassDetail(iri);
     }
   });
-})();
+}
 
 // Initialize TBox graph on page load (graph view is default)
 (function() {

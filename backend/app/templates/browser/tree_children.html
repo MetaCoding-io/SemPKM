@@ -9,17 +9,19 @@
    handler in workspace.js to show a graph-popover-style tooltip on hover (phase 19-02) #}
 <div class="tree-leaf" data-testid="nav-item"
      data-iri="{{ obj.iri }}"
+     data-label="{{ obj.label }}"
      draggable="true"
-     ondragstart="var items; var thisIri = '{{ obj.iri }}'; var thisLabel = '{{ obj.label }}'; if (SemPKM.getSelectedIris) { var sel = SemPKM.getSelectedIris(); var inSel = sel.some(function(s) { return s.iri === thisIri; }); if (inSel &amp;&amp; sel.length > 1) { items = sel; } } if (!items) { items = [{ iri: thisIri, label: thisLabel }]; } event.dataTransfer.setData('text/iri', thisIri); event.dataTransfer.setData('text/label', thisLabel); event.dataTransfer.effectAllowed = 'copy'; window.SemPKM.__canvasDragPayload = items.length > 1 ? { items: items } : { iri: thisIri, label: thisLabel };"
+     data-drag-action="object-leaf"
+     data-multi-drag="true"
      data-tooltip-label="{{ obj.label }}"
      data-tooltip-type="{{ type_label | default('') }}"
-     onclick="handleTreeLeafClick(event, '{{ obj.iri }}', '{{ obj.label }}')">
+     data-action="tree-leaf-click">
     <i data-lucide="{{ obj_icon.icon }}"
        class="tree-leaf-icon"
        style="color: {{ obj_icon.color }}; width: {{ obj_icon.size or 14 }}px; height: {{ obj_icon.size or 14 }}px; flex-shrink: 0;"></i>
     <span class="tree-leaf-label">{{ obj.label }}</span>
-    <button class="tree-leaf-action btn-icon" title="Delete object"
-            onclick="event.stopPropagation(); SemPKM.deleteObject('{{ obj.iri }}', '{{ obj.label | e }}')">
+    <button class="tree-leaf-action btn-icon" title="Delete object" aria-label="Delete {{ obj.label }}"
+            data-action="delete-object" data-stop-propagation="true" data-iri="{{ obj.iri }}" data-label="{{ obj.label }}">
       <i data-lucide="trash-2"></i>
     </button>
 </div>

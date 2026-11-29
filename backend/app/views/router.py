@@ -36,14 +36,37 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/browser/views", tags=["views"])
 
 
-def _embed_response(templates, request, fragment_template: str, context: dict):
+def _embed_response(
+    templates,
+    request,
+    fragment_template: str,
+    context: dict,
+    *,
+    embed_kind: str = "",
+    embed_title: str = "",
+):
     """Render a fragment template inside embed_wrapper.html for embed mode.
 
     Renders the fragment to an HTML string, then wraps it in the minimal
     base_embed.html layout via embed_wrapper.html.
     """
     fragment_html = templates.env.get_template(fragment_template).render(context)
-    wrapper_context = {"request": request, "content": fragment_html}
+    resolved_kind = embed_kind
+    if not resolved_kind:
+        if "graph_view" in fragment_template:
+            resolved_kind = "graph"
+        elif "kanban_view" in fragment_template:
+            resolved_kind = "kanban"
+        elif "dashboard" in fragment_template:
+            resolved_kind = "dashboard"
+    spec = context.get("spec")
+    resolved_title = embed_title or (getattr(spec, "label", "") if spec else "")
+    wrapper_context = {
+        "request": request,
+        "content": fragment_html,
+        "embed_kind": resolved_kind,
+        "embed_title": resolved_title,
+    }
     response = templates.TemplateResponse(
         request, "browser/embed_wrapper.html", wrapper_context
     )
@@ -287,20 +310,19 @@ async def generic_view(
                 status_code=400,
             )
 
-    # Resolve scope_query to a WHERE body filter if set
+    # Resolve scope_query (user UUID or model query slug) to a WHERE body filter
     scope_filter_text: str | None = None
     if scope_query:
         try:
-            query_uuid = uuid.UUID(scope_query)
-            saved = await query_service.get_query(query_uuid, user.id)
+            saved = await query_service.resolve_query(scope_query, user.id)
             if saved:
                 scope_filter_text = extract_scope_where_body(saved.query_text)
                 if not scope_filter_text:
                     logger.warning("generic_view: scope_query=%s WHERE body extraction failed", scope_query)
             else:
                 logger.warning("generic_view: scope_query=%s not found — rendering unfiltered", scope_query)
-        except (ValueError, Exception):
-            logger.warning("generic_view: invalid scope_query=%s — rendering unfiltered", scope_query, exc_info=True)
+        except Exception:
+            logger.warning("generic_view: failed resolving scope_query=%s — rendering unfiltered", scope_query, exc_info=True)
 
     # Fetch saved queries for the scope dropdown
     user_saved_queries = await query_service.list_user_queries(user.id)
@@ -1306,16 +1328,15 @@ async def generic_view_data(
             logger.warning("generic_view_data: rejected invalid type IRI: %s", type_iri)
             return JSONResponse(content={"error": "Invalid type IRI"}, status_code=400)
 
-    # Resolve scope filter if scope_query is set
+    # Resolve scope filter if scope_query is set (user UUID or model query slug)
     scope_filter_text: str | None = None
     if scope_query:
         try:
-            query_uuid = uuid.UUID(scope_query)
-            saved = await query_service.get_query(query_uuid, user.id)
+            saved = await query_service.resolve_query(scope_query, user.id)
             if saved:
                 scope_filter_text = extract_scope_where_body(saved.query_text)
-        except (ValueError, Exception):
-            logger.warning("generic_view_data: invalid scope_query=%s", scope_query, exc_info=True)
+        except Exception:
+            logger.warning("generic_view_data: failed resolving scope_query=%s", scope_query, exc_info=True)
 
     if renderer == "calendar":
         # Merged mode: combine events from all known calendar types
@@ -1650,6 +1671,7 @@ async def table_view(
     context_iri: str = Query(default=""),
     context_var: str = Query(default=""),
     dashboard_mode: int = Query(default=0),
+    embed: int = Query(default=0),
     user: User = Depends(get_current_user),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
     label_service: LabelService = Depends(get_label_service),
@@ -1755,6 +1777,9 @@ async def table_view(
         "pagination_base_url": f"/browser/views/table/{encoded_spec_iri}",
     }
 
+    if embed:
+        return _embed_response(templates, request, "browser/table_view.html", context)
+
     return templates.TemplateResponse(
         request, "browser/table_view.html", context
     )
@@ -1771,6 +1796,7 @@ async def cards_view(
     context_iri: str = Query(default=""),
     context_var: str = Query(default=""),
     dashboard_mode: int = Query(default=0),
+    embed: int = Query(default=0),
     user: User = Depends(get_current_user),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
     label_service: LabelService = Depends(get_label_service),
@@ -1860,6 +1886,9 @@ async def cards_view(
         "pagination_base_url": f"/browser/views/card/{encoded_spec_iri}",
     }
 
+    if embed:
+        return _embed_response(templates, request, "browser/cards_view.html", context)
+
     return templates.TemplateResponse(
         request, "browser/cards_view.html", context
     )
@@ -1915,6 +1944,7 @@ async def graph_view(
     request: Request,
     spec_iri: str,
     filter: str = Query(default=""),
+    embed: int = Query(default=0),
     user: User = Depends(get_current_user),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
     label_service: LabelService = Depends(get_label_service),
@@ -1977,6 +2007,9 @@ async def graph_view(
         "current_filter": filter,
         "pagination_base_url": f"/browser/views/graph/{encoded_spec_iri}",
     }
+
+    if embed:
+        return _embed_response(templates, request, "browser/graph_view.html", context, embed_kind="graph")
 
     return templates.TemplateResponse(
         request, "browser/graph_view.html", context

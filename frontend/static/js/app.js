@@ -7,7 +7,7 @@
 
 /* ── SPARQL Prefixes ── */
 
-const COMMON_PREFIXES = [
+var COMMON_PREFIXES = [
   "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>",
   "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>",
   "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>",
@@ -166,7 +166,7 @@ function shortenIri(iri) {
 /**
  * Command type -> field definitions for the dynamic form.
  */
-const COMMAND_FIELDS = {
+var COMMAND_FIELDS = {
   "object.create": [
     { name: "type", label: "Type", type: "text", placeholder: "e.g. Person, Note, Project", required: true },
     { name: "slug", label: "Slug (optional)", type: "text", placeholder: "e.g. alice (leave blank for UUID)" },
@@ -431,10 +431,13 @@ function renderHealthData(data) {
 /* ── Utilities ── */
 
 function escapeHtml(str) {
-  if (typeof str !== "string") return String(str);
-  const div = document.createElement("div");
-  div.textContent = str;
-  return div.innerHTML;
+  if (typeof str !== "string") str = String(str);
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function showError(container, message) {
@@ -442,3 +445,12 @@ function showError(container, message) {
     container.innerHTML = '<div class="error-box">' + escapeHtml(message) + "</div>";
   }
 }
+
+/* Auto-initialize Event Console dynamic fields if loaded asynchronously via htmx swap */
+(function () {
+  var select = document.getElementById("command-type");
+  var fields = document.getElementById("command-fields");
+  if (select && fields && !fields.children.length) {
+    switchCommandForm(select.value);
+  }
+})();

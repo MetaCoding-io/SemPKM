@@ -6,12 +6,23 @@
   var SIDEBAR_KEY = 'sempkm_sidebar_collapsed';
   var SECTION_KEY = 'sempkm_sidebar_sections';
 
+  /** Sync aria-expanded on sidebar toggle button */
+  function _syncSidebarToggleAria(layout) {
+    var toggleBtn = document.querySelector('.sidebar-toggle');
+    if (toggleBtn && layout) {
+      toggleBtn.setAttribute('aria-expanded', layout.classList.contains('sidebar-collapsed') ? 'false' : 'true');
+    }
+  }
+
   /** Toggle sidebar collapse state */
   window.SemPKM.toggleSidebar = function() {
     var layout = document.querySelector('.dashboard-layout, .workspace-layout');
     if (!layout) return;
     var isCollapsed = layout.classList.toggle('sidebar-collapsed');
-    localStorage.setItem(SIDEBAR_KEY, isCollapsed ? 'true' : 'false');
+    try {
+      localStorage.setItem(SIDEBAR_KEY, isCollapsed ? 'true' : 'false');
+    } catch (e) { /* ignore storage errors */ }
+    _syncSidebarToggleAria(layout);
 
     // After transition, dispatch resize so Split.js recalculates
     // (Research Pitfall 3: Split.js may need recalc after container width change)
@@ -24,7 +35,8 @@
   window.SemPKM.toggleSidebarGroup = function(headerEl) {
     var group = headerEl.closest('.sidebar-group');
     if (!group) return;
-    group.classList.toggle('collapsed');
+    var isCollapsed = group.classList.toggle('collapsed');
+    headerEl.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
     _saveSectionStates();
   };
 
@@ -35,35 +47,54 @@
       var key = g.getAttribute('data-group');
       if (key) states[key] = g.classList.contains('collapsed');
     });
-    localStorage.setItem(SECTION_KEY, JSON.stringify(states));
+    try {
+      localStorage.setItem(SECTION_KEY, JSON.stringify(states));
+    } catch (e) { /* ignore storage errors */ }
   }
 
   /** Restore section collapse states from localStorage */
   function _restoreSectionStates() {
-    var raw = localStorage.getItem(SECTION_KEY);
+    var raw = null;
+    try { raw = localStorage.getItem(SECTION_KEY); } catch (e) {}
     if (!raw) return;
     try {
       var states = JSON.parse(raw);
       Object.keys(states).forEach(function(key) {
         var group = document.querySelector('.sidebar-group[data-group="' + key + '"]');
-        if (group && states[key]) group.classList.add('collapsed');
+        if (group) {
+          group.classList.toggle('collapsed', !!states[key]);
+          var hdr = group.querySelector('.sidebar-group-header');
+          if (hdr) hdr.setAttribute('aria-expanded', states[key] ? 'false' : 'true');
+        }
       });
     } catch (e) { /* ignore parse errors */ }
   }
 
-  /** Restore sidebar collapse state from localStorage */
+  /** Restore sidebar collapse state from localStorage.
+   *  Defaults to the 48px collapsed icon rail in /browser/ workspace ONLY
+   *  when the user has no explicit saved preference.
+   */
   function _restoreSidebarState() {
     var layout = document.querySelector('.dashboard-layout, .workspace-layout');
     if (!layout) return;
-    if (localStorage.getItem(SIDEBAR_KEY) === 'true') {
+    var saved = null;
+    try { saved = localStorage.getItem(SIDEBAR_KEY); } catch (e) {}
+    if (saved === 'true') {
+      layout.classList.add('sidebar-collapsed');
+    } else if (saved === 'false') {
+      layout.classList.remove('sidebar-collapsed');
+    } else if (layout.classList.contains('workspace-layout') ||
+               (window.location && window.location.pathname && window.location.pathname.indexOf('/browser') === 0)) {
       layout.classList.add('sidebar-collapsed');
     }
+    _syncSidebarToggleAria(layout);
   }
 
-  /** Initialize Lucide icons */
+  /** Initialize Lucide icons scoped to the sidebar */
   function _initLucideIcons() {
     if (typeof lucide !== 'undefined' && lucide.createIcons) {
-      lucide.createIcons();
+      var sidebarRoot = document.querySelector('.sidebar, #sidebar, nav.sidebar-nav');
+      lucide.createIcons({ root: sidebarRoot || document });
     }
   }
 
@@ -128,12 +159,15 @@
     _initUserAvatars();
     _initPopoverIcons();
 
-    // Also init Lucide icons after htmx swaps (for future phases using icons in dynamic content)
-    document.addEventListener('htmx:afterSwap', function(e) {
-      if (e.detail && e.detail.target && typeof lucide !== 'undefined') {
-        lucide.createIcons({ root: e.detail.target });
-      }
-    });
+    // Single deduplicated htmx:afterSwap Lucide icon scan scoped to swapped target
+    if (!window.SemPKM._lucideSwapListenerBound) {
+      window.SemPKM._lucideSwapListenerBound = true;
+      document.addEventListener('htmx:afterSwap', function(e) {
+        if (e.detail && e.detail.target && typeof lucide !== 'undefined' && lucide.createIcons) {
+          lucide.createIcons({ root: e.detail.target });
+        }
+      });
+    }
   }
 
   if (document.readyState === 'loading') {

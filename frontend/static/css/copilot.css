@@ -108,7 +108,7 @@
 }
 
 .copilot-conv-dropdown-active {
-  background: var(--color-accent-muted, rgba(13, 148, 136, 0.1));
+  background: var(--color-accent-muted);
 }
 
 .copilot-conv-dropdown-text {
@@ -149,12 +149,20 @@
   padding: 0;
 }
 
-.copilot-conv-dropdown-item:hover .copilot-conv-dropdown-del {
+.copilot-conv-dropdown-item:hover .copilot-conv-dropdown-del,
+.copilot-conv-dropdown-item:focus-within .copilot-conv-dropdown-del,
+.copilot-conv-dropdown-del:focus-visible {
   opacity: 1;
 }
 
+@media (hover: none), (pointer: coarse) {
+  .copilot-conv-dropdown-del {
+    opacity: 1;
+  }
+}
+
 .copilot-conv-dropdown-del:hover {
-  color: var(--color-error, #dc2626);
+  color: var(--color-error);
   background: color-mix(in srgb, var(--color-error) 8%, transparent);
 }
 
@@ -224,7 +232,7 @@
 /* User messages — right-aligned bubble */
 .copilot-msg-user {
   align-self: flex-end;
-  background: var(--color-accent-muted, rgba(13, 148, 136, 0.15));
+  background: var(--color-accent-muted);
   color: var(--color-text);
   border-radius: 12px 12px 4px 12px;
 }
@@ -252,7 +260,7 @@
 .copilot-msg-error {
   align-self: center;
   text-align: center;
-  color: var(--color-error, #dc2626);
+  color: var(--color-error);
   font-size: 0.82rem;
   background: transparent;
   padding: 4px 8px;
@@ -319,7 +327,7 @@
   border-radius: 6px;
   padding: 8px 10px;
   margin: 6px 0;
-  font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  font-family: var(--font-mono);
   font-size: 0.82rem;
   white-space: pre-wrap;
   overflow-x: auto;
@@ -375,11 +383,11 @@
 }
 
 .copilot-approval-status-valid {
-  color: var(--color-success, #22c55e);
+  color: var(--color-success);
 }
 
 .copilot-approval-status-invalid {
-  color: var(--color-warning, #eab308);
+  color: var(--color-warning);
 }
 
 /* Query display block with syntax highlighting */
@@ -393,7 +401,7 @@
   border-radius: 6px;
   padding: 8px 10px;
   margin: 0;
-  font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  font-family: var(--font-mono);
   font-size: 0.82rem;
   white-space: pre-wrap;
   overflow-x: auto;
@@ -409,12 +417,12 @@
 
 /* SPARQL syntax highlighting */
 .sparql-kw {
-  color: var(--color-accent, #0d9488);
+  color: var(--color-accent);
   font-weight: 600;
 }
 
 .sparql-var {
-  color: var(--color-info, #3b82f6);
+  color: var(--color-info);
 }
 
 .sparql-prefix {
@@ -429,24 +437,27 @@
   border: 1px solid var(--color-accent, var(--color-border));
   border-radius: 6px;
   padding: 8px 10px;
-  font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  font-family: var(--font-mono);
   font-size: 0.82rem;
   line-height: 1.45;
   color: var(--color-text);
   background: var(--color-surface-recessed, var(--color-bg));
-  outline: none;
   box-sizing: border-box;
 }
 
 .copilot-approval-edit-textarea:focus {
   border-color: var(--color-accent);
-  box-shadow: 0 0 0 2px var(--color-accent-muted, rgba(13, 148, 136, 0.15));
+  box-shadow: 0 0 0 2px var(--color-focus-shadow);
+}
+
+.copilot-approval-edit-textarea:focus:not(:focus-visible) {
+  outline: none;
 }
 
 /* Validation error inline */
 .copilot-approval-error {
   font-size: 0.8rem;
-  color: var(--color-warning, #eab308);
+  color: var(--color-warning);
   padding: 4px 0;
   margin-bottom: 4px;
 }
@@ -509,8 +520,8 @@
 }
 
 .copilot-approval-btn-edit {
-  border-color: var(--color-info, #3b82f6);
-  color: var(--color-info, #3b82f6);
+  border-color: var(--color-info);
+  color: var(--color-info);
 }
 
 .copilot-approval-btn-edit:hover:not(:disabled) {
@@ -522,8 +533,8 @@
 }
 
 .copilot-approval-btn-reject:hover:not(:disabled) {
-  color: var(--color-error, #dc2626);
-  border-color: var(--color-error, #dc2626);
+  color: var(--color-error);
+  border-color: var(--color-error);
   background: color-mix(in srgb, var(--color-error) 6%, transparent);
 }
 
@@ -557,7 +568,7 @@
   align-items: center;
   gap: 4px;
   font-size: 0.8rem;
-  color: var(--color-success, #22c55e);
+  color: var(--color-success);
   font-weight: 500;
 }
 
@@ -593,7 +604,7 @@
 }
 
 .copilot-retry-exhausted {
-  color: var(--color-warning, #eab308);
+  color: var(--color-warning);
   font-style: normal;
   font-weight: 500;
 }
@@ -651,13 +662,17 @@
   line-height: 1.45;
   color: var(--color-text);
   background: var(--color-bg);
-  outline: none;
   overflow-y: auto;
-  transition: border-color 0.15s;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .copilot-input:focus {
   border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-focus-shadow);
+}
+
+.copilot-input:focus:not(:focus-visible) {
+  outline: none;
 }
 
 .copilot-input::placeholder {
@@ -818,7 +833,7 @@
 }
 
 .copilot-persona-item-active {
-  background: var(--color-accent-muted, rgba(13, 148, 136, 0.1));
+  background: var(--color-accent-muted);
 }
 
 .copilot-persona-item-icon {
@@ -891,7 +906,7 @@
   font-size: 0.8rem;
   font-weight: 500;
   color: var(--color-text);
-  background: var(--color-accent-muted, rgba(13, 148, 136, 0.12));
+  background: var(--color-accent-muted);
   border-radius: 4px;
   padding: 2px 8px;
 }
@@ -942,7 +957,7 @@
   align-items: center;
   gap: 5px;
   font-size: 0.82rem;
-  color: var(--color-success, #22c55e);
+  color: var(--color-success);
   font-weight: 500;
   padding: 4px 0;
 }
@@ -959,7 +974,7 @@
   align-items: center;
   gap: 5px;
   font-size: 0.82rem;
-  color: var(--color-error, #dc2626);
+  color: var(--color-error);
   font-weight: 500;
   padding: 4px 0;
 }

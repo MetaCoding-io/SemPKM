@@ -94,6 +94,18 @@ networks:
   sempkm:
 
 volumes:
+  # Data volumes are external so that `docker compose down -v` can never
+  # delete them (compose only removes volumes it created). Create them once
+  # before the first `docker compose up`:
+  #   docker volume create sempkm_rdf4j_data
+  #   docker volume create sempkm_sempkm_data
+  # The env overrides exist only so scripts/verify-docker-fresh.sh can point a
+  # throwaway project at throwaway volumes. Leave them unset for normal use.
   rdf4j_data:
+    external: true
+    name: ${SEMPKM_RDF4J_VOLUME:-sempkm_rdf4j_data}
   sempkm_data:
+    external: true
+    name: ${SEMPKM_DATA_VOLUME:-sempkm_sempkm_data}
+  # Rebuilt from the frontend image on every start, safe to delete.
   frontend_assets:

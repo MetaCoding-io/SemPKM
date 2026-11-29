@@ -11,7 +11,9 @@ These shortcuts work from anywhere in the workspace.
 | `Alt+K` (or `F1`) | Open command palette | Opens the command palette for quick access to actions, views, and recently opened objects. |
 | `Alt+S` | Save current object | Saves both form properties and Markdown body content of the active tab. |
 | `Alt+W` | Close current tab | Closes the active tab in the active editor group. |
-| `Alt+N` | New object | Opens the type picker to create a new object. Available via the command palette. |
+| `Ctrl+Shift+T` | Reopen closed tab | Reopens the most recently closed workspace tab. |
+| `Alt+N` (or `Ctrl+Shift+N`) | Quick Capture | Opens the Global Quick Capture modal anywhere outside a text input (`Ctrl+Enter` / `Cmd+Enter` captures; `Shift+Ctrl+Enter` / `Shift+Cmd+Enter` creates & opens). |
+| `Alt+Shift+V` | Run validation | Runs SHACL validation on the knowledge graph. |
 | `Alt+E` | Toggle edit mode | Switches the active object between read mode and edit mode. |
 | `Alt+,` | Open Settings | Opens the Settings tab in the active editor group. |
 | `Alt+J` | Toggle bottom panel | Opens or closes the bottom panel (SPARQL console, event log). |
@@ -38,17 +40,41 @@ These shortcuts control the visibility of workspace panels.
 | `Alt+]` | Toggle Details panel | Shows or hides the right details pane (Relations and Lint). |
 | `Alt+J` | Toggle bottom panel | Shows or hides the bottom panel. |
 
+## Spatial Canvas Shortcuts
+
+These shortcuts work when a Spatial Canvas tab is active and focused (outside text inputs and inline editors).
+
+| Shortcut | Action | Description |
+|----------|--------|-------------|
+| `/` | Quick Insert Slash Palette | Opens the floating Slash Palette (`/note`, `/sticky`, `/mindmap`, `/frame`, `/object`, `/convo`, `/portal`, `/import`). |
+| `F` | Flip card (3D) | Flips the selected card between its front Markdown face and back face (SHACL properties, OWL badges, Margin Notes, IRI pill / AI Convo context). |
+| `Delete` / `Backspace` | Remove card(s) | Removes selected card(s) and incident edges from the canvas without deleting RDF objects from the store. |
+| `Ctrl+Z` / `Cmd+Z` | Undo | Undoes up to 40 canvas steps; automatically reverts backend RDF events (such as `edge.create` / Connect & Create) in the Event Log. |
+| `Ctrl+Shift+Z` / `Ctrl+Y` (`Cmd+Shift+Z`) | Redo | Re-applies undone canvas steps. |
+| `Ctrl+S` / `Cmd+S` | Save canvas | Saves the active canvas session immediately. |
+| `Tab` | Child branch / Cycle selection | Spawns a child mind-map branch on a selected Ephemeral Draft; cycles selection on RDF cards, `Shift+Tab`, or empty selection. |
+| `Enter` | Sibling draft / Expand neighbors | Spawns a sibling draft on a selected Ephemeral Draft; toggles 1-hop expand on a selected RDF card. |
+| `Arrow` keys (`Shift+Arrow`) | Nudge card | Moves selected card by 24 px (`120 px` with `Shift`). |
+| `Escape` | Clear / Cancel | Clears selection, closes active popovers, or cancels inline editing. |
+| `Shift+Drag` (empty canvas) | Marquee multi-select | Draws a marquee box to select multiple cards (`Shift+Click` toggles membership). |
+| `Alt+Click` (on `[[wikilink]]`) | Expand wikilink | Places the linked object onto the canvas with a dashed wavy emerald `[[link]]` arrow. |
+| `Alt+Drag` | Free placement / Frame-only drag | Moves a card without 24 px grid snap, or drags a Smart Frame without enclosed cards. |
+| Double-click (empty canvas) | New Ephemeral Draft | Creates a new Ephemeral Draft card and focuses inline editing. |
+| `Ctrl+Enter` / `Cmd+Enter` (inline editor) | Save Markdown | Commits inline Markdown edits (`[[` opens wikilink autocomplete). |
+
 ## Command Palette Actions
 
 The following actions are available through the command palette (`Alt+K`) and may also have direct keyboard shortcuts.
 
 | Action | Palette Section | Shortcut |
 |--------|----------------|----------|
-| New Object | Objects | `Alt+N` |
+| Quick Capture | Objects | `Alt+N` |
+| Create new object | Objects | -- |
 | Toggle Edit Mode | Objects | `Alt+E` |
-| Run Validation | Tools | -- |
+| Run Validation | Tools | `Alt+Shift+V` |
 | Split Right | View | `Alt+\` |
 | Close Group | View | -- |
+| Reopen Closed Tab | View | `Ctrl+Shift+T` |
 | Toggle Panel | View | `Alt+J` |
 | Maximize Panel | View | -- |
 | Toggle Explorer Panel | View | `Alt+[` |

@@ -18,20 +18,21 @@
 </div>
 
 {% else %}
-<div id="map-container" class="map-container" data-testid="map-view"></div>
+{% set map_uid = 'map-' ~ (range(100000, 999999) | random) %}
+<div id="{{ map_uid }}" class="map-container" data-testid="map-view"></div>
 
 <script>
 (function () {
     var dataUrl = {{ map_data_url | tojson }};
+    var containerId = {{ map_uid | tojson }};
 
     var LEAFLET_CSS = {{ 'leaflet.css' | asset_url | tojson }};
-    var CLUSTER_CSS = '';  // bundled with leaflet.css
-    var CLUSTER_DEFAULT_CSS = '';  // bundled with leaflet.css
     var LEAFLET_JS = {{ 'leaflet.js' | asset_url | tojson }};
-    var CLUSTER_JS = '';  // bundled with leaflet.js
 
-    /* Load a CSS file by creating a <link> element */
+    /* Load a CSS file once (deduplicated) */
     function loadCSS(href) {
+        if (!href) return;
+        if (document.querySelector('link[href="' + href.replace(/"/g, '\\"') + '"]')) return;
         var link = document.createElement('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -45,7 +46,7 @@
         script.onload = onLoad;
         script.onerror = onError || function () {
             console.error('[map] failed to load script:', src);
-            var el = document.getElementById('map-container');
+            var el = document.getElementById(containerId);
             if (el) {
                 el.innerHTML = '<div class="view-empty-state"><p>Failed to load map library.</p></div>';
             }
@@ -54,10 +55,10 @@
     }
 
     function initMap() {
-        var el = document.getElementById('map-container');
+        var el = document.getElementById(containerId);
         if (!el) return;
 
-        var map = L.map('map-container').setView([20, 0], 2);
+        var map = L.map(el).setView([20, 0], 2);
 
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
@@ -73,14 +74,15 @@
                 markers.forEach(function (m) {
                     var marker = L.marker([m.lat, m.lng]);
 
-                    /* Popup with object title */
-                    var popupContent = '<b>' + (m.title || m.iri) + '</b>';
-                    marker.bindPopup(popupContent);
+                    /* Popup with safely escaped object title */
+                    var popupEl = document.createElement('b');
+                    popupEl.textContent = m.title || m.iri;
+                    marker.bindPopup(popupEl);
 
                     /* Click marker to open object tab */
                     marker.on('click', function () {
-                        if (typeof openTab === 'function') {
-                            openTab(m.iri, m.title || m.iri);
+                        if (window.SemPKM && typeof SemPKM.openTab === 'function') {
+                            SemPKM.openTab(m.iri, m.title || m.iri);
                         }
                     });
 
@@ -103,6 +105,13 @@
             map.invalidateSize();
         });
         resizeObserver.observe(el);
+
+        if (window.SemPKM && typeof window.SemPKM.registerCleanup === 'function') {
+            window.SemPKM.registerCleanup(containerId, function () {
+                resizeObserver.disconnect();
+                map.remove();
+            });
+        }
     }
 
     /* Lazy-load sequence: CSS first, then combined Leaflet+MarkerCluster JS */

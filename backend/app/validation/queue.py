@@ -75,6 +75,7 @@ class AsyncValidationQueue:
                 await self._task
             except asyncio.CancelledError:
                 pass
+            self._task = None
             logger.info("Validation queue worker stopped")
 
     async def enqueue(self, event_iri: str, timestamp: str, trigger_source: str = "user_edit") -> None:
@@ -105,10 +106,10 @@ class AsyncValidationQueue:
         Never crashes on exceptions -- logs and continues.
         """
         while True:
+            # Wait for the next job outside the try/finally so cancellation
+            # while idle does not call task_done() without a matching get().
+            job = await self._queue.get()
             try:
-                # Wait for the next job
-                job = await self._queue.get()
-
                 # Queue coalescing: drain any additional pending jobs
                 # and keep only the latest (full re-validation makes
                 # intermediate results obsolete per research Pitfall 4)

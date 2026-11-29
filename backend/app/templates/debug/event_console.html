@@ -4,76 +4,120 @@
 {% block title %}Event Console - SemPKM{% endblock %}
 
 {% block content %}
-<script src="/js/app.js"></script>
+<script src="{{ 'app.js' | asset_url }}"></script>
 
 <div class="event-console">
 
-  <!-- ── LEFT: Command form ── -->
-  <div class="event-console-left">
-    <div class="event-console-section-title">Execute Command</div>
-
-    <div class="tab-bar">
-      <button class="active" data-tab="form" onclick="switchTab('form')">Form</button>
-      <button data-tab="raw" onclick="switchTab('raw')">Raw JSON</button>
+  <!-- ── LEFT: Command executor ── -->
+  <section class="event-console-left" aria-label="Execute Command">
+    <div class="event-console-pane-header">
+      <div class="event-console-section-title">
+        <i data-lucide="terminal" aria-hidden="true"></i>
+        <span>Execute Command</span>
+      </div>
+      <span class="event-console-endpoint">/api/commands</span>
     </div>
 
-    <!-- Form mode -->
-    <div id="tab-form" class="tab-content active">
-      <div class="form-group">
-        <label for="command-type">Command Type</label>
-        <select id="command-type" onchange="switchCommandForm(this.value)">
-          <option value="object.create">object.create</option>
-          <option value="object.patch">object.patch</option>
-          <option value="body.set">body.set</option>
-          <option value="edge.create">edge.create</option>
-          <option value="edge.patch">edge.patch</option>
-        </select>
+    <div class="event-console-left-body">
+      <div class="tab-bar" role="tablist" aria-label="Command input mode">
+        <button type="button" role="tab" class="active" data-tab="form" onclick="switchTab('form')">Form</button>
+        <button type="button" role="tab" data-tab="raw" onclick="switchTab('raw')">Raw JSON</button>
       </div>
 
-      <div id="command-fields"></div>
+      <!-- Form mode -->
+      <div id="tab-form" class="tab-content active">
+        <div class="form-group">
+          <label for="command-type">Command Type</label>
+          <select id="command-type" onchange="switchCommandForm(this.value)">
+            <option value="object.create">object.create</option>
+            <option value="object.patch">object.patch</option>
+            <option value="body.set">body.set</option>
+            <option value="edge.create">edge.create</option>
+            <option value="edge.patch">edge.patch</option>
+          </select>
+        </div>
 
-      <div class="btn-group">
-        <button class="btn-primary" onclick="executeCommand()">Execute</button>
+        <div id="command-fields"></div>
+
+        <div class="btn-group">
+          <button type="button" class="btn-primary event-console-exec-btn" onclick="executeCommand()">
+            <i data-lucide="play" aria-hidden="true"></i>
+            <span>Execute</span>
+          </button>
+        </div>
       </div>
+
+      <!-- Raw JSON mode -->
+      <div id="tab-raw" class="tab-content">
+        <div class="form-group">
+          <label for="raw-json">Command JSON</label>
+          <textarea id="raw-json" class="json-box"
+            placeholder='{"command": "object.create", "params": {"type": "Person", "slug": "alice", "properties": {"rdfs:label": "Alice"}}}'></textarea>
+        </div>
+        <div class="btn-group">
+          <button type="button" class="btn-primary event-console-exec-btn" onclick="executeRawCommand()">
+            <i data-lucide="play" aria-hidden="true"></i>
+            <span>Execute</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="command-error"></div>
+      <div id="command-result"></div>
+    </div>
+  </section>
+
+  <!-- ── RIGHT: Live Event Log ── -->
+  <section class="event-console-right" aria-label="Event Timeline">
+    <div class="event-console-pane-header">
+      <div class="event-console-section-title">
+        <i data-lucide="scroll-text" aria-hidden="true"></i>
+        <span>Event Timeline</span>
+      </div>
+      <button type="button"
+              class="event-console-refresh-btn"
+              title="Refresh event log"
+              aria-label="Refresh event log"
+              onclick="if (window.SemPKM && typeof window.SemPKM.sempkmRefreshEventLog === 'function') { window.SemPKM.sempkmRefreshEventLog(); }">
+        <i data-lucide="refresh-cw" aria-hidden="true"></i>
+        <span>Refresh</span>
+      </button>
     </div>
 
-    <!-- Raw JSON mode -->
-    <div id="tab-raw" class="tab-content">
-      <div class="form-group">
-        <label for="raw-json">Command JSON</label>
-        <textarea id="raw-json" class="json-box"
-          placeholder='{"command": "object.create", "params": {"type": "Person", "slug": "alice", "properties": {"rdfs:label": "Alice"}}}'></textarea>
-      </div>
-      <div class="btn-group">
-        <button class="btn-primary" onclick="executeRawCommand()">Execute</button>
+    <div class="event-console-log-host"
+         id="event-log-right"
+         hx-get="/browser/events"
+         hx-trigger="load"
+         hx-swap="innerHTML">
+      <div class="event-log-loading">
+        <div class="sempkm-skeleton-group">
+          <div class="sempkm-skeleton sempkm-skeleton--text"></div>
+          <div class="sempkm-skeleton sempkm-skeleton--text"></div>
+          <div class="sempkm-skeleton sempkm-skeleton--text"></div>
+        </div>
+        <span class="event-log-loading-label">Loading event log…</span>
       </div>
     </div>
-
-    <div id="command-error"></div>
-    <div id="command-result"></div>
-  </div>
-
-  <!-- ── RIGHT: Event log ── -->
-  <div class="event-console-right"
-       id="event-log-right"
-       hx-get="/browser/events"
-       hx-trigger="load"
-       hx-swap="innerHTML">
-    <div style="padding:20px;color:var(--color-text-faint);font-size:0.875rem;">Loading event log…</div>
-  </div>
+  </section>
 
 </div>
 
 <script>
-  // Ensure app.js (which defines switchCommandForm) is loaded before calling
-  if (typeof switchCommandForm === 'function') {
-    switchCommandForm(document.getElementById('command-type').value);
-  } else {
-    document.addEventListener('DOMContentLoaded', function() {
-      if (typeof switchCommandForm === 'function') {
-        switchCommandForm(document.getElementById('command-type').value);
+  (function () {
+    function initEventConsole() {
+      var select = document.getElementById('command-type');
+      if (select && typeof switchCommandForm === 'function') {
+        switchCommandForm(select.value);
       }
-    });
-  }
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+    }
+    if (typeof switchCommandForm === 'function') {
+      initEventConsole();
+    } else {
+      document.addEventListener('DOMContentLoaded', initEventConsole);
+    }
+  })();
 </script>
 {% endblock %}

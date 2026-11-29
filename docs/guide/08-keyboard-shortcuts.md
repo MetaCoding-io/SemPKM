@@ -22,12 +22,35 @@ These shortcuts work anywhere in the workspace, regardless of which pane or pane
 
 | Shortcut | Action | Description |
 |----------|--------|-------------|
-| `Alt+S` | Save | Saves the current object -- both form properties and body content. After saving, the lint panel refreshes automatically. |
-| `Alt+E` | Toggle Edit Mode | Switches the current object between read mode and edit mode. In read mode, you see rendered properties and formatted markdown. In edit mode, you get the editable form and the code editor. A crossfade animation shows the transition. |
-| `Alt+W` | Close Tab | Closes the currently active tab. If the tab has unsaved changes, you are not prompted (dirty state is tracked but closure is immediate). |
-| `Alt+N` | New Object | Opens the type picker, letting you choose which type of object to create. |
+| `Alt+S` | Save | Saves the current object -- both form properties and body content. After saving, the lint panel updates automatically over SSE. |
+| `Alt+E` | Toggle Edit Mode | Switches the current object between read mode and edit mode. In read mode, you see rendered properties and formatted markdown. In edit mode, you get the editable form and the code editor. |
+| `Alt+W` | Close Tab | Closes the currently active tab. |
+| `Ctrl+Shift+T` | Reopen Closed Tab | Reopens the most recently closed workspace tab. |
+| `Alt+N` (or `Ctrl+Shift+N`) | Quick Capture | Opens the **Global Quick Capture** modal anywhere outside a text input to rapidly create a typed object with an optional Markdown body. Inside Quick Capture, press `Ctrl+Enter` / `Cmd+Enter` to Capture, or `Shift+Ctrl+Enter` / `Shift+Cmd+Enter` to Create & Open. |
 | `Alt+\` | Split Right | Creates a new editor group to the right of the current one, splitting the editor area. Useful for viewing two objects or views side by side. |
 | `Alt+1` through `Alt+4` | Focus Editor Group | Switches keyboard focus to editor group 1, 2, 3, or 4 (if that many groups exist). |
+
+## Spatial Canvas Shortcuts
+
+These shortcuts apply when a **Spatial Canvas** tab is active and focused (outside text inputs and inline editors). See [Chapter 28: Spatial Canvas](28-spatial-canvas.md) for full details.
+
+| Shortcut | Action | Description |
+|----------|--------|-------------|
+| `/` | Quick Insert Slash Palette | Opens the floating Slash Palette at the cursor (`/note`, `/sticky`, `/mindmap`, `/frame`, `/object`, `/convo`, `/portal`, `/import`). |
+| `F` | Flip Card (3D) | Flips the selected card in 3D between its front Markdown face and its back face (SHACL properties, OWL badges, Margin Notes, and IRI pill / AI Convo context settings). |
+| `Delete` / `Backspace` | Remove Card(s) | Removes the selected card(s) and incident canvas edges from the board. Underlying RDF objects remain intact in the knowledge base. |
+| `Ctrl+Z` / `Cmd+Z` | Undo | Steps backward through up to 40 canvas history snapshots. Also automatically reverts backend RDF events (such as `edge.create` or **Connect & Create Node**) in the Event Log. |
+| `Ctrl+Shift+Z` / `Ctrl+Y` (`Cmd+Shift+Z`) | Redo | Steps forward through undone canvas snapshots. |
+| `Ctrl+S` / `Cmd+S` | Save Canvas | Saves the active canvas session immediately (prompts for a session name on an unnamed draft). |
+| `Tab` | Spawn Child Branch / Cycle Selection | On a selected **Ephemeral Draft**, spawns a child mind-map branch to the right and enters inline edit mode. On an RDF card, with `Shift+Tab`, or when nothing is selected, cycles card selection in spatial order. |
+| `Enter` | Spawn Sibling / Expand Neighbors | On a selected **Ephemeral Draft**, spawns a sibling draft below sharing the same parent. On a selected **RDF card**, toggles 1-hop neighborhood expansion. |
+| `Arrow` keys (`Shift+Arrow`) | Nudge Card | Moves the selected card by 24 px (`120 px` while holding `Shift`). |
+| `Escape` | Clear / Cancel | Clears multi-selection and card selection, closes active popovers, or cancels inline editing. |
+| `Shift+Drag` (empty canvas) | Marquee Multi-Select | Draws a selection rectangle to select multiple cards at once (`Shift+Click` toggles an individual card). |
+| `Alt+Click` (on `[[wikilink]]`) | Expand Wikilink on Canvas | Places the wikilinked object directly on the canvas next to the source card and connects it with a dashed wavy emerald arrow (`[[link]]`). |
+| `Alt+Drag` (card or Smart Frame) | Free Placement / Frame-Only Drag | Drags a card without 24 px grid snapping, or drags a Smart Frame header without moving enclosed cards. |
+| Double-click (empty canvas) | New Ephemeral Draft | Creates a new Ephemeral Draft at the pointer and enters inline editing. |
+| `Ctrl+Enter` / `Cmd+Enter` (in inline editor) | Save Inline Markdown | Commits inline Markdown edits (typing `[[` opens live wikilink autocomplete; use `ArrowUp`/`ArrowDown` and `Enter`/`Tab` to insert). |
 
 ## The Command Palette
 
@@ -51,14 +74,17 @@ The command palette organizes commands into sections. Here is the complete list 
 
 | Command | Shortcut | Description |
 |---------|----------|-------------|
-| New Object | `Alt+N` | Opens the type picker to create a new object. |
+| Quick Capture | `Alt+N` | Opens the Global Quick Capture modal to create a typed object with an optional Markdown body. |
+| Create new object | -- | Opens the full SHACL type picker to create a new object. |
 | Toggle Edit Mode | `Alt+E` | Switches the active object between read and edit mode. |
+| Delete Object | -- | Prompts to delete the active object tab. |
+| Create from Template | -- | Instantiates a task template with pre-configured properties and edges. |
 
 **Tools**
 
 | Command | Shortcut | Description |
 |---------|----------|-------------|
-| Run Validation | -- | Saves and validates the current object against SHACL shapes. |
+| Run Validation | `Alt+Shift+V` | Saves and validates the current object against SHACL shapes. |
 
 **View**
 
@@ -66,6 +92,7 @@ The command palette organizes commands into sections. Here is the complete list 
 |---------|----------|-------------|
 | Split Right | `Alt+\` | Splits the editor area by adding a new group to the right. |
 | Close Group | -- | Closes the current editor group (only available if more than one group exists). |
+| Reopen Closed Tab | `Ctrl+Shift+T` | Reopens the most recently closed tab. |
 | Toggle Panel | `Alt+J` | Shows or hides the bottom panel. |
 | Maximize Panel | -- | Toggles the bottom panel between normal and maximized height. |
 | Toggle Lint Dashboard | -- | Opens the lint dashboard in the bottom panel. |
@@ -109,13 +136,13 @@ In addition to the static commands above, the command palette dynamically regist
 
 Here are some practical patterns for working efficiently with keyboard shortcuts.
 
-### Quick Object Creation
+### Quick Object Capture
 
-1. Press `Alt+K` to open the palette.
-2. Type "new" and select "New Object".
-3. Choose a type from the picker (e.g., Note).
-4. The new object opens directly in edit mode. Fill in the form fields.
-5. Press `Alt+S` to save.
+1. Press `Alt+N` (or `Ctrl+Shift+N`) anywhere outside a text field to open **Global Quick Capture**.
+2. Confirm or change the **Type** (your last-used type is remembered automatically).
+3. Type a **Title** and optional Markdown body with `[[wikilinks]]`.
+4. Press `Ctrl+Enter` / `Cmd+Enter` to capture and stay in the modal for rapid follow-up entries, or `Shift+Ctrl+Enter` / `Shift+Cmd+Enter` to create and open the object in a tab immediately.
+5. Need full SHACL fields? Click **Full form** in the modal header (or run **Create new object** from `Alt+K`).
 
 ### Switching Between Views and Objects
 

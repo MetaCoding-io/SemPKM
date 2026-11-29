@@ -1,4 +1,4 @@
-<link rel="stylesheet" href="/css/okr.css">
+<link rel="stylesheet" href="{{ 'okr.css' | asset_url }}">
 <div class="view-flex-column">
 {% if is_generic | default(false) %}
 {% include "browser/type_filter_dropdown.html" %}
@@ -90,15 +90,15 @@
 (function() {
     function _boot() {
         var board = document.querySelector('.okr-board');
-        if (board && typeof initOKR === 'function') {
-            initOKR(board);
+        if (board && window.SemPKM && typeof SemPKM.initOKR === 'function') {
+            SemPKM.initOKR(board);
         }
     }
-    if (typeof initOKR === 'function') {
+    if (window.SemPKM && typeof SemPKM.initOKR === 'function') {
         _boot();
     } else {
         var s = document.createElement('script');
-        s.src = '/js/okr.js';
+        s.src = {{ 'okr.js' | asset_url | tojson }};
         s.onload = _boot;
         document.head.appendChild(s);
     }

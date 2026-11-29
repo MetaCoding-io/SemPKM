@@ -86,13 +86,18 @@ def _validate_domain(domain: str | None, mode: str) -> str:
 async def _check_user_data_exists(request: Request) -> bool:
     """Check if the triplestore has user-created data in urn:sempkm:current.
 
-    Returns True if at least one user-created triple exists (excluding
-    vocabulary/ontology triples). A simple ASK against the current graph
-    is sufficient — if any object exists, the namespace should not change.
+    Returns True if at least one user-created object exists, excluding the
+    `urn:sempkm:StateGraph` sentinel triple and built-in Mental Model seed
+    objects (`urn:sempkm:model:*`) installed automatically on first boot
+    (neither of which depends on BASE_NAMESPACE).
     """
     client = request.app.state.triplestore_client
     sparql = (
-        f"ASK {{ GRAPH <{CURRENT_GRAPH}> {{ ?s a ?type }} }}"
+        f"ASK {{ GRAPH <{CURRENT_GRAPH}> {{ "
+        f"?s a ?type . "
+        f"FILTER(?s != <{CURRENT_GRAPH}> && ?type != <urn:sempkm:StateGraph> "
+        f'&& !STRSTARTS(STR(?s), "urn:sempkm:model:")) '
+        f"}} }}"
     )
     try:
         result = await client.query(sparql)

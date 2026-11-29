@@ -1,0 +1,4728 @@
+/**
+ * SemPKM Spatial Canvas — Core Interactive Engine (Multi-Instance)
+ *
+ * Orchestrates modular state, viewport, edges, nodes, and embeds for each
+ * <sempkm-island island="spatial-canvas"> instance with:
+ * - Zero-leak AbortController lifecycle + Dockview visibility pause/resume
+ * - 60fps incremental drag & resize (translate3d + rAF edge updates)
+ * - All 11 Explorer/View/Dashboard/Query drag-and-drop sources + Dockview
+ *   capture-phase dragend fallback
+ * - Debounced auto-save (2000ms) + 40-step Undo/Redo (Ctrl+Z / Ctrl+Shift+Z)
+ * - 3D flippable cards (Flip button + F hotkey) with marginNotes & OWL badges
+ * - Title click -> SemPKM.openTab(), card select -> right-pane Details sync
+ * - Batch node semantic metadata hydration via POST /api/canvas/nodes-meta
+ */
+(function (root) {
+  'use strict';
+
+  var EMBED_TYPES = ['dashboard', 'view', 'query', 'object-embed'];
+
+  function getApiFetch() {
+    if (typeof root.apiFetch === 'function') return root.apiFetch;
+    if (typeof fetch === 'function') return fetch;
+    return function () { return Promise.reject(new Error('fetch unavailable')); };
+  }
+
+  function looksLikeIri(value) {
+    if (!value || typeof value !== 'string') return false;
+    return value.indexOf('http://') === 0 || value.indexOf('https://') === 0 || value.indexOf('urn:') === 0;
+  }
+
+  function extractNodeMeta(entry) {
+    if (!entry || typeof entry !== 'object') return null;
+    var typeIri = entry.typeIri || entry.type_iri || '';
+    var typeLabel = entry.typeLabel || entry.type_label || '';
+    var typeIcon = entry.typeIcon || entry.type_icon || entry.icon || '';
+    var typeColor = entry.typeColor || entry.type_color || entry.color || '';
+    var shaclChips = Array.isArray(entry.shaclChips) ? entry.shaclChips : (Array.isArray(entry.shacl_chips) ? entry.shacl_chips : null);
+    if (!typeIri && !typeLabel && !typeIcon && !typeColor && !shaclChips) return null;
+    return {
+      typeIri: typeIri,
+      typeLabel: typeLabel,
+      typeIcon: typeIcon,
+      typeColor: typeColor,
+      shaclChips: shaclChips,
+    };
+  }
+
+  function getLodMod() {
+    return (root && root.SemPKMCanvasLod)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.lod)
+      || null;
+  }
+
+  function getFramesMod() {
+    return (root && root.SemPKMCanvasFrames)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.frames)
+      || null;
+  }
+
+  function getMindmapMod() {
+    return (root && root.SemPKMCanvasMindmap)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.mindmap)
+      || null;
+  }
+
+  function getPromoteMod() {
+    return (root && root.SemPKMCanvasPromote)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.promote)
+      || null;
+  }
+
+  function getConvoMod() {
+    return (root && root.SemPKMCanvasConvo)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.convo)
+      || null;
+  }
+
+  function getInteropMod() {
+    return (root && root.SemPKMCanvasInterop)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.interop)
+      || null;
+  }
+
+  function createCanvasInstance(hostEl, props, ctx, deps) {
+    var stateMod = deps.state;
+    var viewportMod = deps.viewport;
+    var edgesMod = deps.edges;
+    var nodesMod = deps.nodes;
+    var embedsMod = deps.embeds;
+
+    var rootEl = (hostEl && hostEl.classList && hostEl.classList.contains('spatial-canvas-root'))
+      ? hostEl
+      : (hostEl ? hostEl.querySelector('.spatial-canvas-root') : null);
+    if (!rootEl) return null;
+
+    var viewport = rootEl.querySelector('.spatial-canvas-viewport');
+    var layer = rootEl.querySelector('.spatial-canvas-layer');
+    var embedLayer = viewport ? viewport.querySelector('.spatial-canvas-embed-layer') : null;
+    if (!viewport || !layer) return null;
+
+    var framesLayer = viewport.querySelector('.spatial-frames-layer');
+    if (!framesLayer && typeof document !== 'undefined') {
+      framesLayer = document.createElement('div');
+      framesLayer.className = 'spatial-frames-layer';
+      viewport.insertBefore(framesLayer, layer);
+    }
+    var marqueeEl = viewport.querySelector('.spatial-marquee-rect');
+    if (!marqueeEl && typeof document !== 'undefined') {
+      marqueeEl = document.createElement('div');
+      marqueeEl.className = 'spatial-marquee-rect';
+      marqueeEl.hidden = true;
+      marqueeEl.setAttribute('hidden', '');
+      viewport.appendChild(marqueeEl);
+    }
+    var minimapEl = viewport.querySelector('.spatial-minimap');
+
+    var initialSessionId = (props && props.sessionId)
+      || rootEl.getAttribute('data-session-id')
+      || null;
+    if (initialSessionId === '') initialSessionId = null;
+
+    var canvasId = initialSessionId || rootEl.getAttribute('data-canvas-id') || 'default';
+    var state = stateMod.createState(canvasId, initialSessionId);
+    state.hostEl = hostEl;
+    state.rootEl = rootEl;
+    state.viewport = viewport;
+    state.framesLayer = framesLayer;
+    state.layer = layer;
+    state.embedLayer = embedLayer;
+    state.marqueeEl = marqueeEl;
+    state.minimapEl = minimapEl;
+
+    // AbortController for guaranteed zero-leak teardown
+    var localAc = new AbortController();
+    var signal = (ctx && ctx.signal) ? ctx.signal : localAc.signal;
+    var onFocusCallback = null;
+
+    function notifyActive() {
+      if (typeof onFocusCallback === 'function') onFocusCallback(instance);
+    }
+
+    function resetViewportScroll() {
+      if (state.viewport) {
+        if (state.viewport.scrollLeft) state.viewport.scrollLeft = 0;
+        if (state.viewport.scrollTop) state.viewport.scrollTop = 0;
+      }
+      if (state.rootEl) {
+        if (state.rootEl.scrollLeft) state.rootEl.scrollLeft = 0;
+        if (state.rootEl.scrollTop) state.rootEl.scrollTop = 0;
+      }
+    }
+
+    function dismissActiveCanvasPopover() {
+      if (root.__sempkmActiveCanvasPopover && typeof root.__sempkmActiveCanvasPopover.close === 'function') {
+        try { root.__sempkmActiveCanvasPopover.close(); } catch (_) {}
+      }
+    }
+
+    function focusViewport() {
+      if (!state.viewport || typeof state.viewport.focus !== 'function') return;
+      try {
+        state.viewport.focus({ preventScroll: true });
+      } catch (_) {
+        try { state.viewport.focus(); } catch (__) {}
+      }
+      resetViewportScroll();
+    }
+
+    function isEditableElement(el) {
+      if (!el) return false;
+      var tag = el.tagName ? String(el.tagName).toUpperCase() : '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (el.isContentEditable) return true;
+      if (el.getAttribute && el.getAttribute('contenteditable') === 'true') return true;
+      if (el.closest && (
+        el.closest('[contenteditable="true"]') ||
+        el.closest('.cm-editor') ||
+        el.closest('.spatial-node-editor-wrap')
+      )) return true;
+      return false;
+    }
+
+    function setStatus(message, isError) {
+      var el = state.hostEl.querySelector('[data-role="canvas-status"]')
+        || state.hostEl.querySelector('.canvas-page-status');
+      if (!el) return;
+      el.textContent = message || '';
+      el.classList.toggle('error', !!isError);
+    }
+
+    function updateAutoSavePill(st, status) {
+      var pill = state.hostEl.querySelector('[data-role="autosave-pill"]');
+      if (!pill) return;
+      var labels = {
+        idle: st.currentSessionId ? 'Saved' : 'Draft',
+        saved: 'Saved',
+        saving: 'Saving…',
+        unsaved: 'Unsaved',
+        error: 'Save failed',
+      };
+      var effective = status || st.saveStatus || 'idle';
+      pill.textContent = labels[effective] || 'Draft';
+      pill.setAttribute('data-status', effective);
+    }
+
+    function updateHistoryButtons() {
+      var undoBtn = state.hostEl.querySelector('[data-role="canvas-undo"]');
+      var redoBtn = state.hostEl.querySelector('[data-role="canvas-redo"]');
+      if (undoBtn) undoBtn.disabled = !stateMod.canUndo(state);
+      if (redoBtn) redoBtn.disabled = !stateMod.canRedo(state);
+    }
+
+    function renderFramesLayer() {
+      var framesMod = getFramesMod();
+      if (framesMod && typeof framesMod.renderFrames === 'function' && state.framesLayer) {
+        framesMod.renderFrames(state, state.framesLayer, buildFrameCallbacks());
+      }
+    }
+
+    function render(options) {
+      var renderOpts = Object.assign({
+        convoCallbacks: buildConvoCallbacks(),
+        portalCallbacks: buildPortalCallbacks(),
+      }, options || {});
+      nodesMod.renderAll(state, deps, renderOpts);
+      renderFramesLayer();
+      if (viewportMod && typeof viewportMod.updateLodAndMinimap === 'function') {
+        viewportMod.updateLodAndMinimap(state);
+      }
+      updateHistoryButtons();
+    }
+
+    function commitMutation(statusMsg, options) {
+      var historyMeta = (options && options.eventIri)
+        ? { eventIri: options.eventIri, label: statusMsg || '' }
+        : null;
+      stateMod.pushHistory(state, historyMeta);
+      render(options);
+      if (statusMsg) setStatus(statusMsg);
+      stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+    }
+
+    function syncMultiSelectDom() {
+      var set = state.selectedNodeIds;
+      state.nodeElements.forEach(function (el, id) {
+        el.classList.toggle('is-multi-selected', !!(set && set.has(id)));
+      });
+      state.embedElements.forEach(function (el, id) {
+        el.classList.toggle('is-multi-selected', !!(set && set.has(id)));
+      });
+    }
+
+    function clearMultiSelection() {
+      if (state.selectedNodeIds && state.selectedNodeIds.size > 0) {
+        state.selectedNodeIds.clear();
+        syncMultiSelectDom();
+      }
+    }
+
+    function syncWorkspaceSelection(nodeId) {
+      var node = nodeId ? stateMod.findNode(state, nodeId) : null;
+      var iri = (node && node.nodeType !== 'embed' && node.storage !== 'ephemeral' && node.uri) ? node.uri : null;
+
+      try {
+        document.dispatchEvent(new CustomEvent('sempkm:canvas-selection', {
+          detail: {
+            iri: iri,
+            nodeId: node ? node.id : null,
+            title: node ? node.title : null,
+            canvasId: state.canvasId,
+          },
+        }));
+      } catch (_) {}
+
+      if (iri) {
+        try {
+          document.dispatchEvent(new CustomEvent('sempkm:tab-activated', {
+            detail: { tabId: iri, isObjectTab: true, source: 'spatial-canvas' },
+          }));
+        } catch (_) {}
+        if (root.SemPKM && typeof root.SemPKM.refreshRightPane === 'function') {
+          try { root.SemPKM.refreshRightPane(iri); } catch (_) {}
+        }
+      } else {
+        try {
+          document.dispatchEvent(new CustomEvent('sempkm:tab-activated', {
+            detail: { tabId: null, isObjectTab: false, source: 'spatial-canvas' },
+          }));
+        } catch (_) {}
+        if (root.SemPKM && typeof root.SemPKM.refreshRightPane === 'function') {
+          try { root.SemPKM.refreshRightPane(null); } catch (_) {}
+        }
+      }
+    }
+
+    function pulseExistingNode(nodeId) {
+      if (!nodeId) return;
+      var el = (state.nodeElements && state.nodeElements.get(nodeId))
+        || (state.embedElements && state.embedElements.get(nodeId));
+      if (!el || !el.classList) return;
+      el.classList.remove('is-node-highlight');
+      if (el._pulseTimer) clearTimeout(el._pulseTimer);
+      el.classList.add('is-node-highlight');
+      el._pulseTimer = setTimeout(function () {
+        el._pulseTimer = null;
+        if (el.classList) el.classList.remove('is-node-highlight');
+      }, 900);
+    }
+
+    function selectNode(nodeId) {
+      if (state.selectedNodeId === nodeId) return;
+      state.selectedNodeId = nodeId;
+      // Fast class toggle on affected DOM elements (zero innerHTML rebuild)
+      state.nodeElements.forEach(function (el, id) {
+        el.classList.toggle('spatial-node-selected', id === nodeId);
+      });
+      state.embedElements.forEach(function (el, id) {
+        el.classList.toggle('spatial-node-selected', id === nodeId);
+      });
+      // Move focus out of Dockview tab bar so Delete/Backspace/F shortcuts reach canvas
+      if (nodeId && typeof document !== 'undefined') {
+        var activeEl = document.activeElement;
+        if (!isEditableElement(activeEl) && (!activeEl || (activeEl.closest && activeEl.closest('.dv-tabs-container')))) {
+          focusViewport();
+        }
+      }
+      syncWorkspaceSelection(nodeId);
+    }
+
+    function cycleSelection(direction) {
+      if (state.nodes.length === 0) return;
+      var sorted = stateMod.nodesSpatialOrder(state);
+      var nextId;
+      if (!state.selectedNodeId) {
+        nextId = sorted[direction > 0 ? 0 : sorted.length - 1].id;
+      } else {
+        var currentIdx = -1;
+        for (var i = 0; i < sorted.length; i++) {
+          if (sorted[i].id === state.selectedNodeId) { currentIdx = i; break; }
+        }
+        if (currentIdx === -1) {
+          nextId = sorted[0].id;
+        } else {
+          var next = currentIdx + direction;
+          if (next >= sorted.length) next = 0;
+          if (next < 0) next = sorted.length - 1;
+          nextId = sorted[next].id;
+        }
+      }
+      selectNode(nextId);
+    }
+
+    // ── Backend data fetchers ─────────────────────────────────────────
+
+    function applyNodeMeta(targetNode, meta) {
+      if (!targetNode || !meta) return false;
+      var updated = false;
+      if (meta.typeIri && targetNode.typeIri !== meta.typeIri) {
+        targetNode.typeIri = meta.typeIri;
+        updated = true;
+      }
+      if (meta.typeLabel && targetNode.typeLabel !== meta.typeLabel) {
+        targetNode.typeLabel = meta.typeLabel;
+        updated = true;
+      }
+      if (meta.typeIcon && targetNode.typeIcon !== meta.typeIcon) {
+        targetNode.typeIcon = meta.typeIcon;
+        updated = true;
+      }
+      if (meta.typeColor && targetNode.typeColor !== meta.typeColor) {
+        targetNode.typeColor = meta.typeColor;
+        updated = true;
+      }
+      if (meta.shaclChips && meta.shaclChips.length > 0) {
+        targetNode.shaclChips = meta.shaclChips;
+        updated = true;
+      }
+      return updated;
+    }
+
+    function hydrateNodesMeta(iris) {
+      if (!Array.isArray(iris) || iris.length === 0) return;
+      var toFetch = [];
+      for (var i = 0; i < iris.length; i++) {
+        var rawIri = iris[i];
+        var iri = stateMod.normalizeIri ? stateMod.normalizeIri(rawIri) : String(rawIri || '').trim();
+        if (!looksLikeIri(iri) || state.nodeMetaRequested[iri]) continue;
+        var node = stateMod.findNodeByIri ? stateMod.findNodeByIri(state, iri) : stateMod.findNode(state, iri);
+        if (!node || node.nodeType === 'embed') continue;
+        if (node.typeLabel && node.typeIcon && node.typeColor) continue;
+        state.nodeMetaRequested[iri] = true;
+        toFetch.push(iri);
+      }
+      if (toFetch.length === 0) return;
+
+      function releaseRequested() {
+        for (var ri = 0; ri < toFetch.length; ri++) {
+          delete state.nodeMetaRequested[toFetch[ri]];
+        }
+      }
+
+      var fetcher = getApiFetch();
+      fetcher('/api/canvas/nodes-meta', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ iris: toFetch }),
+        silent: true,
+      })
+        .then(function (r) {
+          if (!r || !r.ok) {
+            releaseRequested();
+            return null;
+          }
+          return r.json();
+        })
+        .catch(function () {
+          releaseRequested();
+          return null;
+        })
+        .then(function (data) {
+          if (!data || typeof data !== 'object' || !state.mounted) return;
+          var map = data.meta || data.nodes || data.items || data;
+          var changed = false;
+
+          if (Array.isArray(map)) {
+            for (var ai = 0; ai < map.length; ai++) {
+              var item = map[ai];
+              var itemIri = item && (item.iri || item.id);
+              if (!itemIri) continue;
+              var metaObj = extractNodeMeta(item);
+              var n = stateMod.findNodeByIri ? stateMod.findNodeByIri(state, itemIri) : stateMod.findNode(state, itemIri);
+              if (n && applyNodeMeta(n, metaObj)) {
+                changed = true;
+              }
+            }
+          } else if (map && typeof map === 'object') {
+            var keys = Object.keys(map);
+            for (var ki = 0; ki < keys.length; ki++) {
+              var k = keys[ki];
+              var meta = extractNodeMeta(map[k]);
+              var targetNode = stateMod.findNodeByIri ? stateMod.findNodeByIri(state, k) : stateMod.findNode(state, k);
+              if (targetNode && applyNodeMeta(targetNode, meta)) {
+                changed = true;
+              }
+            }
+          }
+
+          if (changed) {
+            render();
+            if (state.undoStack && state.undoStack.length > 0) {
+              state.undoStack[state.undoStack.length - 1] = stateMod.createHistorySnapshot(state);
+            }
+            stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+          }
+        })
+        .catch(function () {
+          releaseRequested();
+        });
+    }
+
+    function fetchNodeBody(iri) {
+      if (!looksLikeIri(iri)) return Promise.resolve('');
+      return getApiFetch()('/api/canvas/body?iri=' + encodeURIComponent(iri), { silent: true })
+        .then(function (r) { return r && r.json ? r.json() : null; })
+        .catch(function () { return null; })
+        .then(function (data) {
+          state.bodyLoaded[iri] = true;
+          if (!data || typeof data.body !== 'string' || !state.mounted) return '';
+          var node = stateMod.findNode(state, iri);
+          if (node) {
+            node.markdown = data.body;
+            render();
+          }
+          return data.body;
+        })
+        .catch(function () { return ''; });
+    }
+
+    function fetchNodeProperties(nodeId, iri) {
+      if (!looksLikeIri(iri)) return;
+      getApiFetch()('/api/canvas/properties?iri=' + encodeURIComponent(iri), { silent: true })
+        .then(function (r) { return r && r.json ? r.json() : null; })
+        .catch(function () { return null; })
+        .then(function (data) {
+          if (!state.mounted) return;
+          if (data) {
+            state.propertyCache[nodeId] = data;
+            // Opportunistically populate typeLabel if missing
+            var node = stateMod.findNode(state, nodeId);
+            if (node && !node.typeLabel && data.type_label) {
+              node.typeLabel = data.type_label;
+            }
+          }
+          render();
+          edgesMod.scheduleEdgeUpdate(state, deps);
+        })
+        .catch(function () {
+          if (state.mounted) {
+            render();
+            edgesMod.scheduleEdgeUpdate(state, deps);
+          }
+        });
+    }
+
+    function fetchBulkEdges(opts) {
+      var options = opts || {};
+      var allIris = [];
+      for (var i = 0; i < state.nodes.length; i++) {
+        if (state.nodes[i].nodeType !== 'embed' && looksLikeIri(state.nodes[i].id)) {
+          allIris.push(state.nodes[i].id);
+        }
+      }
+      if (allIris.length < 2) return;
+
+      getApiFetch()('/api/canvas/batch-edges', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ iris: allIris }),
+        silent: true,
+      })
+        .then(function (r) { return r && r.json ? r.json() : null; })
+        .catch(function () { return null; })
+        .then(function (data) {
+          if (!data || !Array.isArray(data.edges) || !state.mounted) return;
+          var existingEdgeIds = {};
+          state.edges.forEach(function (e) { existingEdgeIds[e.id] = true; });
+          var added = false;
+          data.edges.forEach(function (edge) {
+            var edgeId = edge.source + '|' + edge.predicate + '|' + edge.target;
+            if (existingEdgeIds[edgeId]) return;
+            var edgeObj = {
+              id: edgeId,
+              source: edge.source,
+              target: edge.target,
+              label: edge.predicate_label || edge.predicate,
+            };
+            if (edge.inferred) edgeObj.inferred = true;
+            if (edge.mirrored) edgeObj.mirrored = true;
+            if (edge.predicate) edgeObj.predicate = edge.predicate;
+            state.edges.push(edgeObj);
+            existingEdgeIds[edgeId] = true;
+            added = true;
+          });
+          if (added) {
+            if (options.mergeHistory && state.undoStack.length > 0) {
+              state.undoStack[state.undoStack.length - 1] = stateMod.createHistorySnapshot(state);
+            } else {
+              stateMod.pushHistory(state);
+            }
+            render();
+            stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+          }
+        })
+        .catch(function () {});
+    }
+
+    // ── Inline Markdown Editor & [[wikilink]] Autocomplete ────────────
+
+    var WIKILINK_DEBOUNCE_MS = 120;
+    var wlState = {
+      open: false,
+      popup: null,
+      items: [],
+      activeIndex: 0,
+      context: null,
+      textarea: null,
+      nodeId: null,
+      debounceTimer: null,
+      abortController: null,
+    };
+
+    function closeWikilinkDropdown() {
+      wlState.open = false;
+      wlState.items = [];
+      wlState.activeIndex = 0;
+      wlState.context = null;
+      if (wlState.debounceTimer) {
+        clearTimeout(wlState.debounceTimer);
+        wlState.debounceTimer = null;
+      }
+      if (wlState.abortController) {
+        try { wlState.abortController.abort(); } catch (_) {}
+        wlState.abortController = null;
+      }
+      if (wlState.popup) {
+        wlState.popup.style.display = 'none';
+        wlState.popup.innerHTML = '';
+        if (wlState.popup.parentNode) {
+          wlState.popup.parentNode.removeChild(wlState.popup);
+        }
+        wlState.popup = null;
+      }
+    }
+
+    function updateWikilinkActiveItem() {
+      if (!wlState.popup) return;
+      var opts = wlState.popup.querySelectorAll('.spatial-wikilink-item');
+      for (var i = 0; i < opts.length; i++) {
+        var active = i === wlState.activeIndex;
+        opts[i].classList.toggle('is-active', active);
+        opts[i].setAttribute('aria-selected', active ? 'true' : 'false');
+        if (active && typeof opts[i].scrollIntoView === 'function') {
+          try { opts[i].scrollIntoView({ block: 'nearest' }); } catch (_) {}
+        }
+      }
+    }
+
+    function acceptWikilinkSuggestion(index) {
+      if (!wlState.textarea || !wlState.items.length) return false;
+      var chosen = wlState.items[index];
+      if (!chosen) return false;
+
+      var textarea = wlState.textarea;
+      var docText = textarea.value || '';
+      var cursorPos = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : docText.length;
+      var ctx = nodesMod.findWikilinkContext(docText, cursorPos) || wlState.context;
+      if (!ctx) {
+        closeWikilinkDropdown();
+        return false;
+      }
+
+      var spec = nodesMod.buildWikilinkInsert(docText, ctx, chosen);
+      textarea.value = docText.slice(0, spec.from) + spec.insert + docText.slice(spec.to);
+      if (typeof textarea.setSelectionRange === 'function') {
+        try { textarea.setSelectionRange(spec.anchor, spec.anchor); } catch (_) {}
+      }
+      textarea.selectionStart = spec.anchor;
+      textarea.selectionEnd = spec.anchor;
+
+      closeWikilinkDropdown();
+      if (typeof textarea.focus === 'function') {
+        try { textarea.focus(); } catch (_) {}
+      }
+      return true;
+    }
+
+    function renderWikilinkDropdown() {
+      var textarea = wlState.textarea;
+      if (!textarea) return;
+      var editorWrap = textarea.closest ? textarea.closest('.spatial-node-editor-wrap') : null;
+      if (!editorWrap) return;
+
+      if (!wlState.popup || wlState.popup.parentNode !== editorWrap) {
+        if (wlState.popup && wlState.popup.parentNode) {
+          wlState.popup.parentNode.removeChild(wlState.popup);
+        }
+        var dropdown = document.createElement('div');
+        dropdown.className = 'spatial-wikilink-dropdown';
+        dropdown.setAttribute('role', 'listbox');
+        dropdown.setAttribute('aria-label', 'Wikilink suggestions');
+        editorWrap.appendChild(dropdown);
+        wlState.popup = dropdown;
+      }
+
+      var popup = wlState.popup;
+      popup.innerHTML = '';
+
+      // Position near active line inside the textarea
+      var docBefore = (textarea.value || '').slice(0, wlState.context ? wlState.context.queryFrom : 0);
+      var lineCount = docBefore.split('\n').length;
+      var approxTop = Math.min(Math.max(26, lineCount * 18 + 10), (textarea.offsetHeight || 110) + 4);
+      popup.style.top = approxTop + 'px';
+      popup.style.left = '0px';
+
+      if (!wlState.items.length) {
+        var emptyEl = document.createElement('div');
+        emptyEl.className = 'spatial-wikilink-empty';
+        emptyEl.textContent = 'No matching objects';
+        popup.appendChild(emptyEl);
+        popup.style.display = '';
+        wlState.open = true;
+        return;
+      }
+
+      for (var i = 0; i < wlState.items.length; i++) {
+        (function (idx, item) {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'spatial-wikilink-item' + (idx === wlState.activeIndex ? ' is-active' : '');
+          btn.setAttribute('role', 'option');
+          btn.setAttribute('aria-selected', idx === wlState.activeIndex ? 'true' : 'false');
+          btn.setAttribute('data-wikilink-index', String(idx));
+
+          var titleSpan = document.createElement('span');
+          titleSpan.className = 'spatial-wikilink-title';
+          titleSpan.textContent = item.title || item.iri || '';
+
+          var typeSpan = document.createElement('span');
+          typeSpan.className = 'spatial-wikilink-type';
+          typeSpan.textContent = item.typeLabel || 'Object';
+
+          btn.appendChild(titleSpan);
+          btn.appendChild(typeSpan);
+          popup.appendChild(btn);
+        })(i, wlState.items[i]);
+      }
+
+      popup.style.display = '';
+      wlState.open = true;
+    }
+
+    function fetchWikilinkSuggestions(query, textarea, nodeId, ctx) {
+      if (wlState.abortController) {
+        try { wlState.abortController.abort(); } catch (_) {}
+        wlState.abortController = null;
+      }
+      var controller = typeof AbortController === 'function' ? new AbortController() : null;
+      wlState.abortController = controller;
+
+      var url = '/api/objects/suggest?q=' + encodeURIComponent(query) + '&limit=10';
+      var fetchOpts = { credentials: 'same-origin', silent: true };
+      if (controller) fetchOpts.signal = controller.signal;
+
+      getApiFetch()(url, fetchOpts)
+        .then(function (resp) {
+          if (!resp || !resp.ok) return [];
+          return resp.json();
+        })
+        .then(function (data) {
+          if (controller && controller.signal && controller.signal.aborted) return;
+          if (!state.mounted || state.editingNodeId !== nodeId) {
+            closeWikilinkDropdown();
+            return;
+          }
+          var curVal = textarea.value || '';
+          var curPos = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : curVal.length;
+          var latestCtx = nodesMod.findWikilinkContext(curVal, curPos);
+          if (!latestCtx || latestCtx.from !== ctx.from) {
+            closeWikilinkDropdown();
+            return;
+          }
+          wlState.context = latestCtx;
+          wlState.textarea = textarea;
+          wlState.nodeId = nodeId;
+          wlState.items = Array.isArray(data) ? data : [];
+          wlState.activeIndex = 0;
+          renderWikilinkDropdown();
+        })
+        .catch(function (err) {
+          if (err && err.name === 'AbortError') return;
+          closeWikilinkDropdown();
+        });
+    }
+
+    function handleEditorWikilinkTrigger(textarea, nodeId) {
+      var val = textarea.value || '';
+      var cursorPos = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : val.length;
+      var ctx = nodesMod.findWikilinkContext(val, cursorPos);
+      if (!ctx) {
+        if (wlState.open || wlState.debounceTimer || wlState.abortController) {
+          closeWikilinkDropdown();
+        }
+        return;
+      }
+      wlState.context = ctx;
+      wlState.textarea = textarea;
+      wlState.nodeId = nodeId;
+      if (wlState.debounceTimer) clearTimeout(wlState.debounceTimer);
+      wlState.debounceTimer = setTimeout(function () {
+        wlState.debounceTimer = null;
+        fetchWikilinkSuggestions(ctx.query, textarea, nodeId, ctx);
+      }, WIKILINK_DEBOUNCE_MS);
+    }
+
+    function resolveWikilinksForText(markdownText) {
+      if (!markdownText) return Promise.resolve();
+      var re = new RegExp(nodesMod.WIKILINK_RE.source, 'g');
+      var titlesToResolve = [];
+      var seen = {};
+      var m;
+      while ((m = re.exec(markdownText)) !== null) {
+        var rawTarget = (m[1] || '').trim();
+        if (!rawTarget || looksLikeIri(rawTarget)) continue;
+        var lower = rawTarget.toLowerCase();
+        if (seen[lower] || state.wikiLinkTitleMap[lower]) continue;
+        seen[lower] = true;
+        titlesToResolve.push(rawTarget);
+      }
+      if (titlesToResolve.length === 0) return Promise.resolve();
+
+      return getApiFetch()('/api/canvas/resolve-wikilinks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ titles: titlesToResolve }),
+        silent: true,
+      })
+        .then(function (r) { return r && r.ok ? r.json() : null; })
+        .catch(function () { return null; })
+        .then(function (data) {
+          if (!state.mounted || !data || !data.resolved || typeof data.resolved !== 'object') return;
+          var changed = false;
+          var keys = Object.keys(data.resolved);
+          for (var i = 0; i < keys.length; i++) {
+            var titleKey = keys[i];
+            var iriVal = data.resolved[titleKey];
+            if (iriVal) {
+              var lk = titleKey.toLowerCase();
+              if (state.resolvedWikiLinks[lk] !== iriVal) {
+                state.resolvedWikiLinks[lk] = iriVal;
+                changed = true;
+              }
+            }
+          }
+          if (changed) {
+            render();
+          }
+        })
+        .catch(function () {});
+    }
+
+    function enterInlineEdit(nodeId, opts) {
+      var model = stateMod.findNode(state, nodeId);
+      if (!model || model.nodeType === 'embed') return;
+      var isEphemeral = model.storage === 'ephemeral';
+      var focusTitle = !!(opts && opts.focusTitle && isEphemeral);
+
+      closeWikilinkDropdown();
+      model.collapsed = false;
+      model.showProperties = false;
+      state.editingNodeId = nodeId;
+      selectNode(nodeId);
+      render();
+
+      var article = state.nodeElements.get(nodeId);
+      var titleInput = article ? article.querySelector('.spatial-node-title-editor') : null;
+      var textarea = article ? article.querySelector('.spatial-node-editor') : null;
+      if (titleInput && isEphemeral) {
+        titleInput.value = model.title || '';
+        titleInput.disabled = false;
+      }
+      if (textarea) {
+        textarea.value = model.markdown || '';
+        textarea.disabled = false;
+      }
+      if (focusTitle && titleInput) {
+        if (typeof titleInput.focus === 'function') {
+          try { titleInput.focus({ preventScroll: true }); } catch (_) {
+            try { titleInput.focus(); } catch (__) {}
+          }
+        }
+        if (typeof titleInput.select === 'function') {
+          try { titleInput.select(); } catch (_) {}
+        }
+        resetViewportScroll();
+      } else if (textarea) {
+        if (typeof textarea.focus === 'function') {
+          try { textarea.focus({ preventScroll: true }); } catch (_) {
+            try { textarea.focus(); } catch (__) {}
+          }
+        }
+        var endPos = textarea.value.length;
+        textarea.selectionStart = endPos;
+        textarea.selectionEnd = endPos;
+        if (typeof textarea.setSelectionRange === 'function') {
+          try { textarea.setSelectionRange(endPos, endPos); } catch (_) {}
+        }
+        resetViewportScroll();
+      }
+
+      // Fetch raw Markdown body if RDF object and not yet cached in memory
+      var targetIri = model.uri || model.id;
+      if (!isEphemeral && !model.markdown && !state.bodyLoaded[targetIri] && looksLikeIri(targetIri)) {
+        fetchNodeBody(targetIri).then(function (fetchedBody) {
+          if (!state.mounted || state.editingNodeId !== nodeId) return;
+          if (!fetchedBody) return;
+          var art = state.nodeElements.get(nodeId);
+          var ta = art ? art.querySelector('.spatial-node-editor') : null;
+          if (ta && !ta.value) {
+            ta.value = fetchedBody;
+            ta.selectionStart = fetchedBody.length;
+            ta.selectionEnd = fetchedBody.length;
+          }
+        });
+      }
+    }
+
+    function cancelInlineEdit(nodeId) {
+      if (nodeId && state.editingNodeId !== nodeId) return;
+      closeWikilinkDropdown();
+      state.editingNodeId = null;
+      render();
+      focusViewport();
+    }
+
+    async function saveInlineEdit(nodeId) {
+      var targetNodeId = nodeId || state.editingNodeId;
+      if (!targetNodeId) return false;
+      var model = stateMod.findNode(state, targetNodeId);
+      if (!model || model.nodeType === 'embed') return false;
+
+      var article = state.nodeElements.get(targetNodeId);
+      var titleInput = article ? article.querySelector('.spatial-node-title-editor') : null;
+      var textarea = article ? article.querySelector('.spatial-node-editor') : null;
+      var saveBtn = article ? article.querySelector('.spatial-node-editor-save') : null;
+      if (textarea && textarea.dataset && textarea.dataset.saving === '1') return false;
+
+      var newText = textarea ? (textarea.value || '') : (model.markdown || '');
+
+      // Ephemeral Drafts save locally in canvas state with Undo + auto-save (zero triplestore mutation!)
+      if (model.storage === 'ephemeral') {
+        if (titleInput && typeof titleInput.value === 'string') {
+          var trimmedTitle = titleInput.value.trim();
+          if (trimmedTitle) model.title = trimmedTitle;
+        }
+        closeWikilinkDropdown();
+        state.editingNodeId = null;
+        model.markdown = newText;
+        if (article) article._renderedMdSig = '';
+        commitMutation('Updated draft');
+        focusViewport();
+        await resolveWikilinksForText(newText);
+        return true;
+      }
+
+      var prevText = model.markdown || '';
+      var targetIri = model.uri || model.id;
+
+      if (textarea && textarea.dataset) textarea.dataset.saving = '1';
+      if (saveBtn) saveBtn.disabled = true;
+      setStatus('Saving note body…');
+
+      var cmdPayload = {
+        command: 'body.set',
+        params: { iri: targetIri, body: newText },
+      };
+
+      try {
+        var cmdResp = null;
+        if (root.SemPKM && typeof root.SemPKM.command === 'function') {
+          cmdResp = await root.SemPKM.command(cmdPayload, { undoLabel: 'Updated note body' });
+        } else {
+          var resp = await getApiFetch()('/api/commands', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify(cmdPayload),
+            silent: true,
+          });
+          if (!resp || !resp.ok) {
+            throw new Error('HTTP ' + (resp ? resp.status : 'error'));
+          }
+          cmdResp = resp.json ? await resp.json().catch(function () { return null; }) : null;
+        }
+
+        if (!state.mounted) return true;
+        closeWikilinkDropdown();
+        state.editingNodeId = null;
+        model.markdown = newText;
+        state.bodyLoaded[targetIri] = true;
+        if (article) article._renderedMdSig = '';
+        var bodyEventIri = (cmdResp && cmdResp.event_iri)
+          || (cmdResp && Array.isArray(cmdResp.results) && cmdResp.results[0] && cmdResp.results[0].event_iri)
+          || null;
+        commitMutation('Updated note body', bodyEventIri ? { eventIri: bodyEventIri } : undefined);
+        focusViewport();
+
+        // Re-run wiki-link resolution so newly inserted [[...]] spawn/update canvas edges
+        await resolveWikilinksForText(newText);
+        return true;
+      } catch (_) {
+        model.markdown = prevText;
+        setStatus('Failed to save note body', true);
+        if (root.SemPKM && root.SemPKM.showToast) {
+          root.SemPKM.showToast('Failed to save note body');
+        }
+        return false;
+      } finally {
+        if (textarea && textarea.dataset) delete textarea.dataset.saving;
+        if (saveBtn) saveBtn.disabled = false;
+      }
+    }
+
+    // ── Node operations ───────────────────────────────────────────────
+
+    function flipNode(nodeId) {
+      var model = stateMod.findNode(state, nodeId);
+      if (!model || model.nodeType === 'embed' || model.nodeType === 'portal' || model.nodeType === 'htmx-embed') return;
+      if (state.editingNodeId === nodeId) {
+        closeWikilinkDropdown();
+        state.editingNodeId = null;
+      }
+      model.showProperties = !model.showProperties;
+      if (model.showProperties) {
+        model.collapsed = false;
+      }
+      stateMod.pushHistory(state);
+      render({ animateFlipNodeId: nodeId });
+      edgesMod.scheduleEdgeUpdate(state, deps);
+      stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+      if (model.showProperties && model.storage !== 'ephemeral' && looksLikeIri(model.uri) && !state.propertyCache[nodeId]) {
+        fetchNodeProperties(nodeId, model.uri);
+      }
+    }
+
+    // ── Stage 3: Smart Frames, Mind-Map, Promote/Demote & Faceted Expand ──
+
+    function getViewportCenterWorld() {
+      var rect = state.viewport && state.viewport.getBoundingClientRect
+        ? state.viewport.getBoundingClientRect()
+        : { left: 0, top: 0, width: 900, height: 600 };
+      return viewportMod.screenToWorld(state, rect.left + rect.width / 2, rect.top + rect.height / 2);
+    }
+
+    function findFreeSpot(startX, startY) {
+      var tx = stateMod.snapToGrid(startX);
+      var ty = stateMod.snapToGrid(startY);
+      for (var attempt = 0; attempt < 24; attempt++) {
+        var occupied = false;
+        for (var i = 0; i < state.nodes.length; i++) {
+          var o = state.nodes[i];
+          if (Math.abs(o.x - tx) < 180 && Math.abs(o.y - ty) < 96) {
+            occupied = true;
+            break;
+          }
+        }
+        if (!occupied) break;
+        ty = stateMod.snapToGrid(ty + 120);
+      }
+      return { x: tx, y: ty };
+    }
+
+    function createDraftNode(opts) {
+      var o = opts || {};
+      var center = getViewportCenterWorld();
+      var spot = (typeof o.x === 'number' && typeof o.y === 'number')
+        ? { x: stateMod.snapToGrid(o.x), y: stateMod.snapToGrid(o.y) }
+        : findFreeSpot(center.x - 130, center.y - 60);
+      var nodeOpts = {
+        x: spot.x,
+        y: spot.y,
+        title: o.title || (o.nodeType === 'sticky' ? 'Sticky Note' : 'New Idea'),
+        markdown: o.markdown || '',
+        nodeType: o.nodeType || 'mindmap',
+        parentId: o.parentId || null,
+        color: o.color || (o.nodeType === 'sticky' ? 'amber' : 'slate'),
+      };
+      var mmMod = getMindmapMod();
+      var created = null;
+      if (mmMod && typeof mmMod.createEphemeralNode === 'function') {
+        created = mmMod.createEphemeralNode(state, nodeOpts);
+      } else {
+        created = {
+          id: 'eph_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+          storage: 'ephemeral',
+          nodeType: nodeOpts.nodeType,
+          title: nodeOpts.title,
+          uri: '',
+          x: nodeOpts.x,
+          y: nodeOpts.y,
+          markdown: nodeOpts.markdown,
+          parentId: nodeOpts.parentId,
+          collapsed: false,
+          color: nodeOpts.color,
+        };
+        state.nodes.push(created);
+      }
+      if (!created) return null;
+      if (created.uri === undefined) created.uri = '';
+      clearMultiSelection();
+      commitMutation('Created draft');
+      selectNode(created.id);
+      if (o.enterEdit !== false) {
+        enterInlineEdit(created.id, { focusTitle: true });
+      }
+      return created;
+    }
+
+    function createStickyNode(opts) {
+      var merged = Object.assign({
+        nodeType: 'sticky',
+        title: 'Sticky Note',
+        color: 'amber',
+      }, opts || {});
+      return createDraftNode(merged);
+    }
+
+    // ── Stage 4: AI Convo Notes, Visual Context Wiring, Portals & JSON Canvas 1.0 ──
+
+    function wireContextBetween(sourceNodeId, convoNodeId) {
+      if (!sourceNodeId || !convoNodeId || sourceNodeId === convoNodeId) return null;
+      var convoMod = getConvoMod();
+      if (convoMod && typeof convoMod.wireContextNode === 'function') {
+        return convoMod.wireContextNode(state, sourceNodeId, convoNodeId);
+      }
+      for (var i = 0; i < state.edges.length; i++) {
+        var existing = state.edges[i];
+        if (existing.source === sourceNodeId && existing.target === convoNodeId && existing.edgeKind === 'context-wire') {
+          return existing;
+        }
+      }
+      var edge = {
+        id: 'cw_' + sourceNodeId + '->' + convoNodeId,
+        source: sourceNodeId,
+        target: convoNodeId,
+        edgeKind: 'context-wire',
+        label: 'context wire',
+      };
+      state.edges.push(edge);
+      return edge;
+    }
+
+    function createAiConvoNode(opts) {
+      var o = opts || {};
+      var center = getViewportCenterWorld();
+      var spot = (typeof o.x === 'number' && typeof o.y === 'number')
+        ? { x: stateMod.snapToGrid(o.x), y: stateMod.snapToGrid(o.y) }
+        : findFreeSpot(Math.max(48, center.x - 190), Math.max(48, center.y - 185));
+      var nodeOpts = Object.assign({}, o, {
+        x: spot.x,
+        y: spot.y,
+        title: o.title || 'AI Convo Note',
+      });
+      var convoMod = getConvoMod();
+      var created = null;
+      if (convoMod && typeof convoMod.createConvoNode === 'function') {
+        created = convoMod.createConvoNode(state, nodeOpts);
+      } else {
+        created = {
+          id: 'convo_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+          storage: 'ephemeral',
+          nodeType: 'ai-convo',
+          x: spot.x,
+          y: spot.y,
+          width: o.width || 340,
+          height: o.height || 330,
+          title: nodeOpts.title,
+          uri: '',
+          markdown: o.markdown || '',
+          collapsed: false,
+          convoMeta: {
+            contextMode: o.contextMode || 'wired',
+            model: o.model || 'default',
+            spawnNodes: o.spawnNodes !== false,
+            turns: Array.isArray(o.turns) ? o.turns : [],
+          },
+        };
+        state.nodes.push(created);
+      }
+      if (!created) return null;
+      if (created.uri === undefined) created.uri = '';
+      clearMultiSelection();
+      commitMutation('Created AI Convo Note');
+      selectNode(created.id);
+      return created;
+    }
+
+    function spawnClusterFromConvo(convoNode, op) {
+      if (!convoNode || !op) return [];
+      var rawItems = Array.isArray(op.nodes)
+        ? op.nodes
+        : (Array.isArray(op.items)
+          ? op.items
+          : (Array.isArray(op.cards) ? op.cards : (op.title || op.markdown || op.text ? [op] : [])));
+      if (!rawItems.length) return [];
+
+      var el = state.nodeElements.get(convoNode.id);
+      var convoW = (el && el.offsetWidth) ? el.offsetWidth : (convoNode.width || 340);
+      var baseX = stateMod.snapToGrid(Number(convoNode.x || 0) + convoW + 96);
+      var baseY = Number(convoNode.y || 0);
+      var mmMod = getMindmapMod();
+      var spawned = [];
+
+      for (var i = 0; i < rawItems.length; i++) {
+        var item = rawItems[i];
+        if (!item) continue;
+        var spot = findFreeSpot(baseX, baseY + i * 144);
+        var kind = (item.nodeType === 'sticky' || item.kind === 'sticky') ? 'sticky' : 'mindmap';
+        var nodeOpts = {
+          nodeType: kind,
+          x: spot.x,
+          y: spot.y,
+          title: String(item.title || item.label || 'Synthesized Idea'),
+          markdown: String(item.markdown || item.text || item.body || ''),
+          color: item.color || (kind === 'sticky' ? 'amber' : 'slate'),
+        };
+        var created = null;
+        if (mmMod && typeof mmMod.createEphemeralNode === 'function') {
+          created = mmMod.createEphemeralNode(state, nodeOpts);
+        } else {
+          created = {
+            id: 'eph_syn_' + Date.now().toString(36) + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
+            storage: 'ephemeral',
+            nodeType: nodeOpts.nodeType,
+            x: nodeOpts.x,
+            y: nodeOpts.y,
+            title: nodeOpts.title,
+            markdown: nodeOpts.markdown,
+            uri: '',
+            parentId: null,
+            collapsed: false,
+            color: nodeOpts.color,
+          };
+          state.nodes.push(created);
+        }
+        if (!created) continue;
+        if (created.uri === undefined) created.uri = '';
+        state.edges.push({
+          id: 'syn_' + convoNode.id + '->' + created.id,
+          source: convoNode.id,
+          target: created.id,
+          edgeKind: 'synthesized',
+          label: item.edgeLabel || op.edgeLabel || 'synthesized',
+        });
+        spawned.push(created);
+      }
+
+      if (spawned.length > 0) {
+        commitMutation('Synthesized ' + spawned.length + ' ' + (spawned.length === 1 ? 'card' : 'cards'));
+      }
+      return spawned;
+    }
+
+    function createPortalNode(opts) {
+      var o = opts || {};
+      var center = getViewportCenterWorld();
+      var spot = (typeof o.x === 'number' && typeof o.y === 'number')
+        ? { x: stateMod.snapToGrid(o.x), y: stateMod.snapToGrid(o.y) }
+        : findFreeSpot(center.x - 130, center.y - 58);
+      var nodeOpts = {
+        sessionId: o.sessionId || o.portalSessionId || o.id || '',
+        name: o.name || o.title || 'Linked Canvas',
+        nodeCount: typeof o.nodeCount === 'number' ? o.nodeCount : 0,
+        x: spot.x,
+        y: spot.y,
+      };
+      var interopMod = getInteropMod();
+      var created = null;
+      if (interopMod && typeof interopMod.createPortalNode === 'function') {
+        created = interopMod.createPortalNode(state, nodeOpts);
+      } else {
+        created = {
+          id: 'portal_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+          storage: 'ephemeral',
+          nodeType: 'portal',
+          portalSessionId: nodeOpts.sessionId,
+          title: nodeOpts.name,
+          uri: '',
+          x: spot.x,
+          y: spot.y,
+          width: 260,
+          height: 116,
+          markdown: '',
+          collapsed: false,
+          portalMeta: { nodeCount: nodeOpts.nodeCount },
+        };
+        state.nodes.push(created);
+      }
+      if (!created) return null;
+      if (created.uri === undefined) created.uri = '';
+      clearMultiSelection();
+      commitMutation('Added Canvas Portal: ' + (created.title || 'Linked Canvas'));
+      selectNode(created.id);
+      return created;
+    }
+
+    function buildConvoCallbacks() {
+      return {
+        onMutated: function (msg) {
+          commitMutation(msg || 'Updated AI Convo');
+        },
+        onRender: function () {
+          render();
+        },
+        onSpawnCluster: function (convoNode, op) {
+          return spawnClusterFromConvo(convoNode, op);
+        },
+        onPromote: function (node, anchorEl) {
+          openPromoteForNode(node, null, anchorEl);
+        },
+        onSelectNode: function (nodeId) {
+          selectNode(nodeId);
+        },
+        onStatus: function (msg, isError) {
+          setStatus(msg, isError);
+        },
+      };
+    }
+
+    function buildPortalCallbacks() {
+      return {
+        onOpenPortal: function (sessionId, title) {
+          if (!sessionId) return;
+          if (root.SemPKM && typeof root.SemPKM.openCanvasTab === 'function') {
+            root.SemPKM.openCanvasTab(sessionId, title || 'Canvas');
+          } else {
+            loadSession(sessionId);
+          }
+        },
+        onMutated: function (msg) {
+          commitMutation(msg || 'Updated portal');
+        },
+        onStatus: function (msg, isError) {
+          setStatus(msg, isError);
+        },
+      };
+    }
+
+    function getActiveSessionName() {
+      var select = state.hostEl
+        ? (state.hostEl.querySelector('[data-role="session-select"]') || state.hostEl.querySelector('.canvas-session-select'))
+        : null;
+      if (select && state.currentSessionId && select.options) {
+        for (var i = 0; i < select.options.length; i++) {
+          if (select.options[i].value === state.currentSessionId) {
+            return select.options[i].textContent || 'spatial-canvas';
+          }
+        }
+      }
+      return 'spatial-canvas';
+    }
+
+    function exportJsonCanvas() {
+      var interopMod = getInteropMod();
+      if (!interopMod || typeof interopMod.exportJsonCanvas !== 'function') {
+        setStatus('JSON Canvas export module unavailable');
+        return null;
+      }
+      setStatus('Exporting JSON Canvas 1.0…');
+      return interopMod.exportJsonCanvas(state, state.currentSessionId, getActiveSessionName());
+    }
+
+    function openImportDialog() {
+      var interopMod = getInteropMod();
+      if (!interopMod || typeof interopMod.openImportDialog !== 'function') {
+        setStatus('JSON Canvas import module unavailable');
+        return null;
+      }
+      return interopMod.openImportDialog(state, {
+        onImported: function (sessionId, name) {
+          try {
+            document.dispatchEvent(new CustomEvent('sempkm:canvas-saved', {
+              detail: { sessionId: sessionId, name: name, imported: true },
+            }));
+          } catch (_) {}
+          setStatus('Imported "' + (name || 'canvas') + '"');
+          if (root.SemPKM && root.SemPKM.showToast) {
+            root.SemPKM.showToast('Imported "' + (name || 'canvas') + '"');
+          }
+          loadSessionList({ skipLoad: true }).then(function () {
+            if (sessionId) loadSession(sessionId);
+          });
+        },
+        onStatus: function (msg, isError) {
+          setStatus(msg, isError);
+        },
+      });
+    }
+
+    function mountAnchoredPopover(className, ariaLabel, anchorEl, preferredWidth) {
+      dismissActiveCanvasPopover();
+      var popover = document.createElement('div');
+      popover.className = 'spatial-popover ' + className;
+      popover.setAttribute('role', 'dialog');
+      popover.setAttribute('aria-label', ariaLabel);
+
+      var rect = (anchorEl && typeof anchorEl.getBoundingClientRect === 'function')
+        ? anchorEl.getBoundingClientRect()
+        : { left: 260, right: 320, top: 44, bottom: 72 };
+      var vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
+      var vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 720;
+      var width = preferredWidth || 260;
+      var desiredLeft = (typeof rect.right === 'number' && rect.right > 0) ? (rect.right - width) : (rect.left || 240);
+      var left = Math.max(12, Math.min(vw - width - 12, desiredLeft));
+      var top = Math.max(12, Math.min(vh - 220, (rect.bottom || 72) + 6));
+      popover.style.position = 'fixed';
+      popover.style.left = Math.round(left) + 'px';
+      popover.style.top = Math.round(top) + 'px';
+
+      function close() {
+        if (popover.parentNode) popover.parentNode.removeChild(popover);
+        document.removeEventListener('pointerdown', onOutside, true);
+        document.removeEventListener('keydown', onKey, true);
+        if (root.__sempkmActiveCanvasPopover && root.__sempkmActiveCanvasPopover.el === popover) {
+          root.__sempkmActiveCanvasPopover = null;
+        }
+      }
+      function onOutside(e) {
+        if (popover.contains && popover.contains(e.target)) return;
+        if (anchorEl && anchorEl.contains && anchorEl.contains(e.target)) return;
+        close();
+      }
+      function onKey(e) {
+        if (e && e.key === 'Escape') {
+          e.preventDefault();
+          close();
+        }
+      }
+
+      document.body.appendChild(popover);
+      document.addEventListener('pointerdown', onOutside, true);
+      document.addEventListener('keydown', onKey, true);
+      root.__sempkmActiveCanvasPopover = { el: popover, close: close };
+      return { popover: popover, close: close };
+    }
+
+    function openPortalPicker(anchorEl, worldX, worldY) {
+      var anchor = anchorEl
+        || (state.hostEl && state.hostEl.querySelector('[data-role="canvas-io-menu"]'))
+        || state.viewport;
+      var mounted = mountAnchoredPopover('spatial-portal-picker', 'Insert Canvas Portal', anchor, 280);
+      var popover = mounted.popover;
+      var close = mounted.close;
+
+      popover.innerHTML = [
+        '<div class="spatial-popover-header">',
+          '<span class="spatial-popover-title">Insert Canvas Portal</span>',
+          '<button type="button" class="spatial-popover-close" aria-label="Close">×</button>',
+        '</div>',
+        '<div class="spatial-popover-list" role="listbox">',
+          '<div class="spatial-popover-loading">Loading saved canvases…</div>',
+        '</div>',
+      ].join('');
+
+      var closeBtn = popover.querySelector('.spatial-popover-close');
+      if (closeBtn) closeBtn.addEventListener('click', close);
+      var listEl = popover.querySelector('.spatial-popover-list');
+
+      getApiFetch()('/api/canvas/sessions/list', { silent: true })
+        .then(function (r) { return r && r.ok ? r.json() : { sessions: [] }; })
+        .catch(function () { return { sessions: [] }; })
+        .then(function (data) {
+          if (!popover.parentNode) return;
+          var sessions = (data && Array.isArray(data.sessions)) ? data.sessions : [];
+          if (sessions.length === 0) {
+            listEl.innerHTML = '<div class="spatial-popover-empty">No saved canvases yet — save a canvas first</div>';
+            return;
+          }
+          listEl.innerHTML = sessions.map(function (s, idx) {
+            var isCurrent = state.currentSessionId && s.id === state.currentSessionId;
+            var badge = isCurrent ? '<span class="spatial-popover-badge">Current</span>' : '';
+            return '<button type="button" class="spatial-popover-item" data-session-idx="' + idx + '" role="option">'
+              + '<span class="spatial-popover-item-title">' + nodesMod.escapeHtml(s.name || s.id) + '</span>'
+              + badge
+              + '</button>';
+          }).join('');
+
+          listEl.addEventListener('click', function (e) {
+            var btn = e.target && e.target.closest ? e.target.closest('.spatial-popover-item') : null;
+            if (!btn) return;
+            var idx = parseInt(btn.getAttribute('data-session-idx'), 10);
+            var chosen = !isNaN(idx) ? sessions[idx] : null;
+            if (!chosen) return;
+            close();
+            createPortalNode({
+              sessionId: chosen.id,
+              name: chosen.name || 'Linked Canvas',
+              nodeCount: typeof chosen.node_count === 'number' ? chosen.node_count : 0,
+              x: typeof worldX === 'number' ? worldX : undefined,
+              y: typeof worldY === 'number' ? worldY : undefined,
+            });
+          });
+        });
+
+      return popover;
+    }
+
+    function openIoMenu(anchorEl) {
+      var anchor = anchorEl
+        || (state.hostEl && state.hostEl.querySelector('[data-role="canvas-io-menu"]'))
+        || state.viewport;
+      if (root.__sempkmActiveCanvasPopover && root.__sempkmActiveCanvasPopover.el
+        && root.__sempkmActiveCanvasPopover.el.classList
+        && root.__sempkmActiveCanvasPopover.el.classList.contains('spatial-io-popover')) {
+        dismissActiveCanvasPopover();
+        return null;
+      }
+
+      var mounted = mountAnchoredPopover('spatial-io-popover', 'Export or Import JSON Canvas', anchor, 248);
+      var popover = mounted.popover;
+      var close = mounted.close;
+
+      popover.innerHTML = [
+        '<div class="spatial-popover-header">',
+          '<span class="spatial-popover-title">Canvas Interop &amp; Portals</span>',
+          '<button type="button" class="spatial-popover-close" aria-label="Close">×</button>',
+        '</div>',
+        '<div class="spatial-popover-list" role="menu">',
+          '<button type="button" class="spatial-popover-item" data-io-action="export" role="menuitem">',
+            '<span class="spatial-popover-item-title">Export .canvas</span>',
+            '<span class="spatial-popover-badge">JSON Canvas 1.0</span>',
+          '</button>',
+          '<button type="button" class="spatial-popover-item" data-io-action="import" role="menuitem">',
+            '<span class="spatial-popover-item-title">Import .canvas…</span>',
+            '<span class="spatial-popover-badge">Obsidian</span>',
+          '</button>',
+          '<div class="spatial-popover-divider"></div>',
+          '<button type="button" class="spatial-popover-item" data-io-action="portal" role="menuitem">',
+            '<span class="spatial-popover-item-title">Insert Canvas Portal…</span>',
+            '<span class="spatial-popover-badge">/portal</span>',
+          '</button>',
+        '</div>',
+      ].join('');
+
+      var closeBtn = popover.querySelector('.spatial-popover-close');
+      if (closeBtn) closeBtn.addEventListener('click', close);
+
+      var listEl = popover.querySelector('.spatial-popover-list');
+      if (listEl) {
+        listEl.addEventListener('click', function (e) {
+          var btn = e.target && e.target.closest ? e.target.closest('[data-io-action]') : null;
+          if (!btn) return;
+          var action = btn.getAttribute('data-io-action');
+          close();
+          if (action === 'export') {
+            exportJsonCanvas();
+          } else if (action === 'import') {
+            openImportDialog();
+          } else if (action === 'portal') {
+            openPortalPicker(anchor);
+          }
+        });
+      }
+
+      return popover;
+    }
+
+    function spawnChildForNode(parentNode) {
+      if (!parentNode) return null;
+      var mmMod = getMindmapMod();
+      var child = null;
+      if (mmMod && typeof mmMod.spawnChildBranch === 'function') {
+        child = mmMod.spawnChildBranch(state, parentNode, {});
+      } else {
+        var el = state.nodeElements.get(parentNode.id);
+        var w = (el && el.offsetWidth) ? el.offsetWidth : (parentNode.width || 260);
+        var spot = findFreeSpot(parentNode.x + w + 96, parentNode.y);
+        child = {
+          id: 'eph_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+          storage: 'ephemeral',
+          nodeType: 'mindmap',
+          title: 'New Branch',
+          uri: '',
+          x: spot.x,
+          y: spot.y,
+          markdown: '',
+          parentId: parentNode.id,
+          collapsed: false,
+          color: 'slate',
+        };
+        parentNode.collapsed = false;
+        state.nodes.push(child);
+        state.edges.push({
+          id: 'mm|' + parentNode.id + '|' + child.id,
+          source: parentNode.id,
+          target: child.id,
+          edgeKind: 'mindmap-branch',
+          label: '',
+        });
+      }
+      if (!child) return null;
+      if (child.uri === undefined) child.uri = '';
+      clearMultiSelection();
+      commitMutation('Added child branch');
+      selectNode(child.id);
+      enterInlineEdit(child.id, { focusTitle: true });
+      return child;
+    }
+
+    function spawnSiblingForNode(node) {
+      if (!node) return null;
+      var mmMod = getMindmapMod();
+      var sibling = null;
+      if (mmMod && typeof mmMod.spawnSiblingNode === 'function') {
+        sibling = mmMod.spawnSiblingNode(state, node, {});
+      } else {
+        var spot = findFreeSpot(node.x, node.y + 144);
+        sibling = {
+          id: 'eph_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+          storage: 'ephemeral',
+          nodeType: node.nodeType || 'mindmap',
+          title: 'New Idea',
+          uri: '',
+          x: spot.x,
+          y: spot.y,
+          markdown: '',
+          parentId: node.parentId || null,
+          collapsed: false,
+          color: node.color || 'slate',
+        };
+        state.nodes.push(sibling);
+        if (node.parentId) {
+          state.edges.push({
+            id: 'mm|' + node.parentId + '|' + sibling.id,
+            source: node.parentId,
+            target: sibling.id,
+            edgeKind: 'mindmap-branch',
+            label: '',
+          });
+        }
+      }
+      if (!sibling) return null;
+      if (sibling.uri === undefined) sibling.uri = '';
+      clearMultiSelection();
+      commitMutation('Added sibling draft');
+      selectNode(sibling.id);
+      enterInlineEdit(sibling.id, { focusTitle: true });
+      return sibling;
+    }
+
+    function toggleBranchCollapse(nodeId) {
+      var model = stateMod.findNode(state, nodeId);
+      if (!model) return;
+      var mmMod = getMindmapMod();
+      if (mmMod && typeof mmMod.toggleBranchCollapse === 'function') {
+        mmMod.toggleBranchCollapse(state, nodeId);
+      } else {
+        model.collapsed = !model.collapsed;
+      }
+      commitMutation(model.collapsed ? 'Collapsed branch' : 'Expanded branch');
+    }
+
+    function autoTidyTree() {
+      var mmMod = getMindmapMod();
+      if (mmMod && typeof mmMod.autoTidyTree === 'function') {
+        mmMod.autoTidyTree(state);
+        commitMutation('Auto-tidied mind map');
+      } else {
+        setStatus('Mind-map layout module not loaded');
+      }
+    }
+
+    function setLodTier(tier) {
+      if (viewportMod && typeof viewportMod.zoomToTier === 'function') {
+        viewportMod.zoomToTier(state, tier);
+      }
+    }
+
+    function toggleMinimap() {
+      state.minimapVisible = !state.minimapVisible;
+      if (state.minimapEl) {
+        state.minimapEl.hidden = !state.minimapVisible;
+        if (state.minimapVisible) {
+          state.minimapEl.removeAttribute('hidden');
+        } else {
+          state.minimapEl.setAttribute('hidden', '');
+        }
+      }
+      var toggleBtn = state.hostEl ? state.hostEl.querySelector('[data-role="canvas-minimap-toggle"]') : null;
+      if (toggleBtn) {
+        toggleBtn.classList.toggle('is-active', !!state.minimapVisible);
+        toggleBtn.setAttribute('aria-pressed', state.minimapVisible ? 'true' : 'false');
+      }
+      if (state.minimapVisible && viewportMod && typeof viewportMod.updateLodAndMinimap === 'function') {
+        viewportMod.updateLodAndMinimap(state);
+      }
+    }
+
+    function openPromoteForNode(draftNode, targetFrame, anchorEl) {
+      if (!draftNode || draftNode.storage !== 'ephemeral') return;
+      var promoteMod = getPromoteMod();
+      if (!promoteMod || typeof promoteMod.openPromotePopover !== 'function') {
+        setStatus('Promotion module unavailable');
+        return;
+      }
+      var oldId = draftNode.id;
+      var anchor = anchorEl || state.nodeElements.get(oldId) || state.viewport;
+      promoteMod.openPromotePopover(state, draftNode, anchor, targetFrame || null, {
+        onPromoted: function (promotedNode, mintedIri) {
+          var newId = mintedIri || (promotedNode && promotedNode.id) || oldId;
+          if (newId !== oldId) {
+            if (state.selectedNodeId === oldId) state.selectedNodeId = newId;
+            if (state.selectedNodeIds && state.selectedNodeIds.has(oldId)) {
+              state.selectedNodeIds.delete(oldId);
+              state.selectedNodeIds.add(newId);
+            }
+            if (state.editingNodeId === oldId) state.editingNodeId = null;
+          }
+          commitMutation('Promoted to RDF Store');
+          if (looksLikeIri(newId)) {
+            hydrateNodesMeta([newId]);
+            fetchBulkEdges({ mergeHistory: true });
+            syncWorkspaceSelection(newId);
+          }
+        },
+        onMutated: function (msg) {
+          commitMutation(msg || 'Promoted to RDF Store');
+        },
+      });
+    }
+
+    function openDemoteForNode(rdfNode, anchorEl) {
+      if (!rdfNode || rdfNode.storage === 'ephemeral' || rdfNode.nodeType === 'embed') return;
+      var promoteMod = getPromoteMod();
+      if (!promoteMod || typeof promoteMod.openDemotePopover !== 'function') {
+        setStatus('Demote module unavailable');
+        return;
+      }
+      var oldId = rdfNode.id;
+      var anchor = anchorEl || state.nodeElements.get(oldId) || state.viewport;
+      promoteMod.openDemotePopover(state, rdfNode, anchor, {
+        onDemoted: function (demotedNode) {
+          var newId = (demotedNode && demotedNode.id) || oldId;
+          if (state.selectedNodeId === oldId) state.selectedNodeId = newId;
+          if (state.selectedNodeIds && state.selectedNodeIds.has(oldId)) {
+            state.selectedNodeIds.delete(oldId);
+            state.selectedNodeIds.add(newId);
+          }
+          delete state.propertyCache[oldId];
+          commitMutation('Demoted to local draft');
+          syncWorkspaceSelection(null);
+        },
+        onMutated: function (msg) {
+          commitMutation(msg || 'Demoted to local draft');
+        },
+      });
+    }
+
+    function openFacetedExpandForNode(rdfNode, anchorEl) {
+      if (!rdfNode || rdfNode.storage === 'ephemeral' || rdfNode.nodeType === 'embed') return;
+      var promoteMod = getPromoteMod();
+      if (!promoteMod || typeof promoteMod.openFacetedExpandPopover !== 'function') {
+        toggleExpand(rdfNode.id);
+        return;
+      }
+      var anchor = anchorEl || state.nodeElements.get(rdfNode.id) || state.viewport;
+      promoteMod.openFacetedExpandPopover(state, rdfNode, anchor, {
+        onExpandItems: function (sourceNode, items, facet) {
+          if (!Array.isArray(items) || items.length === 0) return;
+          var srcEl = state.nodeElements.get(sourceNode.id);
+          var srcW = (srcEl && srcEl.offsetWidth) ? srcEl.offsetWidth : (sourceNode.width || 260);
+          var existingEdgeIds = {};
+          state.edges.forEach(function (e) { existingEdgeIds[e.id] = true; });
+
+          var addedIris = [];
+          var pulsedIds = [];
+          var addedEdgeCount = 0;
+          var existingMetaUpdated = false;
+          var baseX = sourceNode.x + srcW + 120;
+          var baseY = sourceNode.y;
+
+          for (var i = 0; i < items.length; i++) {
+            var item = items[i];
+            var rawIri = item && (item.iri || item.id);
+            var itemIri = stateMod.normalizeIri ? stateMod.normalizeIri(rawIri) : String(rawIri || '').trim();
+            if (!itemIri) continue;
+
+            var existingNode = stateMod.findNodeByIri
+              ? stateMod.findNodeByIri(state, itemIri)
+              : stateMod.findNode(state, itemIri);
+            var resolvedNodeId;
+            var meta = extractNodeMeta(item);
+
+            if (existingNode) {
+              resolvedNodeId = existingNode.id;
+              if (meta && applyNodeMeta(existingNode, meta)) {
+                existingMetaUpdated = true;
+              }
+              if (pulsedIds.indexOf(existingNode.id) === -1) {
+                pulsedIds.push(existingNode.id);
+              }
+            } else {
+              var spot = findFreeSpot(baseX, baseY + addedIris.length * 120);
+              var newNode = {
+                id: itemIri,
+                title: String(item.label || item.title || itemIri),
+                uri: itemIri,
+                x: spot.x,
+                y: spot.y,
+                markdown: '',
+                collapsed: false,
+              };
+              if (meta) applyNodeMeta(newNode, meta);
+              state.nodes.push(newNode);
+              resolvedNodeId = newNode.id;
+              addedIris.push(itemIri);
+              fetchNodeBody(itemIri);
+            }
+
+            var facetPred = (facet && facet.predicate && facet.predicate !== '*') ? facet.predicate : null;
+            var facetLabel = (facet && facet.predicate !== '*' && facet.label) ? facet.label : null;
+            var facetDir = (facet && facet.direction && facet.direction !== 'all') ? facet.direction : null;
+            var pred = item.predicate || facetPred || 'relatedTo';
+            var predLabel = item.predicateLabel || facetLabel || pred;
+            var dir = item.direction || facetDir || 'out';
+            var srcId = dir === 'in' ? resolvedNodeId : sourceNode.id;
+            var tgtId = dir === 'in' ? sourceNode.id : resolvedNodeId;
+            if (srcId === tgtId) continue;
+            var edgeId = srcId + '|' + pred + '|' + tgtId;
+            if (!existingEdgeIds[edgeId]) {
+              var edgeObj = {
+                id: edgeId,
+                source: srcId,
+                target: tgtId,
+                label: predLabel,
+                predicate: pred,
+              };
+              if (item.inferred) edgeObj.inferred = true;
+              state.edges.push(edgeObj);
+              existingEdgeIds[edgeId] = true;
+              addedEdgeCount++;
+            }
+          }
+
+          if (addedIris.length > 0 || addedEdgeCount > 0) {
+            var msg = addedIris.length > 0
+              ? ('Expanded ' + addedIris.length + ' ' + ((facet && facet.label) || 'neighbors'))
+              : ('Linked ' + addedEdgeCount + ' existing ' + (addedEdgeCount === 1 ? 'card' : 'cards'));
+            commitMutation(msg);
+          } else {
+            if (existingMetaUpdated) render();
+            setStatus('All neighbors already on canvas');
+          }
+          if (addedIris.length > 0) hydrateNodesMeta(addedIris);
+          for (var pi = 0; pi < pulsedIds.length; pi++) {
+            pulseExistingNode(pulsedIds[pi]);
+          }
+        },
+      });
+    }
+
+    function openCreateFramePopover(anchorEl, worldX, worldY) {
+      var framesMod = getFramesMod();
+      if (!framesMod || typeof framesMod.openCreateFramePopover !== 'function') {
+        setStatus('Smart Frames module unavailable');
+        return;
+      }
+      var anchor = anchorEl
+        || (state.hostEl && state.hostEl.querySelector('[data-role="canvas-add-frame"]'))
+        || state.viewport;
+      var center = getViewportCenterWorld();
+      var wx = typeof worldX === 'number' ? worldX : (center.x - 210);
+      var wy = typeof worldY === 'number' ? worldY : (center.y - 150);
+      framesMod.openCreateFramePopover(state, anchor, buildFrameCallbacks({ worldX: wx, worldY: wy }));
+    }
+
+    function openSlashPaletteAt(screenX, screenY) {
+      var mmMod = getMindmapMod();
+      if (!mmMod || typeof mmMod.openSlashPalette !== 'function') return;
+      var rect = state.viewport && state.viewport.getBoundingClientRect
+        ? state.viewport.getBoundingClientRect()
+        : { left: 0, top: 0, width: 900, height: 600 };
+      var sx = typeof screenX === 'number' ? screenX : (rect.left + rect.width / 2);
+      var sy = typeof screenY === 'number' ? screenY : (rect.top + rect.height / 2);
+      var world = viewportMod.screenToWorld(state, sx, sy);
+
+      function addObjectFromSlash(item, wx, wy) {
+        var normIri = item && (stateMod.normalizeIri ? stateMod.normalizeIri(item.iri) : String(item.iri || '').trim());
+        if (!normIri) return;
+        var existing = stateMod.findNodeByIri ? stateMod.findNodeByIri(state, normIri) : stateMod.findNode(state, normIri);
+        if (existing) {
+          selectNode(existing.id);
+          pulseExistingNode(existing.id);
+          setStatus('Already on canvas');
+          return;
+        }
+        var spot = findFreeSpot(typeof wx === 'number' ? wx : world.x, typeof wy === 'number' ? wy : world.y);
+        state.nodes.push({
+          id: normIri,
+          title: item.title || item.label || normIri,
+          uri: normIri,
+          x: spot.x,
+          y: spot.y,
+          markdown: '',
+          collapsed: false,
+        });
+        commitMutation('Added: ' + (item.title || normIri));
+        fetchNodeBody(normIri);
+        hydrateNodesMeta([normIri]);
+        fetchBulkEdges({ mergeHistory: true });
+      }
+
+      function normalizeDraftOpts(optsOrX, maybeY, defaults) {
+        if (optsOrX && typeof optsOrX === 'object') {
+          return Object.assign({}, defaults, optsOrX, { enterEdit: true });
+        }
+        return Object.assign({}, defaults, {
+          x: typeof optsOrX === 'number' ? optsOrX : world.x,
+          y: typeof maybeY === 'number' ? maybeY : world.y,
+          enterEdit: true,
+        });
+      }
+
+      var slashCallbacks = {
+        onCreateConvo: function (opts) {
+          var merged = Object.assign({ x: world.x, y: world.y }, opts || {});
+          createAiConvoNode(merged);
+        },
+        onOpenPortalPicker: function (wx, wy) {
+          openPortalPicker(null, typeof wx === 'number' ? wx : world.x, typeof wy === 'number' ? wy : world.y);
+        },
+        onCreatePortal: function (opts) {
+          createPortalNode(Object.assign({ x: world.x, y: world.y }, opts || {}));
+        },
+        onOpenImport: function () {
+          openImportDialog();
+        },
+        onCreateDraft: function (optsOrX, maybeY) {
+          createDraftNode(normalizeDraftOpts(optsOrX, maybeY, { nodeType: 'mindmap', title: 'New Idea', color: 'slate' }));
+        },
+        onCreateNote: function (optsOrX, maybeY) {
+          createDraftNode(normalizeDraftOpts(optsOrX, maybeY, { nodeType: 'mindmap', title: 'New Note', color: 'slate' }));
+        },
+        onCreateSticky: function (optsOrX, maybeY) {
+          createDraftNode(normalizeDraftOpts(optsOrX, maybeY, { nodeType: 'sticky', title: 'Sticky Note', color: 'amber' }));
+        },
+        onCreateMindmap: function (optsOrX, maybeY) {
+          createDraftNode(normalizeDraftOpts(optsOrX, maybeY, { nodeType: 'mindmap', title: 'Central Idea', color: 'slate' }));
+        },
+        onOpenCreateFrame: function (wx, wy) {
+          openCreateFramePopover(null, typeof wx === 'number' ? wx : world.x, typeof wy === 'number' ? wy : world.y);
+        },
+        onCreateFrame: function (anchor) {
+          openCreateFramePopover(anchor, world.x, world.y);
+        },
+        onInsertObject: addObjectFromSlash,
+        onAddObject: addObjectFromSlash,
+        onSelectObject: addObjectFromSlash,
+        onMutated: function (msg) {
+          commitMutation(msg || 'Inserted item');
+        },
+      };
+
+      mmMod.openSlashPalette(state, sx, sy, world.x, world.y, slashCallbacks);
+    }
+
+    function buildFrameCallbacks(extraOpts) {
+      var extra = extraOpts || {};
+      return {
+        worldX: extra.worldX,
+        worldY: extra.worldY,
+        onFrameDragStart: function (arg1, arg2) {
+          // Tolerate both (event, frame, frameEl) and (frame, event) argument orders
+          var event = (arg1 && typeof arg1.clientX === 'number') ? arg1 : arg2;
+          var frame = (arg1 && typeof arg1.clientX === 'number') ? arg2 : arg1;
+          if (!frame || !event) return;
+          notifyActive();
+          var world = viewportMod.screenToWorld(state, event.clientX, event.clientY);
+          state.frameDragId = frame.id;
+          state.frameDragStartX = event.clientX;
+          state.frameDragStartY = event.clientY;
+          state.frameDragOffsetX = world.x - frame.x;
+          state.frameDragOffsetY = world.y - frame.y;
+          state.frameDragInitialX = frame.x;
+          state.frameDragInitialY = frame.y;
+          state.frameDragMoved = false;
+          // Capture enclosed cards so dragging a frame moves its contents (hold Alt to move shell only)
+          var enclosed = [];
+          var fw = frame.width || 420;
+          var fh = frame.height || 300;
+          for (var i = 0; i < state.nodes.length; i++) {
+            var n = state.nodes[i];
+            var el = state.nodeElements.get(n.id) || state.embedElements.get(n.id);
+            var nw = n.width !== undefined ? n.width : (el && el.offsetWidth ? el.offsetWidth : 260);
+            var nh = n.height !== undefined ? n.height : (el && el.offsetHeight ? el.offsetHeight : 140);
+            var cx = n.x + nw / 2;
+            var cy = n.y + nh / 2;
+            if (cx >= frame.x && cx <= frame.x + fw && cy >= frame.y && cy <= frame.y + fh) {
+              enclosed.push({ id: n.id, x: n.x, y: n.y });
+            }
+          }
+          state.frameDragEnclosedNodes = enclosed;
+        },
+        onFrameResizeStart: function (arg1, arg2) {
+          var event = (arg1 && typeof arg1.clientX === 'number') ? arg1 : arg2;
+          var frame = (arg1 && typeof arg1.clientX === 'number') ? arg2 : arg1;
+          if (!frame || !event) return;
+          notifyActive();
+          state.resizingFrameId = frame.id;
+          state.frameResizeStartX = event.clientX;
+          state.frameResizeStartY = event.clientY;
+          state.frameResizeStartWidth = frame.width || 420;
+          state.frameResizeStartHeight = frame.height || 300;
+        },
+        onRefreshFrame: function (frame) {
+          var framesMod = getFramesMod();
+          if (framesMod && typeof framesMod.refreshPullFrame === 'function') {
+            framesMod.refreshPullFrame(state, frame, buildFrameCallbacks());
+          }
+        },
+        onFrameRefresh: function (frame) {
+          var framesMod = getFramesMod();
+          if (framesMod && typeof framesMod.refreshPullFrame === 'function') {
+            framesMod.refreshPullFrame(state, frame, buildFrameCallbacks());
+          }
+        },
+        onDeleteFrame: function (frame) {
+          var fid = typeof frame === 'string' ? frame : (frame && frame.id);
+          if (!fid) return;
+          state.frames = (state.frames || []).filter(function (f) { return f.id !== fid; });
+          commitMutation('Removed frame');
+        },
+        onFrameDelete: function (frame) {
+          var fid = typeof frame === 'string' ? frame : (frame && frame.id);
+          if (!fid) return;
+          state.frames = (state.frames || []).filter(function (f) { return f.id !== fid; });
+          commitMutation('Removed frame');
+        },
+        onDropToPromote: function (draftNode, frame) {
+          openPromoteForNode(draftNode, frame, state.nodeElements.get(draftNode.id));
+        },
+        onCreateFrame: function (frameObj) {
+          if (!frameObj) return;
+          if (!Array.isArray(state.frames)) state.frames = [];
+          if (!stateMod.findFrame(state, frameObj.id)) {
+            state.frames.push(frameObj);
+          }
+          commitMutation('Created frame: ' + (frameObj.title || 'Frame'));
+          if (frameObj.mode === 'pull') {
+            var framesMod = getFramesMod();
+            if (framesMod && typeof framesMod.refreshPullFrame === 'function') {
+              framesMod.refreshPullFrame(state, frameObj, buildFrameCallbacks());
+            }
+          }
+        },
+        onHydrateEdges: function () {
+          return fetchBulkEdges({ mergeHistory: true });
+        },
+        onMutated: function (msg) {
+          commitMutation(msg || 'Updated canvas');
+          fetchBulkEdges({ mergeHistory: true });
+        },
+        onRender: function () {
+          render();
+        },
+        hydrateNodesMeta: hydrateNodesMeta,
+        fetchNodeBody: fetchNodeBody,
+        fetchBulkEdges: fetchBulkEdges,
+      };
+    }
+
+    function removeNode(nodeId, opts) {
+      if (!nodeId) return false;
+      var normId = stateMod.normalizeIri ? stateMod.normalizeIri(nodeId) : String(nodeId).trim();
+      var beforeCount = state.nodes.length;
+      var removedIds = {};
+      removedIds[nodeId] = true;
+
+      state.nodes = state.nodes.filter(function (n) {
+        var matchExact = n.id === nodeId;
+        var matchNorm = !!(normId && stateMod.normalizeIri && (
+          stateMod.normalizeIri(n.id) === normId ||
+          (n.uri && stateMod.normalizeIri(n.uri) === normId)
+        ));
+        if (matchExact || matchNorm) {
+          removedIds[n.id] = true;
+          return false;
+        }
+        return true;
+      });
+
+      // Sweep any matching DOM elements in layer & embedLayer (including stray/orphaned ghosts)
+      var removedDomCount = 0;
+      var containers = [state.layer, state.embedLayer];
+      for (var ci = 0; ci < containers.length; ci++) {
+        var container = containers[ci];
+        if (!container || typeof container.querySelectorAll !== 'function') continue;
+        var candidates = container.querySelectorAll('.spatial-node');
+        for (var di = 0; di < candidates.length; di++) {
+          var domEl = candidates[di];
+          var domId = (domEl.dataset && domEl.dataset.nodeId)
+            || (typeof domEl.getAttribute === 'function' ? domEl.getAttribute('data-node-id') : '');
+          if (!domId) continue;
+          var domMatch = !!removedIds[domId]
+            || (normId && stateMod.normalizeIri && stateMod.normalizeIri(domId) === normId);
+          if (domMatch) {
+            if (nodesMod && typeof nodesMod.cancelFlipPending === 'function') {
+              nodesMod.cancelFlipPending(state, domId);
+            }
+            if (nodesMod && typeof nodesMod.unobserveNodeElement === 'function') {
+              nodesMod.unobserveNodeElement(state, domEl);
+            }
+            if (domEl.parentNode) domEl.parentNode.removeChild(domEl);
+            if (state.nodeElements && state.nodeElements.get(domId) === domEl) {
+              state.nodeElements.delete(domId);
+            }
+            if (state.embedElements && state.embedElements.get(domId) === domEl) {
+              state.embedElements.delete(domId);
+            }
+            removedDomCount++;
+          }
+        }
+      }
+
+      var removedFromState = state.nodes.length < beforeCount;
+      if (!removedFromState && removedDomCount === 0) return false;
+
+      if (state.editingNodeId && removedIds[state.editingNodeId]) {
+        closeWikilinkDropdown();
+        state.editingNodeId = null;
+      }
+
+      state.edges = state.edges.filter(function (e) { return !removedIds[e.source] && !removedIds[e.target]; });
+
+      var provenanceKeys = Object.keys(state.expandProvenance || {});
+      for (var i = 0; i < provenanceKeys.length; i++) {
+        var children = state.expandProvenance[provenanceKeys[i]];
+        if (!Array.isArray(children)) continue;
+        state.expandProvenance[provenanceKeys[i]] = children.filter(function (cid) { return !removedIds[cid]; });
+      }
+      Object.keys(removedIds).forEach(function (rid) {
+        delete state.expandProvenance[rid];
+        if (state.nodeMetaRequested) {
+          delete state.nodeMetaRequested[rid];
+          if (stateMod.normalizeIri) delete state.nodeMetaRequested[stateMod.normalizeIri(rid)];
+        }
+        if (state.selectedNodeIds && typeof state.selectedNodeIds.delete === 'function') {
+          state.selectedNodeIds.delete(rid);
+        }
+      });
+
+      var wasSelected = !!(state.selectedNodeId && removedIds[state.selectedNodeId]);
+      if (wasSelected) {
+        state.selectedNodeId = null;
+      }
+      if (removedFromState) {
+        commitMutation('Removed card');
+      } else {
+        render();
+      }
+      if (wasSelected && !(opts && opts.skipSelectionSync)) {
+        syncWorkspaceSelection(null);
+      }
+      return true;
+    }
+
+    function toggleExpand(nodeId) {
+      if (state.expandProvenance[nodeId]) {
+        var childIds = state.expandProvenance[nodeId];
+        var referencedElsewhere = {};
+        var provenanceKeys = Object.keys(state.expandProvenance);
+        for (var i = 0; i < provenanceKeys.length; i++) {
+          if (provenanceKeys[i] === nodeId) continue;
+          var otherChildren = state.expandProvenance[provenanceKeys[i]];
+          for (var j = 0; j < otherChildren.length; j++) {
+            referencedElsewhere[otherChildren[j]] = true;
+          }
+        }
+        var toRemove = {};
+        for (var k = 0; k < childIds.length; k++) {
+          if (!referencedElsewhere[childIds[k]]) {
+            toRemove[childIds[k]] = true;
+          }
+        }
+        state.nodes = state.nodes.filter(function (n) { return !toRemove[n.id]; });
+        state.edges = state.edges.filter(function (e) { return !toRemove[e.source] && !toRemove[e.target]; });
+        delete state.expandProvenance[nodeId];
+        var removedSelected = !!(state.selectedNodeId && toRemove[state.selectedNodeId]);
+        if (removedSelected) {
+          state.selectedNodeId = null;
+        }
+        if (state.nodeMetaRequested) {
+          Object.keys(toRemove).forEach(function (rid) {
+            delete state.nodeMetaRequested[rid];
+            if (stateMod.normalizeIri) delete state.nodeMetaRequested[stateMod.normalizeIri(rid)];
+          });
+        }
+        if (state.selectedNodeIds && typeof state.selectedNodeIds.delete === 'function') {
+          Object.keys(toRemove).forEach(function (rid) { state.selectedNodeIds.delete(rid); });
+        }
+        commitMutation('Collapsed neighbors');
+        if (removedSelected) {
+          syncWorkspaceSelection(null);
+        }
+      } else {
+        expandNode(nodeId);
+      }
+    }
+
+    async function expandNode(nodeId) {
+      var model = stateMod.findNode(state, nodeId);
+      if (!model || model.nodeType === 'embed') return;
+      if (state.expandingNodes && state.expandingNodes[nodeId]) return;
+      if (state.expandingNodes) state.expandingNodes[nodeId] = true;
+
+      try {
+        var response = await getApiFetch()(
+          '/api/canvas/subgraph?root_uri=' + encodeURIComponent(model.uri) + '&depth=1',
+          { silent: true }
+        );
+        var data = await response.json();
+        if (!data || !Array.isArray(data.nodes) || !state.mounted) return;
+
+        var idMap = {};
+        var newNodeIds = [];
+        var newNodes = [];
+        var batchSeen = {};
+        data.nodes.forEach(function (n) {
+          var rawNid = String((n && (n.id || n.iri)) || '');
+          var nid = stateMod.normalizeIri ? stateMod.normalizeIri(rawNid) : rawNid.trim();
+          if (!nid) return;
+          var existing = stateMod.findNodeByIri
+            ? stateMod.findNodeByIri(state, nid)
+            : stateMod.findNode(state, nid);
+          if (existing) {
+            idMap[rawNid] = existing.id;
+            idMap[nid] = existing.id;
+            var existingMeta = extractNodeMeta(n);
+            if (existingMeta) applyNodeMeta(existing, existingMeta);
+            return;
+          }
+          if (batchSeen[nid]) return;
+          batchSeen[nid] = true;
+          idMap[rawNid] = nid;
+          idMap[nid] = nid;
+          newNodes.push({ raw: n, nid: nid });
+        });
+
+        newNodes.forEach(function (entry, idx) {
+          var node = entry.raw;
+          var nid = entry.nid;
+          var angle = (idx / Math.max(newNodes.length, 1)) * Math.PI * 2;
+          var radius = 350;
+          var added = {
+            id: nid,
+            title: String(node.label || node.id || 'Resource'),
+            uri: nid,
+            x: stateMod.snapToGrid(model.x + Math.cos(angle) * radius),
+            y: stateMod.snapToGrid(model.y + Math.sin(angle) * radius),
+            markdown: '',
+            collapsed: false,
+          };
+          var meta = extractNodeMeta(node);
+          if (meta) applyNodeMeta(added, meta);
+          state.nodes.push(added);
+          newNodeIds.push(nid);
+          fetchNodeBody(nid);
+        });
+
+        if (Array.isArray(data.edges)) {
+          var existingEdgeIds = {};
+          state.edges.forEach(function (e) { existingEdgeIds[e.id] = true; });
+          data.edges.forEach(function (edge) {
+            var rawSrc = String(edge.source || '');
+            var rawTgt = String(edge.target || '');
+            var normSrc = stateMod.normalizeIri ? stateMod.normalizeIri(rawSrc) : rawSrc.trim();
+            var normTgt = stateMod.normalizeIri ? stateMod.normalizeIri(rawTgt) : rawTgt.trim();
+            var source = idMap[rawSrc] || idMap[normSrc] || normSrc;
+            var target = idMap[rawTgt] || idMap[normTgt] || normTgt;
+            var predicate = String(edge.predicate || 'relatedTo');
+            if (!source || !target) return;
+            var edgeId = source + '|' + predicate + '|' + target;
+            if (existingEdgeIds[edgeId]) return;
+            var edgeObj = {
+              id: edgeId,
+              source: source,
+              target: target,
+              label: String(edge.predicate_label || predicate),
+            };
+            if (edge.inferred) edgeObj.inferred = true;
+            if (edge.mirrored) edgeObj.mirrored = true;
+            edgeObj.predicate = predicate;
+            state.edges.push(edgeObj);
+            existingEdgeIds[edgeId] = true;
+          });
+        }
+
+        state.expandProvenance[nodeId] = newNodeIds;
+        commitMutation('Expanded ' + newNodeIds.length + ' neighbors');
+        if (newNodeIds.length > 0) hydrateNodesMeta(newNodeIds);
+      } catch (_) {
+        setStatus('Expand failed', true);
+      } finally {
+        if (state.expandingNodes) delete state.expandingNodes[nodeId];
+      }
+    }
+
+    function addNodeFromDrag(iri, label, clientX, clientY) {
+      var normIri = stateMod.normalizeIri ? stateMod.normalizeIri(iri) : String(iri || '').trim();
+      if (!normIri) return;
+      var world = viewportMod.screenToWorld(state, clientX, clientY);
+      var hitTarget = findNodeAtWorldPoint(world.x, world.y, null, 12);
+      var targetConvo = (hitTarget && hitTarget.nodeType === 'ai-convo') ? hitTarget : null;
+
+      var existing = stateMod.findNodeByIri ? stateMod.findNodeByIri(state, normIri) : stateMod.findNode(state, normIri);
+      if (existing) {
+        if (targetConvo && existing.id !== targetConvo.id) {
+          wireContextBetween(existing.id, targetConvo.id);
+          commitMutation('Wired ' + (existing.title || label || normIri) + ' to ' + (targetConvo.title || 'AI Convo'));
+          pulseExistingNode(existing.id);
+          pulseExistingNode(targetConvo.id);
+          return;
+        }
+        pulseExistingNode(existing.id);
+        setStatus('Already on canvas');
+        if (root.SemPKM && root.SemPKM.showToast) root.SemPKM.showToast('Already on canvas');
+        return;
+      }
+
+      var placeX = stateMod.snapToGrid(world.x);
+      var placeY = stateMod.snapToGrid(world.y);
+      if (targetConvo) {
+        var nearSpot = findFreeSpot(Number(targetConvo.x || 0) - 312, Number(targetConvo.y || 0));
+        placeX = nearSpot.x;
+        placeY = nearSpot.y;
+      }
+
+      var newNode = {
+        id: normIri,
+        title: label || 'Resource',
+        uri: normIri,
+        x: placeX,
+        y: placeY,
+        markdown: '',
+        collapsed: false,
+      };
+      state.nodes.push(newNode);
+      if (targetConvo) {
+        wireContextBetween(newNode.id, targetConvo.id);
+        commitMutation('Added & wired: ' + (label || normIri));
+        pulseExistingNode(targetConvo.id);
+      } else {
+        commitMutation('Added: ' + (label || normIri));
+      }
+      fetchNodeBody(normIri);
+      hydrateNodesMeta([normIri]);
+      fetchBulkEdges({ mergeHistory: !!targetConvo });
+
+      // Drop-to-Assert Smart Frame hook for Explorer objects dropped directly into a Push Frame
+      if (!targetConvo) {
+        var framesMod = getFramesMod();
+        if (framesMod && typeof framesMod.findDropTargetFrame === 'function' && typeof framesMod.handleDropIntoFrame === 'function') {
+          var hitFrame = framesMod.findDropTargetFrame(state, world.x, world.y);
+          if (hitFrame && hitFrame.mode === 'push') {
+            framesMod.handleDropIntoFrame(state, hitFrame, newNode, buildFrameCallbacks());
+          }
+        }
+      }
+    }
+
+    function addNodesFromBulkDrop(items, clientX, clientY) {
+      var world = viewportMod.screenToWorld(state, clientX, clientY);
+      var baseX = stateMod.snapToGrid(world.x);
+      var baseY = stateMod.snapToGrid(world.y);
+      var cols = 3;
+      var colWidth = 260 + stateMod.GRID;
+      var rowHeight = 120 + stateMod.GRID;
+
+      var addedIris = [];
+      var placed = 0;
+      items.forEach(function (item) {
+        var normIri = item && (stateMod.normalizeIri ? stateMod.normalizeIri(item.iri) : String(item.iri || '').trim());
+        if (!normIri) return;
+        var exists = stateMod.findNodeByIri ? stateMod.findNodeByIri(state, normIri) : stateMod.findNode(state, normIri);
+        if (exists) return;
+        var col = placed % cols;
+        var row = Math.floor(placed / cols);
+        state.nodes.push({
+          id: normIri,
+          title: item.label || 'Resource',
+          uri: normIri,
+          x: stateMod.snapToGrid(baseX + col * colWidth),
+          y: stateMod.snapToGrid(baseY + row * rowHeight),
+          markdown: '',
+          collapsed: false,
+        });
+        addedIris.push(normIri);
+        fetchNodeBody(normIri);
+        placed++;
+      });
+
+      if (addedIris.length > 0) {
+        commitMutation('Added ' + addedIris.length + ' nodes');
+        hydrateNodesMeta(addedIris);
+        fetchBulkEdges();
+      }
+    }
+
+    function addEmbedNode(embedConfig, clientX, clientY) {
+      if (embedConfig && embedConfig.nodeType === 'portal') {
+        var portalWorld = (typeof clientX === 'number' && typeof clientY === 'number')
+          ? viewportMod.screenToWorld(state, clientX, clientY)
+          : null;
+        return !!createPortalNode({
+          sessionId: embedConfig.portalSessionId || embedConfig.sessionId || embedConfig.id || '',
+          name: embedConfig.title || embedConfig.label || embedConfig.name || 'Linked Canvas',
+          nodeCount: embedConfig.nodeCount || (embedConfig.portalMeta && embedConfig.portalMeta.nodeCount) || 0,
+          x: portalWorld ? portalWorld.x : undefined,
+          y: portalWorld ? portalWorld.y : undefined,
+        });
+      }
+      if (embedConfig && embedConfig.nodeType === 'htmx-embed') {
+        var blockWorld = (typeof clientX === 'number' && typeof clientY === 'number')
+          ? viewportMod.screenToWorld(state, clientX, clientY)
+          : getViewportCenterWorld();
+        var blockSpot = findFreeSpot(blockWorld.x, blockWorld.y);
+        var blockNode = {
+          id: 'htmx_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+          storage: 'ephemeral',
+          nodeType: 'htmx-embed',
+          title: embedConfig.label || embedConfig.title || 'Live Block',
+          uri: '',
+          x: blockSpot.x,
+          y: blockSpot.y,
+          width: embedConfig.width || 300,
+          height: embedConfig.height || 200,
+          markdown: '',
+          collapsed: false,
+          blockType: embedConfig.blockType || 'stat-card',
+          blockConfig: embedConfig.blockConfig || {},
+        };
+        state.nodes.push(blockNode);
+        clearMultiSelection();
+        commitMutation('Added Live Block: ' + blockNode.title);
+        selectNode(blockNode.id);
+        return true;
+      }
+      return embedsMod.addEmbedNode(state, deps, embedConfig, clientX, clientY, function (msg) {
+        commitMutation(msg);
+      });
+    }
+
+    // ── Drag & Drop (All 11 sources + Dockview dragend fallback) ──────
+
+    function isOverCanvas(event) {
+      if (!state.viewport || !state.visible) return false;
+      var rect = state.viewport.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return false;
+      return event.clientX >= rect.left && event.clientX <= rect.right &&
+             event.clientY >= rect.top && event.clientY <= rect.bottom;
+    }
+
+    function onDragOver(event) {
+      if (!root.SemPKM || !root.SemPKM.__canvasDragPayload) return;
+      if (!isOverCanvas(event)) {
+        state.viewport.classList.remove('canvas-drop-active');
+        var framesModOut = getFramesMod();
+        if (framesModOut && typeof framesModOut.highlightDropTarget === 'function' && state.framesLayer) {
+          framesModOut.highlightDropTarget(state, state.framesLayer, null, null);
+        }
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+      state.viewport.classList.add('canvas-drop-active');
+      state.lastDragOverCanvas = { x: event.clientX, y: event.clientY };
+
+      var framesMod = getFramesMod();
+      var dragWorld = viewportMod.screenToWorld(state, event.clientX, event.clientY);
+      if (framesMod && typeof framesMod.findDropTargetFrame === 'function' && typeof framesMod.highlightDropTarget === 'function' && state.framesLayer) {
+        var hit = framesMod.findDropTargetFrame(state, dragWorld.x, dragWorld.y);
+        var p = root.SemPKM.__canvasDragPayload;
+        framesMod.highlightDropTarget(state, state.framesLayer, hit, {
+          id: p && p.iri ? p.iri : '',
+          title: p && p.label ? p.label : 'Object',
+          storage: 'rdf',
+        });
+      }
+      // Highlight AI Convo target card when dragging an Explorer object directly onto it
+      clearPortDropHighlights();
+      var dragHitNode = findNodeAtWorldPoint(dragWorld.x, dragWorld.y, null, 12);
+      if (dragHitNode && dragHitNode.nodeType === 'ai-convo') {
+        var convoEl = state.nodeElements.get(dragHitNode.id);
+        if (convoEl) convoEl.classList.add('is-context-wire-target');
+      }
+    }
+
+    function onDragLeave(event) {
+      if (!isOverCanvas(event)) {
+        state.viewport.classList.remove('canvas-drop-active');
+        clearPortDropHighlights();
+        var framesMod = getFramesMod();
+        if (framesMod && typeof framesMod.highlightDropTarget === 'function' && state.framesLayer) {
+          framesMod.highlightDropTarget(state, state.framesLayer, null, null);
+        }
+      }
+    }
+
+    function handlePayloadDrop(payload, clientX, clientY, dataTransfer) {
+      if (payload && Array.isArray(payload.items) && payload.items.length > 1) {
+        if (payload.items.length > 20) {
+          if (!root.confirm('Drop ' + payload.items.length + ' nodes? This may crowd the canvas.')) {
+            return;
+          }
+        }
+        addNodesFromBulkDrop(payload.items, clientX, clientY);
+        return;
+      }
+
+      if (payload && payload.type && EMBED_TYPES.indexOf(payload.type) !== -1) {
+        addEmbedNode({
+          type: payload.type,
+          id: payload.id || '',
+          url: payload.url,
+          label: payload.label || 'Embed',
+        }, clientX, clientY);
+        return;
+      }
+
+      var iri = (dataTransfer && dataTransfer.getData && dataTransfer.getData('text/iri'))
+        || (payload && payload.iri) || '';
+      var label = (dataTransfer && dataTransfer.getData && dataTransfer.getData('text/label'))
+        || (payload && payload.label) || '';
+      addNodeFromDrag(iri, label, clientX, clientY);
+    }
+
+    function onDrop(event) {
+      if (!isOverCanvas(event)) return;
+      notifyActive();
+      event.preventDefault();
+      event.stopPropagation();
+      state.viewport.classList.remove('canvas-drop-active');
+      clearPortDropHighlights();
+      var framesMod = getFramesMod();
+      if (framesMod && typeof framesMod.highlightDropTarget === 'function' && state.framesLayer) {
+        framesMod.highlightDropTarget(state, state.framesLayer, null, null);
+      }
+      state.lastDragOverCanvas = null;
+
+      var payload = root.SemPKM ? root.SemPKM.__canvasDragPayload : null;
+      handlePayloadDrop(payload, event.clientX, event.clientY, event.dataTransfer);
+      if (root.SemPKM) root.SemPKM.__canvasDragPayload = null;
+    }
+
+    function onDragEnd() {
+      state.viewport.classList.remove('canvas-drop-active');
+      clearPortDropHighlights();
+      var framesMod = getFramesMod();
+      if (framesMod && typeof framesMod.highlightDropTarget === 'function' && state.framesLayer) {
+        framesMod.highlightDropTarget(state, state.framesLayer, null, null);
+      }
+      if (state.lastDragOverCanvas && root.SemPKM && root.SemPKM.__canvasDragPayload) {
+        notifyActive();
+        var pos = state.lastDragOverCanvas;
+        var payload = root.SemPKM.__canvasDragPayload;
+        state.lastDragOverCanvas = null;
+        root.SemPKM.__canvasDragPayload = null;
+        handlePayloadDrop(payload, pos.x, pos.y, null);
+        return;
+      }
+      state.lastDragOverCanvas = null;
+    }
+
+    // ── Pointer Interactions (60fps Incremental Drag & Resize) ────────
+
+    function onWheel(event) {
+      notifyActive();
+      // Allow smooth vertical reading inside scrollable Meso/Micro card bodies & AI Convo threads
+      if (!event.ctrlKey && !event.metaKey && event.target && event.target.closest) {
+        var scrollableMd = event.target.closest('.spatial-node-markdown, .spatial-node-properties-slot, .spatial-convo-thread, .spatial-htmx-embed-body');
+        if (scrollableMd && scrollableMd.scrollHeight > scrollableMd.clientHeight + 2) {
+          var atTop = scrollableMd.scrollTop <= 0;
+          var atBottom = scrollableMd.scrollTop + scrollableMd.clientHeight >= scrollableMd.scrollHeight - 1;
+          if ((event.deltaY < 0 && !atTop) || (event.deltaY > 0 && !atBottom)) {
+            return;
+          }
+        }
+      }
+      event.preventDefault();
+      var factor = event.deltaY > 0 ? 0.92 : 1.08;
+      viewportMod.zoomAtPoint(state, event.clientX, event.clientY, factor);
+    }
+
+    function findNodeAtWorldPoint(worldX, worldY, excludeId, margin) {
+      var pad = typeof margin === 'number' ? margin : 10;
+      var boxes = edgesMod.collectNodeBoxes(state);
+      for (var i = state.nodes.length - 1; i >= 0; i--) {
+        var n = state.nodes[i];
+        if (n.id === excludeId || n.nodeType === 'embed') continue;
+        var el = state.nodeElements.get(n.id);
+        if (el && el.classList && el.classList.contains('is-branch-hidden')) continue;
+        var b = boxes[n.id];
+        if (!b) continue;
+        if (
+          worldX >= b.x - pad && worldX <= b.x + b.width + pad &&
+          worldY >= b.y - pad && worldY <= b.y + b.height + pad
+        ) {
+          return n;
+        }
+      }
+      return null;
+    }
+
+    function clearPortDropHighlights() {
+      state.nodeElements.forEach(function (el) {
+        el.classList.remove('is-port-drop-target');
+        el.classList.remove('is-context-wire-target');
+      });
+    }
+
+    function updateMarqueeVisual(marquee) {
+      if (!state.marqueeEl || !state.viewport) return;
+      var rect = state.viewport.getBoundingClientRect
+        ? state.viewport.getBoundingClientRect()
+        : { left: 0, top: 0 };
+      var x1 = marquee.startClientX - rect.left;
+      var y1 = marquee.startClientY - rect.top;
+      var x2 = marquee.currentClientX - rect.left;
+      var y2 = marquee.currentClientY - rect.top;
+      var left = Math.min(x1, x2);
+      var top = Math.min(y1, y2);
+      var width = Math.abs(x2 - x1);
+      var height = Math.abs(y2 - y1);
+      state.marqueeEl.style.left = left + 'px';
+      state.marqueeEl.style.top = top + 'px';
+      state.marqueeEl.style.width = width + 'px';
+      state.marqueeEl.style.height = height + 'px';
+    }
+
+    function onViewportDblClick(event) {
+      notifyActive();
+      var target = event.target;
+      if (target && target.closest && (
+        target.closest('.spatial-node') ||
+        target.closest('.spatial-frame-header') ||
+        target.closest('.spatial-frame-resize') ||
+        target.closest('.spatial-minimap') ||
+        target.closest('.spatial-popover') ||
+        target.closest('.spatial-ghost-node')
+      )) {
+        return;
+      }
+      var world = viewportMod.screenToWorld(state, event.clientX, event.clientY);
+      createDraftNode({
+        x: world.x - 130,
+        y: world.y - 44,
+        nodeType: 'mindmap',
+        title: 'New Idea',
+        enterEdit: true,
+      });
+    }
+
+    function onPointerDown(event) {
+      notifyActive();
+      state.lastPointerClientX = event.clientX;
+      state.lastPointerClientY = event.clientY;
+      var target = event.target;
+
+      // Ignore clicks inside floating popovers or minimap (they manage their own interaction)
+      if (target && target.closest && (
+        target.closest('.spatial-popover') ||
+        target.closest('.spatial-minimap')
+      )) {
+        return;
+      }
+
+      // Never start drag or trigger right-pane sync when clicking Delete (×)
+      if (target && target.closest && target.closest('.spatial-node-delete')) {
+        event.stopPropagation();
+        return;
+      }
+
+      // Suppress node drag inside inline Markdown editor & wikilink dropdown
+      if (target && target.closest && (
+        target.closest('.spatial-node-editor-wrap') ||
+        target.closest('.spatial-wikilink-dropdown')
+      )) {
+        var wlItem = target.closest('.spatial-wikilink-item');
+        if (wlItem) {
+          event.preventDefault();
+          event.stopPropagation();
+          var wlIdx = parseInt(wlItem.getAttribute('data-wikilink-index'), 10);
+          if (!isNaN(wlIdx)) acceptWikilinkSuggestion(wlIdx);
+          return;
+        }
+        var editOwner = target.closest('.spatial-node');
+        if (editOwner && editOwner.dataset.nodeId && state.selectedNodeId !== editOwner.dataset.nodeId) {
+          selectNode(editOwner.dataset.nodeId);
+        }
+        event.stopPropagation();
+        return;
+      }
+
+      // Magnetic Port Drag-to-Connect — MUST precede node drag & resize!
+      var portEl = target && target.closest ? target.closest('.spatial-port') : null;
+      if (portEl) {
+        event.preventDefault();
+        event.stopPropagation();
+        var pNodeEl = portEl.closest('.spatial-node');
+        if (!pNodeEl || !pNodeEl.dataset.nodeId) return;
+        var pNodeId = pNodeEl.dataset.nodeId;
+        var boxes = edgesMod.collectNodeBoxes(state);
+        var pBox = boxes[pNodeId];
+        if (!pBox) return;
+        var portName = portEl.getAttribute('data-port') || 'right';
+        var portPos = edgesMod.getPortWorldPosition(pBox, portName);
+        state.portDrag = {
+          sourceId: pNodeId,
+          port: portName,
+          startX: portPos.x,
+          startY: portPos.y,
+          nx: portPos.nx,
+          ny: portPos.ny,
+          currentX: portPos.x,
+          currentY: portPos.y,
+          hoverTargetId: null,
+        };
+        if (state.viewport) state.viewport.classList.add('is-port-dragging');
+        edgesMod.renderPortPreview(state);
+        return;
+      }
+
+      if (target && target.closest && (
+        target.closest('.spatial-node-markdown a') ||
+        target.closest('.spatial-node-markdown input') ||
+        target.closest('.spatial-node-chevron') ||
+        target.closest('.spatial-branch-toggle') ||
+        target.closest('.spatial-node-edit') ||
+        target.closest('.spatial-node-expand') ||
+        target.closest('.spatial-node-expand-facets') ||
+        target.closest('.spatial-node-flip') ||
+        target.closest('.spatial-node-promote') ||
+        target.closest('.spatial-node-promote-cta') ||
+        target.closest('.spatial-node-demote') ||
+        target.closest('.spatial-node-margin-input') ||
+        target.closest('.spatial-node-iri-pill') ||
+        target.closest('.spatial-convo-front-slot') ||
+        target.closest('.spatial-convo-back-slot') ||
+        target.closest('.spatial-portal-enter-btn') ||
+        target.closest('.spatial-htmx-refresh')
+      )) {
+        state.nodeDragMoved = false;
+        // Still select the owning card if clicked on interactive child
+        var owningNode = target.closest('.spatial-node');
+        if (owningNode && owningNode.dataset.nodeId) {
+          selectNode(owningNode.dataset.nodeId);
+        }
+        return;
+      }
+
+      // Smart Frame resize & header drag (handled via callbacks or fallback delegation)
+      if (target && target.closest && (
+        target.closest('.spatial-frame-resize') ||
+        target.closest('.spatial-frame-resize-handle') ||
+        target.closest('.spatial-frame-header') ||
+        target.closest('.spatial-frame-actions')
+      )) {
+        return;
+      }
+
+      // Resize handle detection — must precede node drag
+      var resizeHandle = target && target.closest
+        ? target.closest('.spatial-node-resize-handle, .spatial-node-resize-handle-right, .spatial-node-resize-handle-bottom')
+        : null;
+      if (resizeHandle) {
+        event.stopPropagation();
+        event.preventDefault();
+        var rNodeEl = resizeHandle.closest('.spatial-node');
+        if (!rNodeEl) return;
+        var rNodeId = rNodeEl.dataset.nodeId;
+        var rModel = stateMod.findNode(state, rNodeId);
+        if (!rModel) return;
+
+        var handleType = 'corner';
+        if (resizeHandle.classList.contains('spatial-node-resize-handle-right')) handleType = 'right';
+        else if (resizeHandle.classList.contains('spatial-node-resize-handle-bottom')) handleType = 'bottom';
+
+        state.resizingNodeId = rNodeId;
+        state.resizeStartX = event.clientX;
+        state.resizeStartY = event.clientY;
+        state.resizeStartWidth = rNodeEl.offsetWidth || rModel.width || 260;
+        state.resizeStartHeight = rNodeEl.offsetHeight || rModel.height || 140;
+        state.resizeHandleType = handleType;
+        focusViewport();
+        selectNode(rNodeId);
+        return;
+      }
+
+      var nodeEl = target && target.closest ? target.closest('.spatial-node') : null;
+      if (nodeEl) {
+        var nodeId = nodeEl.dataset.nodeId;
+        focusViewport();
+
+        // Shift+Click toggles multi-select membership
+        if (event.shiftKey) {
+          if (state.selectedNodeIds.has(nodeId)) {
+            state.selectedNodeIds.delete(nodeId);
+          } else {
+            if (state.selectedNodeId && state.selectedNodeIds.size === 0) {
+              state.selectedNodeIds.add(state.selectedNodeId);
+            }
+            state.selectedNodeIds.add(nodeId);
+          }
+          syncMultiSelectDom();
+          selectNode(nodeId);
+          return;
+        }
+
+        // If clicking a node NOT in current multi-select set, collapse multi-selection
+        if (state.selectedNodeIds.size > 0 && !state.selectedNodeIds.has(nodeId)) {
+          clearMultiSelection();
+        }
+        selectNode(nodeId);
+        var model = stateMod.findNode(state, nodeId);
+        if (!model) return;
+
+        var world = viewportMod.screenToWorld(state, event.clientX, event.clientY);
+        state.nodeDragId = nodeId;
+        state.nodeDragOffsetX = world.x - model.x;
+        state.nodeDragOffsetY = world.y - model.y;
+        state.nodeDragStartX = event.clientX;
+        state.nodeDragStartY = event.clientY;
+        state.nodeDragInitialModelX = model.x;
+        state.nodeDragInitialModelY = model.y;
+        state.nodeDragMoved = false;
+
+        // Snapshot initial positions of all multi-selected cards for 60fps group drag
+        if (state.selectedNodeIds.size > 1 && state.selectedNodeIds.has(nodeId)) {
+          var initList = [];
+          state.selectedNodeIds.forEach(function (sid) {
+            var sn = stateMod.findNode(state, sid);
+            if (sn) {
+              initList.push({ id: sid, x: sn.x, y: sn.y });
+              var sEl = state.nodeElements.get(sid) || state.embedElements.get(sid);
+              if (sEl) sEl.classList.add('dragging');
+            }
+          });
+          state.multiDragInitialPositions = initList;
+        } else {
+          state.multiDragInitialPositions = null;
+          nodeEl.classList.add('dragging');
+        }
+        return;
+      }
+
+      // Shift+Drag on empty canvas starts Multi-Select Marquee
+      if (event.shiftKey) {
+        event.preventDefault();
+        focusViewport();
+        var mWorld = viewportMod.screenToWorld(state, event.clientX, event.clientY);
+        state.marquee = {
+          startClientX: event.clientX,
+          startClientY: event.clientY,
+          currentClientX: event.clientX,
+          currentClientY: event.clientY,
+          startWorldX: mWorld.x,
+          startWorldY: mWorld.y,
+          currentWorldX: mWorld.x,
+          currentWorldY: mWorld.y,
+        };
+        clearMultiSelection();
+        if (state.selectedNodeId) selectNode(null);
+        if (state.marqueeEl) {
+          state.marqueeEl.hidden = false;
+          state.marqueeEl.removeAttribute('hidden');
+          updateMarqueeVisual(state.marquee);
+        }
+        return;
+      }
+
+      // Clicking canvas background deselects, moves focus to viewport, and begins pan
+      focusViewport();
+      clearMultiSelection();
+      if (state.selectedNodeId) {
+        selectNode(null);
+      }
+      state.isPanning = true;
+      state.panStartX = event.clientX;
+      state.panStartY = event.clientY;
+      state.viewport.classList.add('is-panning');
+    }
+
+    function onPointerMove(event) {
+      state.lastPointerClientX = event.clientX;
+      state.lastPointerClientY = event.clientY;
+
+      // 1. Magnetic Port Drag-to-Connect preview wire
+      if (state.portDrag) {
+        var pWorld = viewportMod.screenToWorld(state, event.clientX, event.clientY);
+        var hitNode = findNodeAtWorldPoint(pWorld.x, pWorld.y, state.portDrag.sourceId, 14);
+        var prevTargetId = state.portDrag.hoverTargetId;
+        state.portDrag.hoverTargetId = hitNode ? hitNode.id : null;
+        if (prevTargetId !== state.portDrag.hoverTargetId) {
+          clearPortDropHighlights();
+          if (hitNode) {
+            var hitEl = state.nodeElements.get(hitNode.id);
+            if (hitEl) {
+              hitEl.classList.add('is-port-drop-target');
+              if (hitNode.nodeType === 'ai-convo') {
+                hitEl.classList.add('is-context-wire-target');
+              }
+            }
+          }
+        }
+        if (hitNode) {
+          var boxes = edgesMod.collectNodeBoxes(state);
+          var tBox = boxes[hitNode.id];
+          if (tBox) {
+            var snapped = edgesMod.edgePoint(tBox, { x: state.portDrag.startX, y: state.portDrag.startY, width: 1, height: 1 });
+            state.portDrag.currentX = snapped.x;
+            state.portDrag.currentY = snapped.y;
+          } else {
+            state.portDrag.currentX = pWorld.x;
+            state.portDrag.currentY = pWorld.y;
+          }
+        } else {
+          state.portDrag.currentX = pWorld.x;
+          state.portDrag.currentY = pWorld.y;
+        }
+        edgesMod.renderPortPreview(state);
+        return;
+      }
+
+      // 2. Multi-Select Marquee (Shift+drag)
+      if (state.marquee) {
+        var mWorld = viewportMod.screenToWorld(state, event.clientX, event.clientY);
+        state.marquee.currentClientX = event.clientX;
+        state.marquee.currentClientY = event.clientY;
+        state.marquee.currentWorldX = mWorld.x;
+        state.marquee.currentWorldY = mWorld.y;
+        updateMarqueeVisual(state.marquee);
+
+        var minX = Math.min(state.marquee.startWorldX, state.marquee.currentWorldX);
+        var maxX = Math.max(state.marquee.startWorldX, state.marquee.currentWorldX);
+        var minY = Math.min(state.marquee.startWorldY, state.marquee.currentWorldY);
+        var maxY = Math.max(state.marquee.startWorldY, state.marquee.currentWorldY);
+
+        state.selectedNodeIds.clear();
+        var mBoxes = edgesMod.collectNodeBoxes(state);
+        for (var mi = 0; mi < state.nodes.length; mi++) {
+          var mn = state.nodes[mi];
+          var mEl = state.nodeElements.get(mn.id);
+          if (mEl && mEl.classList && mEl.classList.contains('is-branch-hidden')) continue;
+          var mb = mBoxes[mn.id];
+          if (!mb) continue;
+          var overlaps = !(mb.x + mb.width < minX || mb.x > maxX || mb.y + mb.height < minY || mb.y > maxY);
+          if (overlaps) state.selectedNodeIds.add(mn.id);
+        }
+        syncMultiSelectDom();
+        return;
+      }
+
+      // 3. Smart Frame Resize
+      if (state.resizingFrameId) {
+        var rf = stateMod.findFrame(state, state.resizingFrameId);
+        if (!rf) return;
+        var fdx = (event.clientX - state.frameResizeStartX) / state.scale;
+        var fdy = (event.clientY - state.frameResizeStartY) / state.scale;
+        rf.width = stateMod.snapToGrid(Math.max(240, state.frameResizeStartWidth + fdx));
+        rf.height = stateMod.snapToGrid(Math.max(160, state.frameResizeStartHeight + fdy));
+        renderFramesLayer();
+        return;
+      }
+
+      // 4. Smart Frame Header Drag
+      if (state.frameDragId) {
+        var df = stateMod.findFrame(state, state.frameDragId);
+        if (!df) return;
+        var fMove = Math.hypot(event.clientX - state.frameDragStartX, event.clientY - state.frameDragStartY);
+        if (!state.frameDragMoved && fMove < 4) return;
+        state.frameDragMoved = true;
+
+        var fWorld = viewportMod.screenToWorld(state, event.clientX, event.clientY);
+        var nextFx = stateMod.snapToGrid(fWorld.x - state.frameDragOffsetX);
+        var nextFy = stateMod.snapToGrid(fWorld.y - state.frameDragOffsetY);
+        var deltaFx = nextFx - state.frameDragInitialX;
+        var deltaFy = nextFy - state.frameDragInitialY;
+        df.x = nextFx;
+        df.y = nextFy;
+        renderFramesLayer();
+
+        // Move enclosed cards alongside frame unless Alt is held (Alt moves frame shell only)
+        if (!event.altKey && Array.isArray(state.frameDragEnclosedNodes) && state.frameDragEnclosedNodes.length > 0) {
+          for (var ei = 0; ei < state.frameDragEnclosedNodes.length; ei++) {
+            var enc = state.frameDragEnclosedNodes[ei];
+            var encNode = stateMod.findNode(state, enc.id);
+            if (!encNode) continue;
+            encNode.x = enc.x + deltaFx;
+            encNode.y = enc.y + deltaFy;
+            nodesMod.updateNodePositionFast(state, enc.id, encNode.x, encNode.y);
+          }
+          edgesMod.scheduleEdgeUpdate(state, deps);
+        }
+        return;
+      }
+
+      // 5. Card Resize
+      if (state.resizingNodeId) {
+        var rNode = stateMod.findNode(state, state.resizingNodeId);
+        if (!rNode) return;
+        var dx = (event.clientX - state.resizeStartX) / state.scale;
+        var dy = (event.clientY - state.resizeStartY) / state.scale;
+
+        if (state.resizeHandleType === 'corner' || state.resizeHandleType === 'right') {
+          rNode.width = stateMod.snapToGrid(Math.max(160, state.resizeStartWidth + dx));
+        }
+        if (state.resizeHandleType === 'corner' || state.resizeHandleType === 'bottom') {
+          rNode.height = stateMod.snapToGrid(Math.max(80, state.resizeStartHeight + dy));
+        }
+
+        nodesMod.updateNodeSizeFast(state, state.resizingNodeId, rNode.width, rNode.height);
+        edgesMod.scheduleEdgeUpdate(state, deps);
+        return;
+      }
+
+      // 6. Card Drag (Single or Multi-Select Group) + Smart Frame Drop Target Highlight
+      if (state.nodeDragId) {
+        var dNode = stateMod.findNode(state, state.nodeDragId);
+        if (!dNode) return;
+        var moveDist = Math.hypot(event.clientX - state.nodeDragStartX, event.clientY - state.nodeDragStartY);
+        if (!state.nodeDragMoved && moveDist < 4) return;
+        state.nodeDragMoved = true;
+
+        var world = viewportMod.screenToWorld(state, event.clientX, event.clientY);
+        var rawX = world.x - state.nodeDragOffsetX;
+        var rawY = world.y - state.nodeDragOffsetY;
+        var snappedX = event.altKey ? Math.round(rawX) : stateMod.snapToGrid(rawX);
+        var snappedY = event.altKey ? Math.round(rawY) : stateMod.snapToGrid(rawY);
+        var deltaX = snappedX - state.nodeDragInitialModelX;
+        var deltaY = snappedY - state.nodeDragInitialModelY;
+
+        if (Array.isArray(state.multiDragInitialPositions) && state.multiDragInitialPositions.length > 1) {
+          for (var gi = 0; gi < state.multiDragInitialPositions.length; gi++) {
+            var initPos = state.multiDragInitialPositions[gi];
+            var gNode = stateMod.findNode(state, initPos.id);
+            if (!gNode) continue;
+            gNode.x = initPos.x + deltaX;
+            gNode.y = initPos.y + deltaY;
+            nodesMod.updateNodePositionFast(state, initPos.id, gNode.x, gNode.y);
+          }
+        } else {
+          dNode.x = snappedX;
+          dNode.y = snappedY;
+          // 60fps incremental GPU transform + rAF edge update (ZERO innerHTML rebuild!)
+          nodesMod.updateNodePositionFast(state, state.nodeDragId, dNode.x, dNode.y);
+        }
+
+        // Highlight drop-target Push Smart Frame under dragged card center
+        var framesMod = getFramesMod();
+        if (framesMod && typeof framesMod.findDropTargetFrame === 'function' && typeof framesMod.highlightDropTarget === 'function' && state.framesLayer) {
+          var dEl = state.nodeElements.get(dNode.id);
+          var dw = dNode.width !== undefined ? dNode.width : (dEl && dEl.offsetWidth ? dEl.offsetWidth : 260);
+          var dh = dNode.height !== undefined ? dNode.height : (dEl && dEl.offsetHeight ? dEl.offsetHeight : 140);
+          var hitFrame = framesMod.findDropTargetFrame(state, dNode.x + dw / 2, dNode.y + dh / 2);
+          state.activeDropTargetFrameId = hitFrame ? hitFrame.id : null;
+          framesMod.highlightDropTarget(state, state.framesLayer, hitFrame, dNode);
+        }
+
+        edgesMod.scheduleEdgeUpdate(state, deps);
+        return;
+      }
+
+      if (!state.isPanning) return;
+      state.translateX += event.clientX - state.panStartX;
+      state.translateY += event.clientY - state.panStartY;
+      state.panStartX = event.clientX;
+      state.panStartY = event.clientY;
+      viewportMod.applyTransform(state);
+    }
+
+    function onPointerUp(event) {
+      // 1. Finish Magnetic Port Drag-to-Connect
+      if (state.portDrag) {
+        var drag = state.portDrag;
+        state.portDrag = null;
+        if (state.viewport) state.viewport.classList.remove('is-port-dragging');
+        clearPortDropHighlights();
+        edgesMod.renderPortPreview(state);
+
+        var targetId = drag.hoverTargetId;
+        var upWorld = (event && typeof event.clientX === 'number')
+          ? viewportMod.screenToWorld(state, event.clientX, event.clientY)
+          : { x: drag.currentX, y: drag.currentY };
+        if (!targetId && event && typeof event.clientX === 'number') {
+          var upHit = findNodeAtWorldPoint(upWorld.x, upWorld.y, drag.sourceId, 14);
+          if (upHit) targetId = upHit.id;
+        }
+
+        var srcNode = stateMod.findNode(state, drag.sourceId);
+        var sx = (event && typeof event.clientX === 'number') ? event.clientX : 300;
+        var sy = (event && typeof event.clientY === 'number') ? event.clientY : 200;
+
+        if (targetId && targetId !== drag.sourceId) {
+          var tgtNode = stateMod.findNode(state, targetId);
+          if (srcNode && tgtNode) {
+            if (tgtNode.nodeType === 'ai-convo') {
+              wireContextBetween(srcNode.id, tgtNode.id);
+              commitMutation('Wired context to ' + (tgtNode.title || 'AI Convo'));
+            } else {
+              var bothRdf = srcNode.storage !== 'ephemeral' && tgtNode.storage !== 'ephemeral'
+                && srcNode.nodeType !== 'embed' && tgtNode.nodeType !== 'embed'
+                && srcNode.nodeType !== 'portal' && tgtNode.nodeType !== 'portal'
+                && srcNode.nodeType !== 'htmx-embed' && tgtNode.nodeType !== 'htmx-embed';
+              var promoteMod = getPromoteMod();
+              if (bothRdf && promoteMod && typeof promoteMod.openPredicatePicker === 'function') {
+                promoteMod.openPredicatePicker(state, srcNode, tgtNode, sx, sy, {
+                  onEdgeCreated: function (edge, meta) {
+                    if (edge && !state.edges.some(function (e) { return e.id === edge.id; })) {
+                      state.edges.push(edge);
+                    }
+                    var edgeEventIri = meta && meta.eventIri ? meta.eventIri : (edge && edge.createdEventIri ? edge.createdEventIri : null);
+                    commitMutation('Connected cards', edgeEventIri ? { eventIri: edgeEventIri } : undefined);
+                  },
+                });
+              } else {
+                state.edges.push({
+                  id: 'eph-link|' + srcNode.id + '|' + tgtNode.id + '|' + Date.now().toString(36),
+                  source: srcNode.id,
+                  target: tgtNode.id,
+                  edgeKind: 'ephemeral-link',
+                  label: '',
+                });
+                commitMutation('Connected draft');
+              }
+            }
+          }
+        } else if (srcNode && srcNode.nodeType !== 'embed' && srcNode.nodeType !== 'portal' && srcNode.nodeType !== 'htmx-embed' && srcNode.nodeType !== 'ai-convo') {
+          // Released magnetic port drag on empty canvas (ignore tiny accidental clicks < 16px)
+          var dragDist = Math.hypot(upWorld.x - drag.startX, upWorld.y - drag.startY);
+          if (dragDist >= 16) {
+            if (srcNode.storage === 'ephemeral') {
+              // Directly spawn a connected child Ephemeral Draft at drop coordinates
+              var mmMod = getMindmapMod();
+              var childX = stateMod.snapToGrid(upWorld.x - 130);
+              var childY = stateMod.snapToGrid(upWorld.y - 44);
+              var childDraft = null;
+              if (mmMod && typeof mmMod.createEphemeralNode === 'function') {
+                childDraft = mmMod.createEphemeralNode(state, {
+                  x: childX,
+                  y: childY,
+                  title: 'New Idea',
+                  markdown: '',
+                  nodeType: 'mindmap',
+                  parentId: srcNode.id,
+                  color: srcNode.color || 'slate',
+                });
+              } else {
+                childDraft = {
+                  id: 'eph_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+                  storage: 'ephemeral',
+                  nodeType: 'mindmap',
+                  title: 'New Idea',
+                  uri: '',
+                  x: childX,
+                  y: childY,
+                  markdown: '',
+                  parentId: srcNode.id,
+                  collapsed: false,
+                  color: srcNode.color || 'slate',
+                };
+                state.nodes.push(childDraft);
+              }
+              if (childDraft) {
+                if (childDraft.uri === undefined) childDraft.uri = '';
+                srcNode.collapsed = false;
+                state.edges.push({
+                  id: 'mm_' + srcNode.id + '->' + childDraft.id,
+                  source: srcNode.id,
+                  target: childDraft.id,
+                  edgeKind: 'mindmap-branch',
+                  label: '',
+                });
+                clearMultiSelection();
+                commitMutation('Added child branch');
+                selectNode(childDraft.id);
+                enterInlineEdit(childDraft.id, { focusTitle: true });
+              }
+            } else {
+              // RDF card dragged onto empty canvas -> Connect & Create Node popover
+              var ccPromoteMod = getPromoteMod();
+              if (ccPromoteMod && typeof ccPromoteMod.openConnectCreatePopover === 'function') {
+                ccPromoteMod.openConnectCreatePopover(state, srcNode, sx, sy, upWorld.x, upWorld.y, {
+                  onNodeAndEdgeCreated: function (newNode, edgeObj, meta) {
+                    if (newNode && !stateMod.findNode(state, newNode.id)) {
+                      state.nodes.push(newNode);
+                    }
+                    if (edgeObj && !state.edges.some(function (e) { return e.id === edgeObj.id; })) {
+                      state.edges.push(edgeObj);
+                    }
+                    clearMultiSelection();
+                    var ccEventIri = meta && meta.eventIri ? meta.eventIri : null;
+                    commitMutation(
+                      'Created & connected: ' + (newNode && newNode.title ? newNode.title : 'node'),
+                      ccEventIri ? { eventIri: ccEventIri } : undefined
+                    );
+                    if (newNode && newNode.id) {
+                      selectNode(newNode.id);
+                      if (looksLikeIri(newNode.id)) {
+                        hydrateNodesMeta([newNode.id]);
+                      }
+                    }
+                  },
+                  onDraftAndEdgeCreated: function (draftNode, edgeObj) {
+                    if (draftNode && !stateMod.findNode(state, draftNode.id)) {
+                      state.nodes.push(draftNode);
+                    }
+                    if (edgeObj && !state.edges.some(function (e) { return e.id === edgeObj.id; })) {
+                      state.edges.push(edgeObj);
+                    }
+                    clearMultiSelection();
+                    commitMutation('Created connected draft');
+                    if (draftNode && draftNode.id) {
+                      selectNode(draftNode.id);
+                      enterInlineEdit(draftNode.id, { focusTitle: true });
+                    }
+                  },
+                });
+              }
+            }
+          }
+        }
+        return;
+      }
+
+      // 2. Finish Multi-Select Marquee
+      if (state.marquee) {
+        state.marquee = null;
+        if (state.marqueeEl) {
+          state.marqueeEl.hidden = true;
+          state.marqueeEl.setAttribute('hidden', '');
+        }
+        if (state.selectedNodeIds.size === 1) {
+          var onlyId = Array.from(state.selectedNodeIds)[0];
+          selectNode(onlyId);
+        } else if (state.selectedNodeIds.size > 1) {
+          var firstId = Array.from(state.selectedNodeIds)[0];
+          state.selectedNodeId = firstId;
+          setStatus('Selected ' + state.selectedNodeIds.size + ' cards');
+        }
+        return;
+      }
+
+      // 3. Finish Smart Frame Resize
+      if (state.resizingFrameId) {
+        state.resizingFrameId = null;
+        commitMutation('Resized frame');
+        return;
+      }
+
+      // 4. Finish Smart Frame Drag
+      if (state.frameDragId) {
+        var movedFrame = state.frameDragMoved;
+        state.frameDragId = null;
+        state.frameDragEnclosedNodes = null;
+        state.frameDragMoved = false;
+        if (movedFrame) {
+          edgesMod.cancelEdgeUpdate(state);
+          edgesMod.renderEdges(state, deps);
+          commitMutation('Moved frame');
+        }
+        return;
+      }
+
+      // 5. Finish Card Resize
+      if (state.resizingNodeId) {
+        var finishedResizeId = state.resizingNodeId;
+        state.resizingNodeId = null;
+        state.resizeHandleType = null;
+        edgesMod.cancelEdgeUpdate(state);
+        edgesMod.renderEdges(state, deps);
+        if (stateMod.findNode(state, finishedResizeId)) {
+          stateMod.pushHistory(state);
+          updateHistoryButtons();
+          if (viewportMod && typeof viewportMod.updateLodAndMinimap === 'function') {
+            viewportMod.updateLodAndMinimap(state);
+          }
+          stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+        }
+        return;
+      }
+
+      // 6. Finish Card Drag (Single or Multi-Select) + Drop into Push Frame
+      if (state.nodeDragId) {
+        var draggedId = state.nodeDragId;
+        var draggedModel = stateMod.findNode(state, draggedId);
+        var draggedEl = state.nodeElements.get(draggedId) || state.embedElements.get(draggedId);
+        if (draggedEl) draggedEl.classList.remove('dragging');
+        if (Array.isArray(state.multiDragInitialPositions)) {
+          state.multiDragInitialPositions.forEach(function (p) {
+            var el = state.nodeElements.get(p.id) || state.embedElements.get(p.id);
+            if (el) el.classList.remove('dragging');
+          });
+        }
+        state.nodeDragId = null;
+        state.multiDragInitialPositions = null;
+
+        var framesMod = getFramesMod();
+        if (framesMod && typeof framesMod.highlightDropTarget === 'function' && state.framesLayer) {
+          framesMod.highlightDropTarget(state, state.framesLayer, null, null);
+        }
+        state.activeDropTargetFrameId = null;
+
+        if (state.nodeDragMoved) {
+          edgesMod.cancelEdgeUpdate(state);
+          edgesMod.renderEdges(state, deps);
+          if (draggedModel && (draggedModel.x !== state.nodeDragInitialModelX || draggedModel.y !== state.nodeDragInitialModelY)) {
+            stateMod.pushHistory(state);
+            updateHistoryButtons();
+            if (viewportMod && typeof viewportMod.updateLodAndMinimap === 'function') {
+              viewportMod.updateLodAndMinimap(state);
+            }
+            stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+
+            // Drop-to-Assert / Drop-to-Promote Smart Frame execution
+            if (framesMod && typeof framesMod.findDropTargetFrame === 'function' && typeof framesMod.handleDropIntoFrame === 'function') {
+              var dw = draggedModel.width !== undefined ? draggedModel.width : (draggedEl && draggedEl.offsetWidth ? draggedEl.offsetWidth : 260);
+              var dh = draggedModel.height !== undefined ? draggedModel.height : (draggedEl && draggedEl.offsetHeight ? draggedEl.offsetHeight : 140);
+              var dropFrame = framesMod.findDropTargetFrame(state, draggedModel.x + dw / 2, draggedModel.y + dh / 2);
+              if (dropFrame && dropFrame.mode === 'push') {
+                framesMod.handleDropIntoFrame(state, dropFrame, draggedModel, buildFrameCallbacks());
+              }
+            }
+          }
+        }
+        return;
+      }
+
+      if (state.isPanning) {
+        state.isPanning = false;
+        if (state.viewport) state.viewport.classList.remove('is-panning');
+      }
+    }
+
+    function resolveWikilinkTarget(stOrTitle, anchorEl) {
+      var st = (stOrTitle && typeof stOrTitle === 'object' && stOrTitle.resolvedWikiLinks) ? stOrTitle : state;
+      var anchor = anchorEl || (stOrTitle && typeof stOrTitle === 'object' && typeof stOrTitle.getAttribute === 'function' ? stOrTitle : null);
+
+      var href = anchor && anchor.getAttribute ? (anchor.getAttribute('href') || '') : '';
+      var directIri = anchor && anchor.getAttribute ? (anchor.getAttribute('data-wikilink-iri') || '') : '';
+      if (!directIri && looksLikeIri(href)) {
+        directIri = href;
+      }
+
+      var title = '';
+      if (anchor && anchor.getAttribute) {
+        title = anchor.getAttribute('data-wikilink-title') || '';
+        if (!title && href.indexOf('wikilink:') === 0) {
+          try { title = decodeURIComponent(href.substring(9)); } catch (_) { title = href.substring(9); }
+        }
+        if (!title) {
+          title = (anchor.textContent || '').trim();
+        }
+      } else if (typeof stOrTitle === 'string') {
+        title = stOrTitle;
+      }
+
+      var trimmed = String(title || '').trim();
+      var label = (anchor && anchor.textContent ? anchor.textContent.trim() : '') || trimmed || directIri;
+      var key = trimmed.toLowerCase();
+
+      if (directIri) {
+        if (key && st.resolvedWikiLinks) {
+          st.resolvedWikiLinks[key] = directIri;
+        }
+        return Promise.resolve({ iri: directIri, title: trimmed || label, label: label });
+      }
+
+      if (!trimmed) return Promise.resolve(null);
+
+      var cachedIri = (st.wikiLinkTitleMap && st.wikiLinkTitleMap[key])
+        || (st.resolvedWikiLinks && st.resolvedWikiLinks[key])
+        || '';
+      if (cachedIri) {
+        if (anchor && anchor.setAttribute) anchor.setAttribute('data-wikilink-iri', cachedIri);
+        return Promise.resolve({ iri: cachedIri, title: trimmed, label: label });
+      }
+
+      var fetcher = getApiFetch();
+      var suggestUrl = '/api/objects/suggest?q=' + encodeURIComponent(trimmed) + '&limit=10';
+      return Promise.resolve(fetcher(suggestUrl, { credentials: 'same-origin', silent: true }))
+        .then(function (resp) { return resp && resp.ok ? resp.json() : []; })
+        .catch(function () { return []; })
+        .then(function (items) {
+          if (Array.isArray(items) && items.length > 0) {
+            for (var i = 0; i < items.length; i++) {
+              var item = items[i];
+              if (item && item.iri && String(item.title || '').trim().toLowerCase() === key) {
+                st.resolvedWikiLinks[key] = item.iri;
+                if (anchor && anchor.setAttribute) anchor.setAttribute('data-wikilink-iri', item.iri);
+                var resolvedTitle = item.title || trimmed;
+                return { iri: item.iri, title: resolvedTitle, label: resolvedTitle };
+              }
+            }
+          }
+          return Promise.resolve(fetcher('/api/canvas/resolve-wikilinks', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ titles: [trimmed] }),
+            silent: true,
+          }))
+            .then(function (resp) { return resp && resp.ok ? resp.json() : null; })
+            .catch(function () { return null; })
+            .then(function (data) {
+              var resolvedMap = data && data.resolved && typeof data.resolved === 'object' ? data.resolved : null;
+              var iri = resolvedMap ? resolvedMap[trimmed] : null;
+              if (!iri && resolvedMap) {
+                var rKeys = Object.keys(resolvedMap);
+                for (var rk = 0; rk < rKeys.length; rk++) {
+                  if (rKeys[rk].toLowerCase() === key && resolvedMap[rKeys[rk]]) {
+                    iri = resolvedMap[rKeys[rk]];
+                    break;
+                  }
+                }
+              }
+              if (iri) {
+                st.resolvedWikiLinks[key] = iri;
+                if (anchor && anchor.setAttribute) anchor.setAttribute('data-wikilink-iri', iri);
+                return { iri: iri, title: trimmed, label: label };
+              }
+              return null;
+            });
+        });
+    }
+
+    function openWikilinkAnchor(link) {
+      var openTab = root.SemPKM && typeof root.SemPKM.openTab === 'function'
+        ? root.SemPKM.openTab
+        : null;
+      var fallbackLabel = (link.textContent || '').trim() || link.getAttribute('data-wikilink-title') || '';
+      if (link.classList && link.classList.contains('is-resolving')) return;
+
+      var directIri = link.getAttribute('data-wikilink-iri') || '';
+      var href = link.getAttribute('href') || '';
+      if (!directIri && looksLikeIri(href)) directIri = href;
+      if (directIri) {
+        if (openTab) openTab(directIri, fallbackLabel || directIri);
+        return;
+      }
+
+      if (link.classList) link.classList.add('is-resolving');
+      resolveWikilinkTarget(state, link)
+        .then(function (match) {
+          if (link.classList) link.classList.remove('is-resolving');
+          if (match && match.iri) {
+            if (openTab) openTab(match.iri, match.title || match.label || fallbackLabel);
+          } else if (fallbackLabel && root.SemPKM && typeof root.SemPKM.showToast === 'function') {
+            root.SemPKM.showToast('Object not found: ' + fallbackLabel);
+          }
+        })
+        .catch(function () {
+          if (link.classList) link.classList.remove('is-resolving');
+          if (fallbackLabel && root.SemPKM && typeof root.SemPKM.showToast === 'function') {
+            root.SemPKM.showToast('Could not open wikilink: ' + fallbackLabel);
+          }
+        });
+    }
+
+    function expandWikilinkAnchor(link) {
+      if (!link || (link.classList && link.classList.contains('is-resolving'))) return;
+
+      var sourceEl = link.closest ? link.closest('.spatial-node') : null;
+      var sourceNodeId = sourceEl && sourceEl.dataset ? sourceEl.dataset.nodeId : null;
+      var sourceNode = sourceNodeId ? stateMod.findNode(state, sourceNodeId) : null;
+      var fallbackTitle = link.getAttribute('data-wikilink-title') || (link.textContent || '').trim();
+
+      if (link.classList) link.classList.add('is-resolving');
+
+      resolveWikilinkTarget(state, link)
+        .then(function (match) {
+          if (link.classList) link.classList.remove('is-resolving');
+          if (!state.mounted) return;
+          if (!match || !match.iri) {
+            if (fallbackTitle && root.SemPKM && typeof root.SemPKM.showToast === 'function') {
+              root.SemPKM.showToast('Object not found: ' + fallbackTitle);
+            }
+            return;
+          }
+
+          var targetIri = stateMod.normalizeIri ? stateMod.normalizeIri(match.iri) : String(match.iri || '').trim();
+          var targetTitle = match.title || match.label || fallbackTitle || targetIri;
+          if (fallbackTitle) {
+            state.resolvedWikiLinks[fallbackTitle.toLowerCase()] = targetIri;
+          }
+          if (targetTitle) {
+            state.resolvedWikiLinks[targetTitle.toLowerCase()] = targetIri;
+          }
+          link.setAttribute('data-wikilink-iri', targetIri);
+
+          // Helper to guarantee a persisted wikilink edge exists (renders from
+          // anchor dot when visible, or card edge when source card is collapsed/flipped)
+          function ensureWikilinkEdge(resolvedTargetId) {
+            var tgt = resolvedTargetId || targetIri;
+            if (!sourceNodeId || sourceNodeId === tgt) return false;
+            var wikiEdgeId = 'wikilink|' + sourceNodeId + '|' + tgt;
+            for (var ei = 0; ei < state.edges.length; ei++) {
+              if (state.edges[ei].id === wikiEdgeId) return false;
+            }
+            state.edges.push({
+              id: wikiEdgeId,
+              source: sourceNodeId,
+              target: tgt,
+              label: targetTitle,
+              wikilink: true,
+            });
+            return true;
+          }
+
+          var existingTarget = stateMod.findNodeByIri
+            ? stateMod.findNodeByIri(state, targetIri)
+            : stateMod.findNode(state, targetIri);
+          if (existingTarget) {
+            var edgeAdded = ensureWikilinkEdge(existingTarget.id);
+            if (edgeAdded) {
+              stateMod.pushHistory(state);
+              stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+            }
+            render();
+            selectNode(existingTarget.id);
+            pulseExistingNode(existingTarget.id);
+            setStatus('Focused linked card: ' + existingTarget.title);
+            return;
+          }
+
+          // Place to the right of source card, snapped to 24px grid, nudging downward
+          // by 120px increments if another node already occupies that spot.
+          var sourceWidth = (sourceEl && sourceEl.offsetWidth)
+            ? sourceEl.offsetWidth
+            : ((sourceNode && sourceNode.width) ? sourceNode.width : 260);
+          var baseX = sourceNode ? sourceNode.x : 0;
+          var baseY = sourceNode ? sourceNode.y : 0;
+          var targetX = stateMod.snapToGrid(baseX + sourceWidth + 96);
+          var targetY = stateMod.snapToGrid(baseY);
+
+          for (var attempt = 0; attempt < 24; attempt++) {
+            var occupied = false;
+            for (var ni = 0; ni < state.nodes.length; ni++) {
+              var other = state.nodes[ni];
+              if (Math.abs(other.x - targetX) < 180 && Math.abs(other.y - targetY) < 96) {
+                occupied = true;
+                break;
+              }
+            }
+            if (!occupied) break;
+            targetY = stateMod.snapToGrid(targetY + 120);
+          }
+
+          state.nodes.push({
+            id: targetIri,
+            title: targetTitle,
+            uri: targetIri,
+            x: targetX,
+            y: targetY,
+            markdown: '',
+            collapsed: false,
+          });
+          ensureWikilinkEdge();
+
+          commitMutation('Expanded wikilink: ' + targetTitle);
+          selectNode(targetIri);
+          fetchNodeBody(targetIri);
+          hydrateNodesMeta([targetIri]);
+          fetchBulkEdges({ mergeHistory: true });
+        })
+        .catch(function () {
+          if (link.classList) link.classList.remove('is-resolving');
+          if (fallbackTitle && root.SemPKM && typeof root.SemPKM.showToast === 'function') {
+            root.SemPKM.showToast('Could not expand wikilink: ' + fallbackTitle);
+          }
+        });
+    }
+
+    // ── Click & Input Delegation ──────────────────────────────────────
+
+    function onLayerClick(event) {
+      var target = event.target;
+      if (!target || !target.closest) return;
+
+      var chevronBtn = target.closest('.spatial-node-chevron');
+      if (chevronBtn) {
+        var cNodeEl = chevronBtn.closest('.spatial-node');
+        var cModel = cNodeEl ? stateMod.findNode(state, cNodeEl.dataset.nodeId) : null;
+        if (!cModel) return;
+        cModel.collapsed = !cModel.collapsed;
+        commitMutation();
+        return;
+      }
+
+      var deleteBtn = target.closest('.spatial-node-delete');
+      if (deleteBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        notifyActive();
+        var dNodeEl = deleteBtn.closest('.spatial-node');
+        if (dNodeEl && dNodeEl.dataset.nodeId) {
+          removeNode(dNodeEl.dataset.nodeId);
+        }
+        return;
+      }
+
+      var editBtn = target.closest('.spatial-node-edit');
+      if (editBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var edNodeEl = editBtn.closest('.spatial-node');
+        if (edNodeEl && edNodeEl.dataset.nodeId) {
+          if (state.editingNodeId === edNodeEl.dataset.nodeId) {
+            cancelInlineEdit(edNodeEl.dataset.nodeId);
+          } else {
+            enterInlineEdit(edNodeEl.dataset.nodeId);
+          }
+        }
+        return;
+      }
+
+      var saveEditBtn = target.closest('.spatial-node-editor-save');
+      if (saveEditBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var sNodeEl = saveEditBtn.closest('.spatial-node');
+        if (sNodeEl && sNodeEl.dataset.nodeId) {
+          saveInlineEdit(sNodeEl.dataset.nodeId);
+        }
+        return;
+      }
+
+      var cancelEditBtn = target.closest('.spatial-node-editor-cancel');
+      if (cancelEditBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var ceNodeEl = cancelEditBtn.closest('.spatial-node');
+        if (ceNodeEl && ceNodeEl.dataset.nodeId) {
+          cancelInlineEdit(ceNodeEl.dataset.nodeId);
+        }
+        return;
+      }
+
+      var wlOption = target.closest('.spatial-wikilink-item');
+      if (wlOption) {
+        event.preventDefault();
+        event.stopPropagation();
+        var optIdx = parseInt(wlOption.getAttribute('data-wikilink-index'), 10);
+        if (!isNaN(optIdx)) acceptWikilinkSuggestion(optIdx);
+        return;
+      }
+
+      var branchBtn = target.closest('.spatial-branch-toggle');
+      if (branchBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var brNodeEl = branchBtn.closest('.spatial-node');
+        if (brNodeEl && brNodeEl.dataset.nodeId) {
+          toggleBranchCollapse(brNodeEl.dataset.nodeId);
+        }
+        return;
+      }
+
+      var promoteBtn = target.closest('.spatial-node-promote, .spatial-node-promote-cta');
+      if (promoteBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var prNodeEl = promoteBtn.closest('.spatial-node');
+        var prModel = prNodeEl ? stateMod.findNode(state, prNodeEl.dataset.nodeId) : null;
+        if (prModel) openPromoteForNode(prModel, null, promoteBtn);
+        return;
+      }
+
+      var demoteBtn = target.closest('.spatial-node-demote');
+      if (demoteBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var dmNodeEl = demoteBtn.closest('.spatial-node');
+        var dmModel = dmNodeEl ? stateMod.findNode(state, dmNodeEl.dataset.nodeId) : null;
+        if (dmModel) openDemoteForNode(dmModel, demoteBtn);
+        return;
+      }
+
+      var facetExpandBtn = target.closest('.spatial-node-expand-facets');
+      if (facetExpandBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var feNodeEl = facetExpandBtn.closest('.spatial-node');
+        var feModel = feNodeEl ? stateMod.findNode(state, feNodeEl.dataset.nodeId) : null;
+        if (feModel) openFacetedExpandForNode(feModel, facetExpandBtn);
+        return;
+      }
+
+      var expandBtn = target.closest('.spatial-node-expand');
+      if (expandBtn) {
+        var eNodeEl = expandBtn.closest('.spatial-node');
+        if (eNodeEl) toggleExpand(eNodeEl.dataset.nodeId);
+        return;
+      }
+
+      var flipBtn = target.closest('.spatial-node-flip');
+      if (flipBtn) {
+        var fNodeEl = flipBtn.closest('.spatial-node');
+        if (fNodeEl) flipNode(fNodeEl.dataset.nodeId);
+        return;
+      }
+
+      var iriPill = target.closest('.spatial-node-iri-pill');
+      if (iriPill) {
+        var iriVal = iriPill.getAttribute('data-iri') || '';
+        if (iriVal) {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(iriVal).catch(function () {});
+          }
+          iriPill.classList.add('is-copied');
+          setTimeout(function () { iriPill.classList.remove('is-copied'); }, 1400);
+          setStatus('Copied IRI');
+          if (root.SemPKM && root.SemPKM.showToast) root.SemPKM.showToast('IRI copied');
+        }
+        return;
+      }
+
+      var htmxRefreshBtn = target.closest('.spatial-htmx-refresh');
+      if (htmxRefreshBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var hrNodeEl = htmxRefreshBtn.closest('.spatial-node');
+        var hrModel = hrNodeEl ? stateMod.findNode(state, hrNodeEl.dataset.nodeId) : null;
+        if (hrModel) {
+          hrModel._htmxRefreshSeq = (hrModel._htmxRefreshSeq || 0) + 1;
+          hrNodeEl._renderedHtmxSig = '';
+          render();
+          setStatus('Refreshed live block');
+        }
+        return;
+      }
+
+      // Clicking .spatial-node-title opens the object tab for RDF cards, or edits title for ephemeral drafts
+      var titleEl = target.closest('.spatial-node-title');
+      if (titleEl && !state.nodeDragMoved) {
+        var tNodeEl = titleEl.closest('.spatial-node');
+        var tModel = tNodeEl ? stateMod.findNode(state, tNodeEl.dataset.nodeId) : null;
+        if (tModel && (tModel.nodeType === 'ai-convo' || tModel.nodeType === 'portal' || tModel.nodeType === 'htmx-embed')) {
+          return;
+        }
+        if (tModel && tModel.storage === 'ephemeral') {
+          enterInlineEdit(tModel.id, { focusTitle: true });
+          return;
+        }
+        if (tModel && tModel.nodeType !== 'embed' && tModel.uri && root.SemPKM && typeof root.SemPKM.openTab === 'function') {
+          root.SemPKM.openTab(tModel.uri, tModel.title);
+          return;
+        }
+      }
+
+      // Ghost node click — resolve wiki-link and add full node
+      var ghostNode = target.closest('.spatial-ghost-node');
+      if (ghostNode) {
+        var ghostTitle = ghostNode.getAttribute('data-ghost-title');
+        if (!ghostTitle) return;
+        var ghostX = parseInt(ghostNode.getAttribute('data-ghost-x') || ghostNode.style.left, 10) || 0;
+        var ghostY = parseInt(ghostNode.getAttribute('data-ghost-y') || ghostNode.style.top, 10) || 0;
+        getApiFetch()('/api/canvas/resolve-wikilinks', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ titles: [ghostTitle] }),
+          silent: true,
+        })
+          .then(function (r) { return r.json(); })
+          .catch(function () { return null; })
+          .then(function (data) {
+            if (!state.mounted) return;
+            var rawIri = data && data.resolved ? data.resolved[ghostTitle] : null;
+            var iri = rawIri && (stateMod.normalizeIri ? stateMod.normalizeIri(rawIri) : String(rawIri).trim());
+            if (!iri) {
+              if (root.SemPKM && root.SemPKM.showToast) root.SemPKM.showToast('Object not found: ' + ghostTitle);
+              return;
+            }
+            var existingGhostTarget = stateMod.findNodeByIri
+              ? stateMod.findNodeByIri(state, iri)
+              : stateMod.findNode(state, iri);
+            if (existingGhostTarget) {
+              pulseExistingNode(existingGhostTarget.id);
+              setStatus('Already on canvas');
+              render();
+              return;
+            }
+            state.nodes.push({
+              id: iri,
+              title: ghostTitle,
+              uri: iri,
+              x: stateMod.snapToGrid(ghostX),
+              y: stateMod.snapToGrid(ghostY),
+              markdown: '',
+              collapsed: false,
+            });
+            commitMutation('Added: ' + ghostTitle);
+            fetchNodeBody(iri);
+            hydrateNodesMeta([iri]);
+          })
+          .catch(function () {
+            if (root.SemPKM && root.SemPKM.showToast) root.SemPKM.showToast('Object not found: ' + ghostTitle);
+          });
+        return;
+      }
+
+      var link = target.closest('.spatial-node-markdown a');
+      if (link) {
+        var href = link.getAttribute('href') || '';
+        var isWikilink = (link.classList && link.classList.contains('sempkm-wikilink'))
+          || href.indexOf('wikilink:') === 0
+          || !!link.getAttribute('data-wikilink-iri')
+          || !!link.getAttribute('data-wikilink-title');
+
+        if (isWikilink) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (event.altKey) {
+            expandWikilinkAnchor(link);
+          } else {
+            openWikilinkAnchor(link);
+          }
+          return;
+        }
+
+        // Direct RDF URN or canvas-node IRI link inside markdown opens in a tab
+        if (href && (href.indexOf('urn:') === 0 || stateMod.findNode(state, href))) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (root.SemPKM && typeof root.SemPKM.openTab === 'function') {
+            var linkLabel = (link.textContent || '').trim() || href;
+            root.SemPKM.openTab(href, linkLabel);
+          }
+          return;
+        }
+
+        // Standard external/internal Markdown link: allow native browser click &
+        // Ctrl/Cmd+click navigation without entering inline Markdown edit mode!
+        return;
+      }
+
+      // Clean click on .spatial-node-body (not after drag >4px, not on <a>/checkbox/editor) enters inline Markdown edit mode
+      var bodyEl = target.closest('.spatial-node-body');
+      if (bodyEl && !state.nodeDragMoved) {
+        if (
+          target.closest('.spatial-node-editor-wrap') ||
+          target.closest('a') ||
+          target.closest('input') ||
+          target.closest('button')
+        ) {
+          return;
+        }
+        // Ignore if user dragged to highlight text inside the markdown body
+        if (typeof root.getSelection === 'function') {
+          try {
+            var sel = root.getSelection();
+            if (sel && String(sel).trim().length > 0) return;
+          } catch (_) {}
+        }
+        var bNodeEl = bodyEl.closest('.spatial-node');
+        var bModel = bNodeEl ? stateMod.findNode(state, bNodeEl.dataset.nodeId) : null;
+        if (bModel && bModel.nodeType !== 'embed' && !bModel.showProperties && !bModel.collapsed) {
+          enterInlineEdit(bModel.id);
+        }
+      }
+    }
+
+    function onLayerInput(event) {
+      var input = event.target;
+      if (!input || !input.classList) return;
+      if (input.classList.contains('spatial-node-editor')) {
+        var edNodeEl = input.closest('.spatial-node');
+        if (edNodeEl && edNodeEl.dataset.nodeId) {
+          handleEditorWikilinkTrigger(input, edNodeEl.dataset.nodeId);
+        }
+        return;
+      }
+      if (!input.classList.contains('spatial-node-margin-input')) return;
+      var nodeEl = input.closest('.spatial-node');
+      var model = nodeEl ? stateMod.findNode(state, nodeEl.dataset.nodeId) : null;
+      if (!model) return;
+      var val = input.value || '';
+      if (val.length > 0) {
+        model.marginNotes = val;
+      } else {
+        delete model.marginNotes;
+      }
+      stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+    }
+
+    function onLayerKeyDown(event) {
+      var target = event.target;
+      if (!target || !target.classList) return;
+      if (target.classList.contains('spatial-node-title-editor')) {
+        var teNodeEl = target.closest('.spatial-node');
+        var teNodeId = teNodeEl ? teNodeEl.dataset.nodeId : state.editingNodeId;
+        if ((event.metaKey || event.ctrlKey) && (event.key === 'Enter' || event.key === 's' || event.key === 'S')) {
+          event.preventDefault();
+          event.stopPropagation();
+          saveInlineEdit(teNodeId);
+          return;
+        }
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          event.stopPropagation();
+          var bodyTa = teNodeEl ? teNodeEl.querySelector('.spatial-node-editor') : null;
+          if (bodyTa && typeof bodyTa.focus === 'function') {
+            try { bodyTa.focus(); } catch (_) {}
+          }
+          return;
+        }
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          cancelInlineEdit(teNodeId);
+          return;
+        }
+        event.stopPropagation();
+        return;
+      }
+      if (!target.classList.contains('spatial-node-editor')) return;
+      var edNodeEl = target.closest('.spatial-node');
+      var edNodeId = edNodeEl ? edNodeEl.dataset.nodeId : state.editingNodeId;
+      var key = event.key;
+
+      if (wlState.open) {
+        if (key === 'ArrowDown') {
+          event.preventDefault();
+          event.stopPropagation();
+          if (wlState.items.length > 0) {
+            wlState.activeIndex = (wlState.activeIndex + 1) % wlState.items.length;
+            updateWikilinkActiveItem();
+          }
+          return;
+        }
+        if (key === 'ArrowUp') {
+          event.preventDefault();
+          event.stopPropagation();
+          if (wlState.items.length > 0) {
+            wlState.activeIndex = (wlState.activeIndex - 1 + wlState.items.length) % wlState.items.length;
+            updateWikilinkActiveItem();
+          }
+          return;
+        }
+        if (key === 'Enter' || key === 'Tab') {
+          if (wlState.items.length > 0) {
+            event.preventDefault();
+            event.stopPropagation();
+            acceptWikilinkSuggestion(wlState.activeIndex);
+            return;
+          }
+          closeWikilinkDropdown();
+        }
+        if (key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          closeWikilinkDropdown();
+          return;
+        }
+      }
+
+      if ((event.metaKey || event.ctrlKey) && (key === 'Enter' || key === 's' || key === 'S')) {
+        event.preventDefault();
+        event.stopPropagation();
+        saveInlineEdit(edNodeId);
+        return;
+      }
+      if (key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        cancelInlineEdit(edNodeId);
+        return;
+      }
+      // Keep canvas/workspace hotkeys from firing while editing Markdown
+      event.stopPropagation();
+    }
+
+    function onLayerKeyUp(event) {
+      var target = event.target;
+      if (!target || !target.classList || !target.classList.contains('spatial-node-editor')) return;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        var edNodeEl = target.closest('.spatial-node');
+        if (edNodeEl && edNodeEl.dataset.nodeId) {
+          handleEditorWikilinkTrigger(target, edNodeEl.dataset.nodeId);
+        }
+      }
+    }
+
+    function onLayerChange(event) {
+      var input = event.target;
+      if (!input || !input.classList || !input.classList.contains('spatial-node-margin-input')) return;
+      stateMod.pushHistory(state);
+      updateHistoryButtons();
+    }
+
+    function onEmbedLayerClick(event) {
+      var deleteBtn = event.target && event.target.closest ? event.target.closest('.spatial-node-delete') : null;
+      if (deleteBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        notifyActive();
+        var nodeEl = deleteBtn.closest('.spatial-node');
+        if (nodeEl && nodeEl.dataset.nodeId) {
+          removeNode(nodeEl.dataset.nodeId);
+        }
+      }
+    }
+
+    // ── Keyboard Navigation (Preserves E2E RDF Tab/Enter + Adds F & Undo/Redo) ──
+
+    function onKeyDown(event) {
+      var activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+      if (isEditableElement(activeEl) || isEditableElement(event.target)) return;
+      if (activeEl && activeEl.closest && activeEl.closest('.dv-tabs-container')) return;
+      if (!state.mounted || !state.viewport || !state.visible) return;
+      // Only handle keyboard shortcuts for the active focused canvas instance
+      if (deps.getActiveInstance && deps.getActiveInstance() !== instance) return;
+
+      var key = event.key;
+      var mod = event.ctrlKey || event.metaKey;
+
+      // Ctrl+S / Cmd+S — save canvas
+      if ((key === 's' || key === 'S') && mod) {
+        event.preventDefault();
+        saveCanvas();
+        return;
+      }
+
+      // Ctrl+Z / Cmd+Z — Undo, Ctrl+Shift+Z / Ctrl+Y — Redo
+      if ((key === 'z' || key === 'Z') && mod) {
+        event.preventDefault();
+        if (event.shiftKey) {
+          redo();
+        } else {
+          undo();
+        }
+        return;
+      }
+      if ((key === 'y' || key === 'Y') && mod) {
+        event.preventDefault();
+        redo();
+        return;
+      }
+
+      // `/` quick-insert Slash Palette (outside inputs/editors)
+      if (key === '/' && !mod && !event.altKey) {
+        event.preventDefault();
+        openSlashPaletteAt(state.lastPointerClientX, state.lastPointerClientY);
+        return;
+      }
+
+      // Scoped Tab shortcut:
+      // - Ephemeral Draft selected (without Shift): spawn child mind-map branch
+      // - RDF node selected or no selection or Shift+Tab: cycle selection (100% E2E-safe!)
+      if (key === 'Tab') {
+        event.preventDefault();
+        var tabNode = state.selectedNodeId ? stateMod.findNode(state, state.selectedNodeId) : null;
+        if (tabNode && tabNode.storage === 'ephemeral' && tabNode.nodeType !== 'ai-convo' && tabNode.nodeType !== 'portal' && tabNode.nodeType !== 'htmx-embed' && !event.shiftKey) {
+          spawnChildForNode(tabNode);
+          return;
+        }
+        cycleSelection(event.shiftKey ? -1 : 1);
+        return;
+      }
+
+      if (key === 'Escape') {
+        clearMultiSelection();
+        if (state.selectedNodeId) selectNode(null);
+        return;
+      }
+
+      if (!state.selectedNodeId) return;
+      var node = stateMod.findNode(state, state.selectedNodeId);
+      if (!node) return;
+
+      // F hotkey — 3D card flip
+      if ((key === 'f' || key === 'F') && !mod && !event.altKey) {
+        event.preventDefault();
+        flipNode(state.selectedNodeId);
+        return;
+      }
+
+      var step = event.shiftKey ? stateMod.GRID * 5 : stateMod.GRID;
+      switch (key) {
+        case 'ArrowUp':
+          event.preventDefault();
+          node.y -= step;
+          nodesMod.updateNodePositionFast(state, node.id, node.x, node.y);
+          edgesMod.renderEdges(state, deps);
+          stateMod.pushHistory(state);
+          updateHistoryButtons();
+          stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+          break;
+        case 'ArrowDown':
+          event.preventDefault();
+          node.y += step;
+          nodesMod.updateNodePositionFast(state, node.id, node.x, node.y);
+          edgesMod.renderEdges(state, deps);
+          stateMod.pushHistory(state);
+          updateHistoryButtons();
+          stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+          break;
+        case 'ArrowLeft':
+          event.preventDefault();
+          node.x -= step;
+          nodesMod.updateNodePositionFast(state, node.id, node.x, node.y);
+          edgesMod.renderEdges(state, deps);
+          stateMod.pushHistory(state);
+          updateHistoryButtons();
+          stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+          break;
+        case 'ArrowRight':
+          event.preventDefault();
+          node.x += step;
+          nodesMod.updateNodePositionFast(state, node.id, node.x, node.y);
+          edgesMod.renderEdges(state, deps);
+          stateMod.pushHistory(state);
+          updateHistoryButtons();
+          stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+          break;
+        case 'Delete':
+        case 'Backspace':
+          event.preventDefault();
+          if (state.selectedNodeIds && state.selectedNodeIds.size > 1) {
+            var removeSet = new Set(state.selectedNodeIds);
+            state.nodes = state.nodes.filter(function (n) { return !removeSet.has(n.id); });
+            state.edges = state.edges.filter(function (e) { return !removeSet.has(e.source) && !removeSet.has(e.target); });
+            state.selectedNodeIds.clear();
+            state.selectedNodeId = null;
+            commitMutation('Removed ' + removeSet.size + ' cards');
+            syncWorkspaceSelection(null);
+            break;
+          }
+          var sorted = stateMod.nodesSpatialOrder(state);
+          var removedIdx = -1;
+          for (var i = 0; i < sorted.length; i++) {
+            if (sorted[i].id === state.selectedNodeId) { removedIdx = i; break; }
+          }
+          removeNode(state.selectedNodeId, { skipSelectionSync: true });
+          if (state.nodes.length > 0) {
+            var remaining = stateMod.nodesSpatialOrder(state);
+            var nextIdx = Math.min(removedIdx, remaining.length - 1);
+            if (nextIdx < 0) nextIdx = 0;
+            selectNode(remaining[nextIdx].id);
+          } else {
+            syncWorkspaceSelection(null);
+          }
+          break;
+        case 'Enter':
+          event.preventDefault();
+          // Scoped Enter shortcut:
+          // - Ephemeral Draft selected: spawn sibling mind-map node
+          // - RDF node selected: expand 1-hop neighbors (100% E2E-safe!)
+          if (node.nodeType === 'ai-convo' || node.nodeType === 'portal' || node.nodeType === 'htmx-embed') {
+            break;
+          }
+          if (node.storage === 'ephemeral') {
+            spawnSiblingForNode(node);
+          } else {
+            toggleExpand(state.selectedNodeId);
+          }
+          break;
+      }
+    }
+
+    // ── Undo / Redo ───────────────────────────────────────────────────
+
+    function applyHistorySnapshot(snap) {
+      if (!snap) return;
+      closeWikilinkDropdown();
+      state.editingNodeId = null;
+      stateMod.normalizeDocument(state, snap);
+      if (state.selectedNodeId && !stateMod.findNode(state, state.selectedNodeId)) {
+        state.selectedNodeId = null;
+        syncWorkspaceSelection(null);
+      }
+      render();
+      stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+    }
+
+    function revertBackendEvent(eventIri) {
+      if (!eventIri) return Promise.resolve(null);
+      if (!state.undoneEventIris) state.undoneEventIris = new Set();
+      if (state.undoneEventIris.has(eventIri)) return Promise.resolve(null);
+      state.undoneEventIris.add(eventIri);
+
+      var undoPromise;
+      if (root.SemPKM && typeof root.SemPKM.undoEvent === 'function') {
+        undoPromise = root.SemPKM.undoEvent(eventIri, { silent: true });
+      } else {
+        var url = '/browser/events/' + encodeURIComponent(eventIri) + '/undo';
+        undoPromise = getApiFetch()(url, {
+          method: 'POST',
+          credentials: 'same-origin',
+          silent: true,
+        }).then(function (resp) {
+          if (!resp || !resp.ok) {
+            throw new Error('Undo failed (' + (resp ? resp.status : 'network') + ')');
+          }
+          return resp.json ? resp.json().catch(function () { return { status: 'ok' }; }) : { status: 'ok' };
+        });
+      }
+
+      return Promise.resolve(undoPromise)
+        .then(function (payload) {
+          if (state.mounted) {
+            setStatus('Undone (reverted in Event Log)');
+          }
+          if (root.SemPKM && typeof root.SemPKM.showToast === 'function') {
+            root.SemPKM.showToast('Undone in Event Log', { type: 'info', duration: 3000 });
+          }
+          if (root.SemPKM && typeof root.SemPKM.sempkmRefreshEventLog === 'function') {
+            try { root.SemPKM.sempkmRefreshEventLog(); } catch (_) {}
+          }
+          if (root.SemPKM && typeof root.SemPKM.refreshNavTree === 'function') {
+            try { root.SemPKM.refreshNavTree(); } catch (_) {}
+          }
+          return payload;
+        })
+        .catch(function (err) {
+          state.undoneEventIris.delete(eventIri);
+          if (state.mounted) {
+            setStatus('Failed to undo in Event Log', true);
+          }
+          if (root.SemPKM && typeof root.SemPKM.showToast === 'function') {
+            root.SemPKM.showToast('Could not undo in Event Log: ' + (err && err.message ? err.message : 'error'), { type: 'error', duration: 5000 });
+          }
+          return null;
+        });
+    }
+
+    function onBackendEventUndone(evt) {
+      if (!state.mounted || !evt || !evt.detail || !evt.detail.event_iri) return;
+      var eventIri = evt.detail.event_iri;
+      if (!state.undoneEventIris) state.undoneEventIris = new Set();
+      if (state.undoneEventIris.has(eventIri)) return;
+      state.undoneEventIris.add(eventIri);
+
+      // If the undone event matches the top of the canvas undo stack, pop cleanly
+      var topMeta = stateMod.peekUndoMeta ? stateMod.peekUndoMeta(state) : null;
+      if (topMeta && topMeta.eventIri === eventIri) {
+        var prev = stateMod.undo(state);
+        if (prev) {
+          applyHistorySnapshot(prev);
+          setStatus('Undone (reverted in Event Log)');
+          return;
+        }
+      }
+
+      // Otherwise strip any transient edges/nodes tagged with this eventIri
+      var beforeNodes = state.nodes.length;
+      var beforeEdges = state.edges.length;
+      var removedNodeIds = {};
+      state.nodes = state.nodes.filter(function (n) {
+        if (n && n.createdEventIri === eventIri) {
+          removedNodeIds[n.id] = true;
+          return false;
+        }
+        return true;
+      });
+      state.edges = state.edges.filter(function (e) {
+        if (e && e.createdEventIri === eventIri) return false;
+        if (removedNodeIds[e.source] || removedNodeIds[e.target]) return false;
+        return true;
+      });
+      if (state.nodes.length !== beforeNodes || state.edges.length !== beforeEdges) {
+        if (state.selectedNodeId && removedNodeIds[state.selectedNodeId]) {
+          state.selectedNodeId = null;
+          syncWorkspaceSelection(null);
+        }
+        render();
+        stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+        setStatus('Undone (reverted in Event Log)');
+      }
+    }
+
+    function undo() {
+      var topMeta = stateMod.peekUndoMeta ? stateMod.peekUndoMeta(state) : null;
+      var prev = stateMod.undo(state);
+      if (!prev) return false;
+      applyHistorySnapshot(prev);
+      setStatus('Undone');
+      if (topMeta && topMeta.eventIri) {
+        revertBackendEvent(topMeta.eventIri);
+      }
+      return true;
+    }
+
+    function redo() {
+      var next = stateMod.redo(state);
+      if (!next) return false;
+      applyHistorySnapshot(next);
+      setStatus('Redone');
+      return true;
+    }
+
+    // ── Document Import / Export & Sessions ───────────────────────────
+
+    function exportState() {
+      return stateMod.getDocument(state);
+    }
+
+    function importState(doc) {
+      if (!stateMod.normalizeDocument(state, doc)) return;
+      state.streamingConvoIds = {};
+      stateMod.resetHistory(state);
+      render();
+      viewportMod.applyTransform(state);
+      viewportMod.updateZoomLabel(state);
+
+      var missingMetaIris = [];
+      state.nodes.forEach(function (n) {
+        if (n.showProperties && n.storage !== 'ephemeral' && looksLikeIri(n.uri) && !state.propertyCache[n.id]) {
+          fetchNodeProperties(n.id, n.uri);
+        }
+        if (n.nodeType !== 'embed' && n.storage !== 'ephemeral' && looksLikeIri(n.id) && !n.typeLabel) {
+          missingMetaIris.push(n.id);
+        }
+      });
+      if (missingMetaIris.length > 0) {
+        hydrateNodesMeta(missingMetaIris);
+      }
+    }
+
+    async function loadSessionList(opts) {
+      var skipLoad = !!(opts && opts.skipLoad);
+      try {
+        var response = await getApiFetch()('/api/canvas/sessions/list', { silent: true });
+        if (!response || !response.ok) return;
+        var data = await response.json();
+        if (!state.mounted) return;
+        var sessions = data.sessions || [];
+        var activeId = state.initialSessionId || data.active_session_id || null;
+
+        var select = state.hostEl.querySelector('[data-role="session-select"]')
+          || state.hostEl.querySelector('.canvas-session-select');
+        if (select) {
+          select.innerHTML = '';
+          var newOpt = document.createElement('option');
+          newOpt.value = '';
+          newOpt.textContent = 'New canvas';
+          select.appendChild(newOpt);
+          for (var i = 0; i < sessions.length; i++) {
+            var opt = document.createElement('option');
+            opt.value = sessions[i].id;
+            opt.textContent = sessions[i].name;
+            select.appendChild(opt);
+          }
+          if (activeId) {
+            select.value = activeId;
+          }
+        }
+
+        state.currentSessionId = activeId;
+        if (activeId) {
+          state.canvasId = activeId;
+          updateAutoSavePill(state, 'saved');
+          if (!skipLoad) {
+            await loadCanvas(true);
+          }
+        } else {
+          updateAutoSavePill(state, 'idle');
+        }
+      } catch (_) {
+        // Fall back gracefully to empty canvas
+      }
+    }
+
+    async function _persistSessionAs(name) {
+      if (state.isSaving) return null;
+      state.isSaving = true;
+      updateAutoSavePill(state, 'saving');
+      try {
+        var response = await getApiFetch()('/api/canvas/sessions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: name, document: exportState() }),
+          silent: true,
+        });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        var data = await response.json();
+        state.currentSessionId = data.session_id;
+        state.canvasId = data.session_id;
+        state.initialSessionId = data.session_id;
+        await loadSessionList({ skipLoad: true });
+        updateAutoSavePill(state, 'saved');
+        setStatus('Saved as "' + name + '"');
+        if (root.SemPKM && root.SemPKM.showToast) root.SemPKM.showToast('Saved as "' + name + '"');
+        try {
+          document.dispatchEvent(new CustomEvent('sempkm:canvas-saved', {
+            detail: { sessionId: data.session_id, name: name },
+          }));
+        } catch (_) {}
+        return data.session_id;
+      } catch (_) {
+        updateAutoSavePill(state, 'error');
+        setStatus('Save as failed', true);
+        if (root.SemPKM && root.SemPKM.showToast) root.SemPKM.showToast('Save as failed');
+        return null;
+      } finally {
+        state.isSaving = false;
+      }
+    }
+
+    async function saveAs(optionalName) {
+      if (state.isSaving) return null;
+      if (typeof optionalName === 'string' && optionalName.trim()) {
+        return _persistSessionAs(optionalName.trim());
+      }
+      var showInput = (root.SemPKM && root.SemPKM.showInputDialog) || root.showInputDialog;
+      if (typeof showInput === 'function') {
+        showInput('Save Canvas Session', 'Session name', function (enteredName) {
+          if (enteredName && enteredName.trim()) {
+            _persistSessionAs(enteredName.trim());
+          }
+        }, 'Save');
+        return null;
+      }
+      var fallbackName = typeof root.prompt === 'function' ? root.prompt('Session name:', '') : '';
+      if (!fallbackName || !fallbackName.trim()) return null;
+      return _persistSessionAs(fallbackName.trim());
+    }
+
+    async function saveCanvas(opts) {
+      var options = opts || {};
+      if (state.isSaving) return;
+      stateMod.cancelAutoSave(state);
+      if (!state.currentSessionId) {
+        if (options.isAutoSave) return;
+        return saveAs();
+      }
+      state.isSaving = true;
+      updateAutoSavePill(state, 'saving');
+      try {
+        var response = await getApiFetch()('/api/canvas/' + encodeURIComponent(state.canvasId || 'default'), {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ document: exportState() }),
+          silent: true,
+        });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        var data = await response.json();
+        updateAutoSavePill(state, 'saved');
+        setStatus('Saved ' + (data.updated_at || ''));
+        if (!options.silent && root.SemPKM && root.SemPKM.showToast) {
+          root.SemPKM.showToast('Canvas saved');
+        }
+        try {
+          document.dispatchEvent(new CustomEvent('sempkm:canvas-saved', {
+            detail: { sessionId: state.currentSessionId },
+          }));
+        } catch (_) {}
+      } catch (_) {
+        updateAutoSavePill(state, 'error');
+        setStatus('Save failed', true);
+        if (!options.silent && root.SemPKM && root.SemPKM.showToast) {
+          root.SemPKM.showToast('Canvas save failed');
+        }
+      } finally {
+        state.isSaving = false;
+      }
+    }
+
+    async function loadCanvas(silent) {
+      try {
+        var response = await getApiFetch()('/api/canvas/' + encodeURIComponent(state.canvasId || 'default'), { silent: true });
+        if (!response || !response.ok) throw new Error('Load failed');
+        var data = await response.json();
+        if (!state.mounted) return;
+        if (data && data.document) {
+          var hasContent = (Array.isArray(data.document.nodes) && data.document.nodes.length > 0)
+            || (Array.isArray(data.document.frames) && data.document.frames.length > 0);
+          if (hasContent) {
+            importState(data.document);
+            if (!silent) {
+              setStatus('Loaded ' + (data.updated_at || ''));
+              if (root.SemPKM && root.SemPKM.showToast) root.SemPKM.showToast('Canvas loaded');
+            }
+          } else {
+            var hadSelLoad = !!state.selectedNodeId;
+            state.nodes = [];
+            state.edges = [];
+            state.frames = [];
+            state.expandProvenance = {};
+            state.selectedNodeId = null;
+            clearMultiSelection();
+            stateMod.resetHistory(state);
+            render();
+            if (hadSelLoad) syncWorkspaceSelection(null);
+          }
+          updateAutoSavePill(state, 'saved');
+        }
+      } catch (_) {
+        if (!silent) {
+          setStatus('Load failed', true);
+          if (root.SemPKM && root.SemPKM.showToast) root.SemPKM.showToast('Canvas load failed');
+        }
+      }
+    }
+
+    async function loadSession(sessionId) {
+      if (!sessionId) {
+        var hadSelNew = !!state.selectedNodeId;
+        state.nodes = [];
+        state.edges = [];
+        state.frames = [];
+        state.expandProvenance = {};
+        state.selectedNodeId = null;
+        clearMultiSelection();
+        state.currentSessionId = null;
+        state.initialSessionId = null;
+        state.canvasId = 'new-' + Date.now();
+        stateMod.resetHistory(state);
+        render();
+        if (hadSelNew) syncWorkspaceSelection(null);
+        updateAutoSavePill(state, 'idle');
+        setStatus('New canvas');
+        return;
+      }
+      state.canvasId = sessionId;
+      state.currentSessionId = sessionId;
+      state.initialSessionId = sessionId;
+      var select = state.hostEl.querySelector('[data-role="session-select"]')
+        || state.hostEl.querySelector('.canvas-session-select');
+      if (select && select.value !== sessionId) select.value = sessionId;
+      getApiFetch()('/api/canvas/sessions/' + encodeURIComponent(sessionId) + '/activate', { method: 'PUT', silent: true }).catch(function () {});
+      await loadCanvas(false);
+    }
+
+    async function deleteSession(sessionId) {
+      var targetId = sessionId || state.currentSessionId;
+      if (!targetId) return false;
+      try {
+        var response = await getApiFetch()('/api/canvas/sessions/' + encodeURIComponent(targetId), {
+          method: 'DELETE',
+          silent: true,
+        });
+        if (!response || !response.ok) return false;
+        if (state.currentSessionId === targetId) {
+          var hadSelDel = !!state.selectedNodeId;
+          state.nodes = [];
+          state.edges = [];
+          state.frames = [];
+          state.expandProvenance = {};
+          state.selectedNodeId = null;
+          clearMultiSelection();
+          state.currentSessionId = null;
+          state.initialSessionId = null;
+          state.canvasId = 'default';
+          stateMod.resetHistory(state);
+          render();
+          if (hadSelDel) syncWorkspaceSelection(null);
+        }
+        await loadSessionList();
+        try {
+          document.dispatchEvent(new CustomEvent('sempkm:canvas-saved', {
+            detail: { sessionId: targetId, deleted: true },
+          }));
+        } catch (_) {}
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    async function renameSession(sessionId, newName) {
+      var targetId = sessionId || state.currentSessionId;
+      if (!targetId || !newName || !newName.trim()) return false;
+      try {
+        var response = await getApiFetch()('/api/canvas/sessions/' + encodeURIComponent(targetId), {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: newName.trim() }),
+          silent: true,
+        });
+        if (!response || !response.ok) return false;
+        await loadSessionList({ skipLoad: true });
+        try {
+          document.dispatchEvent(new CustomEvent('sempkm:canvas-saved', {
+            detail: { sessionId: targetId, name: newName.trim() },
+          }));
+        } catch (_) {}
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    // ── Event Binding with AbortController ────────────────────────────
+
+    function bindEvents() {
+      var opt = { signal: signal };
+      var captureOpt = { capture: true, signal: signal };
+
+      // Allow programmatic focus on viewport so clicking cards moves focus out of Dockview tabs
+      if (viewport.setAttribute && !viewport.getAttribute('tabindex')) {
+        viewport.setAttribute('tabindex', '-1');
+      }
+
+      viewport.addEventListener('wheel', onWheel, { passive: false, signal: signal });
+      viewport.addEventListener('pointerdown', onPointerDown, opt);
+      viewport.addEventListener('dblclick', onViewportDblClick, opt);
+      viewport.addEventListener('scroll', resetViewportScroll, opt);
+      viewport.addEventListener('focusin', resetViewportScroll, opt);
+      rootEl.addEventListener('scroll', resetViewportScroll, opt);
+      layer.addEventListener('click', onLayerClick, opt);
+      layer.addEventListener('input', onLayerInput, opt);
+      layer.addEventListener('keydown', onLayerKeyDown, opt);
+      layer.addEventListener('keyup', onLayerKeyUp, opt);
+      layer.addEventListener('change', onLayerChange, opt);
+      if (embedLayer) embedLayer.addEventListener('click', onEmbedLayerClick, opt);
+
+      root.addEventListener('pointermove', onPointerMove, opt);
+      root.addEventListener('pointerup', onPointerUp, opt);
+
+      // Capture-phase drag-and-drop listeners (before Dockview intercepts)
+      document.addEventListener('dragover', onDragOver, captureOpt);
+      document.addEventListener('dragleave', onDragLeave, captureOpt);
+      document.addEventListener('drop', onDrop, captureOpt);
+      document.addEventListener('dragend', onDragEnd, captureOpt);
+      document.addEventListener('keydown', onKeyDown, opt);
+      document.addEventListener('sempkm:event-undone', onBackendEventUndone, opt);
+
+      // Session dropdown change
+      var select = state.hostEl.querySelector('[data-role="session-select"]')
+        || state.hostEl.querySelector('.canvas-session-select');
+      if (select) {
+        select.addEventListener('change', function () {
+          notifyActive();
+          loadSession(select.value);
+        }, opt);
+      }
+
+      // Dockview visibility pause/resume (stops rAF work when tab is backgrounded)
+      if (ctx && typeof ctx.onVisibility === 'function') {
+        ctx.onVisibility(function (isVisible) {
+          state.visible = !!isVisible;
+          if (!state.visible) {
+            edgesMod.cancelEdgeUpdate(state);
+            closeWikilinkDropdown();
+            dismissActiveCanvasPopover();
+          } else if (state.mounted) {
+            notifyActive();
+            viewportMod.applyTransform(state);
+            edgesMod.renderEdges(state, deps);
+          }
+        });
+      }
+
+      if (ctx && typeof ctx.onResize === 'function') {
+        ctx.onResize(function () {
+          if (state.mounted && state.visible) {
+            viewportMod.applyTransform(state);
+          }
+        });
+      }
+    }
+
+    function destroy() {
+      if (!state.mounted) return;
+      state.mounted = false;
+      closeWikilinkDropdown();
+      dismissActiveCanvasPopover();
+      state.editingNodeId = null;
+      stateMod.cancelAutoSave(state);
+      edgesMod.cancelEdgeUpdate(state);
+      if (embedsMod && typeof embedsMod.destroyEmbedPicker === 'function') {
+        embedsMod.destroyEmbedPicker(state);
+      } else {
+        embedsMod.closeEmbedPicker(state);
+      }
+      if (nodesMod && typeof nodesMod.disconnectNodeResizeObserver === 'function') {
+        nodesMod.disconnectNodeResizeObserver(state);
+      }
+      state.flipTimers.forEach(function (_, id) {
+        nodesMod.cancelFlipPending(state, id);
+      });
+      state.flipTimers.clear();
+      try { localAc.abort(); } catch (_) {}
+      state.nodeElements.clear();
+      state.embedElements.clear();
+      if (state.selectedNodeIds) state.selectedNodeIds.clear();
+      state.viewport = null;
+      state.framesLayer = null;
+      state.layer = null;
+      state.embedLayer = null;
+      state.marqueeEl = null;
+      state.minimapEl = null;
+      state.svgEl = null;
+      state.svgWorldG = null;
+      state.svgPreviewG = null;
+    }
+
+    // Boot instance
+    edgesMod.ensureSvgLayer(state);
+    stateMod.resetHistory(state);
+    render();
+    viewportMod.applyTransform(state);
+    viewportMod.updateZoomLabel(state);
+    bindEvents();
+    state.mounted = true;
+
+    // Render any toolbar Lucide icons cleanly
+    if (typeof window !== 'undefined' && window.lucide && typeof window.lucide.createIcons === 'function') {
+      try { window.lucide.createIcons({ root: hostEl }); } catch (_) {}
+    }
+
+    // Load sessions (skips silently in offline/unit-test environments)
+    loadSessionList();
+
+    var instance = {
+      state: state,
+      hostEl: hostEl,
+      rootEl: rootEl,
+      setOnFocus: function (cb) { onFocusCallback = cb; },
+      zoomIn: function () { notifyActive(); viewportMod.zoomIn(state); },
+      zoomOut: function () { notifyActive(); viewportMod.zoomOut(state); },
+      resetView: function () { notifyActive(); viewportMod.fitView(state); },
+      fitView: function () { notifyActive(); viewportMod.fitView(state); },
+      save: function () { notifyActive(); return saveCanvas({ silent: false }); },
+      saveAs: function (name) { notifyActive(); return saveAs(name); },
+      load: function () { notifyActive(); return loadCanvas(false); },
+      loadSession: function (id) { notifyActive(); return loadSession(id); },
+      deleteSession: function (id) { notifyActive(); return deleteSession(id); },
+      renameSession: function (id, name) { notifyActive(); return renameSession(id, name); },
+      exportState: exportState,
+      importState: importState,
+      addEmbed: addEmbedNode,
+      openEmbedPicker: function (anchorEl) {
+        notifyActive();
+        embedsMod.openEmbedPicker(state, deps, anchorEl, getApiFetch(), addEmbedNode);
+      },
+      undo: undo,
+      redo: redo,
+      flipNode: flipNode,
+      removeNode: removeNode,
+      selectNode: selectNode,
+      enterInlineEdit: enterInlineEdit,
+      cancelInlineEdit: cancelInlineEdit,
+      saveInlineEdit: saveInlineEdit,
+      createDraft: function (opts) { notifyActive(); return createDraftNode(opts); },
+      createSticky: function (opts) { notifyActive(); return createStickyNode(opts); },
+      createAiConvo: function (opts) { notifyActive(); return createAiConvoNode(opts); },
+      createPortal: function (opts) { notifyActive(); return createPortalNode(opts); },
+      exportJsonCanvas: function () { notifyActive(); return exportJsonCanvas(); },
+      openImportDialog: function () { notifyActive(); return openImportDialog(); },
+      openIoMenu: function (anchorEl) { notifyActive(); return openIoMenu(anchorEl); },
+      openPortalPicker: function (anchorEl, wx, wy) { notifyActive(); return openPortalPicker(anchorEl, wx, wy); },
+      spawnClusterFromConvo: spawnClusterFromConvo,
+      wireContextNode: wireContextBetween,
+      openCreateFramePopover: function (anchorEl) { notifyActive(); openCreateFramePopover(anchorEl); },
+      autoTidy: function () { notifyActive(); autoTidyTree(); },
+      setLodTier: function (tier) { notifyActive(); setLodTier(tier); },
+      toggleMinimap: function () { notifyActive(); toggleMinimap(); },
+      openSlashPalette: function (sx, sy) { notifyActive(); openSlashPaletteAt(sx, sy); },
+      destroy: destroy,
+      unmount: destroy,
+    };
+
+    return instance;
+  }
+
+  var api = {
+    createCanvasInstance: createCanvasInstance,
+  };
+
+  root.__SemPKMCanvasModules = root.__SemPKMCanvasModules || {};
+  root.__SemPKMCanvasModules.engine = api;
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

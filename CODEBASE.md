@@ -1,6 +1,6 @@
 # SemPKM Codebase Guide
 
-**Last updated:** 2026-09-03
+**Last updated:** 2026-11-29
 
 > **Keeping this file honest:** when a milestone adds a backend module, a top-level
 > directory, a Mental Model, or a Compose stack, update this file (and the
@@ -77,8 +77,8 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 
 | Module | Purpose |
 |--------|---------|
-| `commands` | Write command API (single `POST /api/commands` endpoint): router, dispatcher, typed handlers |
-| `events` | Event store: immutable named graphs + current-state materialization, diff/undo support |
+| `commands` | Write command API (single `POST /api/commands` endpoint): router, dispatcher, typed handlers, atomic `@slot:` batches |
+| `events` | Event store: immutable named graphs + current-state materialization, diff/undo support, unified multiplexed SSE bus (`events/stream.py` → `/api/events/stream`) |
 
 ### Services and Knowledge
 
@@ -105,7 +105,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 
 | Module | Purpose |
 |--------|---------|
-| `browser` | Main IDE-style workspace (nav tree, object tabs, forms, views, lint, explorer configs) |
+| `browser` | Main IDE-style workspace (nav tree, object tabs, forms, views, lint, explorer configs) plus Workspace Home, Quick Capture & object suggest (`browser/quickwins.py`: `/browser/home`, `/browser/quick-capture`, `/api/objects/suggest`) |
 | `admin` | Admin portal (models + marketplace, webhooks, users, teams, API keys, applications, federation SPARQL-endpoint allowlist) |
 | `shell` | Top-level navigation pages, Docs & Tutorials hub (`GUIDE_SECTIONS` chapter registry) |
 | `debug` | SPARQL console, command executor (dev only) |
@@ -115,7 +115,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 
 | Module | Purpose |
 |--------|---------|
-| `canvas` | Spatial canvas workspace (save/load, RDF neighbor loading) |
+| `canvas` | Spatial Canvas 2.1 workspace (`backend/app/canvas/`): `router.py` (save/load, sessions, enrichment, SSE AI Convo, JSON Canvas, htmx live blocks), `service.py` (user-settings persistence + revision conflict checks), `schemas.py` (Pydantic document/node/edge/frame models), `convo.py` (streaming AI Convo Note turn engine + `<canvas_ops>` parser), `jsoncanvas.py` (lossless Obsidian JSON Canvas 1.0 export/import), `rdf_sync.py` (first-class `sempkm:Canvas` RDF backlink sync) |
 | `dashboard` | DashboardSpec CRUD + GridStack dashboard builder/renderer |
 | `workflow` | WorkflowSpec CRUD + step-by-step workflow runner/builder |
 | `apps` | App platform: manifest validation, subprocess lifecycle manager, scheduler, proxy, tokens, admin routes |
@@ -135,17 +135,19 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 
 ## Frontend Assets
 
-Vanilla JS modules under `frontend/static/js/` (IIFE, `window.SemPKM` namespace), bundled with esbuild — no SPA framework. Grouped by area:
+Vanilla JS modules under `frontend/static/js/` (IIFE, `window.SemPKM` namespace), bundled with esbuild (`frontend/build.js`) into a lean `core-vendor.js` base bundle plus manifest-hashed `/assets/` chunks — no SPA framework. Heavy vendor libraries (Cytoscape, GridStack, CodeMirror, Yasgui, Chart.js, etc.) are split out of `core-vendor.js` and fetched on demand by `lazy-loader.js`. Grouped by area:
 
 | Area | Files |
 |------|-------|
-| Bootstrap & shared | `app.js`, `api-fetch.js`, `auth.js`, `cleanup.js`, `sempkm-shims.js`, `dropdown-dismiss.js`, `posthog.js`, `theme.js` |
-| Workspace shell | `workspace.js`, `workspace-layout.js` (Dockview, deep links, closed-tab recovery), `sidebar.js`, `named-layouts.js`, `explorer-config.js`, `context-indicator.js`, `tutorials.js` |
-| Editing | `editor.js` (command dispatch), `markdown-render.js` (marked.js + DOMPurify), `recurrence-editor.js`, `column-prefs.js` |
+| Core & Stage 1 primitives | `core-vendor.js` (esbuild bundle built by `frontend/build.js`), `lazy-loader.js` (on-demand vendor chunk loader), `island-host.js` (`<sempkm-island>` lifecycle + `AbortSignal`/resize/visibility), `command-client.js` (`SemPKM.command` + `@slot:` batches + Undo toasts + draft recovery), `ui-chrome.js` (top-layer toast stack, native `<dialog>` confirm/prompt, popovers, htmx error boundary), `event-bus.js` (cross-tab leader-elected SSE bus over `/api/events/stream`) |
+| Bootstrap & shared | `app.js`, `api-fetch.js`, `auth.js`, `cleanup.js`, `favicon-active.js`, `sempkm-shims.js`, `dropdown-dismiss.js`, `posthog.js`, `theme.js` |
+| Workspace shell | `workspace.js`, `workspace-layout.js` (Dockview, deep links, closed-tab recovery), `quick-capture.js` (`Alt+N` / `+ Capture` modal), `sidebar.js`, `named-layouts.js`, `explorer-config.js`, `context-indicator.js`, `tutorials.js` |
+| Editing | `editor.js` (writing-surface CodeMirror 6 + command dispatch), `markdown-render.js` (marked.js + DOMPurify), `recurrence-editor.js`, `column-prefs.js` |
 | View renderers | `graph.js` (Cytoscape), `kanban.js`, `calendar.js`, `okr.js`, `bmc.js`, `quadrant.js`, `decision-matrix.js` |
-| Feature panels | `canvas.js` (spatial canvas), `ontology-graph.js` (TBox graph), `federation.js` (collab/inbox panels), `copilot.js`, `sparql-console.js`, `vfs-browser.js`, `settings.js` |
+| Spatial Canvas 2.1 | `canvas.js` (island bootstrap shell) + 12 modular files under `frontend/static/js/canvas/`: `canvas-state.js`, `canvas-viewport.js`, `canvas-edges.js`, `canvas-nodes.js`, `canvas-embeds.js`, `canvas-engine.js`, `canvas-lod.js`, `canvas-frames.js`, `canvas-mindmap.js`, `canvas-promote.js`, `canvas-convo.js`, `canvas-interop.js` |
+| Feature panels | `ontology-graph.js` (TBox graph), `federation.js` (collab/inbox panels), `copilot.js`, `sparql-console.js`, `vfs-browser.js`, `settings.js` |
 
-CSS under `frontend/static/css/` follows the same split: base (`style.css`, `theme.css` — light/dark tokens), workspace (`workspace.css`, `dockview-sempkm-bridge.css`, `forms.css`, `views.css`), and one file per feature panel/renderer (`federation.css`, `copilot.css`, `explorer-config.css`, `okr.css`, `bmc.css`, `quadrant.css`, `decision-matrix.css`, `context-indicator.css`, `import.css`, `vfs-browser.css`, `settings.css`).
+CSS under `frontend/static/css/` follows the same split: base (`style.css`, `theme.css` — light/dark tokens), workspace (`workspace.css`, `workspace-home.css`, `dockview-sempkm-bridge.css`, `forms.css`, `views.css`), and one file per feature panel/renderer (`canvas.css`, `federation.css`, `copilot.css`, `explorer-config.css`, `okr.css`, `bmc.css`, `quadrant.css`, `decision-matrix.css`, `context-indicator.css`, `import.css`, `vfs-browser.css`, `settings.css`).
 
 ---
 
@@ -208,12 +210,12 @@ Playwright specs under `e2e/tests/`, grouped by numbered directory (55+ director
 | Range | Test Areas |
 |-------|-----------|
 | `00`–`08` | Setup/auth, object CRUD + edges, view renderers, navigation/tabs/shortcuts, validation/lint, admin portal, settings, multi-user, search |
-| `09`–`17` | Inference, lint dashboard, helptext, regressions, VFS, Obsidian import, WebID, IndieAuth, spatial canvas |
+| `09`–`17` | Inference, lint dashboard, helptext, regressions, VFS, Obsidian import, WebID, IndieAuth, Spatial Canvas (`17-spatial-canvas/`: v1 API/UI/resize/embeds/flip + v2 editing/semantic/AI/interop) |
 | `18`–`23` | Federation (UI + two-instance sync), explorer modes, favorites/tags/VFS explorer, comments, ontology viewer, class creation |
 | `24`–`30` | Tag hierarchy, browser extension, ops log, mental models + marketplace, event log, body diff, personas, API surface, app platform |
 | `31`–`47` | Sync apps (Linear, GitHub, Jira, Monday, Asana, Todoist, Google/Outlook/CalDAV calendars), RSS reader, business planning, dashboard blocks, copilot, PPV |
-| `50`–`99` | Hosted demo, browser history, media scheduler, Notion import, rate limiting |
-| `screenshots/` | Marketing + guide screenshot capture |
+| `50`–`99` | Hosted demo, browser history, media scheduler, Notion import, Workspace Home & Quick Capture (`61-workspace-home-capture/`), rate limiting |
+| `screenshots/` | Marketing + guide screenshot capture (`capture.spec.ts`, `canvas-v2-capture.spec.ts`, `walkthrough-capture.spec.ts`) |
 
 **Run:** `cd e2e && npx playwright test --project=chromium` against the test stack (`docker compose -f docker-compose.test.yml up -d --build`, sequential, 1 worker). Federation specs need the federation stack (`--project=federation`).
 

@@ -9,12 +9,13 @@ from starlette.responses import JSONResponse
 from app.auth.dependencies import get_current_user
 from app.auth.models import User
 from app.dependencies import get_label_service, get_triplestore_client
+from app.services.icons import IconService
 from app.services.labels import LabelService
 from app.sparql.builder import sparql_escape_string
 from app.triplestore.client import TriplestoreClient
 from app.rdf.namespaces import CURRENT_GRAPH
 
-from ._helpers import _validate_iri
+from ._helpers import _validate_iri, get_icon_service
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +71,107 @@ def parse_tag_bindings(bindings: list[dict]) -> list[dict]:
     return results
 
 
+def _trim_text(value: str, max_len: int) -> str:
+    """Collapse whitespace and trim text at a word boundary with an ellipsis."""
+    collapsed = " ".join(value.split())
+    if len(collapsed) <= max_len:
+        return collapsed
+    clipped = collapsed[:max_len].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    return (clipped or collapsed[:max_len]) + "…"
+
+
+def _format_suggestion_meta(meta_row: dict[str, str]) -> str:
+    """Build a concise single-line context subtitle for a reference suggestion."""
+    parts: list[str] = []
+
+    authors = meta_row.get("authors", "").strip()
+    year = meta_row.get("year", "").strip()
+    venue = meta_row.get("venue", "").strip()
+    status = meta_row.get("status", "").strip()
+    priority = meta_row.get("priority", "").strip()
+    role = meta_row.get("role", "").strip()
+    email = meta_row.get("email", "").strip()
+    if email.startswith("mailto:"):
+        email = email[7:]
+    desc = meta_row.get("desc", "").strip()
+
+    if authors:
+        parts.append(_trim_text(authors, 34))
+    if year:
+        parts.append(year)
+    if venue:
+        parts.append(_trim_text(venue, 28))
+
+    if status:
+        parts.append(status)
+    if priority:
+        parts.append(priority)
+    if role:
+        parts.append(_trim_text(role, 30))
+    if email and len(parts) < 2:
+        parts.append(email)
+
+    prefix = " · ".join(parts)
+    if desc and len(prefix) < 42:
+        remaining = max(28, 86 - (len(prefix) + 3 if prefix else 0))
+        snippet = _trim_text(desc, remaining)
+        if snippet:
+            parts.append(snippet)
+
+    return _trim_text(" · ".join(parts), 90) if parts else ""
+
+
+async def _fetch_suggestion_metadata(
+    client: TriplestoreClient, iris: list[str]
+) -> dict[str, str]:
+    """Batch-fetch concise secondary metadata for reference suggestion IRIs."""
+    if not iris:
+        return {}
+
+    values_clause = " ".join(f"(<{iri}>)" for iri in iris)
+    sparql = f"""
+    PREFIX dcterms: <http://purl.org/dc/terms/>
+    PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+    PREFIX schema: <https://schema.org/>
+    PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+    PREFIX bpkm: <urn:sempkm:model:basic-pkm:>
+    PREFIX res: <urn:sempkm:model:research:>
+    PREFIX crm: <urn:sempkm:model:crm:>
+
+    SELECT ?obj ?authors ?year ?venue ?status ?priority ?role ?email ?desc
+    FROM <{CURRENT_GRAPH}>
+    WHERE {{
+      VALUES (?obj) {{ {values_clause} }}
+      OPTIONAL {{ ?obj res:authors ?authors }}
+      OPTIONAL {{ ?obj res:year ?year }}
+      OPTIONAL {{ ?obj res:venue ?venue }}
+      OPTIONAL {{ ?obj bpkm:status|bpkm:taskStatus|res:confidence|crm:dealStage ?status }}
+      OPTIONAL {{ ?obj bpkm:priority ?priority }}
+      OPTIONAL {{ ?obj schema:jobTitle|crm:industry ?role }}
+      OPTIONAL {{ ?obj foaf:mbox ?email }}
+      OPTIONAL {{ ?obj dcterms:description|skos:definition|res:abstract|res:rationale ?desc }}
+    }}
+    """
+    try:
+        result = await client.query(sparql)
+        bindings = result.get("results", {}).get("bindings", [])
+    except Exception:
+        logger.debug("Suggestion metadata enrichment failed", exc_info=True)
+        return {}
+
+    raw_by_iri: dict[str, dict[str, str]] = {}
+    for b in bindings:
+        obj_iri = b.get("obj", {}).get("value", "")
+        if not obj_iri:
+            continue
+        row = raw_by_iri.setdefault(obj_iri, {})
+        for key in ("authors", "year", "venue", "status", "priority", "role", "email", "desc"):
+            if key not in row and key in b and b[key].get("value"):
+                row[key] = b[key]["value"]
+
+    return {iri: _format_suggestion_meta(row) for iri, row in raw_by_iri.items()}
+
+
 @search_router.get("/search")
 async def search_references(
     request: Request,
@@ -79,13 +181,14 @@ async def search_references(
     index: str | None = None,
     user: User = Depends(get_current_user),
     label_service: LabelService = Depends(get_label_service),
+    icon_svc: IconService = Depends(get_icon_service),
     client: TriplestoreClient = Depends(get_triplestore_client),
 ):
     """Search for instances of a type for sh:class reference fields.
 
     Queries the current state graph for objects matching the given rdf:type
-    and filtering by label regex. Returns HTML suggestion items for the
-    search-as-you-type dropdown.
+    and filters by resolved label. Returns rich HTML suggestion items with
+    type icon, label, type badge, and concise secondary context.
     """
     templates = request.app.state.templates
 
@@ -104,7 +207,7 @@ async def search_references(
         ?obj rdf:type <{type}> .
       }}
     }}
-    LIMIT 20
+    LIMIT 100
     """
 
     try:
@@ -117,23 +220,44 @@ async def search_references(
     obj_iris = [b["obj"]["value"] for b in bindings]
     labels = await label_service.resolve_batch(obj_iris) if obj_iris else {}
 
-    # Filter by query string if provided
-    results = []
-    query_lower = q.lower() if q else ""
+    # Filter and rank by query string (prefix matches first, then substring, then alphabetical)
+    query_lower = q.strip().lower() if q else ""
+    matched: list[tuple[int, str, str, str]] = []
     for iri in obj_iris:
         label = labels.get(iri, iri)
-        if not query_lower or query_lower in label.lower() or query_lower in iri.lower():
-            results.append({"iri": iri, "label": label})
+        label_lower = label.lower()
+        if not query_lower:
+            matched.append((0, label_lower, iri, label))
+        elif label_lower.startswith(query_lower):
+            matched.append((0, label_lower, iri, label))
+        elif query_lower in label_lower:
+            matched.append((1, label_lower, iri, label))
+        elif query_lower in iri.lower():
+            matched.append((2, label_lower, iri, label))
 
-    # Resolve type label for the "Create new..." option
+    matched.sort(key=lambda item: (item[0], item[1]))
+    top_matches = matched[:20]
+
+    meta_map = await _fetch_suggestion_metadata(
+        client, [iri for _, _, iri, _ in top_matches]
+    )
+    results = [
+        {"iri": iri, "label": label, "meta": meta_map.get(iri, "")}
+        for _, _, iri, label in top_matches
+    ]
+
+    # Resolve type label and icon for suggestions and the "Create new..." option
     type_labels = await label_service.resolve_batch([type])
     type_label = type_labels.get(type, type.rsplit("/", 1)[-1] if "/" in type else type)
+    type_icon = icon_svc.get_type_icon(type, context="tree")
 
     context = {
         "request": request,
         "results": results,
         "type_iri": type,
         "type_label": type_label,
+        "type_icon": type_icon,
+        "query": q.strip(),
         "field_id": field_id,
         "index": int(index) if index is not None and index.isdigit() else None,
     }
@@ -236,11 +360,14 @@ async def object_search(
 PREFIX dcterms: <http://purl.org/dc/terms/>
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
 PREFIX schema: <https://schema.org/>
+PREFIX foaf: <http://xmlns.com/foaf/0.1/>
+PREFIX res: <urn:sempkm:model:research:>
+PREFIX crm: <urn:sempkm:model:crm:>
 
 SELECT DISTINCT ?s ?label WHERE {{
   GRAPH <{CURRENT_GRAPH}> {{
     ?s a ?type .
-    ?s rdfs:label|dcterms:title|skos:prefLabel|schema:name ?label .
+    ?s rdfs:label|dcterms:title|skos:prefLabel|schema:name|foaf:name|res:title|res:statement|res:question|res:thesis|crm:dealName ?label .
   }}
   FILTER(REGEX(STR(?label), "{escaped}", "i"))
 }} LIMIT 15"""

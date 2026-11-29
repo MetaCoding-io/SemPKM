@@ -150,14 +150,18 @@ How to explore your knowledge base.
 ### 8. Keyboard Shortcuts and Command Palette
 Reference for power users.
 
-- **Global shortcuts**
-  - Ctrl+K — Command palette
-  - Ctrl+S — Save current object
-  - Ctrl+B — Toggle sidebar
-  - Ctrl+J — Toggle bottom panel
-  - Ctrl+E — Toggle read/edit mode
-  - Ctrl+\ — Split editor
-  - Ctrl+, — Open settings
+- **Global shortcuts** (Alt-based to avoid browser conflicts; Option on macOS)
+  - Alt+K / F1 — Command palette
+  - Alt+N — Create new object
+  - Alt+S — Save current object
+  - Alt+[ / Alt+] — Toggle explorer / details panel
+  - Alt+J — Toggle bottom panel
+  - Alt+E — Toggle read/edit mode
+  - Alt+\ — Split editor right
+  - Alt+W — Close current tab
+  - Ctrl+Shift+T — Reopen last closed tab
+  - Alt+, — Open settings
+  - Alt+Shift+V — Run SHACL validation
 - **Command palette actions**
   - Full list of available commands
 

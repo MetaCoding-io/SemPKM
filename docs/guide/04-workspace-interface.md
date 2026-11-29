@@ -58,7 +58,9 @@ At the bottom of the sidebar sits the **User Area**, displaying your avatar (an 
 
 ## The Explorer Panel (Left Column)
 
-The left column of the workspace is titled **Explorer** and contains two collapsible sections: Objects and Views.
+The left column of the workspace is titled **Explorer**. Its header includes a **`+ Capture`** button (opening [Global Quick Capture](#global-quick-capture)) and a pane collapse toggle (`Alt+[`), followed by a **Search & commands…** bar that opens the Command Palette.
+
+Below the header, the Explorer organizes workspace resources into collapsible, lazy-loaded sections: **FAVORITES**, **OBJECTS**, **VIEWS**, **CANVASES**, **QUERIES**, **DASHBOARDS**, **WORKFLOWS**, **APPS**, and **SHARED** (when federated graphs are configured). Click any section header to expand or collapse it; the **CANVASES** section lets you open, create, rename, or delete saved Spatial Canvas sessions directly (see [Chapter 28: Spatial Canvas](28-spatial-canvas.md)).
 
 ### The Objects Section
 
@@ -152,10 +154,44 @@ Every object, view, or settings page you open appears as a **tab** in the tab ba
 - **Right-click** a tab to open a context menu with options: Close, Close Others, Split Right, and (when multiple groups exist) Move to Group
 - **Drag and drop** tabs to reorder them within a tab bar, move them between groups, or drag to the edge of the editor area to create a new split group
 
-When no tabs are open, the editor area shows a helpful empty state:
+### Workspace Home (`/browser/home`)
 
-> Select an object from the Explorer to open it here.
-> Or press Alt+K to open the command palette.
+When no tabs are open in the editor area, SemPKM renders the actionable **Workspace Home** surface (loaded from `/browser/home`) instead of a blank placeholder:
+
+![Workspace Home tab showing quick actions, recent objects, starred favorites, and saved spatial canvases](images/21-workspace-home.png)
+
+Workspace Home gives you one-click access to everything you need to start or resume a session:
+
+- **Header & Shortcuts** — Displays shortcut hints (`Alt+N` Quick Capture, `⌘K` Search & Commands) and a **Refresh** button to reload live counts and lists.
+- **Quick Actions strip** — Five action cards across the top: **Quick Capture**, **New Note** (or your installed model's default note type), **Spatial Canvas**, **Import Vault**, and **Mental Models** (showing the number of installed types).
+- **Get Started onboarding card** — Shown automatically when your knowledge base has fewer than 3 objects, guiding you through capturing your first note, importing an existing vault, and arranging ideas on a Spatial Canvas.
+- **Recent Objects** — Your 8 most recently updated objects with type icons, timestamps, and type badges. Click any row to open it in a tab.
+- **Starred Favorites** — Up to 6 pinned favorites for immediate access.
+- **Saved Spatial Canvases** — Your 4 most recently updated Spatial Canvas sessions plus an **Open** button to jump straight into a board.
+
+### Global Quick Capture
+
+**Global Quick Capture** lets you record a typed object and Markdown note from anywhere in the workspace without losing your place or switching tabs.
+
+![Global Quick Capture modal for creating typed objects from anywhere in the workspace](images/22-quick-capture.png)
+
+**Opening Quick Capture:**
+
+- Press **`Alt+N`** (or **`Ctrl+Shift+N`**) anywhere outside a text input
+- Click **`+ Capture`** in the Explorer panel header
+- Click **Quick Capture** on Workspace Home or select **Quick Capture** in the Command Palette (`Alt+K`)
+
+**Using the modal:**
+
+1. **Type** — Select any installed Mental Model type. Quick Capture remembers your last-used type in `localStorage` so repeat captures default to the same type.
+2. **Title** — Enter the object's title.
+3. **Body (Markdown, optional)** — Add optional notes, bullet points, or `[[wikilinks]]`.
+4. **Submit:**
+   - Click **Capture** (or press **`Ctrl+Enter`** / **`⌘+Enter`**) to save atomically via `@slot:qc_1` (`object.create` + optional `body.set`). The inputs clear for rapid follow-up capture and an inline banner appears with an **Open** button.
+   - Click **Create & Open** (or press **`Shift+Ctrl+Enter`** / **`Shift+⌘+Enter`**) to create the object and open it immediately in a new editor tab.
+   - Click **Full form** in the modal header to switch to the full SHACL type picker and property form.
+
+Every Quick Capture refreshes the Explorer tree and Workspace Home automatically and shows an **Undo** toast wired to the Event Log.
 
 ### Editor Groups (Split Panes)
 
@@ -222,7 +258,7 @@ For a deeper dive into relationships, see [Edges and Relationships](06-edges-and
 
 ### Lint Section
 
-The **Lint** section displays SHACL validation results for the current object. After you save an object, validation runs asynchronously and results appear here. The panel auto-refreshes every 10 seconds to pick up the latest validation report.
+The **Lint** section displays SHACL validation results for the current object. After you save an object, validation runs asynchronously and results stream into the panel in real time over SemPKM's live SSE Event Bus (`lint:complete`).
 
 Results are categorized into three severity levels:
 
@@ -293,7 +329,7 @@ The panel's open/closed state, height, active tab, and maximized state are all s
 
 ### Panel Tabs
 
-The bottom panel has three tabs:
+The bottom panel has five tabs: **EVENT LOG**, **INFERENCE**, **AI COPILOT**, **LINT**, and **SPARQL** (for non-guest users):
 
 | Tab | Description |
 |-----|-------------|
@@ -307,6 +343,25 @@ The Event Log provides a filterable timeline of every operation performed on you
 
 ---
 
+## Notifications, Dialogs & Live Event Bus
+
+### Unified Top-Layer Toasts & Native Dialogs
+
+SemPKM renders all transient feedback and confirmations in the browser's native top layer so notifications and modals are never clipped by Dockview panes, toolbars, or z-index stacking contexts:
+
+- **Unified Toast Stack (`#sempkm-toasts`)** — Uses the HTML Popover API (`popover="manual"`) to display up to 5 stacked toast notifications (`success`, `error`, `info`, `warning`). Hovering or focusing a toast pauses its auto-dismiss timer. Commands that record an Event Log entry include an interactive **Undo** button that immediately invokes `POST /browser/events/{event_iri}/undo`.
+- **Native `<dialog>` Modals** — Destructive confirmations (including htmx `hx-confirm` triggers) and text input prompts render as styled native `<dialog class="sempkm-dialog">` modals with keyboard Escape/Enter handling and backdrop click dismissal instead of browser-native `window.confirm()` or `window.prompt()` alerts.
+- **Global Error Boundary** — Failed htmx requests are intercepted globally so raw JSON error payloads (`{"detail": ...}`) are never swapped into workspace panes; instead, SemPKM shows a readable toast notification and, for empty targets, a clean inline error card.
+
+### Live Multiplexed SSE Event Bus (`/api/events/stream`)
+
+To keep panels, lint results, context indicators, and graph views synchronized in real time without exhausting browser per-origin HTTP/1.1 connection limits, SemPKM multiplexes live updates over a single Server-Sent Events endpoint (`GET /api/events/stream`):
+
+- **Typed Event Channels:** `lint:complete`, `context:update`, `context:stale`, `persona:switched`, `inference:complete`, `graph:event`, and `federation:inbox`.
+- **Cross-Tab Leader Election:** Using the Web Locks API (`navigator.locks`) and `BroadcastChannel`, only **one leader tab** across all open SemPKM browser tabs holds the live `EventSource` connection and relays incoming events to every sibling tab. If the leader tab closes, another open tab seamlessly takes over the connection (with automatic exponential-backoff reconnection and a standalone fallback when browser multi-tab primitives are unavailable).
+
+---
+
 ## The Command Palette
 
 The **Command Palette** is a quick-access overlay for searching and executing workspace actions. Open it with `Alt+K` (or `F1`).
@@ -317,11 +372,12 @@ The palette is powered by the `ninja-keys` web component and supports fuzzy sear
 
 | Section | Commands |
 |---------|----------|
-| **Objects** | New Object (`Alt+N`), Toggle Edit Mode (`Alt+E`), and recently opened objects |
-| **Tools** | Run Validation |
-| **View** | Split Right (`Alt+\`), Toggle Panel (`Alt+J`), Maximize Panel, Toggle Explorer Panel (`Alt+[`), Toggle Details Panel (`Alt+]`), Close Group |
-| **Layouts** | Save Layout As..., Restore Layout (with list of saved layouts), Delete Layout |
-| **Views** | Browse any available view (dynamically loaded from installed Mental Models) |
+| **Objects** | Quick Capture (`Alt+N`), Create new object, Toggle Edit Mode (`Alt+E`), Delete Object, Create from Template, and recently opened objects |
+| **Tools** | Run Validation (`Alt+Shift+V`) |
+| **View** | Split Right (`Alt+\`), Close Group, Reopen Closed Tab (`Ctrl+Shift+T`), Toggle Panel (`Alt+J`), Maximize Panel, Toggle Lint Dashboard, Toggle Explorer Panel (`Alt+[`), Toggle Details Panel (`Alt+]`) |
+| **Layout** | Save Pane Arrangement As..., Restore Pane Arrangement..., Delete Saved Arrangement... |
+| **Persona** | Switch Workspace Profile..., Save Current Workspace Profile, Create New Workspace Profile... |
+| **Views** | Open View Menu and browse any available view (dynamically loaded from installed Mental Models) |
 | **Appearance** | Theme: Light, Theme: Dark, Theme: System Default |
 
 The palette dynamically grows as you use the workspace: every object you open and every view available in your installed models is added as a searchable command. This means you can quickly jump to any object by pressing `Alt+K` and typing part of its name.
@@ -332,16 +388,18 @@ The palette dynamically grows as you use the workspace: every object you open an
 
 ## Keyboard Shortcut Summary
 
-Here is a quick reference for all workspace-level shortcuts discussed in this chapter. For the full list, see [Keyboard Shortcuts and Command Palette](08-keyboard-shortcuts.md).
+Here is a quick reference for all workspace-level shortcuts discussed in this chapter. For the full list (including Spatial Canvas shortcuts), see [Keyboard Shortcuts and Command Palette](08-keyboard-shortcuts.md).
 
 | Shortcut | Action |
 |----------|--------|
 | `Alt+K` (or `F1`) | Open command palette |
+| `Alt+N` (or `Ctrl+Shift+N`) | Open Global Quick Capture |
 | `Alt+J` | Toggle bottom panel |
 | `Alt+\` | Split editor right |
 | `Alt+[` | Toggle Explorer panel |
 | `Alt+]` | Toggle Details panel |
 | `Alt+W` | Close active tab |
+| `Ctrl+Shift+T` | Reopen last closed tab |
 | `Alt+S` | Save current object |
 | `Alt+E` | Toggle read/edit mode |
 | `Alt+,` | Open Settings tab |

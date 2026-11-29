@@ -411,7 +411,7 @@ WHERE {{
 
         scope_clause = ""
         if scope_filter:
-            scope_clause = f"  {{ SELECT ?s WHERE {{ {scope_filter} }} }}\n"
+            scope_clause = f"  {{ SELECT DISTINCT ?s WHERE {{ {scope_filter} }} }}\n"
 
         return (
             "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\n"
@@ -423,7 +423,8 @@ WHERE {{
             f"{type_filter}"
             f"{scope_clause}"
             "  ?s rdf:type ?type .\n"
-            "  OPTIONAL { ?s rdfs:label|dcterms:title ?label }\n"
+            "  FILTER(?s != <urn:sempkm:current> && ?type != <urn:sempkm:StateGraph>)\n"
+            "  OPTIONAL { ?s rdfs:label|dcterms:title|<http://xmlns.com/foaf/0.1/name>|<http://www.w3.org/2004/02/skos/core#prefLabel>|<http://schema.org/name> ?label }\n"
             "  OPTIONAL { ?s dcterms:created ?created }\n"
             "  OPTIONAL { ?s dcterms:modified ?modified }\n"
             "}"
@@ -445,7 +446,7 @@ WHERE {{
 
         scope_clause = ""
         if scope_filter:
-            scope_clause = f"  {{ SELECT ?s WHERE {{ {scope_filter} }} }}\n"
+            scope_clause = f"  {{ SELECT DISTINCT ?s WHERE {{ {scope_filter} }} }}\n"
 
         optionals: list[str] = []
         for shape, col in zip(shapes, columns):
@@ -460,7 +461,8 @@ WHERE {{
             "WHERE {\n"
             f"{type_filter}"
             f"{scope_clause}"
-            "  OPTIONAL { ?s rdfs:label|dcterms:title ?label }\n"
+            "  FILTER(?s != <urn:sempkm:current>)\n"
+            "  OPTIONAL { ?s rdfs:label|dcterms:title|<http://xmlns.com/foaf/0.1/name>|<http://www.w3.org/2004/02/skos/core#prefLabel>|<http://schema.org/name> ?label }\n"
             + "\n".join(optionals) + "\n"
             "}"
         )
@@ -474,7 +476,7 @@ WHERE {{
 
         scope_clause = ""
         if scope_filter:
-            scope_clause = f"  {{ SELECT ?s WHERE {{ {scope_filter} }} }}\n"
+            scope_clause = f"  {{ SELECT DISTINCT ?s WHERE {{ {scope_filter} }} }}\n"
 
         return (
             "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\n"
@@ -487,7 +489,8 @@ WHERE {{
             f"{scope_clause}"
             "  ?s ?p ?o .\n"
             "  ?s rdf:type ?type .\n"
-            "  OPTIONAL { ?s rdfs:label|dcterms:title ?label }\n"
+            "  FILTER(?s != <urn:sempkm:current> && ?type != <urn:sempkm:StateGraph>)\n"
+            "  OPTIONAL { ?s rdfs:label|dcterms:title|<http://xmlns.com/foaf/0.1/name>|<http://www.w3.org/2004/02/skos/core#prefLabel>|<http://schema.org/name> ?label }\n"
             "}\n"
             "LIMIT 200"
         )
@@ -642,13 +645,17 @@ WHERE {{
                 "columns": spec.columns,
             }
 
-        # Inject filter if provided
+        # Inject filter if provided — match against ?label, first column, or ?s IRI
         filter_clause = ""
         if filter_text:
             escaped = escape_sparql_regex(filter_text)
-            # Match against the first column variable (typically ?title, ?name, ?label)
             first_col = spec.columns[0] if spec.columns else "s"
-            filter_clause = f'FILTER(REGEX(STR(?{first_col}), "{escaped}", "i"))'
+            match_parts = [f'REGEX(COALESCE(STR(?{first_col}), ""), "{escaped}", "i")']
+            if first_col != "label":
+                match_parts.append(f'REGEX(COALESCE(STR(?label), ""), "{escaped}", "i")')
+            if first_col != "s":
+                match_parts.append(f'REGEX(STR(?s), "{escaped}", "i")')
+            filter_clause = f'FILTER({" || ".join(match_parts)})'
 
         # Build count query -- user views count all rows, model views count distinct ?s
         count_where = where_body
@@ -727,7 +734,7 @@ OFFSET {offset}"""
             seen_subjects: set[str] = set()
             for b in data_bindings:
                 subject = b.get("s", {}).get("value", "")
-                if subject in seen_subjects:
+                if not subject or subject == "urn:sempkm:current" or subject in seen_subjects:
                     continue
                 seen_subjects.add(subject)
 
@@ -799,12 +806,17 @@ OFFSET {offset}"""
                 "columns": spec.columns,
             }
 
-        # Inject filter if provided
+        # Inject filter if provided — match against ?label, first column, or ?s IRI
         filter_clause = ""
         if filter_text:
             escaped = escape_sparql_regex(filter_text)
             first_col = spec.columns[0] if spec.columns else "s"
-            filter_clause = f'FILTER(REGEX(STR(?{first_col}), "{escaped}", "i"))'
+            match_parts = [f'REGEX(COALESCE(STR(?{first_col}), ""), "{escaped}", "i")']
+            if first_col != "label":
+                match_parts.append(f'REGEX(COALESCE(STR(?label), ""), "{escaped}", "i")')
+            if first_col != "s":
+                match_parts.append(f'REGEX(STR(?s), "{escaped}", "i")')
+            filter_clause = f'FILTER({" || ".join(match_parts)})'
 
         count_where = where_body
         if filter_clause:
@@ -861,7 +873,7 @@ OFFSET {offset}"""
         seen = set()
         for b in subj_bindings:
             iri = b.get("s", {}).get("value", "")
-            if iri and iri not in seen:
+            if iri and iri != "urn:sempkm:current" and iri not in seen:
                 subject_iris.append(iri)
                 seen.add(iri)
 
@@ -3474,6 +3486,11 @@ WHERE {{
         for s, p, o in g:
             s_str = str(s)
             p_str = str(p)
+            o_str = str(o)
+
+            # Never expose internal StateGraph sentinel as a graph/isometric node
+            if s_str == "urn:sempkm:current" or o_str in ("urn:sempkm:current", "urn:sempkm:StateGraph"):
+                continue
 
             # Ensure subject is a node
             if s_str not in nodes_dict:
@@ -3481,10 +3498,9 @@ WHERE {{
 
             if p_str == str(RDF.type) and isinstance(o, URIRef):
                 # rdf:type triple -- add type to node
-                nodes_dict[s_str]["types"].add(str(o))
+                nodes_dict[s_str]["types"].add(o_str)
             elif isinstance(o, URIRef):
                 # Object property -- create edge and ensure target is a node
-                o_str = str(o)
                 if o_str not in nodes_dict:
                     nodes_dict[o_str] = {"id": o_str, "types": set(), "label": "", "properties": []}
 
@@ -3700,21 +3716,21 @@ def extract_scope_where_body(query_text: str) -> str:
     """Extract WHERE clause body from a saved query, normalizing to ?s.
 
     For views, the scope sub-select must output ``?s`` (the subject variable
-    used in generic view queries).  This function extracts the WHERE body
-    and renames the primary SELECT variable to ``?s`` if it differs.
+    used in generic view queries).  Uses brace-depth extraction so queries with
+    trailing ``ORDER BY`` / ``GROUP BY`` / ``LIMIT`` modifiers work properly,
+    and renames the primary SELECT variable to ``?s`` using word boundaries.
 
     Returns empty string on parse failure.
     """
-    match = re.search(r'WHERE\s*\{(.+)\}\s*$', query_text, re.IGNORECASE | re.DOTALL)
-    if not match:
+    body = _extract_where_body(query_text)
+    if not body:
         return ""
-    body = match.group(1).strip()
     # Find the first SELECT variable to know what to rename
     select_match = re.search(r'SELECT\s+(?:DISTINCT\s+)?(\?\w+)', query_text, re.IGNORECASE)
     if select_match:
         select_var = select_match.group(1)
         if select_var != '?s':
-            body = body.replace(select_var, '?s')
+            body = re.sub(rf'{re.escape(select_var)}\b', '?s', body)
     return body
 
 # Label property IRIs for display label extraction from CONSTRUCT results

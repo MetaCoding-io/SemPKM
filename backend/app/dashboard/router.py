@@ -244,7 +244,12 @@ async def render_dashboard(
         fragment_html = templates.env.get_template(
             "browser/dashboard_page.html"
         ).render(context)
-        wrapper_context = {"request": request, "content": fragment_html}
+        wrapper_context = {
+            "request": request,
+            "content": fragment_html,
+            "embed_kind": "dashboard",
+            "embed_title": dashboard.name,
+        }
         response = templates.TemplateResponse(
             request, "browser/embed_wrapper.html", wrapper_context
         )

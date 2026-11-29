@@ -3,7 +3,7 @@
 {% block title %}{{ query_name }} — SemPKM{% endblock %}
 
 {% block content %}
-<div class="sparql-result-embed" style="max-width:100%; overflow:auto;">
+<div class="sparql-result-embed" style="max-width:100%; overflow:auto; padding:12px;">
   <div style="margin-bottom:12px;">
     <h2 style="margin:0 0 4px 0; font-size:1.1rem; font-weight:600;">{{ query_name }}</h2>
     {% if query_description %}
@@ -34,13 +34,13 @@
           {% if cell_type == 'uri' %}
             {% set enr = enrichment.get(cell_value, {}) %}
             {% if enr and enr.get('label') %}
-            <span class="iri-pill" title="{{ cell_value }}" style="display:inline-block; padding:2px 8px; border-radius:4px; background:var(--color-bg-tertiary); font-size:0.82rem; cursor:default;">
+            <span class="iri-pill" title="{{ cell_value }}" style="display:inline-block; padding:2px 8px; border-radius:4px; background:var(--color-surface-recessed); font-size:0.82rem; cursor:default;">
               {{ enr['label'] }}
             </span>
             {% else %}
               {# Show local name for IRIs without enrichment #}
               {% set local_name = cell_value.split('/')[-1].split('#')[-1] %}
-              <span class="iri-pill" title="{{ cell_value }}" style="display:inline-block; padding:2px 8px; border-radius:4px; background:var(--color-bg-tertiary); font-size:0.82rem; cursor:default;">
+              <span class="iri-pill" title="{{ cell_value }}" style="display:inline-block; padding:2px 8px; border-radius:4px; background:var(--color-surface-recessed); font-size:0.82rem; cursor:default;">
                 {{ local_name if local_name else cell_value }}
               </span>
             {% endif %}

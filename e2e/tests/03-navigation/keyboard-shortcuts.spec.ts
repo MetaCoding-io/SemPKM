@@ -31,21 +31,24 @@ test.describe('Keyboard Shortcuts', () => {
     expect(isOpen).toBeTruthy();
   });
 
-  test('Alt+N opens type picker', async ({ ownerPage }) => {
+  test('Alt+N opens Quick Capture modal', async ({ ownerPage }) => {
     await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
 
-    // Alt+N calls showTypePicker() directly via keydown handler
+    // Alt+N opens the Global Quick Capture native <dialog> modal
     await ownerPage.keyboard.press('Alt+n');
 
-    // Type picker should appear in the editor area
-    const picker = ownerPage.locator(SEL.typePicker.overlay);
-    await expect(picker).toBeVisible({ timeout: 15000 });
+    const dialog = ownerPage.locator('#sempkm-quick-capture-dialog');
+    await expect(dialog).toBeVisible({ timeout: 10000 });
 
-    // Should show at least four Basic PKM types (more may exist from other models)
-    const typeOptions = ownerPage.locator(SEL.typePicker.typeOption);
-    const count = await typeOptions.count();
-    expect(count).toBeGreaterThanOrEqual(4);
+    // Type selector should list available types (at least four Basic PKM types)
+    const typeSelect = dialog.locator('#qc-type-select');
+    await expect(typeSelect).toBeVisible();
+    await ownerPage.waitForFunction(
+      () => (document.querySelectorAll('#qc-type-select option').length) >= 4,
+      null,
+      { timeout: 10000 },
+    );
   });
 
   test('Alt+, opens settings page', async ({ ownerPage }) => {

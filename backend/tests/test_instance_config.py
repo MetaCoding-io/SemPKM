@@ -444,6 +444,19 @@ class TestConfigureInstanceEndpoint:
         assert "user data" in resp.json()["detail"].lower()
 
     @pytest.mark.asyncio
+    async def test_user_data_check_excludes_sentinel_and_model_seeds(self, client):
+        """ASK query excludes StateGraph sentinel and built-in model seed IRIs."""
+        resp = await client.post(
+            "/api/setup/configure-instance",
+            json={"mode": "local"},
+        )
+        assert resp.status_code == 200
+        # Inspect the SPARQL passed to triplestore_client.query
+        called_sparql = client._transport.app.state.triplestore_client.query.call_args[0][0]
+        assert "urn:sempkm:StateGraph" in called_sparql
+        assert "urn:sempkm:model:" in called_sparql
+
+    @pytest.mark.asyncio
     async def test_preserves_existing_instance_id(self, client, tmp_path, monkeypatch):
         """If config already exists, the existing instance_id is preserved."""
         config_path = tmp_path / ".instance-config.json"

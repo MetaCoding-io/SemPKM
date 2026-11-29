@@ -179,6 +179,7 @@ This appendix covers common issues you may encounter when running SemPKM, with s
    ```bash
    docker compose down
    docker volume rm sempkm_rdf4j_data
+   docker volume create sempkm_rdf4j_data
    docker compose up -d
    ```
    > **Warning:** Removing the volume deletes all triplestore data. Ensure you have a backup before proceeding.

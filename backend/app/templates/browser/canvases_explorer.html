@@ -1,0 +1,281 @@
+{# CANVASES explorer section body — lists user's saved spatial canvas sessions.
+   Rendered by GET /browser/canvas/explorer.
+   Context: sessions — list of dicts {id, name, updated_at, node_count, edge_count, is_active} #}
+
+<style>
+.canvas-explorer-header {
+  padding: 4px 8px 6px;
+}
+.canvas-explorer-new-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-accent);
+  background: var(--color-accent-subtle);
+  border: 1px solid var(--color-accent-border);
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.canvas-explorer-new-btn:hover {
+  background: var(--color-accent-muted);
+}
+.canvas-explorer-new-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+.canvas-explorer-item {
+  gap: 6px;
+}
+.canvas-explorer-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+.canvas-explorer-icon svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+.canvas-explorer-count {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-faint);
+  background: var(--color-surface-recessed);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 999px;
+  padding: 0 6px;
+  line-height: 16px;
+  flex-shrink: 0;
+}
+.canvas-explorer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.canvas-explorer-item .canvas-explorer-action {
+  margin-left: 0;
+}
+.canvas-explorer-item .canvas-explorer-action:hover {
+  color: var(--color-accent);
+}
+.canvas-explorer-item .canvas-explorer-action--danger:hover {
+  color: var(--color-error);
+}
+.canvas-explorer-item .canvas-explorer-action svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+</style>
+
+<div class="canvas-explorer-list" data-testid="canvases-explorer">
+  <div class="canvas-explorer-header">
+    <button type="button"
+            class="canvas-explorer-new-btn"
+            data-testid="canvases-new-btn"
+            onclick="window.SemPKM._createCanvasSession()">
+      <i data-lucide="plus"></i>
+      <span>New Canvas</span>
+    </button>
+  </div>
+
+  {% if sessions %}
+    {% for session in sessions %}
+    <div class="tree-leaf canvas-explorer-item{% if session.is_active %} active{% endif %}"
+         data-testid="canvas-session-item"
+         data-session-id="{{ session.id }}"
+         data-session-name="{{ session.name }}"
+         onclick="window.SemPKM.openCanvasTab(this.dataset.sessionId, this.dataset.sessionName)">
+      <span class="tree-leaf-icon canvas-explorer-icon">
+        <i data-lucide="layout-dashboard"></i>
+      </span>
+      <span class="tree-leaf-label" title="{{ session.name }}">{{ session.name }}</span>
+      <span class="canvas-explorer-count"
+            title="{{ session.node_count }} {{ 'node' if session.node_count == 1 else 'nodes' }}">{{ session.node_count }}</span>
+      <span class="canvas-explorer-actions">
+        <button type="button"
+                class="tree-leaf-action btn-icon canvas-explorer-action"
+                title="Rename canvas"
+                aria-label="Rename canvas"
+                data-session-id="{{ session.id }}"
+                data-session-name="{{ session.name }}"
+                onclick="event.stopPropagation(); window.SemPKM._renameCanvasSession(this.dataset.sessionId, this.dataset.sessionName)">
+          <i data-lucide="pencil"></i>
+        </button>
+        <button type="button"
+                class="tree-leaf-action btn-icon canvas-explorer-action canvas-explorer-action--danger"
+                title="Delete canvas"
+                aria-label="Delete canvas"
+                data-session-id="{{ session.id }}"
+                data-session-name="{{ session.name }}"
+                onclick="event.stopPropagation(); window.SemPKM._deleteCanvasSession(this.dataset.sessionId, this.dataset.sessionName)">
+          <i data-lucide="trash-2"></i>
+        </button>
+      </span>
+    </div>
+    {% endfor %}
+  {% else %}
+    <div class="tree-empty">No saved canvases yet</div>
+  {% endif %}
+</div>
+
+<script>
+(function() {
+  'use strict';
+  window.SemPKM = window.SemPKM || {};
+
+  function _notifyCanvasesChanged() {
+    if (typeof htmx !== 'undefined') {
+      htmx.trigger(document.body, 'sempkm:canvas-saved');
+      htmx.trigger(document.body, 'canvasesRefreshed');
+    } else {
+      document.body.dispatchEvent(new CustomEvent('sempkm:canvas-saved', { bubbles: true }));
+    }
+  }
+
+  function _promptName(title, defaultValue) {
+    var initial = defaultValue || '';
+    if (window.SemPKM && window.SemPKM.ui && typeof window.SemPKM.ui.prompt === 'function') {
+      return window.SemPKM.ui.prompt({
+        title: title,
+        defaultValue: initial,
+        confirmText: 'Save'
+      });
+    }
+    if (window.SemPKM && typeof window.SemPKM.showInputDialog === 'function') {
+      return new Promise(function(resolve) {
+        var settled = false;
+        function finish(val) {
+          if (settled) return;
+          settled = true;
+          resolve(val);
+        }
+        window.SemPKM.showInputDialog(title, initial, function(val) {
+          finish(val);
+        }, 'Save');
+        var dialogs = document.querySelectorAll('dialog.sempkm-dialog');
+        var dlg = dialogs.length ? dialogs[dialogs.length - 1] : null;
+        if (dlg) {
+          dlg.addEventListener('close', function() { finish(null); }, { once: true });
+          dlg.addEventListener('cancel', function() { finish(null); }, { once: true });
+        }
+      });
+    }
+    var val = window.prompt(title, initial);
+    return Promise.resolve(val);
+  }
+
+  function _confirmDelete(name) {
+    var message = 'Delete canvas "' + name + '"? This cannot be undone.';
+    if (window.SemPKM && window.SemPKM.ui && typeof window.SemPKM.ui.confirm === 'function') {
+      return window.SemPKM.ui.confirm({
+        title: 'Delete Canvas',
+        message: message,
+        confirmText: 'Delete',
+        danger: true
+      });
+    }
+    if (window.SemPKM && typeof window.SemPKM.showConfirmDialog === 'function') {
+      return new Promise(function(resolve) {
+        var settled = false;
+        function finish(confirmed) {
+          if (settled) return;
+          settled = true;
+          resolve(confirmed);
+        }
+        window.SemPKM.showConfirmDialog('Delete Canvas', message, null, function() {
+          finish(true);
+        }, 'Delete');
+        var dialogs = document.querySelectorAll('dialog.sempkm-dialog');
+        var dlg = dialogs.length ? dialogs[dialogs.length - 1] : null;
+        if (dlg) {
+          dlg.addEventListener('close', function() { finish(false); }, { once: true });
+          dlg.addEventListener('cancel', function() { finish(false); }, { once: true });
+        }
+      });
+    }
+    return Promise.resolve(false);
+  }
+
+  function _fetchJson(url, opts) {
+    var fn = typeof apiFetch === 'function' ? apiFetch : fetch;
+    return fn(url, opts).then(function(resp) {
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      return resp.json();
+    });
+  }
+
+  window.SemPKM._createCanvasSession = function() {
+    _promptName('New canvas name:', 'Untitled Canvas').then(function(name) {
+      if (!name || !String(name).trim()) return;
+      var trimmed = String(name).trim();
+      return _fetchJson('/api/canvas/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: trimmed,
+          document: { nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 } }
+        }),
+        silent: true
+      }).then(function(data) {
+        _notifyCanvasesChanged();
+        if (window.SemPKM && typeof window.SemPKM.openCanvasTab === 'function' && data && data.session_id) {
+          window.SemPKM.openCanvasTab(data.session_id, data.name || trimmed);
+        }
+      });
+    }).catch(function(err) {
+      console.error('Create canvas session error:', err);
+    });
+  };
+
+  window.SemPKM._renameCanvasSession = function(id, currentName) {
+    _promptName('Rename canvas:', currentName || '').then(function(newName) {
+      if (!newName) return;
+      var trimmed = String(newName).trim();
+      if (!trimmed || trimmed === currentName) return;
+      return _fetchJson('/api/canvas/sessions/' + encodeURIComponent(id), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: trimmed }),
+        silent: true
+      }).then(function() {
+        _notifyCanvasesChanged();
+      });
+    }).catch(function(err) {
+      console.error('Rename canvas session error:', err);
+    });
+  };
+
+  window.SemPKM._deleteCanvasSession = function(id, name) {
+    _confirmDelete(name).then(function(confirmed) {
+      if (!confirmed) return;
+      return _fetchJson('/api/canvas/sessions/' + encodeURIComponent(id), {
+        method: 'DELETE',
+        silent: true
+      }).then(function() {
+        _notifyCanvasesChanged();
+      });
+    }).catch(function(err) {
+      console.error('Delete canvas session error:', err);
+    });
+  };
+
+  if (window.lucide && typeof window.lucide.createIcons === 'function') {
+    window.lucide.createIcons();
+  }
+})();
+</script>

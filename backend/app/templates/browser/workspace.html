@@ -4,6 +4,14 @@
 
 {% block layout_class %}workspace-layout{% endblock %}
 
+{% block page_css %}
+<link rel="stylesheet" href="{{ 'workspace.css' | asset_url }}">
+<link rel="stylesheet" href="{{ 'forms.css' | asset_url }}">
+<link rel="stylesheet" href="{{ 'views.css' | asset_url }}">
+<link rel="stylesheet" href="{{ 'settings.css' | asset_url }}">
+<link rel="stylesheet" href="{{ 'gridstack.css' | asset_url }}" media="print" onload="this.media='all'">
+{% endblock page_css %}
+
 {% block head %}
 {{ super() }}
 {% if asset_manifest_available %}
@@ -11,15 +19,15 @@
 <link rel="stylesheet" href="{{ 'workspace-vendor.css' | asset_url }}">
 <script src="{{ 'workspace-vendor.js' | asset_url }}"></script>
 {% else %}
-{# Dev mode: dockview from vendor bundle, bridge CSS from static #}
-<link rel="stylesheet" href="{{ 'workspace-vendor.css' | asset_url }}">
-<link rel="stylesheet" href="/css/dockview-sempkm-bridge.css">
-<script src="{{ 'workspace-vendor.js' | asset_url }}"></script>
+{# Dev mode without built manifest: only static bridge CSS exists under /css/; run `cd frontend && node build.js` for workspace-vendor bundles #}
+<link rel="stylesheet" href="{{ 'dockview-sempkm-bridge.css' | asset_url }}">
 {% endif %}
 <link rel="stylesheet" href="{{ 'federation.css' | asset_url }}">
-<link rel="stylesheet" href="/css/copilot.css">
-<link rel="stylesheet" href="/css/context-indicator.css">
-<link rel="stylesheet" href="/css/explorer-config.css">
+<link rel="stylesheet" href="{{ 'copilot.css' | asset_url }}">
+<link rel="stylesheet" href="{{ 'context-indicator.css' | asset_url }}">
+<link rel="stylesheet" href="{{ 'explorer-config.css' | asset_url }}">
+<link rel="stylesheet" href="{{ 'canvas.css' | asset_url }}">
+<link rel="stylesheet" href="{{ 'workspace-home.css' | asset_url }}">
 <script src="{{ 'federation.js' | asset_url }}" defer></script>
 {% endblock %}
 
@@ -29,8 +37,24 @@
     <div class="workspace-pane" id="nav-pane" data-testid="sidebar">
         <div class="pane-header">
             <span class="pane-title">Explorer</span>
-            <button class="panel-btn pane-close-btn" onclick="togglePane('nav-pane')" title="Close Explorer (Alt+[)" style="margin-left:auto;">
+            <button type="button" class="panel-btn explorer-capture-btn" id="quick-capture-btn"
+                    onclick="if(window.SemPKM && window.SemPKM.openQuickCapture){window.SemPKM.openQuickCapture();}"
+                    title="Quick Capture (Alt+N)" aria-label="Quick Capture">
+                <i data-lucide="plus"></i>
+                <span>Capture</span>
+            </button>
+            <button class="panel-btn pane-close-btn" data-action="toggle-pane" data-pane-id="nav-pane" title="Close Explorer (Alt+[)" aria-label="Close Explorer">
                 <i data-lucide="panel-left-close"></i>
+            </button>
+        </div>
+        <div class="explorer-search-bar">
+            <button type="button" class="cmdk-trigger" id="cmdk-trigger-btn"
+                    data-action="open-command-palette"
+                    title="Search objects &amp; commands (Alt+K / F1)"
+                    aria-label="Open command palette and search">
+                <i data-lucide="search"></i>
+                <span class="cmdk-trigger-label">Search &amp; commands&hellip;</span>
+                <kbd class="cmdk-trigger-kbd">Alt+K</kbd>
             </button>
         </div>
         <div class="context-indicator context-stale" id="context-indicator">
@@ -40,18 +64,18 @@
         <div class="pane-content" id="nav-tree" data-testid="nav-tree">
             {% include "browser/partials/favorites_section.html" %}
             <div class="explorer-section expanded" id="section-objects" data-panel-name="objects">
-                <div class="explorer-section-header" draggable="true"
-                     onclick="this.parentElement.classList.toggle('expanded')">
+                <div class="explorer-section-header" draggable="true" role="button" tabindex="0" aria-expanded="true"
+                     data-action="toggle-explorer-section">
                     <i data-lucide="grip-vertical" class="panel-grip"></i>
                     <i data-lucide="chevron-right" class="explorer-section-chevron"></i>
                     <span class="explorer-section-title">OBJECTS</span>
                     <span class="explorer-header-actions">
                         <span class="selection-badge" id="selection-badge" style="display:none"><span id="selection-count"></span></span>
-                        <button class="panel-btn explorer-action-btn" id="bulk-delete-btn" style="display:none" onclick="event.stopPropagation(); bulkDeleteSelected()" title="Delete selected"><i data-lucide="trash-2"></i></button>
-                        <button class="panel-btn explorer-action-btn" onclick="event.stopPropagation(); if(window.SemPKM.toggleExplorerConfig) window.SemPKM.toggleExplorerConfig();" title="Configure explorer" id="explorer-config-btn"><i data-lucide="settings-2"></i></button>
-                        <button class="panel-btn explorer-action-btn" onclick="event.stopPropagation(); if(window.SemPKM.duplicateExplorerSection) window.SemPKM.duplicateExplorerSection();" title="Duplicate OBJECTS section"><i data-lucide="copy-plus"></i></button>
-                        <button class="panel-btn explorer-action-btn" onclick="event.stopPropagation(); refreshNavTree()" title="Refresh"><i data-lucide="refresh-cw"></i></button>
-                        <button class="panel-btn explorer-action-btn" onclick="event.stopPropagation(); document.querySelector('ninja-keys').open()" title="New Object"><i data-lucide="plus"></i></button>
+                        <button class="panel-btn explorer-action-btn" id="bulk-delete-btn" style="display:none" data-action="bulk-delete-selected" data-stop-propagation="true" title="Delete selected" aria-label="Delete selected objects"><i data-lucide="trash-2"></i></button>
+                        <button class="panel-btn explorer-action-btn" data-action="toggle-explorer-config" data-stop-propagation="true" title="Configure explorer" aria-label="Configure explorer" id="explorer-config-btn"><i data-lucide="settings-2"></i></button>
+                        <button class="panel-btn explorer-action-btn" data-action="duplicate-explorer-section" data-stop-propagation="true" title="Duplicate OBJECTS section" aria-label="Duplicate OBJECTS section"><i data-lucide="copy-plus"></i></button>
+                        <button class="panel-btn explorer-action-btn" data-action="refresh-nav-tree" data-stop-propagation="true" title="Refresh" aria-label="Refresh objects tree"><i data-lucide="refresh-cw"></i></button>
+                        <button class="panel-btn explorer-action-btn" data-action="open-command-palette" data-stop-propagation="true" title="New Object" aria-label="Create new object"><i data-lucide="plus"></i></button>
                     </span>
                 </div>
                 <div class="explorer-section-body">
@@ -62,78 +86,101 @@
                 </div>
             </div>
             <div class="explorer-section" id="section-views" data-panel-name="views">
-                <div class="explorer-section-header" draggable="true"
-                     onclick="this.parentElement.classList.toggle('expanded')"
-                     hx-get="/browser/views/explorer"
-                     hx-target="#views-tree"
-                     hx-trigger="load"
-                     hx-swap="innerHTML">
+                <div class="explorer-section-header" draggable="true" role="button" tabindex="0" aria-expanded="false"
+                     data-action="toggle-explorer-section">
                     <i data-lucide="grip-vertical" class="panel-grip"></i>
                     <i data-lucide="chevron-right" class="explorer-section-chevron"></i>
                     <span class="explorer-section-title">VIEWS</span>
                 </div>
-                <div class="explorer-section-body" id="views-tree">
+                <div class="explorer-section-body" id="views-tree"
+                     data-lazy-section="views"
+                     hx-get="/browser/views/explorer"
+                     hx-trigger="explorer:open once"
+                     hx-swap="innerHTML">
                     <div class="tree-empty">Loading views...</div>
                 </div>
             </div>
+            <div class="explorer-section" id="section-canvases" data-panel-name="canvases">
+                <div class="explorer-section-header" draggable="true" role="button" tabindex="0" aria-expanded="false"
+                     onclick="SemPKM.toggleExplorerSection ? SemPKM.toggleExplorerSection(this) : this.parentElement.classList.toggle('expanded')"
+                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
+                    <i data-lucide="grip-vertical" class="panel-grip"></i>
+                    <i data-lucide="chevron-right" class="explorer-section-chevron"></i>
+                    <span class="explorer-section-title">CANVASES</span>
+                    <span class="explorer-header-actions">
+                        <button class="panel-btn explorer-action-btn" onclick="event.stopPropagation(); if(window.SemPKM && window.SemPKM.openCanvasTab){window.SemPKM.openCanvasTab();}" title="New Spatial Canvas" aria-label="New Spatial Canvas"><i data-lucide="plus"></i></button>
+                    </span>
+                </div>
+                <div class="explorer-section-body" id="canvases-tree"
+                     data-lazy-section="canvases"
+                     hx-get="/browser/canvas/explorer"
+                     hx-trigger="explorer:open once, canvasesRefreshed from:body, sempkm:canvas-saved from:document"
+                     hx-swap="innerHTML">
+                    <div class="tree-empty">Loading canvases...</div>
+                </div>
+            </div>
             <div class="explorer-section" id="section-queries" data-panel-name="queries">
-                <div class="explorer-section-header" draggable="true"
-                     onclick="this.parentElement.classList.toggle('expanded')">
+                <div class="explorer-section-header" draggable="true" role="button" tabindex="0" aria-expanded="false"
+                     data-action="toggle-explorer-section">
                     <i data-lucide="grip-vertical" class="panel-grip"></i>
                     <i data-lucide="chevron-right" class="explorer-section-chevron"></i>
                     <span class="explorer-section-title">QUERIES</span>
                 </div>
                 <div class="explorer-section-body" id="queries-tree"
+                     data-lazy-section="queries"
                      hx-get="/browser/views/saved-queries/explorer"
-                     hx-trigger="load, queriesRefreshed from:body"
+                     hx-trigger="explorer:open once, queriesRefreshed from:body"
                      hx-swap="innerHTML">
                     <div class="tree-empty">Loading queries...</div>
                 </div>
             </div>
             <div class="explorer-section" id="section-dashboards" data-panel-name="dashboards">
-                <div class="explorer-section-header" draggable="true"
-                     onclick="this.parentElement.classList.toggle('expanded')">
+                <div class="explorer-section-header" draggable="true" role="button" tabindex="0" aria-expanded="false"
+                     data-action="toggle-explorer-section">
                     <i data-lucide="grip-vertical" class="panel-grip"></i>
                     <i data-lucide="chevron-right" class="explorer-section-chevron"></i>
                     <span class="explorer-section-title">DASHBOARDS</span>
                     <span class="explorer-header-actions">
-                        <button class="panel-btn explorer-action-btn" onclick="event.stopPropagation(); openDashboardBuilderTab()" title="New Dashboard"><i data-lucide="plus"></i></button>
+                        <button class="panel-btn explorer-action-btn" data-action="open-dashboard-builder" data-stop-propagation="true" title="New Dashboard" aria-label="New Dashboard"><i data-lucide="plus"></i></button>
                     </span>
                 </div>
                 <div class="explorer-section-body" id="dashboards-tree"
+                     data-lazy-section="dashboards"
                      hx-get="/browser/dashboard/explorer"
-                     hx-trigger="load, dashboardsRefreshed from:body"
+                     hx-trigger="explorer:open once, dashboardsRefreshed from:body"
                      hx-swap="innerHTML">
                     <div class="tree-empty">Loading dashboards...</div>
                 </div>
             </div>
             <div class="explorer-section" id="section-workflows" data-panel-name="workflows">
-                <div class="explorer-section-header" draggable="true"
-                     onclick="this.parentElement.classList.toggle('expanded')">
+                <div class="explorer-section-header" draggable="true" role="button" tabindex="0" aria-expanded="false"
+                     data-action="toggle-explorer-section">
                     <i data-lucide="grip-vertical" class="panel-grip"></i>
                     <i data-lucide="chevron-right" class="explorer-section-chevron"></i>
                     <span class="explorer-section-title">WORKFLOWS</span>
                     <span class="explorer-header-actions">
-                        <button class="panel-btn explorer-action-btn" onclick="event.stopPropagation(); openWorkflowBuilderTab()" title="New Workflow"><i data-lucide="plus"></i></button>
+                        <button class="panel-btn explorer-action-btn" data-action="open-workflow-builder" data-stop-propagation="true" title="New Workflow" aria-label="New Workflow"><i data-lucide="plus"></i></button>
                     </span>
                 </div>
                 <div class="explorer-section-body" id="workflows-tree"
+                     data-lazy-section="workflows"
                      hx-get="/browser/workflow/explorer"
-                     hx-trigger="load, workflowsRefreshed from:body"
+                     hx-trigger="explorer:open once, workflowsRefreshed from:body"
                      hx-swap="innerHTML">
                     <div class="tree-empty">Loading workflows...</div>
                 </div>
             </div>
             <div class="explorer-section" id="section-apps" data-panel-name="apps">
-                <div class="explorer-section-header" draggable="true"
-                     onclick="this.parentElement.classList.toggle('expanded')">
+                <div class="explorer-section-header" draggable="true" role="button" tabindex="0" aria-expanded="false"
+                     data-action="toggle-explorer-section">
                     <i data-lucide="grip-vertical" class="panel-grip"></i>
                     <i data-lucide="chevron-right" class="explorer-section-chevron"></i>
                     <span class="explorer-section-title">APPS</span>
                 </div>
                 <div class="explorer-section-body" id="apps-tree"
+                     data-lazy-section="apps"
                      hx-get="/browser/apps/explorer"
-                     hx-trigger="load, appsRefreshed from:body"
+                     hx-trigger="explorer:open once, appsRefreshed from:body"
                      hx-swap="innerHTML">
                     <div class="tree-empty">Loading apps...</div>
                 </div>
@@ -152,20 +199,20 @@
         <!-- Bottom panel (collapsed by default via height:0, opened via Alt+J or toggleBottomPanel()) -->
         <div class="bottom-panel" id="bottom-panel">
           <div class="panel-header">
-            <div class="panel-tab-bar" id="panel-tab-bar">
-              <button class="panel-tab active" data-panel="event-log">EVENT LOG</button>
-              <button class="panel-tab" data-panel="inference">INFERENCE</button>
-              <button class="panel-tab" data-panel="ai-copilot">AI COPILOT</button>
-              <button class="panel-tab" data-panel="lint-dashboard">LINT <span class="lint-badge" id="lint-badge"></span></button>
+            <div class="panel-tab-bar" id="panel-tab-bar" role="tablist" aria-label="Workspace bottom panel">
+              <button class="panel-tab active" role="tab" aria-selected="true" data-panel="event-log">EVENT LOG</button>
+              <button class="panel-tab" role="tab" aria-selected="false" data-panel="inference">INFERENCE</button>
+              <button class="panel-tab" role="tab" aria-selected="false" data-panel="ai-copilot">AI COPILOT</button>
+              <button class="panel-tab" role="tab" aria-selected="false" data-panel="lint-dashboard">LINT <span class="lint-badge" id="lint-badge"></span></button>
               {% if user is defined and user.role != 'guest' %}
-              <button class="panel-tab" data-panel="sparql">SPARQL</button>
+              <button class="panel-tab" role="tab" aria-selected="false" data-panel="sparql">SPARQL</button>
               {% endif %}
             </div>
             <div class="panel-controls">
-              <button class="panel-btn" id="panel-maximize-btn" title="Maximize Panel (toggle)">
+              <button class="panel-btn" id="panel-maximize-btn" title="Maximize Panel (toggle)" aria-label="Maximize panel">
                 <i data-lucide="chevrons-up"></i>
               </button>
-              <button class="panel-btn" id="panel-close-btn" title="Close Panel">
+              <button class="panel-btn" id="panel-close-btn" title="Close Panel" aria-label="Close panel">
                 <i data-lucide="x"></i>
               </button>
             </div>
@@ -212,42 +259,45 @@
     <div class="workspace-pane" id="right-pane" data-testid="properties-panel">
         <div class="pane-header">
             <span class="pane-title">Details</span>
-            <button class="panel-btn pane-close-btn" onclick="togglePane('right-pane')" title="Close Details (Alt+])" style="margin-left:auto;">
+            <button class="panel-btn pane-close-btn" data-action="toggle-pane" data-pane-id="right-pane" title="Close Details (Alt+])" aria-label="Close Details" style="margin-left:auto;">
                 <i data-lucide="panel-right-close"></i>
             </button>
         </div>
         <div class="pane-content" id="right-content">
-            <div id="right-pane-dynamic">
-                {# Platform sections rendered statically as default (before JS loads dynamic content) #}
-                <details class="right-section" data-panel-name="relations" open>
+            <div id="right-pane-dynamic" class="is-empty">
+                {# Unified empty state shown until an object tab is active (TOUR #17) #}
+                <div class="right-pane-empty" id="right-pane-empty">
+                    <i data-lucide="panel-right" class="right-pane-empty-icon"></i>
+                    <p class="right-pane-empty-title">No object selected</p>
+                    <p class="right-pane-empty-hint">Select an object from the Explorer to inspect its relations, validation, and comments.</p>
+                </div>
+                {# Platform sections stay collapsed until an object is selected #}
+                <details class="right-section right-section--idle" data-panel-name="relations">
                     <summary class="right-section-header" draggable="true">
                         <i data-lucide="grip-vertical" class="panel-grip"></i>
                         <i data-lucide="chevron-right" class="right-section-chevron"></i>
                         RELATIONS
                     </summary>
-                    <div class="right-section-body" id="relations-content">
-                        <div class="right-empty"><i data-lucide="info" class="right-empty-icon"></i> Select an object to see its details</div>
-                    </div>
+                    <div class="right-section-body" id="relations-content"></div>
                 </details>
-                <details class="right-section" data-panel-name="lint" open>
+                <details class="right-section right-section--idle" data-panel-name="lint">
                     <summary class="right-section-header" draggable="true">
                         <i data-lucide="grip-vertical" class="panel-grip"></i>
                         <i data-lucide="chevron-right" class="right-section-chevron"></i>
                         LINT
                     </summary>
-                    <div class="right-section-body" id="lint-content">
-                        <div class="right-empty"><i data-lucide="info" class="right-empty-icon"></i> Select an object to see its details</div>
-                    </div>
+                    <div class="right-section-body" id="lint-content"></div>
                 </details>
-                <details class="right-section" data-panel-name="comments" open>
+                <details class="right-section right-section--idle" data-panel-name="comments">
                     <summary class="right-section-header" draggable="true">
                         <i data-lucide="grip-vertical" class="panel-grip"></i>
                         <i data-lucide="chevron-right" class="right-section-chevron"></i>
                         COMMENTS
                     </summary>
-                    <div class="right-section-body" id="comments-content">
-                        <div class="right-empty"><i data-lucide="info" class="right-empty-icon"></i> Select an object to see its details</div>
-                    </div>
+                    <div class="right-section-body" id="comments-content"
+                         hx-trigger="commentsRefreshed from:body"
+                         hx-get=""
+                         hx-swap="innerHTML"></div>
                 </details>
             </div>
             {% include "browser/partials/inbox_panel.html" %}
@@ -261,11 +311,10 @@
 {% if demo_mode %}
 {# Demo tour auto-start and manual restart button #}
 <button id="demo-tour-restart-btn"
-        onclick="if(typeof SemPKM.startDemoTour==='function'){SemPKM.startDemoTour();}"
+        data-action="start-demo-tour"
         title="Restart Demo Tour"
-        style="position:fixed;bottom:80px;right:20px;z-index:50;width:44px;height:44px;border-radius:50%;border:1px solid var(--color-border,#444);background:var(--color-surface-elevated,#1e1e2e);color:var(--color-text-muted,#aaa);cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.3);transition:background .15s,color .15s;"
-        onmouseenter="this.style.background='var(--color-primary,#60a5fa)';this.style.color='#fff';"
-        onmouseleave="this.style.background='var(--color-surface-elevated,#1e1e2e)';this.style.color='var(--color-text-muted,#aaa)';">
+        aria-label="Restart Demo Tour"
+        style="position:fixed;bottom:80px;right:20px;z-index:50;width:44px;height:44px;border-radius:50%;border:1px solid var(--color-border);background:var(--color-surface-elevated);color:var(--color-text-muted);cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.3);transition:background .15s,color .15s;">
   <i data-lucide="play-circle"></i>
 </button>
 {# CTA banner — shown after demo tour completes or on returning visits #}
@@ -276,11 +325,11 @@
       <strong>Ready to try SemPKM?</strong>
       <span>Install with Docker in 2 minutes. Self-hosted, privacy-first personal knowledge management.</span>
     </div>
-    <a href="https://github.com/SemPKM/SemPKM" target="_blank" rel="noopener" class="demo-cta-button">
-      <i data-lucide="github"></i>
+    <a href="https://github.com/MetaCoding-io/SemPKM" target="_blank" rel="noopener" class="demo-cta-button">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>
       Get Started
     </a>
-    <button class="demo-cta-dismiss" onclick="dismissDemoCta()" title="Dismiss">
+    <button class="demo-cta-dismiss" data-action="dismiss-demo-cta" title="Dismiss" aria-label="Dismiss demo banner">
       <i data-lucide="x"></i>
     </button>
   </div>
@@ -331,13 +380,30 @@ document.addEventListener('sempkm:demo-tour-done', function() {
 {% endif %}
 {% endblock %}
 
+{% block workspace_scripts %}
+<script src="{{ 'command-palette.js' | asset_url }}"></script>
+<script src="{{ 'workspace-layout.js' | asset_url }}"></script>
+<script src="{{ 'named-layouts.js' | asset_url }}"></script>
+<script src="{{ 'workspace.js' | asset_url }}"></script>
+<script src="{{ 'graph.js' | asset_url }}"></script>
+<script src="{{ 'ontology-graph.js' | asset_url }}"></script>
+<script src="{{ 'kanban.js' | asset_url }}"></script>
+<script src="{{ 'canvas.js' | asset_url }}"></script>
+<script src="{{ 'column-prefs.js' | asset_url }}"></script>
+<script src="{{ 'gridstack.js' | asset_url }}" defer></script>
+<script src="{{ 'codemirror-core.js' | asset_url }}" defer></script>
+<script src="{{ 'codemirror-markdown.js' | asset_url }}" defer></script>
+<script type="module" src="{{ 'editor.js' | asset_url }}"></script>
+{% endblock workspace_scripts %}
+
 {% block scripts %}
 <script data-cm-sparql-src="{{ 'codemirror-sparql.js' | asset_url }}"
         data-sparql-console-src="{{ 'sparql-console.js' | asset_url }}"
         id="sparql-loader-config"></script>
 <script id="chartjs-loader-config" data-chartjs-src="{{ 'chartjs.js' | asset_url }}"></script>
-<script src="/js/context-indicator.js"></script>
-<script src="/js/explorer-config.js"></script>
+<script src="{{ 'context-indicator.js' | asset_url }}"></script>
+<script src="{{ 'explorer-config.js' | asset_url }}"></script>
+<script src="{{ 'quick-capture.js' | asset_url }}"></script>
 <script>
 // Load explorer config list on page init
 if (window.SemPKM && window.SemPKM.loadConfigList) {

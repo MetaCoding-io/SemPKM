@@ -243,14 +243,17 @@
 }
 
 .bmc-item-textarea:focus {
-    outline: none;
-    border-color: var(--color-primary);
+    border-color: var(--color-accent);
     background: var(--color-surface);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 15%, transparent);
+    box-shadow: 0 0 0 2px var(--color-focus-shadow);
+}
+
+.bmc-item-textarea:focus:not(:focus-visible) {
+    outline: none;
 }
 
 .bmc-item-textarea::placeholder {
-    color: var(--color-text-faint, #999);
+    color: var(--color-text-faint);
     font-style: italic;
 }
 
@@ -287,7 +290,7 @@
 
 .bmc-empty-hint {
     font-size: 0.78rem;
-    color: var(--color-text-faint, #999);
+    color: var(--color-text-faint);
     font-style: italic;
     text-align: center;
     padding: 12px 8px;

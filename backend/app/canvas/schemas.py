@@ -1,14 +1,111 @@
-"""Pydantic schemas for Spatial Canvas persistence endpoints."""
+"""Pydantic schemas for Spatial Canvas persistence and enrichment endpoints."""
 
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class CanvasViewport(BaseModel):
+    """Canvas pan/zoom viewport state."""
+
+    model_config = ConfigDict(extra="allow")
+
+    x: float = 0
+    y: float = 0
+    zoom: float = 1
+
+
+class CanvasNode(BaseModel):
+    """Additive M-C1 canvas node schema (strict superset of v1 nodes).
+
+    Optional fields default to None and should be omitted via
+    ``model_dump(exclude_none=True)`` on regular RDF nodes to preserve v1
+    serialization invariants.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    id: str
+    x: float = 0
+    y: float = 0
+    title: str = ""
+    uri: str = ""
+    markdown: str | None = None
+    collapsed: bool | None = None
+    width: float | None = None
+    height: float | None = None
+    showProperties: bool | None = None
+    marginNotes: str | None = None
+    storage: str | None = None
+    nodeType: str | None = None
+    parentId: str | None = None
+    color: str | None = None
+    detachedFromUri: str | None = None
+    shaclChips: list[dict[str, Any]] | None = None
+    embedConfig: dict[str, Any] | None = None
+    typeIri: str | None = None
+    typeLabel: str | None = None
+    typeIcon: str | None = None
+    typeColor: str | None = None
+    convoMeta: dict[str, Any] | None = None
+    portalSessionId: str | None = None
+    portalMeta: dict[str, Any] | None = None
+    blockType: str | None = None
+    blockConfig: dict[str, Any] | None = None
+
+
+class CanvasEdge(BaseModel):
+    """Additive M-C1 / Stage 3 canvas edge schema."""
+
+    model_config = ConfigDict(extra="allow")
+
+    id: str | None = None
+    source: str
+    target: str
+    label: str | None = None
+    predicate: str | None = None
+    edgeKind: str | None = None
+    inferred: bool | None = None
+    mirrored: bool | None = None
+
+
+class CanvasFrame(BaseModel):
+    """Additive M-C1 / Stage 3 Smart Frame / visual group container."""
+
+    model_config = ConfigDict(extra="allow")
+
+    id: str
+    title: str = ""
+    mode: Literal["group", "pull", "push"] = "group"
+    x: float = 0
+    y: float = 0
+    width: float = 400
+    height: float = 300
+    color: str | None = None
+    queryConfig: dict[str, Any] | None = None
+    assertConfig: dict[str, Any] | None = None
+    collapsed: bool | None = None
+
+
+class CanvasDocument(BaseModel):
+    """Additive M-C1 canvas document schema (100% v1 backward compatible)."""
+
+    model_config = ConfigDict(extra="allow")
+
+    nodes: list[dict[str, Any]] = Field(default_factory=list)
+    edges: list[dict[str, Any]] = Field(default_factory=list)
+    viewport: dict[str, Any] = Field(default_factory=lambda: {"x": 0, "y": 0, "zoom": 1})
+    expandProvenance: dict[str, Any] | None = None
+    frames: list[dict[str, Any]] | None = None
+    schemaVersion: str | None = None
+    revision: int | None = None
 
 
 class CanvasPutBody(BaseModel):
     """Request body for saving a canvas document."""
 
     document: dict[str, Any] = Field(default_factory=dict)
+    revision: int | None = None
 
 
 class CanvasResponse(BaseModel):
@@ -17,6 +114,7 @@ class CanvasResponse(BaseModel):
     canvas_id: str
     document: dict[str, Any]
     updated_at: str | None = None
+    revision: int | None = None
 
 
 class SessionCreateBody(BaseModel):
@@ -24,6 +122,29 @@ class SessionCreateBody(BaseModel):
 
     name: str = Field(..., min_length=1, max_length=100)
     document: dict[str, Any] = Field(default_factory=dict)
+
+
+class SessionRenameBody(BaseModel):
+    """Request body for renaming an existing canvas session."""
+
+    name: str = Field(..., min_length=1, max_length=100)
+
+    @field_validator("name")
+    @classmethod
+    def strip_and_require_non_empty(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Session name must not be empty")
+        return cleaned
+
+
+class SessionRenameResponse(BaseModel):
+    """Response payload for renaming a canvas session."""
+
+    session_id: str
+    id: str
+    name: str
+    updated_at: str | None = None
 
 
 class SessionEntry(BaseModel):
@@ -70,9 +191,258 @@ class BatchEdge(BaseModel):
     target: str
     predicate: str
     predicate_label: str
+    inferred: bool = False
+    mirrored: bool = False
 
 
 class BatchEdgesResponse(BaseModel):
     """Response for batch edge discovery."""
 
     edges: list[BatchEdge]
+
+
+class NodesMetaRequest(BaseModel):
+    """Request body for batch node semantic metadata hydration."""
+
+    iris: list[str] = Field(
+        default_factory=list,
+        max_length=200,
+        description="Node IRIs to enrich with type, label, icon, and color metadata",
+    )
+
+
+class NodeMetaEntry(BaseModel):
+    """Semantic type metadata for a single RDF node."""
+
+    iri: str
+    typeIri: str | None = None
+    typeLabel: str | None = None
+    typeIcon: str | None = None
+    typeColor: str | None = None
+
+
+class NodesMetaResponse(BaseModel):
+    """Response payload for batch node semantic metadata."""
+
+    nodes: dict[str, NodeMetaEntry] = Field(default_factory=dict)
+
+
+# ------------------------------------------------------------------
+# Stage 3 Spatial Canvas 2.0 + 2.1 API schemas
+# ------------------------------------------------------------------
+
+
+class PredicateSuggestion(BaseModel):
+    """A suggested RDF predicate for connecting two canvas nodes."""
+
+    predicate: str
+    label: str
+    qname: str
+    source: Literal["shacl", "rbox", "common"]
+    targetClass: str | None = None
+    targetClassLabel: str | None = None
+
+
+class SuggestPredicatesResponse(BaseModel):
+    """Response payload for GET /api/canvas/suggest-predicates."""
+
+    predicates: list[PredicateSuggestion] = Field(default_factory=list)
+
+
+class SmartFramePresetProperty(BaseModel):
+    """A SHACL property entry available for Smart Frame pull/push rules."""
+
+    path: str
+    label: str
+    values: list[str] = Field(default_factory=list)
+
+
+class SmartFramePresetType(BaseModel):
+    """An installed Mental Model type preset for Smart Frame creation."""
+
+    iri: str
+    label: str
+    icon: str
+    color: str
+    properties: list[SmartFramePresetProperty] = Field(default_factory=list)
+
+
+class SmartFramePresetsResponse(BaseModel):
+    """Response payload for GET /api/canvas/smart-frame/presets."""
+
+    types: list[SmartFramePresetType] = Field(default_factory=list)
+
+
+class ShaclChip(BaseModel):
+    """Compact scalar property chip rendered on Smart Frame / Meso cards."""
+
+    label: str
+    value: str
+
+
+class SmartFrameQueryRequest(BaseModel):
+    """Request payload for POST /api/canvas/smart-frame/query."""
+
+    filterType: str | None = None
+    filterProperty: str | None = None
+    filterValue: str | None = None
+    sparql: str | None = None
+    limit: int = Field(default=20, ge=1, le=50)
+
+
+class SmartFrameNodeEntry(BaseModel):
+    """Enriched RDF node returned by a Smart Frame SPARQL Pull query."""
+
+    id: str
+    title: str
+    typeIri: str | None = None
+    typeLabel: str | None = None
+    typeIcon: str | None = None
+    typeColor: str | None = None
+    shaclChips: list[ShaclChip] = Field(default_factory=list)
+
+
+class SmartFrameQueryResponse(BaseModel):
+    """Response payload for POST /api/canvas/smart-frame/query."""
+
+    nodes: list[SmartFrameNodeEntry] = Field(default_factory=list)
+    total: int = 0
+
+
+class SuggestPromotionRequest(BaseModel):
+    """Request payload for POST /api/canvas/suggest-promotion."""
+
+    title: str = ""
+    markdown: str = ""
+    connectedRdfIris: list[str] = Field(default_factory=list, max_length=50)
+    targetFrame: dict[str, Any] | None = None
+
+
+class PromotionTypeOption(BaseModel):
+    """Type choice for ephemeral-to-RDF promotion."""
+
+    iri: str
+    label: str
+    icon: str
+    color: str
+
+
+class PromotionPropertySuggestion(BaseModel):
+    """Prefilled SHACL property field suggestion for promotion."""
+
+    path: str
+    label: str
+    value: str = ""
+    options: list[str] = Field(default_factory=list)
+
+
+class PromotionEdgeSuggestion(BaseModel):
+    """Suggested RDF edge upgrade for a neighbor connected to a draft."""
+
+    targetIri: str
+    targetLabel: str
+    predicate: str
+    predicateLabel: str
+
+
+class SuggestPromotionResponse(BaseModel):
+    """Response payload for POST /api/canvas/suggest-promotion."""
+
+    suggestedType: PromotionTypeOption
+    availableTypes: list[PromotionTypeOption] = Field(default_factory=list)
+    suggestedProperties: list[PromotionPropertySuggestion] = Field(default_factory=list)
+    suggestedEdges: list[PromotionEdgeSuggestion] = Field(default_factory=list)
+
+
+class InboundSampleSource(BaseModel):
+    """A single inbound referencing object for safe demote confirmation."""
+
+    iri: str
+    label: str
+
+
+class InboundCountResponse(BaseModel):
+    """Response payload for GET /api/canvas/inbound-count."""
+
+    iri: str
+    inboundCount: int = 0
+    sampleSources: list[InboundSampleSource] = Field(default_factory=list)
+
+
+class ExpandFacetItem(BaseModel):
+    """A single 1-hop neighbor item inside a predicate-direction facet."""
+
+    iri: str
+    label: str
+    typeIri: str | None = None
+    typeLabel: str | None = None
+    typeIcon: str | None = None
+    typeColor: str | None = None
+    inferred: bool = False
+
+
+class ExpandFacetGroup(BaseModel):
+    """A grouped (predicate, direction) 1-hop neighbor facet."""
+
+    predicate: str
+    label: str
+    direction: Literal["out", "in"]
+    count: int
+    items: list[ExpandFacetItem] = Field(default_factory=list)
+
+
+class ExpandFacetsResponse(BaseModel):
+    """Response payload for GET /api/canvas/expand-facets."""
+
+    iri: str
+    total: int = 0
+    facets: list[ExpandFacetGroup] = Field(default_factory=list)
+
+
+# ------------------------------------------------------------------
+# Stage 4 Spatial Canvas M-C4 API schemas
+# ------------------------------------------------------------------
+
+
+class ConvoTurnRequest(BaseModel):
+    """Request payload for POST /api/canvas/convo/turn SSE endpoint."""
+
+    prompt: str = Field(..., min_length=1, max_length=16000)
+    wiredNodes: list[dict[str, Any]] = Field(default_factory=list, max_length=100)
+    history: list[dict[str, Any]] = Field(default_factory=list, max_length=100)
+    contextMode: Literal["wired", "canvas", "isolated"] = "wired"
+    model: str | None = None
+    spawnNodes: bool = True
+
+    @field_validator("prompt")
+    @classmethod
+    def strip_and_require_prompt(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Prompt must not be empty")
+        return cleaned
+
+
+class JsonCanvasImportRequest(BaseModel):
+    """Request payload for POST /api/canvas/sessions/import-jsoncanvas."""
+
+    name: str = Field(..., min_length=1, max_length=100)
+    jsonCanvas: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("name")
+    @classmethod
+    def strip_and_require_import_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Canvas name must not be empty")
+        return cleaned
+
+
+class JsonCanvasImportResponse(BaseModel):
+    """Response payload for POST /api/canvas/sessions/import-jsoncanvas."""
+
+    session_id: str
+    name: str
+    node_count: int = 0
+    edge_count: int = 0
+    frame_count: int = 0

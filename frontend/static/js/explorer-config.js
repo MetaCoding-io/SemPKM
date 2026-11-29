@@ -228,6 +228,10 @@
     var section = _findSection(selectEl);
     var value = selectEl.value;
 
+    if (section === _primarySection() && typeof window.SemPKM.clearSelection === 'function') {
+      window.SemPKM.clearSelection();
+    }
+
     _updateDeleteButton(section);
 
     if (!value) {
@@ -292,7 +296,7 @@
     if (!body) return;
 
     htmx.ajax('GET', '/browser/explorer/tree?mode=hierarchy', { target: body, swap: 'innerHTML' }).then(function () {
-      if (typeof lucide !== 'undefined') lucide.createIcons();
+      if (typeof lucide !== 'undefined') lucide.createIcons({ root: body });
     });
 
     _updateSummaryWithName(section, 'Hierarchy');
@@ -570,7 +574,7 @@
     _updateSummary(section, typeFilter, groupBy, sortBy, sortOrder);
 
     htmx.ajax('GET', url, { target: body, swap: 'innerHTML' }).then(function () {
-      if (typeof lucide !== 'undefined') lucide.createIcons();
+      if (typeof lucide !== 'undefined') lucide.createIcons({ root: body });
     });
   }
 
@@ -664,16 +668,15 @@
 
     if (panel) panel.classList.remove('open');
 
-    // Reload default tree
+    // Reload default tree without recursing back into refreshNavTree()
     var body = _treeBody(section);
     if (body) {
-      // Primary section uses the standard refreshNavTree
-      if (section === _primarySection() && typeof window.SemPKM.refreshNavTree === 'function') {
-        window.SemPKM.refreshNavTree();
+      if (section === _primarySection() && typeof window.SemPKM.reloadDefaultNavTree === 'function') {
+        window.SemPKM.reloadDefaultNavTree();
       } else {
         // Duplicate sections reload the default nav_tree
-        htmx.ajax('GET', '/browser/explorer/tree', { target: body, swap: 'innerHTML' }).then(function () {
-          if (typeof lucide !== 'undefined') lucide.createIcons();
+        htmx.ajax('GET', '/browser/explorer/tree?mode=by-type', { target: body, swap: 'innerHTML' }).then(function () {
+          if (typeof lucide !== 'undefined') lucide.createIcons({ root: body });
         });
       }
     }
@@ -694,11 +697,11 @@
     } else {
       var body = _treeBody(section);
       if (body) {
-        if (section === _primarySection() && typeof window.SemPKM.refreshNavTree === 'function') {
-          window.SemPKM.refreshNavTree();
+        if (section === _primarySection() && typeof window.SemPKM.reloadDefaultNavTree === 'function') {
+          window.SemPKM.reloadDefaultNavTree();
         } else {
-          htmx.ajax('GET', '/browser/explorer/tree', { target: body, swap: 'innerHTML' }).then(function () {
-            if (typeof lucide !== 'undefined') lucide.createIcons();
+          htmx.ajax('GET', '/browser/explorer/tree?mode=by-type', { target: body, swap: 'innerHTML' }).then(function () {
+            if (typeof lucide !== 'undefined') lucide.createIcons({ root: body });
           });
         }
       }
@@ -870,7 +873,7 @@
     }
 
     // Re-init Lucide icons in the clone
-    if (typeof lucide !== 'undefined') lucide.createIcons();
+    if (typeof lucide !== 'undefined') lucide.createIcons({ root: clone });
   }
 
   /**

@@ -70,6 +70,10 @@
     <div class="view-empty-state">
         {% if current_filter %}
         <p>No results matching "{{ current_filter }}"</p>
+        {% elif scope_query and selected_type %}
+        <p>No objects match both the selected Type and Scope query. Try setting Type to "All Types" or Scope to "All Objects".</p>
+        {% elif scope_query %}
+        <p>No objects match the selected Scope query.</p>
         {% else %}
         <p>No objects found for this view.</p>
         {% endif %}

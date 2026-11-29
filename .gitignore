@@ -3,7 +3,7 @@
 test-results/.last-run.json*.png
 .claude/worktrees/
 *.zip
-
+.archive/
 # ── GSD baseline (auto-generated) ──
 .gsd/activity/
 .gsd/runtime/
@@ -25,7 +25,7 @@ Thumbs.db
 !.env.cloud.example
 certs/
 data/.instance-config.json
-node_modules/
+node_modules
 .next/
 dist/
 build/

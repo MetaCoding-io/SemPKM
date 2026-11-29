@@ -266,6 +266,29 @@ function _cleanDomain(raw) {
 /* -- Login Form -- */
 
 /**
+ * Extract a human-readable error message from an apiFetch error.
+ */
+function _extractAuthError(err, fallbackPrefix) {
+  if (err && err.body) {
+    try {
+      var parsed = JSON.parse(err.body);
+      if (typeof parsed.detail === "string" && parsed.detail) {
+        return parsed.detail;
+      }
+      if (Array.isArray(parsed.detail) && parsed.detail.length > 0) {
+        return parsed.detail
+          .map(function (item) { return (item && item.msg) ? item.msg : String(item); })
+          .join("; ");
+      }
+    } catch (_) {}
+  }
+  if (err && err.status) {
+    return err.message || "Request failed (" + err.status + ").";
+  }
+  return (fallbackPrefix || "Network error: ") + (err && err.message ? err.message : "Unable to reach server.");
+}
+
+/**
  * Handle the login form submission.
  * POSTs to /api/auth/magic-link with the user's email.
  */
@@ -284,10 +307,12 @@ function handleLoginForm() {
     var email = document.getElementById("login-email").value.trim();
     if (!email) {
       showAuthMessage(messageEl, "Please enter your email address.", "error");
+      if (submitBtn) submitBtn.disabled = false;
       return;
     }
 
     if (submitBtn) submitBtn.disabled = true;
+    var redirecting = false;
 
     try {
       var resp = await apiFetch("/api/auth/magic-link", {
@@ -297,29 +322,31 @@ function handleLoginForm() {
         silent: true,
       });
 
+      if (!resp) {
+        throw new Error("Request was cancelled.");
+      }
+
       var data = await resp.json();
 
       if (data.token) {
         // No SMTP configured — token returned directly, auto-verify
         showAuthMessage(messageEl, "Logging in...", "info");
         try {
-          var verifyResp = await apiFetch("/api/auth/verify", {
+          await apiFetch("/api/auth/verify", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ token: data.token }),
             silent: true,
           });
           showAuthMessage(messageEl, "Login successful! Redirecting...", "success");
+          redirecting = true;
           setTimeout(function () {
             var params = new URLSearchParams(window.location.search);
             var nextUrl = params.get("next");
             window.location.href = nextUrl || "/";
           }, 1000);
         } catch (verifyErr) {
-          var vDetail = "Token verification failed.";
-          if (verifyErr.body) { try { vDetail = JSON.parse(verifyErr.body).detail || vDetail; } catch (_) {} }
-          showAuthMessage(messageEl, vDetail, "error");
-          if (submitBtn) submitBtn.disabled = false;
+          showAuthMessage(messageEl, _extractAuthError(verifyErr, "Token verification failed: "), "error");
         }
         return;
       }
@@ -330,8 +357,12 @@ function handleLoginForm() {
         "success"
       );
     } catch (err) {
-      showAuthMessage(messageEl, "Network error: " + err.message, "error");
-      if (submitBtn) submitBtn.disabled = false;
+      showAuthMessage(messageEl, _extractAuthError(err, "Network error: "), "error");
+    } finally {
+      // Always re-enable the submit button unless redirecting on verified login
+      if (submitBtn && !redirecting) {
+        submitBtn.disabled = false;
+      }
     }
   });
 }

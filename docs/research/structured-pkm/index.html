@@ -51,7 +51,7 @@
     max-width: 760px;
     margin: 2rem auto 0;
     padding: 1rem 1.15rem;
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--border-subtle);
     border-radius: 14px;
     background: rgba(255,255,255,.025);
     color: var(--text-secondary);
@@ -69,9 +69,9 @@
   }
   .research-card {
     padding: 1.35rem;
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--border-subtle);
     border-radius: 16px;
-    background: var(--card-bg);
+    background: var(--bg-card);
   }
   .research-card h3 {
     margin: 0 0 .55rem;
@@ -103,9 +103,9 @@
     gap: .8rem;
     align-items: flex-start;
     padding: 1rem 1.05rem;
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--border-subtle);
     border-radius: 14px;
-    background: var(--card-bg);
+    background: var(--bg-card);
     color: var(--text-secondary);
     line-height: 1.55;
   }
@@ -149,9 +149,9 @@
   }
   .call-detail {
     padding: 1rem;
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--border-subtle);
     border-radius: 14px;
-    background: var(--card-bg);
+    background: var(--bg-card);
     text-align: center;
   }
   .call-detail strong {
@@ -172,18 +172,20 @@
   }
   .research-cta-note code {
     padding: .15rem .4rem;
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--border-subtle);
     border-radius: 6px;
     background: rgba(255,255,255,.04);
     color: var(--text-primary);
   }
-  .hero-title { opacity: 0; animation: fadeUp 0.7s 0.1s forwards; }
-  .hero-subtitle { opacity: 0; animation: fadeUp 0.7s 0.25s forwards; }
-  .hero-actions { opacity: 0; animation: fadeUp 0.7s 0.4s forwards; }
-  .research-note { opacity: 0; animation: fadeUp 0.7s 0.55s forwards; }
+  @media (prefers-reduced-motion: no-preference) {
+    .hero-title { animation: fadeUp 0.5s ease-out both; }
+    .hero-subtitle { animation: fadeUp 0.5s 0.08s ease-out both; }
+    .hero-actions { animation: fadeUp 0.5s 0.16s ease-out both; }
+    .research-note { animation: fadeUp 0.5s 0.24s ease-out both; }
+  }
   @keyframes fadeUp {
-    from { opacity: 0; transform: translateY(20px); }
-    to { opacity: 1; transform: translateY(0); }
+    from { transform: translateY(12px); }
+    to { transform: translateY(0); }
   }
   @media (max-width: 900px) {
     .fit-grid, .conversation-grid, .interest-grid { grid-template-columns: 1fr 1fr; }
@@ -216,7 +218,7 @@
       </li>
       <li><a href="../../index.html#roadmap">Roadmap</a></li>
       <li><a href="../../guide/index.html">User Guide</a></li>
-      <li><a href="https://github.com/metacoding-io/sempkm" class="nav-github" aria-label="GitHub" target="_blank" rel="noopener">
+      <li><a href="https://github.com/MetaCoding-io/SemPKM" class="nav-github" aria-label="GitHub" target="_blank" rel="noopener">
         <svg viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
       </a></li>
       <li><a href="https://demo.sempkm.app" class="nav-cta">Try Demo</a></li>
@@ -412,14 +414,14 @@
     <div class="footer-left">&copy; MetaCoding Solutions, LLC 2026. All rights reserved.</div>
     <ul class="footer-links">
       <li><a href="../../guide/index.html">User Guide</a></li>
-      <li><a href="https://github.com/metacoding-io/sempkm" target="_blank" rel="noopener">GitHub</a></li>
+      <li><a href="https://github.com/MetaCoding-io/SemPKM" target="_blank" rel="noopener">GitHub</a></li>
       <li><a href="../../index.html#features">Features</a></li>
       <li><a href="../../walkthroughs/index.html">Walkthroughs</a></li>
       <li><a href="../../index.html#kits">Mental Models</a></li>
       <li><a href="../../index.html#roadmap">Roadmap</a></li>
     </ul>
     <ul class="footer-social">
-      <li><a href="https://github.com/metacoding-io/sempkm" aria-label="GitHub" target="_blank" rel="noopener">
+      <li><a href="https://github.com/MetaCoding-io/SemPKM" aria-label="GitHub" target="_blank" rel="noopener">
         <svg viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
       </a></li>
     </ul>

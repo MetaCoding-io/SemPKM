@@ -54,17 +54,23 @@
 
   function loadCodeMirror() {
     if (_cmModules) return Promise.resolve(_cmModules);
+    function _wrap(cm) {
+      _cmModules = {
+        EditorView: cm.EditorView,
+        keymap: cm.keymap,
+        EditorState: cm.EditorState,
+        Compartment: cm.Compartment,
+        basicSetup: cm.basicSetup,
+        markdown: cm.markdown
+      };
+      return _cmModules;
+    }
     // CM_Markdown is set by the codemirror-markdown IIFE bundle
     if (window.CM_Markdown) {
-      _cmModules = {
-        EditorView: window.CM_Markdown.EditorView,
-        keymap: window.CM_Markdown.keymap,
-        EditorState: window.CM_Markdown.EditorState,
-        Compartment: window.CM_Markdown.Compartment,
-        basicSetup: window.CM_Markdown.basicSetup,
-        markdown: window.CM_Markdown.markdown
-      };
-      return Promise.resolve(_cmModules);
+      return Promise.resolve(_wrap(window.CM_Markdown));
+    }
+    if (window.SemPKM && window.SemPKM.lazyLoad && typeof window.SemPKM.lazyLoad.ensureCodeMirror === 'function') {
+      return window.SemPKM.lazyLoad.ensureCodeMirror().then(_wrap);
     }
     return Promise.reject(new Error('CM_Markdown bundle not loaded'));
   }
@@ -858,11 +864,18 @@
   // ── Toast notifications ───────────────────────────────────────────
 
   function showVfsToast(message, type) {
+    if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+      window.SemPKM.showToast(message, type || 'info');
+      return;
+    }
+
     var container = $id('vfs-editor-pane') || $id('vfs-container');
     if (!container) return;
 
     var toast = document.createElement('div');
     toast.className = 'vfs-toast vfs-toast--' + (type || 'info');
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
     toast.textContent = message;
     container.appendChild(toast);
 
@@ -897,10 +910,12 @@
     // Preview toggle button (markdown files only)
     if (isMarkdown) {
       var previewBtn = document.createElement('button');
+      previewBtn.type = 'button';
       previewBtn.className = 'vfs-tab-preview-btn';
       previewBtn.id = 'vfs-preview-toggle-' + pid;
       previewBtn.title = 'Toggle preview';
-      previewBtn.innerHTML = '<i data-lucide="book-open"></i>';
+      previewBtn.setAttribute('aria-label', 'Toggle preview for ' + label);
+      previewBtn.innerHTML = '<i data-lucide="book-open" aria-hidden="true"></i>';
       previewBtn.addEventListener('click', function (e) {
         e.stopPropagation();
         togglePreview(path);
@@ -909,8 +924,11 @@
     }
 
     var closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
     closeBtn.className = 'vfs-tab-close';
-    closeBtn.innerHTML = '<i data-lucide="x"></i>';
+    closeBtn.title = 'Close file';
+    closeBtn.setAttribute('aria-label', 'Close ' + label);
+    closeBtn.innerHTML = '<i data-lucide="x" aria-hidden="true"></i>';
     closeBtn.addEventListener('click', function (e) {
       e.stopPropagation();
       closeFile(path);
@@ -1061,13 +1079,16 @@
     init();
   }
 
-  // Also re-init when loaded via htmx
-  document.addEventListener('htmx:afterSwap', function (e) {
-    if (e.detail && e.detail.target && e.detail.target.querySelector &&
-        e.detail.target.querySelector('.vfs-container')) {
-      init();
-    }
-  });
+  // Also re-init when loaded via htmx (register once)
+  if (!window.SemPKM || !window.SemPKM._vfsSwapListenerBound) {
+    if (window.SemPKM) window.SemPKM._vfsSwapListenerBound = true;
+    document.addEventListener('htmx:afterSwap', function (e) {
+      if (e.detail && e.detail.target && e.detail.target.querySelector &&
+          e.detail.target.querySelector('.vfs-container')) {
+        init();
+      }
+    });
+  }
 
 
 })();

@@ -18,11 +18,21 @@
   function initOKR(boardEl) {
     if (!boardEl) return;
 
-    /* Click-to-edit on current value elements */
+    /* Click-to-edit on current value elements (mouse + keyboard accessible) */
     boardEl.querySelectorAll('.okr-current-value').forEach(function (el) {
+      el.setAttribute('role', 'button');
+      el.setAttribute('tabindex', '0');
+      el.setAttribute('aria-label', 'Edit current value');
       el.addEventListener('click', function (e) {
         e.stopPropagation();
         _startEdit(el);
+      }, false);
+      el.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          e.stopPropagation();
+          _startEdit(el);
+        }
       }, false);
     });
 
@@ -131,8 +141,8 @@
           row.classList.add('okr-save-error');
           setTimeout(function () { row.classList.remove('okr-save-error'); }, 1500);
         }
-        if (typeof showToast === 'function') {
-          showToast('Failed to update value: ' + err.message);
+        if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+          window.SemPKM.showToast('Failed to update value: ' + err.message);
         }
       });
   }
@@ -185,36 +195,35 @@
   /* ── Export ── */
   window.SemPKM.initOKR = initOKR;
 
-  /* ── Scope sync: re-fetch when a sibling view changes scope ── */
+  /* ── Scope sync: re-fetch each mounted OKR board when a sibling view changes scope ── */
   document.addEventListener('sempkm:scope-changed', function (e) {
     var detail = e.detail || {};
-    var boardEl = document.querySelector('.okr-board');
-    if (!boardEl) return;
+    document.querySelectorAll('.okr-board').forEach(function (boardEl) {
+      /* Avoid self-triggered re-fetch */
+      var ownPanel = boardEl.closest('.dv-panel');
+      var ownPanelId = ownPanel ? (ownPanel.id || '') : '';
+      if (detail.sourcePanel && detail.sourcePanel === ownPanelId) return;
 
-    /* Avoid self-triggered re-fetch */
-    var ownPanel = boardEl.closest('.dv-panel');
-    var ownPanelId = ownPanel ? (ownPanel.id || '') : '';
-    if (detail.sourcePanel && detail.sourcePanel === ownPanelId) return;
+      SemPKM.debug('okr', 'scope sync: scopeQuery=' + (detail.scopeQuery || '(none)') +
+        ' from panel=' + (detail.sourcePanel || '(unknown)'));
 
-    SemPKM.debug('okr', 'scope sync: scopeQuery=' + (detail.scopeQuery || '(none)') +
-      ' from panel=' + (detail.sourcePanel || '(unknown)'));
+      var typeIri = boardEl.dataset.typeIri || detail.selectedType || '';
 
-    var typeIri = boardEl.dataset.typeIri || detail.selectedType || '';
+      var url = '/browser/views/generic/okr';
+      var params = [];
+      if (detail.scopeQuery) params.push('scope_query=' + encodeURIComponent(detail.scopeQuery));
+      if (typeIri) params.push('type=' + encodeURIComponent(typeIri));
+      if (params.length) url += '?' + params.join('&');
 
-    var url = '/browser/views/generic/okr';
-    var params = [];
-    if (detail.scopeQuery) params.push('scope_query=' + encodeURIComponent(detail.scopeQuery));
-    if (typeIri) params.push('type=' + encodeURIComponent(typeIri));
-    if (params.length) url += '?' + params.join('&');
+      /* Visual feedback */
+      boardEl.classList.add('scope-syncing');
+      setTimeout(function () { boardEl.classList.remove('scope-syncing'); }, 300);
 
-    /* Visual feedback */
-    boardEl.classList.add('scope-syncing');
-    setTimeout(function () { boardEl.classList.remove('scope-syncing'); }, 300);
-
-    var target = boardEl.closest('.group-editor-area') || boardEl.parentElement;
-    if (target && typeof htmx !== 'undefined') {
-      htmx.ajax('GET', url, { target: target, swap: 'innerHTML' });
-    }
+      var target = boardEl.closest('.group-editor-area') || boardEl.parentElement;
+      if (target && typeof htmx !== 'undefined') {
+        htmx.ajax('GET', url, { target: target, swap: 'innerHTML' });
+      }
+    });
   });
 
 })();

@@ -15,40 +15,42 @@
      values: List of current values (for multi-valued properties)
 #}
 
-{% macro render_field(prop, value=None, values=None, ref_labels=None) %}
-{% set field_id = prop.path | replace(':', '_') | replace('/', '_') | replace('#', '_') %}
+{% macro render_field(prop, value=None, values=None, ref_labels=None, form_uid=None) %}
+{% set base_field_id = prop.path | replace(':', '_') | replace('/', '_') | replace('#', '_') | replace('.', '_') %}
+{% set field_id = (form_uid ~ '_' ~ base_field_id) if form_uid else base_field_id %}
 {% set is_required = prop.min_count is not none and prop.min_count > 0 %}
 {% set is_multi = prop.max_count is none or prop.max_count > 1 %}
 {% set display_value = value if value is not none else (values[0] if values else (prop.default_value if prop.default_value else '')) %}
 {% set is_default = value is none and prop.default_value is not none and prop.default_value != '' %}
+{% set label_target_id = 'input-' ~ field_id ~ ('-0' if is_multi else '') ~ ('-search' if prop.target_class else '') %}
 
-<div class="form-field {{ 'required' if is_required else '' }}" id="field-{{ field_id }}">
+<div class="form-field {{ 'required' if is_required else '' }}" id="field-{{ field_id }}" data-prop-path="{{ prop.path }}">
     <div class="form-label-row">
-        <label for="input-{{ field_id }}" title="{{ prop.path | compact_iri }}">
-            {{ prop.name }}{% if is_required %}<span class="required-marker">*</span>{% endif %}
+        <label for="{{ label_target_id }}" title="{{ prop.path | compact_iri }}">
+            {{ prop.name }}{% if is_required %}<span class="required-marker" aria-hidden="true">*</span>{% endif %}
         </label>
         {% if prop.helptext %}
         <button type="button" class="btn-helptext-toggle"
-                onclick="SemPKM.toggleFieldHelp('{{ field_id }}')" title="Show help">
-            <i data-lucide="help-circle"></i>
+                data-action="toggle-field-help" data-field-id="{{ field_id }}" title="Show help" aria-label="Show help for {{ prop.name }}">
+            <i data-lucide="help-circle" aria-hidden="true"></i>
         </button>
         {% endif %}
     </div>
 
     {% if prop.description %}
-    <small class="field-help">{{ prop.description }}</small>
+    <small class="field-help" id="help-{{ field_id }}">{{ prop.description }}</small>
     {% elif 'title' in prop.path %}
-    <small class="field-help">The display name for this object.</small>
+    <small class="field-help" id="help-{{ field_id }}">The display name for this object.</small>
     {% elif 'comment' in prop.path or prop.name == 'Description' %}
-    <small class="field-help">A short description or summary.</small>
+    <small class="field-help" id="help-{{ field_id }}">A short description or summary.</small>
     {% elif 'status' in prop.path|lower or prop.name == 'Status' %}
-    <small class="field-help">Track where this stands right now.</small>
+    <small class="field-help" id="help-{{ field_id }}">Track where this stands right now.</small>
     {% elif 'priority' in prop.path|lower or prop.name == 'Priority' %}
-    <small class="field-help">How urgent or important this is.</small>
+    <small class="field-help" id="help-{{ field_id }}">How urgent or important this is.</small>
     {% elif prop.target_class %}
-    <small class="field-help">Search and link to an existing {{ prop.name|lower }}.</small>
+    <small class="field-help" id="help-{{ field_id }}">Search and link to an existing {{ prop.name|lower }}.</small>
     {% elif 'tags' in prop.path or 'keywords' in prop.path %}
-    <small class="field-help">Add tags to help organize and find this object.</small>
+    <small class="field-help" id="help-{{ field_id }}">Add tags to help organize and find this object.</small>
     {% endif %}
 
     {% if prop.helptext %}
@@ -66,24 +68,24 @@
         {# Tags property (bpkm:tags or schema:keywords): add tag-pill-item class for pill styling (phase 19-02) #}
         <div class="multi-value-item {{ 'tag-pill-item' if ('tags' in prop.path or 'keywords' in prop.path) else '' }}">
             {{ _render_input(prop, field_id, val, loop.index0, is_required and loop.index0 == 0, false, ref_labels) }}
-            <button type="button" class="btn-remove-value" onclick="SemPKM.removeMultiValue(this)" title="Remove">&times;</button>
+            <button type="button" class="btn-remove-value" data-action="remove-multi-value" title="Remove" aria-label="Remove {{ prop.name }} value">&times;</button>
         </div>
         {% endfor %}
         {% else %}
         {# Show one empty input for new entries #}
         <div class="multi-value-item {{ 'tag-pill-item' if ('tags' in prop.path or 'keywords' in prop.path) else '' }}">
             {{ _render_input(prop, field_id, display_value, 0, is_required, is_default, ref_labels) }}
-            <button type="button" class="btn-remove-value" onclick="SemPKM.removeMultiValue(this)" title="Remove">&times;</button>
+            <button type="button" class="btn-remove-value" data-action="remove-multi-value" title="Remove" aria-label="Remove {{ prop.name }} value">&times;</button>
         </div>
         {% endif %}
     </div>
-    <button type="button" class="btn-add-value" onclick="SemPKM.addMultiValue('{{ field_id }}', '{{ prop.path }}')">+ Add {{ prop.name }}</button>
+    <button type="button" class="btn-add-value" data-action="add-multi-value" data-field-id="{{ field_id }}" data-prop-path="{{ prop.path }}">+ Add {{ prop.name }}</button>
     {% else %}
     {# Single-valued property #}
     {{ _render_input(prop, field_id, display_value, none, is_required, is_default, ref_labels) }}
     {% endif %}
 
-    <div class="field-validation" id="validation-{{ field_id }}"></div>
+    <div class="field-validation" id="validation-{{ field_id }}" role="status" aria-live="polite"></div>
 </div>
 {% endmacro %}
 
@@ -114,6 +116,11 @@
                name="q"
                id="{{ input_id }}-search"
                class="form-input reference-search {{ css_class }}"
+               role="combobox"
+               aria-autocomplete="list"
+               aria-expanded="false"
+               aria-controls="suggestions-{{ field_id }}{{ '-' ~ index if index is not none else '' }}"
+               aria-describedby="help-{{ field_id }} validation-{{ field_id }}"
                placeholder="Search {{ prop.name }}..."
                value="{{ ref_display }}"
                autocomplete="off"
@@ -125,7 +132,7 @@
                hx-swap="innerHTML"
                hx-vals='{"field_id": "{{ field_id }}", "index": {{ index if index is not none else "null" }}}'>
         <input type="hidden" id="{{ input_id }}-hidden" name="{{ input_name }}" value="{{ current_value | default('', true) }}">
-        <div id="suggestions-{{ field_id }}{{ '-' ~ index if index is not none else '' }}" class="suggestions-dropdown"></div>
+        <div id="suggestions-{{ field_id }}{{ '-' ~ index if index is not none else '' }}" class="suggestions-dropdown" role="listbox"></div>
     </div>
 
 {% elif prop.datatype == 'http://www.w3.org/2001/XMLSchema#date' %}
@@ -183,6 +190,11 @@
                name="{{ input_name }}"
                id="{{ input_id }}"
                class="form-input {{ css_class }}"
+               role="combobox"
+               aria-autocomplete="list"
+               aria-expanded="false"
+               aria-controls="tag-suggestions-{{ field_id }}{{ '-' ~ index if index is not none else '' }}"
+               aria-describedby="help-{{ field_id }} validation-{{ field_id }}"
                value="{{ current_value | default('', true) }}"
                autocomplete="off"
                placeholder="Type to search tags..."
@@ -192,8 +204,15 @@
                hx-swap="innerHTML"
                {{ 'required' if is_required else '' }}>
         <div id="tag-suggestions-{{ field_id }}{{ '-' ~ index if index is not none else '' }}"
-             class="suggestions-dropdown"></div>
+             class="suggestions-dropdown" role="listbox"></div>
     </div>
+
+{% elif (prop.name and prop.name.lower() == 'body') or prop.path.endswith(':body') or prop.path.endswith('/body') %}
+    {# Long-text body property: multi-line textarea (e.g. create form) #}
+    <textarea name="{{ input_name }}" id="{{ input_id }}"
+              class="form-input form-textarea {{ css_class }}"
+              rows="4"
+              {{ 'required' if is_required else '' }}>{{ current_value | default('', true) }}</textarea>
 
 {% else %}
     {# Default: xsd:string or no datatype #}
@@ -211,7 +230,7 @@
       if (typeof SemPKM.initRecurrenceEditor === 'function') { _initRR(); }
       else {
         var s = document.createElement('script');
-        s.src = '/js/recurrence-editor.js';
+        s.src = {{ 'recurrence-editor.js' | asset_url | tojson }};
         s.onload = _initRR;
         document.head.appendChild(s);
       }
@@ -227,7 +246,7 @@
       if (typeof SemPKM.initExdateEditor === 'function') { _initEX(); }
       else {
         var s = document.createElement('script');
-        s.src = '/js/recurrence-editor.js';
+        s.src = {{ 'recurrence-editor.js' | asset_url | tojson }};
         s.onload = _initEX;
         document.head.appendChild(s);
       }

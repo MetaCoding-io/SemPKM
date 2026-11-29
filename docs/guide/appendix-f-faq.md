@@ -193,7 +193,7 @@ See the "Backup and Restore" section in [Chapter 21: Production Deployment](21-p
 ### How do I reset everything and start fresh?
 
 - **Reset users and settings only:** Run `./scripts/reset-instance.sh`. This preserves triplestore data (objects, events) but wipes user accounts and the setup token.
-- **Full reset including data:** Run `docker compose down -v` to remove all Docker volumes, then `docker compose up -d` to start fresh.
+- **Full reset including data:** The data volumes are external, so `docker compose down -v` does not touch them. Follow the reset steps in [Installation and Setup](03-installation-and-setup.md#stopping-and-restarting): stop the stack, remove and recreate `sempkm_rdf4j_data` and `sempkm_sempkm_data`, then run `docker compose up -d`.
 
 ### Can I use SemPKM without Docker?
 

@@ -39,19 +39,19 @@
                     hx-swap="innerHTML"
                     hx-headers='{"X-Refresh-Inbox": "true"}'>Decline</button>
             {% elif notif.type == 'Announce' %}
-            <button class="primary" onclick="dismissNotification('{{ notif.id }}', 'acted')">Import</button>
+            <button class="primary" data-action="dismiss-notification" data-notif-id="{{ notif.id }}" data-status="acted">Import</button>
             {% if notif.object_iri %}
-            <a href="/browser?iri={{ notif.object_iri }}" class="notification-link-btn">Open</a>
+            <a href="/browser/?iri={{ notif.object_iri }}" class="notification-link-btn">Open</a>
             {% endif %}
-            <button onclick="dismissNotification('{{ notif.id }}')">Dismiss</button>
+            <button data-action="dismiss-notification" data-notif-id="{{ notif.id }}">Dismiss</button>
             {% elif notif.type == 'Update' %}
-            <button class="primary" onclick="syncFromNotification('{{ notif.id }}', '{{ notif.target }}')">Sync Now</button>
-            <button onclick="dismissNotification('{{ notif.id }}')">Dismiss</button>
+            <button class="primary" data-action="sync-from-notification" data-notif-id="{{ notif.id }}" data-target="{{ notif.target }}">Sync Now</button>
+            <button data-action="dismiss-notification" data-notif-id="{{ notif.id }}">Dismiss</button>
             {% else %}
             {% if notif.state == 'unread' %}
-            <button onclick="markNotificationRead('{{ notif.id }}')">Mark Read</button>
+            <button data-action="mark-notification-read" data-notif-id="{{ notif.id }}">Mark Read</button>
             {% endif %}
-            <button onclick="dismissNotification('{{ notif.id }}')">Dismiss</button>
+            <button data-action="dismiss-notification" data-notif-id="{{ notif.id }}">Dismiss</button>
             {% endif %}
         </div>
     </div>

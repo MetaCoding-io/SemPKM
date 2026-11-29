@@ -36,18 +36,20 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;0,9..40,800;1,9..40,400&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<noscript><link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;0,9..40,800;1,9..40,400&display=swap" rel="stylesheet"></noscript>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;0,9..40,800;1,9..40,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;0,9..40,800;1,9..40,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"></noscript>
 <link rel="stylesheet" href="styles.css">
 <style>
-  /* Critical: prevent FOUC on hero while font loads */
-  .hero-title { opacity: 0; animation: fadeUp 0.7s 0.1s forwards; }
-  .hero-subtitle { opacity: 0; animation: fadeUp 0.7s 0.25s forwards; }
-  .hero-actions { opacity: 0; animation: fadeUp 0.7s 0.4s forwards; }
-  .hero-note { opacity: 0; animation: fadeUp 0.7s 0.55s forwards; }
+  /* Subtle entrance transform without opacity:0 so LCP text renders immediately */
+  @media (prefers-reduced-motion: no-preference) {
+    .hero-title { animation: fadeUp 0.5s ease-out both; }
+    .hero-subtitle { animation: fadeUp 0.5s 0.08s ease-out both; }
+    .hero-actions { animation: fadeUp 0.5s 0.16s ease-out both; }
+    .hero-note { animation: fadeUp 0.5s 0.24s ease-out both; }
+  }
   @keyframes fadeUp {
-    from { opacity: 0; transform: translateY(20px); }
-    to { opacity: 1; transform: translateY(0); }
+    from { transform: translateY(12px); }
+    to { transform: translateY(0); }
   }
 </style>
 </head>
@@ -57,10 +59,10 @@
 <nav class="nav">
   <div class="nav-inner">
     <a href="#" class="nav-logo">Sem<span>PKM</span></a>
-    <button class="nav-toggle" aria-label="Toggle menu">
+    <button class="nav-toggle" aria-label="Toggle menu" aria-expanded="false" aria-controls="site-nav-links">
       <span></span><span></span><span></span>
     </button>
-    <ul class="nav-links">
+    <ul class="nav-links" id="site-nav-links">
       <li><a href="#why">Why SemPKM</a></li>
       <li><a href="#features">Features</a></li>
       <li><a href="walkthroughs/index.html">Walkthroughs</a></li>
@@ -74,7 +76,7 @@
       </li>
       <li><a href="#roadmap">Roadmap</a></li>
       <li><a href="guide/index.html">User Guide</a></li>
-      <li><a href="https://github.com/metacoding-io/sempkm" class="nav-github" aria-label="GitHub" target="_blank" rel="noopener">
+      <li><a href="https://github.com/MetaCoding-io/SemPKM" class="nav-github" aria-label="GitHub" target="_blank" rel="noopener">
         <svg viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
       </a></li>
       <li><a href="https://demo.sempkm.app" class="nav-cta">Try Demo</a></li>
@@ -259,9 +261,8 @@
         <h3>Basic PKM</h3>
         <p class="kit-types">7 types — Notes, Projects, Tasks, Events, Milestones, Concepts, People</p>
         <p>A general-purpose starter for personal knowledge management. Organize your notes, track projects, and link everything together.</p>
-        <div class="feature-shot feature-shot-placeholder">
-          <span class="model-shot-icon">📋</span>
-          <span>Screenshot coming soon</span>
+        <div class="feature-shot">
+          <img src="screenshots/01-workspace-overview-dark.png" width="1440" height="900" loading="lazy" alt="Basic PKM mental model in the SemPKM workspace showing Projects, People, Notes, Concepts, Tasks, Events, and Milestones">
         </div>
       </div>
       <div class="feature-pane" id="mp-personal-crm" role="tabpanel" aria-labelledby="mt-personal-crm" hidden>
@@ -424,16 +425,15 @@
       <div class="feature-pane" id="fp-spatial-canvas" role="tabpanel" aria-labelledby="ft-spatial-canvas" hidden>
         <h3>Spatial Canvas</h3>
         <p>Drag objects onto an infinite surface. Arrange ideas visually, flip between detail and layout, think in two dimensions.</p>
-        <div class="feature-shot feature-shot-placeholder">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent-orange)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/></svg>
-          <span>Screenshot coming soon</span>
+        <div class="feature-shot">
+          <img src="screenshots/05-canvas-dark.png" width="1440" height="900" loading="lazy" alt="Spatial Canvas 2.1 with typed RDF cards, semantic edges, Smart Frames, and AI Convo Notes in dark mode">
         </div>
       </div>
       <div class="feature-pane" id="fp-command-palette" role="tabpanel" aria-labelledby="ft-command-palette" hidden>
         <h3>Command Palette</h3>
-        <p>Press Ctrl+K to navigate, search, and trigger actions. Keyboard-driven workflow for power users.</p>
+        <p>Press Alt+K or F1 to navigate, search, and trigger actions. Keyboard-driven workflow for power users.</p>
         <div class="feature-shot">
-          <img src="screenshots/04-command-palette-dark.png" width="1440" height="900" loading="lazy" alt="The command palette open over the workspace">
+          <img src="screenshots/09-command-palette-dark.png" width="1440" height="900" loading="lazy" alt="The command palette open over the workspace">
         </div>
       </div>
       <div class="feature-pane" id="fp-full-history-and-undo" role="tabpanel" aria-labelledby="ft-full-history-and-undo" hidden>
@@ -453,9 +453,8 @@
       <div class="feature-pane" id="fp-obsidian-compatible" role="tabpanel" aria-labelledby="ft-obsidian-compatible" hidden>
         <h3>Obsidian Compatible</h3>
         <p>Mount your knowledge graph via WebDAV. Browse and edit alongside your vault &mdash; Markdown files, typed frontmatter, all synced.</p>
-        <div class="feature-shot feature-shot-placeholder">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent-orange)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 11-7.778 7.778 5.5 5.5 0 017.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
-          <span>Screenshot coming soon</span>
+        <div class="feature-shot">
+          <img src="screenshots/21-vfs-browser-dark.png" width="1440" height="900" loading="lazy" alt="SemPKM Virtual Filesystem browser exposing typed Markdown files over WebDAV">
         </div>
       </div>
       <div class="feature-pane" id="fp-dashboards-and-workflows" role="tabpanel" aria-labelledby="ft-dashboards-and-workflows" hidden>
@@ -928,14 +927,14 @@
     <div class="footer-left">&copy; MetaCoding Solutions, LLC 2026. All rights reserved.</div>
     <ul class="footer-links">
       <li><a href="guide/index.html">User Guide</a></li>
-      <li><a href="https://github.com/metacoding-io/sempkm" target="_blank" rel="noopener">GitHub</a></li>
+      <li><a href="https://github.com/MetaCoding-io/SemPKM" target="_blank" rel="noopener">GitHub</a></li>
       <li><a href="#features">Features</a></li>
       <li><a href="walkthroughs/index.html">Walkthroughs</a></li>
       <li><a href="#kits">Mental Models</a></li>
       <li><a href="#roadmap">Roadmap</a></li>
     </ul>
     <ul class="footer-social">
-      <li><a href="https://github.com/metacoding-io/sempkm" aria-label="GitHub" target="_blank" rel="noopener">
+      <li><a href="https://github.com/MetaCoding-io/SemPKM" aria-label="GitHub" target="_blank" rel="noopener">
         <svg viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
       </a></li>
     </ul>
@@ -964,20 +963,36 @@
 // ── Showcase tabs (features + mental models) ──
 (function() {
   document.querySelectorAll('.features-showcase').forEach(function(section) {
-    var tabs = section.querySelectorAll('.feature-tab');
-    function activate(tab) {
+    var tabs = Array.prototype.slice.call(section.querySelectorAll('.feature-tab'));
+    function activate(tab, moveFocus) {
       tabs.forEach(function(t) {
         var active = t === tab;
         t.classList.toggle('feature-tab-active', active);
         t.setAttribute('aria-selected', active ? 'true' : 'false');
+        t.setAttribute('tabindex', active ? '0' : '-1');
         var pane = document.getElementById(t.getAttribute('aria-controls'));
         if (pane) pane.hidden = !active;
       });
+      if (moveFocus) tab.focus();
     }
-    tabs.forEach(function(t) {
-      t.addEventListener('click', function() { activate(t); });
-      t.addEventListener('mouseenter', function() { activate(t); });
-      t.addEventListener('focus', function() { activate(t); });
+    tabs.forEach(function(t, idx) {
+      t.setAttribute('tabindex', t.classList.contains('feature-tab-active') ? '0' : '-1');
+      t.addEventListener('click', function() { activate(t, false); });
+      t.addEventListener('keydown', function(e) {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          activate(tabs[(idx + 1) % tabs.length], true);
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          activate(tabs[(idx - 1 + tabs.length) % tabs.length], true);
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          activate(tabs[0], true);
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          activate(tabs[tabs.length - 1], true);
+        }
+      });
     });
   });
 })();
@@ -987,7 +1002,8 @@
   var toggle = document.querySelector('.nav-toggle');
   var links = document.querySelector('.nav-links');
   toggle.addEventListener('click', function() {
-    links.classList.toggle('open');
+    var open = links.classList.toggle('open');
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
   });
 
   var dropdown = document.querySelector('.nav-dropdown');

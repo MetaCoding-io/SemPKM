@@ -4,6 +4,11 @@
 
 {% block layout_class %}workspace-layout{% endblock %}
 
+{% block page_css %}
+<link rel="stylesheet" href="{{ 'settings.css' | asset_url }}">
+<link rel="stylesheet" href="{{ 'forms.css' | asset_url }}">
+{% endblock page_css %}
+
 {% block content %}
 {% include "browser/settings_page.html" %}
 {% endblock %}

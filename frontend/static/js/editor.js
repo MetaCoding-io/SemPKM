@@ -2,34 +2,545 @@
  * SemPKM CodeMirror 6 Markdown Editor
  *
  * Uses the locally vendored CodeMirror bundle (window.CM_Markdown) which is
- * loaded as a <script> tag from the codemirror-markdown vendor bundle.
- * Provides Markdown syntax highlighting, Ctrl+S save, and dirty state tracking.
+ * loaded via script tag or lazy-loaded via window.SemPKM.lazyLoad.ensureCodeMirror().
+ * Configured as a clean distraction-free writing surface (hidden IDE gutters/line
+ * numbers by default, line wrapping, editorial reading measure) while preserving
+ * Markdown syntax highlighting, formatting shortcuts, Ctrl+S save, and dirty tracking.
  */
 
-// Read from the vendored IIFE bundle (codemirror-markdown.min.js sets window.CM_Markdown)
-var { EditorView, keymap } = window.CM_Markdown;
-var { EditorState } = window.CM_Markdown;
-var { basicSetup } = window.CM_Markdown;
-var { markdown } = window.CM_Markdown;
+var _editorTheme = null;
 
-// --- Unified CM6 theme using CSS custom properties (auto-adapts to light/dark) ---
-var editorTheme = EditorView.theme({
-  '&': { backgroundColor: 'var(--color-surface)', color: 'var(--color-text)' },
-  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--color-accent)' },
-  '.cm-gutters': {
-    backgroundColor: 'var(--color-surface-raised)',
-    color: 'var(--color-text-faint)',
-    borderRight: '1px solid var(--color-border)'
-  },
-  '.cm-activeLineGutter': { backgroundColor: 'var(--color-surface-recessed)' },
-  '.cm-activeLine': { backgroundColor: 'var(--color-surface-recessed)' },
-  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': {
-    backgroundColor: 'var(--color-surface-hover)'
-  }
-});
+function _getCM() {
+  return window.CM_Markdown || null;
+}
+
+/**
+ * Build the unified CM6 writing-surface theme lazily once CM_Markdown is available.
+ * Auto-adapts to light/dark themes via CSS custom properties.
+ */
+function _getEditorTheme(EditorView) {
+  if (_editorTheme) return _editorTheme;
+  _editorTheme = EditorView.theme({
+    '&': {
+      backgroundColor: 'var(--color-surface)',
+      color: 'var(--color-text)',
+      fontFamily: 'var(--font-sans, inherit)',
+      fontSize: '0.97rem',
+      lineHeight: '1.7'
+    },
+    '.cm-scroller': {
+      fontFamily: 'inherit',
+      lineHeight: '1.7',
+      overflow: 'auto'
+    },
+    '.cm-content': {
+      maxWidth: '72ch',
+      margin: '0 auto',
+      padding: '20px 28px',
+      caretColor: 'var(--color-accent)'
+    },
+    '.cm-line': {
+      padding: '0 2px'
+    },
+    '.cm-cursor, .cm-dropCursor': {
+      borderLeftColor: 'var(--color-accent)',
+      borderLeftWidth: '2px'
+    },
+    // Writing surface: hide IDE line numbers and fold gutters by default.
+    // Containers with .cm-show-gutters opt back into gutter display.
+    '.cm-gutters': {
+      display: 'none',
+      backgroundColor: 'var(--color-surface-raised)',
+      color: 'var(--color-text-faint)',
+      borderRight: '1px solid var(--color-border-subtle, var(--color-border))'
+    },
+    '.cm-activeLineGutter': { backgroundColor: 'var(--color-surface-recessed)' },
+    '.cm-activeLine': { backgroundColor: 'transparent' },
+    '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': {
+      backgroundColor: 'var(--color-accent-subtle, var(--color-surface-hover))'
+    },
+    '&.cm-focused': {
+      outline: 'none'
+    }
+  });
+  return _editorTheme;
+}
 
 // Track active editor instances by object IRI
 var editors = {};
+
+// ---------------------------------------------------------------------------
+// [[wikilink]] Autocomplete Helpers & Floating Controller
+// ---------------------------------------------------------------------------
+
+/**
+ * Inspect the current line before cursorPos for an unclosed `[[query` token.
+ * Ignores image embeds (`![[`) and already-closed `[[...]]` spans.
+ *
+ * @param {string} docText - Full document text
+ * @param {number} cursorPos - Caret offset
+ * @returns {{ from: number, queryFrom: number, to: number, query: string } | null}
+ */
+export function findWikilinkContext(docText, cursorPos) {
+  if (typeof docText !== 'string' || typeof cursorPos !== 'number' || cursorPos < 2) {
+    return null;
+  }
+  var lineStart = docText.lastIndexOf('\n', cursorPos - 1) + 1;
+  var beforeCursor = docText.slice(lineStart, cursorPos);
+  var openIdx = beforeCursor.lastIndexOf('[[');
+  if (openIdx === -1) return null;
+
+  // Exclude image embeds `![[`
+  if (openIdx > 0 && beforeCursor[openIdx - 1] === '!') return null;
+
+  var afterOpen = beforeCursor.slice(openIdx + 2);
+  // Abort if already closed or contains brackets/pipe
+  if (afterOpen.indexOf(']]') !== -1 || afterOpen.indexOf('[') !== -1 || afterOpen.indexOf(']') !== -1) {
+    return null;
+  }
+
+  return {
+    from: lineStart + openIdx,
+    queryFrom: lineStart + openIdx + 2,
+    to: cursorPos,
+    query: afterOpen
+  };
+}
+
+/**
+ * Build the replacement range and inserted text for a selected wikilink item.
+ * Cleanly replaces from the opening `[[` through any auto-closed or leftover
+ * trailing `]` / `]]` (including spaces before closing brackets or remaining
+ * text inside an already-closed `[[...|...]]` link) so we never emit stray
+ * `[` or `]` brackets.
+ *
+ * @param {string} docText
+ * @param {{ from: number, to: number }} context
+ * @param {{ title?: string, iri?: string }} item
+ * @returns {{ from: number, to: number, insert: string, anchor: number }}
+ */
+export function buildWikilinkInsert(docText, context, item) {
+  var title = (item && item.title) ? String(item.title).trim() : '';
+  if (!title && item && item.iri) {
+    title = String(item.iri).trim();
+  }
+
+  var from = context.from;
+  var replaceTo = context.to;
+  if (typeof docText === 'string') {
+    var docLen = docText.length;
+    if (from < 0) from = 0;
+    if (from > docLen) from = docLen;
+    if (replaceTo < from) replaceTo = from;
+    if (replaceTo > docLen) replaceTo = docLen;
+
+    var lineEnd = docText.indexOf('\n', replaceTo);
+    if (lineEnd === -1) lineEnd = docLen;
+    var afterCursor = docText.slice(replaceTo, lineEnd);
+
+    if (afterCursor.slice(0, 2) === ']]') {
+      // Auto-closed `[[]]` or `[[query]]`
+      replaceTo += 2;
+    } else if (afterCursor.charAt(0) === ']') {
+      // Single auto-closed or leftover trailing `[[query]`
+      replaceTo += 1;
+    } else {
+      // Handle whitespace before closing brackets (`[[query ]]` / `[[ ]`) or
+      // cursor positioned inside an already-closed wikilink (`[[Ar|ch]]`),
+      // without ever crossing an opening `[` or newline.
+      var closeDouble = afterCursor.match(/^[^\[\]]*\]\]/);
+      if (closeDouble) {
+        replaceTo += closeDouble[0].length;
+      } else {
+        var closeSingleWithSpace = afterCursor.match(/^[ \t]+\]/);
+        if (closeSingleWithSpace) {
+          replaceTo += closeSingleWithSpace[0].length;
+        }
+      }
+    }
+  }
+
+  var insert = '[[' + title + ']]';
+  return {
+    from: from,
+    to: replaceTo,
+    insert: insert,
+    anchor: from + insert.length
+  };
+}
+
+/**
+ * Attach a lightweight floating [[wikilink]] autocomplete popup to a CodeMirror 6 view.
+ * Fetches GET /api/objects/suggest?q=<query>&limit=10 with 120ms debounce.
+ */
+function _createWikilinkController() {
+  var DEBOUNCE_MS = 120;
+  var popup = null;
+  var items = [];
+  var activeIndex = 0;
+  var activeContext = null;
+  var debounceTimer = null;
+  var activeAbort = null;
+  var currentView = null;
+  var isOpen = false;
+  var teardownCallbacks = [];
+
+  function _ensurePopup() {
+    if (popup && popup.isConnected) return popup;
+    popup = document.createElement('div');
+    popup.className = 'sempkm-wikilink-popup';
+    popup.setAttribute('role', 'listbox');
+    popup.setAttribute('aria-label', 'Wikilink object suggestions');
+    popup.hidden = true;
+    if (typeof popup.addEventListener === 'function') {
+      popup.addEventListener('mousedown', function (e) {
+        e.preventDefault();
+      });
+    }
+    if (typeof popup.showPopover === 'function') {
+      try {
+        popup.setAttribute('popover', 'manual');
+      } catch (_) {}
+    }
+    document.body.appendChild(popup);
+    return popup;
+  }
+
+  function _showPopup() {
+    var el = _ensurePopup();
+    el.hidden = false;
+    isOpen = true;
+    if (typeof el.showPopover === 'function' && el.hasAttribute('popover')) {
+      try {
+        if (!el.matches(':popover-open')) el.showPopover();
+      } catch (_) {}
+    }
+  }
+
+  function close() {
+    isOpen = false;
+    activeContext = null;
+    items = [];
+    activeIndex = 0;
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+    if (activeAbort) {
+      activeAbort.abort();
+      activeAbort = null;
+    }
+    if (popup) {
+      if (typeof popup.hidePopover === 'function' && popup.hasAttribute('popover')) {
+        try {
+          if (popup.matches(':popover-open')) popup.hidePopover();
+        } catch (_) {}
+      }
+      popup.hidden = true;
+      popup.innerHTML = '';
+    }
+  }
+
+  function _positionPopup(view, ctx) {
+    if (!popup || !view || !ctx) return;
+    var coords = view.coordsAtPos(ctx.queryFrom) || view.coordsAtPos(ctx.to);
+    if (!coords) return;
+
+    var margin = 8;
+    var popupWidth = popup.offsetWidth || 280;
+    var popupHeight = popup.offsetHeight || 200;
+    var left = Math.min(Math.max(margin, coords.left), Math.max(margin, window.innerWidth - popupWidth - margin));
+    var top = coords.bottom + 4;
+    if (top + popupHeight > window.innerHeight - margin && coords.top - popupHeight - 4 > margin) {
+      top = coords.top - popupHeight - 4;
+    }
+    popup.style.left = Math.round(left) + 'px';
+    popup.style.top = Math.round(top) + 'px';
+  }
+
+  function _accept(index) {
+    if (!currentView || !activeContext || !items.length) return false;
+    var chosen = items[index];
+    if (!chosen) return false;
+
+    var docText = currentView.state.doc.toString();
+    var sel = currentView.state.selection.main;
+    var liveCtx = findWikilinkContext(docText, sel.head) || activeContext;
+    var spec = buildWikilinkInsert(docText, liveCtx, chosen);
+    currentView.dispatch({
+      changes: { from: spec.from, to: spec.to, insert: spec.insert },
+      selection: { anchor: spec.anchor }
+    });
+    close();
+    currentView.focus();
+    return true;
+  }
+
+  function _render() {
+    var el = _ensurePopup();
+    el.innerHTML = '';
+
+    if (!items.length) {
+      var empty = document.createElement('div');
+      empty.className = 'sempkm-wikilink-empty';
+      empty.textContent = 'No matching objects';
+      el.appendChild(empty);
+      _showPopup();
+      _positionPopup(currentView, activeContext);
+      return;
+    }
+
+    items.forEach(function (item, idx) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sempkm-wikilink-option' + (idx === activeIndex ? ' is-active' : '');
+      btn.setAttribute('role', 'option');
+      btn.setAttribute('aria-selected', idx === activeIndex ? 'true' : 'false');
+
+      var iconSpan = document.createElement('span');
+      iconSpan.className = 'sempkm-wikilink-icon';
+      if (item.typeColor) iconSpan.style.setProperty('--type-color', item.typeColor);
+      var ico = document.createElement('i');
+      ico.setAttribute('data-lucide', item.typeIcon || 'circle');
+      iconSpan.appendChild(ico);
+
+      var titleSpan = document.createElement('span');
+      titleSpan.className = 'sempkm-wikilink-title';
+      titleSpan.textContent = item.title || item.iri;
+
+      var typeSpan = document.createElement('span');
+      typeSpan.className = 'sempkm-wikilink-type';
+      typeSpan.textContent = item.typeLabel || 'Object';
+
+      btn.appendChild(iconSpan);
+      btn.appendChild(titleSpan);
+      btn.appendChild(typeSpan);
+
+      btn.addEventListener('mousedown', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        _accept(idx);
+      });
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (isOpen) {
+          _accept(idx);
+        }
+      });
+      btn.addEventListener('mouseenter', function () {
+        activeIndex = idx;
+        _updateActiveClass();
+      });
+      el.appendChild(btn);
+    });
+
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+      window.lucide.createIcons({ root: el });
+    }
+    _showPopup();
+    _positionPopup(currentView, activeContext);
+  }
+
+  function _updateActiveClass() {
+    if (!popup) return;
+    var opts = popup.querySelectorAll('.sempkm-wikilink-option');
+    opts.forEach(function (opt, i) {
+      var active = i === activeIndex;
+      opt.classList.toggle('is-active', active);
+      opt.setAttribute('aria-selected', active ? 'true' : 'false');
+      if (active && typeof opt.scrollIntoView === 'function') {
+        opt.scrollIntoView({ block: 'nearest' });
+      }
+    });
+  }
+
+  function _fetchSuggestions(query, view, ctx) {
+    if (activeAbort) {
+      activeAbort.abort();
+      activeAbort = null;
+    }
+    var controller = new AbortController();
+    activeAbort = controller;
+    var url = '/api/objects/suggest?q=' + encodeURIComponent(query) + '&limit=10';
+    var fetchFn = (window.SemPKM && window.SemPKM.apiFetch) || window.apiFetch;
+    var reqPromise = typeof fetchFn === 'function'
+      ? fetchFn(url, { signal: controller.signal, credentials: 'same-origin', silent: true })
+      : fetch(url, { signal: controller.signal, credentials: 'same-origin' });
+
+    reqPromise
+      .then(function (resp) {
+        if (!resp || !resp.ok) return [];
+        return resp.json();
+      })
+      .then(function (data) {
+        if (controller.signal.aborted) return;
+        // Re-verify cursor is still inside the same wikilink context
+        if (!view || !view.state) return;
+        var sel = view.state.selection.main;
+        if (!sel.empty) { close(); return; }
+        var latestCtx = findWikilinkContext(view.state.doc.toString(), sel.head);
+        if (!latestCtx || latestCtx.from !== ctx.from) {
+          close();
+          return;
+        }
+        activeContext = latestCtx;
+        currentView = view;
+        items = Array.isArray(data) ? data : [];
+        activeIndex = 0;
+        _render();
+      })
+      .catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        close();
+      });
+  }
+
+  function onUpdate(update) {
+    if (!update.docChanged && !update.selectionSet) return;
+    currentView = update.view;
+    var sel = update.state.selection.main;
+    if (!sel.empty) {
+      if (isOpen) close();
+      return;
+    }
+    var ctx = findWikilinkContext(update.state.doc.toString(), sel.head);
+    if (!ctx) {
+      if (isOpen || debounceTimer || activeAbort) close();
+      return;
+    }
+    activeContext = ctx;
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(function () {
+      debounceTimer = null;
+      _fetchSuggestions(ctx.query, update.view, ctx);
+    }, DEBOUNCE_MS);
+  }
+
+  function onKeydown(event) {
+    if (!isOpen) return false;
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (typeof event.stopImmediatePropagation === 'function') {
+        event.stopImmediatePropagation();
+      }
+      if (items.length > 0) {
+        activeIndex = (activeIndex + 1) % items.length;
+        _updateActiveClass();
+      }
+      return true;
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (typeof event.stopImmediatePropagation === 'function') {
+        event.stopImmediatePropagation();
+      }
+      if (items.length > 0) {
+        activeIndex = (activeIndex - 1 + items.length) % items.length;
+        _updateActiveClass();
+      }
+      return true;
+    }
+    if (event.key === 'Enter' || event.key === 'Tab') {
+      if (items.length > 0) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (typeof event.stopImmediatePropagation === 'function') {
+          event.stopImmediatePropagation();
+        }
+        return _accept(activeIndex);
+      }
+      close();
+      return false;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (typeof event.stopImmediatePropagation === 'function') {
+        event.stopImmediatePropagation();
+      }
+      close();
+      return true;
+    }
+    return false;
+  }
+
+  function registerTeardown(fn) {
+    if (typeof fn === 'function') {
+      teardownCallbacks.push(fn);
+    }
+  }
+
+  function destroy() {
+    while (teardownCallbacks.length > 0) {
+      var fn = teardownCallbacks.pop();
+      try { fn(); } catch (_) {}
+    }
+    close();
+    if (popup && popup.parentNode) {
+      popup.parentNode.removeChild(popup);
+    }
+    popup = null;
+    currentView = null;
+  }
+
+  return {
+    get isOpen() { return isOpen; },
+    onUpdate: onUpdate,
+    onKeydown: onKeydown,
+    registerTeardown: registerTeardown,
+    close: close,
+    destroy: destroy
+  };
+}
+
+/**
+ * Apply an inline Markdown formatting action directly to a CodeMirror view.
+ */
+function _applyFormatting(view, action) {
+  var state = view.state;
+  var selection = state.selection.main;
+  var selectedText = state.sliceDoc(selection.from, selection.to);
+
+  var replacement = '';
+  switch (action) {
+    case 'bold':
+      replacement = '**' + (selectedText || 'bold text') + '**';
+      break;
+    case 'italic':
+      replacement = '_' + (selectedText || 'italic text') + '_';
+      break;
+    case 'heading':
+      replacement = '## ' + (selectedText || 'Heading');
+      break;
+    case 'list':
+      replacement = selectedText
+        ? selectedText.split('\n').map(function (line) { return '- ' + line; }).join('\n')
+        : '- list item';
+      break;
+    case 'quote':
+      replacement = selectedText
+        ? selectedText.split('\n').map(function (line) { return '> ' + line; }).join('\n')
+        : '> quote';
+      break;
+    case 'code':
+      replacement = '`' + (selectedText || 'code') + '`';
+      break;
+    case 'link':
+      replacement = '[' + (selectedText || 'link text') + '](url)';
+      break;
+    default:
+      return false;
+  }
+
+  view.dispatch({
+    changes: { from: selection.from, to: selection.to, insert: replacement }
+  });
+  view.focus();
+  return true;
+}
 
 /**
  * Initialize a CodeMirror 6 editor in the specified container.
@@ -37,9 +548,21 @@ var editors = {};
  * @param {string} containerId - DOM element ID for the editor container
  * @param {string} initialContent - Initial Markdown text content
  * @param {string} objectIri - Object IRI for save targeting and dirty tracking
- * @returns {EditorView} The created editor view instance
+ * @returns {EditorView|null} The created editor view instance
  */
 export function initEditor(containerId, initialContent, objectIri) {
+  var cm = _getCM();
+  if (!cm || !cm.EditorView || !cm.EditorState) {
+    console.warn('CodeMirror Markdown bundle not loaded yet');
+    return null;
+  }
+
+  var EditorView = cm.EditorView;
+  var keymap = cm.keymap;
+  var EditorState = cm.EditorState;
+  var basicSetup = cm.basicSetup;
+  var markdown = cm.markdown;
+
   var container = document.getElementById(containerId);
   if (!container) {
     console.warn('Editor container not found:', containerId);
@@ -48,8 +571,7 @@ export function initEditor(containerId, initialContent, objectIri) {
 
   // Destroy existing editor for this object if present
   if (editors[objectIri]) {
-    editors[objectIri].destroy();
-    delete editors[objectIri];
+    destroyEditor(objectIri);
   }
 
   // Clear container content
@@ -57,47 +579,103 @@ export function initEditor(containerId, initialContent, objectIri) {
 
   // Track whether content has changed from the initial state
   var savedContent = initialContent || '';
+  var wikilinkCtrl = _createWikilinkController();
+
+  var extensions = [
+    basicSetup,
+    markdown(),
+    EditorView.lineWrapping,
+    _getEditorTheme(EditorView),
+    EditorView.domEventHandlers({
+      blur: function () {
+        wikilinkCtrl.close();
+        return false;
+      }
+    }),
+    keymap.of([
+      {
+        key: 'Mod-s',
+        run: function () {
+          saveBody(objectIri, view);
+          return true;
+        }
+      },
+      {
+        key: 'Mod-b',
+        run: function () {
+          return _applyFormatting(view, 'bold');
+        }
+      },
+      {
+        key: 'Mod-i',
+        run: function () {
+          return _applyFormatting(view, 'italic');
+        }
+      }
+    ]),
+    // Update listener: track dirty state + trigger [[wikilink]] autocomplete
+    EditorView.updateListener.of(function (update) {
+      if (update.docChanged) {
+        var currentContent = update.state.doc.toString();
+        if (currentContent !== savedContent) {
+          if (typeof window.SemPKM.markDirty === 'function') {
+            window.SemPKM.markDirty(objectIri);
+          }
+        }
+      }
+      wikilinkCtrl.onUpdate(update);
+    })
+  ];
 
   var view = new EditorView({
     state: EditorState.create({
       doc: initialContent || '',
-      extensions: [
-        basicSetup,
-        markdown(),
-        editorTheme,
-        keymap.of([
-          {
-            key: 'Mod-s',
-            run: function () {
-              saveBody(objectIri, view);
-              return true;
-            }
-          }
-        ]),
-        // Update listener: track dirty state on document changes
-        EditorView.updateListener.of(function (update) {
-          if (update.docChanged) {
-            var currentContent = update.state.doc.toString();
-            if (currentContent !== savedContent) {
-              if (typeof window.SemPKM.markDirty === 'function') {
-                window.SemPKM.markDirty(objectIri);
-              }
-            }
-          }
-        })
-      ]
+      extensions: extensions
     }),
     parent: container
   });
 
+  // Intercept navigation/accept keys in the capture phase on view.contentDOM so
+  // CodeMirror's basicSetup/markdown() bubble-phase keymaps never steal Enter,
+  // Tab, ArrowUp, ArrowDown, or Escape while the wikilink popup is open.
+  var onCaptureKeydown = function (e) {
+    if (!wikilinkCtrl.isOpen) return;
+    var key = e.key;
+    if (
+      key === 'ArrowDown' ||
+      key === 'ArrowUp' ||
+      key === 'Enter' ||
+      key === 'Tab' ||
+      key === 'Escape'
+    ) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof e.stopImmediatePropagation === 'function') {
+        e.stopImmediatePropagation();
+      }
+      wikilinkCtrl.onKeydown(e);
+    }
+  };
+  if (view.contentDOM && typeof view.contentDOM.addEventListener === 'function') {
+    view.contentDOM.addEventListener('keydown', onCaptureKeydown, true);
+    wikilinkCtrl.registerTeardown(function () {
+      if (view.contentDOM && typeof view.contentDOM.removeEventListener === 'function') {
+        view.contentDOM.removeEventListener('keydown', onCaptureKeydown, true);
+      }
+    });
+  }
+
+  view._sempkmWikilinkCtrl = wikilinkCtrl;
   editors[objectIri] = view;
 
   // Register cleanup for htmx:beforeCleanupElement
   if (typeof window.SemPKM.registerCleanup === 'function') {
     window.SemPKM.registerCleanup(containerId, function() {
-      if (editors[objectIri]) {
-        editors[objectIri].destroy();
-        delete editors[objectIri];
+      if (editors[objectIri] === view) {
+        destroyEditor(objectIri);
+      } else if (view && view._sempkmWikilinkCtrl) {
+        view._sempkmWikilinkCtrl.destroy();
+        view._sempkmWikilinkCtrl = null;
       }
     });
   }
@@ -119,7 +697,17 @@ export function initEditor(containerId, initialContent, objectIri) {
  */
 async function saveBody(objectIri, view) {
   var content = view.state.doc.toString();
-  var statusEl = document.getElementById('editor-status');
+  var tabEl = (view && view.dom && typeof view.dom.closest === 'function')
+    ? view.dom.closest('.object-tab')
+    : null;
+  var statusEl = tabEl ? tabEl.querySelector('.editor-status') : null;
+  if (!statusEl && window.SemPKM && typeof window.SemPKM.getActiveEditorArea === 'function') {
+    var activeArea = window.SemPKM.getActiveEditorArea();
+    statusEl = activeArea ? activeArea.querySelector('.editor-status') : null;
+  }
+  if (!statusEl) {
+    statusEl = document.getElementById('editor-status') || document.querySelector('.editor-status');
+  }
 
   if (statusEl) {
     statusEl.textContent = 'Saving...';
@@ -163,41 +751,27 @@ async function saveBody(objectIri, view) {
  *
  * @param {string} action - The action name (bold, italic, heading, link)
  */
-export function editorAction(action) {
-  // Find the active editor (from the currently visible object tab)
-  var tab = document.querySelector('.object-tab');
+export function editorAction(action, triggerEl) {
+  // Resolve target tab: clicked toolbar button's tab -> active Dockview pane -> single-tab fallback
+  var tab = (triggerEl && typeof triggerEl.closest === 'function')
+    ? triggerEl.closest('.object-tab')
+    : null;
+  if (!tab && window.SemPKM && typeof window.SemPKM.getActiveEditorArea === 'function') {
+    var activeArea = window.SemPKM.getActiveEditorArea();
+    if (activeArea) {
+      tab = activeArea.querySelector('.object-tab');
+    }
+  }
+  if (!tab) {
+    tab = document.querySelector('.object-tab');
+  }
   if (!tab) return;
 
   var iri = tab.dataset.objectIri;
   var view = editors[iri];
   if (!view) return;
 
-  var state = view.state;
-  var selection = state.selection.main;
-  var selectedText = state.sliceDoc(selection.from, selection.to);
-
-  var replacement = '';
-  switch (action) {
-    case 'bold':
-      replacement = '**' + (selectedText || 'bold text') + '**';
-      break;
-    case 'italic':
-      replacement = '_' + (selectedText || 'italic text') + '_';
-      break;
-    case 'heading':
-      replacement = '## ' + (selectedText || 'Heading');
-      break;
-    case 'link':
-      replacement = '[' + (selectedText || 'link text') + '](url)';
-      break;
-    default:
-      return;
-  }
-
-  view.dispatch({
-    changes: { from: selection.from, to: selection.to, insert: replacement }
-  });
-  view.focus();
+  _applyFormatting(view, action);
 }
 
 /**
@@ -217,6 +791,10 @@ export function getEditor(objectIri) {
  */
 export function destroyEditor(objectIri) {
   if (editors[objectIri]) {
+    if (editors[objectIri]._sempkmWikilinkCtrl) {
+      editors[objectIri]._sempkmWikilinkCtrl.destroy();
+      editors[objectIri]._sempkmWikilinkCtrl = null;
+    }
     editors[objectIri].destroy();
     delete editors[objectIri];
   }
@@ -230,3 +808,5 @@ window.SemPKM.initEditor = initEditor;
 window.SemPKM.editorAction = editorAction;
 window.SemPKM.getEditor = getEditor;
 window.SemPKM.destroyEditor = destroyEditor;
+window.SemPKM.findWikilinkContext = findWikilinkContext;
+window.SemPKM.buildWikilinkInsert = buildWikilinkInsert;

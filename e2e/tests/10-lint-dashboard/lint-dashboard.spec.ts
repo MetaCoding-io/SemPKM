@@ -164,8 +164,8 @@ test.describe('Lint Dashboard', () => {
     // Verify sort options exist
     const options = await sortSelect.locator('option').allInnerTexts();
     expect(options.length).toBeGreaterThanOrEqual(2);
-    expect(options).toContain('Sort: Severity');
-    expect(options).toContain('Sort: Object');
+    expect(options).toContain('Severity');
+    expect(options).toContain('Object');
 
     // Change sort to "object"
     await sortSelect.selectOption('object');

@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, TypeAdapter, field_validator
 from rdflib import URIRef
+from slowapi.util import get_remote_address
 
 from app.auth.dependencies import require_role_or_api, scope_required
 from app.auth.models import User
@@ -96,8 +97,67 @@ def _parse_commands(body: Any) -> list[Command]:
         raise CommandError("Request body must be a JSON object or array")
 
 
+# Param fields eligible for @slot:<name> batch IRI resolution per command type
+_SLOT_RESOLVABLE_FIELDS: dict[str, tuple[str, ...]] = {
+    "edge.create": ("source", "target"),
+    "body.set": ("iri",),
+    "body.diff": ("iri",),
+    "object.patch": ("iri",),
+}
+
+
+def _resolve_slot_references(cmd: Command, slot_map: dict[str, str]) -> None:
+    """Resolve ``@slot:<name>`` references on supported command params in place.
+
+    Supports ``edge.create`` (``source``, ``target``) as well as ``body.set``,
+    ``body.diff``, and ``object.patch`` (``iri``). Raises ``CommandError`` if
+    a referenced slot has not been bound by a prior ``object.create`` command.
+    """
+    fields = _SLOT_RESOLVABLE_FIELDS.get(cmd.command)
+    if not fields:
+        return
+    for field_name in fields:
+        value = getattr(cmd.params, field_name)
+        if isinstance(value, str) and value.startswith("@slot:"):
+            slot_name = value[6:]  # strip "@slot:" prefix
+            if slot_name not in slot_map:
+                raise CommandError(
+                    f"Unresolved slot reference: @slot:{slot_name}"
+                )
+            resolved_iri = slot_map[slot_name]
+            logger.info("Resolved @slot:%s → %s", slot_name, resolved_iri)
+            object.__setattr__(cmd.params, field_name, resolved_iri)
+
+
+def _command_rate_limit_key(request: Request) -> str:
+    """Rate-limit bucket key distinguishing browser sessions from API callers.
+
+    Authenticated browser sessions (``request.state.auth_method == "session"``
+    or a ``sempkm_session`` cookie without an ``Authorization`` header) receive
+    a ``session:<ip>`` key; Bearer API keys and unauthenticated callers receive
+    an ``api:<ip>`` key. Keeping separate prefixes gives each tier its own
+    bucket and lets ``_command_rate_limit`` select the matching quota.
+    """
+    ip = get_remote_address(request)
+    auth_method = getattr(request.state, "auth_method", None)
+    if auth_method == "session":
+        return f"session:{ip}"
+    if auth_method == "bearer":
+        return f"api:{ip}"
+    if request.cookies.get("sempkm_session") and not request.headers.get("authorization"):
+        return f"session:{ip}"
+    return f"api:{ip}"
+
+
+def _command_rate_limit(key: str) -> str:
+    """Dynamic rate limit for POST /api/commands based on caller tier."""
+    if key.startswith("session:"):
+        return "120/minute"
+    return "20/minute"
+
+
 @router.post("/commands", dependencies=[Depends(scope_required("commands:execute"))])
-@limiter.limit("20/minute")
+@limiter.limit(_command_rate_limit, key_func=_command_rate_limit_key)
 async def execute_commands(
     request: Request,
     user: User = Depends(require_role_or_api("owner", "member")),
@@ -140,22 +200,8 @@ async def execute_commands(
             target_graph = body[0].get("target_graph") if isinstance(body[0], dict) else None
 
         for cmd in commands:
-            # Resolve @slot:name references in edge.create params
-            if cmd.command == "edge.create":
-                for field_name in ("source", "target"):
-                    value = getattr(cmd.params, field_name)
-                    if isinstance(value, str) and value.startswith("@slot:"):
-                        slot_name = value[6:]  # strip "@slot:" prefix
-                        if slot_name not in slot_map:
-                            raise CommandError(
-                                f"Unresolved slot reference: @slot:{slot_name}"
-                            )
-                        resolved_iri = slot_map[slot_name]
-                        logger.info(
-                            "Resolved @slot:%s → %s", slot_name, resolved_iri
-                        )
-                        # Replace the param value with the resolved IRI
-                        object.__setattr__(cmd.params, field_name, resolved_iri)
+            # Resolve @slot:name references before dispatching
+            _resolve_slot_references(cmd, slot_map)
 
             operation = await dispatch(cmd, settings.base_namespace)
             operations.append(operation)

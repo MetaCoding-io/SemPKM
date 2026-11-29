@@ -79,233 +79,300 @@
         });
       }
 
-      var cy = cytoscape({
-        container: document.getElementById('ontology-cy'),
-        elements: elements,
-        style: [
-          {
-            selector: 'node',
-            style: {
-              'background-color': 'data(color)',
-              'label': 'data(label)',
-              'text-valign': 'bottom',
-              'text-halign': 'center',
-              'font-size': '11px',
-              'width': 40,
-              'height': 40,
-              'border-width': 2,
-              'border-color': '#999',
-              'text-margin-y': 5,
-              'color': '#333'
-            }
-          },
-          {
-            selector: 'edge',
-            style: {
-              'curve-style': 'bezier',
-              'target-arrow-shape': 'triangle',
-              'target-arrow-color': '#bbb',
-              'line-color': '#ccc',
-              'width': 1.5,
-              'label': 'data(label)',
-              'font-size': '9px',
-              'text-rotation': 'autorotate',
-              'color': '#888',
-              'text-background-color': '#fff',
-              'text-background-opacity': 0.85,
-              'text-background-padding': '2px'
-            }
-          },
-          {
-            selector: 'edge[edge_type = "subclass"]',
-            style: {
-              'line-style': 'dashed',
-              'line-dash-pattern': [6, 3],
-              'line-color': '#94a3b8',
-              'target-arrow-shape': 'triangle',
-              'target-arrow-color': '#94a3b8',
-              'target-arrow-fill': 'hollow',
-              'width': 1.5,
-              'label': '',
-              'arrow-scale': 1.2
-            }
-          },
-          {
-            selector: 'node[external = "yes"]',
-            style: {
-              'shape': 'round-rectangle',
-              'width': 50,
-              'height': 30,
-              'font-size': '10px',
-              'font-style': 'italic',
-              'border-style': 'dashed',
-              'border-width': 1.5,
-              'background-opacity': 0.5
-            }
-          },
-          {
-            selector: 'node.hovered',
-            style: {
-              'width': 46,
-              'height': 46
-            }
-          }
-        ].concat(perNodeStyles),
-        layout: {
-          name: 'dagre',
-          rankDir: 'TB',
-          nodeSep: 40,
-          rankSep: 60,
-          animate: true,
-          animationDuration: 600
-        },
-        minZoom: 0.3,
-        maxZoom: 3,
-        wheelSensitivity: 0.3
-      });
+      function initDiagram(cyFactory) {
+        var cyContainer = document.getElementById('ontology-cy');
+        if (!cyContainer) return;
 
-      // Fit button
-      var fitBtn = document.getElementById('ontology-fit-btn');
-      if (fitBtn) {
-        fitBtn.addEventListener('click', function() {
-          cy.fit(undefined, 30);
+        var cs = getComputedStyle(document.documentElement);
+        var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        var nodeTextColor = (cs.getPropertyValue('--color-text') || '').trim() || (isDark ? '#e2e8f0' : '#333');
+        var edgeTextColor = (cs.getPropertyValue('--color-text-muted') || '').trim() || (isDark ? '#94a3b8' : '#64748b');
+        var edgeBgColor = (cs.getPropertyValue('--color-surface') || '').trim() || (isDark ? '#1e242c' : '#ffffff');
+        var edgeLineColor = isDark ? '#475569' : '#cbd5e1';
+
+        var cy = cyFactory({
+          container: cyContainer,
+          elements: elements,
+          style: [
+            {
+              selector: 'node',
+              style: {
+                'background-color': 'data(color)',
+                'label': 'data(label)',
+                'text-valign': 'bottom',
+                'text-halign': 'center',
+                'font-size': '11px',
+                'width': 40,
+                'height': 40,
+                'border-width': 2,
+                'border-color': '#999',
+                'text-margin-y': 5,
+                'color': nodeTextColor
+              }
+            },
+            {
+              selector: 'edge',
+              style: {
+                'curve-style': 'bezier',
+                'target-arrow-shape': 'triangle',
+                'target-arrow-color': edgeLineColor,
+                'line-color': edgeLineColor,
+                'width': 1.5,
+                'label': 'data(label)',
+                'font-size': '9px',
+                'text-rotation': 'autorotate',
+                'color': edgeTextColor,
+                'text-background-color': edgeBgColor,
+                'text-background-opacity': 0.9,
+                'text-background-padding': '2px'
+              }
+            },
+            {
+              selector: 'edge[edge_type = "subclass"]',
+              style: {
+                'line-style': 'dashed',
+                'line-dash-pattern': [6, 3],
+                'line-color': '#94a3b8',
+                'target-arrow-shape': 'triangle',
+                'target-arrow-color': '#94a3b8',
+                'target-arrow-fill': 'hollow',
+                'width': 1.5,
+                'label': '',
+                'arrow-scale': 1.2
+              }
+            },
+            {
+              selector: 'node[external = "yes"]',
+              style: {
+                'shape': 'round-rectangle',
+                'width': 50,
+                'height': 30,
+                'font-size': '10px',
+                'font-style': 'italic',
+                'border-style': 'dashed',
+                'border-width': 1.5,
+                'background-opacity': 0.5
+              }
+            },
+            {
+              selector: 'node.hovered',
+              style: {
+                'width': 46,
+                'height': 46
+              }
+            }
+          ].concat(perNodeStyles),
+          layout: {
+            name: 'dagre',
+            rankDir: 'TB',
+            nodeSep: 40,
+            rankSep: 60,
+            animate: true,
+            animationDuration: 600
+          },
+          minZoom: 0.3,
+          maxZoom: 3,
+          wheelSensitivity: 0.3
         });
-      }
 
-      // --- Hover popover ---
-      var popover = document.getElementById('ontology-popover');
-      var panel = popover ? popover.closest('.ontology-diagram-panel') : null;
-      var container = document.getElementById('ontology-cy');
-      var hideTimer = null;
-      var showTimer = null;
-
-      function escHtml(s) {
-        var d = document.createElement('span');
-        d.textContent = s;
-        return d.innerHTML;
-      }
-
-      function showPopover(nodeId, pos) {
-        var data = _nodeData[nodeId];
-        if (!data || !popover || !panel) return;
-
-        var html = '<div class="graph-popover-header">' +
-          '<span class="graph-popover-label">' + escHtml(data.label) + '</span>' +
-          '<span class="graph-popover-type" style="background:' + escHtml(data.color) + '">' +
-            (data.external ? 'External type' : data.instance_count + ' instance' + (data.instance_count !== 1 ? 's' : '')) +
-          '</span></div>';
-
-        if (data.properties.length > 0) {
-          html += '<div class="graph-popover-props">';
-          for (var i = 0; i < data.properties.length; i++) {
-            var p = data.properties[i];
-            html += '<div class="graph-popover-prop">' +
-              '<span class="graph-popover-prop-name">' + escHtml(p.name) + '</span>' +
-              '<span class="graph-popover-prop-val">' + escHtml(p.type || 'any') + '</span></div>';
+        var onResize = function() {
+          if (!document.body.contains(cyContainer)) {
+            window.removeEventListener('resize', onResize);
+            return;
           }
-          html += '</div>';
-        } else {
-          html += '<div class="graph-popover-empty">No properties defined</div>';
+          cy.resize();
+        };
+        window.addEventListener('resize', onResize);
+
+        function applyDiagramTheme() {
+          if (!document.body.contains(cyContainer)) return;
+          var tcs = getComputedStyle(document.documentElement);
+          var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+          var nText = (tcs.getPropertyValue('--color-text') || '').trim() || (dark ? '#e2e8f0' : '#333');
+          var eText = (tcs.getPropertyValue('--color-text-muted') || '').trim() || (dark ? '#94a3b8' : '#64748b');
+          var eBg = (tcs.getPropertyValue('--color-surface') || '').trim() || (dark ? '#1e242c' : '#ffffff');
+          var eLine = dark ? '#475569' : '#cbd5e1';
+          cy.style()
+            .selector('node').style('color', nText)
+            .selector('edge').style({
+              'color': eText,
+              'text-background-color': eBg,
+              'line-color': eLine,
+              'target-arrow-color': eLine
+            })
+            .update();
+        }
+        var themeObserver = new MutationObserver(function(mutations) {
+          for (var mi = 0; mi < mutations.length; mi++) {
+            if (mutations[mi].attributeName === 'data-theme') {
+              applyDiagramTheme();
+              break;
+            }
+          }
+        });
+        themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+        if (window.SemPKM && typeof window.SemPKM.registerCleanup === 'function') {
+          window.SemPKM.registerCleanup('ontology-cy', function() {
+            window.removeEventListener('resize', onResize);
+            themeObserver.disconnect();
+            try { cy.destroy(); } catch (_) {}
+          });
         }
 
-        popover.innerHTML = html;
-        popover.style.display = 'block';
-
-        // Position using viewport coordinates (popover has position:fixed)
-        var containerRect = container.getBoundingClientRect();
-        var left = containerRect.left + pos.x + 16;
-        var top = containerRect.top + pos.y - 12;
-
-        popover.style.left = left + 'px';
-        popover.style.top = top + 'px';
-
-        // Adjust if overflowing right edge of viewport
-        var pRect = popover.getBoundingClientRect();
-        if (pRect.right > window.innerWidth - 8) {
-          popover.style.left = (containerRect.left + pos.x - pRect.width - 12) + 'px';
+        // Fit button
+        var fitBtn = document.getElementById('ontology-fit-btn');
+        if (fitBtn) {
+          fitBtn.addEventListener('click', function() {
+            cy.fit(undefined, 30);
+          });
         }
-        // Adjust if overflowing bottom of viewport
-        pRect = popover.getBoundingClientRect();
-        if (pRect.bottom > window.innerHeight - 8) {
-          popover.style.top = (containerRect.top + pos.y - pRect.height + 12) + 'px';
+
+        // --- Hover popover ---
+        var popover = document.getElementById('ontology-popover');
+        var panel = popover ? popover.closest('.ontology-diagram-panel') : null;
+        var container = cyContainer;
+        var hideTimer = null;
+        var showTimer = null;
+
+        function escHtml(s) {
+          var d = document.createElement('span');
+          d.textContent = s;
+          return d.innerHTML;
         }
-      }
 
-      // Node hover events
-      cy.on('mouseover', 'node', function(evt) {
-        evt.target.addClass('hovered');
-        if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
-        var nodeId = evt.target.id();
-        var pos = evt.renderedPosition;
-        if (showTimer) clearTimeout(showTimer);
-        showTimer = setTimeout(function() {
-          showPopover(nodeId, pos);
-        }, 200);
-      });
+        function showPopover(nodeId, pos) {
+          var data = _nodeData[nodeId];
+          if (!data || !popover || !panel) return;
 
-      cy.on('mouseout', 'node', function(evt) {
-        evt.target.removeClass('hovered');
-        if (showTimer) { clearTimeout(showTimer); showTimer = null; }
-        hideTimer = setTimeout(function() {
-          if (popover) popover.style.display = 'none';
-        }, 150);
-      });
-
-      // Edge hover events
-      cy.on('mouseover', 'edge', function(evt) {
-        if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
-        var edgeData = evt.target.data();
-        var pos = evt.renderedPosition;
-        if (showTimer) clearTimeout(showTimer);
-        showTimer = setTimeout(function() {
-          if (!popover || !panel) return;
-          var isSubclass = edgeData.edge_type === 'subclass';
-          var edgeLabel = isSubclass ? 'rdfs:subClassOf' : escHtml(edgeData.label);
-          var bgColor = isSubclass ? '#94a3b8' : '#999';
           var html = '<div class="graph-popover-header">' +
-            '<span class="graph-popover-label">' + edgeLabel + '</span>' +
-            '<span class="graph-popover-type" style="background:' + bgColor + '">' +
-              escHtml(edgeData.domain_label) + ' → ' + escHtml(edgeData.range_label) +
+            '<span class="graph-popover-label">' + escHtml(data.label) + '</span>' +
+            '<span class="graph-popover-type" style="background:' + escHtml(data.color) + '">' +
+              (data.external ? 'External type' : data.instance_count + ' instance' + (data.instance_count !== 1 ? 's' : '')) +
             '</span></div>';
-          if (edgeData.description) {
-            html += '<div class="graph-popover-props">' +
-              '<div class="graph-popover-prop"><span class="graph-popover-prop-name">' +
-              escHtml(edgeData.description) + '</span></div></div>';
+
+          if (data.properties.length > 0) {
+            html += '<div class="graph-popover-props">';
+            for (var i = 0; i < data.properties.length; i++) {
+              var p = data.properties[i];
+              html += '<div class="graph-popover-prop">' +
+                '<span class="graph-popover-prop-name">' + escHtml(p.name) + '</span>' +
+                '<span class="graph-popover-prop-val">' + escHtml(p.type || 'any') + '</span></div>';
+            }
+            html += '</div>';
+          } else {
+            html += '<div class="graph-popover-empty">No properties defined</div>';
           }
+
           popover.innerHTML = html;
           popover.style.display = 'block';
 
+          // Position using viewport coordinates (popover has position:fixed)
           var containerRect = container.getBoundingClientRect();
           var left = containerRect.left + pos.x + 16;
           var top = containerRect.top + pos.y - 12;
+
           popover.style.left = left + 'px';
           popover.style.top = top + 'px';
 
+          // Adjust if overflowing right edge of viewport
           var pRect = popover.getBoundingClientRect();
           if (pRect.right > window.innerWidth - 8) {
             popover.style.left = (containerRect.left + pos.x - pRect.width - 12) + 'px';
           }
+          // Adjust if overflowing bottom of viewport
           pRect = popover.getBoundingClientRect();
           if (pRect.bottom > window.innerHeight - 8) {
             popover.style.top = (containerRect.top + pos.y - pRect.height + 12) + 'px';
           }
-        }, 200);
-      });
+        }
 
-      cy.on('mouseout', 'edge', function(evt) {
-        if (showTimer) { clearTimeout(showTimer); showTimer = null; }
-        hideTimer = setTimeout(function() {
-          if (popover) popover.style.display = 'none';
-        }, 150);
-      });
-
-      // Keep popover visible when mouse enters it
-      if (popover) {
-        popover.addEventListener('mouseenter', function() {
+        // Node hover events
+        cy.on('mouseover', 'node', function(evt) {
+          evt.target.addClass('hovered');
           if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+          var nodeId = evt.target.id();
+          var pos = evt.renderedPosition;
+          if (showTimer) clearTimeout(showTimer);
+          showTimer = setTimeout(function() {
+            showPopover(nodeId, pos);
+          }, 200);
         });
-        popover.addEventListener('mouseleave', function() {
-          popover.style.display = 'none';
+
+        cy.on('mouseout', 'node', function(evt) {
+          evt.target.removeClass('hovered');
+          if (showTimer) { clearTimeout(showTimer); showTimer = null; }
+          hideTimer = setTimeout(function() {
+            if (popover) popover.style.display = 'none';
+          }, 150);
+        });
+
+        // Edge hover events
+        cy.on('mouseover', 'edge', function(evt) {
+          if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+          var edgeData = evt.target.data();
+          var pos = evt.renderedPosition;
+          if (showTimer) clearTimeout(showTimer);
+          showTimer = setTimeout(function() {
+            if (!popover || !panel) return;
+            var isSubclass = edgeData.edge_type === 'subclass';
+            var edgeLabel = isSubclass ? 'rdfs:subClassOf' : escHtml(edgeData.label);
+            var bgColor = isSubclass ? '#94a3b8' : '#999';
+            var html = '<div class="graph-popover-header">' +
+              '<span class="graph-popover-label">' + edgeLabel + '</span>' +
+              '<span class="graph-popover-type" style="background:' + bgColor + '">' +
+                escHtml(edgeData.domain_label) + ' → ' + escHtml(edgeData.range_label) +
+              '</span></div>';
+            if (edgeData.description) {
+              html += '<div class="graph-popover-props">' +
+                '<div class="graph-popover-prop"><span class="graph-popover-prop-name">' +
+                escHtml(edgeData.description) + '</span></div></div>';
+            }
+            popover.innerHTML = html;
+            popover.style.display = 'block';
+
+            var containerRect = container.getBoundingClientRect();
+            var left = containerRect.left + pos.x + 16;
+            var top = containerRect.top + pos.y - 12;
+            popover.style.left = left + 'px';
+            popover.style.top = top + 'px';
+
+            var pRect = popover.getBoundingClientRect();
+            if (pRect.right > window.innerWidth - 8) {
+              popover.style.left = (containerRect.left + pos.x - pRect.width - 12) + 'px';
+            }
+            pRect = popover.getBoundingClientRect();
+            if (pRect.bottom > window.innerHeight - 8) {
+              popover.style.top = (containerRect.top + pos.y - pRect.height + 12) + 'px';
+            }
+          }, 200);
+        });
+
+        cy.on('mouseout', 'edge', function(evt) {
+          if (showTimer) { clearTimeout(showTimer); showTimer = null; }
+          hideTimer = setTimeout(function() {
+            if (popover) popover.style.display = 'none';
+          }, 150);
+        });
+
+        // Keep popover visible when mouse enters it
+        if (popover) {
+          popover.addEventListener('mouseenter', function() {
+            if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+          });
+          popover.addEventListener('mouseleave', function() {
+            popover.style.display = 'none';
+          });
+        }
+      }
+
+      if (typeof window.cytoscape === 'function') {
+        initDiagram(window.cytoscape);
+      } else if (window.SemPKM && window.SemPKM.lazyLoad && typeof window.SemPKM.lazyLoad.ensureCytoscape === 'function') {
+        window.SemPKM.lazyLoad.ensureCytoscape().then(function(cyFactory) {
+          initDiagram(cyFactory);
+        }).catch(function(err) {
+          console.error('[model_ontology_diagram] Failed to load Cytoscape:', err);
         });
       }
     })();

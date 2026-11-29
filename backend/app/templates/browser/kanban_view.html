@@ -21,7 +21,9 @@
             {% for item in col['items'] %}
             <div class="kanban-card" draggable="true" data-iri="{{ item.iri }}" data-title="{{ item.label }}">
                 <div style="display:flex;align-items:center;">
-                    <span class="kanban-card-title" onclick="SemPKM.openTab('{{ item.iri }}', '{{ item.label | replace("'", "\\'") }}'); return false;">{{ item.label }}</span>
+                    <span class="kanban-card-title" role="button" tabindex="0"
+                          onclick="SemPKM.openTab('{{ item.iri }}', '{{ item.label | replace("'", "\\'") }}'); return false;"
+                          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">{{ item.label }}</span>
                     <span class="kanban-card-type-icon"></span>
                 </div>
                 {% if item.priority or item.due_date %}
@@ -44,4 +46,4 @@
 {% endif %}
 </div>
 
-<script>if (typeof initKanban === 'function') { initKanban(document.querySelector('.kanban-board')); }</script>
+<script>if (window.SemPKM && typeof SemPKM.initKanban === 'function') { SemPKM.initKanban(document.querySelector('.kanban-board')); }</script>

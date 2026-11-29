@@ -143,11 +143,13 @@ async def lint_settings(
 @pages_router.get("/canvas")
 async def canvas_page(
     request: Request,
+    session_id: str | None = None,
     user: User = Depends(get_current_user),
 ):
-    """Render the Spatial Canvas workspace tab (M0 prototype)."""
+    """Render the Spatial Canvas workspace tab."""
     templates = request.app.state.templates
     return templates.TemplateResponse(request, "browser/canvas_page.html", {
         "request": request,
         "user": user,
+        "session_id": session_id or "",
     })

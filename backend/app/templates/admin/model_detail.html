@@ -4,7 +4,295 @@
 {% block title %}SemPKM - {{ detail.info.name }}{% endblock %}
 
 {% block content %}
-<div class="admin-page model-detail-page">
+<style>
+    /* Centered layout with balanced whitespace (TOUR #7) */
+    .model-detail-page {
+        max-width: 1120px;
+        width: 100%;
+        margin: 0 auto;
+        transition: max-width 0.18s ease;
+    }
+
+    .model-detail-page.is-wide-tab {
+        max-width: 100%;
+    }
+
+    .model-detail-page .model-detail-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.15rem;
+    }
+
+    .model-detail-page .model-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+    }
+
+    .model-detail-page .model-tab svg,
+    .model-detail-page .type-badge svg,
+    .model-detail-page .shape-target-pill svg,
+    .model-detail-page .flip-btn svg,
+    .model-detail-page .back-link svg {
+        width: 14px;
+        height: 14px;
+        flex-shrink: 0;
+        stroke: currentColor;
+    }
+
+    .tab-count-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 1.25rem;
+        height: 1.15rem;
+        padding: 0 0.35rem;
+        border-radius: 999px;
+        font-size: 0.7rem;
+        font-weight: 600;
+        background: var(--color-code-bg, rgba(148, 163, 184, 0.16));
+        color: var(--color-text-muted);
+    }
+
+    /* Consistent styled badges for xsd:* datatypes and model type references (TOUR #5) */
+    .type-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.32rem;
+        padding: 0.16rem 0.55rem;
+        border-radius: 999px;
+        font-size: 0.76rem;
+        font-weight: 500;
+        line-height: 1.3;
+        white-space: nowrap;
+        color: var(--badge-color, var(--color-text));
+        background: color-mix(in srgb, var(--badge-color, #64748b) 12%, transparent);
+        border: 1px solid color-mix(in srgb, var(--badge-color, #64748b) 32%, transparent);
+    }
+
+    .type-badge--ref {
+        font-weight: 600;
+    }
+
+    .type-badge--datatype {
+        font-family: var(--font-sans, inherit);
+    }
+
+    .type-badge--any {
+        opacity: 0.8;
+    }
+
+    /* Shapes tab panel (TOUR #4b) */
+    .shapes-header-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        margin-bottom: 1rem;
+        flex-wrap: wrap;
+    }
+
+    .shapes-subtitle {
+        color: var(--color-text-muted);
+        font-size: 0.86rem;
+        margin: 0;
+    }
+
+    .shape-detail-card {
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-left: 3px solid var(--shape-color, var(--color-border));
+        border-radius: var(--radius);
+        margin-bottom: 1rem;
+        overflow: hidden;
+    }
+
+    .shape-detail-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+        padding: 0.85rem 1.25rem;
+        border-bottom: 1px solid var(--color-border-subtle, var(--color-border));
+    }
+
+    .shape-detail-title {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+    }
+
+    .shape-detail-title h3 {
+        margin: 0;
+        font-size: 0.98rem;
+        font-weight: 600;
+    }
+
+    .shape-target-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        padding: 0.14rem 0.5rem;
+        border-radius: 999px;
+        font-size: 0.74rem;
+        font-weight: 500;
+        color: var(--shape-color, var(--color-text-muted));
+        background: color-mix(in srgb, var(--shape-color, #64748b) 12%, transparent);
+        border: 1px solid color-mix(in srgb, var(--shape-color, #64748b) 28%, transparent);
+    }
+
+    .shape-detail-body {
+        padding: 0.75rem 1.25rem 1rem;
+    }
+
+    .shape-empty-props {
+        color: var(--color-text-muted);
+        font-size: 0.84rem;
+        font-style: italic;
+        margin: 0.25rem 0 0;
+    }
+
+    /* Full-width / full-height relationship diagram container (TOUR #7) */
+    #relationships-panel {
+        width: 100%;
+    }
+
+    #relationships-panel #relationships-content {
+        width: 100%;
+    }
+
+    #relationships-panel .ontology-diagram-panel {
+        width: 100%;
+        height: calc(100vh - 230px);
+        min-height: 520px;
+        display: flex;
+        flex-direction: column;
+    }
+
+    #relationships-panel .ontology-cy-container {
+        width: 100% !important;
+        height: 100% !important;
+        flex: 1 1 auto;
+        min-height: 460px;
+    }
+
+    /* Analytics growth summary header (TOUR #6) */
+    .chart-heading-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        margin-bottom: 0.45rem;
+    }
+
+    .chart-heading-row .chart-heading {
+        margin: 0;
+    }
+
+    .chart-meta-pill {
+        font-size: 0.72rem;
+        color: var(--color-text-muted);
+        background: var(--color-code-bg, rgba(148, 163, 184, 0.14));
+        padding: 0.1rem 0.45rem;
+        border-radius: 999px;
+        white-space: nowrap;
+    }
+
+    .chart-container-sparkline {
+        height: 120px;
+    }
+
+    .chart-container-bar {
+        height: 132px;
+    }
+
+    /* Inference Settings list separation & tooltip badges inside tab (TOUR #8) */
+    #inference-content .admin-page {
+        padding: 0;
+        max-width: 100%;
+    }
+
+    #inference-content .model-detail-header .back-link {
+        display: none;
+    }
+
+    #inference-content .entailment-toggle {
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius);
+        padding: 0.95rem 1.15rem;
+        margin-bottom: 0.85rem;
+    }
+
+    #inference-content .entailment-examples {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.4rem;
+        margin: 0.65rem 0 0 1.75rem;
+        padding-top: 0.55rem;
+        border-top: 1px dashed var(--color-border);
+    }
+
+    #inference-content .examples-label {
+        font-size: 0.76rem;
+        font-weight: 600;
+        font-style: normal;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--color-text-muted);
+        margin-bottom: 0.15rem;
+    }
+
+    #inference-content .entailment-examples-list {
+        list-style: disc;
+        margin: 0;
+        padding-left: 1.25rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        width: 100%;
+    }
+
+    #inference-content .entailment-examples-list li {
+        display: list-item;
+        line-height: 1.45;
+        padding-bottom: 0.25rem;
+        border-bottom: 1px solid var(--color-border-subtle, rgba(148, 163, 184, 0.14));
+    }
+
+    #inference-content .entailment-examples-list li:last-child {
+        border-bottom: none;
+        padding-bottom: 0;
+    }
+
+    #inference-content .entailment-example-row {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        flex-wrap: wrap;
+    }
+
+    #inference-content .entailment-help-tip {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        font-size: 0.68rem;
+        font-weight: 700;
+        color: var(--color-text-muted);
+        background: var(--color-code-bg, rgba(148, 163, 184, 0.18));
+        border: 1px solid var(--color-border);
+        cursor: help;
+        flex-shrink: 0;
+    }
+</style>
+
+<div class="admin-page model-detail-page" id="model-detail-root">
 
     <!-- Header -->
     <div class="model-detail-header">
@@ -57,25 +345,29 @@
     </div>
 
     <!-- Tab Bar -->
-    <div class="model-detail-tabs">
-        <button class="model-tab active" data-tab="schema" onclick="switchModelTab('schema')">
+    <div class="model-detail-tabs" role="tablist">
+        <button class="model-tab active" role="tab" aria-selected="true" data-tab="schema" onclick="switchModelTab('schema')">
             <i data-lucide="list"></i> Schema
         </button>
-        <button class="model-tab" data-tab="docs" onclick="switchModelTab('docs')"
+        <button class="model-tab" role="tab" aria-selected="false" data-tab="shapes" onclick="switchModelTab('shapes')">
+            <i data-lucide="shield-check"></i> Shapes
+            <span class="tab-count-badge">{{ detail.stats.shapes }}</span>
+        </button>
+        <button class="model-tab" role="tab" aria-selected="false" data-tab="docs" onclick="switchModelTab('docs')"
                 hx-get="/admin/models/{{ detail.info.model_id }}/docs"
                 hx-target="#docs-content"
                 hx-swap="innerHTML"
                 hx-trigger="click once">
             <i data-lucide="book-open"></i> Documentation
         </button>
-        <button class="model-tab" data-tab="relationships" onclick="switchModelTab('relationships')"
+        <button class="model-tab" role="tab" aria-selected="false" data-tab="relationships" onclick="switchModelTab('relationships')"
                 hx-get="/admin/models/{{ detail.info.model_id }}/ontology-diagram"
                 hx-target="#relationships-content"
                 hx-swap="innerHTML"
                 hx-trigger="click once">
             <i data-lucide="git-branch"></i> Relationships
         </button>
-        <button class="model-tab" data-tab="inference" onclick="switchModelTab('inference')"
+        <button class="model-tab" role="tab" aria-selected="false" data-tab="inference" onclick="switchModelTab('inference')"
                 hx-get="/admin/models/{{ detail.info.model_id }}/entailment"
                 hx-target="#inference-content"
                 hx-swap="innerHTML"
@@ -89,7 +381,7 @@
 
     <!-- Types & Schema -->
     <div class="detail-section">
-        <h2>Types & Schema</h2>
+        <h2>Types &amp; Schema</h2>
 
         {% for td in detail.type_details %}
         <div class="type-flip-container" style="--type-color: {{ td.color }}">
@@ -103,7 +395,7 @@
                             <h3>{{ td.label }}</h3>
                             <code class="type-local-name">{{ td.local_name }}</code>
                         </div>
-                        <button class="flip-btn" onclick="flipCard('{{ td.local_name }}')" title="Show analytics">
+                        <button class="flip-btn" onclick="flipCard('{{ td.local_name }}')" title="Show analytics" aria-label="Show {{ td.label }} analytics">
                             <i data-lucide="bar-chart-3"></i>
                         </button>
                         {% if td.comment %}
@@ -134,7 +426,14 @@
                                         </td>
                                         <td><code>{{ f.path }}</code></td>
                                         <td>
-                                            {% if "(ref)" in f.type %}
+                                            {% if f.type_badge is defined %}
+                                            <span class="type-badge type-badge--{{ f.type_badge.kind }}"
+                                                  style="--badge-color: {{ f.type_badge.color }}"
+                                                  title="{{ f.type_badge.raw or f.type_badge.label }}">
+                                                <i data-lucide="{{ f.type_badge.icon }}"></i>
+                                                {{ f.type_badge.label }}
+                                            </span>
+                                            {% elif "(ref)" in f.type %}
                                             <span class="ref-badge">{{ f.type | replace(" (ref)", "") }}</span>
                                             {% else %}
                                             <code>{{ f.type }}</code>
@@ -158,7 +457,16 @@
                                     <span class="rel-arrow">
                                         <strong>{{ r.label }}</strong>
                                         <i data-lucide="arrow-right"></i>
+                                        {% if r.range_badge is defined %}
+                                        <span class="type-badge type-badge--{{ r.range_badge.kind }}"
+                                              style="--badge-color: {{ r.range_badge.color }}"
+                                              title="{{ r.range_badge.raw or r.range_badge.label }}">
+                                            <i data-lucide="{{ r.range_badge.icon }}"></i>
+                                            {{ r.range_badge.label }}
+                                        </span>
+                                        {% else %}
                                         <code>{{ r.range }}</code>
+                                        {% endif %}
                                     </span>
                                     {% if r.inverse %}
                                     <span class="rel-inverse">inverse: <code>{{ r.inverse }}</code></span>
@@ -195,7 +503,7 @@
                             <i data-lucide="{{ td.icon }}" style="color: {{ td.color }}"></i>
                             <h3>{{ td.label }} &mdash; Analytics</h3>
                         </div>
-                        <button class="flip-btn" onclick="flipCard('{{ td.local_name }}')" title="Show schema">
+                        <button class="flip-btn" onclick="flipCard('{{ td.local_name }}')" title="Show schema" aria-label="Show {{ td.label }} schema">
                             <i data-lucide="list"></i>
                         </button>
                     </div>
@@ -231,9 +539,20 @@
 
                             {% if td.instance_count > 0 %}
                             <div class="chart-section">
-                                <h4 class="chart-heading">Growth (last 8 weeks)</h4>
+                                <div class="chart-heading-row">
+                                    <h4 class="chart-heading">Growth ({{ td.growth_window_label or 'last 8 weeks' }})</h4>
+                                    <span class="chart-meta-pill">
+                                        {% if td.growth_total is defined and td.growth_total > 0 %}
+                                        +{{ td.growth_total }} created
+                                        {% else %}
+                                        0 dated in window
+                                        {% endif %}
+                                    </span>
+                                </div>
                                 <div class="chart-container chart-container-sparkline">
-                                    <canvas id="chart-growth-{{ td.local_name }}" data-growth='{{ td.growth_trend | tojson }}'></canvas>
+                                    <canvas id="chart-growth-{{ td.local_name }}"
+                                            data-color="{{ td.color }}"
+                                            data-growth='{{ td.growth_trend | tojson }}'></canvas>
                                 </div>
                             </div>
                             {% endif %}
@@ -267,7 +586,9 @@
                             <div class="chart-section">
                                 <h4 class="chart-heading">Link Distribution</h4>
                                 <div class="chart-container chart-container-bar">
-                                    <canvas id="chart-links-{{ td.local_name }}" data-links='{{ td.link_distribution | tojson }}'></canvas>
+                                    <canvas id="chart-links-{{ td.local_name }}"
+                                            data-color="{{ td.color }}"
+                                            data-links='{{ td.link_distribution | tojson }}'></canvas>
                                 </div>
                             </div>
                             {% else %}
@@ -308,6 +629,83 @@
 
     </div><!-- end schema-panel -->
 
+    <!-- Shapes Tab Panel (TOUR #4b) -->
+    <div id="shapes-panel" class="model-tab-panel" style="display:none;">
+        <div class="detail-section">
+            <div class="shapes-header-row">
+                <h2><i data-lucide="shield-check"></i> SHACL Shapes <span class="count-badge">{{ detail.stats.shapes }}</span></h2>
+                <p class="shapes-subtitle">Validation constraints and form field definitions declared by this model.</p>
+            </div>
+
+            {% if detail.shapes %}
+                {% for shape in detail.shapes %}
+                <div class="shape-detail-card" style="--shape-color: {{ shape.target_type_color or '#64748b' }}">
+                    <div class="shape-detail-header">
+                        <div class="shape-detail-title">
+                            <i data-lucide="{{ shape.target_type_icon or 'shield-check' }}" style="color: {{ shape.target_type_color or '#64748b' }}"></i>
+                            <h3>{{ shape.display_label or shape.label }}</h3>
+                            {% if shape.target_class %}
+                            <span class="shape-target-pill" title="Target class: {{ shape.target_class_iri or shape.target_class }}">
+                                <i data-lucide="{{ shape.target_type_icon or 'box' }}"></i>
+                                {{ shape.target_type_label or shape.target_class }}
+                            </span>
+                            {% endif %}
+                        </div>
+                        <span class="count-badge">{{ shape.property_count }} {{ "property" if shape.property_count == 1 else "properties" }}</span>
+                    </div>
+                    <div class="shape-detail-body">
+                        {% if shape.properties %}
+                        <table class="fields-table">
+                            <thead>
+                                <tr>
+                                    <th>Property</th>
+                                    <th>Path</th>
+                                    <th>Type</th>
+                                    <th>Cardinality</th>
+                                    <th>Group</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for prop in shape.properties %}
+                                <tr>
+                                    <td class="field-name-cell">
+                                        {{ prop.name }}
+                                        {% if prop.required %}<span class="req-dot" title="Required"></span>{% endif %}
+                                    </td>
+                                    <td><code>{{ prop.path }}</code></td>
+                                    <td>
+                                        {% if prop.type_badge is defined %}
+                                        <span class="type-badge type-badge--{{ prop.type_badge.kind }}"
+                                              style="--badge-color: {{ prop.type_badge.color }}"
+                                              title="{{ prop.type_badge.raw or prop.type_badge.label }}">
+                                            <i data-lucide="{{ prop.type_badge.icon }}"></i>
+                                            {{ prop.type_badge.label }}
+                                        </span>
+                                        {% else %}
+                                        <code>{{ prop.type }}</code>
+                                        {% endif %}
+                                    </td>
+                                    <td class="card-cell">{{ prop.cardinality if prop.cardinality else "" }}</td>
+                                    <td class="group-cell">{{ prop.group if prop.group else "" }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                        {% else %}
+                        <p class="shape-empty-props">No property constraints defined on this shape.</p>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+            <div class="diagram-empty">
+                <i data-lucide="shield-check"></i>
+                <p>No SHACL shapes declared in this model.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
     <!-- Documentation Tab Panel -->
     <div id="docs-panel" class="model-tab-panel" style="display:none;">
         <div id="docs-content">
@@ -337,18 +735,264 @@
 </div>
 
 <script>
-    if (typeof lucide !== 'undefined') {
-        lucide.createIcons();
+(function() {
+    var CHARTJS_URL = "{{ 'chartjs.js' | asset_url }}";
+    var _chartJsPromise = null;
+
+    var ENTAILMENT_LINE_TOOLTIPS = {
+        'owl:inverseOf': 'Bidirectional inference: asserting the first property from A to B automatically infers the second property from B to A.',
+        'rdfs:subClassOf': 'Class hierarchy: every instance of the child class is automatically inferred to also have the parent class type.',
+        'rdfs:subPropertyOf': 'Property hierarchy: every link using the sub-property also infers the super-property link.',
+        'owl:TransitiveProperty': 'Transitive chain: if A relates to B and B relates to C via this property, A relating to C is inferred.',
+        'rdfs:domain/rdfs:range': 'Domain & range typing: using this property infers the expected RDF type on its subject and/or object.',
+        'sh:rule': 'SHACL-AF derivation rule defined in this model\'s rules graph.'
+    };
+
+    function _ensureChartJs() {
+        if (typeof Chart !== 'undefined') return Promise.resolve();
+        if (_chartJsPromise) return _chartJsPromise;
+        _chartJsPromise = new Promise(function(resolve, reject) {
+            var s = document.createElement('script');
+            s.src = CHARTJS_URL;
+            s.onload = function() { resolve(); };
+            s.onerror = function(err) {
+                _chartJsPromise = null;
+                reject(err);
+            };
+            document.head.appendChild(s);
+        });
+        return _chartJsPromise;
+    }
+
+    function _getChartTheme() {
+        var cs = getComputedStyle(document.documentElement);
+        var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        var tickColor = (cs.getPropertyValue('--color-text-muted') || '').trim() ||
+            (isDark ? 'rgba(154, 164, 180, 0.9)' : 'rgba(71, 85, 105, 0.9)');
+        var gridColor = isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(15, 23, 42, 0.08)';
+        var zeroBarColor = isDark ? 'rgba(148, 163, 184, 0.42)' : 'rgba(100, 116, 139, 0.35)';
+        return { tickColor: tickColor, gridColor: gridColor, zeroBarColor: zeroBarColor };
+    }
+
+    function _hexToRgba(hex, alpha) {
+        if (!hex || typeof hex !== 'string' || hex.charAt(0) !== '#') {
+            return 'rgba(13, 148, 136, ' + alpha + ')';
+        }
+        var clean = hex.slice(1);
+        if (clean.length === 3) {
+            clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
+        }
+        if (clean.length !== 6) return 'rgba(13, 148, 136, ' + alpha + ')';
+        var r = parseInt(clean.slice(0, 2), 16);
+        var g = parseInt(clean.slice(2, 4), 16);
+        var b = parseInt(clean.slice(4, 6), 16);
+        if (isNaN(r) || isNaN(g) || isNaN(b)) return 'rgba(13, 148, 136, ' + alpha + ')';
+        return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + alpha + ')';
+    }
+
+    function initTypeCharts(localName) {
+        _ensureChartJs().then(function() {
+            var growthCanvas = document.getElementById('chart-growth-' + localName);
+            var linksCanvas = document.getElementById('chart-links-' + localName);
+            var theme = _getChartTheme();
+
+            // Growth sparkline (TOUR #6: visible points, tooltips, integer axis)
+            if (growthCanvas) {
+                var existing = Chart.getChart(growthCanvas);
+                if (existing) existing.destroy();
+
+                var growthData = JSON.parse(growthCanvas.getAttribute('data-growth') || '[]');
+                var accent = growthCanvas.getAttribute('data-color') || '#0d9488';
+                var labels = growthData.map(function(d) { return d.week; });
+                var counts = growthData.map(function(d) { return Number(d.count || 0); });
+                var maxVal = counts.reduce(function(m, v) { return v > m ? v : m; }, 0);
+
+                new Chart(growthCanvas, {
+                    type: 'line',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Created',
+                            data: counts,
+                            borderColor: _hexToRgba(accent, 0.95),
+                            backgroundColor: _hexToRgba(accent, 0.18),
+                            fill: true,
+                            tension: 0.3,
+                            pointRadius: 3,
+                            pointHoverRadius: 5,
+                            pointBackgroundColor: _hexToRgba(accent, 1),
+                            borderWidth: 2
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                enabled: true,
+                                callbacks: {
+                                    label: function(ctx) {
+                                        var v = ctx.parsed.y || 0;
+                                        return v + (v === 1 ? ' object created' : ' objects created');
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                display: true,
+                                ticks: {
+                                    maxTicksLimit: 4,
+                                    font: { size: 10 },
+                                    color: theme.tickColor,
+                                    callback: function(val, idx) {
+                                        var lbl = labels[idx] || '';
+                                        return lbl.indexOf('-W') >= 0 ? lbl.split('-')[1] : lbl;
+                                    }
+                                },
+                                grid: { display: false }
+                            },
+                            y: {
+                                display: true,
+                                beginAtZero: true,
+                                suggestedMax: Math.max(3, maxVal),
+                                ticks: {
+                                    precision: 0,
+                                    maxTicksLimit: 4,
+                                    font: { size: 10 },
+                                    color: theme.tickColor
+                                },
+                                grid: { color: theme.gridColor }
+                            }
+                        },
+                        animation: { duration: 350 }
+                    }
+                });
+            }
+
+            // Link distribution bar chart
+            if (linksCanvas) {
+                var existing2 = Chart.getChart(linksCanvas);
+                if (existing2) existing2.destroy();
+
+                var linksData = JSON.parse(linksCanvas.getAttribute('data-links') || '[]');
+                var linkAccent = linksCanvas.getAttribute('data-color') || '#0d9488';
+                var bucketLabels = linksData.map(function(d) { return d.bucket; });
+                var bucketCounts = linksData.map(function(d) { return Number(d.count || 0); });
+
+                new Chart(linksCanvas, {
+                    type: 'bar',
+                    data: {
+                        labels: bucketLabels,
+                        datasets: [{
+                            label: 'Objects',
+                            data: bucketCounts,
+                            backgroundColor: [
+                                theme.zeroBarColor,
+                                _hexToRgba(linkAccent, 0.52),
+                                _hexToRgba(linkAccent, 0.68),
+                                _hexToRgba(linkAccent, 0.84),
+                                _hexToRgba(linkAccent, 0.96)
+                            ],
+                            borderRadius: 3,
+                            barPercentage: 0.72
+                        }]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            x: {
+                                display: true,
+                                ticks: { color: theme.tickColor, font: { size: 10 }, precision: 0, stepSize: 1 },
+                                grid: { color: theme.gridColor },
+                                beginAtZero: true
+                            },
+                            y: {
+                                display: true,
+                                ticks: { autoSkip: false, color: theme.tickColor, font: { size: 10 } },
+                                grid: { display: false }
+                            }
+                        },
+                        animation: { duration: 350 }
+                    }
+                });
+            }
+        }).catch(function(err) {
+            if (typeof console !== 'undefined' && console.warn) {
+                console.warn('[model_detail] Failed to initialize charts:', err);
+            }
+        });
+    }
+
+    function enhanceInferenceExamples(rootEl) {
+        if (!rootEl) return;
+        rootEl.querySelectorAll('.entailment-toggle').forEach(function(toggle) {
+            var typeCode = toggle.querySelector('.entailment-type-label');
+            var etype = typeCode ? typeCode.textContent.trim() : '';
+            var baseTip = ENTAILMENT_LINE_TOOLTIPS[etype] || 'Inference rule declared by this model.';
+
+            var examplesBox = toggle.querySelector('.entailment-examples');
+            if (!examplesBox || examplesBox.querySelector('.entailment-examples-list')) return;
+
+            var pills = Array.prototype.slice.call(examplesBox.querySelectorAll('.entailment-example'));
+            if (!pills.length) return;
+
+            var ul = document.createElement('ul');
+            ul.className = 'entailment-examples-list';
+            pills.forEach(function(pill) {
+                var li = document.createElement('li');
+                var row = document.createElement('span');
+                row.className = 'entailment-example-row';
+
+                var lineText = pill.textContent.trim();
+                var tooltipText = baseTip + ' (' + lineText + ')';
+                pill.setAttribute('title', tooltipText);
+
+                var tip = document.createElement('span');
+                tip.className = 'entailment-help-tip';
+                tip.setAttribute('title', tooltipText);
+                tip.setAttribute('aria-label', tooltipText);
+                tip.textContent = '?';
+
+                row.appendChild(pill);
+                row.appendChild(tip);
+                li.appendChild(row);
+                ul.appendChild(li);
+            });
+            examplesBox.appendChild(ul);
+        });
     }
 
     function switchModelTab(tabName) {
+        var root = document.getElementById('model-detail-root');
+        if (root) {
+            root.classList.toggle('is-wide-tab', tabName === 'relationships');
+        }
         document.querySelectorAll('.model-tab').forEach(function(btn) {
-            btn.classList.toggle('active', btn.dataset.tab === tabName);
+            var active = btn.dataset.tab === tabName;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-selected', active ? 'true' : 'false');
         });
-        document.getElementById('schema-panel').style.display = tabName === 'schema' ? '' : 'none';
-        document.getElementById('docs-panel').style.display = tabName === 'docs' ? '' : 'none';
-        document.getElementById('relationships-panel').style.display = tabName === 'relationships' ? '' : 'none';
-        document.getElementById('inference-panel').style.display = tabName === 'inference' ? '' : 'none';
+        var panels = {
+            schema: 'schema-panel',
+            shapes: 'shapes-panel',
+            docs: 'docs-panel',
+            relationships: 'relationships-panel',
+            inference: 'inference-panel'
+        };
+        Object.keys(panels).forEach(function(key) {
+            var el = document.getElementById(panels[key]);
+            if (el) el.style.display = key === tabName ? '' : 'none';
+        });
+        if (tabName === 'relationships') {
+            requestAnimationFrame(function() {
+                window.dispatchEvent(new Event('resize'));
+            });
+        }
         if (typeof lucide !== 'undefined') lucide.createIcons();
     }
 
@@ -361,134 +1005,100 @@
         var isFlipped = inner.classList.contains('flipped');
 
         if (isFlipped) {
-            // Back → Front: show front BEFORE animation, hide back AFTER.
-            // backface-visibility handles the visual midpoint at exactly 90°.
             if (front) front.classList.remove('face-hidden');
             inner.classList.remove('flipped');
-            container.style.height = front.scrollHeight + 'px';
-            inner.addEventListener('transitionend', function handler(e) {
-                if (e.propertyName !== 'transform') return;
-                inner.removeEventListener('transitionend', handler);
+            if (front) container.style.height = front.scrollHeight + 'px';
+            var unflipped = false;
+            var finishUnflip = function() {
+                if (unflipped) return;
+                unflipped = true;
                 if (back) back.classList.remove('face-visible');
-            });
-        } else {
-            // Front → Back: show back BEFORE animation (also lets us measure height),
-            // hide front AFTER.  Then initialize charts once the canvas is visible.
-            if (back) back.classList.add('face-visible');
-            container.style.height = back.scrollHeight + 'px';
-            inner.classList.add('flipped');
+            };
             inner.addEventListener('transitionend', function handler(e) {
                 if (e.propertyName !== 'transform') return;
                 inner.removeEventListener('transitionend', handler);
-                if (front) front.classList.add('face-hidden');
-                if (typeof initTypeCharts === 'function') {
-                    initTypeCharts(localName);
-                }
+                finishUnflip();
             });
+            setTimeout(finishUnflip, 650);
+        } else {
+            if (back) back.classList.add('face-visible');
+            if (back) container.style.height = back.scrollHeight + 'px';
+            inner.classList.add('flipped');
+
+            var chartsInitialized = false;
+            var finishFlip = function() {
+                if (chartsInitialized) return;
+                chartsInitialized = true;
+                if (front) front.classList.add('face-hidden');
+                initTypeCharts(localName);
+            };
+            inner.addEventListener('transitionend', function handler(e) {
+                if (e.propertyName !== 'transform') return;
+                inner.removeEventListener('transitionend', handler);
+                finishFlip();
+            });
+            // Fallback for reduced-motion or interrupted CSS transitions
+            setTimeout(finishFlip, 650);
         }
     }
 
-    // Set initial container heights to match front face
-    (function() {
-        document.querySelectorAll('.type-flip-container').forEach(function(container) {
-            var front = container.querySelector('.type-flip-front');
-            if (front) container.style.height = front.scrollHeight + 'px';
+    window.switchModelTab = switchModelTab;
+    window.flipCard = flipCard;
+    window.initTypeCharts = initTypeCharts;
+
+    // Enhance lazy-loaded tab partials (inference list + relationship full-size fit)
+    var inferenceEl = document.getElementById('inference-content');
+    if (inferenceEl) {
+        inferenceEl.addEventListener('htmx:afterSwap', function() {
+            enhanceInferenceExamples(inferenceEl);
+            if (typeof lucide !== 'undefined') lucide.createIcons();
         });
-    })();
+    }
+    var relEl = document.getElementById('relationships-content');
+    if (relEl) {
+        relEl.addEventListener('htmx:afterSwap', function() {
+            requestAnimationFrame(function() {
+                window.dispatchEvent(new Event('resize'));
+            });
+        });
+    }
+
+    // Set initial container heights to match front face
+    document.querySelectorAll('.type-flip-container').forEach(function(container) {
+        var front = container.querySelector('.type-flip-front');
+        if (front) container.style.height = front.scrollHeight + 'px';
+    });
+
+    // Re-theme active Chart.js instances when user toggles Light / Dark mode
+    if (typeof MutationObserver !== 'undefined') {
+        var rootEl = document.getElementById('model-detail-root');
+        if (rootEl && !rootEl._themeObserver) {
+            var themeObserver = new MutationObserver(function() {
+                if (!document.body.contains(rootEl)) {
+                    themeObserver.disconnect();
+                    return;
+                }
+                if (typeof Chart === 'undefined') return;
+                rootEl.querySelectorAll('.type-flip-inner.flipped').forEach(function(inner) {
+                    var localName = inner.id.replace(/^flip-/, '');
+                    if (localName) initTypeCharts(localName);
+                });
+            });
+            themeObserver.observe(document.documentElement, {
+                attributes: true,
+                attributeFilter: ['data-theme']
+            });
+            rootEl._themeObserver = themeObserver;
+        }
+    }
+
+    if (typeof lucide !== 'undefined') {
+        lucide.createIcons();
+    }
+})();
 </script>
 {% endblock %}
 
 {% block scripts %}
 <script src="{{ 'chartjs.js' | asset_url }}"></script>
-<script>
-    function initTypeCharts(localName) {
-        var growthCanvas = document.getElementById('chart-growth-' + localName);
-        var linksCanvas = document.getElementById('chart-links-' + localName);
-
-        // Growth sparkline
-        if (growthCanvas) {
-            var existing = Chart.getChart(growthCanvas);
-            if (existing) existing.destroy();
-
-            var growthData = JSON.parse(growthCanvas.getAttribute('data-growth') || '[]');
-            var labels = growthData.map(function(d) { return d.week; });
-            var counts = growthData.map(function(d) { return d.count; });
-
-            new Chart(growthCanvas, {
-                type: 'line',
-                data: {
-                    labels: labels,
-                    datasets: [{
-                        data: counts,
-                        borderColor: 'rgba(99, 162, 255, 0.9)',
-                        backgroundColor: 'rgba(99, 162, 255, 0.15)',
-                        fill: true,
-                        tension: 0.35,
-                        pointRadius: 0,
-                        borderWidth: 2
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: { legend: { display: false }, tooltip: { enabled: false } },
-                    scales: {
-                        x: { display: false },
-                        y: { display: false, beginAtZero: true }
-                    },
-                    animation: { duration: 400 }
-                }
-            });
-        }
-
-        // Link distribution bar chart
-        if (linksCanvas) {
-            var existing2 = Chart.getChart(linksCanvas);
-            if (existing2) existing2.destroy();
-
-            var linksData = JSON.parse(linksCanvas.getAttribute('data-links') || '[]');
-            var bucketLabels = linksData.map(function(d) { return d.bucket; });
-            var bucketCounts = linksData.map(function(d) { return d.count; });
-
-            new Chart(linksCanvas, {
-                type: 'bar',
-                data: {
-                    labels: bucketLabels,
-                    datasets: [{
-                        data: bucketCounts,
-                        backgroundColor: [
-                            'rgba(120, 120, 140, 0.5)',
-                            'rgba(99, 162, 255, 0.5)',
-                            'rgba(99, 162, 255, 0.65)',
-                            'rgba(99, 162, 255, 0.8)',
-                            'rgba(99, 162, 255, 0.95)'
-                        ],
-                        borderRadius: 3,
-                        barPercentage: 0.7
-                    }]
-                },
-                options: {
-                    indexAxis: 'y',
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: { legend: { display: false } },
-                    scales: {
-                        x: {
-                            display: true,
-                            ticks: { color: 'rgba(200,200,210,0.6)', font: { size: 10 }, stepSize: 1 },
-                            grid: { color: 'rgba(255,255,255,0.04)' },
-                            beginAtZero: true
-                        },
-                        y: {
-                            display: true,
-                            ticks: { color: 'rgba(200,200,210,0.6)', font: { size: 10 } },
-                            grid: { display: false }
-                        }
-                    },
-                    animation: { duration: 400 }
-                }
-            });
-        }
-    }
-</script>
 {% endblock %}

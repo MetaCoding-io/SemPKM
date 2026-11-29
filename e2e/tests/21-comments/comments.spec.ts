@@ -61,14 +61,19 @@ function cleanupComments(objectIri: string) {
   const tmpFile = '/tmp/sempkm-cleanup.sparql';
   fs.writeFileSync(tmpFile, sparql);
 
+  const composeFile = process.env.TEST_COMPOSE_FILE || 'docker-compose.test.yml';
+  const projectFlag = process.env.COMPOSE_PROJECT_NAME ? `-p ${process.env.COMPOSE_PROJECT_NAME} ` : '';
+  const composeCmd = `docker compose ${projectFlag}-f ${composeFile}`;
+  const repoId = process.env.TEST_REPO_ID || (composeFile.includes('test') ? 'sempkm_test' : 'sempkm');
+
   // Copy into container and execute
   execSync(
-    `docker compose -f docker-compose.test.yml cp ${tmpFile} triplestore:/tmp/cleanup.sparql`,
+    `${composeCmd} cp ${tmpFile} triplestore:/tmp/cleanup.sparql`,
     { cwd: REPO_ROOT, encoding: 'utf-8', timeout: 10000 },
   );
   execSync(
-    `docker compose -f docker-compose.test.yml exec -T triplestore curl -sf -X POST ` +
-    `'http://localhost:8080/rdf4j-server/repositories/sempkm_test/statements' ` +
+    `${composeCmd} exec -T triplestore curl -sf -X POST ` +
+    `'http://localhost:8080/rdf4j-server/repositories/${repoId}/statements' ` +
     `-H 'Content-Type: application/sparql-update' ` +
     `--data-binary @/tmp/cleanup.sparql`,
     { cwd: REPO_ROOT, encoding: 'utf-8', timeout: 10000 },
@@ -76,8 +81,8 @@ function cleanupComments(objectIri: string) {
 
   // Verify cleanup worked
   const verify = execSync(
-    `docker compose -f docker-compose.test.yml exec -T triplestore curl -sf ` +
-    `'http://localhost:8080/rdf4j-server/repositories/sempkm_test' ` +
+    `${composeCmd} exec -T triplestore curl -sf ` +
+    `'http://localhost:8080/rdf4j-server/repositories/${repoId}' ` +
     `-H 'Accept: application/sparql-results+json' ` +
     `--data-urlencode 'query=PREFIX sempkm: <urn:sempkm:> PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> SELECT (COUNT(?c) as ?cnt) WHERE { GRAPH <urn:sempkm:current> { ?c rdf:type sempkm:Comment ; sempkm:commentOn <${objectIri}> } }'`,
     { cwd: REPO_ROOT, encoding: 'utf-8', timeout: 10000 },
@@ -245,17 +250,15 @@ test.describe('Comments', () => {
     await expect(badge).toHaveText('2 comments', { timeout: 5000 });
 
     // ── Delete the parent comment ──
-    // Set up dialog handler BEFORE clicking delete
-    ownerPage.once('dialog', async (dialog) => {
-      expect(dialog.type()).toBe('confirm');
-      expect(dialog.message()).toContain('Delete this comment?');
-      await dialog.accept();
-    });
-
-    // The parent comment's delete button
+    // The parent comment's delete button triggers the styled hx-confirm <dialog class="sempkm-dialog">
     const parentItem = ownerPage.locator('#comments-content .comments-list > .comment-item').first();
     const deleteBtn = parentItem.locator(':scope > .comment-actions .comment-delete-btn');
     await deleteBtn.click();
+
+    const confirmDialog = ownerPage.locator('dialog.sempkm-dialog[open]');
+    await expect(confirmDialog).toBeVisible({ timeout: 5000 });
+    await expect(confirmDialog).toContainText('Delete this comment?');
+    await confirmDialog.locator('[data-dialog-action="confirm"]').click();
 
     // Wait for the refresh cycle
     await waitForIdle(ownerPage);

@@ -37,11 +37,11 @@
 }
 
 .sync-green {
-    background: var(--color-success, #4caf50);
+    background: var(--color-success);
 }
 
 .sync-yellow {
-    background: var(--color-warning, #ff9800);
+    background: var(--color-warning);
 }
 
 .sync-gray {
@@ -60,7 +60,7 @@
     border-radius: 6px;
     color: var(--color-on-accent);
     font-size: 13px;
-    z-index: 10000;
+    z-index: var(--z-toast);
     opacity: 0;
     transform: translateY(10px);
     transition: opacity 0.3s, transform 0.3s;
@@ -78,11 +78,11 @@
 }
 
 .federation-toast-success {
-    background: var(--color-success, #4caf50);
+    background: var(--color-success);
 }
 
 .federation-toast-error {
-    background: var(--color-error, #f44336);
+    background: var(--color-error);
 }
 
 /* --------------------------------------------------------------------------
@@ -103,7 +103,7 @@
 }
 
 .notification-item.unread {
-    background: var(--color-bg-hover);
+    background: var(--color-surface-hover);
 }
 
 .notification-header {
@@ -178,7 +178,7 @@
 
 .notification-actions button:hover,
 .notification-actions .notification-link-btn:hover {
-    background: var(--color-bg-hover);
+    background: var(--color-surface-hover);
 }
 
 .notification-actions button.primary {
@@ -271,7 +271,7 @@
 }
 
 .pending-badge {
-    color: var(--color-warning, #ff9800);
+    color: var(--color-warning);
     font-weight: 500;
 }
 
@@ -295,7 +295,7 @@
 }
 
 .shared-graph-actions button:hover {
-    background: var(--color-bg-hover);
+    background: var(--color-surface-hover);
 }
 
 .shared-graph-actions button.primary {
@@ -467,7 +467,7 @@
 }
 
 .shared-graph-nav-header:hover {
-    background: var(--color-bg-hover);
+    background: var(--color-surface-hover);
 }
 
 .shared-graph-nav-header svg {
@@ -487,7 +487,7 @@
 }
 
 .shared-object:hover {
-    background: var(--color-bg-hover);
+    background: var(--color-surface-hover);
 }
 
 .shared-object .shared-icon {

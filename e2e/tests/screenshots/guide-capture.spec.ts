@@ -27,7 +27,7 @@ const VIEWPORT = { width: 1440, height: 900 };
 async function forceLightMode(page: import('@playwright/test').Page) {
   await page.evaluate(() => {
     document.documentElement.setAttribute('data-theme', 'light');
-    localStorage.setItem('sempkm_theme', 'light');
+    try { localStorage.setItem('sempkm_theme', 'light'); } catch (_) {}
   });
 }
 
@@ -135,10 +135,15 @@ test.describe('User guide screenshots', () => {
     await page.waitForTimeout(800);
     await waitForIdle(page);
 
-    // Click first available view
-    const viewLink = page.locator('#views-tree a').first();
-    if (await viewLink.count() > 0) {
-      await viewLink.click();
+    // Click a generic table view (skipping Spatial Canvas which is first in #views-tree)
+    const tableViewLink = page.locator('#views-tree a.view-leaf', { hasText: /Table View/i }).first();
+    const fallbackLink = page.locator('#views-tree a.view-leaf').filter({ hasNotText: /Spatial Canvas/i }).first();
+    if (await tableViewLink.count() > 0) {
+      await tableViewLink.click();
+      await waitForIdle(page);
+      await page.waitForTimeout(1000);
+    } else if (await fallbackLink.count() > 0) {
+      await fallbackLink.click();
       await waitForIdle(page);
       await page.waitForTimeout(1000);
     }
@@ -169,15 +174,21 @@ test.describe('User guide screenshots', () => {
   test('guide-sparql-console', async ({ ownerPage: page }) => {
     await openWorkspace(page);
 
-    // Open bottom panel
+    // Open bottom panel and wait for expansion
     await page.keyboard.press('Alt+j');
-    await page.waitForTimeout(800);
+    await page.waitForFunction(() => {
+      const el = document.getElementById('bottom-panel');
+      return !!el && el.getBoundingClientRect().height > 80;
+    }, null, { timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(500);
 
-    // Click SPARQL tab if available
-    const sparqlTab = page.locator('.bottom-panel-tab', { hasText: /SPARQL/i });
+    // Click SPARQL tab
+    const sparqlTab = page.locator('.panel-tab[data-panel="sparql"]');
     if (await sparqlTab.count() > 0) {
       await sparqlTab.first().click();
-      await page.waitForTimeout(500);
+      await page.waitForSelector('#panel-sparql .cm-editor', { state: 'visible', timeout: 8000 }).catch(() => {});
+      await waitForIdle(page);
+      await page.waitForTimeout(600);
     }
 
     await screenshotLight(page, 'guide-sparql-console.png');
@@ -210,7 +221,7 @@ test.describe('User guide screenshots', () => {
     await openWorkspace(page);
 
     // Open settings
-    await page.keyboard.press('Control+,');
+    await page.keyboard.press('Alt+,');
     await page.waitForTimeout(1500);
     await waitForIdle(page);
 
@@ -269,7 +280,7 @@ test.describe('User guide screenshots', () => {
   test('guide-settings-identity', async ({ ownerPage: page }) => {
     await openWorkspace(page);
 
-    await page.keyboard.press('Control+,');
+    await page.keyboard.press('Alt+,');
     await page.waitForTimeout(1500);
     await waitForIdle(page);
 

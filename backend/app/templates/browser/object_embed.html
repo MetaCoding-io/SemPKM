@@ -3,11 +3,11 @@
 {% block title %}{{ object_label }} — SemPKM{% endblock %}
 
 {% block content %}
-<div class="object-embed" style="max-width:800px; margin:0 auto;">
+<div class="object-embed" style="max-width:800px; margin:0 auto; padding:12px;">
   <div style="margin-bottom:12px;">
     <h2 style="margin:0 0 4px 0; font-size:1.1rem; font-weight:600;">{{ object_label }}</h2>
     {% if object_type_label %}
-    <span style="font-size:0.8rem; color:var(--color-text-muted); background:var(--color-bg-tertiary); padding:2px 8px; border-radius:4px;">{{ object_type_label }}</span>
+    <span style="font-size:0.8rem; color:var(--color-text-muted); background:var(--color-surface-recessed); padding:2px 8px; border-radius:4px;">{{ object_type_label }}</span>
     {% endif %}
   </div>
 
@@ -24,14 +24,14 @@
             <td style="padding:6px 0; border-bottom:1px solid var(--color-border-subtle, var(--color-border));">
               {% if prop.target_class %}
                 {% for item in vals %}
-                <span class="iri-pill" style="display:inline-block; padding:2px 8px; margin:1px 4px 1px 0; border-radius:4px; background:var(--color-bg-tertiary); font-size:0.82rem;">
+                <span class="iri-pill" style="display:inline-block; padding:2px 8px; margin:1px 4px 1px 0; border-radius:4px; background:var(--color-surface-recessed); font-size:0.82rem;">
                   {{ ref_labels.get(item.value, item.value) }}
                   {% if item.source == "inferred" %}<span style="font-size:0.7rem; color:var(--color-text-faint); margin-left:4px;">inferred</span>{% endif %}
                 </span>
                 {% endfor %}
               {% elif 'tags' in prop.path or 'keywords' in prop.path %}
                 {% for item in vals %}
-                <span style="display:inline-block; padding:2px 8px; margin:1px 4px 1px 0; border-radius:4px; background:var(--color-bg-tertiary); font-size:0.82rem;">#{{ item.value }}</span>
+                <span style="display:inline-block; padding:2px 8px; margin:1px 4px 1px 0; border-radius:4px; background:var(--color-surface-recessed); font-size:0.82rem;">#{{ item.value }}</span>
                 {% endfor %}
               {% else %}
                 {% for item in vals %}{{ item.value }}{% if item.source == "inferred" %} <span style="font-size:0.7rem; color:var(--color-text-faint);">inferred</span>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}

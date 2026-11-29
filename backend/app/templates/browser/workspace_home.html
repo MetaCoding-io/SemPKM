@@ -1,0 +1,258 @@
+{# Actionable Workspace Home — rendered inside the Dockview watermark when no tabs are open.
+   Uses data-* attributes with delegated click handling in workspace-layout.js so object
+   titles and canvas names with quotes never break HTML attributes. #}
+<div class="workspace-home" data-testid="workspace-home-content">
+  <header class="workspace-home-header">
+    <div class="workspace-home-intro">
+      <h1 class="workspace-home-title">Workspace Home</h1>
+      <p class="workspace-home-subtitle">
+        Capture ideas fast, jump back into recent notes, or map concepts on a spatial canvas.
+      </p>
+    </div>
+    <div class="workspace-home-shortcuts" aria-label="Keyboard shortcuts">
+      <span class="wh-shortcut-chip"><kbd>Alt+N</kbd> Quick Capture</span>
+      <span class="wh-shortcut-chip"><kbd>&#8984;K</kbd> Search &amp; Commands</span>
+      <button type="button"
+              class="wh-refresh-btn"
+              data-wh-action="refresh-home"
+              data-testid="wh-refresh-btn"
+              title="Refresh Workspace Home"
+              aria-label="Refresh Workspace Home">
+        <i data-lucide="refresh-cw"></i>
+        <span>Refresh</span>
+      </button>
+    </div>
+  </header>
+
+  {# Quick Actions strip #}
+  <section class="workspace-home-actions" aria-label="Quick actions">
+    <button type="button"
+            class="wh-action-card wh-action-card--primary"
+            data-wh-action="quick-capture"
+            data-testid="wh-action-quick-capture">
+      <span class="wh-action-icon"><i data-lucide="zap"></i></span>
+      <span class="wh-action-text">
+        <span class="wh-action-label">Quick Capture</span>
+        <span class="wh-action-hint">Capture note &amp; body</span>
+      </span>
+    </button>
+
+    <button type="button"
+            class="wh-action-card"
+            data-wh-action="new-note"
+            {% if default_note_type %}data-type-iri="{{ default_note_type.iri }}"{% endif %}
+            data-testid="wh-action-new-note">
+      <span class="wh-action-icon"><i data-lucide="file-plus"></i></span>
+      <span class="wh-action-text">
+        <span class="wh-action-label">New {{ default_note_type.label if default_note_type else 'Note' }}</span>
+        <span class="wh-action-hint">Start writing now</span>
+      </span>
+    </button>
+
+    <button type="button"
+            class="wh-action-card"
+            data-wh-action="open-canvas"
+            data-testid="wh-action-open-canvas">
+      <span class="wh-action-icon"><i data-lucide="layout-dashboard"></i></span>
+      <span class="wh-action-text">
+        <span class="wh-action-label">Spatial Canvas</span>
+        <span class="wh-action-hint">Visual thinking board</span>
+      </span>
+    </button>
+
+    <button type="button"
+            class="wh-action-card"
+            data-wh-action="import-vault"
+            data-testid="wh-action-import-vault">
+      <span class="wh-action-icon"><i data-lucide="upload"></i></span>
+      <span class="wh-action-text">
+        <span class="wh-action-label">Import Vault</span>
+        <span class="wh-action-hint">Obsidian, Notion, RDF</span>
+      </span>
+    </button>
+
+    <a href="/admin/models"
+       class="wh-action-card"
+       data-testid="wh-action-browse-models">
+      <span class="wh-action-icon"><i data-lucide="boxes"></i></span>
+      <span class="wh-action-text">
+        <span class="wh-action-label">Mental Models</span>
+        <span class="wh-action-hint">{{ types_count }} type{{ 's' if types_count != 1 else '' }} installed</span>
+      </span>
+    </a>
+  </section>
+
+  {# Actionable Onboarding Card when graph is empty or small #}
+  {% if is_onboarding %}
+  <section class="wh-onboarding-card" data-testid="wh-onboarding-card" aria-label="Getting started">
+    <div class="wh-onboarding-head">
+      <span class="wh-onboarding-badge">
+        <i data-lucide="sparkles"></i>
+        <span>Get Started</span>
+      </span>
+      <h2 class="wh-onboarding-title">Build your personal knowledge graph</h2>
+      <p class="wh-onboarding-desc">
+        {% if total_objects == 0 %}
+        Your workspace is ready. Start with a quick note, bring in an existing Markdown vault, or explore installed Mental Models.
+        {% else %}
+        You have {{ total_objects }} object{{ 's' if total_objects != 1 else '' }} so far. Capture a few more notes and link them with <code>[[wikilinks]]</code>.
+        {% endif %}
+      </p>
+    </div>
+    <div class="wh-onboarding-steps">
+      <button type="button" class="wh-onboarding-step" data-wh-action="quick-capture">
+        <span class="wh-step-num">1</span>
+        <span class="wh-step-body">
+          <strong>Capture your first note</strong>
+          <span>Press <kbd>Alt+N</kbd> anytime to capture a thought without leaving your flow.</span>
+        </span>
+      </button>
+      <button type="button" class="wh-onboarding-step" data-wh-action="import-vault">
+        <span class="wh-step-num">2</span>
+        <span class="wh-step-body">
+          <strong>Import an existing vault</strong>
+          <span>Bring in Obsidian Markdown, Notion exports, or RDF graphs in minutes.</span>
+        </span>
+      </button>
+      <button type="button" class="wh-onboarding-step" data-wh-action="open-canvas">
+        <span class="wh-step-num">3</span>
+        <span class="wh-step-body">
+          <strong>Arrange ideas on a Spatial Canvas</strong>
+          <span>Drop objects onto an infinite board to see connections visually.</span>
+        </span>
+      </button>
+    </div>
+  </section>
+  {% endif %}
+
+  {# Main Content Grid: Recent Objects + Starred Favorites + Saved Canvases #}
+  <div class="workspace-home-grid">
+    {# Recent Objects #}
+    <section class="wh-section wh-section--recent" data-testid="wh-recent-objects" aria-label="Recent objects">
+      <div class="wh-section-header">
+        <h2 class="wh-section-title">
+          <i data-lucide="clock"></i>
+          <span>Recent Objects</span>
+        </h2>
+        {% if recent_objects %}
+        <span class="wh-section-count">{{ recent_objects | length }}</span>
+        {% endif %}
+      </div>
+      {% if recent_objects %}
+      <ul class="wh-item-list">
+        {% for obj in recent_objects %}
+        <li>
+          <button type="button"
+                  class="wh-object-row"
+                  data-wh-open-iri="{{ obj.iri }}"
+                  data-wh-open-title="{{ obj.title }}"
+                  title="{{ obj.title }} ({{ obj.typeLabel }})">
+            <span class="wh-object-icon" style="--type-color: {{ obj.typeColor }};">
+              <i data-lucide="{{ obj.typeIcon }}"></i>
+            </span>
+            <span class="wh-object-main">
+              <span class="wh-object-title">{{ obj.title }}</span>
+              {% if obj.updatedDisplay %}
+              <span class="wh-object-meta">{{ obj.updatedDisplay }}</span>
+              {% endif %}
+            </span>
+            <span class="wh-type-badge" style="--type-color: {{ obj.typeColor }};">{{ obj.typeLabel }}</span>
+          </button>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="wh-empty-state">
+        <p>No objects yet.</p>
+        <button type="button" class="wh-inline-btn" data-wh-action="quick-capture">
+          <i data-lucide="plus"></i>
+          <span>Create your first object</span>
+        </button>
+      </div>
+      {% endif %}
+    </section>
+
+    <div class="wh-side-column">
+      {# Starred Favorites #}
+      <section class="wh-section" data-testid="wh-favorites" aria-label="Starred favorites">
+        <div class="wh-section-header">
+          <h2 class="wh-section-title">
+            <i data-lucide="star"></i>
+            <span>Starred Favorites</span>
+          </h2>
+          {% if favorites %}
+          <span class="wh-section-count">{{ favorites | length }}</span>
+          {% endif %}
+        </div>
+        {% if favorites %}
+        <ul class="wh-item-list">
+          {% for fav in favorites %}
+          <li>
+            <button type="button"
+                    class="wh-object-row"
+                    data-wh-open-iri="{{ fav.iri }}"
+                    data-wh-open-title="{{ fav.title }}"
+                    title="{{ fav.title }} ({{ fav.typeLabel }})">
+              <span class="wh-object-icon" style="--type-color: {{ fav.typeColor }};">
+                <i data-lucide="{{ fav.typeIcon }}"></i>
+              </span>
+              <span class="wh-object-main">
+                <span class="wh-object-title">{{ fav.title }}</span>
+              </span>
+              <span class="wh-type-badge" style="--type-color: {{ fav.typeColor }};">{{ fav.typeLabel }}</span>
+            </button>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <div class="wh-empty-state wh-empty-state--compact">
+          <p>Star any object to pin it here for one-click access.</p>
+        </div>
+        {% endif %}
+      </section>
+
+      {# Saved Spatial Canvases #}
+      <section class="wh-section" data-testid="wh-canvases" aria-label="Saved spatial canvases">
+        <div class="wh-section-header">
+          <h2 class="wh-section-title">
+            <i data-lucide="layout-dashboard"></i>
+            <span>Saved Spatial Canvases</span>
+          </h2>
+          <button type="button"
+                  class="wh-section-action"
+                  data-wh-action="open-canvas"
+                  title="Open Spatial Canvas">
+            <i data-lucide="plus"></i>
+            <span>Open</span>
+          </button>
+        </div>
+        {% if canvases %}
+        <ul class="wh-canvas-list">
+          {% for canvas in canvases %}
+          <li>
+            <button type="button"
+                    class="wh-canvas-card"
+                    data-wh-canvas-id="{{ canvas.id }}"
+                    data-wh-canvas-name="{{ canvas.name }}"
+                    title="Open canvas: {{ canvas.name }}">
+              <span class="wh-canvas-icon"><i data-lucide="map"></i></span>
+              <span class="wh-canvas-info">
+                <span class="wh-canvas-name">{{ canvas.name }}</span>
+                {% if canvas.updatedDisplay %}
+                <span class="wh-canvas-date">Updated {{ canvas.updatedDisplay }}</span>
+                {% endif %}
+              </span>
+              <i data-lucide="arrow-up-right" class="wh-canvas-arrow"></i>
+            </button>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <div class="wh-empty-state wh-empty-state--compact">
+          <p>No saved canvases yet. Open a Spatial Canvas to map objects visually.</p>
+        </div>
+        {% endif %}
+      </section>
+    </div>
+  </div>
+</div>

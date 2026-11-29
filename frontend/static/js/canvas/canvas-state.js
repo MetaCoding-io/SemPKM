@@ -1,0 +1,556 @@
+/**
+ * SemPKM Spatial Canvas — State, Serialization, Undo/Redo & Debounced Auto-Save
+ *
+ * Preserves 100% of v1 E2E serialization invariants:
+ *   - Regular RDF nodes omit `nodeType` and `embedConfig`
+ *   - Unresized nodes omit `width` and `height` (260px CSS default)
+ *   - `showProperties` omitted when false
+ *   - `marginNotes` omitted when empty
+ *   - `storage` omitted when default ('rdf')
+ */
+(function (root) {
+  'use strict';
+
+  var GRID = 24;
+  var MAX_EMBEDS = 8;
+  var MAX_HISTORY = 40;
+  var AUTOSAVE_DEBOUNCE_MS = 2000;
+
+  function snapToGrid(value) {
+    return Math.round(value / GRID) * GRID;
+  }
+
+  function normalizeIri(value) {
+    if (value == null) return '';
+    var s = String(value).trim();
+    if (s.length >= 2 && s.charAt(0) === '<' && s.charAt(s.length - 1) === '>') {
+      s = s.slice(1, -1).trim();
+    }
+    return s;
+  }
+
+  function createState(canvasId, sessionId) {
+    return {
+      instanceId: 'c' + Math.random().toString(36).slice(2, 9),
+      mounted: false,
+      visible: true,
+      scale: 1,
+      minScale: 0.3,
+      maxScale: 2.5,
+      translateX: 0,
+      translateY: 0,
+      isPanning: false,
+      panStartX: 0,
+      panStartY: 0,
+      nodeDragId: null,
+      nodeDragOffsetX: 0,
+      nodeDragOffsetY: 0,
+      nodeDragStartX: 0,
+      nodeDragStartY: 0,
+      nodeDragMoved: false,
+      resizingNodeId: null,
+      resizeStartX: 0,
+      resizeStartY: 0,
+      resizeStartWidth: 0,
+      resizeStartHeight: 0,
+      resizeHandleType: null,
+      nodes: [],
+      edges: [],
+      frames: [],
+      expandProvenance: {},
+      canvasId: canvasId || 'default',
+      initialSessionId: sessionId || null,
+      isSaving: false,
+      currentSessionId: sessionId || null,
+      selectedNodeId: null,
+      selectedNodeIds: new Set(),
+      editingNodeId: null,
+      lod: 'meso',
+      minimapVisible: true,
+      portDrag: null,
+      marquee: null,
+      // Multi-select drag initial positions
+      multiDragInitialPositions: null,
+      // Smart Frame drag/resize/drop-target state
+      frameDragId: null,
+      frameDragOffsetX: 0,
+      frameDragOffsetY: 0,
+      frameDragStartX: 0,
+      frameDragStartY: 0,
+      frameDragInitialX: 0,
+      frameDragInitialY: 0,
+      frameDragMoved: false,
+      frameDragEnclosedNodes: null,
+      resizingFrameId: null,
+      frameResizeStartX: 0,
+      frameResizeStartY: 0,
+      frameResizeStartWidth: 0,
+      frameResizeStartHeight: 0,
+      activeDropTargetFrameId: null,
+      // Last known pointer position for `/` slash palette
+      lastPointerClientX: null,
+      lastPointerClientY: null,
+      propertyCache: {},
+      bodyLoaded: {},
+      nodeMetaRequested: {},
+      // Incremental DOM element maps
+      nodeElements: new Map(),
+      embedElements: new Map(),
+      flipTimers: new Map(),
+      nodeResizeObserver: null,
+      // DOM refs
+      hostEl: null,
+      rootEl: null,
+      viewport: null,
+      framesLayer: null,
+      layer: null,
+      embedLayer: null,
+      marqueeEl: null,
+      minimapEl: null,
+      svgEl: null,
+      svgWorldG: null,
+      svgPreviewG: null,
+      // History & autosave
+      undoStack: [],
+      redoStack: [],
+      undoMeta: [],
+      redoMeta: [],
+      undoneEventIris: new Set(),
+      autosaveTimer: null,
+      saveStatus: 'idle',
+      lastSavedJson: '',
+      // Animation frame coalescing
+      edgeRafId: null,
+      edgeUpdatePending: false,
+      // Markdown wikilink lookup cache
+      wikiLinkTitleMap: {},
+      resolvedWikiLinks: {},
+      // Embed picker per-instance state
+      embedPickerEl: null,
+      embedPickerActiveTab: 'views',
+      embedPickerOutsideHandler: null,
+      embedPickerKeyHandler: null,
+      embedPickerTimerId: null,
+      // Drag-and-drop fallback
+      lastDragOverCanvas: null,
+      // In-flight expand guard
+      expandingNodes: {},
+      // Ephemeral AI Convo streaming tracker (never serialized)
+      streamingConvoIds: {},
+    };
+  }
+
+  function findNode(state, id) {
+    for (var i = 0; i < state.nodes.length; i++) {
+      if (state.nodes[i].id === id) return state.nodes[i];
+    }
+    return null;
+  }
+
+  function findNodeByIri(state, iri) {
+    var target = normalizeIri(iri);
+    if (!target) return null;
+    var nodes = state.nodes || [];
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      if (!n) continue;
+      if (normalizeIri(n.id) === target) return n;
+      if (n.uri && normalizeIri(n.uri) === target) return n;
+    }
+    return null;
+  }
+
+  function findFrame(state, id) {
+    var frames = state.frames || [];
+    for (var i = 0; i < frames.length; i++) {
+      if (frames[i].id === id) return frames[i];
+    }
+    return null;
+  }
+
+  function serializeFrame(f) {
+    var obj = {
+      id: f.id,
+      title: f.title || 'Frame',
+      mode: f.mode || 'group',
+      x: Number(f.x || 0),
+      y: Number(f.y || 0),
+      width: Number(f.width || 420),
+      height: Number(f.height || 300),
+    };
+    if (f.color) obj.color = f.color;
+    if (f.collapsed) obj.collapsed = true;
+    if (f.queryConfig) obj.queryConfig = deepClone(f.queryConfig);
+    if (f.assertConfig) obj.assertConfig = deepClone(f.assertConfig);
+    return obj;
+  }
+
+  function nodesSpatialOrder(state) {
+    return state.nodes.slice().sort(function (a, b) {
+      if (a.y !== b.y) return a.y - b.y;
+      return a.x - b.x;
+    });
+  }
+
+  /**
+   * Serialize canvas state with strict E2E backward-compatibility invariants.
+   */
+  function getDocument(state) {
+    var doc = {
+      nodes: state.nodes.map(function (n) {
+        var serialized = {
+          id: n.id,
+          title: n.title,
+          uri: n.uri,
+          x: n.x,
+          y: n.y,
+          markdown: n.markdown || '',
+          collapsed: !!n.collapsed,
+        };
+        // Only serialize width/height when explicitly set (resized or embed)
+        if (n.width !== undefined && n.width !== null) serialized.width = n.width;
+        if (n.height !== undefined && n.height !== null) serialized.height = n.height;
+        // Omit showProperties when false
+        if (n.showProperties) serialized.showProperties = true;
+        // Omit marginNotes when empty
+        if (typeof n.marginNotes === 'string' && n.marginNotes.length > 0) {
+          serialized.marginNotes = n.marginNotes;
+        }
+        // Omit nodeType/embedConfig on regular RDF nodes
+        if (n.nodeType) serialized.nodeType = n.nodeType;
+        if (n.embedConfig) serialized.embedConfig = n.embedConfig;
+        // Omit storage when default ('rdf')
+        if (n.storage && n.storage !== 'rdf') serialized.storage = n.storage;
+        // Stage 3 ephemeral / mind-map / promotion fields (omitted when absent)
+        if (n.parentId) serialized.parentId = n.parentId;
+        if (n.color) serialized.color = n.color;
+        if (n.detachedFromUri) serialized.detachedFromUri = n.detachedFromUri;
+        if (Array.isArray(n.shaclChips) && n.shaclChips.length > 0) {
+          serialized.shaclChips = deepClone(n.shaclChips);
+        }
+        // Stage 4 additive fields (AI Convo, Nested Portal, htmx Block — omitted on regular RDF nodes)
+        if (n.convoMeta && typeof n.convoMeta === 'object') {
+          serialized.convoMeta = deepClone(n.convoMeta);
+        }
+        if (n.portalSessionId) serialized.portalSessionId = String(n.portalSessionId);
+        if (n.portalMeta && typeof n.portalMeta === 'object') {
+          serialized.portalMeta = deepClone(n.portalMeta);
+        }
+        if (n.blockType) serialized.blockType = String(n.blockType);
+        if (n.blockConfig && typeof n.blockConfig === 'object') {
+          serialized.blockConfig = deepClone(n.blockConfig);
+        }
+        // Optional semantic metadata (present only if populated)
+        if (n.typeIri) serialized.typeIri = n.typeIri;
+        if (n.typeLabel) serialized.typeLabel = n.typeLabel;
+        if (n.typeIcon) serialized.typeIcon = n.typeIcon;
+        if (n.typeColor) serialized.typeColor = n.typeColor;
+        return serialized;
+      }),
+      edges: state.edges.map(function (e) {
+        var edgeObj = {
+          id: e.id,
+          source: e.source,
+          target: e.target,
+          label: e.label || '',
+        };
+        if (e.inferred) edgeObj.inferred = true;
+        if (e.mirrored) edgeObj.mirrored = true;
+        if (e.wikilink) edgeObj.wikilink = true;
+        if (e.predicate) edgeObj.predicate = e.predicate;
+        if (e.edgeKind) edgeObj.edgeKind = e.edgeKind;
+        return edgeObj;
+      }),
+      viewport: {
+        x: state.translateX,
+        y: state.translateY,
+        zoom: state.scale,
+      },
+      expandProvenance: deepClone(state.expandProvenance || {}),
+    };
+    if (Array.isArray(state.frames) && state.frames.length > 0) {
+      doc.frames = state.frames.map(serializeFrame);
+    }
+    return doc;
+  }
+
+  /**
+   * Deserialize a v1 or v2.1 canvas document into state.
+   */
+  function normalizeDocument(state, doc) {
+    if (!doc || typeof doc !== 'object') return false;
+    if (Array.isArray(doc.nodes)) {
+      var seenNodeKeys = Object.create(null);
+      var dedupedNodes = [];
+      for (var ni = 0; ni < doc.nodes.length; ni++) {
+        var n = doc.nodes[ni];
+        if (!n) continue;
+        var isEphemeral = n.storage === 'ephemeral';
+        var isEmbed = n.nodeType === 'embed';
+        var isSpecialNode = isEmbed
+          || n.nodeType === 'ai-convo'
+          || n.nodeType === 'portal'
+          || n.nodeType === 'htmx-embed';
+        var rawId = String(n.id || '');
+        var rawUri = (isEphemeral || isSpecialNode) ? String(n.uri || '') : String(n.uri || n.id || '');
+        var normId = (isEphemeral || isSpecialNode) ? rawId : normalizeIri(rawId);
+        var normUri = (isEphemeral || isSpecialNode) ? rawUri : normalizeIri(rawUri);
+        var dedupKey = (!isEphemeral && !isSpecialNode && (normUri || normId))
+          ? ('iri:' + (normUri || normId))
+          : ('id:' + rawId);
+        if (rawId && seenNodeKeys[dedupKey]) continue;
+        if (rawId) seenNodeKeys[dedupKey] = true;
+
+        var node = {
+          id: normId || rawId,
+          title: String(n.title || n.id || 'Untitled'),
+          uri: normUri,
+          x: Number(n.x || 0),
+          y: Number(n.y || 0),
+          markdown: String(n.markdown || ''),
+          collapsed: !!n.collapsed,
+        };
+        if (n.width !== undefined && n.width !== null) node.width = Number(n.width);
+        if (n.height !== undefined && n.height !== null) node.height = Number(n.height);
+        if (n.showProperties) node.showProperties = true;
+        if (typeof n.marginNotes === 'string' && n.marginNotes.length > 0) {
+          node.marginNotes = n.marginNotes;
+        }
+        if (n.nodeType) node.nodeType = String(n.nodeType);
+        if (n.embedConfig) node.embedConfig = deepClone(n.embedConfig);
+        if (n.storage && n.storage !== 'rdf') node.storage = String(n.storage);
+        if (n.parentId) node.parentId = String(n.parentId);
+        if (n.detachedFromUri) node.detachedFromUri = String(n.detachedFromUri);
+        if (Array.isArray(n.shaclChips) && n.shaclChips.length > 0) {
+          node.shaclChips = deepClone(n.shaclChips);
+        }
+        // Stage 4 additive fields (AI Convo, Nested Portal, htmx Block)
+        if (n.convoMeta && typeof n.convoMeta === 'object') {
+          node.convoMeta = deepClone(n.convoMeta);
+        }
+        if (n.portalSessionId) node.portalSessionId = String(n.portalSessionId);
+        if (n.portalMeta && typeof n.portalMeta === 'object') {
+          node.portalMeta = deepClone(n.portalMeta);
+        }
+        if (n.blockType) node.blockType = String(n.blockType);
+        if (n.blockConfig && typeof n.blockConfig === 'object') {
+          node.blockConfig = deepClone(n.blockConfig);
+        }
+        // Additive M-C1 metadata (camelCase or snake_case tolerant)
+        var typeIri = n.typeIri || n.type_iri;
+        var typeLabel = n.typeLabel || n.type_label;
+        var typeIcon = n.typeIcon || n.type_icon || n.icon;
+        var typeColor = n.typeColor || n.type_color;
+        if (!typeColor && n.color && !isEphemeral && !isSpecialNode && /^(#|rgb|hsl|var\()/i.test(String(n.color))) {
+          typeColor = n.color;
+        }
+        if (n.color && (isEphemeral || isSpecialNode || !typeColor)) {
+          node.color = String(n.color);
+        }
+        if (typeIri) node.typeIri = String(typeIri);
+        if (typeLabel) node.typeLabel = String(typeLabel);
+        if (typeIcon) node.typeIcon = String(typeIcon);
+        if (typeColor) node.typeColor = String(typeColor);
+        dedupedNodes.push(node);
+      }
+      state.nodes = dedupedNodes;
+    }
+    if (Array.isArray(doc.edges)) {
+      state.edges = doc.edges.map(function (e) {
+        var edge = {
+          id: String(e.id || (e.source + '->' + e.target)),
+          source: String(e.source || ''),
+          target: String(e.target || ''),
+          label: String(e.label || ''),
+        };
+        if (e.inferred) edge.inferred = true;
+        if (e.mirrored) edge.mirrored = true;
+        if (e.wikilink) edge.wikilink = true;
+        if (e.predicate) edge.predicate = String(e.predicate);
+        if (e.edgeKind) edge.edgeKind = String(e.edgeKind);
+        return edge;
+      });
+    }
+    if (Array.isArray(doc.frames)) {
+      state.frames = doc.frames.map(function (f) {
+        var frame = {
+          id: String(f.id || ('frame_' + Math.random().toString(36).slice(2, 9))),
+          title: String(f.title || 'Frame'),
+          mode: String(f.mode || 'group'),
+          x: Number(f.x || 0),
+          y: Number(f.y || 0),
+          width: Number(f.width || 420),
+          height: Number(f.height || 300),
+        };
+        if (f.color) frame.color = String(f.color);
+        if (f.collapsed) frame.collapsed = true;
+        if (f.queryConfig) frame.queryConfig = deepClone(f.queryConfig);
+        if (f.assertConfig) frame.assertConfig = deepClone(f.assertConfig);
+        return frame;
+      });
+    } else {
+      state.frames = [];
+    }
+    if (doc.viewport && typeof doc.viewport === 'object') {
+      state.translateX = Number(doc.viewport.x || 0);
+      state.translateY = Number(doc.viewport.y || 0);
+      state.scale = Number(doc.viewport.zoom || 1);
+    }
+    state.expandProvenance = deepClone(doc.expandProvenance || {});
+    return true;
+  }
+
+  function deepClone(obj) {
+    try {
+      return JSON.parse(JSON.stringify(obj));
+    } catch (_) {
+      return obj;
+    }
+  }
+
+  /**
+   * Snapshot for undo/redo (excludes transient viewport pan/zoom so Ctrl+Z
+   * undoes actual graph/card/frame mutations rather than small pans).
+   */
+  function createHistorySnapshot(state) {
+    var doc = getDocument(state);
+    return JSON.stringify({
+      nodes: doc.nodes,
+      edges: doc.edges,
+      frames: doc.frames || [],
+      expandProvenance: doc.expandProvenance,
+    });
+  }
+
+  function resetHistory(state) {
+    state.undoStack = [createHistorySnapshot(state)];
+    state.redoStack = [];
+    state.undoMeta = [null];
+    state.redoMeta = [];
+  }
+
+  function pushHistory(state, meta) {
+    var snap = createHistorySnapshot(state);
+    var top = state.undoStack.length > 0 ? state.undoStack[state.undoStack.length - 1] : null;
+    if (snap === top) return false;
+    state.undoStack.push(snap);
+    if (!Array.isArray(state.undoMeta)) state.undoMeta = [];
+    while (state.undoMeta.length < state.undoStack.length - 1) {
+      state.undoMeta.push(null);
+    }
+    state.undoMeta.push(meta ? deepClone(meta) : null);
+    if (state.undoStack.length > MAX_HISTORY) {
+      state.undoStack.shift();
+      if (state.undoMeta.length > 0) state.undoMeta.shift();
+    }
+    state.redoStack = [];
+    state.redoMeta = [];
+    return true;
+  }
+
+  function peekUndoMeta(state) {
+    if (!canUndo(state) || !Array.isArray(state.undoMeta)) return null;
+    var idx = state.undoStack.length - 1;
+    return idx >= 0 && idx < state.undoMeta.length ? state.undoMeta[idx] : null;
+  }
+
+  function canUndo(state) {
+    return state.undoStack.length > 1;
+  }
+
+  function canRedo(state) {
+    return state.redoStack.length > 0;
+  }
+
+  function undo(state) {
+    if (!canUndo(state)) return null;
+    var current = state.undoStack.pop();
+    state.redoStack.push(current);
+    var meta = (Array.isArray(state.undoMeta) && state.undoMeta.length > 0)
+      ? state.undoMeta.pop()
+      : null;
+    if (!Array.isArray(state.redoMeta)) state.redoMeta = [];
+    state.redoMeta.push(meta);
+    var prevJson = state.undoStack[state.undoStack.length - 1];
+    try {
+      return JSON.parse(prevJson);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function redo(state) {
+    if (!canRedo(state)) return null;
+    var nextJson = state.redoStack.pop();
+    state.undoStack.push(nextJson);
+    var meta = (Array.isArray(state.redoMeta) && state.redoMeta.length > 0)
+      ? state.redoMeta.pop()
+      : null;
+    if (!Array.isArray(state.undoMeta)) state.undoMeta = [];
+    state.undoMeta.push(meta);
+    try {
+      return JSON.parse(nextJson);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function cancelAutoSave(state) {
+    if (state.autosaveTimer) {
+      clearTimeout(state.autosaveTimer);
+      state.autosaveTimer = null;
+    }
+  }
+
+  function scheduleAutoSave(state, saveFn, updatePillFn) {
+    cancelAutoSave(state);
+    if (!state.currentSessionId) {
+      state.saveStatus = 'unsaved';
+      if (updatePillFn) updatePillFn(state, 'unsaved');
+      return;
+    }
+    state.saveStatus = 'unsaved';
+    if (updatePillFn) updatePillFn(state, 'unsaved');
+    state.autosaveTimer = setTimeout(function () {
+      state.autosaveTimer = null;
+      if (!state.mounted || !state.currentSessionId) return;
+      if (typeof saveFn === 'function') {
+        saveFn({ silent: true, isAutoSave: true });
+      }
+    }, AUTOSAVE_DEBOUNCE_MS);
+  }
+
+  var api = {
+    GRID: GRID,
+    MAX_EMBEDS: MAX_EMBEDS,
+    MAX_HISTORY: MAX_HISTORY,
+    AUTOSAVE_DEBOUNCE_MS: AUTOSAVE_DEBOUNCE_MS,
+    snapToGrid: snapToGrid,
+    normalizeIri: normalizeIri,
+    createState: createState,
+    findNode: findNode,
+    findNodeByIri: findNodeByIri,
+    findFrame: findFrame,
+    nodesSpatialOrder: nodesSpatialOrder,
+    getDocument: getDocument,
+    normalizeDocument: normalizeDocument,
+    deepClone: deepClone,
+    createHistorySnapshot: createHistorySnapshot,
+    resetHistory: resetHistory,
+    pushHistory: pushHistory,
+    peekUndoMeta: peekUndoMeta,
+    canUndo: canUndo,
+    canRedo: canRedo,
+    undo: undo,
+    redo: redo,
+    cancelAutoSave: cancelAutoSave,
+    scheduleAutoSave: scheduleAutoSave,
+  };
+
+  root.__SemPKMCanvasModules = root.__SemPKMCanvasModules || {};
+  root.__SemPKMCanvasModules.state = api;
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

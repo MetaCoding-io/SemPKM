@@ -9,7 +9,7 @@
 <div class="dashboard-page" style="display:flex; flex-direction:column; height:100%; overflow:hidden;">
     <div class="dashboard-header" style="display:flex; align-items:center; gap:8px; padding:8px 16px; border-bottom:1px solid var(--color-border, #333); flex-shrink:0;">
         <span class="dashboard-title" style="font-weight:600; font-size:14px; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ dashboard.name }}</span>
-        <button class="panel-btn" onclick="openDashboardBuilderTab('{{ dashboard_id }}')" title="Edit dashboard">
+        <button class="panel-btn" data-action="open-dashboard-builder" data-dashboard-id="{{ dashboard_id }}" title="Edit dashboard" aria-label="Edit dashboard">
             <i data-lucide="pencil"></i>
         </button>
     </div>
@@ -58,8 +58,7 @@
         cellHeight: 80,
         staticGrid: true,
         animate: true,
-        disableOneColumnMode: true,
-        float: true,
+        mode: 'float',
         margin: 8,
     }, gridEl);
 
@@ -68,13 +67,14 @@
         htmx.process(gridEl);
     }
 
-    // Initialize Lucide icons in the header
+    var wrap = document.querySelector('.dashboard-grid-wrap[data-dashboard-id="{{ dashboard_id }}"]');
+
+    // Initialize Lucide icons scoped to this dashboard panel
     if (typeof lucide !== 'undefined') {
-        lucide.createIcons();
+        lucide.createIcons({ root: (wrap && wrap.parentElement) || gridEl });
     }
 
     // --- Cross-block context passing ---
-    var wrap = document.querySelector('.dashboard-grid-wrap[data-dashboard-id="{{ dashboard_id }}"]');
     if (!wrap) return;
 
     // htmx:configRequest — inject context_iri and context_var into block re-fetches
@@ -95,11 +95,17 @@
         }
     });
 
-    // dashboardContextChanged — update stored context IRI
-    document.body.addEventListener('dashboardContextChanged', function(evt) {
+    // dashboardContextChanged — update stored context IRI (cleaned up on panel teardown)
+    function _onDashboardContextChanged(evt) {
         var detail = evt.detail || {};
         if (detail.dashboardId !== '{{ dashboard_id }}') return;
         wrap.dataset.currentContextIri = detail.iri || '';
-    });
+    }
+    document.body.addEventListener('dashboardContextChanged', _onDashboardContextChanged);
+    if (window.SemPKM && typeof window.SemPKM.registerCleanup === 'function') {
+        window.SemPKM.registerCleanup('dashboard-{{ dashboard_id }}', function() {
+            document.body.removeEventListener('dashboardContextChanged', _onDashboardContextChanged);
+        });
+    }
 })();
 </script>

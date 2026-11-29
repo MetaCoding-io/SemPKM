@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SemPKM Walkthroughs — A Day in the Graph</title>
-<meta name="description" content="Pick a persona and scroll through a day of their work on SemPKM — capture, type, connect, view, validate, and trust your knowledge graph.">
+<meta name="description" content="Pick a persona and step through a day of real SemPKM workflows — capture, type, connect, view, validate, query, and share your knowledge graph.">
 <link rel="icon" type="image/svg+xml" href="../favicon.svg">
 <link rel="icon" type="image/png" sizes="64x64" href="../favicon.png">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
@@ -27,377 +27,285 @@
   </div>
 </nav>
 
-<!-- ── Hero ── -->
+<!-- ── Compact Hero + Inline Top Persona Tabs ── -->
 <header class="wt-hero">
-  <h1>One day. <span class="gradient">One graph.</span></h1>
-  <p>Pick a persona and scroll through a day of their work on SemPKM &mdash; from the first stray capture to a knowledge graph they can trust tomorrow.</p>
-</header>
-
-<!-- ── Flow tabs ── -->
-<div class="flow-tabs" role="tablist" aria-label="Choose a walkthrough">
-  <div class="flow-tabs-inner">
+  <div class="wt-hero-copy">
+    <h1>One day. <span class="gradient">One graph.</span></h1>
+    <p>Real SemPKM captures &mdash; click a step on the right to switch clips.</p>
+  </div>
+  <div class="flow-tabs" role="tablist" aria-label="Choose a walkthrough">
     <button class="flow-tab flow-tab-active" data-flow="alice" role="tab" aria-selected="true">
-      <strong>Alice</strong><span>Project lead</span>
+      <strong>Alice</strong><span class="flow-tab-role">Project lead</span><span class="flow-tab-count">6</span>
     </button>
     <button class="flow-tab" data-flow="maya" role="tab" aria-selected="false">
-      <strong>Maya</strong><span>Researcher</span>
+      <strong>Maya</strong><span class="flow-tab-role">Researcher</span><span class="flow-tab-count">5</span>
     </button>
     <button class="flow-tab" data-flow="agents" role="tab" aria-selected="false">
-      <strong>Agents</strong><span>Coming soon</span>
+      <strong>Agents</strong><span class="flow-tab-role">Soon</span>
     </button>
   </div>
-</div>
+</header>
 
-<!-- ═══════════════ Flow: Alice — project lead ═══════════════ -->
-<main class="flow" data-flow="alice">
-<div class="walkthrough">
+<!-- ── Unified Above-the-Fold Walkthrough Box ── -->
+<div class="wt-shell">
+  <div class="wt-box">
 
-  <div class="stage-col">
-    <div class="stage">
-      <div class="stage-frame">
-        <div class="stage-bar">
-          <span class="stage-dot"></span><span class="stage-dot"></span><span class="stage-dot"></span>
-          <span class="stage-url"><span class="stage-clock">9:02</span> &middot; sempkm.yourdomain.com</span>
+    <!-- ═══════════════ Flow: Alice — project lead ═══════════════ -->
+    <main class="flow" data-flow="alice">
+      <div class="walkthrough">
+
+        <div class="stage-col">
+          <div class="stage-bar">
+            <span class="stage-dot"></span><span class="stage-dot"></span><span class="stage-dot"></span>
+            <span class="stage-url"><span class="stage-clock">9:02</span> &middot; sempkm.yourdomain.com/browser</span>
+            <div class="stage-controls">
+              <button type="button" class="stage-btn btn-play-toggle" title="Pause, play, or replay clip" aria-pressed="false">Pause</button>
+              <button type="button" class="stage-btn btn-cc-toggle" title="Toggle subtitles" aria-pressed="true">CC</button>
+              <button type="button" class="stage-btn btn-still-toggle" title="Toggle between live clip and still screenshot" aria-pressed="false">Still</button>
+              <button type="button" class="stage-btn btn-expand" title="Expand full screen">Expand</button>
+            </div>
+          </div>
+
+          <div class="stage-body">
+            <div class="scene scene-active" data-scene="1" data-media="alice-1" data-title="9:02 — Capture without breaking stride">
+              <video class="scene-media scene-video" src="media/alice-1.mp4" poster="media/alice-1.png" muted playsinline preload="metadata"></video>
+              <img class="scene-media scene-still" src="media/alice-1.png" alt="SemPKM command palette and quick Note creation form" loading="lazy">
+            </div>
+
+            <div class="scene" data-scene="2" data-media="alice-2" data-title="9:15 — Give it a type">
+              <video class="scene-media scene-video" src="media/alice-2.mp4" poster="media/alice-2.png" muted playsinline preload="none"></video>
+              <img class="scene-media scene-still" src="media/alice-2.png" alt="SHACL-generated Event form for Architecture Sync in SemPKM" loading="lazy">
+            </div>
+
+            <div class="scene" data-scene="3" data-media="alice-3" data-title="11:30 — Say how things connect">
+              <video class="scene-media scene-video" src="media/alice-3.mp4" poster="media/alice-3.png" muted playsinline preload="none"></video>
+              <img class="scene-media scene-still" src="media/alice-3.png" alt="SemPKM Relations panel displaying outbound and inbound typed links" loading="lazy">
+            </div>
+
+            <div class="scene" data-scene="4" data-media="alice-4" data-title="14:00 — Same graph, your lens">
+              <video class="scene-media scene-video" src="media/alice-4.mp4" poster="media/alice-4.png" muted playsinline preload="none"></video>
+              <img class="scene-media scene-still" src="media/alice-4.png" alt="SemPKM Table, Kanban, and Graph views over the same objects" loading="lazy">
+            </div>
+
+            <div class="scene" data-scene="5" data-media="alice-5" data-title="16:45 — Catch drift before it becomes debt">
+              <video class="scene-media scene-video" src="media/alice-5.mp4" poster="media/alice-5.png" muted playsinline preload="none"></video>
+              <img class="scene-media scene-still" src="media/alice-5.png" alt="SemPKM SHACL lint warning fixed in place" loading="lazy">
+            </div>
+
+            <div class="scene" data-scene="6" data-media="alice-6" data-title="18:00 — Close the laptop with a clear conscience">
+              <video class="scene-media scene-video" src="media/alice-6.mp4" poster="media/alice-6.png" muted playsinline preload="none"></video>
+              <img class="scene-media scene-still" src="media/alice-6.png" alt="SemPKM Event Log showing immutable events, triple diff, and undo controls" loading="lazy">
+            </div>
+
+            <div class="stage-end-bar" hidden>
+              <button type="button" class="stage-end-btn btn-end-replay">&#8635; Replay</button>
+              <button type="button" class="stage-end-btn stage-end-btn-primary btn-end-next">Next step &rarr;</button>
+            </div>
+            <div class="stage-caption" aria-live="polite"></div>
+          </div>
+
+          <div class="stage-progress-track"><div class="stage-progress-fill"></div></div>
         </div>
-        <div class="stage-body">
 
-          <!-- Scene 1: capture via command palette -->
-          <div class="scene scene-active" data-scene="1">
-            <div class="mini-workspace-dim"></div>
-            <div class="mini-palette stagger">
-              <div class="mini-palette-input">Type a command or search&hellip;</div>
-              <div class="mini-palette-item mini-palette-item-active">Create new object <kbd>Alt N</kbd></div>
-              <div class="mini-palette-item">Create Note</div>
-              <div class="mini-palette-item">Create Task</div>
-            </div>
-            <div class="mini-note-card mini-note-wide">
-              <span class="mini-type-chip">Note</span>
-              <div class="mini-note-title"><span class="mini-typetext mini-typetext-live" style="--type-w: 340px">Standup: switch persistence to event sourcing?</span><span class="mini-caret"></span></div>
+        <div class="steps-col">
+          <div class="steps-header">
+            <span class="steps-counter">Step <strong class="step-idx">1</strong> / <span class="step-total">6</span></span>
+            <div class="steps-nav">
+              <button type="button" class="step-nav-btn btn-prev" title="Previous step" aria-label="Previous step">&uarr;</button>
+              <button type="button" class="step-nav-btn btn-next" title="Next step" aria-label="Next step">&darr;</button>
             </div>
           </div>
 
-          <!-- Scene 2: schema-generated form -->
-          <div class="scene" data-scene="2">
-            <div class="mini-form stagger">
-              <div class="mini-form-head">
-                <strong>Architecture Sync</strong>
-                <span class="mini-type-chip">bpkm:Meeting</span>
-              </div>
-              <label>Title <em>*</em></label>
-              <div class="mini-field"><span class="mini-typetext mini-typetext-live" style="--type-w: 130px">Architecture Sync</span><span class="mini-caret mini-caret-live"></span></div>
-              <label>Date</label>
-              <div class="mini-field"><span class="mini-fill mini-fill-1">Today &middot; 9:00</span></div>
-              <label>Agenda</label>
-              <div class="mini-field mini-field-tall"><span class="mini-fill mini-fill-2">Switch persistence to event sourcing? Weigh migration cost against the audit trail&hellip;</span></div>
-              <div class="mini-form-note">Form generated from the Meeting schema &mdash; fields, hints, and validation included.</div>
-            </div>
-          </div>
+          <div class="steps-scroll">
+            <section class="step step-active" data-scene="1" data-clock="9:02" tabindex="0">
+              <div class="step-meta"><span class="step-time">9:02</span><span class="step-badge">Live clip</span></div>
+              <h2>Capture without breaking stride</h2>
+              <p>Standup surfaces a decision worth keeping. Press <kbd>Alt</kbd>+<kbd>N</kbd> for Quick Capture, type the note, hit Capture &mdash; saved in seconds without leaving your workspace.</p>
+            </section>
 
-          <!-- Scene 3: typed relations -->
-          <div class="scene" data-scene="3">
-            <div class="mini-relations stagger">
-              <div class="mini-rel-head">RELATIONS</div>
-              <div class="mini-rel-group">OUTBOUND</div>
-              <div class="mini-rel-row"><span class="mini-pred">isAbout</span><span class="mini-arrow">&rarr;</span><a>Event Sourcing</a></div>
-              <div class="mini-rel-row"><span class="mini-pred">hasParticipant</span><span class="mini-arrow">&rarr;</span><a>Alice Chen</a></div>
-              <div class="mini-rel-row"><span class="mini-pred">hasParticipant</span><span class="mini-arrow">&rarr;</span><a>Bob Martinez</a></div>
-              <div class="mini-rel-group">INBOUND</div>
-              <div class="mini-rel-row"><span class="mini-pred">hasMeeting</span><span class="mini-arrow">&larr;</span><a>SemPKM Development</a></div>
-              <div class="mini-rel-row"><span class="mini-pred">relatesTo</span><span class="mini-arrow">&larr;</span><a>Kickoff Note</a> <span class="mini-badge">inferred</span></div>
-            </div>
-          </div>
+            <section class="step" data-scene="2" data-clock="9:15" tabindex="0">
+              <div class="step-meta"><span class="step-time">9:15</span><span class="step-badge">Live clip</span></div>
+              <h2>Give it a type</h2>
+              <p>Schedule the follow-up as a real <code>Event</code>. SemPKM generates the full form from the SHACL schema &mdash; title, agenda, start date, status, and validation included. No template to maintain.</p>
+            </section>
 
-          <!-- Scene 4: views -->
-          <div class="scene" data-scene="4">
-            <div class="mini-views">
-              <div class="mini-view-tabs"><span class="mini-view-tab mini-view-tab-active">Table</span><span class="mini-view-tab">Kanban</span><span class="mini-view-tab">Graph</span></div>
-              <div class="mini-view-body">
-                <div class="mv-panel mv-panel-table">
-                  <table class="mini-table">
-                    <tr><th>Title</th><th>Status</th><th>Owner</th></tr>
-                    <tr><td>Event Sourcing decision</td><td><span class="mini-pill">review</span></td><td>Alice</td></tr>
-                    <tr><td>Fix validation edge case</td><td><span class="mini-pill mini-pill-green">active</span></td><td>Bob</td></tr>
-                    <tr><td>v1.0 Launch</td><td><span class="mini-pill">planned</span></td><td>Alice</td></tr>
-                  </table>
-                </div>
-                <div class="mv-panel mv-panel-kanban">
-                  <div class="mini-kanban">
-                    <div class="mini-kcol"><span>To&nbsp;do</span><div class="mini-kcard"></div><div class="mini-kcard"></div><div class="mini-kcard"></div></div>
-                    <div class="mini-kcol"><span>Doing</span><div class="mini-kcard mini-kcard-hi"></div></div>
-                    <div class="mini-kcol"><span>Done</span><div class="mini-kcard"></div><div class="mini-kcard"></div></div>
-                  </div>
-                </div>
-                <div class="mv-panel mv-panel-graph">
-                  <svg class="mv-graph" viewBox="0 0 360 180" aria-hidden="true">
-                    <line x1="180" y1="90" x2="104" y2="48"/><line x1="180" y1="90" x2="92" y2="132"/>
-                    <line x1="180" y1="90" x2="252" y2="50"/><line x1="180" y1="90" x2="266" y2="128"/>
-                    <line x1="252" y1="50" x2="312" y2="86"/>
-                    <circle class="mv-g-center" cx="180" cy="90" r="12"/>
-                    <circle cx="104" cy="48" r="7"/><circle cx="92" cy="132" r="7"/>
-                    <circle cx="252" cy="50" r="7"/><circle class="mv-g-green" cx="266" cy="128" r="7"/>
-                    <circle cx="312" cy="86" r="7"/>
-                  </svg>
-                </div>
-              </div>
-              <svg class="mv-cursor" width="16" height="18" viewBox="0 0 16 18" aria-hidden="true"><path d="M1 1 L1 14.5 L4.8 11.6 L7.2 17 L9.9 15.8 L7.5 10.4 L12.4 10.2 Z" fill="#e8e8f0" stroke="#0a0a0f" stroke-width="1.2"/></svg>
-            </div>
-          </div>
+            <section class="step" data-scene="3" data-clock="11:30" tabindex="0">
+              <div class="step-meta"><span class="step-time">11:30</span><span class="step-badge">Live clip</span></div>
+              <h2>Say how things connect</h2>
+              <p>Not just linked &mdash; <em>typed</em>. Edit the note to attach <code>isAbout</code> &rarr; Event Sourcing and <code>relatedProject</code> &rarr; SemPKM Development; Save and watch the Relations panel update immediately.</p>
+            </section>
 
-          <!-- Scene 5: validation -->
-          <div class="scene" data-scene="5">
-            <div class="mini-lint stagger">
-              <div class="mini-lint-warn">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                <div><strong>No action item recorded</strong><br><span>bpkm:Meeting &middot; sh:minCount 1 on hasActionItem</span></div>
-              </div>
-              <div class="mini-lint-fix">
-                <label>Action item</label>
-                <div class="mini-field"><span class="mini-typetext">Draft event-sourcing ADR</span><span class="mini-caret mini-caret-fix"></span></div>
-              </div>
-              <div class="mini-lint-pass">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                All validations pass
-              </div>
-            </div>
-          </div>
+            <section class="step" data-scene="4" data-clock="14:00" tabindex="0">
+              <div class="step-meta"><span class="step-time">14:00</span><span class="step-badge">Live clip</span></div>
+              <h2>Same graph, your lens</h2>
+              <p>Click Views in the Explorer: open the same tasks as a Table for triage, a Kanban board for flow, and a Hierarchical Graph to see the shape of the project &mdash; one graph, eleven views.</p>
+            </section>
 
-          <!-- Scene 6: event log -->
-          <div class="scene" data-scene="6">
-            <div class="mini-log stagger">
-              <div class="mini-log-head">EVENT LOG</div>
-              <div class="mini-log-row"><span class="mini-op mini-op-amber">object.update</span> Architecture Sync <span class="mini-log-meta">18:02 &middot; alice</span> <span class="mini-log-actions"><i>Diff</i><i>Undo</i></span></div>
-              <div class="mini-log-row"><span class="mini-op mini-op-amber">edge.create</span> hasParticipant &rarr; Bob <span class="mini-log-meta">11:34 &middot; alice</span> <span class="mini-log-actions"><i>Diff</i><i>Undo</i></span></div>
-              <div class="mini-log-row"><span class="mini-op mini-op-green">object.create</span> Architecture Sync <span class="mini-log-meta">9:02 &middot; alice</span> <span class="mini-log-actions"><i>Diff</i></span></div>
-              <div class="mini-log-note">Immutable, attributed, undoable.</div>
-            </div>
-          </div>
+            <section class="step" data-scene="5" data-clock="16:45" tabindex="0">
+              <div class="step-meta"><span class="step-time">16:45</span><span class="step-badge">Live clip</span></div>
+              <h2>Catch drift before it becomes debt</h2>
+              <p>The Lint panel flags an overdue task via SHACL rules. Assistive, not blocking &mdash; nothing stopped you from saving, and nothing lets it rot silently. Edit in place, mark done, hit Save, and watch it go green.</p>
+            </section>
 
+            <section class="step" data-scene="6" data-clock="18:00" tabindex="0">
+              <div class="step-meta"><span class="step-time">18:00</span><span class="step-badge">Live clip</span></div>
+              <h2>Close the laptop with a clear conscience</h2>
+              <p>Everything that happened today is an immutable event in the Event Log &mdash; attributed, diffable down to individual triples, and undoable. Tomorrow's Alice can trust what today's Alice wrote.</p>
+            </section>
+          </div>
         </div>
+
       </div>
-    </div>
-  </div>
+    </main>
 
-  <div class="steps-col">
+    <!-- ═══════════════ Flow: Maya — researcher ═══════════════ -->
+    <main class="flow" data-flow="maya" hidden>
+      <div class="walkthrough">
 
-    <section class="step step-active" data-scene="1" data-clock="9:02">
-      <span class="step-time">9:02</span>
-      <h2>Capture without breaking stride</h2>
-      <p>Standup surfaces a decision worth keeping. <kbd>Ctrl</kbd>+<kbd>K</kbd>, create a note, type the thought, done. Capture takes seconds &mdash; structure can wait until the meeting ends.</p>
-    </section>
+        <div class="stage-col">
+          <div class="stage-bar">
+            <span class="stage-dot"></span><span class="stage-dot"></span><span class="stage-dot"></span>
+            <span class="stage-url"><span class="stage-clock">9:30</span> &middot; sempkm.yourdomain.com/browser</span>
+            <div class="stage-controls">
+              <button type="button" class="stage-btn btn-play-toggle" title="Pause, play, or replay clip" aria-pressed="false">Pause</button>
+              <button type="button" class="stage-btn btn-cc-toggle" title="Toggle subtitles" aria-pressed="true">CC</button>
+              <button type="button" class="stage-btn btn-still-toggle" title="Toggle between live clip and still screenshot" aria-pressed="false">Still</button>
+              <button type="button" class="stage-btn btn-expand" title="Expand full screen">Expand</button>
+            </div>
+          </div>
 
-    <section class="step" data-scene="2" data-clock="9:15">
-      <span class="step-time">9:15</span>
-      <h2>Give it a type</h2>
-      <p>Coffee in hand, the stray note becomes a real object: a <code>Meeting</code>. SemPKM generates the form from the schema &mdash; date, agenda, required fields, validation included. No template to maintain, no frontmatter convention to remember.</p>
-    </section>
+          <div class="stage-body">
+            <div class="scene scene-active" data-scene="1" data-media="maya-1" data-title="9:30 — A paper becomes an object">
+              <video class="scene-media scene-video" src="media/maya-1.mp4" poster="media/maya-1.png" muted playsinline preload="none"></video>
+              <img class="scene-media scene-still" src="media/maya-1.png" alt="SemPKM Paper form filled with authors, year, venue, and DOI" loading="lazy">
+            </div>
 
-    <section class="step" data-scene="3" data-clock="11:30">
-      <span class="step-time">11:30</span>
-      <h2>Say how things connect</h2>
-      <p>Not just linked &mdash; <em>typed</em>. The meeting <code>isAbout</code> Event Sourcing and <code>hasParticipant</code>s Alice and Bob. Some edges she never draws at all: inference adds them from what's already true. Every edge means something you can query later.</p>
-    </section>
+            <div class="scene" data-scene="2" data-media="maya-2" data-title="10:15 — Claims, not highlights">
+              <video class="scene-media scene-video" src="media/maya-2.mp4" poster="media/maya-2.png" muted playsinline preload="none"></video>
+              <img class="scene-media scene-still" src="media/maya-2.png" alt="SemPKM Claim object showing typed contradicts and supportedBy relations" loading="lazy">
+            </div>
 
-    <section class="step" data-scene="4" data-clock="14:00">
-      <span class="step-time">14:00</span>
-      <h2>Same graph, your lens</h2>
-      <p>Afternoon planning: the same objects as a table for triage, a kanban for flow, a graph to see the shape of the project. No exports, no copies drifting apart &mdash; one graph, eleven views.</p>
-    </section>
+            <div class="scene" data-scene="3" data-media="maya-3" data-title="13:00 — See the debate">
+              <video class="scene-media scene-video" src="media/maya-3.mp4" poster="media/maya-3.png" muted playsinline preload="none"></video>
+              <img class="scene-media scene-still" src="media/maya-3.png" alt="SemPKM Graph View rendering research claims and evidence connections" loading="lazy">
+            </div>
 
-    <section class="step" data-scene="5" data-clock="16:45">
-      <span class="step-time">16:45</span>
-      <h2>Catch drift before it becomes debt</h2>
-      <p>The lint panel notices this morning's meeting never got an action item. Assistive, not blocking &mdash; nothing stopped her from saving, but nothing let it rot silently either. Add one in place, watch it go green.</p>
-    </section>
+            <div class="scene" data-scene="4" data-media="maya-4" data-title="15:30 — Ask a precise question">
+              <video class="scene-media scene-video" src="media/maya-4.mp4" poster="media/maya-4.png" muted playsinline preload="none"></video>
+              <img class="scene-media scene-still" src="media/maya-4.png" alt="SemPKM SPARQL Console running a live query over contradicting claims" loading="lazy">
+            </div>
 
-    <section class="step" data-scene="6" data-clock="18:00">
-      <span class="step-time">18:00</span>
-      <h2>Close the laptop with a clear conscience</h2>
-      <p>Everything that happened today is an immutable event &mdash; attributed, diffable, undoable. Tomorrow's Alice can trust what today's Alice wrote, and see exactly how it got that way.</p>
-    </section>
+            <div class="scene" data-scene="5" data-media="maya-5" data-title="17:00 — Share it with the lab">
+              <video class="scene-media scene-video" src="media/maya-5.mp4" poster="media/maya-5.png" muted playsinline preload="none"></video>
+              <img class="scene-media scene-still" src="media/maya-5.png" alt="SemPKM Collaboration panel creating a federated shared graph" loading="lazy">
+            </div>
 
-  </div>
-</div>
-</main>
+            <div class="stage-end-bar" hidden>
+              <button type="button" class="stage-end-btn btn-end-replay">&#8635; Replay</button>
+              <button type="button" class="stage-end-btn stage-end-btn-primary btn-end-next">Next step &rarr;</button>
+            </div>
+            <div class="stage-caption" aria-live="polite"></div>
+          </div>
 
-<!-- ═══════════════ Flow: Maya — researcher ═══════════════ -->
-<main class="flow" data-flow="maya" hidden>
-<div class="walkthrough">
-
-  <div class="stage-col">
-    <div class="stage">
-      <div class="stage-frame">
-        <div class="stage-bar">
-          <span class="stage-dot"></span><span class="stage-dot"></span><span class="stage-dot"></span>
-          <span class="stage-url"><span class="stage-clock">9:30</span> &middot; sempkm.yourdomain.com</span>
+          <div class="stage-progress-track"><div class="stage-progress-fill"></div></div>
         </div>
-        <div class="stage-body">
 
-          <!-- Scene 1: capture a source -->
-          <div class="scene scene-active" data-scene="1">
-            <div class="mini-form stagger">
-              <div class="mini-form-head">
-                <strong>Spacing Effects in Learning</strong>
-                <span class="mini-type-chip">bpkm:Source</span>
-              </div>
-              <label>Title <em>*</em></label>
-              <div class="mini-field"><span class="mini-typetext mini-typetext-live" style="--type-w: 200px">Spacing Effects in Learning</span><span class="mini-caret mini-caret-live"></span></div>
-              <label>Authors &middot; Year</label>
-              <div class="mini-field"><span class="mini-fill mini-fill-1">Cepeda, Vul, Rohrer, Wixted &amp; Pashler &middot; 2008</span></div>
-              <label>DOI</label>
-              <div class="mini-field"><span class="mini-fill mini-fill-2"><span class="mini-tag">10.1111/j.1467-9280.2008.02209.x</span></span></div>
-              <div class="mini-form-note">A paper is an object with real fields &mdash; not a PDF lost in a folder.</div>
+        <div class="steps-col">
+          <div class="steps-header">
+            <span class="steps-counter">Step <strong class="step-idx">1</strong> / <span class="step-total">5</span></span>
+            <div class="steps-nav">
+              <button type="button" class="step-nav-btn btn-prev" title="Previous step" aria-label="Previous step">&uarr;</button>
+              <button type="button" class="step-nav-btn btn-next" title="Next step" aria-label="Next step">&darr;</button>
             </div>
           </div>
 
-          <!-- Scene 2: claims with typed stances -->
-          <div class="scene" data-scene="2">
-            <div class="mini-relations stagger">
-              <div class="mini-rel-head">CLAIM &middot; "Optimal review gap scales with retention interval"</div>
-              <div class="mini-rel-group">EVIDENCE</div>
-              <div class="mini-rel-row"><span class="mini-pred">cites</span><span class="mini-arrow">&rarr;</span><a>Cepeda et al. 2008</a></div>
-              <div class="mini-rel-row"><span class="mini-pred mini-pred-green">supports</span><span class="mini-arrow">&rarr;</span><a>Spaced practice beats cramming</a></div>
-              <div class="mini-rel-row"><span class="mini-pred mini-pred-red">contradicts</span><span class="mini-arrow">&rarr;</span><a>Fixed daily review is optimal</a></div>
-              <div class="mini-rel-group">INBOUND</div>
-              <div class="mini-rel-row"><span class="mini-pred">hasQuestion</span><span class="mini-arrow">&larr;</span><a>How should review be scheduled?</a></div>
-            </div>
-          </div>
+          <div class="steps-scroll">
+            <section class="step step-active" data-scene="1" data-clock="9:30" tabindex="0">
+              <div class="step-meta"><span class="step-time">9:30</span><span class="step-badge">Live clip</span></div>
+              <h2>A paper becomes an object</h2>
+              <p>Each paper enters as a <code>Paper</code> with authors, year, venue, DOI, and abstract as real schema fields &mdash; readable and queryable, not a PDF buried in a folder.</p>
+            </section>
 
-          <!-- Scene 3: the debate as a graph -->
-          <div class="scene" data-scene="3">
-            <div class="mini-graph">
-              <svg viewBox="0 0 360 240" role="img" aria-label="Graph of claims supporting and contradicting a research question">
-                <line class="mg-edge mg-edge-green" x1="90" y1="70" x2="180" y2="120"/>
-                <line class="mg-edge mg-edge-green" x1="95" y1="180" x2="180" y2="120"/>
-                <line class="mg-edge mg-edge-red" x1="272" y1="60" x2="180" y2="120"/>
-                <line class="mg-edge" x1="285" y1="185" x2="180" y2="120"/>
-                <circle class="mg-node mg-node-q" cx="180" cy="120" r="26"/>
-                <circle class="mg-node mg-node-green" cx="90" cy="70" r="16"/>
-                <circle class="mg-node mg-node-green" cx="95" cy="180" r="16"/>
-                <circle class="mg-node mg-node-red" cx="272" cy="60" r="16"/>
-                <circle class="mg-node" cx="285" cy="185" r="16"/>
-                <text class="mg-label" x="180" y="124">review?</text>
-                <text class="mg-tag" x="90" y="42">spacing</text>
-                <text class="mg-tag" x="95" y="212">interleaving</text>
-                <text class="mg-tag" x="272" y="32">fixed daily</text>
-                <text class="mg-tag" x="285" y="217">open</text>
-              </svg>
-              <div class="mini-graph-legend">
-                <span><i class="mg-dot mg-dot-green"></i>supports</span>
-                <span><i class="mg-dot mg-dot-red"></i>contradicts</span>
-                <span><i class="mg-dot"></i>related</span>
-              </div>
-            </div>
-          </div>
+            <section class="step" data-scene="2" data-clock="10:15" tabindex="0">
+              <div class="step-meta"><span class="step-time">10:15</span><span class="step-badge">Live clip</span></div>
+              <h2>Extract a claim, link its stance</h2>
+              <p>Create a <code>Claim</code> object straight from the schema form: record the assertion, set confidence, and link <code>extractedFrom</code> its Paper and <code>contradicts</code> an opposing claim.</p>
+            </section>
 
-          <!-- Scene 4: query -->
-          <div class="scene" data-scene="4">
-            <div class="mini-query stagger">
-              <div class="mini-query-head"><span>SPARQL</span><span class="mini-run">&#9654; Run</span></div>
-              <pre class="mini-query-code"><span class="q-kw">SELECT</span> ?claim ?source <span class="q-kw">WHERE</span> {
-  ?claim  <span class="q-pred">:contradicts</span>  <span class="q-obj">:fixed-daily-review</span> ;
-          <span class="q-pred">:cites</span>        ?source .
-}</pre>
-              <table class="mini-table">
-                <tr><th>claim</th><th>source</th></tr>
-                <tr><td>Optimal gap scales with interval</td><td>Cepeda et al. 2008</td></tr>
-                <tr><td>Expanding schedules outperform</td><td>Kang 2016</td></tr>
-              </table>
-              <svg class="mv-cursor" width="16" height="18" viewBox="0 0 16 18" aria-hidden="true"><path d="M1 1 L1 14.5 L4.8 11.6 L7.2 17 L9.9 15.8 L7.5 10.4 L12.4 10.2 Z" fill="#e8e8f0" stroke="#0a0a0f" stroke-width="1.2"/></svg>
-            </div>
-          </div>
+            <section class="step" data-scene="3" data-clock="13:00" tabindex="0">
+              <div class="step-meta"><span class="step-time">13:00</span><span class="step-badge">Live clip</span></div>
+              <h2>See the debate</h2>
+              <p>Switch to Graph View to see claims, evidence, and papers as a live network. Spot where evidence piles up, which position stands alone, and what's still contested at a glance.</p>
+            </section>
 
-          <!-- Scene 5: share with the lab -->
-          <div class="scene" data-scene="5">
-            <div class="mini-sync stagger">
-              <div class="mini-sync-head">SHARED GRAPH &middot; lab-memory</div>
-              <div class="mini-sync-row"><i class="mg-dot mg-dot-green"></i> maya@lab.university.edu <span class="mini-log-meta">you</span></div>
-              <div class="mini-sync-row"><i class="mg-dot mg-dot-green"></i> priya@lab.university.edu <span class="mini-log-meta">synced 17:02</span></div>
-              <div class="mini-sync-row"><i class="mg-dot"></i> tom@lab.university.edu <span class="mini-log-meta">synced 16:40</span></div>
-              <div class="mini-sync-stats">
-                <span><strong>3</strong> changes pulled</span>
-                <span><strong>1</strong> pushed</span>
-                <span class="mini-badge">signed &middot; Ed25519</span>
-              </div>
-              <div class="mini-log-note">Federated as RDF Patches &mdash; everyone keeps their own copy.</div>
-            </div>
-          </div>
+            <section class="step" data-scene="4" data-clock="15:30" tabindex="0">
+              <div class="step-meta"><span class="step-time">15:30</span><span class="step-badge">Live clip</span></div>
+              <h2>Ask a precise question</h2>
+              <p>Time to write the related-work section. One SPARQL query in the built-in console pulls every contradicting claim with its source paper attached as clickable results.</p>
+            </section>
 
+            <section class="step" data-scene="5" data-clock="17:00" tabindex="0">
+              <div class="step-meta"><span class="step-time">17:00</span><span class="step-badge">Live clip</span></div>
+              <h2>Share it with the lab</h2>
+              <p>Create a shared graph in the Collaboration panel and invite labmates by WebID or handle. Federated as signed RDF patches &mdash; everyone keeps their own copy, no "final_v3.docx" in sight.</p>
+            </section>
+          </div>
         </div>
+
       </div>
-    </div>
-  </div>
+    </main>
 
-  <div class="steps-col">
+    <!-- ═══════════════ Flow: SemPKM-Agents — teaser ═══════════════ -->
+    <main class="flow" data-flow="agents" hidden>
+      <div class="agents-teaser">
+        <span class="agents-chip">Coming soon</span>
+        <h2>A day with <span class="gradient">SemPKM-Agents</span></h2>
+        <p>The next walkthrough on this page: create, view, and monitor live running agents that work for you and your goals 24/7 &mdash; inside your own graph.</p>
 
-    <section class="step step-active" data-scene="1" data-clock="9:30">
-      <span class="step-time">9:30</span>
-      <h2>A paper becomes an object</h2>
-      <p>The morning reading pile. Each paper goes in as a <code>Source</code> with authors, year, and DOI as real fields &mdash; not a PDF buried in a folder with a hopeful filename. The schema keeps every entry consistent.</p>
-    </section>
+        <div class="agents-frame">
+          <div class="stage-bar">
+            <span class="stage-dot"></span><span class="stage-dot"></span><span class="stage-dot"></span>
+            <span class="stage-url">sempkm.yourdomain.com/agents</span>
+          </div>
+          <div class="agents-body">
+            <div class="mini-sync-row"><i class="mg-dot mg-dot-green mg-dot-pulse"></i> <strong>literature-watcher</strong> <span class="agents-goal">watching 4 feeds for new spacing-effect papers</span> <span class="mini-log-meta">running</span></div>
+            <div class="mini-sync-row"><i class="mg-dot mg-dot-green mg-dot-pulse"></i> <strong>graph-gardener</strong> <span class="agents-goal">7 lint warnings fixed overnight</span> <span class="mini-log-meta">running</span></div>
+            <div class="mini-sync-row"><i class="mg-dot"></i> <strong>weekly-digest</strong> <span class="agents-goal">next run Monday 8:00</span> <span class="mini-log-meta">idle</span></div>
+          </div>
+        </div>
 
-    <section class="step" data-scene="2" data-clock="10:15">
-      <span class="step-time">10:15</span>
-      <h2>Claims, not highlights</h2>
-      <p>Instead of highlighting passages, Maya extracts <em>claims</em> &mdash; each one an object that <code>cites</code> its source and takes a stance: <code>supports</code> one position, <code>contradicts</code> another. The disagreement in the literature becomes structure, not vibes.</p>
-    </section>
-
-    <section class="step" data-scene="3" data-clock="13:00">
-      <span class="step-time">13:00</span>
-      <h2>See the debate</h2>
-      <p>Switch to graph view and the research question sits in the middle with claims pulling for and against it. A glance shows where the evidence piles up, which position stands alone, and what's still an open thread.</p>
-    </section>
-
-    <section class="step" data-scene="4" data-clock="15:30">
-      <span class="step-time">15:30</span>
-      <h2>Ask a precise question</h2>
-      <p>Time to write the related-work section. One SPARQL query pulls every claim that contradicts the fixed-daily-review position, with its citation attached. Try that with full-text search over a folder of PDFs.</p>
-    </section>
-
-    <section class="step" data-scene="5" data-clock="17:00">
-      <span class="step-time">17:00</span>
-      <h2>Share it with the lab</h2>
-      <p>The claims graph syncs to the lab's shared graph &mdash; federated, cryptographically signed, and everyone keeps their own copy. Priya picks up where Maya left off, without a "final_v3_REAL.docx" in sight.</p>
-    </section>
+        <p class="agents-note">This walkthrough will land here once SemPKM-Agents ships.</p>
+        <a href="../index.html#roadmap" class="btn btn-secondary">See the roadmap</a>
+      </div>
+    </main>
 
   </div>
 </div>
-</main>
-
-<!-- ═══════════════ Flow: SemPKM-Agents — teaser ═══════════════ -->
-<main class="flow" data-flow="agents" hidden>
-  <div class="agents-teaser">
-    <span class="agents-chip">Coming soon</span>
-    <h2>A day with <span class="gradient">SemPKM-Agents</span></h2>
-    <p>The next walkthrough on this page: create, view, and monitor live running agents that work for you and your goals 24/7 &mdash; inside your own graph.</p>
-
-    <div class="stage-frame agents-frame">
-      <div class="stage-bar">
-        <span class="stage-dot"></span><span class="stage-dot"></span><span class="stage-dot"></span>
-        <span class="stage-url">sempkm.yourdomain.com/agents</span>
-      </div>
-      <div class="agents-body">
-        <div class="mini-sync-row"><i class="mg-dot mg-dot-green mg-dot-pulse"></i> <strong>literature-watcher</strong> <span class="agents-goal">watching 4 feeds for new spacing-effect papers</span> <span class="mini-log-meta">running</span></div>
-        <div class="mini-sync-row"><i class="mg-dot mg-dot-green mg-dot-pulse"></i> <strong>graph-gardener</strong> <span class="agents-goal">7 lint warnings fixed overnight</span> <span class="mini-log-meta">running</span></div>
-        <div class="mini-sync-row"><i class="mg-dot"></i> <strong>weekly-digest</strong> <span class="agents-goal">next run Monday 8:00</span> <span class="mini-log-meta">idle</span></div>
-      </div>
-    </div>
-
-    <p class="agents-note">This walkthrough will land here once SemPKM-Agents ships.</p>
-    <a href="../index.html#roadmap" class="btn btn-secondary">See the roadmap</a>
-  </div>
-</main>
-
-<!-- ── Finale ── -->
+<!-- ── Compact Finale ── -->
 <footer class="wt-finale">
-  <h2>That was one day. The graph compounds.</h2>
-  <p>Every note, edge, and decision added today makes tomorrow's queries richer. Start yours.</p>
+  <div class="wt-finale-copy">
+    <h2>That was one day. The graph compounds.</h2>
+    <p>Every note, edge, and decision added today makes tomorrow's queries richer.</p>
+  </div>
   <div class="wt-cta">
     <a href="https://demo.sempkm.app" class="btn btn-primary">Try the Demo</a>
-    <a href="../guide/index.html" class="btn btn-secondary">Read the User Guide</a>
+    <a href="../guide/index.html" class="btn btn-secondary">User Guide</a>
+    <a href="../index.html" class="btn btn-secondary">&larr; Home</a>
   </div>
-  <p class="wt-back"><a href="../index.html">&larr; Back to sempkm.metacoding.io</a></p>
 </footer>
 
+<!-- ── Full-res Lightbox ── -->
+<div class="wt-lightbox" id="wt-lightbox" hidden role="dialog" aria-modal="true" aria-label="Expanded walkthrough capture">
+  <div class="wt-lightbox-inner">
+    <div class="wt-lightbox-bar">
+      <span class="wt-lightbox-title" id="wt-lightbox-title"></span>
+      <button type="button" class="wt-lightbox-close" id="wt-lightbox-close">Close (Esc)</button>
+    </div>
+    <div class="wt-lightbox-body" id="wt-lightbox-body"></div>
+  </div>
+</div>
+
+<script src="media/captions.js"></script>
 <script>
 (function () {
   'use strict';
@@ -405,65 +313,405 @@
   var flows = Array.prototype.slice.call(document.querySelectorAll('.flow'));
   var tabs = Array.prototype.slice.call(document.querySelectorAll('.flow-tab'));
   var flowIds = flows.map(function (f) { return f.getAttribute('data-flow'); });
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var stillMode = reduceMotion;
+  var captionsOn = true;
+  var paused = false;
 
-  /* ── Scene activation within a flow ── */
-  function activate(step) {
-    var flow = step.closest('.flow');
+  /* ── Synchronized subtitle lookup ── */
+  function getCueText(mediaId, timeSec, useLast) {
+    var map = window.WALKTHROUGH_CAPTIONS || {};
+    var cues = map[mediaId];
+    if (!cues || !cues.length) return '';
+    if (useLast) return cues[cues.length - 1].text;
+    var text = cues[0].text;
+    for (var i = 0; i < cues.length; i++) {
+      if (timeSec >= cues[i].t) text = cues[i].text;
+      else break;
+    }
+    return text;
+  }
+
+  function renderCaption(el, text) {
+    if (!el) return;
+    if (!text) {
+      el.innerHTML = '';
+      return;
+    }
+    el.innerHTML = '<span class="stage-caption-dot" aria-hidden="true"></span><span></span>';
+    el.lastChild.textContent = text;
+  }
+
+  function updateFlowCaption(flow, timeSec) {
     if (!flow) return;
+    var cap = flow.querySelector('.stage-caption');
+    var activeScene = flow.querySelector('.scene-active');
+    if (!cap || !activeScene) return;
+    var mediaId = activeScene.getAttribute('data-media');
+    var text = getCueText(mediaId, timeSec, stillMode);
+    renderCaption(cap, text);
+  }
+
+  /* ── Helpers for active video playback, non-looping end state & controls ── */
+  function pauseAllVideos(exceptVideo) {
+    document.querySelectorAll('.scene-video').forEach(function (v) {
+      if (v !== exceptVideo) {
+        try { v.pause(); } catch (_) {}
+      }
+    });
+  }
+
+  function setEndBar(flow, show) {
+    var endBar = flow.querySelector('.stage-end-bar');
+    if (!endBar) return;
+    endBar.hidden = !show || stillMode;
+    if (show && !stillMode) {
+      var steps = Array.prototype.slice.call(flow.querySelectorAll('.step'));
+      var cur = steps.findIndex(function (s) { return s.classList.contains('step-active'); });
+      var nextBtn = endBar.querySelector('.btn-end-next');
+      if (nextBtn) nextBtn.hidden = cur >= steps.length - 1;
+    }
+  }
+
+  function syncFlowControls(flow) {
+    if (!flow) return;
+    var activeScene = flow.querySelector('.scene-active');
+    var video = activeScene ? activeScene.querySelector('.scene-video') : null;
+    var isEnded = Boolean(video && video.ended);
+
+    var playBtn = flow.querySelector('.btn-play-toggle');
+    var ccBtn = flow.querySelector('.btn-cc-toggle');
+    var stillBtn = flow.querySelector('.btn-still-toggle');
+
+    if (stillBtn) {
+      stillBtn.setAttribute('aria-pressed', stillMode ? 'true' : 'false');
+      stillBtn.textContent = stillMode ? 'Video' : 'Still';
+    }
+    if (ccBtn) {
+      ccBtn.setAttribute('aria-pressed', captionsOn ? 'true' : 'false');
+    }
+    if (playBtn) {
+      playBtn.disabled = stillMode;
+      if (isEnded) {
+        playBtn.setAttribute('aria-pressed', 'false');
+        playBtn.textContent = 'Replay';
+      } else {
+        playBtn.setAttribute('aria-pressed', paused ? 'true' : 'false');
+        playBtn.textContent = paused ? 'Play' : 'Pause';
+      }
+    }
+  }
+
+  function syncFlowPlayback(flow, forceRestart) {
+    if (!flow || flow.hidden) return;
+    var activeScene = flow.querySelector('.scene-active');
+    var video = activeScene ? activeScene.querySelector('.scene-video') : null;
+    pauseAllVideos(video);
+
+    if (!video) {
+      syncFlowControls(flow);
+      return;
+    }
+
+    if (forceRestart) {
+      paused = false;
+      setEndBar(flow, false);
+      try { video.currentTime = 0; } catch (_) {}
+    }
+
+    if (stillMode || paused) {
+      try { video.pause(); } catch (_) {}
+      setEndBar(flow, false);
+    } else if (!video.ended) {
+      setEndBar(flow, false);
+      var p = video.play();
+      if (p && typeof p.catch === 'function') p.catch(function () {});
+    }
+
+    updateFlowCaption(flow, video.currentTime || 0);
+    syncFlowControls(flow);
+  }
+
+  function activateStep(flow, step, scrollStepIntoView) {
+    if (!flow || !step) return;
+    var steps = Array.prototype.slice.call(flow.querySelectorAll('.step'));
+    var idx = steps.indexOf(step);
     var n = step.getAttribute('data-scene');
-    flow.querySelectorAll('.step').forEach(function (s) {
+
+    steps.forEach(function (s) {
       s.classList.toggle('step-active', s === step);
     });
+
     flow.querySelectorAll('.scene').forEach(function (sc) {
-      sc.classList.toggle('scene-active', sc.getAttribute('data-scene') === n);
+      var isOn = sc.getAttribute('data-scene') === n;
+      sc.classList.toggle('scene-active', isOn);
+      if (isOn) {
+        var v = sc.querySelector('.scene-video');
+        if (v) {
+          try { v.currentTime = 0; } catch (_) {}
+        }
+      }
     });
+
     var clock = flow.querySelector('.stage-clock');
-    if (clock) clock.textContent = step.getAttribute('data-clock');
+    if (clock) clock.textContent = step.getAttribute('data-clock') || '';
+
+    var idxEl = flow.querySelector('.step-idx');
+    if (idxEl && idx >= 0) idxEl.textContent = String(idx + 1);
+
+    var prevBtn = flow.querySelector('.btn-prev');
+    var nextBtn = flow.querySelector('.btn-next');
+    if (prevBtn) prevBtn.disabled = idx <= 0;
+    if (nextBtn) nextBtn.disabled = idx >= steps.length - 1;
+
+    var bar = flow.querySelector('.stage-progress-fill');
+    if (bar) bar.style.width = '0%';
+
+    if (scrollStepIntoView) {
+      step.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    syncFlowPlayback(flow, true);
   }
 
-  if ('IntersectionObserver' in window) {
-    var observer = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (entry.isIntersecting) activate(entry.target);
+  /* ── Wire each interactive walkthrough flow ── */
+  flows.forEach(function (flow) {
+    var scrollBox = flow.querySelector('.steps-scroll');
+    var steps = Array.prototype.slice.call(flow.querySelectorAll('.step'));
+    if (!scrollBox || !steps.length) return;
+
+    function goToIndex(targetIdx) {
+      if (targetIdx < 0 || targetIdx >= steps.length) return;
+      activateStep(flow, steps[targetIdx], true);
+    }
+
+    steps.forEach(function (step) {
+      step.addEventListener('click', function () {
+        activateStep(flow, step, true);
       });
-    }, { rootMargin: '-45% 0px -45% 0px' });
-    document.querySelectorAll('.step').forEach(function (s) { observer.observe(s); });
+      step.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          activateStep(flow, step, true);
+        }
+      });
+    });
+
+    /* Prev / Next buttons */
+    var prevBtn = flow.querySelector('.btn-prev');
+    var nextBtn = flow.querySelector('.btn-next');
+    if (prevBtn) {
+      prevBtn.addEventListener('click', function () {
+        var cur = steps.findIndex(function (s) { return s.classList.contains('step-active'); });
+        goToIndex(cur - 1);
+      });
+    }
+    if (nextBtn) {
+      nextBtn.addEventListener('click', function () {
+        var cur = steps.findIndex(function (s) { return s.classList.contains('step-active'); });
+        goToIndex(cur + 1);
+      });
+    }
+
+    /* End-of-clip Replay & Next step overlay buttons */
+    var endReplay = flow.querySelector('.btn-end-replay');
+    var endNext = flow.querySelector('.btn-end-next');
+    if (endReplay) {
+      endReplay.addEventListener('click', function () {
+        syncFlowPlayback(flow, true);
+      });
+    }
+    if (endNext) {
+      endNext.addEventListener('click', function () {
+        var cur = steps.findIndex(function (s) { return s.classList.contains('step-active'); });
+        goToIndex(cur + 1);
+      });
+    }
+
+    /* Playback, CC, Still & Expand controls */
+    var playBtn = flow.querySelector('.btn-play-toggle');
+    var ccBtn = flow.querySelector('.btn-cc-toggle');
+    var stillBtn = flow.querySelector('.btn-still-toggle');
+    var expandBtn = flow.querySelector('.btn-expand');
+
+    if (playBtn) {
+      playBtn.addEventListener('click', function () {
+        var activeScene = flow.querySelector('.scene-active');
+        var v = activeScene ? activeScene.querySelector('.scene-video') : null;
+        if (v && v.ended) {
+          syncFlowPlayback(flow, true);
+        } else {
+          paused = !paused;
+          syncFlowPlayback(flow, false);
+        }
+      });
+    }
+    if (ccBtn) {
+      ccBtn.addEventListener('click', function () {
+        captionsOn = !captionsOn;
+        document.body.classList.toggle('wt-captions-off', !captionsOn);
+        flows.forEach(function (f) { syncFlowControls(f); });
+      });
+    }
+    if (stillBtn) {
+      stillBtn.addEventListener('click', function () {
+        stillMode = !stillMode;
+        document.body.classList.toggle('wt-still-mode', stillMode);
+        syncFlowPlayback(flow, false);
+      });
+    }
+    if (expandBtn) {
+      expandBtn.addEventListener('click', function () { openLightbox(flow); });
+    }
+
+    /* Click video to play/pause (or replay if ended); click still image to expand lightbox */
+    flow.querySelectorAll('.scene-video').forEach(function (v) {
+      v.addEventListener('click', function () {
+        if (v.ended) {
+          syncFlowPlayback(flow, true);
+        } else {
+          paused = !paused;
+          syncFlowPlayback(flow, false);
+        }
+      });
+    });
+    flow.querySelectorAll('.scene-still').forEach(function (img) {
+      img.addEventListener('click', function () { openLightbox(flow); });
+    });
+    var bar = flow.querySelector('.stage-progress-fill');
+    flow.querySelectorAll('.scene-video').forEach(function (v) {
+      v.addEventListener('timeupdate', function () {
+        if (!v.closest('.scene').classList.contains('scene-active')) return;
+        if (bar && v.duration) {
+          bar.style.width = Math.min(100, (v.currentTime / v.duration) * 100) + '%';
+        }
+        updateFlowCaption(flow, v.currentTime);
+      });
+      v.addEventListener('ended', function () {
+        if (!v.closest('.scene').classList.contains('scene-active')) return;
+        if (bar) bar.style.width = '100%';
+        setEndBar(flow, true);
+        syncFlowControls(flow);
+      });
+    });
+
+    activateStep(flow, steps[0], false);
+  });
+
+  /* ── Lightbox modal (non-looping + synchronized subtitles) ── */
+  var lightbox = document.getElementById('wt-lightbox');
+  var lbTitle = document.getElementById('wt-lightbox-title');
+  var lbBody = document.getElementById('wt-lightbox-body');
+  var lbClose = document.getElementById('wt-lightbox-close');
+
+  function openLightbox(flow) {
+    var scene = flow.querySelector('.scene-active');
+    if (!scene) return;
+    var mediaId = scene.getAttribute('data-media');
+    lbTitle.textContent = scene.getAttribute('data-title') || 'Walkthrough capture';
+    lbBody.innerHTML = '';
+
+    var lbCap = document.createElement('div');
+    lbCap.className = 'stage-caption lb-caption';
+
+    if (stillMode) {
+      var img = document.createElement('img');
+      img.src = scene.querySelector('.scene-still').getAttribute('src');
+      img.alt = scene.querySelector('.scene-still').getAttribute('alt') || '';
+      lbBody.appendChild(img);
+      renderCaption(lbCap, getCueText(mediaId, 0, true));
+    } else {
+      var srcVid = scene.querySelector('.scene-video');
+      var vid = document.createElement('video');
+      vid.src = srcVid.getAttribute('src');
+      vid.poster = srcVid.getAttribute('poster') || '';
+      vid.controls = true;
+      vid.autoplay = true;
+      vid.muted = true;
+      vid.playsInline = true;
+      vid.addEventListener('timeupdate', function () {
+        renderCaption(lbCap, getCueText(mediaId, vid.currentTime, false));
+      });
+      lbBody.appendChild(vid);
+      renderCaption(lbCap, getCueText(mediaId, 0, false));
+    }
+    lbBody.appendChild(lbCap);
+    lightbox.hidden = false;
   }
 
-  /* ── Flow switching (tabs + hash routing) ── */
+  function closeLightbox() {
+    lightbox.hidden = true;
+    lbBody.innerHTML = '';
+  }
+
+  lbClose.addEventListener('click', closeLightbox);
+  lightbox.addEventListener('click', function (e) {
+    if (e.target === lightbox) closeLightbox();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !lightbox.hidden) closeLightbox();
+  });
+
+  /* ── Flow switching (vertical tabs + hash routing) ── */
   function currentFlowId() {
     var id = location.hash.replace('#', '');
     return flowIds.indexOf(id) !== -1 ? id : flowIds[0];
   }
 
-  function showFlow(id, scrollUp) {
+  function showFlow(id) {
+    var activeFlow = null;
     flows.forEach(function (f) {
-      f.hidden = f.getAttribute('data-flow') !== id;
+      var isTarget = f.getAttribute('data-flow') === id;
+      f.hidden = !isTarget;
+      if (isTarget) activeFlow = f;
     });
     tabs.forEach(function (t) {
       var on = t.getAttribute('data-flow') === id;
       t.classList.toggle('flow-tab-active', on);
       t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.setAttribute('tabindex', on ? '0' : '-1');
     });
-    if (scrollUp) window.scrollTo(0, 0);
+    if (activeFlow) {
+      var activeStep = activeFlow.querySelector('.step-active') || activeFlow.querySelector('.step');
+      if (activeStep) {
+        activateStep(activeFlow, activeStep, false);
+      } else {
+        pauseAllVideos(null);
+      }
+    }
   }
 
-  tabs.forEach(function (t) {
+  tabs.forEach(function (t, idx) {
     t.addEventListener('click', function () {
       var id = t.getAttribute('data-flow');
-      if (currentFlowId() === id) {
-        showFlow(id, true);
+      if (currentFlowId() !== id) {
+        location.hash = id;
       } else {
-        location.hash = id; /* hashchange handler does the switch */
+        showFlow(id);
+      }
+    });
+    t.addEventListener('keydown', function (e) {
+      var nextIdx = -1;
+      if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+      else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+      else if (e.key === 'Home') nextIdx = 0;
+      else if (e.key === 'End') nextIdx = tabs.length - 1;
+      if (nextIdx !== -1) {
+        e.preventDefault();
+        tabs[nextIdx].focus();
+        location.hash = tabs[nextIdx].getAttribute('data-flow');
       }
     });
   });
 
   window.addEventListener('hashchange', function () {
-    showFlow(currentFlowId(), true);
+    showFlow(currentFlowId());
   });
 
-  showFlow(currentFlowId(), false);
+  if (stillMode) {
+    document.body.classList.add('wt-still-mode');
+  }
+  showFlow(currentFlowId());
 })();
 </script>
 

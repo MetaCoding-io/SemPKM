@@ -12,41 +12,31 @@ import { SEL } from '../../helpers/selectors';
 import { waitForIdle } from '../../helpers/wait-for';
 
 /**
- * Delete all instances of PPV model types via SPARQL so the model can be uninstalled.
- * The model removal endpoint blocks if user data exists for any of its types.
+ * Delete all instances of PPV model types via the bulk delete API so the model
+ * can be uninstalled (installing PPV loads its seed objects into urn:sempkm:current,
+ * and model removal blocks while any instance of its types exists).
  */
 async function cleanupPpvInstances(ownerRequest: any): Promise<void> {
-  // Get all PPV type IRIs from the model's ontology graph
-  const typeQuery = `
-    SELECT DISTINCT ?type WHERE {
-      GRAPH <urn:sempkm:model:ppv:ontology> {
-        ?type a <http://www.w3.org/2002/07/owl#Class> .
+  const instanceQuery = `
+    SELECT DISTINCT ?s WHERE {
+      GRAPH <urn:sempkm:current> {
+        ?s a ?type .
+        FILTER(STRSTARTS(STR(?type), "urn:sempkm:model:ppv:"))
       }
     }
   `;
   try {
-    const typeResp = await ownerRequest.post(`${BASE_URL}/api/sparql`, {
-      data: { query: typeQuery },
+    const resp = await ownerRequest.post(`${BASE_URL}/api/sparql`, {
+      data: { query: instanceQuery },
     });
-    if (typeResp.status() !== 200) return;
-    const typeData = await typeResp.json();
-    const bindings = typeData?.results?.bindings || [];
-
-    for (const binding of bindings) {
-      const typeIri = binding.type?.value;
-      if (!typeIri || !typeIri.includes('sempkm:model:ppv')) continue;
-
-      // Delete all instances of this type from the user graph
-      const deleteQuery = `
-        DELETE WHERE {
-          GRAPH <urn:sempkm:user> {
-            ?s a <${typeIri}> .
-            ?s ?p ?o .
-          }
-        }
-      `;
-      await ownerRequest.post(`${BASE_URL}/api/sparql`, {
-        data: { query: deleteQuery },
+    if (resp.status() !== 200) return;
+    const data = await resp.json();
+    const iris: string[] = (data?.results?.bindings || [])
+      .map((b: any) => b.s?.value)
+      .filter(Boolean);
+    if (iris.length > 0) {
+      await ownerRequest.post(`${BASE_URL}/browser/objects/delete`, {
+        data: { iris },
       });
     }
   } catch {
@@ -100,9 +90,10 @@ test.describe('Admin Model Lifecycle', () => {
       const preRowCount = await preRows.count();
 
       // ---- Step 2: Install PPV model via the UI form ----
+      await ownerPage.locator('details.install-path-details summary').click();
       const pathInput = ownerPage.locator('#model-path');
       await pathInput.fill('/app/models/ppv');
-      await ownerPage.locator('button', { hasText: 'Install' }).click();
+      await ownerPage.locator('.install-path-form button[type="submit"]').click();
       await waitForIdle(ownerPage);
       await ownerPage.waitForTimeout(3000);
       await waitForIdle(ownerPage);
@@ -121,7 +112,8 @@ test.describe('Admin Model Lifecycle', () => {
       expect(postRowCount).toBe(preRowCount + 1);
 
       // ---- Step 3: Uninstall PPV model via API ----
-      // No instances were created, so this should succeed
+      // Remove PPV seed objects first so model uninstall is unblocked
+      await cleanupPpvInstances(ownerRequest);
       const deleteResp = await ownerRequest.delete(`${BASE_URL}/admin/models/ppv`);
       const deleteBody = await deleteResp.text();
       // The endpoint returns 200 with the model table partial

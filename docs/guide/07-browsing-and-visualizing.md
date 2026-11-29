@@ -10,10 +10,7 @@ There are three ways to open a view in SemPKM.
 
 ### From the Views Explorer Sidebar
 
-The left sidebar contains a **Views Explorer** section that lists all available views grouped by renderer type (table, card, graph). Click any view name to open it as a new tab in the editor area.
-
-
-The explorer groups views in a fixed order: tables first, then cards, then graphs. Within each group, views are sorted alphabetically by name.
+The left sidebar contains a **VIEWS** Explorer section that lists the generic views (Table View, Cards View, Graph View, Kanban View, Calendar View, Timeline View, Map View, and any saved or app-contributed views). Click any view name to open it as a new tab in the editor area.
 
 ### From the View Menu
 
@@ -36,7 +33,7 @@ Every generic view tab displays a **view toolbar** at the top of the content are
 
 ### Model-Declared View Variants
 
-When a type filter pill is active (e.g., you have selected "Project" in the type pills), a **View Variants** dropdown appears in the left side of the toolbar. This dropdown lists type-specific views declared by the Mental Model — for example, "Projects Table" or "Projects Graph". Selecting a variant switches the current tab to that view without opening a new tab.
+When a type is selected in the toolbar's **Type** dropdown (`All Types` `<select>`, e.g., selecting "Project"), a **View Variants** dropdown appears in the toolbar when model-declared variants exist for that type — for example, "Projects Table" or "Projects Graph". Selecting a variant switches the current tab to that view without opening a new tab.
 
 ### Saved Query Scope
 
@@ -61,7 +58,7 @@ Open Kanban View from the **Views Explorer** sidebar by clicking the "Kanban Vie
 
 ### Selecting a Type
 
-The kanban board requires a type with status properties. Select a type using the **type filter pills** at the top of the view. SemPKM detects status fields automatically using SHACL shape definitions — any property that has `sh:in` (a list of allowed values) is treated as a potential status field.
+The kanban board requires a type with status properties. Select a type using the **Type** dropdown at the top of the view. SemPKM detects status fields automatically using SHACL shape definitions — any property that has `sh:in` (a list of allowed values) is treated as a potential status field.
 
 For example, if your Mental Model defines a Task type with a `status` property constrained to `sh:in ("todo" "in-progress" "done")`, the kanban board creates three columns: **todo**, **in-progress**, and **done**.
 
@@ -90,7 +87,7 @@ The start date field is chosen by priority: `scheduledStart` is preferred (for t
 
 ### Opening the Calendar View
 
-Open Calendar View from the **Views Explorer** sidebar, the command palette (`Alt+K` → search "Calendar"), or the view menu. Like other views, you can select a type using the **type filter pills** at the top of the view.
+Open Calendar View from the **Views Explorer** sidebar, the command palette (`Alt+K` → search "Calendar"), or the view menu. Like other views, you can select a type using the **Type** dropdown at the top of the view.
 
 ### Calendar Modes
 
