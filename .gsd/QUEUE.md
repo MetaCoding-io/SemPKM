@@ -1,6 +1,13 @@
 # GSD Queue
 
-Append-only log of queued future milestones and ideas.
+> **Archived (2026-11-29):** All OpenGSD milestones (`M001–M056`) are complete and shipped. This file is retained as a historical archive only — many entries below (`M008–M056`) were already implemented.
+>
+> **Active backlog & project management now live in:**
+> - [`.meta/MANAGER.md`](../.meta/MANAGER.md) — Markdown project manager view
+> - [`.meta/dashboard.html`](../.meta/dashboard.html) — Interactive HTML backlog dashboard
+> - [`.meta/backlog.json`](../.meta/backlog.json) — Single source of truth (synced with GitHub Issues)
+
+Append-only log of queued future milestones and ideas (historical).
 
 ---
 

@@ -1,6 +1,6 @@
 # SemPKM — Antigravity Workspace Rules
 
-These rules apply automatically to every Antigravity session working in SemPKM (including isolated agent worktrees). For the full step-by-step worktree, port-claiming, seeding, testing, and merge runbook, activate **`sempkm-agent-workflow`** (`.agents/skills/sempkm-agent-workflow/SKILL.md`) or read [`docs/AGENT-WORKTREES.md`](docs/AGENT-WORKTREES.md). For backlog triage, parallel lane dispatch, and GitHub issue lifecycle management, activate **`sempkm-project-manager`** (`.agents/skills/sempkm-project-manager/SKILL.md`) and consult [`.planning/MANAGER.md`](.planning/MANAGER.md) / [`.planning/dashboard.html`](.planning/dashboard.html).
+These rules apply automatically to every Antigravity session working in SemPKM (including isolated agent worktrees). For the full step-by-step worktree, port-claiming, seeding, testing, and merge runbook, activate **`sempkm-agent-workflow`** (`.agents/skills/sempkm-agent-workflow/SKILL.md`) or read [`docs/AGENT-WORKTREES.md`](docs/AGENT-WORKTREES.md). For backlog triage, parallel lane dispatch, and GitHub issue lifecycle management, activate **`sempkm-project-manager`** (`.agents/skills/sempkm-project-manager/SKILL.md`) and consult [`.meta/MANAGER.md`](.meta/MANAGER.md) / [`.meta/dashboard.html`](.meta/dashboard.html).
 
 ## 1. Git Branching & Production Policy (`develop` vs `main`)
 
@@ -56,16 +56,16 @@ When implementing features, bug fixes, refactors, or browser/E2E verification:
 
 ## 4. Project Management, Unified Backlog & Parallel Lanes
 
-- **Focal point:** [`.planning/backlog.json`](.planning/backlog.json) is the single source of truth for outstanding SemPKM work (post-OpenGSD). [`.planning/MANAGER.md`](.planning/MANAGER.md) and [`.planning/dashboard.html`](.planning/dashboard.html) are generated views — regenerate them on `develop` with:
+- **Focal point:** [`.meta/backlog.json`](.meta/backlog.json) is the single source of truth for outstanding SemPKM work (post-OpenGSD). [`.meta/MANAGER.md`](.meta/MANAGER.md) and [`.meta/dashboard.html`](.meta/dashboard.html) are generated views — regenerate them on `develop` with:
   ```bash
   python3 scripts/render_backlog.py --sync-gh
   ```
 - **Parallel-safe rule (zero backlog merge conflicts):**
-  - Worker agents in isolated worktrees (`../SemPKM-<slug>`) MUST **NOT** edit `.planning/backlog.json`, `.planning/MANAGER.md`, or `.planning/dashboard.html` on their feature branch.
-  - Only the manager / merge step on `develop` updates `.planning/backlog.json` and re-renders `MANAGER.md` + `dashboard.html`.
+  - Worker agents in isolated worktrees (`../SemPKM-<slug>`) MUST **NOT** edit `.meta/backlog.json`, `.meta/MANAGER.md`, or `.meta/dashboard.html` on their feature branch.
+  - Only the manager / merge step on `develop` updates `.meta/backlog.json` and re-renders `MANAGER.md` + `dashboard.html`.
 - **Lane discipline:** Each backlog item belongs to a `lane` (`setup-infra`, `app-sdk`, `backend-rdf`, `shacl-forms`, `workspace-shell`, `views-graph`, `research-pkm`, `vfs-sync`, `agents-ai`, `docs-hygiene`). Run at most **one active agent worktree per lane** at a time so parallel sessions never collide on shared files.
 - **Just-in-time GitHub Issues:**
-  - Before starting work on an unfiled backlog item, open a GitHub issue (`gh issue create`), link its issue number in `.planning/backlog.json` on `develop`, and mark the issue `status:in-progress` with a comment naming the worktree/branch (`agent/<slug>`).
+  - Before starting work on an unfiled backlog item, open a GitHub issue (`gh issue create`), link its issue number in `.meta/backlog.json` on `develop`, and mark the issue `status:in-progress` with a comment naming the worktree/branch (`agent/<slug>`).
   - After merging verified work into `develop`, close the GitHub issue with a structured summary (**What changed**, **Branch & merge commit**, **Docs updated**, **Tests & E2E verification**).
 
 ## 5. Mandatory Definition of Done (Documentation + E2E Gate)
