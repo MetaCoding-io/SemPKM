@@ -594,11 +594,16 @@ def build_zip_archive(
     buf = io.BytesIO()
     used_paths_lower: set[str] = set()
 
-    # Sort deterministically by sanitized path + IRI
+    # Sort deterministically by sanitized path + IRI, skipping duplicate (path, iri) pairs
     planned: list[tuple[str, str, bytes]] = []
+    seen_entry_keys: set[tuple[str, str]] = set()
     for raw_path, obj in markdown_entries:
         iri = obj.get("iri", "")
         safe_path = sanitize_zip_entry_path(raw_path, allow_non_md=False)
+        entry_key = (safe_path.lower(), iri)
+        if entry_key in seen_entry_keys:
+            continue
+        seen_entry_keys.add(entry_key)
         content = rendered_by_iri.get(iri, b"")
         planned.append((safe_path, iri, content))
 
@@ -726,10 +731,12 @@ async def _collect_strategy_entries_async(
     if strategy == "by-tag":
         tag_prop = mount.group_by_property or _DEFAULT_TAG_PROPERTY
         t_res = await client.query(query_tag_folders(tag_prop, scope_filter))
+        seen_tags: set[str] = set()
         for tb in t_res.get("results", {}).get("bindings", []):
             tag_val = tb.get("tagValue", {}).get("value", "")
-            if not tag_val:
+            if not tag_val or tag_val in seen_tags:
                 continue
+            seen_tags.add(tag_val)
             o_res = await client.query(query_objects_by_tag(tag_prop, tag_val, scope_filter))
             file_map = _build_file_map_from_bindings(
                 o_res.get("results", {}).get("bindings", []),
@@ -788,20 +795,44 @@ async def _query_folder_names_async(
     """Query top-level folder names for a chain level."""
     if strategy == "by-type":
         res = await client.query(query_type_folders(scope_filter))
-        return [b["typeLabel"]["value"] for b in res.get("results", {}).get("bindings", []) if b.get("typeLabel", {}).get("value")]
+        return list(
+            dict.fromkeys(
+                b["typeLabel"]["value"]
+                for b in res.get("results", {}).get("bindings", [])
+                if b.get("typeLabel", {}).get("value")
+            )
+        )
     if strategy == "by-date":
         date_prop = mount.date_property or _DEFAULT_DATE_PROPERTY
         res = await client.query(query_date_year_folders(date_prop, scope_filter))
-        return [b["year"]["value"] for b in res.get("results", {}).get("bindings", []) if b.get("year", {}).get("value")]
+        return list(
+            dict.fromkeys(
+                b["year"]["value"]
+                for b in res.get("results", {}).get("bindings", [])
+                if b.get("year", {}).get("value")
+            )
+        )
     if strategy == "by-tag":
         tag_prop = mount.group_by_property or _DEFAULT_TAG_PROPERTY
         res = await client.query(query_tag_folders(tag_prop, scope_filter))
-        return [b["tagValue"]["value"] for b in res.get("results", {}).get("bindings", []) if b.get("tagValue", {}).get("value")]
+        return list(
+            dict.fromkeys(
+                b["tagValue"]["value"]
+                for b in res.get("results", {}).get("bindings", [])
+                if b.get("tagValue", {}).get("value")
+            )
+        )
     if strategy == "by-property":
         if not mount.group_by_property:
             return []
         res = await client.query(query_property_folders(mount.group_by_property, scope_filter))
-        return [b["groupLabel"]["value"] for b in res.get("results", {}).get("bindings", []) if b.get("groupLabel", {}).get("value")]
+        return list(
+            dict.fromkeys(
+                b["groupLabel"]["value"]
+                for b in res.get("results", {}).get("bindings", [])
+                if b.get("groupLabel", {}).get("value")
+            )
+        )
     return []
 
 

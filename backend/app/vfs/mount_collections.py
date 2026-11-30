@@ -252,35 +252,41 @@ class MountRootCollection(DAVCollection):
     def _load_type_folders(self) -> list[str]:
         sparql = query_type_folders(self._scope_filter)
         result = self._client.query(sparql)
-        return [
-            b["typeLabel"]["value"]
-            for b in result["results"]["bindings"]
-            if b.get("typeLabel", {}).get("value")
-        ]
+        return list(
+            dict.fromkeys(
+                b["typeLabel"]["value"]
+                for b in result["results"]["bindings"]
+                if b.get("typeLabel", {}).get("value")
+            )
+        )
 
     def _load_date_year_folders(self) -> list[str]:
         if not self._mount.date_property:
             return []
         sparql = query_date_year_folders(self._mount.date_property, self._scope_filter)
         result = self._client.query(sparql)
-        return [
-            b["year"]["value"]
-            for b in result["results"]["bindings"]
-            if b.get("year", {}).get("value")
-        ]
+        return list(
+            dict.fromkeys(
+                b["year"]["value"]
+                for b in result["results"]["bindings"]
+                if b.get("year", {}).get("value")
+            )
+        )
 
     def _load_tag_folders(self) -> list[str]:
         if not self._mount.group_by_property:
             return []
         sparql = query_tag_folders(self._mount.group_by_property, self._scope_filter)
         result = self._client.query(sparql)
-        folders = [
-            b["tagValue"]["value"]
-            for b in result["results"]["bindings"]
-            if b.get("tagValue", {}).get("value")
-        ]
+        folders = list(
+            dict.fromkeys(
+                b["tagValue"]["value"]
+                for b in result["results"]["bindings"]
+                if b.get("tagValue", {}).get("value")
+            )
+        )
         # Check for uncategorized objects
-        if self._has_uncategorized():
+        if self._has_uncategorized() and _UNCATEGORIZED not in folders:
             folders.append(_UNCATEGORIZED)
         return folders
 
@@ -291,13 +297,15 @@ class MountRootCollection(DAVCollection):
             self._mount.group_by_property, self._scope_filter
         )
         result = self._client.query(sparql)
-        folders = [
-            b["groupLabel"]["value"]
-            for b in result["results"]["bindings"]
-            if b.get("groupLabel", {}).get("value")
-        ]
+        folders = list(
+            dict.fromkeys(
+                b["groupLabel"]["value"]
+                for b in result["results"]["bindings"]
+                if b.get("groupLabel", {}).get("value")
+            )
+        )
         # Check for uncategorized objects
-        if self._has_uncategorized():
+        if self._has_uncategorized() and _UNCATEGORIZED not in folders:
             folders.append(_UNCATEGORIZED)
         return folders
 
@@ -695,44 +703,52 @@ class StrategyFolderCollection(DAVCollection):
         if next_strategy == DirectoryStrategy.BY_TYPE:
             sparql = query_type_folders(sf)
             result = self._client.query(sparql)
-            return [
-                b["typeLabel"]["value"]
-                for b in result["results"]["bindings"]
-                if b.get("typeLabel", {}).get("value")
-            ]
+            return list(
+                dict.fromkeys(
+                    b["typeLabel"]["value"]
+                    for b in result["results"]["bindings"]
+                    if b.get("typeLabel", {}).get("value")
+                )
+            )
 
         elif next_strategy == DirectoryStrategy.BY_DATE:
             if not self._mount.date_property:
                 return []
             sparql = query_date_year_folders(self._mount.date_property, sf)
             result = self._client.query(sparql)
-            return [
-                b["year"]["value"]
-                for b in result["results"]["bindings"]
-                if b.get("year", {}).get("value")
-            ]
+            return list(
+                dict.fromkeys(
+                    b["year"]["value"]
+                    for b in result["results"]["bindings"]
+                    if b.get("year", {}).get("value")
+                )
+            )
 
         elif next_strategy == DirectoryStrategy.BY_TAG:
             if not self._mount.group_by_property:
                 return []
             sparql = query_tag_folders(self._mount.group_by_property, sf)
             result = self._client.query(sparql)
-            return [
-                b["tagValue"]["value"]
-                for b in result["results"]["bindings"]
-                if b.get("tagValue", {}).get("value")
-            ]
+            return list(
+                dict.fromkeys(
+                    b["tagValue"]["value"]
+                    for b in result["results"]["bindings"]
+                    if b.get("tagValue", {}).get("value")
+                )
+            )
 
         elif next_strategy == DirectoryStrategy.BY_PROPERTY:
             if not self._mount.group_by_property:
                 return []
             sparql = query_property_folders(self._mount.group_by_property, sf)
             result = self._client.query(sparql)
-            return [
-                b["groupLabel"]["value"]
-                for b in result["results"]["bindings"]
-                if b.get("groupLabel", {}).get("value")
-            ]
+            return list(
+                dict.fromkeys(
+                    b["groupLabel"]["value"]
+                    for b in result["results"]["bindings"]
+                    if b.get("groupLabel", {}).get("value")
+                )
+            )
 
         elif next_strategy == DirectoryStrategy.FLAT:
             # Flat at a sub-level: return files directly

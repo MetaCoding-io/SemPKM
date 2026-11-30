@@ -28,7 +28,7 @@ import uuid
 import zipfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import frontmatter
 import pytest
@@ -42,6 +42,7 @@ from app.db.base import Base
 from app.db.session import get_db_session
 from app.dependencies import get_triplestore_client
 from app.vfs.export import (
+    build_zip_archive,
     collect_attachments,
     deduplicate_zip_path,
     export_vault_zip,
@@ -1399,3 +1400,213 @@ class TestChallengerRegressions:
             "Published/Note/waiting-note.md",
             "Unlabeled/Note/unlabeled-ref.md",
         ]
+
+    def test_build_zip_archive_deduplicates_identical_path_and_iri_while_preserving_distinct_iris(self):
+        h1 = hashlib.sha256(b"urn:obj:1").hexdigest()[:6]
+        h2 = hashlib.sha256(b"urn:obj:2").hexdigest()[:6]
+        entries = [
+            ("Active/Note/alpha.md", {"iri": "urn:obj:1", "label": "Alpha"}),
+            # Duplicate exact same (safe_path.lower(), iri) -> must be skipped
+            ("active/note/Alpha.md", {"iri": "urn:obj:1", "label": "Alpha"}),
+            ("Active/Note/alpha.md", {"iri": "urn:obj:1", "label": "Alpha"}),
+            # Distinct IRI colliding at the same path -> must still get --<hash> dedup
+            ("Active/Note/alpha.md", {"iri": "urn:obj:2", "label": "Alpha"}),
+        ]
+        rendered = {
+            "urn:obj:1": b"# Alpha 1\n",
+            "urn:obj:2": b"# Alpha 2\n",
+        }
+        zbytes = build_zip_archive(entries, rendered)
+        zf = zipfile.ZipFile(io.BytesIO(zbytes))
+        names = sorted(zf.namelist())
+        assert names == sorted([
+            "Active/Note/alpha.md",
+            f"Active/Note/alpha--{h2}.md",
+        ])
+        assert f"Active/Note/alpha--{h1}.md" not in names
+        assert zf.read("Active/Note/alpha.md") == b"# Alpha 1\n"
+        assert zf.read(f"Active/Note/alpha--{h2}.md") == b"# Alpha 2\n"
+
+    async def test_chained_duplicate_folder_labels_produce_zero_duplicate_zip_entries(
+        self, db_session, db_session_factory, owner_user, owner_session,
+    ):
+        import rdflib
+        from app.vfs.mount_collections import StrategyFolderCollection
+        from app.vfs.strategies import DirectoryStrategy
+
+        note_type_1 = "urn:sempkm:model:basic-pkm:Note"
+        note_type_2 = "urn:other:model:Note"
+        status_prop = "urn:sempkm:model:basic-pkm:status"
+        tag_prop = "urn:sempkm:model:basic-pkm:tags"
+
+        ds = rdflib.Dataset()
+        cg = ds.graph(rdflib.URIRef("urn:sempkm:current"))
+        RDF_TYPE = rdflib.RDF.type
+        DCT_TITLE = rdflib.URIRef("http://purl.org/dc/terms/title")
+
+        # Status IRIs sharing title "Active" + IRI and literal sharing "Draft"
+        cg.add((rdflib.URIRef("urn:s:active-1"), DCT_TITLE, rdflib.Literal("Active")))
+        cg.add((rdflib.URIRef("urn:s:active-2"), DCT_TITLE, rdflib.Literal("Active")))
+        cg.add((rdflib.URIRef("urn:s:draft-iri"), DCT_TITLE, rdflib.Literal("Draft")))
+
+        # Two objects in Active (different status IRIs, same folder label)
+        cg.add((rdflib.URIRef("urn:o:alpha"), RDF_TYPE, rdflib.URIRef(note_type_1)))
+        cg.add((rdflib.URIRef("urn:o:alpha"), DCT_TITLE, rdflib.Literal("Alpha")))
+        cg.add((rdflib.URIRef("urn:o:alpha"), rdflib.URIRef(status_prop), rdflib.URIRef("urn:s:active-1")))
+        cg.add((rdflib.URIRef("urn:o:alpha"), rdflib.URIRef(tag_prop), rdflib.Literal("dup-tag")))
+
+        cg.add((rdflib.URIRef("urn:o:beta"), RDF_TYPE, rdflib.URIRef(note_type_1)))
+        cg.add((rdflib.URIRef("urn:o:beta"), DCT_TITLE, rdflib.Literal("Beta")))
+        cg.add((rdflib.URIRef("urn:o:beta"), rdflib.URIRef(status_prop), rdflib.URIRef("urn:s:active-2")))
+        cg.add((rdflib.URIRef("urn:o:beta"), rdflib.URIRef(tag_prop), rdflib.Literal("dup-tag", lang="en")))
+
+        # Two objects in Draft: one via IRI titled "Draft", one via literal "Draft"
+        cg.add((rdflib.URIRef("urn:o:gamma"), RDF_TYPE, rdflib.URIRef(note_type_2)))
+        cg.add((rdflib.URIRef("urn:o:gamma"), DCT_TITLE, rdflib.Literal("Gamma")))
+        cg.add((rdflib.URIRef("urn:o:gamma"), rdflib.URIRef(status_prop), rdflib.URIRef("urn:s:draft-iri")))
+
+        cg.add((rdflib.URIRef("urn:o:delta"), RDF_TYPE, rdflib.URIRef(note_type_2)))
+        cg.add((rdflib.URIRef("urn:o:delta"), DCT_TITLE, rdflib.Literal("Delta")))
+        cg.add((rdflib.URIRef("urn:o:delta"), rdflib.URIRef(status_prop), rdflib.Literal("Draft")))
+
+        prop_chain_id = "88888888-8888-8888-8888-888888888881"
+        type_chain_id = "88888888-8888-8888-8888-888888888882"
+        tag_chain_id = "88888888-8888-8888-8888-888888888883"
+        mounts = {
+            prop_chain_id: {
+                "name": {"value": "Prop by Type"},
+                "path": {"value": "prop-by-type"},
+                "strategy": {"value": "by-property|by-type"},
+                "groupByProp": {"value": status_prop},
+                "createdBy": {"value": f"urn:sempkm:user:{owner_user.id}"},
+                "visibility": {"value": "shared"},
+                "readOnly": {"value": "false"},
+            },
+            type_chain_id: {
+                "name": {"value": "Type by Prop"},
+                "path": {"value": "type-by-prop"},
+                "strategy": {"value": "by-type|by-property"},
+                "groupByProp": {"value": status_prop},
+                "createdBy": {"value": f"urn:sempkm:user:{owner_user.id}"},
+                "visibility": {"value": "shared"},
+                "readOnly": {"value": "false"},
+            },
+            tag_chain_id: {
+                "name": {"value": "Tag by Type"},
+                "path": {"value": "tag-by-type"},
+                "strategy": {"value": "by-tag|by-type"},
+                "groupByProp": {"value": tag_prop},
+                "createdBy": {"value": f"urn:sempkm:user:{owner_user.id}"},
+                "visibility": {"value": "shared"},
+                "readOnly": {"value": "false"},
+            },
+        }
+
+        def _sync_query(sparql: str) -> dict:
+            if "urn:sempkm:mounts" in sparql and "MountSpec" in sparql:
+                for mid, mdata in mounts.items():
+                    if f"<urn:sempkm:mount:{mid}>" in sparql:
+                        return {"results": {"bindings": [mdata]}}
+                return {"results": {"bindings": []}}
+            if ":shapes>" in sparql or "sh:property" in sparql:
+                return {"results": {"bindings": []}}
+
+            res = ds.query(sparql)
+            if res.type == "ASK":
+                return {"boolean": bool(res.askAnswer)}
+            bindings = []
+            for row in res:
+                b = {}
+                for var in res.vars:
+                    val = row[var]
+                    if val is None:
+                        continue
+                    if isinstance(val, rdflib.URIRef):
+                        b[str(var)] = {"type": "uri", "value": str(val)}
+                    elif isinstance(val, rdflib.BNode):
+                        b[str(var)] = {"type": "bnode", "value": str(val)}
+                    else:
+                        item = {"type": "literal", "value": str(val)}
+                        if getattr(val, "language", None):
+                            item["xml:lang"] = val.language
+                        b[str(var)] = item
+                bindings.append(b)
+            return {"results": {"bindings": bindings}}
+
+        async def _async_query(sparql: str) -> dict:
+            return _sync_query(sparql)
+
+        triplestore = AsyncMock()
+        triplestore.query = AsyncMock(side_effect=_async_query)
+
+        app = _build_vfs_app(db_session_factory, db_session, triplestore)
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            r_prop = await client.get(
+                f"/api/vfs/mounts/{prop_chain_id}/export",
+                cookies={"sempkm_session": owner_session.token},
+            )
+            r_type = await client.get(
+                f"/api/vfs/mounts/{type_chain_id}/export",
+                cookies={"sempkm_session": owner_session.token},
+            )
+            r_tag = await client.get(
+                f"/api/vfs/mounts/{tag_chain_id}/export",
+                cookies={"sempkm_session": owner_session.token},
+            )
+            r_single_tag = await client.get(
+                "/api/vfs/export",
+                params={"strategy": "by-tag"},
+                cookies={"sempkm_session": owner_session.token},
+            )
+
+        assert r_prop.status_code == 200
+        assert sorted(zipfile.ZipFile(io.BytesIO(r_prop.content)).namelist()) == [
+            "Active/Note/alpha.md",
+            "Active/Note/beta.md",
+            "Draft/Note/delta.md",
+            "Draft/Note/gamma.md",
+        ]
+
+        assert r_type.status_code == 200
+        assert sorted(zipfile.ZipFile(io.BytesIO(r_type.content)).namelist()) == [
+            "Note/Active/alpha.md",
+            "Note/Active/beta.md",
+            "Note/Draft/delta.md",
+            "Note/Draft/gamma.md",
+        ]
+
+        assert r_tag.status_code == 200
+        assert sorted(zipfile.ZipFile(io.BytesIO(r_tag.content)).namelist()) == [
+            "dup-tag/Note/alpha.md",
+            "dup-tag/Note/beta.md",
+        ]
+
+        assert r_single_tag.status_code == 200
+        assert sorted(zipfile.ZipFile(io.BytesIO(r_single_tag.content)).namelist()) == [
+            "_uncategorized/delta.md",
+            "_uncategorized/gamma.md",
+            "dup-tag/alpha.md",
+            "dup-tag/beta.md",
+        ]
+
+        # Also verify WebDAV _load_chain_subfolders deduplicates folder labels
+        sync_client = MagicMock()
+        sync_client.query = _sync_query
+        m_def = MountDefinition(
+            id=type_chain_id,
+            name="Type by Prop",
+            path="type-by-prop",
+            strategy="by-type|by-property",
+            group_by_property=status_prop,
+        )
+        col = StrategyFolderCollection(
+            "/type-by-prop/Note",
+            {"wsgidav.provider": MagicMock()},
+            sync_client,
+            m_def,
+            folder_value="Note",
+            chain=["by-type", "by-property"],
+            chain_depth=0,
+        )
+        assert col._load_chain_subfolders(DirectoryStrategy.BY_PROPERTY) == ["Active", "Draft"]
