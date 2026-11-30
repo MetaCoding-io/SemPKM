@@ -63,6 +63,7 @@ from ._wikilinks import (
     wrap_first_unlinked_mention,
 )
 from .daily_notes import adjacent_date, extract_daily_note_date, parse_daily_date
+from ._bp_inline import detect_bp_container_type, load_bp_inline_context
 from .quickwins import _humanize_type_label, _pick_default_note_type
 
 MAX_EMBED_DEPTH = 3
@@ -477,6 +478,21 @@ async def get_object(
         if parsed_daily < date.max:
             daily_next_date = adjacent_date(parsed_daily, "next").isoformat()
 
+    bp_inline = None
+    bp_container_type = None if embed else detect_bp_container_type(type_iris)
+    if bp_container_type:
+        view_spec_service = getattr(request.app.state, "view_spec_service", None)
+        bp_inline = await load_bp_inline_context(
+            container_iri=decoded_iri,
+            container_type_iri=bp_container_type,
+            container_title=object_label,
+            container_values=values,
+            client=client,
+            label_service=label_service,
+            shapes_service=shapes_service,
+            view_spec_service=view_spec_service,
+        )
+
     context = {
         "request": request,
         "form": form,
@@ -503,6 +519,7 @@ async def get_object(
         "daily_note_date": daily_note_date,
         "daily_prev_date": daily_prev_date,
         "daily_next_date": daily_next_date,
+        "bp_inline": bp_inline,
         **form_parts,
     }
 

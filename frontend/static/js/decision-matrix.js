@@ -14,7 +14,8 @@
    * @param {HTMLElement} boardEl - The .dm-board container
    */
   function initDecisionMatrix(boardEl) {
-    if (!boardEl) return;
+    if (!boardEl || boardEl.dataset.dmInit) return;
+    boardEl.dataset.dmInit = '1';
 
     var table = boardEl.querySelector('.dm-table');
     if (!table) return;

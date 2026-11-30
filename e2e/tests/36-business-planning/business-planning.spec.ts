@@ -67,10 +67,17 @@ test.describe('Business Planning Model', () => {
       await ownerPage.waitForSelector(SEL.admin.modelList, { timeout: 15_000 });
     }
 
-    // Install model via UI form
+    // Install model via UI form (expand <details> if collapsed)
+    const pathDetails = ownerPage.locator('.install-path-details');
+    if ((await pathDetails.count()) > 0) {
+      const isOpen = await pathDetails.getAttribute('open');
+      if (isOpen === null) {
+        await pathDetails.locator('summary').click();
+      }
+    }
     const pathInput = ownerPage.locator('#model-path');
     await pathInput.fill('/app/models/business-planning');
-    await ownerPage.locator('button', { hasText: 'Install' }).click();
+    await ownerPage.locator('.install-path-form button[type="submit"]').click();
 
     // Model install involves triplestore writes + seed loading: 5-15s
     await ownerPage.waitForTimeout(5000);
@@ -276,7 +283,7 @@ test.describe('Business Planning Model', () => {
       localStorage.setItem('sempkm_generic_type_quadrant', 'urn:sempkm:model:business-planning:EisenhowerItem');
       localStorage.setItem('sempkm_generic_type_bmc', 'urn:sempkm:model:business-planning:BMCSection');
       localStorage.setItem('sempkm_generic_type_okr', 'urn:sempkm:model:business-planning:KeyResult');
-      localStorage.setItem('sempkm_generic_type_decision-matrix', 'urn:sempkm:model:business-planning:Alternative');
+      localStorage.setItem('sempkm_generic_type_decision-matrix', 'urn:sempkm:model:business-planning:Score');
     });
 
     // ================================================================

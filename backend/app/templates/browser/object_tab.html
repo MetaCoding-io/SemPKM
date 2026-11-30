@@ -140,9 +140,11 @@
             <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i data-lucide="italic"></i></button>
             <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="heading" title="Heading" aria-label="Heading"><i data-lucide="heading-2"></i></button>
             <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="list" title="Bullet list" aria-label="Bullet list"><i data-lucide="list"></i></button>
+            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="ordered-list" title="Numbered list" aria-label="Numbered list"><i data-lucide="list-ordered"></i></button>
             <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="quote" title="Blockquote" aria-label="Blockquote"><i data-lucide="quote"></i></button>
             <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="code" title="Inline code" aria-label="Inline code"><i data-lucide="code"></i></button>
             <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="link" title="Insert link" aria-label="Insert link"><i data-lucide="link"></i></button>
+            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="link-to-object" title="Link to object ([[)" aria-label="Link to object"><i data-lucide="file-symlink"></i></button>
             <span class="editor-toolbar-separator"></span>
             <span class="editor-status" id="editor-status-{{ safe_id }}"></span>
           </div>
@@ -298,8 +300,13 @@
     var editorId = 'editor-section-' + safeId;
     var fallbackId = 'body-fallback-' + safeId;
 
+    var tabEl = document.querySelector('.object-tab[data-object-iri="{{ object_iri }}"]');
+    if (tabEl && typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+      lucide.createIcons({ root: tabEl, attrs: { class: ['lucide'] } });
+    }
+
     // Click-to-copy IRI from type badge (preserve child Lucide SVG icon)
-    var typeEl = document.querySelector('.object-tab[data-object-iri="{{ object_iri }}"] .object-toolbar-type');
+    var typeEl = tabEl ? tabEl.querySelector('.object-toolbar-type') : null;
     if (typeEl && !typeEl.dataset.copyBound) {
       typeEl.dataset.copyBound = '1';
       typeEl.addEventListener('click', function() {
@@ -397,8 +404,8 @@
       }
     };
 
-    // Initialize properties collapse state
-    var hasBody = {{ 'true' if body_text and body_text.strip() else 'false' }};
+    // Initialize properties collapse state (treat inline BP container visuals as primary content)
+    var hasBody = {{ 'true' if (body_text and body_text.strip()) or bp_inline else 'false' }};
     SemPKM.initPropertiesState(safeId, '{{ object_iri }}', hasBody);
 
     // If mode is 'edit' (e.g., newly created objects), initialize immediately

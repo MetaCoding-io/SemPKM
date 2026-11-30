@@ -85,9 +85,10 @@
 <script>
 (function() {
     function _boot() {
-        var board = document.querySelector('.quadrant-board');
-        if (board && window.SemPKM && typeof SemPKM.initQuadrant === 'function') {
-            SemPKM.initQuadrant(board);
+        if (window.SemPKM && typeof SemPKM.initQuadrant === 'function') {
+            document.querySelectorAll('.quadrant-board').forEach(function(board) {
+                SemPKM.initQuadrant(board);
+            });
         }
     }
     if (window.SemPKM && typeof SemPKM.initQuadrant === 'function') {

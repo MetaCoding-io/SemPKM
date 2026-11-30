@@ -58,6 +58,11 @@
     </table>
 </div>
 
+{% elif has_structure | default(false) %}
+<div class="view-empty-state">
+    <p>No scored alternatives found yet. Create Criteria, Alternatives, and Score items to populate the matrix.</p>
+</div>
+
 {% else %}
 <div class="view-empty-state">
     <p>Select a type with score/alternative/criterion properties to use Decision Matrix View.</p>
@@ -68,9 +73,10 @@
 <script>
 (function() {
     function _boot() {
-        var board = document.querySelector('.dm-board');
-        if (board && window.SemPKM && typeof SemPKM.initDecisionMatrix === 'function') {
-            SemPKM.initDecisionMatrix(board);
+        if (window.SemPKM && typeof SemPKM.initDecisionMatrix === 'function') {
+            document.querySelectorAll('.dm-board').forEach(function(board) {
+                SemPKM.initDecisionMatrix(board);
+            });
         }
     }
     if (window.SemPKM && typeof SemPKM.initDecisionMatrix === 'function') {

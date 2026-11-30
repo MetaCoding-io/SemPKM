@@ -327,13 +327,28 @@ impact), Monitor (high likelihood/low impact), Accept (low/low). Rendered as a q
 | Renderer | Type | Description |
 |----------|------|-------------|
 | **Quadrant** | `quadrant` | A 2×2 grid placing items by two classification axes. Used by Eisenhower, SWOT, BCG, Ansoff, Stakeholder Map, and Risk Matrix. Supports drag-to-reclassify. |
-| **BMC** | `bmc` | Nine-section canvas layout for Business Model Canvas and Lean Canvas. |
+| **BMC** | `bmc` | Nine-section canvas layout for Business Model Canvas (`BMCSection` / `sectionContent`) and Lean Canvas (`LeanCanvasSection` / `leanSectionContent`). |
 | **OKR** | `okr` | Objectives with Key Results as progress bars, computed from current/target values. |
 | **Decision Matrix** | `decision-matrix` | Alternatives as rows, criteria as columns, scores in cells, and weighted totals. |
 
-To open a custom view, navigate to the relevant type in the Explorer sidebar and pick the
-renderer from the **Views** menu (e.g., "Eisenhower Quadrant", "Business Model Canvas",
-"OKR Progress", "Decision Matrix Scoring").
+To open a custom view, navigate to the relevant type in the Explorer sidebar or open a
+model ViewSpec under **VIEWS** (e.g., "Eisenhower Quadrant", "Business Model Canvas",
+"Lean Canvas", "OKR Progress", "Decision Matrix Scoring").
+
+## Inline Container Views & Empty-State Guidance
+
+Opening any of the **15 Business Planning container objects** in the workspace Read View
+renders its interactive visual layout directly inline on the page instead of an empty body:
+
+- **6 Quadrant containers** (`EisenhowerMatrix`, `SWOTAnalysis`, `BCGMatrix`, `AnsoffMatrix`, `StakeholderMap`, `RiskMatrix`) render a container-scoped 2×2 quadrant board.
+- **2 Canvas containers** (`BusinessModelCanvas`, `LeanCanvas`) render their 9-block canvas layout.
+- **OKR (`Objective`)** renders its linked Key Results with live progress bars.
+- **Decision Matrix (`DecisionMatrix`)** renders the weighted scoring matrix across linked Criteria, Alternatives, and Scores (including matrices with criteria/alternatives before any scores are added).
+- **5 Structured Framework containers** (`PorterAnalysis`, `PESTLEAnalysis`, `BalancedScorecard`, `RACIMatrix`, `ValueChain`) render domain-specific multi-bucket grids, role matrices, and primary/support value-chain tiers.
+
+When a container has no linked items yet, the inline panel displays **empty-state workflow
+guidance** explaining which item type(s) to create, which property links them back to the
+container, and quick-create action buttons to get started.
 
 ## Cross-model edges
 

@@ -13,7 +13,8 @@
 {% elif sections %}
 <div class="bmc-board"
      data-type-iri="{{ type_iri | default('') }}"
-     data-data-url="{{ bmc_data_url | default('') }}">
+     data-data-url="{{ bmc_data_url | default('') }}"
+     data-content-predicate="{{ content_predicate | default('urn:sempkm:model:business-planning:sectionContent') }}">
 
     <div class="bmc-grid">
         {% for section in sections %}
@@ -54,9 +55,10 @@
 <script>
 (function() {
     function _boot() {
-        var board = document.querySelector('.bmc-board');
-        if (board && window.SemPKM && typeof SemPKM.initBMC === 'function') {
-            SemPKM.initBMC(board);
+        if (window.SemPKM && typeof SemPKM.initBMC === 'function') {
+            document.querySelectorAll('.bmc-board').forEach(function(board) {
+                SemPKM.initBMC(board);
+            });
         }
     }
     if (window.SemPKM && typeof SemPKM.initBMC === 'function') {

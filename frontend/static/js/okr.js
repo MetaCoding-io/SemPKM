@@ -16,7 +16,8 @@
    * @param {HTMLElement} boardEl - The .okr-board container
    */
   function initOKR(boardEl) {
-    if (!boardEl) return;
+    if (!boardEl || boardEl.dataset.okrInit) return;
+    boardEl.dataset.okrInit = '1';
 
     /* Click-to-edit on current value elements (mouse + keyboard accessible) */
     boardEl.querySelectorAll('.okr-current-value').forEach(function (el) {
