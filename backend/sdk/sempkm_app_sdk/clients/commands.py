@@ -218,12 +218,21 @@ class CommandClient:
                         f"with required prefix {self._iri_prefix!r}"
                     )
 
-    async def execute(self, command_type: str, params: dict | None = None) -> dict:
+    async def execute(
+        self,
+        command_type: str,
+        params: dict | None = None,
+        *,
+        idempotency_key: str | None = None,
+    ) -> dict:
         """Execute a single command.
 
         Args:
             command_type: Command type identifier (e.g. ``"object.create"``).
             params: Command parameter dict sent under the ``"params"`` key.
+            idempotency_key: Optional deduplication key sent via ``Idempotency-Key``
+                header so retries return the original committed event instead of
+                mutating state twice.
 
         Returns:
             Response JSON as a dict.
@@ -239,7 +248,14 @@ class CommandClient:
             "params": params if params is not None else {},
         }
         logger.debug("executing command %s", command_type)
-        resp = await self._client.post("/api/commands", json=payload)
+        if idempotency_key is not None:
+            resp = await self._client.post(
+                "/api/commands",
+                json=payload,
+                headers={"Idempotency-Key": idempotency_key},
+            )
+        else:
+            resp = await self._client.post("/api/commands", json=payload)
         _raise_for_command_status(resp)
         return resp.json()
 
@@ -274,6 +290,7 @@ class CommandClient:
         predicate: str | None = None,
         expected_hash: str | None = None,
         if_match: str | None = None,
+        idempotency_key: str | None = None,
     ) -> dict:
         """Execute ``body.set`` with optional optimistic concurrency hash check."""
         params: dict = {"iri": iri, "body": body}
@@ -283,7 +300,9 @@ class CommandClient:
             params["expected_hash"] = expected_hash
         if if_match is not None:
             params["if_match"] = if_match
-        return await self.execute("body.set", params)
+        return await self.execute(
+            "body.set", params, idempotency_key=idempotency_key
+        )
 
     @asynccontextmanager
     async def bulk(

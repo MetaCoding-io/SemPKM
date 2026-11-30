@@ -29,12 +29,14 @@ Content-Type: application/json
   "command": "object.create",
   "slot": "alice",
   "target_graph": "urn:sempkm:shared:team-kb",
+  "idempotency_key": "req-01J...",
   "params": { ... }
 }
 ```
 
 - `slot` *(string, optional, `object.create` and `object.upsert` only)*: Binds the resulting IRI to `<name>` for `@slot:<name>` references later in the batch.
 - `target_graph` *(string, optional, `POST /api/commands` only)*: Target named graph IRI (defaults to `urn:sempkm:current`). When targeting a shared graph (`urn:sempkm:shared:...`), triggers federation sync alerts to remote members.
+- `idempotency_key` *(string, optional, `POST /api/commands` only)*: Client deduplication key (alternatively passed via the `Idempotency-Key` HTTP header), scoped per authenticated principal. Re-sending the same key and canonical payload returns `200 OK` with `"idempotent_replay": true`; re-sending the same key with a different payload returns `409 Conflict`.
 
 ### Batch (Array) of Commands (`POST /api/commands`)
 
@@ -97,7 +99,8 @@ Commits up to **1,000** commands atomically using `EventStore.commit_bulk()`, wr
     }
   ],
   "event_iri": "urn:sempkm:event:2026-01-15T09:00:00.000Z:abc123",
-  "timestamp": "2026-01-15T09:00:00.000Z"
+  "timestamp": "2026-01-15T09:00:00.000Z",
+  "idempotent_replay": false
 }
 ```
 
@@ -109,6 +112,7 @@ Commits up to **1,000** commands atomically using `EventStore.commit_bulk()`, wr
 | `results[].command` | string | The command type that was executed. |
 | `event_iri` | string | The shared event graph IRI for the entire batch. |
 | `timestamp` | string | ISO 8601 timestamp of the event. |
+| `idempotent_replay` | boolean | `true` when replaying a prior committed response for the same `idempotency_key`. |
 
 ### `POST /api/commands/bulk`
 
@@ -129,7 +133,7 @@ Commits up to **1,000** commands atomically using `EventStore.commit_bulk()`, wr
 | 401 | `{ "detail": "..." }` | Not authenticated (missing/expired session cookie or invalid/expired Bearer token). |
 | 403 | `{ "detail": "..." }` | Insufficient role (requires `owner` or `member`) or Bearer token lacking `commands:execute` scope. |
 | 404 | `{ "error": "..." }` | Target object not found (e.g., `object.delete` on an IRI with no triples in the target graph). |
-| 409 | `{ "error": "...", "current_hash": "...", "expected_hash": "..." }` | Optimistic concurrency conflict on conditional `body.set` / `body.diff` when the stored body SHA-256 hex differs. |
+| 409 | `{ "error": "...", ... }` | Optimistic concurrency conflict (`expected_hash` / `if_match` mismatch on `body.set` / `body.diff`), or `idempotency_key` reused with a different command payload (`idempotency_key`, `event_iri`). |
 | 429 | `{ "error": "..." }` | Rate limit exceeded (`20/min` Bearer vs `120/min` session on `/api/commands`). |
 | 500 | `{ "error": "..." }` | Internal server error during command execution. |
 

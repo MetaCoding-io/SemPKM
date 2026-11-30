@@ -55,6 +55,8 @@ from app.commands.router import router as commands_router
 from app.db.engine import create_engine
 from app.db.session import async_session_factory
 from app.shell.router import router as shell_router
+from app.events.outbox import OutboxService
+from app.events.outbox_router import router as events_outbox_router
 from app.events.store import EventStore
 from app.events.stream import router as events_stream_router
 from app.health.router import router as health_router
@@ -185,8 +187,9 @@ async def lifespan(app: FastAPI):
     search_service = SearchService(client)
     app.state.search_service = search_service
 
-    # Create event store and model service
+    # Create event store and hydrate monotonic sequence counter from RDF4J
     event_store = EventStore(client)
+    await event_store.hydrate_sequence()
     app.state.event_store = event_store
 
     # Wire event store into DAV provider for write path (PUT body.set)
@@ -361,6 +364,9 @@ async def lifespan(app: FastAPI):
 
     # Store session factory on app state for dependencies
     app.state.async_session_factory = async_session_factory
+
+    # Create OutboxService for rebuildable SQLite delivery tracking
+    app.state.outbox_service = OutboxService(client, async_session_factory)
 
     # Create AuthService and store on app state
     auth_service = AuthService(async_session_factory)
@@ -855,6 +861,7 @@ app.include_router(sparql_router)
 app.include_router(mirror_router)
 app.include_router(lint_router)
 app.include_router(events_stream_router)
+app.include_router(events_outbox_router)
 app.include_router(inference_router)
 app.include_router(admin_router)
 app.include_router(timing_router)

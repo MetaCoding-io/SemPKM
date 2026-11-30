@@ -174,3 +174,4 @@ class CommandResponse(BaseModel):
     results: list[CommandResult]
     event_iri: str  # The shared event graph IRI
     timestamp: str  # ISO 8601 timestamp
+    idempotent_replay: bool = False

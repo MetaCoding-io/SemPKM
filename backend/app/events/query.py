@@ -62,6 +62,44 @@ class EventSummary:
     affected_iris: list[str] = field(default_factory=list)  # CSV-split from GROUP_CONCAT result
     performed_by: str | None = None   # user IRI, None if absent
     description: str | None = None
+    sequence: int | None = None
+
+
+def encode_event_cursor(event: EventSummary) -> str:
+    """Encode a tie-safe pagination cursor for an EventSummary."""
+    if event.sequence is not None and event.sequence > 0:
+        return f"seq:{event.sequence}:{event.event_iri}"
+    return f"ts:{event.timestamp}|{event.event_iri}"
+
+
+def _decode_event_cursor(
+    cursor: str | None,
+) -> tuple[int | None, str | None, str | None]:
+    """Decode a cursor string into ``(sequence, timestamp, event_iri)``.
+
+    Supports:
+    - ``"seq:<int>:<event_iri>"`` (sequence + event IRI tie-breaker)
+    - ``"ts:<iso>|<event_iri>"`` (unsequenced timestamp + event IRI tie-breaker)
+    - legacy raw ISO timestamp strings -> ``(None, cursor, None)``
+    """
+    if not cursor:
+        return (None, None, None)
+    if cursor.startswith("seq:"):
+        parts = cursor.split(":", 2)
+        if len(parts) >= 2:
+            try:
+                seq = int(parts[1])
+                ev_iri = parts[2] if len(parts) == 3 and parts[2] else None
+                return (seq, None, ev_iri)
+            except ValueError:
+                pass
+    if cursor.startswith("ts:"):
+        rest = cursor[3:]
+        if "|" in rest:
+            ts, ev_iri = rest.split("|", 1)
+            return (None, ts or None, ev_iri or None)
+        return (None, rest or None, None)
+    return (None, cursor, None)
 
 
 @dataclass
@@ -167,18 +205,54 @@ class EventQueryService:
         date_from: str | None = None,
         date_to: str | None = None,
         predicate_iri: str | None = None,
+        cursor_sequence: int | None = None,
+        cursor_event_iri: str | None = None,
+        limit: int | None = None,
     ) -> tuple[list[EventSummary], str | None]:
         """Return a cursor-paginated page of events in reverse chronological order.
+
+        Orders by ``(sequence DESC, timestamp DESC, event_iri DESC)`` so events
+        sharing an identical timestamp never tie-drop during cursor pagination.
+        Supports both explicit ``(cursor_sequence, cursor_event_iri)`` and
+        opaque/legacy ``cursor_timestamp`` cursors while keeping the call
+        signature 100% backward-compatible.
 
         Returns (events, next_cursor).
         next_cursor is None when there are no more events.
         Uses GROUP_CONCAT to collapse multiple sempkm:affectedIRI rows per event.
         Falls back to Python-side grouping if GROUP_CONCAT is not supported.
         """
+        page_size = limit if limit and limit > 0 else self.PAGE_SIZE
         filters: list[str] = []
 
-        if cursor_timestamp:
-            filters.append(f'FILTER(?timestamp < "{cursor_timestamp}"^^xsd:dateTime)')
+        eff_seq = cursor_sequence
+        eff_ev_iri = cursor_event_iri
+        eff_ts: str | None = None
+        if eff_seq is None and cursor_timestamp:
+            dec_seq, dec_ts, dec_ev = _decode_event_cursor(cursor_timestamp)
+            if dec_seq is not None:
+                eff_seq = dec_seq
+                eff_ev_iri = eff_ev_iri or dec_ev
+            else:
+                eff_ts = dec_ts
+                if dec_ev is not None:
+                    eff_ev_iri = eff_ev_iri or dec_ev
+
+        if eff_seq is not None:
+            if eff_ev_iri:
+                filters.append(
+                    f'FILTER(?sortSeq < {int(eff_seq)} || (?sortSeq = {int(eff_seq)} && STR(?event) < "{eff_ev_iri}"))'
+                )
+            else:
+                filters.append(f"FILTER(?sortSeq < {int(eff_seq)})")
+        elif eff_ts:
+            if eff_ev_iri:
+                filters.append(
+                    f'FILTER(?sortSeq = 0 && (?timestamp < "{eff_ts}"^^xsd:dateTime || (?timestamp = "{eff_ts}"^^xsd:dateTime && STR(?event) < "{eff_ev_iri}")))'
+                )
+            else:
+                filters.append(f'FILTER(?timestamp < "{eff_ts}"^^xsd:dateTime)')
+
         if op_type:
             filters.append(f'FILTER(STR(?opType) = "{op_type}")')
         if user_iri:
@@ -202,22 +276,24 @@ PREFIX prov: <http://www.w3.org/ns/prov#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
-SELECT ?event ?timestamp ?opType (GROUP_CONCAT(STR(?affectedIRI); separator=",") AS ?affected) ?performedBy ?description
+SELECT ?event ?sortSeq ?timestamp ?opType (GROUP_CONCAT(STR(?affectedIRI); separator=",") AS ?affected) ?performedBy ?description
 WHERE {{
   GRAPH ?event {{
     ?event a sempkm:Event ;
            prov:startedAtTime ?timestamp ;
            sempkm:operationType ?opType ;
            sempkm:affectedIRI ?affectedIRI .
+    OPTIONAL {{ ?event sempkm:sequence ?rawSeq }}
+    BIND(COALESCE(?rawSeq, 0) AS ?sortSeq)
     OPTIONAL {{ ?event prov:wasAssociatedWith ?performedBy }}
     OPTIONAL {{ ?event rdfs:label ?description }}
   }}
   FILTER(STRSTARTS(STR(?event), "urn:sempkm:event:"))
   {filter_block}
 }}
-GROUP BY ?event ?timestamp ?opType ?performedBy ?description
-ORDER BY DESC(?timestamp)
-LIMIT 51
+GROUP BY ?event ?sortSeq ?timestamp ?opType ?performedBy ?description
+ORDER BY DESC(?sortSeq) DESC(?timestamp) DESC(STR(?event))
+LIMIT {page_size + 1}
 """
 
         try:
@@ -228,13 +304,15 @@ LIMIT 51
             # Fallback: plain SELECT + Python-side grouping
             events = await self._list_events_fallback(
                 filter_block=filter_block,
+                limit=(page_size + 1) * 5,
             )
 
-        # Cursor: if we got 51 rows, there is a next page
+        # Cursor: if we got page_size + 1 rows, there is a next page
         next_cursor: str | None = None
-        if len(events) > self.PAGE_SIZE:
-            next_cursor = events[self.PAGE_SIZE - 1].timestamp
-            events = events[: self.PAGE_SIZE]
+        if len(events) > page_size:
+            last = events[page_size - 1]
+            next_cursor = encode_event_cursor(last)
+            events = events[:page_size]
 
         return events, next_cursor
 
@@ -249,7 +327,7 @@ LIMIT 51
         meta_sparql = f"""PREFIX sempkm: <urn:sempkm:>
 PREFIX prov: <http://www.w3.org/ns/prov#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-SELECT ?timestamp ?opType ?affectedIRI ?performedBy ?description
+SELECT ?timestamp ?opType ?affectedIRI ?performedBy ?description ?seq
 WHERE {{
   GRAPH <{event_iri}> {{
     <{event_iri}> prov:startedAtTime ?timestamp ;
@@ -257,6 +335,7 @@ WHERE {{
     OPTIONAL {{ <{event_iri}> sempkm:affectedIRI ?affectedIRI }}
     OPTIONAL {{ <{event_iri}> prov:wasAssociatedWith ?performedBy }}
     OPTIONAL {{ <{event_iri}> rdfs:label ?description }}
+    OPTIONAL {{ <{event_iri}> sempkm:sequence ?seq }}
   }}
 }}"""
 
@@ -281,6 +360,8 @@ WHERE {{
                 affected_iris.append(iri)
         performed_by = first_row.get("performedBy", {}).get("value") if "performedBy" in first_row else None
         description = first_row.get("description", {}).get("value") if "description" in first_row else None
+        raw_seq = first_row.get("seq", {}).get("value") if "seq" in first_row else None
+        sequence = int(raw_seq) if raw_seq is not None and int(raw_seq) > 0 else None
 
         summary = EventSummary(
             event_iri=event_iri,
@@ -289,6 +370,7 @@ WHERE {{
             affected_iris=affected_iris,
             performed_by=performed_by,
             description=description,
+            sequence=sequence,
         )
 
         # Query data triples (exclude event metadata triples)
@@ -304,6 +386,9 @@ WHERE {{
       ?p NOT IN (
         prov:startedAtTime, sempkm:operationType, sempkm:affectedIRI,
         prov:wasAssociatedWith, sempkm:performedByRole, rdfs:label,
+        sempkm:sequence, sempkm:idempotencyKey, sempkm:payloadHash,
+        sempkm:idempotencyPrincipal, sempkm:commandResultsJson,
+        sempkm:syncSource, sempkm:graphTarget,
         <http://www.w3.org/1999/02/22-rdf-syntax-ns#type>
       )
     )
@@ -625,6 +710,8 @@ LIMIT 1"""
             affected_iris = [iri for iri in affected_raw.split(",") if iri.strip()]
             performed_by = row.get("performedBy", {}).get("value") if "performedBy" in row else None
             description = row.get("description", {}).get("value") if "description" in row else None
+            raw_seq = row.get("sortSeq", {}).get("value") if "sortSeq" in row else None
+            sequence = int(raw_seq) if raw_seq is not None and int(raw_seq) > 0 else None
 
             events.append(EventSummary(
                 event_iri=event_iri,
@@ -633,47 +720,53 @@ LIMIT 1"""
                 affected_iris=affected_iris,
                 performed_by=performed_by,
                 description=description,
+                sequence=sequence,
             ))
         return events
 
     async def _list_events_fallback(
         self,
         filter_block: str,
+        limit: int = 255,
     ) -> list[EventSummary]:
         """Fallback: plain SELECT (no GROUP_CONCAT) + Python-side grouping.
 
         Used when GROUP_CONCAT is not supported by the triplestore.
-        Groups rows by event IRI, collecting all affectedIRI values.
+        Groups rows by event IRI, preserving (sequence DESC, timestamp DESC, event_iri DESC) order.
         """
         plain_sparql = f"""PREFIX sempkm: <urn:sempkm:>
 PREFIX prov: <http://www.w3.org/ns/prov#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
-SELECT ?event ?timestamp ?opType ?affectedIRI ?performedBy ?description
+SELECT ?event ?sortSeq ?timestamp ?opType ?affectedIRI ?performedBy ?description
 WHERE {{
   GRAPH ?event {{
     ?event a sempkm:Event ;
            prov:startedAtTime ?timestamp ;
            sempkm:operationType ?opType ;
            sempkm:affectedIRI ?affectedIRI .
+    OPTIONAL {{ ?event sempkm:sequence ?rawSeq }}
+    BIND(COALESCE(?rawSeq, 0) AS ?sortSeq)
     OPTIONAL {{ ?event prov:wasAssociatedWith ?performedBy }}
     OPTIONAL {{ ?event rdfs:label ?description }}
   }}
   FILTER(STRSTARTS(STR(?event), "urn:sempkm:event:"))
   {filter_block}
 }}
-ORDER BY DESC(?timestamp)
-LIMIT 255
+ORDER BY DESC(?sortSeq) DESC(?timestamp) DESC(STR(?event))
+LIMIT {limit}
 """
         result = await self._client.query(plain_sparql)
         rows = result.get("results", {}).get("bindings", [])
 
-        # Group by event IRI, preserving DESC(?timestamp) order
+        # Group by event IRI, preserving DESC(?sortSeq), DESC(?timestamp), DESC(?event) order
         grouped: OrderedDict[str, EventSummary] = OrderedDict()
         for row in rows:
             event_iri = row["event"]["value"]
             if event_iri not in grouped:
+                raw_seq = row.get("sortSeq", {}).get("value") if "sortSeq" in row else None
+                sequence = int(raw_seq) if raw_seq is not None and int(raw_seq) > 0 else None
                 grouped[event_iri] = EventSummary(
                     event_iri=event_iri,
                     timestamp=row["timestamp"]["value"],
@@ -681,6 +774,7 @@ LIMIT 255
                     affected_iris=[],
                     performed_by=row.get("performedBy", {}).get("value") if "performedBy" in row else None,
                     description=row.get("description", {}).get("value") if "description" in row else None,
+                    sequence=sequence,
                 )
             iri = row.get("affectedIRI", {}).get("value", "")
             if iri and iri not in grouped[event_iri].affected_iris:

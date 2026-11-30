@@ -113,6 +113,24 @@ into a specific named graph instead of the default `urn:sempkm:current` graph:
 When `target_graph` begins with `urn:sempkm:shared:`, SemPKM also notifies
 remote federation members of the change after commit.
 
+### Idempotent Retries (`Idempotency-Key` / `idempotency_key`)
+
+`POST /api/commands` accepts an optional idempotency key so retries after
+network timeouts or crashes never commit duplicate events:
+
+- Supply it via the **`Idempotency-Key`** HTTP header or the JSON **`idempotency_key`**
+  field (on a single command object or on the first object of a batch array).
+- Keys are **scoped per authenticated principal** (user or app), so one caller
+  cannot probe or collide with another caller's keys.
+- Re-submitting the **same key with an identical canonical payload** returns
+  **HTTP `200 OK`** with the original `event_iri`, `timestamp`, `results`, and
+  `"idempotent_replay": true` without creating a new event or re-mutating state
+  (persisted in RDF4J event metadata across server restarts).
+- Re-submitting the **same key with a different command payload** by the same
+  principal is rejected with **HTTP `409 Conflict`**.
+- The Python SDK's `CommandClient.execute(..., idempotency_key="...")` and
+  `CommandClient.set_body(..., idempotency_key="...")` forward this header automatically.
+
 ### Bulk Command Endpoint (`POST /api/commands/bulk`)
 
 For large imports or sync jobs, use `POST /api/commands/bulk`. While
@@ -450,7 +468,7 @@ source, target, or predicate -- those are immutable.
 
 ## Response Format
 
-A successful `POST /api/commands` response (HTTP 200) returns a `CommandResponse` with three fields:
+A successful `POST /api/commands` response (HTTP 200) returns a `CommandResponse` with four fields:
 
 ```json
 {
@@ -462,15 +480,17 @@ A successful `POST /api/commands` response (HTTP 200) returns a `CommandResponse
     }
   ],
   "event_iri": "urn:sempkm:event:a1b2c3d4-...",
-  "timestamp": "2026-02-24T14:32:07.123456+00:00"
+  "timestamp": "2026-02-24T14:32:07.123456+00:00",
+  "idempotent_replay": false
 }
 ```
 
-| Field       | Description                                                   |
-|-------------|---------------------------------------------------------------|
-| `results`   | Array with one entry per command: the affected IRI, event IRI, and command type |
-| `event_iri` | The shared event graph IRI (same for all commands in a batch)  |
-| `timestamp` | ISO 8601 UTC timestamp of the commit                           |
+| Field               | Description                                                   |
+|---------------------|---------------------------------------------------------------|
+| `results`           | Array with one entry per command: the affected IRI, event IRI, and command type |
+| `event_iri`         | The shared event graph IRI (same for all commands in a batch) |
+| `timestamp`         | ISO 8601 UTC timestamp of the commit                          |
+| `idempotent_replay` | `true` when replaying a prior committed response for the same `idempotency_key`; otherwise `false` |
 
 A successful `POST /api/commands/bulk` response (HTTP 200) returns summary counts
 instead of per-operation results:
@@ -492,7 +512,7 @@ instead of per-operation results:
 | 401         | Not authenticated (missing/expired session cookie or invalid/expired Bearer token) |
 | 403         | Insufficient role (requires `owner` or `member`; `guest` is denied) or Bearer token lacking `commands:execute` scope |
 | 404         | Target object not found (e.g., `object.delete` on an IRI with no triples in the target graph) |
-| 409         | Optimistic concurrency conflict (e.g., `expected_hash` / `if_match` mismatch on `body.set` or `body.diff`; body includes `current_hash` and `expected_hash`) |
+| 409         | Optimistic concurrency conflict (`expected_hash` / `if_match` mismatch on `body.set` / `body.diff`, containing `current_hash` and `expected_hash`), or `idempotency_key` reused with a different command payload |
 | 429         | Rate limit exceeded on `POST /api/commands` (`20/minute` for Bearer callers; `120/minute` for session cookie callers) |
 | 500         | Internal error (transaction rolled back)                    |
 
