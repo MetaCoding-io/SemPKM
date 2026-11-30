@@ -239,77 +239,226 @@ async def _resolve_history_user_names(
     return out
 
 
+_EDGE_STRUCTURAL_PREDS = frozenset(
+    {
+        "urn:sempkm:source",
+        "urn:sempkm:target",
+        "urn:sempkm:predicate",
+    }
+)
+_SEMPKM_EDGE_TYPE = "urn:sempkm:Edge"
+_RDF_TYPE_PRED = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+
+
+def _identify_edge_subjects(data_triples: list[tuple[str, str, str]]) -> set[str]:
+    """Return subject IRIs in ``data_triples`` representing ``sempkm:Edge`` resources."""
+    edge_subjects: set[str] = set()
+    for s, p, o in data_triples:
+        if (p == _RDF_TYPE_PRED and o == _SEMPKM_EDGE_TYPE) or p in _EDGE_STRUCTURAL_PREDS:
+            edge_subjects.add(s)
+    return edge_subjects
+
+
+def _build_restored_term(
+    old_val: str,
+    new_term: URIRef | Literal | None = None,
+) -> URIRef | Literal:
+    """Reconstruct an RDF term for a restored property value."""
+    if new_term is not None:
+        if isinstance(new_term, URIRef) and old_val.startswith(
+            ("http://", "https://", "urn:")
+        ):
+            return URIRef(old_val)
+        if isinstance(new_term, Literal):
+            if new_term.language:
+                return Literal(old_val, lang=new_term.language)
+            if new_term.datatype:
+                try:
+                    return Literal(old_val, datatype=new_term.datatype)
+                except Exception:
+                    pass
+    return Literal(old_val)
+
+
 async def _build_object_history_compensation(
     query_svc, event_iri: str, detail, *, target_object_iri: str | None = None
-) -> Operation | None:
-    """Build a compensation Operation for an object history event.
+) -> Operation | list[Operation] | None:
+    """Build compensation Operation(s) for an object history event.
 
-    Handles ``body.diff`` and ``body.set`` (including compound ``body.*,edge.create``
-    events) BEFORE ``EventQueryService.build_compensation()``, so compound
-    wikilink-save events never fall into ``edge.create.undo`` (which would delete
-    all ``data_triple_terms`` including the source object's body). Enforces that
-    ``target_object_iri`` matches the body subject for body restorations.
+    Handles ``body.diff``, ``body.set``, and ``object.patch`` (including
+    compound ``body.*,edge.create``, ``edge.create,object.patch``, and
+    ``body.*,object.patch`` events) BEFORE ``EventQueryService.build_compensation()``,
+    so compound events never fall into ``edge.create.undo`` (which would wipe
+    non-edge object properties/bodies) and never mis-select non-body predicates
+    such as ``dcterms:title`` as ``body_pred``. Enforces ``target_object_iri``
+    matching so unrelated objects (such as wikilink targets) are denied.
     """
     op_type = detail.summary.operation_type or ""
-    if "undo" in op_type or "object.create" in op_type:
+    op_parts = {p.strip() for p in op_type.split(",") if p.strip()}
+    if "undo" in op_type or "object.create" in op_parts:
         return None
 
-    if "body.diff" in op_type or "body.set" in op_type:
-        subject_iri = (
-            detail.summary.affected_iris[0] if detail.summary.affected_iris else None
-        )
-        if not subject_iri:
-            return None
-        if target_object_iri is not None and subject_iri != target_object_iri:
-            return None
-        body_pred = next(
-            (
-                pred
-                for pred in detail.new_values
-                if pred != _BODY_DIFF_PRED
-                and (is_body_predicate(pred) or pred in detail.before_values)
-            ),
-            None,
-        )
-        if not body_pred:
-            return None
-        if body_pred not in detail.before_values:
-            # EventQueryService.get_event_detail skips _query_before_value when
-            # "edge.create" is in op_type; recover prior body if available.
+    has_body = bool({"body.diff", "body.set"} & op_parts)
+    has_patch = "object.patch" in op_parts
+
+    if not has_body and not has_patch:
+        compensation = await query_svc.build_compensation(event_iri, detail)
+        if compensation is not None:
+            return compensation
+        return None
+
+    primary_affected = (
+        detail.summary.affected_iris[0] if detail.summary.affected_iris else None
+    )
+    edge_subjects = _identify_edge_subjects(detail.data_triples)
+    ops: list[Operation] = []
+
+    if has_body:
+        # Locate the body (s, p, o) triple directly from detail.data_triples
+        # matching is_body_predicate(p) — never fall back to another object.
+        body_match: tuple[str, str] | None = None
+        for s, p, _o in detail.data_triples:
+            if p == _BODY_DIFF_PRED or not is_body_predicate(p):
+                continue
+            if target_object_iri is not None and s != target_object_iri:
+                continue
+            body_match = (s, p)
+            break
+
+        if body_match is not None:
+            body_subject_iri, body_pred = body_match
+            old_body: str | None = None
             if (
-                "edge.create" in op_type
+                primary_affected == body_subject_iri
+                and body_pred in detail.before_values
+            ):
+                old_body = detail.before_values[body_pred]
+            elif (
+                (primary_affected != body_subject_iri or "edge.create" in op_parts)
                 and detail.summary.timestamp
                 and hasattr(query_svc, "_query_before_value")
             ):
-                prior_body = await query_svc._query_before_value(
-                    subject_iri, body_pred, detail.summary.timestamp
+                old_body = await query_svc._query_before_value(
+                    body_subject_iri, body_pred, detail.summary.timestamp
                 )
-                if prior_body is not None:
-                    detail.before_values[body_pred] = prior_body
-            if body_pred not in detail.before_values:
-                return None
-        old_body = detail.before_values[body_pred]
-        if old_body is None:
-            return None
-        old_literal = Literal(old_body, datatype=XSD.string)
-        return Operation(
-            operation_type="body.set",
-            affected_iris=[subject_iri],
-            description=f"Restore body from event: {event_iri}",
-            data_triples=[(URIRef(subject_iri), URIRef(body_pred), old_literal)],
-            materialize_inserts=[
-                (URIRef(subject_iri), URIRef(body_pred), old_literal)
-            ],
-            materialize_deletes=[
-                (URIRef(subject_iri), URIRef(body_pred), Variable("old_body"))
-            ],
-        )
+            if old_body is not None:
+                old_literal = Literal(old_body, datatype=XSD.string)
+                ops.append(
+                    Operation(
+                        operation_type="body.set",
+                        affected_iris=[body_subject_iri],
+                        description=f"Restore body from event: {event_iri}",
+                        data_triples=[
+                            (URIRef(body_subject_iri), URIRef(body_pred), old_literal)
+                        ],
+                        materialize_inserts=[
+                            (URIRef(body_subject_iri), URIRef(body_pred), old_literal)
+                        ],
+                        materialize_deletes=[
+                            (
+                                URIRef(body_subject_iri),
+                                URIRef(body_pred),
+                                Variable("old_body"),
+                            )
+                        ],
+                    )
+                )
 
-    compensation = await query_svc.build_compensation(event_iri, detail)
-    if compensation is not None:
-        return compensation
+    if has_patch:
+        patch_subject_iri: str | None = target_object_iri
+        patch_preds: list[str] = []
+        seen_patch_preds: set[str] = set()
+        for s, p, o in detail.data_triples:
+            if s in edge_subjects:
+                continue
+            if patch_subject_iri is None:
+                patch_subject_iri = s
+            if s != patch_subject_iri:
+                continue
+            if (
+                p == _BODY_DIFF_PRED
+                or is_body_predicate(p)
+                or p in _EDGE_STRUCTURAL_PREDS
+                or (p == _RDF_TYPE_PRED and o == _SEMPKM_EDGE_TYPE)
+            ):
+                continue
+            if p not in seen_patch_preds:
+                seen_patch_preds.add(p)
+                patch_preds.append(p)
 
-    return None
+        # Fallback for synthetic tests with empty data_triples on standalone object.patch
+        if (
+            not patch_preds
+            and not detail.data_triples
+            and op_type == "object.patch"
+            and primary_affected
+            and (target_object_iri is None or target_object_iri == primary_affected)
+        ):
+            patch_subject_iri = primary_affected
+            for p in detail.new_values:
+                if (
+                    p != _BODY_DIFF_PRED
+                    and not is_body_predicate(p)
+                    and p not in seen_patch_preds
+                ):
+                    seen_patch_preds.add(p)
+                    patch_preds.append(p)
+
+        if patch_subject_iri and patch_preds:
+            term_by_sp: dict[tuple[str, str], URIRef | Literal] = {}
+            for s_term, p_term, o_term in (
+                getattr(detail, "data_triple_terms", None) or []
+            ):
+                if isinstance(o_term, (URIRef, Literal)):
+                    term_by_sp.setdefault((str(s_term), str(p_term)), o_term)
+
+            patch_data_triples: list[tuple] = []
+            patch_inserts: list[tuple] = []
+            patch_deletes: list[tuple] = []
+            for idx, pred_iri in enumerate(patch_preds):
+                old_val: str | None = None
+                if (
+                    primary_affected == patch_subject_iri
+                    and pred_iri in detail.before_values
+                ):
+                    old_val = detail.before_values[pred_iri]
+                elif (
+                    (primary_affected != patch_subject_iri or "edge.create" in op_parts)
+                    and detail.summary.timestamp
+                    and hasattr(query_svc, "_query_before_value")
+                ):
+                    old_val = await query_svc._query_before_value(
+                        patch_subject_iri, pred_iri, detail.summary.timestamp
+                    )
+                if old_val is None or old_val == "(unknown)":
+                    continue
+                new_term = term_by_sp.get((patch_subject_iri, pred_iri))
+                old_term = _build_restored_term(old_val, new_term)
+                subj_ref = URIRef(patch_subject_iri)
+                pred_ref = URIRef(pred_iri)
+                patch_data_triples.append((subj_ref, pred_ref, old_term))
+                patch_inserts.append((subj_ref, pred_ref, old_term))
+                patch_deletes.append(
+                    (subj_ref, pred_ref, Variable(f"old_patch_{idx}"))
+                )
+
+            if patch_data_triples:
+                ops.append(
+                    Operation(
+                        operation_type="object.patch",
+                        affected_iris=[patch_subject_iri],
+                        description=f"Restore properties from event: {event_iri}",
+                        data_triples=patch_data_triples,
+                        materialize_inserts=patch_inserts,
+                        materialize_deletes=patch_deletes,
+                    )
+                )
+
+    if not ops:
+        return None
+    if len(ops) == 1:
+        return ops[0]
+    return ops
 
 
 def _extract_title_from_properties(properties: dict) -> str:
@@ -2746,16 +2895,81 @@ async def get_object_history(
         else []
     )
 
+    # Pre-extract per-subject new/before values and body_diff for decoded_iri
+    # so compound events whose affected_iris[0] is Edge/... still render accurately.
+    detail_states: list[tuple[dict[str, str], dict[str, str], list[dict] | None]] = []
+    for d in details:
+        op_type = d.summary.operation_type or ""
+        op_parts = {p.strip() for p in op_type.split(",") if p.strip()}
+        is_body_event = bool({"body.set", "body.diff"} & op_parts)
+        primary_affected = d.summary.affected_iris[0] if d.summary.affected_iris else None
+        is_delete_event = "object.delete" in op_parts and "undo" not in op_type
+        is_create_event = "object.create" in op_parts and "undo" not in op_type
+
+        subj_new: dict[str, str] = {}
+        if not is_delete_event:
+            for s, p, o in d.data_triples:
+                if s == decoded_iri and p != _BODY_DIFF_PRED:
+                    subj_new[p] = o
+            if (
+                not subj_new
+                and not d.data_triples
+                and primary_affected == decoded_iri
+            ):
+                subj_new = {
+                    p: v for p, v in d.new_values.items() if p != _BODY_DIFF_PRED
+                }
+
+        subj_before: dict[str, str] = {}
+        if primary_affected == decoded_iri and d.before_values:
+            subj_before = dict(d.before_values)
+
+        if (
+            subj_new
+            and not is_delete_event
+            and not is_create_event
+            and "undo" not in op_type
+            and (primary_affected != decoded_iri or "edge.create" in op_parts)
+            and d.summary.timestamp
+            and hasattr(query_svc, "_query_before_value")
+        ):
+            for pred_iri in subj_new:
+                if pred_iri not in subj_before:
+                    old_val = await query_svc._query_before_value(
+                        decoded_iri, pred_iri, d.summary.timestamp
+                    )
+                    if old_val is not None:
+                        subj_before[pred_iri] = old_val
+
+        has_subject_body = any(is_body_predicate(p) for p in subj_new) or any(
+            s == decoded_iri and p == _BODY_DIFF_PRED
+            for s, p, _ in d.data_triples
+        )
+        subj_body_diff = d.body_diff if has_subject_body else None
+        if is_body_event and not subj_body_diff and subj_new:
+            body_pred = next(
+                (p for p in subj_new if is_body_predicate(p)),
+                None,
+            )
+            if body_pred:
+                new_body_txt = subj_new.get(body_pred, "")
+                old_body_txt = subj_before.get(body_pred, "")
+                subj_body_diff = query_svc._compute_body_diff(
+                    old_body_txt, new_body_txt
+                )
+
+        detail_states.append((subj_new, subj_before, subj_body_diff))
+
     # Collect predicates, value IRIs, and user IRIs for batch resolution
     pred_iris: list[str] = []
     pred_seen: set[str] = set()
     val_iris: set[str] = {decoded_iri}
     user_iris: list[str] = []
 
-    for d in details:
+    for d, (subj_new, subj_before, _subj_body_diff) in zip(details, detail_states):
         if d.summary.performed_by and d.summary.performed_by not in user_iris:
             user_iris.append(d.summary.performed_by)
-        for p in list(d.new_values.keys()) + list(d.before_values.keys()):
+        for p in list(subj_new.keys()) + list(subj_before.keys()):
             if p != _BODY_DIFF_PRED and p not in pred_seen:
                 pred_seen.add(p)
                 pred_iris.append(p)
@@ -2765,7 +2979,7 @@ async def get_object_history(
                 pred_iris.append(p)
             if o.startswith(("http://", "https://", "urn:")):
                 val_iris.add(o)
-        for v in list(d.before_values.values()) + list(d.new_values.values()):
+        for v in list(subj_before.values()) + list(subj_new.values()):
             if v.startswith(("http://", "https://", "urn:")):
                 val_iris.add(v)
 
@@ -2802,18 +3016,21 @@ async def get_object_history(
         return pred_labels.get(pred_iri) or ShapesService._local_name(pred_iri)
 
     history_entries: list[dict] = []
-    for detail, comp in zip(details, compensations):
+    for detail, comp, (subj_new, subj_before, body_diff) in zip(
+        details, compensations, detail_states
+    ):
         op_type = detail.summary.operation_type or ""
-        is_body_event = "body.set" in op_type or "body.diff" in op_type
+        op_parts = {p.strip() for p in op_type.split(",") if p.strip()}
+        is_body_event = bool({"body.set", "body.diff"} & op_parts)
 
         # Build property before/after changes (excluding raw bodyDiff and redundant body predicate)
         raw_changes: list[dict] = []
-        for pred_iri, new_val in detail.new_values.items():
+        for pred_iri, new_val in subj_new.items():
             if pred_iri == _BODY_DIFF_PRED:
                 continue
-            if is_body_event and detail.body_diff and is_body_predicate(pred_iri):
+            if is_body_event and body_diff and is_body_predicate(pred_iri):
                 continue
-            old_val = detail.before_values.get(pred_iri, "")
+            old_val = subj_before.get(pred_iri, "")
             if old_val == new_val:
                 continue
             raw_changes.append(
@@ -2837,7 +3054,7 @@ async def get_object_history(
 
         # Build triple summary for create / delete / edge.create events
         created_triples: list[dict] = []
-        if not property_changes and not (is_body_event and detail.body_diff):
+        if not property_changes and not (is_body_event and body_diff):
             source_triples = (
                 [
                     (decoded_iri, p, v)
@@ -2858,18 +3075,6 @@ async def get_object_history(
                         "value_display": _format_val(o),
                     }
                 )
-
-        # Fallback diff for initial body.set when no prior body existed
-        body_diff = detail.body_diff
-        if is_body_event and not body_diff and detail.new_values:
-            body_pred = next(
-                (p for p in detail.new_values if is_body_predicate(p)),
-                None,
-            )
-            if body_pred:
-                new_body_txt = detail.new_values.get(body_pred, "")
-                old_body_txt = detail.before_values.get(body_pred, "")
-                body_diff = query_svc._compute_body_diff(old_body_txt, new_body_txt)
 
         performed_by = detail.summary.performed_by
         actor_name = (
@@ -2893,7 +3098,7 @@ async def get_object_history(
                 "property_changes": property_changes,
                 "created_triples": created_triples[:12],
                 "extra_triple_count": max(0, len(created_triples) - 12),
-                "can_restore": comp is not None,
+                "can_restore": bool(comp),
             }
         )
 
@@ -2962,9 +3167,12 @@ async def restore_object_history(
             detail="This event cannot be restored",
         )
 
+    compensation_ops = (
+        compensation if isinstance(compensation, list) else [compensation]
+    )
     user_iri = URIRef(f"urn:sempkm:user:{user.id}")
     event_result = await event_store.commit(
-        [compensation],
+        compensation_ops,
         performed_by=user_iri,
         performed_by_role=user.role,
     )

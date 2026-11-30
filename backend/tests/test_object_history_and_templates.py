@@ -1142,3 +1142,660 @@ class TestIteration2RegressionFixes:
             assert 'data-testid="starter-body-textarea"' not in resp.text
         finally:
             await engine.dispose()
+
+
+# ---------------------------------------------------------------------------
+# Iteration 3: Compound-Event Restore with Real EventStore + EventQueryService
+# ---------------------------------------------------------------------------
+
+
+class _InMemoryDatasetTriplestoreClient:
+    """Minimal real-SPARQL TriplestoreClient backed by ``rdflib.Dataset``."""
+
+    def __init__(self) -> None:
+        from rdflib import Dataset
+
+        self.dataset = Dataset()
+        self._txns: dict[str, list[str]] = {}
+
+    async def query(self, sparql: str) -> dict:
+        import json
+
+        res = self.dataset.query(sparql)
+        return json.loads(res.serialize(format="json"))
+
+    async def update(self, sparql: str) -> None:
+        self.dataset.update(sparql)
+
+    async def begin_transaction(self) -> str:
+        txn_id = f"txn:{uuid.uuid4()}"
+        self._txns[txn_id] = []
+        return txn_id
+
+    async def transaction_update(self, txn_url: str, sparql: str) -> None:
+        self._txns[txn_url].append(sparql)
+
+    async def commit_transaction(self, txn_url: str) -> None:
+        stmts = self._txns.pop(txn_url, [])
+        for stmt in stmts:
+            self.dataset.update(stmt)
+
+    async def rollback_transaction(self, txn_url: str) -> None:
+        self._txns.pop(txn_url, None)
+
+
+def _current_graph_values(dataset, subject_iri: str, predicate_iri: str) -> list[str]:
+    from app.rdf.namespaces import CURRENT_GRAPH_IRI
+
+    g = dataset.graph(CURRENT_GRAPH_IRI)
+    return [
+        str(o) for o in g.objects(URIRef(subject_iri), URIRef(predicate_iri))
+    ]
+
+
+class TestIteration3CompoundEventRestoreRealSparql:
+    async def test_real_sparql_body_diff_and_body_set_edge_create_with_edge_first(
+        self,
+    ):
+        import asyncio
+        import difflib
+
+        from app.commands.handlers.body_diff import handle_body_diff
+        from app.commands.handlers.body_set import handle_body_set
+        from app.commands.handlers.edge_create import handle_edge_create
+        from app.commands.handlers.object_create import handle_object_create
+        from app.commands.schemas import (
+            BodyDiffParams,
+            BodySetParams,
+            EdgeCreateParams,
+            ObjectCreateParams,
+        )
+        from app.events.store import EventStore
+
+        client = _InMemoryDatasetTriplestoreClient()
+        event_store = EventStore(client)
+        query_svc = EventQueryService(client)
+
+        body_pred = "urn:sempkm:model:basic-pkm:body"
+        user = _make_user()
+        user_iri = URIRef(f"urn:sempkm:user:{user.id}")
+
+        # Create source, second source, and target notes
+        op_src = await handle_object_create(
+            ObjectCreateParams(
+                type="urn:sempkm:model:basic-pkm:Note",
+                properties={str(DCTERMS.title): "Source Note"},
+            ),
+            "https://example.org/data/",
+        )
+        src_iri = op_src.affected_iris[0]
+        await event_store.commit([op_src], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        op_src2 = await handle_object_create(
+            ObjectCreateParams(
+                type="urn:sempkm:model:basic-pkm:Note",
+                properties={str(DCTERMS.title): "Source Note 2"},
+            ),
+            "https://example.org/data/",
+        )
+        src2_iri = op_src2.affected_iris[0]
+        await event_store.commit([op_src2], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        op_tgt = await handle_object_create(
+            ObjectCreateParams(
+                type="urn:sempkm:model:basic-pkm:Note",
+                properties={str(DCTERMS.title): "Target Note"},
+            ),
+            "https://example.org/data/",
+        )
+        tgt_iri = op_tgt.affected_iris[0]
+        await event_store.commit([op_tgt], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        # Initial bodies for src and src2
+        op_init_1 = await handle_body_set(
+            BodySetParams(iri=src_iri, body="Initial body", predicate=body_pred),
+            "https://example.org/data/",
+        )
+        await event_store.commit([op_init_1], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        op_init_2 = await handle_body_set(
+            BodySetParams(iri=src2_iri, body="Original set body", predicate=body_pred),
+            "https://example.org/data/",
+        )
+        await event_store.commit([op_init_2], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        # 1. Compound body.diff,edge.create committed in [edge_op, body_op] order (like link_unlinked_mention)
+        new_body_1 = "Initial body with [[Target Note]]"
+        diff_1 = "".join(
+            difflib.unified_diff(
+                "Initial body".splitlines(keepends=True),
+                new_body_1.splitlines(keepends=True),
+                lineterm="",
+            )
+        )
+        edge_op_1 = await handle_edge_create(
+            EdgeCreateParams(
+                source=src_iri,
+                target=tgt_iri,
+                predicate=str(DCTERMS.references),
+            ),
+            "https://example.org/data/",
+        )
+        bdiff_op_1 = await handle_body_diff(
+            BodyDiffParams(
+                iri=src_iri,
+                body=new_body_1,
+                diff_text=diff_1,
+                predicate=body_pred,
+            ),
+            "https://example.org/data/",
+        )
+        res_diff_edge = await event_store.commit(
+            [edge_op_1, bdiff_op_1], performed_by=user_iri
+        )
+        ev_diff_edge = str(res_diff_edge.event_iri)
+        await asyncio.sleep(0.002)
+
+        # 2. Compound body.set,edge.create committed in [edge_op, body_set_op] order
+        edge_op_2 = await handle_edge_create(
+            EdgeCreateParams(
+                source=src2_iri,
+                target=tgt_iri,
+                predicate=str(DCTERMS.references),
+            ),
+            "https://example.org/data/",
+        )
+        bset_op_2 = await handle_body_set(
+            BodySetParams(
+                iri=src2_iri,
+                body="Replaced [[Target Note]]",
+                predicate=body_pred,
+            ),
+            "https://example.org/data/",
+        )
+        res_set_edge = await event_store.commit(
+            [edge_op_2, bset_op_2], performed_by=user_iri
+        )
+        ev_set_edge = str(res_set_edge.event_iri)
+        await asyncio.sleep(0.002)
+
+        # Verify real get_event_detail has Edge/... or non-source first (reproducing the trigger)
+        real_detail_1 = await query_svc.get_event_detail(ev_diff_edge)
+        assert real_detail_1 is not None
+        assert real_detail_1.summary.operation_type == "body.diff,edge.create"
+
+        shapes_svc = MagicMock()
+        shapes_svc.get_labels_for_predicates = AsyncMock(return_value={})
+        shapes_svc.get_helptext_for_predicates = AsyncMock(return_value={})
+        label_svc = MagicMock()
+        label_svc.invalidate = MagicMock()
+        label_svc.resolve_batch = AsyncMock(
+            return_value={src_iri: "Source Note", src2_iri: "Source Note 2", tgt_iri: "Target Note"}
+        )
+        vq = MagicMock()
+        vq.enqueue = AsyncMock()
+
+        app, engine, _ = await _make_test_app(
+            user=user,
+            triplestore_client=client,
+            shapes_service=shapes_svc,
+            event_store=event_store,
+            label_service=label_svc,
+            validation_queue=vq,
+        )
+        try:
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://t"
+            ) as http:
+                # Source history shows Restore button for ev_diff_edge
+                h_src = await http.get(f"/browser/objects/{src_iri}/history")
+                assert h_src.status_code == 200
+                assert f'data-event-iri="{ev_diff_edge}"' in h_src.text
+                assert 'data-testid="history-restore-btn"' in h_src.text
+
+                # Target history hides Restore button and POST restore is denied (400)
+                h_tgt = await http.get(f"/browser/objects/{tgt_iri}/history")
+                assert h_tgt.status_code == 200
+                assert 'data-testid="history-restore-btn"' not in h_tgt.text
+
+                r_tgt = await http.post(
+                    f"/browser/objects/{tgt_iri}/history/restore",
+                    json={"event_iri": ev_diff_edge},
+                )
+                assert r_tgt.status_code == 400
+                assert _current_graph_values(client.dataset, src_iri, body_pred) == [
+                    new_body_1
+                ]
+
+                # Source restores body.diff,edge.create -> prior body restored in current graph
+                r_src = await http.post(
+                    f"/browser/objects/{src_iri}/history/restore",
+                    json={"event_iri": ev_diff_edge},
+                )
+                assert r_src.status_code == 200
+                assert _current_graph_values(client.dataset, src_iri, body_pred) == [
+                    "Initial body"
+                ]
+
+                # Source 2 history shows Restore button & body_diff for body.set,edge.create
+                h_src2 = await http.get(f"/browser/objects/{src2_iri}/history")
+                assert h_src2.status_code == 200
+                assert 'data-testid="history-restore-btn"' in h_src2.text
+                assert "diff-line-add" in h_src2.text
+
+                # Source 2 restores body.set,edge.create -> prior body restored
+                r_src2 = await http.post(
+                    f"/browser/objects/{src2_iri}/history/restore",
+                    json={"event_iri": ev_set_edge},
+                )
+                assert r_src2.status_code == 200
+                assert _current_graph_values(client.dataset, src2_iri, body_pred) == [
+                    "Original set body"
+                ]
+        finally:
+            await engine.dispose()
+
+    async def test_real_sparql_edge_create_object_patch_restores_title_instead_of_wiping(
+        self,
+    ):
+        import asyncio
+
+        from app.commands.handlers.edge_create import handle_edge_create
+        from app.commands.handlers.object_create import handle_object_create
+        from app.commands.handlers.object_patch import handle_object_patch
+        from app.commands.schemas import (
+            EdgeCreateParams,
+            ObjectCreateParams,
+            ObjectPatchParams,
+        )
+        from app.events.store import EventStore
+
+        client = _InMemoryDatasetTriplestoreClient()
+        event_store = EventStore(client)
+        user = _make_user()
+        user_iri = URIRef(f"urn:sempkm:user:{user.id}")
+
+        op_src = await handle_object_create(
+            ObjectCreateParams(
+                type="urn:sempkm:model:basic-pkm:Note",
+                properties={str(DCTERMS.title): "Original Title"},
+            ),
+            "https://example.org/data/",
+        )
+        src_iri = op_src.affected_iris[0]
+        await event_store.commit([op_src], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        op_tgt = await handle_object_create(
+            ObjectCreateParams(
+                type="urn:sempkm:model:basic-pkm:Note",
+                properties={str(DCTERMS.title): "Target Title"},
+            ),
+            "https://example.org/data/",
+        )
+        tgt_iri = op_tgt.affected_iris[0]
+        await event_store.commit([op_tgt], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        op_patch = await handle_object_patch(
+            ObjectPatchParams(
+                iri=src_iri,
+                properties={str(DCTERMS.title): "Patched Title"},
+            ),
+            "https://example.org/data/",
+        )
+        op_edge = await handle_edge_create(
+            EdgeCreateParams(
+                source=src_iri,
+                target=tgt_iri,
+                predicate=str(DCTERMS.references),
+            ),
+            "https://example.org/data/",
+        )
+        res_compound = await event_store.commit(
+            [op_patch, op_edge], performed_by=user_iri
+        )
+        ev_compound = str(res_compound.event_iri)
+        await asyncio.sleep(0.002)
+
+        assert _current_graph_values(client.dataset, src_iri, str(DCTERMS.title)) == [
+            "Patched Title"
+        ]
+
+        shapes_svc = MagicMock()
+        shapes_svc.get_labels_for_predicates = AsyncMock(
+            return_value={str(DCTERMS.title): "Title"}
+        )
+        shapes_svc.get_helptext_for_predicates = AsyncMock(return_value={})
+        label_svc = MagicMock()
+        label_svc.invalidate = MagicMock()
+        label_svc.resolve_batch = AsyncMock(
+            return_value={src_iri: "Patched Title", tgt_iri: "Target Title"}
+        )
+        vq = MagicMock()
+        vq.enqueue = AsyncMock()
+
+        app, engine, _ = await _make_test_app(
+            user=user,
+            triplestore_client=client,
+            shapes_service=shapes_svc,
+            event_store=event_store,
+            label_service=label_svc,
+            validation_queue=vq,
+        )
+        try:
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://t"
+            ) as http:
+                h_src = await http.get(f"/browser/objects/{src_iri}/history")
+                assert h_src.status_code == 200
+                assert "Original Title" in h_src.text
+                assert "Patched Title" in h_src.text
+                assert 'data-testid="history-restore-btn"' in h_src.text
+
+                # Target of edge cannot restore source's patch
+                r_tgt = await http.post(
+                    f"/browser/objects/{tgt_iri}/history/restore",
+                    json={"event_iri": ev_compound},
+                )
+                assert r_tgt.status_code == 400
+
+                # Source restores original title instead of wiping it
+                r_src = await http.post(
+                    f"/browser/objects/{src_iri}/history/restore",
+                    json={"event_iri": ev_compound},
+                )
+                assert r_src.status_code == 200
+                assert _current_graph_values(
+                    client.dataset, src_iri, str(DCTERMS.title)
+                ) == ["Original Title"]
+        finally:
+            await engine.dispose()
+
+    async def test_real_sparql_body_set_object_patch_restores_both_body_and_title(
+        self,
+    ):
+        import asyncio
+
+        from app.commands.handlers.body_set import handle_body_set
+        from app.commands.handlers.object_create import handle_object_create
+        from app.commands.handlers.object_patch import handle_object_patch
+        from app.commands.schemas import (
+            BodySetParams,
+            ObjectCreateParams,
+            ObjectPatchParams,
+        )
+        from app.events.store import EventStore
+
+        client = _InMemoryDatasetTriplestoreClient()
+        event_store = EventStore(client)
+        body_pred = "urn:sempkm:model:basic-pkm:body"
+        user = _make_user()
+        user_iri = URIRef(f"urn:sempkm:user:{user.id}")
+
+        op_create = await handle_object_create(
+            ObjectCreateParams(
+                type="urn:sempkm:model:basic-pkm:Note",
+                properties={str(DCTERMS.title): "Original Title"},
+            ),
+            "https://example.org/data/",
+        )
+        obj_iri = op_create.affected_iris[0]
+        await event_store.commit([op_create], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        op_body_init = await handle_body_set(
+            BodySetParams(iri=obj_iri, body="Original Body", predicate=body_pred),
+            "https://example.org/data/",
+        )
+        await event_store.commit([op_body_init], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        # Commit compound [object.patch, body.set] where title precedes body
+        op_patch = await handle_object_patch(
+            ObjectPatchParams(
+                iri=obj_iri,
+                properties={str(DCTERMS.title): "Title V2"},
+            ),
+            "https://example.org/data/",
+        )
+        op_body_v2 = await handle_body_set(
+            BodySetParams(iri=obj_iri, body="Body V2", predicate=body_pred),
+            "https://example.org/data/",
+        )
+        res_compound = await event_store.commit(
+            [op_patch, op_body_v2], performed_by=user_iri
+        )
+        ev_compound = str(res_compound.event_iri)
+        await asyncio.sleep(0.002)
+
+        shapes_svc = MagicMock()
+        shapes_svc.get_labels_for_predicates = AsyncMock(
+            return_value={str(DCTERMS.title): "Title"}
+        )
+        shapes_svc.get_helptext_for_predicates = AsyncMock(return_value={})
+        label_svc = MagicMock()
+        label_svc.invalidate = MagicMock()
+        label_svc.resolve_batch = AsyncMock(return_value={obj_iri: "Title V2"})
+        vq = MagicMock()
+        vq.enqueue = AsyncMock()
+
+        app, engine, _ = await _make_test_app(
+            user=user,
+            triplestore_client=client,
+            shapes_service=shapes_svc,
+            event_store=event_store,
+            label_service=label_svc,
+            validation_queue=vq,
+        )
+        try:
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://t"
+            ) as http:
+                h_resp = await http.get(f"/browser/objects/{obj_iri}/history")
+                assert h_resp.status_code == 200
+                assert "Original Title" in h_resp.text
+                assert "Title V2" in h_resp.text
+                assert "diff-line-add" in h_resp.text
+
+                r_resp = await http.post(
+                    f"/browser/objects/{obj_iri}/history/restore",
+                    json={"event_iri": ev_compound},
+                )
+                assert r_resp.status_code == 200
+                assert _current_graph_values(
+                    client.dataset, obj_iri, str(DCTERMS.title)
+                ) == ["Original Title"]
+                assert _current_graph_values(
+                    client.dataset, obj_iri, body_pred
+                ) == ["Original Body"]
+        finally:
+            await engine.dispose()
+
+    async def test_real_sparql_edge_create_object_patch_without_prior_value_rejects_safely(
+        self,
+    ):
+        import asyncio
+
+        from app.commands.handlers.edge_create import handle_edge_create
+        from app.commands.handlers.object_create import handle_object_create
+        from app.commands.handlers.object_patch import handle_object_patch
+        from app.commands.schemas import (
+            EdgeCreateParams,
+            ObjectCreateParams,
+            ObjectPatchParams,
+        )
+        from app.events.store import EventStore
+
+        client = _InMemoryDatasetTriplestoreClient()
+        event_store = EventStore(client)
+        user = _make_user()
+        user_iri = URIRef(f"urn:sempkm:user:{user.id}")
+
+        op_src = await handle_object_create(
+            ObjectCreateParams(
+                type="urn:sempkm:model:basic-pkm:Note",
+                properties={str(DCTERMS.title): "Keep Title"},
+            ),
+            "https://example.org/data/",
+        )
+        src_iri = op_src.affected_iris[0]
+        await event_store.commit([op_src], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        op_tgt = await handle_object_create(
+            ObjectCreateParams(
+                type="urn:sempkm:model:basic-pkm:Note",
+                properties={str(DCTERMS.title): "Target"},
+            ),
+            "https://example.org/data/",
+        )
+        tgt_iri = op_tgt.affected_iris[0]
+        await event_store.commit([op_tgt], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        # Patch adds a brand new predicate with no prior value alongside edge.create
+        op_patch = await handle_object_patch(
+            ObjectPatchParams(
+                iri=src_iri,
+                properties={str(DCTERMS.description): "Added description"},
+            ),
+            "https://example.org/data/",
+        )
+        op_edge = await handle_edge_create(
+            EdgeCreateParams(
+                source=src_iri,
+                target=tgt_iri,
+                predicate=str(DCTERMS.references),
+            ),
+            "https://example.org/data/",
+        )
+        res_compound = await event_store.commit(
+            [op_patch, op_edge], performed_by=user_iri
+        )
+        ev_compound = str(res_compound.event_iri)
+
+        label_svc = MagicMock()
+        label_svc.invalidate = MagicMock()
+        label_svc.resolve_batch = AsyncMock(return_value={src_iri: "Keep Title"})
+        vq = MagicMock()
+        vq.enqueue = AsyncMock()
+
+        app, engine, _ = await _make_test_app(
+            user=user,
+            triplestore_client=client,
+            event_store=event_store,
+            label_service=label_svc,
+            validation_queue=vq,
+        )
+        try:
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://t"
+            ) as http:
+                r_resp = await http.post(
+                    f"/browser/objects/{src_iri}/history/restore",
+                    json={"event_iri": ev_compound},
+                )
+                assert r_resp.status_code == 400
+                # Must NOT wipe existing title or description via edge.create.undo
+                assert _current_graph_values(
+                    client.dataset, src_iri, str(DCTERMS.title)
+                ) == ["Keep Title"]
+                assert _current_graph_values(
+                    client.dataset, src_iri, str(DCTERMS.description)
+                ) == ["Added description"]
+        finally:
+            await engine.dispose()
+
+    async def test_compound_edge_first_and_title_before_body_deterministic(self):
+        """Deterministic guard for affected_iris[0]=Edge/... and title-before-body order."""
+        from app.browser.objects import _build_object_history_compensation
+
+        obj_iri = "https://example.org/data/Note/det-1"
+        tgt_iri = "https://example.org/data/Note/det-tgt"
+        edge_iri = "https://example.org/data/Edge/det-edge"
+        body_pred = "urn:sempkm:model:basic-pkm:body"
+
+        # 1. Edge-first affected_iris + detail.new_values containing only Edge triples
+        ev_edge_first = "urn:sempkm:event:det-edge-first"
+        detail_edge_first = EventDetail(
+            summary=EventSummary(
+                event_iri=ev_edge_first,
+                timestamp="2026-11-30T15:00:00Z",
+                operation_type="body.diff,edge.create",
+                affected_iris=[edge_iri, obj_iri, tgt_iri],
+            ),
+            data_triples=[
+                (edge_iri, str(RDF.type), "urn:sempkm:Edge"),
+                (edge_iri, "urn:sempkm:source", obj_iri),
+                (edge_iri, "urn:sempkm:target", tgt_iri),
+                (obj_iri, "urn:sempkm:bodyDiff", "---\n+++\n-Old\n+New"),
+                (obj_iri, body_pred, "New"),
+            ],
+            before_values={},
+            new_values={
+                str(RDF.type): "urn:sempkm:Edge",
+                "urn:sempkm:source": obj_iri,
+                "urn:sempkm:target": tgt_iri,
+            },
+            body_diff=[{"type": "remove", "text": "Old"}, {"type": "add", "text": "New"}],
+        )
+        query_svc = MagicMock()
+        query_svc._query_before_value = AsyncMock(return_value="Old")
+
+        comp_src = await _build_object_history_compensation(
+            query_svc, ev_edge_first, detail_edge_first, target_object_iri=obj_iri
+        )
+        assert isinstance(comp_src, Operation)
+        assert comp_src.operation_type == "body.set"
+        assert comp_src.affected_iris == [obj_iri]
+        assert any(str(o) == "Old" for _s, _p, o in comp_src.materialize_inserts)
+        query_svc._query_before_value.assert_awaited_once_with(
+            obj_iri, body_pred, "2026-11-30T15:00:00Z"
+        )
+
+        # Target object must still be denied without calling build_compensation
+        query_svc.build_compensation = AsyncMock()
+        comp_tgt = await _build_object_history_compensation(
+            query_svc, ev_edge_first, detail_edge_first, target_object_iri=tgt_iri
+        )
+        assert comp_tgt is None
+        query_svc.build_compensation.assert_not_called()
+
+        # 2. body.set,object.patch with dcterms:title preceding body_pred
+        ev_title_first = "urn:sempkm:event:det-title-first"
+        detail_title_first = EventDetail(
+            summary=EventSummary(
+                event_iri=ev_title_first,
+                timestamp="2026-11-30T15:10:00Z",
+                operation_type="body.set,object.patch",
+                affected_iris=[obj_iri],
+            ),
+            data_triples=[
+                (obj_iri, str(DCTERMS.title), "New Title"),
+                (obj_iri, body_pred, "New Body"),
+            ],
+            before_values={
+                str(DCTERMS.title): "Old Title",
+                body_pred: "Old Body",
+            },
+            new_values={
+                str(DCTERMS.title): "New Title",
+                body_pred: "New Body",
+            },
+            body_diff=None,
+        )
+        comp_both = await _build_object_history_compensation(
+            query_svc, ev_title_first, detail_title_first, target_object_iri=obj_iri
+        )
+        assert isinstance(comp_both, list)
+        assert [op.operation_type for op in comp_both] == ["body.set", "object.patch"]
+        assert str(comp_both[0].data_triples[0][1]) == body_pred
+        assert str(comp_both[0].data_triples[0][2]) == "Old Body"
+        assert str(comp_both[1].data_triples[0][1]) == str(DCTERMS.title)
+        assert str(comp_both[1].data_triples[0][2]) == "Old Title"
