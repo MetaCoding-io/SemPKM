@@ -218,8 +218,8 @@ Every handler receives an `AppContext` instance that provides scoped access to p
 
 | Property | Client | Description |
 |----------|--------|-------------|
-| `ctx.commands` | `CommandClient` | Execute platform commands (e.g., `object.create`). Enforces the `permissions.commands` whitelist. |
-| `ctx.graph` | `GraphClient` | Run SPARQL SELECT queries against the knowledge graph. Gated by `permissions.sparql.read`. |
+| `ctx.commands` | `CommandClient` | Execute platform commands via `execute(command_type, params)` (posts `{"command": ..., "params": ...}` to `POST /api/commands`) or `bulk()` (`POST /api/commands/bulk`). Enforces the `permissions.commands` whitelist and app IRI prefix policy. |
+| `ctx.graph` | `GraphClient` | Run SPARQL SELECT queries against the knowledge graph (`await ctx.graph.query(sparql)`). Gated by `permissions.sparql.read` (`sparql: { read: true }` in `manifest.yaml`). |
 | `ctx.state` | `StateClient` | Key-value storage scoped to the app's named graph. Persists across restarts. |
 | `ctx.settings` | `SettingsClient` | App settings (delegates to state client). |
 | `ctx.http` | `HttpClient` | Make external HTTP requests. Restricted to domains listed in `permissions.network`. |

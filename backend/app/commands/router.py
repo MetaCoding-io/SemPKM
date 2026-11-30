@@ -90,6 +90,8 @@ def _parse_commands(body: Any) -> list[Command]:
         CommandError: If the body is neither a dict nor a list.
     """
     if isinstance(body, list):
+        if not body:
+            raise CommandError("Command batch must not be empty")
         return _batch_adapter.validate_python(body)
     elif isinstance(body, dict):
         return [_command_adapter.validate_python(body)]
@@ -176,8 +178,11 @@ async def execute_commands(
     try:
         body = await request.json()
         commands = _parse_commands(body)
-    except CommandError:
-        raise
+    except CommandError as e:
+        return JSONResponse(
+            status_code=e.status_code,
+            content={"error": e.message},
+        )
     except Exception as e:
         return JSONResponse(
             status_code=400,

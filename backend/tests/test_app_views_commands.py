@@ -24,6 +24,7 @@ from app.apps.manifest import (
     AppFrontend,
     AppManifestSchema,
     AppPage,
+    AppRightPaneContribution,
     AppUI,
     AppViewContribution,
 )
@@ -578,3 +579,129 @@ class TestUnauthenticatedEndpoints:
         client = TestClient(app, raise_server_exceptions=False)
         resp = client.get("/api/apps/commands")
         assert resp.status_code == 401
+
+
+# ── Right Pane Sections Tests (GH #82) ──
+
+
+class TestRightPaneSections:
+    """Tests for GET /apps/right-pane-sections rendering browser/right_pane_sections.html."""
+
+    def test_renders_platform_sections_without_apps(self):
+        """Returns 200 OK with platform relations, lint, and comments sections."""
+        app = _create_app()
+        ts = AsyncMock()
+        ts.query = AsyncMock(return_value={"results": {"bindings": []}})
+        app.state.triplestore_client = ts
+
+        client = TestClient(app)
+        resp = client.get("/apps/right-pane-sections?iri=urn:sempkm:test:note-1")
+        assert resp.status_code == 200
+        html = resp.text
+        assert 'id="relations-content"' in html
+        assert 'id="lint-content"' in html
+        assert 'id="comments-content"' in html
+        assert "/browser/relations/urn%3Asempkm%3Atest%3Anote-1" in html
+        assert "/browser/lint/urn%3Asempkm%3Atest%3Anote-1" in html
+        assert "/browser/object/urn%3Asempkm%3Atest%3Anote-1/comments" in html
+
+    def test_renders_matching_app_contributions_and_excludes_non_matching(self):
+        """App sections matching '*' or object rdf:type are rendered; non-matching excluded."""
+        wildcard_contrib = AppRightPaneContribution(
+            id="test-info",
+            label="Test Info",
+            icon="info",
+            fragment="right-pane",
+            targetTypes=["*"],
+            priority=50,
+        )
+        matching_contrib = AppRightPaneContribution(
+            id="note-helper",
+            label="Note Helper",
+            icon="sparkles",
+            fragment="note-panel",
+            targetTypes=["urn:sempkm:model:basic-pkm:Note"],
+            priority=10,
+        )
+        other_contrib = AppRightPaneContribution(
+            id="task-only",
+            label="Task Only",
+            icon="check",
+            fragment="task-panel",
+            targetTypes=["urn:sempkm:model:basic-pkm:Task"],
+            priority=20,
+        )
+        m1 = _make_manifest(
+            app_id="test-app",
+            name="Test Application",
+            contributions=AppContributions(rightPane=[wildcard_contrib]),
+        )
+        m2 = _make_manifest(
+            app_id="helper-app",
+            name="Helper App",
+            contributions=AppContributions(rightPane=[matching_contrib, other_contrib]),
+        )
+        registry = AppRegistry()
+        registry.register("test-app", m1)
+        registry.register("helper-app", m2)
+
+        app = _create_app(registry=registry, running_apps={"test-app", "helper-app"})
+        ts = AsyncMock()
+        ts.query = AsyncMock(
+            return_value={
+                "results": {
+                    "bindings": [
+                        {"type": {"value": "urn:sempkm:model:basic-pkm:Note"}}
+                    ]
+                }
+            }
+        )
+        app.state.triplestore_client = ts
+
+        client = TestClient(app)
+        resp = client.get("/apps/right-pane-sections?iri=https://example.org/data/Note/1")
+        assert resp.status_code == 200
+        html = resp.text
+        assert "app-section-test-app-right-pane" in html
+        assert "Test Info" in html
+        assert "/app/test-app/_fragments/right-pane?iri=https%3A%2F%2Fexample.org%2Fdata%2FNote%2F1" in html
+        assert "app-section-helper-app-note-panel" in html
+        assert "Note Helper" in html
+        assert "Task Only" not in html
+        # Priority 10 ("Note Helper") should appear before priority 50 ("Test Info")
+        assert html.index("Note Helper") < html.index("Test Info")
+
+    def test_triplestore_failure_falls_back_gracefully(self):
+        """If SPARQL type query raises, endpoint still returns 200 with platform + wildcard sections."""
+        wildcard_contrib = AppRightPaneContribution(
+            id="test-info",
+            label="Test Info",
+            icon="info",
+            fragment="right-pane",
+            targetTypes=["*"],
+        )
+        manifest = _make_manifest(
+            app_id="test-app",
+            name="Test Application",
+            contributions=AppContributions(rightPane=[wildcard_contrib]),
+        )
+        registry = AppRegistry()
+        registry.register("test-app", manifest)
+
+        app = _create_app(registry=registry, running_apps={"test-app"})
+        ts = AsyncMock()
+        ts.query = AsyncMock(side_effect=RuntimeError("triplestore unavailable"))
+        app.state.triplestore_client = ts
+
+        client = TestClient(app)
+        resp = client.get("/apps/right-pane-sections?iri=urn:sempkm:test:example")
+        assert resp.status_code == 200
+        assert "Test Info" in resp.text
+        assert 'id="relations-content"' in resp.text
+
+    def test_invalid_iri_returns_400(self):
+        """Invalid IRI with SPARQL injection characters returns 400."""
+        app = _create_app()
+        client = TestClient(app)
+        resp = client.get("/apps/right-pane-sections?iri=urn:x>%20.%20?s%20?p%20?o")
+        assert resp.status_code == 400
