@@ -36,6 +36,79 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/browser/views", tags=["views"])
 
+_RESEARCH_NS = "urn:sempkm:model:research:"
+_ARGUMENT_LAYOUT = {"name": "argument", "label": "Claims / Evidence Hierarchy"}
+
+
+def _apply_icon_colors(request: Request, result: dict) -> dict:
+    """Align graph type_colors and node colors with Explorer icon colors.
+
+    Falls back silently when app.state.icon_service is absent (e.g. unit test stubs).
+    """
+    app = getattr(request, "app", None)
+    state = getattr(app, "state", None)
+    icon_service = getattr(state, "icon_service", None)
+    if icon_service is None:
+        return result
+
+    try:
+        graph_map = icon_service.get_icon_map("graph") or {}
+        tree_map = icon_service.get_icon_map("tree") or {}
+    except Exception:
+        return result
+
+    color_lookup: dict[str, str] = {}
+    for icon_map in (tree_map, graph_map):
+        for type_iri, entry in icon_map.items():
+            if not isinstance(entry, dict):
+                continue
+            color = entry.get("color")
+            if isinstance(color, str) and color and not color.startswith("var("):
+                color_lookup[type_iri] = color
+
+    if not color_lookup:
+        return result
+
+    type_colors = dict(result.get("type_colors") or {})
+    nodes = result.get("nodes") or []
+
+    for type_iri in list(type_colors.keys()):
+        if type_iri in color_lookup:
+            type_colors[type_iri] = color_lookup[type_iri]
+
+    for node in nodes:
+        ntype = node.get("type")
+        if ntype and ntype in color_lookup:
+            color = color_lookup[ntype]
+            type_colors[ntype] = color
+            node["color"] = color
+
+    result["type_colors"] = type_colors
+    return result
+
+
+def _has_research_context(
+    *,
+    type_iri: str | None = None,
+    spec_iri: str | None = None,
+    result: dict | None = None,
+) -> bool:
+    """Return True when research-model types, specs, nodes, or edges are in view."""
+    if spec_iri and (spec_iri.startswith(_RESEARCH_NS) or "EvidenceMap" in spec_iri):
+        return True
+    if type_iri and type_iri.startswith(_RESEARCH_NS):
+        return True
+    if result:
+        for node in result.get("nodes") or []:
+            ntype = node.get("type") or ""
+            if isinstance(ntype, str) and ntype.startswith(_RESEARCH_NS):
+                return True
+        for edge in result.get("edges") or []:
+            pred = edge.get("predicate") or ""
+            if isinstance(pred, str) and pred.startswith(_RESEARCH_NS):
+                return True
+    return False
+
 
 def _embed_response(
     templates,
@@ -483,7 +556,9 @@ async def generic_view(
 
     elif renderer == "graph":
         # For graph: execute and render graph container
-        result = await view_spec_service.execute_graph_query(spec)
+        result = _apply_icon_colors(
+            request, await view_spec_service.execute_graph_query(spec),
+        )
 
         # Build the data URL for the generic graph endpoint
         graph_data_url = f"/browser/views/generic/graph/data"
@@ -495,6 +570,18 @@ async def generic_view(
         if graph_data_params:
             graph_data_url += "?" + "&".join(graph_data_params)
 
+        is_research = _has_research_context(
+            type_iri=type_iri, spec_iri=spec.spec_iri, result=result,
+        )
+        available_layouts = [
+            {"name": "fcose", "label": "Force-Directed"},
+            {"name": "dagre", "label": "Hierarchical"},
+            {"name": "concentric", "label": "Radial"},
+            {"name": "isometric", "label": "Isometric 2.5D"},
+        ]
+        if is_research:
+            available_layouts.append(dict(_ARGUMENT_LAYOUT))
+
         context = {
             "request": request,
             "spec": spec,
@@ -503,12 +590,9 @@ async def generic_view(
             "model_view_specs": model_view_specs,
             "type_label": type_label,
             "type_iri": spec.target_class,
-            "available_layouts": [
-                {"name": "fcose", "label": "Force-Directed"},
-                {"name": "dagre", "label": "Hierarchical"},
-                {"name": "concentric", "label": "Radial"},
-                {"name": "isometric", "label": "Isometric 2.5D"},
-            ],
+            "available_layouts": available_layouts,
+            "has_model_layouts": False,
+            "default_layout": "argument" if is_research else "fcose",
             "type_colors": result.get("type_colors", {}),
             "sort_col": "",
             "sort_dir": "asc",
@@ -1496,7 +1580,9 @@ async def generic_view_data(
         source_model="system",
     )
 
-    result = await view_spec_service.execute_graph_query(spec)
+    result = _apply_icon_colors(
+        request, await view_spec_service.execute_graph_query(spec),
+    )
     return JSONResponse(content=result)
 
 
@@ -1977,7 +2063,9 @@ async def graph_data(
             status_code=404,
         )
 
-    result = await view_spec_service.execute_graph_query(spec)
+    result = _apply_icon_colors(
+        request, await view_spec_service.execute_graph_query(spec),
+    )
     return JSONResponse(content=result)
 
 
@@ -1994,7 +2082,9 @@ async def graph_expand(
     Returns {nodes, edges, type_colors} as application/json.
     """
     decoded_iri = unquote(node_iri)
-    result = await view_spec_service.expand_neighbors(decoded_iri)
+    result = _apply_icon_colors(
+        request, await view_spec_service.expand_neighbors(decoded_iri),
+    )
     return JSONResponse(content=result)
 
 
@@ -2034,13 +2124,18 @@ async def graph_view(
         type_labels = await label_service.resolve_batch([spec.target_class])
         type_label = type_labels.get(spec.target_class, spec.target_class)
 
-    # Build available layouts: 3 built-in + model-contributed
+    # Build available layouts: built-in + optional research argument layout + model-contributed
     built_in_layouts = [
         {"name": "fcose", "label": "Force-Directed"},
         {"name": "dagre", "label": "Hierarchical"},
         {"name": "concentric", "label": "Radial"},
         {"name": "isometric", "label": "Isometric 2.5D"},
     ]
+    is_research = _has_research_context(
+        type_iri=spec.target_class, spec_iri=decoded_iri,
+    )
+    if is_research:
+        built_in_layouts.append(dict(_ARGUMENT_LAYOUT))
     model_layouts = await view_spec_service.get_model_layouts()
 
     available_layouts = built_in_layouts + model_layouts
@@ -2060,6 +2155,8 @@ async def graph_view(
         "type_label": type_label,
         "type_iri": spec.target_class,
         "available_layouts": available_layouts,
+        "has_model_layouts": bool(model_layouts),
+        "default_layout": "argument" if is_research else "fcose",
         "type_colors": type_colors,
         "sort_col": "",
         "sort_dir": "asc",
@@ -2099,7 +2196,9 @@ async def graph_3d_data(
             status_code=404,
         )
 
-    result = await view_spec_service.execute_graph_query(spec)
+    result = _apply_icon_colors(
+        request, await view_spec_service.execute_graph_query(spec),
+    )
     return JSONResponse(content=result)
 
 

@@ -195,7 +195,7 @@ The chart also includes a **Today** button to scroll the viewport to the current
 
 Each task is rendered as a horizontal bar whose left edge corresponds to the start date and right edge to the end date. The bar height is fixed for readability. Each bar displays the task name as a label.
 
-Clicking a task bar opens the corresponding object in an editor tab, so you can view or edit the task's full details.
+Hovering over a bar displays a summary tooltip popup, and clicking a bar opens the corresponding object in an editor tab while refreshing the right-hand Details pane (`Relations` and `Lint`) — matching Calendar View interaction.
 
 ### Dependencies
 
@@ -231,7 +231,9 @@ Both a latitude and a longitude field must be detected -- if only one is found, 
 
 ### Opening the Map View
 
-Open Map View from the **Views Explorer** sidebar, the command palette (`Alt+K` → search "Map"), or the view menu. Select a type using the type filter pills to see objects of that type on the map.
+Open Map View from the **Views Explorer** sidebar, the command palette (`Alt+K` → search "Map"), or the view menu. Select a type using the **Type** dropdown to see objects of that type on the map.
+
+The **Basic PKM** model includes `wgs84:lat` and `wgs84:long` coordinates on **Event** (`bpkm:Event`) objects and provides sample seed coordinates on starter events, so selecting **Event** renders real map pins out of the box.
 
 ### The Map Interface
 
@@ -391,42 +393,48 @@ Graph View provides an interactive 2D visualization of objects and their relatio
 
 ![Interactive graph visualization with typed and colored nodes](images/08-graph-view.png)
 
-### Node Colors by Type
+### Node Colors and Labels by Type
 
-Each object type is assigned a distinct color so you can quickly identify what you are looking at:
+Each object type is colored consistently with its Explorer sidebar icon color so you can recognize object types across the workspace, and node labels are positioned cleanly beside nodes with high-contrast text halos:
 
 | Type | Color | Node Shape |
 |------|-------|------------|
-| Note | Blue (#4e79a7) | Rectangle |
-| Concept | Orange (#f28e2b) | Diamond |
-| Project | Green (#59a14f) | Rounded Rectangle |
-| Person | Teal (#76b7b2) | Ellipse |
+| Note | Blue (`#4e79a7`) | Rectangle |
+| Concept | Orange (`#f28e2b`) | Diamond |
+| Project | Green (`#59a14f`) | Rounded Rectangle |
+| Person | Teal (`#76b7b2`) | Ellipse |
 
-These colors are defined in the Basic PKM model's manifest and can be customized by Mental Model authors. If a type does not have an explicitly defined color, SemPKM auto-assigns one from the Tableau 10 palette based on the type's identifier.
+These colors are defined in each Mental Model's manifest (`icons.graph` / `icons.tree`) and applied consistently across the Explorer and Graph View. If a type does not declare a color, SemPKM auto-assigns one from the Tableau 10 palette based on the type's identifier. On initial load (and after switching layouts), the viewport automatically runs **Fit** so all visible nodes start centered and legible.
 
 ### Edge Styles
 
-Edges are drawn as bezier curves with directional arrows pointing from the source to the target. Each edge displays a short label derived from the relationship type (e.g., "hasParticipant", "isAbout", "relatedProject"). Edge labels rotate to follow the curve direction for readability, and their text background is semi-transparent to avoid overlapping with other elements.
+Edges are drawn as bezier curves with directional arrows pointing from the source to the target. To keep dense graphs clean, edge relationship labels stay hidden at rest and appear cleanly with a readable text halo when you hover an edge, select or hover a connected node, or zoom in during inspection.
+
+Inferred edges are drawn dashed, mirrored federated edges are drawn dotted teal, and **Research** stance edges use distinct styling:
+
+- **Support edges** (`supports`, `supportedBy`, `corroborates`) render as solid emerald-green arrows and highlight supporting Evidence nodes.
+- **Refute edges** (`refutes`, `refutedBy`, `contradicts`) render as dashed crimson-red arrows and highlight refuting Evidence nodes.
 
 ### Interacting with the Graph
 
 **Panning and zooming:**
 - Click and drag on empty space to pan.
 - Scroll the mouse wheel to zoom in and out. Zoom is capped between 0.1x and 5x.
+- Click **Fit** in the toolbar at any time to re-center all visible nodes.
 
 **Selecting nodes:**
-- Click a node to select it. The selected node gets a thicker border highlight (blue in light theme, teal in dark theme).
+- Click a node to select it. The selected node gets a thicker border highlight (blue in light theme, teal in dark theme) and highlights labels on its connected edges.
 - Selecting a node also loads its relations and lint status in the right panel.
 
 **Node popovers:**
 - Hover over a node for 250 milliseconds to see a rich popover showing:
-  - The node's label and type.
-  - All literal properties with their values (truncated at 120 characters).
+  - The node's label and type pill.
+  - A two-column aligned property table (left-aligned property names, aligned values, subtle row separators and zebra striping) with literal values truncated at 120 characters.
   - An **Open** button that opens the object in a new editor tab.
 - The popover stays visible while your mouse is over it, and disappears when you move away.
 
 **Edge popovers:**
-- Hover over an edge to see a tooltip showing the relationship label and the full predicate IRI.
+- Hover over an edge to reveal its label on the canvas and view a tooltip showing the relationship label and full predicate IRI.
 
 **Expanding nodes:**
 - Double-click any node to **expand** it -- this fetches all of the node's neighbors (both outbound and inbound relationships) from the triplestore and adds them to the graph. New nodes appear near the expanded node with an animated layout.
@@ -436,13 +444,15 @@ Edges are drawn as bezier curves with directional arrows pointing from the sourc
 
 ### Layout Algorithms
 
-The graph toolbar includes a **layout selector** with three built-in layout algorithms:
+The graph toolbar includes a **layout selector** with built-in layout algorithms:
 
-- **Force-Directed** (fcose) -- the default. Positions nodes by simulating physical forces, where connected nodes attract and unconnected nodes repel. Produces organic, readable layouts for most graphs.
-- **Hierarchical** (dagre) -- arranges nodes in a top-to-bottom tree structure based on edge direction. Useful when your data has a natural hierarchy (e.g., Concepts with broader/narrower relationships).
-- **Radial** (concentric) -- arranges nodes in concentric circles. Useful for seeing the centrality of nodes.
+- **Force-Directed** (`fcose`) -- the default for general graphs. Positions nodes by simulating physical forces, where connected nodes attract and unconnected nodes repel.
+- **Hierarchical** (`dagre`) -- arranges nodes in a top-to-bottom tree structure based on edge direction.
+- **Radial** (`concentric`) -- arranges nodes in concentric circles based on connectivity.
+- **Isometric 2.5D** (`isometric`) -- applies an oblique 2.5D perspective over the force-directed layout.
+- **Claims / Evidence Hierarchy** (`argument`) -- automatically activates when **Research** model objects (`Paper`, `Claim`, `Evidence`) are in view (and can be selected manually from the layout dropdown). Arranges nodes top-to-bottom as `Research Question -> Argument -> Paper -> Claim -> Support / Refute Evidence`, grouping supporting evidence on the left, mixed evidence in the center, and refuting evidence on the right with a corner legend.
 
-Select a layout from the dropdown and the graph animates to the new arrangement over 500 milliseconds.
+Select a layout from the dropdown and the graph animates smoothly to the new arrangement and fits all nodes into view.
 
 Mental Models can also contribute custom layout configurations, which appear alongside the built-in options.
 

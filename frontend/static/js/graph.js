@@ -10,12 +10,121 @@
 
   // --- Layout Registry ---
   var LAYOUT_REGISTRY = {
-    'fcose': { name: 'fcose', animate: true, animationDuration: 500, quality: 'default', idealEdgeLength: 110, nodeRepulsion: 6500 },
+    'fcose': { name: 'fcose', animate: true, animationDuration: 500, quality: 'default', idealEdgeLength: 120, nodeRepulsion: 7500 },
     'dagre': { name: 'dagre', animate: true, animationDuration: 500, rankDir: 'TB' },
-    'concentric': { name: 'concentric', animate: true, animationDuration: 500 }
+    'concentric': { name: 'concentric', animate: true, animationDuration: 500 },
+    'argument': { name: 'argument', animate: true, animationDuration: 450 }
   };
 
+  var _RESEARCH_NS = 'urn:sempkm:model:research:';
   var currentLayoutName = 'fcose';
+
+  // --- Research / Argument Helpers ---
+
+  function _localName(iri) {
+    if (!iri) return '';
+    var colon = iri.lastIndexOf(':');
+    var slash = iri.lastIndexOf('/');
+    var hash = iri.lastIndexOf('#');
+    var idx = Math.max(colon, slash, hash);
+    return idx >= 0 ? iri.substring(idx + 1).toLowerCase() : iri.toLowerCase();
+  }
+
+  function _classifyResearchEdge(predicate) {
+    if (!predicate) return '';
+    var local = _localName(predicate);
+    if (local === 'supports' || local === 'supportedby' || local === 'corroborates') {
+      return 'support';
+    }
+    if (local === 'refutes' || local === 'refutedby' || local === 'contradicts') {
+      return 'refute';
+    }
+    if (local === 'extractedfrom' || local === 'hasclaim' || local === 'frompaper' ||
+        local === 'dependson' || local === 'addresses' || local === 'hasargument' ||
+        local === 'usesclaim' || local === 'usesevidence' || local === 'cites' || local === 'citedby') {
+      return 'hierarchy';
+    }
+    return '';
+  }
+
+  function _edgeClassesForData(edge) {
+    var classes = [];
+    if (edge.mirrored) {
+      classes.push('mirrored-edge');
+    } else if (edge.inferred) {
+      classes.push('inferred-edge');
+    }
+    var stance = _classifyResearchEdge(edge.predicate);
+    if (stance === 'support') {
+      classes.push('support-edge');
+    } else if (stance === 'refute') {
+      classes.push('refute-edge');
+    } else if (stance === 'hierarchy') {
+      classes.push('argument-hierarchy-edge');
+    }
+    return classes.join(' ');
+  }
+
+  function _annotateEvidenceStances(cy) {
+    if (!cy) return;
+    cy.nodes().forEach(function (node) {
+      node.removeClass('evidence-support evidence-refute evidence-mixed');
+      var type = node.data('type') || '';
+      var isEvidence = _localName(type) === 'evidence';
+      var connected = node.connectedEdges();
+      var supportCount = 0;
+      var refuteCount = 0;
+      connected.forEach(function (edge) {
+        if (edge.hasClass('support-edge')) supportCount++;
+        if (edge.hasClass('refute-edge')) refuteCount++;
+      });
+      if (!isEvidence && supportCount === 0 && refuteCount === 0) return;
+      if (supportCount > 0 && refuteCount > 0) {
+        node.addClass('evidence-mixed');
+        node.data('stance', 'mixed');
+      } else if (supportCount > 0) {
+        node.addClass('evidence-support');
+        node.data('stance', 'support');
+      } else if (refuteCount > 0) {
+        node.addClass('evidence-refute');
+        node.data('stance', 'refute');
+      }
+    });
+  }
+
+  function _hasArgumentStructure(cy) {
+    if (!cy) return false;
+    var hasResearchType = false;
+    cy.nodes().forEach(function (n) {
+      var t = n.data('type') || '';
+      if (t.indexOf(_RESEARCH_NS) === 0) {
+        var ln = _localName(t);
+        if (ln === 'paper' || ln === 'claim' || ln === 'evidence' || ln === 'argument' || ln === 'researchquestion') {
+          hasResearchType = true;
+        }
+      }
+    });
+    if (hasResearchType) return true;
+    var hasStanceEdge = false;
+    cy.edges().forEach(function (e) {
+      var pred = e.data('fullPredicate') || e.data('predicate') || '';
+      if (pred.indexOf(_RESEARCH_NS) === 0 && _classifyResearchEdge(pred) !== '') {
+        hasStanceEdge = true;
+      }
+    });
+    return hasStanceEdge;
+  }
+
+  function _fitGraphNicely(cy) {
+    if (!cy || cy.destroyed()) return;
+    var visible = cy.elements(':visible');
+    if (visible.length === 0) return;
+    cy.fit(visible, 36);
+    if (cy.zoom() > 1.5) {
+      cy.zoom(1.5);
+      cy.center(visible);
+    }
+  }
 
   // --- Icon Mode State ---
   var _currentIconMode = false;  // true when icon mode is active
@@ -97,34 +206,58 @@
     var nodeColor = _cssToken('--color-text', isDark ? '#abb2bf' : '#333');
     var nodeBg = _cssToken('--color-text-muted', isDark ? '#5c6370' : '#bab0ab');
     var nodeBorder = _cssToken('--color-border', isDark ? '#3e4452' : '#999');
-    var edgeLineColor = _cssToken('--color-border-strong', isDark ? '#3e4452' : '#ccc');
-    var edgeLabelColor = _cssToken('--color-text-muted', isDark ? '#7d8799' : '#888');
+    var edgeLineColor = _cssToken('--color-border-strong', isDark ? '#4b5563' : '#94a3b8');
+    var edgeLabelColor = _cssToken('--color-text', isDark ? '#e5e7eb' : '#334155');
     var edgeTextBg = _cssToken('--color-bg', isDark ? '#1e2127' : '#ffffff');
     var selectedBorder = _cssToken('--color-accent', isDark ? '#56b6c2' : '#0f766e');
 
+    // Merge Explorer / graph icon colors so Cytoscape nodes match Explorer sidebar icons
+    var resolvedColors = Object.assign({}, typeColors || {});
+    if (window.SemPKM._sempkmIcons) {
+      var iconMaps = [window.SemPKM._sempkmIcons.tree, window.SemPKM._sempkmIcons.graph];
+      for (var mIdx = 0; mIdx < iconMaps.length; mIdx++) {
+        var iconMap = iconMaps[mIdx];
+        if (!iconMap) continue;
+        var mapKeys = Object.keys(iconMap);
+        for (var mk = 0; mk < mapKeys.length; mk++) {
+          var mapIri = mapKeys[mk];
+          var mapEntry = iconMap[mapIri];
+          if (mapEntry && mapEntry.color && mapEntry.color.indexOf('var(') !== 0) {
+            resolvedColors[mapIri] = mapEntry.color;
+          }
+        }
+      }
+    }
+
     var styles = [
-      // Default node style
+      // Default node style: readable side labels with crisp text halo
       {
         selector: 'node',
         style: {
           'label': 'data(label)',
-          'text-valign': 'bottom',
-          'text-halign': 'center',
-          'font-size': '10px',
-          'text-max-width': '100px',
+          'text-valign': 'center',
+          'text-halign': 'right',
+          'text-margin-x': 7,
+          'font-size': '11px',
+          'text-max-width': '130px',
           'text-wrap': 'ellipsis',
-          'width': 30,
-          'height': 30,
+          'width': 28,
+          'height': 28,
           'background-color': nodeBg,
           'background-image': 'none',
-          'border-width': 1,
+          'border-width': 1.5,
           'border-color': nodeBorder,
           'shape': 'ellipse',
-          'text-margin-y': 4,
-          'color': nodeColor
+          'color': nodeColor,
+          'text-outline-color': edgeTextBg,
+          'text-outline-width': 3,
+          'text-background-color': edgeTextBg,
+          'text-background-opacity': 0.72,
+          'text-background-padding': '2px',
+          'text-background-shape': 'roundrectangle'
         }
       },
-      // Default edge style
+      // Default edge style: hide labels at rest to eliminate rotated overlap clutter
       {
         selector: 'edge',
         style: {
@@ -133,13 +266,16 @@
           'target-arrow-color': edgeLineColor,
           'line-color': edgeLineColor,
           'width': 1.5,
-          'label': 'data(label)',
-          'font-size': '9px',
-          'text-rotation': 'autorotate',
+          'label': '',
+          'font-size': '10px',
+          'text-rotation': 'none',
           'color': edgeLabelColor,
+          'text-outline-color': edgeTextBg,
+          'text-outline-width': 2,
           'text-background-color': edgeTextBg,
-          'text-background-opacity': 0.8,
-          'text-background-padding': '2px'
+          'text-background-opacity': 0.9,
+          'text-background-padding': '2px',
+          'text-background-shape': 'roundrectangle'
         }
       },
       // Inferred edge style (dashed line to distinguish from user-created)
@@ -164,6 +300,43 @@
           'width': 1.2
         }
       },
+      // Research Argument: Support edges (solid emerald)
+      {
+        selector: 'edge.support-edge',
+        style: {
+          'line-color': isDark ? '#34d399' : '#10b981',
+          'target-arrow-color': isDark ? '#34d399' : '#10b981',
+          'line-style': 'solid',
+          'width': 2.2
+        }
+      },
+      // Research Argument: Refute / Contradict edges (dashed crimson)
+      {
+        selector: 'edge.refute-edge',
+        style: {
+          'line-color': isDark ? '#f87171' : '#ef4444',
+          'target-arrow-color': isDark ? '#f87171' : '#ef4444',
+          'line-style': 'dashed',
+          'line-dash-pattern': [6, 3],
+          'width': 2.2
+        }
+      },
+      // Hide edge labels at low zoom levels unless hovered/selected
+      {
+        selector: 'edge.zoom-low',
+        style: {
+          'label': ''
+        }
+      },
+      // Reveal edge label cleanly when hovered, selected, or incident to an active node
+      {
+        selector: 'edge.hovered, edge:selected, edge.edge-active',
+        style: {
+          'label': 'data(label)',
+          'width': 2.4,
+          'z-index': 15
+        }
+      },
       // Selected node
       {
         selector: 'node:selected',
@@ -176,8 +349,8 @@
       {
         selector: 'node.hovered',
         style: {
-          'width': 36,
-          'height': 36
+          'width': 34,
+          'height': 34
         }
       },
       // Filtered-out elements (hidden by filter)
@@ -187,22 +360,15 @@
           'opacity': 0.08,
           'events': 'no'
         }
-      },
-      // Hide edge labels at low zoom levels to avoid visual clutter
-      {
-        selector: 'edge.zoom-low',
-        style: {
-          'label': ''
-        }
       }
     ];
 
-    // Per-type node colors
-    if (typeColors) {
-      var types = Object.keys(typeColors);
+    // Per-type node colors (matching Explorer icon colors)
+    if (resolvedColors) {
+      var types = Object.keys(resolvedColors);
       for (var i = 0; i < types.length; i++) {
         var typeIri = types[i];
-        var color = typeColors[typeIri];
+        var color = resolvedColors[typeIri];
         styles.push({
           selector: 'node[type = "' + typeIri + '"]',
           style: {
@@ -213,6 +379,32 @@
       }
     }
 
+    // Evidence stance rings (applied after per-type colors so stance border takes precedence)
+    styles.push(
+      {
+        selector: 'node.evidence-support',
+        style: {
+          'border-color': isDark ? '#34d399' : '#10b981',
+          'border-width': 2.5
+        }
+      },
+      {
+        selector: 'node.evidence-refute',
+        style: {
+          'border-color': isDark ? '#f87171' : '#ef4444',
+          'border-width': 2.5,
+          'border-style': 'dashed'
+        }
+      },
+      {
+        selector: 'node.evidence-mixed',
+        style: {
+          'border-color': isDark ? '#fbbf24' : '#f59e0b',
+          'border-width': 2.5
+        }
+      }
+    );
+
     // Per-type node shapes from window._sempkmIcons (fetched from /browser/icons)
     var iconToShape = {
       'file-text': 'rectangle',
@@ -221,6 +413,13 @@
       'tag': 'ellipse',
       'folder-kanban': 'round-rectangle',
       'user': 'ellipse',
+      'check-square': 'round-rectangle',
+      'calendar': 'round-rectangle',
+      'quote': 'diamond',
+      'microscope': 'hexagon',
+      'help-circle': 'pentagon',
+      'scale': 'octagon',
+      'flask-conical': 'hexagon'
     };
 
     if (window.SemPKM._sempkmIcons && window.SemPKM._sempkmIcons.graph) {
@@ -291,7 +490,7 @@
 
   // --- Graph Initialization ---
 
-  function initGraph(containerId, specIri, typeColors, availableLayouts, customDataUrl) {
+  function initGraph(containerId, specIri, typeColors, availableLayouts, customDataUrl, defaultLayout) {
     var container = document.getElementById(containerId);
     if (!container) {
       console.error('Graph container not found:', containerId);
@@ -318,7 +517,7 @@
       .then(function (resp) { return resp.json(); })
       .then(function (data) {
         container.innerHTML = '';  // Clear loading state
-        _renderGraph(container, data, typeColors);
+        _renderGraph(container, data, typeColors, defaultLayout || 'fcose');
       })
       .catch(function (err) {
         console.error('Failed to load graph data:', err);
@@ -326,7 +525,200 @@
       });
   }
 
-  function _renderGraph(container, data, initialTypeColors) {
+  function _findLayoutPicker(container) {
+    if (!container) return null;
+    var viewRoot = container.closest('.view-content, .tab-content, .graph-view-container');
+    if (viewRoot) {
+      var localPicker = viewRoot.querySelector('.layout-picker');
+      if (localPicker) return localPicker;
+    }
+    if (container.parentElement && container.parentElement.parentElement) {
+      var siblingPicker = container.parentElement.parentElement.querySelector('.layout-picker');
+      if (siblingPicker) return siblingPicker;
+    }
+    return document.getElementById('layout-picker');
+  }
+
+  function _ensureArgumentLayoutOption(container, activate) {
+    var picker = _findLayoutPicker(container);
+    if (!picker) return;
+    var existing = picker.querySelector('option[value="argument"]');
+    if (!existing) {
+      existing = document.createElement('option');
+      existing.value = 'argument';
+      existing.textContent = 'Claims / Evidence Hierarchy';
+      var divider = null;
+      for (var i = 0; i < picker.options.length; i++) {
+        if (picker.options[i].disabled) {
+          divider = picker.options[i];
+          break;
+        }
+      }
+      if (divider) {
+        picker.insertBefore(existing, divider);
+      } else {
+        picker.appendChild(existing);
+      }
+    }
+    if (activate) {
+      picker.value = 'argument';
+    }
+  }
+
+  function _syncArgumentLegend(container, active) {
+    if (!container || !container.parentElement) return;
+    var wrapper = container.parentElement;
+    var legend = wrapper.querySelector('.graph-argument-legend');
+    if (!active) {
+      if (legend && legend.parentNode) {
+        legend.parentNode.removeChild(legend);
+      }
+      return;
+    }
+    if (!legend) {
+      legend = document.createElement('div');
+      legend.className = 'graph-argument-legend';
+      legend.setAttribute('data-testid', 'graph-argument-legend');
+      legend.innerHTML =
+        '<span class="graph-legend-tier">Paper &rarr; Claim &rarr; Evidence</span>' +
+        '<span class="graph-legend-item"><span class="graph-legend-swatch graph-legend-swatch--support"></span>Support</span>' +
+        '<span class="graph-legend-item"><span class="graph-legend-swatch graph-legend-swatch--refute"></span>Refute</span>' +
+        '<span class="graph-legend-item"><span class="graph-legend-swatch graph-legend-swatch--mixed"></span>Mixed</span>';
+      wrapper.appendChild(legend);
+    }
+  }
+
+  function _runArgumentLayout(cy, container, animate) {
+    if (!cy || cy.destroyed()) return;
+    _annotateEvidenceStances(cy);
+
+    var paperNodes = [];
+    var claimNodes = [];
+    var evidenceNodes = [];
+    var questionNodes = [];
+    var argumentNodes = [];
+    var otherNodes = [];
+
+    cy.nodes().forEach(function (node) {
+      var ln = _localName(node.data('type') || '');
+      if (ln === 'researchquestion') {
+        questionNodes.push(node);
+      } else if (ln === 'argument') {
+        argumentNodes.push(node);
+      } else if (ln === 'paper') {
+        paperNodes.push(node);
+      } else if (ln === 'claim') {
+        claimNodes.push(node);
+      } else if (ln === 'evidence') {
+        evidenceNodes.push(node);
+      } else {
+        otherNodes.push(node);
+      }
+    });
+
+    function sortByLabel(a, b) {
+      var la = (a.data('label') || a.id()).toLowerCase();
+      var lb = (b.data('label') || b.id()).toLowerCase();
+      return la < lb ? -1 : la > lb ? 1 : 0;
+    }
+
+    questionNodes.sort(sortByLabel);
+    argumentNodes.sort(sortByLabel);
+    paperNodes.sort(sortByLabel);
+    otherNodes.sort(sortByLabel);
+
+    var paperRank = {};
+    for (var p = 0; p < paperNodes.length; p++) {
+      paperRank[paperNodes[p].id()] = p;
+    }
+
+    function avgNeighborRank(node, rankMap) {
+      var sum = 0;
+      var count = 0;
+      node.connectedEdges().forEach(function (edge) {
+        var other = edge.source().id() === node.id() ? edge.target() : edge.source();
+        if (rankMap[other.id()] !== undefined) {
+          sum += rankMap[other.id()];
+          count++;
+        }
+      });
+      return count > 0 ? sum / count : 999999;
+    }
+
+    claimNodes.sort(function (a, b) {
+      var ra = avgNeighborRank(a, paperRank);
+      var rb = avgNeighborRank(b, paperRank);
+      if (ra !== rb) return ra - rb;
+      return sortByLabel(a, b);
+    });
+
+    var claimRank = {};
+    for (var c = 0; c < claimNodes.length; c++) {
+      claimRank[claimNodes[c].id()] = c;
+    }
+
+    var supportEv = [];
+    var mixedEv = [];
+    var refuteEv = [];
+    for (var e = 0; e < evidenceNodes.length; e++) {
+      var ev = evidenceNodes[e];
+      if (ev.hasClass('evidence-refute')) {
+        refuteEv.push(ev);
+      } else if (ev.hasClass('evidence-support')) {
+        supportEv.push(ev);
+      } else {
+        mixedEv.push(ev);
+      }
+    }
+    var sortByClaimThenLabel = function (a, b) {
+      var ra = avgNeighborRank(a, claimRank);
+      var rb = avgNeighborRank(b, claimRank);
+      if (ra !== rb) return ra - rb;
+      return sortByLabel(a, b);
+    };
+    supportEv.sort(sortByClaimThenLabel);
+    mixedEv.sort(sortByClaimThenLabel);
+    refuteEv.sort(sortByClaimThenLabel);
+    var orderedEvidence = supportEv.concat(mixedEv, refuteEv);
+
+    var tiers = [questionNodes, argumentNodes, paperNodes, claimNodes, orderedEvidence, otherNodes].filter(function (arr) {
+      return arr.length > 0;
+    });
+
+    var tierGapY = 160;
+    var nodeGapX = 250;
+    var positions = {};
+
+    for (var t = 0; t < tiers.length; t++) {
+      var row = tiers[t];
+      var totalWidth = (row.length - 1) * nodeGapX;
+      var startX = -totalWidth / 2;
+      var y = t * tierGapY;
+      for (var col = 0; col < row.length; col++) {
+        positions[row[col].id()] = {
+          x: startX + col * nodeGapX,
+          y: y
+        };
+      }
+    }
+
+    _syncArgumentLegend(container, true);
+    var layout = cy.layout({
+      name: 'preset',
+      positions: function (node) {
+        return positions[node.id()] || { x: 0, y: 0 };
+      },
+      fit: false,
+      animate: animate !== false,
+      animationDuration: 400
+    });
+    cy.one('layoutstop', function () {
+      _fitGraphNicely(cy);
+    });
+    layout.run();
+  }
+
+  function _renderGraph(container, data, initialTypeColors, defaultLayout) {
     if (!data.nodes || data.nodes.length === 0) {
       container.innerHTML = '<div class="graph-loading">No data to display in graph.</div>';
       return;
@@ -364,32 +756,28 @@
           fullPredicate: edge.predicate,
           predicate: edge.predicate,
           inferred: edge.inferred || false,
-          mirrored: edge.mirrored || false
+          mirrored: edge.mirrored || false,
+          stance: _classifyResearchEdge(edge.predicate)
         }
       };
-      if (edge.mirrored) {
-        edgeEl.classes = 'mirrored-edge';
-      } else if (edge.inferred) {
-        edgeEl.classes = 'inferred-edge';
+      var cls = _edgeClassesForData(edge);
+      if (cls) {
+        edgeEl.classes = cls;
       }
       elements.push(edgeEl);
     }
 
-    // Determine layout -- use fcose if available, fall back to cose
-    var layoutName = currentLayoutName;
-    var layoutConfig = LAYOUT_REGISTRY[layoutName] || { name: layoutName };
+    // Determine initial layout per-graph (do not leak previous tab's 'argument' layout)
+    var hasResearch = (defaultLayout === 'argument') || data.nodes.some(function (n) {
+      var t = n.type || '';
+      return t.indexOf(_RESEARCH_NS) === 0;
+    });
+    var layoutName = (defaultLayout === 'argument' || hasResearch) ? 'argument' : (defaultLayout || 'fcose');
+    currentLayoutName = layoutName;
 
-    // Check if fcose extension is registered
-    if (layoutName === 'fcose' && typeof cytoscape !== 'undefined') {
-      // fcose should be auto-registered by the CDN script
-      // If not available, fall back to cose
-      try {
-        var testLayout = { name: 'fcose' };
-        // Will throw if fcose is not registered
-      } catch (e) {
-        layoutConfig = { name: 'cose', animate: true, animationDuration: 500 };
-      }
-    }
+    var layoutConfig = layoutName === 'argument'
+      ? { name: 'preset', fit: false }
+      : (LAYOUT_REGISTRY[layoutName] || { name: layoutName });
 
     // Read icon mode from localStorage
     var savedIconMode = localStorage.getItem('sempkm_graph_icon_mode');
@@ -408,6 +796,12 @@
     // Store the cy instance globally
     window.SemPKM._sempkmGraph = cy;
     window.SemPKM._sempkmTypeColors = typeColors;
+
+    // Annotate research evidence stances & apply hierarchy layout when research objects are in view
+    _annotateEvidenceStances(cy);
+    if (_hasArgumentStructure(cy) || layoutName === 'argument') {
+      _ensureArgumentLayoutOption(container, layoutName === 'argument');
+    }
 
     // Update icon toggle button to reflect loaded preference
     _updateIconToggleButton();
@@ -428,9 +822,10 @@
         if (window.SemPKM._sempkmGraph === cy) {
           window.SemPKM._sempkmGraph = null;
         }
-        // Remove body-appended popovers
+        // Remove body-appended popovers and legend
         if (popover.parentNode) popover.parentNode.removeChild(popover);
         if (edgePopover.parentNode) edgePopover.parentNode.removeChild(edgePopover);
+        _syncArgumentLegend(container, false);
         cy.destroy();
       });
     }
@@ -458,7 +853,17 @@
       cy.edges().toggleClass('zoom-low', low);
     };
     cy.on('zoom', _syncEdgeZoomLabels);
-    cy.one('layoutstop', _syncEdgeZoomLabels);
+
+    if (layoutName === 'argument') {
+      _runArgumentLayout(cy, container, false);
+      _syncEdgeZoomLabels();
+    } else {
+      _syncArgumentLegend(container, false);
+      cy.one('layoutstop', function () {
+        _fitGraphNicely(cy);
+        _syncEdgeZoomLabels();
+      });
+    }
 
     // --- Popover (rich node bubble + simple edge tooltip) ---
     // Appended to document.body so they render above all chrome (dockview tabs, toolbars)
@@ -602,11 +1007,13 @@
       // Adjust if overflowing viewport edges
       var pRect = popover.getBoundingClientRect();
       if (pRect.right > window.innerWidth - 8) {
-        popover.style.left = (coords.x - pRect.width - 12) + 'px';
+        popover.style.left = Math.max(8, coords.x - pRect.width - 12) + 'px';
       }
       if (pRect.bottom > window.innerHeight - 8) {
-        popover.style.top = (coords.y - pRect.height + 12) + 'px';
+        popover.style.top = Math.max(8, coords.y - pRect.height + 12) + 'px';
       }
+      if (parseFloat(popover.style.left) < 8) popover.style.left = '8px';
+      if (parseFloat(popover.style.top) < 8) popover.style.top = '8px';
     }
 
     function _hidePopover() {
@@ -660,11 +1067,13 @@
 
       var pRect = edgePopover.getBoundingClientRect();
       if (pRect.right > window.innerWidth - 8) {
-        edgePopover.style.left = (coords.x - pRect.width - 12) + 'px';
+        edgePopover.style.left = Math.max(8, coords.x - pRect.width - 12) + 'px';
       }
       if (pRect.bottom > window.innerHeight - 8) {
-        edgePopover.style.top = (coords.y - pRect.height + 12) + 'px';
+        edgePopover.style.top = Math.max(8, coords.y - pRect.height + 12) + 'px';
       }
+      if (parseFloat(edgePopover.style.left) < 8) edgePopover.style.left = '8px';
+      if (parseFloat(edgePopover.style.top) < 8) edgePopover.style.top = '8px';
     }
 
     function _hideEdgePopover() {
@@ -678,9 +1087,10 @@
       return d.innerHTML;
     }
 
-    // Hover effects — nodes (show popover after short delay)
+    // Hover effects — nodes (reveal incident edge labels & show popover after short delay)
     cy.on('mouseover', 'node', function (evt) {
       evt.target.addClass('hovered');
+      evt.target.connectedEdges().addClass('edge-active');
       container.style.cursor = 'pointer';
       var target = evt.target;
       var e = evt;
@@ -691,12 +1101,22 @@
 
     cy.on('mouseout', 'node', function (evt) {
       evt.target.removeClass('hovered');
+      evt.target.connectedEdges().removeClass('edge-active');
       container.style.cursor = 'default';
       _hidePopover();
     });
 
-    // Hover effects — edges (show popover after short delay)
+    // Selection effects — reveal incident edge labels when a node is selected
+    cy.on('select', 'node', function (evt) {
+      evt.target.connectedEdges().addClass('edge-active');
+    });
+    cy.on('unselect', 'node', function (evt) {
+      evt.target.connectedEdges().removeClass('edge-active');
+    });
+
+    // Hover effects — edges (reveal edge label & show popover after short delay)
     cy.on('mouseover', 'edge', function (evt) {
+      evt.target.addClass('hovered');
       container.style.cursor = 'pointer';
       var target = evt.target;
       var e = evt;
@@ -706,6 +1126,7 @@
     });
 
     cy.on('mouseout', 'edge', function (evt) {
+      evt.target.removeClass('hovered');
       container.style.cursor = 'default';
       _hideEdgePopover();
     });
@@ -760,13 +1181,13 @@
                 fullPredicate: edge.predicate,
                 predicate: edge.predicate,
                 inferred: edge.inferred || false,
-                mirrored: edge.mirrored || false
+                mirrored: edge.mirrored || false,
+                stance: _classifyResearchEdge(edge.predicate)
               }
             };
-            if (edge.mirrored) {
-              newEdge.classes = 'mirrored-edge';
-            } else if (edge.inferred) {
-              newEdge.classes = 'inferred-edge';
+            var edgeCls = _edgeClassesForData(edge);
+            if (edgeCls) {
+              newEdge.classes = edgeCls;
             }
             newElements.push(newEdge);
           }
@@ -776,6 +1197,10 @@
 
         // Add new elements
         var added = cy.add(newElements);
+        _annotateEvidenceStances(cy);
+        if (_hasArgumentStructure(cy)) {
+          _ensureArgumentLayoutOption(cy.container(), false);
+        }
 
         // Update styles with new type colors (preserve icon mode)
         cy.style(buildSemanticStyle(currentColors, document.documentElement.getAttribute('data-theme') === 'dark', _currentIconMode));
@@ -783,13 +1208,17 @@
         // Run layout on ONLY the new elements (per Research Pitfall 6)
         var newNodes = added.filter('node');
         if (newNodes.length > 0) {
-          var layoutConfig = LAYOUT_REGISTRY[currentLayoutName] || { name: currentLayoutName };
-          var expandLayout = Object.assign({}, layoutConfig, {
-            animate: true,
-            fit: false,
-            boundingBox: _boundingBoxNear(cy, nodeIri)
-          });
-          newNodes.layout(expandLayout).run();
+          if (currentLayoutName === 'argument') {
+            _runArgumentLayout(cy, cy.container(), true);
+          } else {
+            var layoutConfig = LAYOUT_REGISTRY[currentLayoutName] || { name: currentLayoutName };
+            var expandLayout = Object.assign({}, layoutConfig, {
+              animate: true,
+              fit: false,
+              boundingBox: _boundingBoxNear(cy, nodeIri)
+            });
+            newNodes.layout(expandLayout).run();
+          }
         }
       })
       .catch(function (err) {
@@ -916,9 +1345,18 @@
 
     // Isometric is special: run fcose first, then apply CSS 3D transform
     if (layoutName === 'isometric') {
+      _syncArgumentLegend(container, false);
       _applyIsometricTransform(cy, container);
       return;
     }
+
+    // Claims / Evidence Hierarchy layout
+    if (layoutName === 'argument') {
+      _runArgumentLayout(cy, container, true);
+      return;
+    }
+
+    _syncArgumentLegend(container, false);
 
     var config = LAYOUT_REGISTRY[layoutName];
     if (!config) {
@@ -930,6 +1368,9 @@
       animationDuration: 500
     });
 
+    cy.one('layoutstop', function () {
+      _fitGraphNicely(cy);
+    });
     cy.layout(layoutConfig).run();
   }
 

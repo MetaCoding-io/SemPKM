@@ -8,6 +8,7 @@
     "schema": "https://schema.org/",
     "foaf": "http://xmlns.com/foaf/0.1/",
     "skos": "http://www.w3.org/2004/02/skos/core#",
+    "wgs84": "http://www.w3.org/2003/01/geo/wgs84_pos#",
     "bpkm": "urn:sempkm:model:basic-pkm:",
     "sempkm": "urn:sempkm:"
   },
@@ -1059,6 +1060,26 @@
           "sh:group": { "@id": "bpkm:EventInfoGroup" },
           "sh:description": "Physical or virtual location of the event.",
           "sempkm:editHelpText": "Where the event takes place — a room name, address, or virtual meeting description. For video calls, use the Conference URL field instead."
+        },
+        {
+          "sh:path": { "@id": "wgs84:lat" },
+          "sh:name": "Latitude",
+          "sh:datatype": { "@id": "xsd:decimal" },
+          "sh:maxCount": 1,
+          "sh:order": 4.1,
+          "sh:group": { "@id": "bpkm:EventInfoGroup" },
+          "sh:description": "WGS84 geographic latitude in decimal degrees.",
+          "sempkm:editHelpText": "Latitude in decimal degrees (e.g. 37.4267). Pair with Longitude to plot this event on Map View."
+        },
+        {
+          "sh:path": { "@id": "wgs84:long" },
+          "sh:name": "Longitude",
+          "sh:datatype": { "@id": "xsd:decimal" },
+          "sh:maxCount": 1,
+          "sh:order": 4.2,
+          "sh:group": { "@id": "bpkm:EventInfoGroup" },
+          "sh:description": "WGS84 geographic longitude in decimal degrees.",
+          "sempkm:editHelpText": "Longitude in decimal degrees (e.g. -122.0806). Pair with Latitude to plot this event on Map View."
         },
         {
           "sh:path": { "@id": "bpkm:visibility" },
