@@ -859,29 +859,51 @@
       "title": "GET /api/apps/commands omits appId/pageId on navigate commands matching manifest pages (regression from c287be12)",
       "note": "backend/app/browser/apps.py commands_list dropped appId/pageId lookup in c287be12, failing TestCommandPaletteAPI::test_navigate_matching_app_page_includes_appid_pageid and app-platform.spec.ts Phase 5.",
       "next_action": "Restore appId/pageId matching in apps.py + unit & E2E verification"
+    },
+    {
+      "id": "forms-shacl-wiring",
+      "priority": "P1",
+      "status": "open",
+      "source": "Audit",
+      "ref": "Wave 6 Follow-up",
+      "gh_issue": null,
+      "area": "UX / UI Polish",
+      "lane": "workspace-shell",
+      "branch": null,
+      "title": "Wire shapes_service into HTML form create_object / save_object in browser/objects.py",
+      "note": "backend/app/browser/objects.py:1925,2071 calls handle_object_create/handle_object_patch directly without shapes_service, bypassing Wave 6 (#93) SHACL write typing on HTML forms.",
+      "next_action": "Pass shapes_service (+ type_iris/client on patch) in objects.py + unit & E2E test"
+    },
+    {
+      "id": "w6-shell-ui-cleanup",
+      "priority": "P2",
+      "status": "open",
+      "source": "Audit",
+      "ref": "Wave 6 Follow-up",
+      "gh_issue": null,
+      "area": "UX / UI Polish",
+      "lane": "workspace-shell",
+      "branch": null,
+      "title": "Replace legacy B I H emoji toolbar in object_tab_app.html & non-dockview loadViewContent /table/ fallback",
+      "note": "backend/app/templates/browser/object_tab_app.html:85-92 still renders 'B I H 🔗' instead of Lucide icons, and frontend/static/js/workspace.js:309-319 loadViewContent falls back to /table/ outside dockview.",
+      "next_action": "Align object_tab_app.html toolbar & workspace.js loadViewContent + test"
+    },
+    {
+      "id": "w6-api-keys-docs",
+      "priority": "P2",
+      "status": "open",
+      "source": "Audit",
+      "ref": "Wave 6 Follow-up",
+      "gh_issue": null,
+      "area": "Docs / Hygiene",
+      "lane": "workspace-shell",
+      "branch": null,
+      "title": "Align stale 'API Keys' / 'Generate New Key' terminology across 6 guide chapters",
+      "note": "docs/guide chapters 04, 14, 34, 35, 46, and appendix-d still refer to 'API Keys' / 'Generate New Key' instead of current API Tokens UI.",
+      "next_action": "Update 6 guide chapters & verify test_guide_structure.py"
     }
   ],
   "tour_open_bugs": [
-    {
-      "id": "#18",
-      "severity": "Polish",
-      "summary": "Form helptext vertical spacing wastes screen real estate on Create/Edit forms."
-    },
-    {
-      "id": "#21",
-      "severity": "Polish",
-      "summary": "Edit form inputs fixed at ~55% panel width leaving dead whitespace."
-    },
-    {
-      "id": "#22",
-      "severity": "Polish",
-      "summary": "Tiny orange-square section headers (Content, Relationships, Metadata) lack visual separation."
-    },
-    {
-      "id": "#23",
-      "severity": "Polish",
-      "summary": "Systemic borders, subtle separators & row contrast across lists/panels."
-    },
     {
       "id": "#43",
       "severity": "Polish",
@@ -896,21 +918,6 @@
       "id": "#60",
       "severity": "Polish",
       "summary": "Map View has no geo properties (wgs84:lat/long) or seed data in bundled models."
-    },
-    {
-      "id": "#61",
-      "severity": "Polish",
-      "summary": "Eisenhower Matrix / Business Planning container creation lacks inline 2x2 empty-state workflow guidance."
-    },
-    {
-      "id": "#62, #64",
-      "severity": "Broken",
-      "summary": "Business Planning object read views show flat properties instead of inline custom renderer; Sec 5.2-5.7 untested."
-    },
-    {
-      "id": "#75-#78",
-      "severity": "Bug",
-      "summary": "4 confirmed backend model-layer bugs from LinkML audit: dead validator targetClass (#75), _to_rdf_value ignoring sh:datatype (#76), ManifestSchema dropping entailment_defaults (#77), pyshacl missing ont_graph/inferred (#78)."
     }
   ],
   "unmerged_branches": [],
