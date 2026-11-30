@@ -205,7 +205,7 @@
     {
       "id": "wt-forms",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "GSD Design",
       "ref": "GH #91",
       "gh_issue": 91,
@@ -807,7 +807,7 @@
     {
       "id": "pytest-drift-guide",
       "priority": "P2",
-      "status": "in_progress",
+      "status": "done",
       "source": "Audit",
       "ref": "GH #92",
       "gh_issue": 92,
