@@ -215,4 +215,4 @@ Instance A serves on `http://localhost:3911` and instance B on `http://localhost
 
 ---
 
-**Previous:** [Chapter 49: IndieAuth](49-indieauth.md) | **Next:** [Appendix A: Environment Variable Reference](appendix-a-environment-variables.md)
+**Previous:** [Chapter 49: IndieAuth](49-indieauth.md) | **Next:** [Chapter 51: MCP Server](51-mcp-server.md)

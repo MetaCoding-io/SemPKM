@@ -18,6 +18,7 @@ from jinja2_fragments.fastapi import Jinja2Blocks
 from app.api.ai import ai_router
 from app.api.copilot import copilot_router
 from app.api.router import well_known_router, api_surface_router
+from app.mcp.router import router as mcp_router
 from app.api.setup_routes import setup_router
 from app.admin.router import router as admin_router
 from app.apps.admin_router import app_admin_router
@@ -844,6 +845,7 @@ app.include_router(well_known_router)
 app.include_router(api_surface_router)
 app.include_router(ai_router)
 app.include_router(copilot_router)
+app.include_router(mcp_router)
 app.include_router(auth_router)
 app.include_router(setup_router)
 app.include_router(commands_router)

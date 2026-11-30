@@ -120,6 +120,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 | `workflow` | WorkflowSpec CRUD + step-by-step workflow runner/builder |
 | `apps` | App platform: manifest validation (`AppSettingDef`), subprocess lifecycle manager, scheduler, proxy (`invoke_lifecycle`), tokens, per-app JWT state API (`/api/apps/{app_id}/state`), platform-rendered app settings UI & JSON API (`/admin/apps/{app_id}/settings`, `/api/apps/{app_id}/settings`, `settings_service.py` + `settings-changed` lifecycle/webhook hooks), admin routes |
 | `copilot` | AI Copilot chat — natural-language SPARQL generation and execution |
+| `mcp` | Model Context Protocol (MCP) JSON-RPC 2.0 server (`stdio`, `POST /api/mcp`, `GET /api/mcp/sse` + `POST /api/mcp/messages`) exposing 12 typed tools & `sempkm://` resources with role/scope enforcement and read-only SPARQL guard |
 | `obsidian` | Obsidian vault import (ZIP upload, scan, frontmatter date sanitization, two-pass executor, streaming progress) |
 | `notion` | Notion workspace ZIP import (scanner, models, router) |
 | `rdf_import` | Generic RDF data import: format detection, parsing, subject extraction |
