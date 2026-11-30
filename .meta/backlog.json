@@ -373,7 +373,7 @@
     {
       "id": "tour-75",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "TOUR.md",
       "ref": "GH #87",
       "gh_issue": 87,
@@ -401,7 +401,7 @@
     {
       "id": "tour-77",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "TOUR.md",
       "ref": "GH #88",
       "gh_issue": 88,
@@ -415,7 +415,7 @@
     {
       "id": "tour-78",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "TOUR.md",
       "ref": "GH #89",
       "gh_issue": 89,
@@ -793,7 +793,7 @@
     {
       "id": "obs-import-revisit",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "Audit",
       "ref": "GH #86",
       "gh_issue": 86,
@@ -821,7 +821,7 @@
     {
       "id": "pytest-drift-shacl",
       "priority": "P2",
-      "status": "in_progress",
+      "status": "done",
       "source": "Audit",
       "ref": "GH #90",
       "gh_issue": 90,
