@@ -176,6 +176,7 @@ Once the import is complete, your Obsidian notes are full SemPKM objects. You ca
 - **Use the graph view** -- visualize how your imported notes connect to each other
 - **Run SHACL validation** -- the Lint panel flags any objects missing required properties
 - **Search** -- press **Alt+K** to search imported notes by keyword
+- **Embed new images** -- drag and drop or paste `PNG`, `JPEG`, `GIF`, or `WebP` images (up to `10 MB`) directly into any note's Markdown editor to upload them to `/browser/attachments/` and insert `![<alt>](/browser/attachments/<id>/<filename>)` links automatically
 
 Imported objects behave identically to objects created directly in SemPKM.
 

@@ -194,6 +194,15 @@ Workspace Home gives you one-click access to everything you need to start or res
 
 Every Quick Capture refreshes the Explorer tree and Workspace Home automatically and shows an **Undo** toast wired to the Event Log.
 
+### Inline Markdown Editing & Image Attachments
+
+When editing an object's Markdown body in the CodeMirror 6 writing surface, you can embed images directly without leaving the editor:
+
+- **Drag and drop** image files (`PNG`, `JPEG`, `GIF`, or `WebP`, up to `10 MB`) onto the editor area, or **paste** an image directly from your clipboard (`Ctrl+V` / `⌘+V`).
+- SemPKM immediately inserts an `![Uploading <name>...]()` placeholder at the drop or cursor position, uploads the image to `POST /browser/attachments/upload`, and replaces the placeholder in place with `![<alt>](/browser/attachments/<id>/<filename>)`.
+- When you save (`Ctrl+S` / `⌘+S`) and return to read mode, the embedded image renders inline in the note body and is served to authenticated users with strict `X-Content-Type-Options: nosniff` headers.
+- For security, uploads are validated by real image magic bytes (blocking `SVG` and `HTML` script vectors) and filenames are sanitized.
+
 ### Editor Groups (Split Panes)
 
 Dockview organizes tabs into **editor groups**. Each group has its own tab bar and content area. You can have multiple groups arranged side-by-side, allowing you to view two or more objects simultaneously.

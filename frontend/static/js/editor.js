@@ -98,6 +98,259 @@ export function formatWordAndCharCount(text) {
 }
 
 // ---------------------------------------------------------------------------
+// Image Drag-and-Drop & Clipboard Paste Upload Helpers (GH #119)
+// ---------------------------------------------------------------------------
+
+var _IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp)$/i;
+var _nextUploadId = 0;
+
+function _nextImageUploadId() {
+  _nextUploadId += 1;
+  return _nextUploadId;
+}
+
+function _untrackPendingUpload(view, entry) {
+  if (!view || !view._sempkmPendingUploads) return;
+  var idx = view._sempkmPendingUploads.indexOf(entry);
+  if (idx !== -1) {
+    view._sempkmPendingUploads.splice(idx, 1);
+  }
+}
+
+function _safeImageDisplayName(name, mimeType) {
+  var raw = String(name || '').trim();
+  if (!raw) {
+    var ext = 'png';
+    var mt = String(mimeType || '').toLowerCase();
+    if (mt === 'image/jpeg') ext = 'jpg';
+    else if (mt === 'image/gif') ext = 'gif';
+    else if (mt === 'image/webp') ext = 'webp';
+    raw = 'pasted-image.' + ext;
+  }
+  return raw.replace(/[\r\n\[\]\(\)]/g, '_');
+}
+
+/**
+ * Extract image File objects from a DragEvent dataTransfer or ClipboardEvent clipboardData.
+ *
+ * @param {DataTransfer|null|undefined} dataTransfer
+ * @returns {File[]}
+ */
+export function extractImageFiles(dataTransfer) {
+  if (!dataTransfer) return [];
+  var out = [];
+  var files = dataTransfer.files;
+  if (files && files.length) {
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i];
+      if (!f) continue;
+      var ftype = String(f.type || '').toLowerCase();
+      var fname = String(f.name || '');
+      if (ftype.indexOf('image/') === 0 || _IMAGE_EXT_RE.test(fname)) {
+        out.push(f);
+      }
+    }
+  }
+  // Fallback to clipboard/drag DataTransferItemList when files[] is empty
+  var items = dataTransfer.items;
+  if (out.length === 0 && items && items.length) {
+    for (var j = 0; j < items.length; j++) {
+      var item = items[j];
+      if (!item || item.kind !== 'file') continue;
+      var itype = String(item.type || '').toLowerCase();
+      if (itype.indexOf('image/') !== 0) continue;
+      var file = typeof item.getAsFile === 'function' ? item.getAsFile() : null;
+      if (file) {
+        out.push(file);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Build the immediate Markdown uploading placeholder string.
+ *
+ * @param {string} fileName
+ * @param {string} [mimeType]
+ * @param {string|number} [uploadId]
+ * @returns {string}
+ */
+export function buildUploadingPlaceholder(fileName, mimeType, uploadId) {
+  var name = _safeImageDisplayName(fileName, mimeType);
+  if (uploadId !== undefined && uploadId !== null && String(uploadId) !== '') {
+    var safeId = String(uploadId).replace(/[\r\n\[\]\(\)]/g, '');
+    if (safeId) {
+      return '![Uploading ' + name + ' (#' + safeId + ')...]()';
+    }
+  }
+  return '![Uploading ' + name + '...]()';
+}
+
+/**
+ * Derive clean alt text from an image filename.
+ *
+ * @param {string} fileName
+ * @param {string} [mimeType]
+ * @returns {string}
+ */
+export function deriveAltText(fileName, mimeType) {
+  var clean = _safeImageDisplayName(fileName, mimeType);
+  var dotIdx = clean.lastIndexOf('.');
+  var stem = dotIdx > 0 ? clean.slice(0, dotIdx) : clean;
+  return stem.replace(/[\r\n\[\]<>"]/g, '').trim() || 'image';
+}
+
+/**
+ * Build the final Markdown image link.
+ *
+ * @param {string} altText
+ * @param {string} url
+ * @returns {string}
+ */
+export function buildImageMarkdown(altText, url) {
+  var safeAlt = String(altText || 'image').replace(/[\r\n\[\]]/g, '');
+  return '![' + safeAlt + '](' + String(url || '') + ')';
+}
+
+function _findPlaceholderRange(docText, placeholder, hintPos) {
+  var idx = docText.indexOf(placeholder);
+  if (idx === -1) return null;
+  var bestIdx = idx;
+  var bestDist = Math.abs(idx - (hintPos || 0));
+  while (idx !== -1) {
+    var dist = Math.abs(idx - (hintPos || 0));
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestIdx = idx;
+    }
+    idx = docText.indexOf(placeholder, idx + placeholder.length);
+  }
+  return { from: bestIdx, to: bestIdx + placeholder.length };
+}
+
+function _extractUploadErrorMessage(err) {
+  if (err && err.body) {
+    try {
+      var parsed = JSON.parse(err.body);
+      if (parsed && parsed.detail) return String(parsed.detail);
+    } catch (_) {}
+  }
+  if (err && err.message) return String(err.message);
+  return 'Image upload failed';
+}
+
+async function _uploadImageAttachment(file) {
+  var uploadName = _safeImageDisplayName(file && file.name, file && file.type);
+  var formData = new FormData();
+  formData.append('file', file, uploadName);
+
+  var apiFetchFn = (window.SemPKM && window.SemPKM.apiFetch) || window.apiFetch;
+  var resp;
+  if (typeof apiFetchFn === 'function') {
+    resp = await apiFetchFn('/browser/attachments/upload', {
+      method: 'POST',
+      credentials: 'same-origin',
+      body: formData,
+      silent: true
+    });
+  } else if (typeof window.fetch === 'function') {
+    resp = await window.fetch('/browser/attachments/upload', { // raw-fetch: fallback when apiFetch is absent
+      method: 'POST',
+      credentials: 'same-origin',
+      body: formData
+    });
+  } else {
+    throw new Error('Fetch API unavailable');
+  }
+
+  if (!resp || !resp.ok) {
+    var detail = 'Image upload failed';
+    if (resp && typeof resp.json === 'function') {
+      try {
+        var errData = await resp.json();
+        if (errData && errData.detail) detail = String(errData.detail);
+      } catch (_) {}
+    }
+    throw new Error(detail);
+  }
+  return await resp.json();
+}
+
+function _handleImageFiles(view, files, fromPos, toPos) {
+  if (!view || !view.state || !files || !files.length) return;
+
+  var entries = [];
+  var offset = fromPos;
+  var parts = [];
+  for (var i = 0; i < files.length; i++) {
+    var file = files[i];
+    var uploadId = _nextImageUploadId();
+    var placeholder = buildUploadingPlaceholder(file.name, file.type, uploadId);
+    if (i > 0) {
+      offset += 1; // newline separator
+    }
+    entries.push({
+      file: file,
+      uploadId: uploadId,
+      placeholder: placeholder,
+      hintPos: offset
+    });
+    parts.push(placeholder);
+    offset += placeholder.length;
+  }
+
+  var insertText = parts.join('\n');
+  view.dispatch({
+    changes: { from: fromPos, to: toPos, insert: insertText },
+    selection: { anchor: fromPos + insertText.length }
+  });
+
+  if (!view._sempkmPendingUploads) {
+    view._sempkmPendingUploads = [];
+  }
+  for (var k = 0; k < entries.length; k++) {
+    view._sempkmPendingUploads.push(entries[k]);
+  }
+
+  entries.forEach(function (entry) {
+    _uploadImageAttachment(entry.file)
+      .then(function (data) {
+        _untrackPendingUpload(view, entry);
+        if (!view || view._sempkmDestroyed || !view.state) return;
+        if (!data || !data.url) {
+          throw new Error('Invalid attachment upload response');
+        }
+        var docText = view.state.doc.toString();
+        var range = _findPlaceholderRange(docText, entry.placeholder, entry.hintPos);
+        if (!range) return;
+        var alt = deriveAltText(entry.file.name, entry.file.type);
+        var finalMarkdown = buildImageMarkdown(alt, data.url);
+        view.dispatch({
+          changes: { from: range.from, to: range.to, insert: finalMarkdown }
+        });
+      })
+      .catch(function (err) {
+        _untrackPendingUpload(view, entry);
+        var msg = _extractUploadErrorMessage(err);
+        console.warn('Image attachment upload failed:', msg);
+        if (view && !view._sempkmDestroyed && view.state) {
+          var docText = view.state.doc.toString();
+          var range = _findPlaceholderRange(docText, entry.placeholder, entry.hintPos);
+          if (range) {
+            view.dispatch({
+              changes: { from: range.from, to: range.to, insert: '' }
+            });
+          }
+        }
+        if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+          window.SemPKM.showToast(msg, 5000);
+        }
+      });
+  });
+}
+
+// ---------------------------------------------------------------------------
 // [[wikilink]] Autocomplete Helpers & Floating Controller
 // ---------------------------------------------------------------------------
 
@@ -718,6 +971,42 @@ export function initEditor(containerId, initialContent, objectIri) {
       blur: function () {
         wikilinkCtrl.close();
         return false;
+      },
+      dragover: function (event) {
+        var dt = event && event.dataTransfer;
+        var types = dt && dt.types ? Array.prototype.slice.call(dt.types) : [];
+        if (types.indexOf('Files') !== -1) {
+          event.preventDefault();
+          if (dt) {
+            try { dt.dropEffect = 'copy'; } catch (_) {}
+          }
+          return true;
+        }
+        return false;
+      },
+      drop: function (event, view) {
+        var files = extractImageFiles(event && event.dataTransfer);
+        if (!files.length) return false;
+        event.preventDefault();
+        event.stopPropagation();
+        var pos = null;
+        if (view && typeof view.posAtCoords === 'function' && event) {
+          pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+        }
+        var sel = view.state.selection.main;
+        var from = (typeof pos === 'number' && pos >= 0) ? pos : sel.from;
+        var to = (typeof pos === 'number' && pos >= 0) ? pos : sel.to;
+        _handleImageFiles(view, files, from, to);
+        return true;
+      },
+      paste: function (event, view) {
+        var files = extractImageFiles(event && event.clipboardData);
+        if (!files.length) return false;
+        event.preventDefault();
+        event.stopPropagation();
+        var sel = view.state.selection.main;
+        _handleImageFiles(view, files, sel.from, sel.to);
+        return true;
       }
     }),
     keymap.of([
@@ -761,6 +1050,21 @@ export function initEditor(containerId, initialContent, objectIri) {
     // Update listener: track dirty state, live word/char count + trigger [[wikilink]] autocomplete
     EditorView.updateListener.of(function (update) {
       if (update.docChanged) {
+        var targetView = (update && update.view) || view;
+        if (
+          targetView &&
+          targetView._sempkmPendingUploads &&
+          targetView._sempkmPendingUploads.length &&
+          update.changes &&
+          typeof update.changes.mapPos === 'function'
+        ) {
+          for (var u = 0; u < targetView._sempkmPendingUploads.length; u++) {
+            targetView._sempkmPendingUploads[u].hintPos = update.changes.mapPos(
+              targetView._sempkmPendingUploads[u].hintPos,
+              1
+            );
+          }
+        }
         var currentContent = update.state.doc.toString();
         _updateWordCount(currentContent);
         if (currentContent !== view._sempkmSavedContent) {
@@ -979,6 +1283,10 @@ export function getEditor(objectIri) {
  */
 export function destroyEditor(objectIri) {
   if (editors[objectIri]) {
+    editors[objectIri]._sempkmDestroyed = true;
+    if (editors[objectIri]._sempkmPendingUploads) {
+      editors[objectIri]._sempkmPendingUploads.length = 0;
+    }
     if (editors[objectIri]._sempkmWikilinkCtrl) {
       editors[objectIri]._sempkmWikilinkCtrl.destroy();
       editors[objectIri]._sempkmWikilinkCtrl = null;
@@ -1000,3 +1308,7 @@ window.SemPKM.findWikilinkContext = findWikilinkContext;
 window.SemPKM.buildWikilinkInsert = buildWikilinkInsert;
 window.SemPKM.computeWordAndCharCount = computeWordAndCharCount;
 window.SemPKM.formatWordAndCharCount = formatWordAndCharCount;
+window.SemPKM.extractImageFiles = extractImageFiles;
+window.SemPKM.buildUploadingPlaceholder = buildUploadingPlaceholder;
+window.SemPKM.deriveAltText = deriveAltText;
+window.SemPKM.buildImageMarkdown = buildImageMarkdown;
