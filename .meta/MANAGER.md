@@ -9,11 +9,11 @@
 | Metric | Value | Notes |
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
-| **Active Backlog Items** | **33** open · **5** in progress · **25** done | P0: 2, P1: 11, P2: 7, P3: 13 |
-| **Tracked Open GitHub Issues** | **19** | Just-in-time issues opened when dispatching unfiled items |
+| **Active Backlog Items** | **28** open · **0** in progress · **30** done | P0: 0, P1: 9, P2: 6, P3: 13 |
+| **Tracked Open GitHub Issues** | **14** | Just-in-time issues opened when dispatching unfiled items |
 | **TOUR.md Walkthrough** | **59 / 159** (37%) | 100 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
-| **Last Synced** | `2026-11-29` | Integration: `develop` · Prod: `main` |
+| **Last Synced** | `2026-11-30` | Integration: `develop` · Prod: `main` |
 
 ## Parallel Execution Lanes
 
@@ -22,7 +22,7 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | Lane | State | File Ownership | Active Queue | Top Next Candidates |
 |---|---|---|---|---|
 | `setup-infra` | 🟢 Free | Setup wizard, startup seed hooks, docker-compose, auth bootstrap | 2 | `P1` GH #70: Setup wizard: Custom domain cannot express a namespace pat; `P1` GH #72: Let users skip seed data when installing a Mental Model (U |
-| `app-sdk` | 🟡 Busy (GH #14, GH #15, GH #17, GH #85, GH #84) | backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/ | 9 | `P1` GH #18: First-class object.delete / tombstone command in Command A; `P2` GH #24: Relax app settings key pattern (allow underscores) & unify |
+| `app-sdk` | 🟢 Free | backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/ | 4 | `P1` GH #18: First-class object.delete / tombstone command in Command A; `P2` GH #24: Relax app settings key pattern (allow underscores) & unify |
 | `backend-rdf` | 🟢 Free | backend/app/services/validation.py, backend/app/models/, models/, importers | 2 | `P1` TOUR #76: Command write path (_to_rdf_value) ignores declared SHACL ; `P3` GH #38: Experimental SPARQL-RL inference support |
 | `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 1 | `P3` WORKSPACE-UI-POLISH D.7: Click-to-edit object view (replace 3D flip card Read/Edit  |
 | `workspace-shell` | 🟢 Free | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 1 | `P2` GH #26: Disambiguate "Federation" naming collision in UI & codebas |
@@ -34,19 +34,14 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 
 ## Prioritized Backlog
 
-### P0 — Fix Now (First-Run, App SDK & Validation Trust) (2)
+### P0 — Fix Now (First-Run, App SDK & Validation Trust) (0)
+
+_No active items._
+
+### P1 — High-ROI UX, Research Workflow & QA Pass (9)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
-| 🟡 In Progress | [GH #14](https://github.com/MetaCoding-io/SemPKM/issues/14) | `app-sdk` | **sempkm_app_sdk: StateClient/SettingsClient post SPARQL UPDATE to query-only /api/sparql** | Route app state writes to dedicated state endpoint |
-| 🟡 In Progress | [GH #15](https://github.com/MetaCoding-io/SemPKM/issues/15) | `app-sdk` | **rss-reader: object.create passes iri that server silently ignores** | Fix alongside #17 deterministic IRI / upsert |
-
-### P1 — High-ROI UX, Research Workflow & QA Pass (11)
-
-| Status | Ref | Lane | Item | Next Action |
-|---|---|---|---|---|
-| 🟡 In Progress | [GH #84](https://github.com/MetaCoding-io/SemPKM/issues/84) | `app-sdk` | **GET /api/apps/commands omits appId/pageId on navigate commands matching manifest pages (regression from c287be12)** | Restore appId/pageId matching in apps.py + unit & E2E verification |
-| 🟡 In Progress | [GH #17](https://github.com/MetaCoding-io/SemPKM/issues/17) | `app-sdk` | **Deterministic identity for external writers (client-supplied IRI or object.upsert)** | Implement object.upsert / IRI param + API docs & tests |
 | ⚪ Open | [GH #18](https://github.com/MetaCoding-io/SemPKM/issues/18) | `app-sdk` | **First-class object.delete / tombstone command in Command API** | Add object.delete handler + Command API docs & tests |
 | ⚪ Open | `TOUR #76` | `backend-rdf` | **Command write path (_to_rdf_value) ignores declared SHACL sh:datatype and sh:class** | Thread PropertyShape datatype/target_class through dispatcher + unit & E2E tests |
 | ⚪ Open | `TOUR Sec 5, 7–21` | `docs-hygiene` | **Complete remaining 100 checks across 15 untested TOUR.md sections** | Run guided QA pass section-by-section & log any bugs |
@@ -57,11 +52,10 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | ⚪ Open | `TOUR #61, #62, #64 (Sec 5)` | `views-graph` | **Business Planning inline custom renderers on object read view & empty-state guidance** | Open GH issue, wire inline custom renderers + E2E |
 | ⚪ Open | `WORKSPACE-UI-POLISH D.2 + TOUR #43` | `views-graph` | **Graph View legibility & structured Claims/Evidence debate layout** | Open GH issue, update graph.js Cytoscape styles & layouts + E2E |
 
-### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (7)
+### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (6)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
-| 🟡 In Progress | [GH #85](https://github.com/MetaCoding-io/SemPKM/issues/85) | `app-sdk` | **test_feed_service.py collection fails when feedparser is absent from backend/.venv** | Add pytest.importorskip or dev dependency in backend/pyproject.toml |
 | ⚪ Open | [GH #24](https://github.com/MetaCoding-io/SemPKM/issues/24) | `app-sdk` | **Relax app settings key pattern (allow underscores) & unify with model-manifest schema** | Relax regex + update schema tests |
 | ⚪ Open | [GH #16](https://github.com/MetaCoding-io/SemPKM/issues/16) | `docs-hygiene` | **Docs drift: Command API auth/bulk/@slot/target_graph (ch.17) & VFS read-only claim (ch.23)** | Update guide chapters alongside #29 |
 | ⚪ Open | [GH #29](https://github.com/MetaCoding-io/SemPKM/issues/29) | `docs-hygiene` | **Document Bearer / API-token auth for /api/commands, /api/commands/bulk & /api/sparql** | Update docs/guide/18-command-api.md & 19-sparql-endpoint.md |
@@ -87,18 +81,21 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | ⚪ Open | `QUEUE.md + newms.txt` | `views-graph` | **Block-Based Custom Multi-Object SHACL Forms & Widget Library** | Schedule after SHACL form redesign |
 | ⚪ Open | `docs/research/web-components-for-mental-models.md` | `views-graph` | **Web Components / Custom Renderers packaged inside Mental Models** | Future extensibility epic |
 
-### Completed Since Transition (25)
+### Completed Since Transition (30)
 
 - ✅ [GH #68](https://github.com/MetaCoding-io/SemPKM/issues/68) — Setup wizard refuses instance configuration on every fresh install
 - ✅ [GH #69](https://github.com/MetaCoding-io/SemPKM/issues/69) — Basic PKM starter auto-installs seed data before setup wizard runs
 - ✅ [GH #71](https://github.com/MetaCoding-io/SemPKM/issues/71) — POST /api/commands with empty batch still records an event
 - ✅ [GH #12](https://github.com/MetaCoding-io/SemPKM/issues/12) — sempkm_app_sdk: CommandClient.execute() sends payload rejected by POST /api/commands
 - ✅ [GH #13](https://github.com/MetaCoding-io/SemPKM/issues/13) — sempkm_app_sdk: ctx.graph checks sparql_read permission manifest cannot express
+- ✅ [GH #14](https://github.com/MetaCoding-io/SemPKM/issues/14) — sempkm_app_sdk: StateClient/SettingsClient post SPARQL UPDATE to query-only /api/sparql
+- ✅ [GH #15](https://github.com/MetaCoding-io/SemPKM/issues/15) — rss-reader: object.create passes iri that server silently ignores
 - ✅ [GH #77](https://github.com/MetaCoding-io/SemPKM/issues/77) — Validation report persistence returns HTTP 415 Unsupported Media Type
 - ✅ [GH #78](https://github.com/MetaCoding-io/SemPKM/issues/78) — Obsidian import writes malformed xsd:dateTime literals (note title concatenated)
 - ✅ [GH #79](https://github.com/MetaCoding-io/SemPKM/issues/79) — Lint panel (#lint-content) does not auto-refresh on save via unified SSE eventBus
 - ✅ [GH #91](https://github.com/MetaCoding-io/SemPKM/issues/91) — Create/Edit Object SHACL Form visual redesign
 - ✅ [GH #80](https://github.com/MetaCoding-io/SemPKM/issues/80) — Workspace shell density & accessibility pass
+- ✅ [GH #17](https://github.com/MetaCoding-io/SemPKM/issues/17) — Deterministic identity for external writers (client-supplied IRI or object.upsert)
 - ✅ [GH #61 · busy-wright-i7dsxj](https://github.com/MetaCoding-io/SemPKM/issues/61) — Review & merge Versioned Mental Model Migrations (~4,200 lines)
 - ✅ [GH #52 · linkml-assessment](https://github.com/MetaCoding-io/SemPKM/issues/52) — Review LinkML assessment & verify 4 backend validation/write-path bugs
 - ✅ [GH #87](https://github.com/MetaCoding-io/SemPKM/issues/87) — Dead view->class reference-integrity check in model validator (wrong predicate IRI)
@@ -114,6 +111,8 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 - ✅ [GH #86](https://github.com/MetaCoding-io/SemPKM/issues/86) — Obsidian import_page() omits warning_categories when reloading existing scan_result.json
 - ✅ [GH #92](https://github.com/MetaCoding-io/SemPKM/issues/92) — Broken internal guide link 04-workspace-interface.md -> 30-personas.md fails test_guide_structure.py
 - ✅ [GH #90](https://github.com/MetaCoding-io/SemPKM/issues/90) — SHACL warning-count assertion drift in test_cross_model_validation.py (basic-pkm & zettelkasten)
+- ✅ [GH #85](https://github.com/MetaCoding-io/SemPKM/issues/85) — test_feed_service.py collection fails when feedparser is absent from backend/.venv
+- ✅ [GH #84](https://github.com/MetaCoding-io/SemPKM/issues/84) — GET /api/apps/commands omits appId/pageId on navigate commands matching manifest pages (regression from c287be12)
 
 ## TOUR.md Walkthrough Coverage
 
