@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from rdflib import Graph, URIRef, Literal, BNode
-from rdflib.namespace import RDF, XSD
+from rdflib.namespace import RDF, RDFS, XSD
 
 from app.events.store import EventStore, Operation
 from app.models.loader import ModelArchive, load_archive, load_jsonld_file, load_model_docs
@@ -45,7 +45,7 @@ from app.models.validator import ArchiveValidationReport, validate_archive
 from packaging.version import InvalidVersion, Version
 from app.services.prefixes import PrefixRegistry
 from app.triplestore.client import TriplestoreClient
-from app.rdf.namespaces import CURRENT_GRAPH
+from app.rdf.namespaces import CURRENT_GRAPH, GIST_GRAPH, USER_TYPES_GRAPH
 
 logger = logging.getLogger(__name__)
 
@@ -2380,6 +2380,57 @@ WHERE {{ ?s ?p ?o }}"""
     import sys
     print(f"model_shapes_loader: Loaded {shapes_count} shapes + {rules_count} rules triples from {len(bindings)} model(s)", flush=True, file=sys.stderr)
     return shapes_graph
+
+
+async def model_ontology_loader(client: TriplestoreClient) -> Graph:
+    """Load merged ontology graphs (gist + installed models + user types).
+
+    Queries the model registry for installed models and fetches all triples
+    from ``urn:sempkm:ontology:gist``, each installed model's
+    ``urn:sempkm:model:{id}:ontology`` graph, and ``urn:sempkm:user-types``
+    via SPARQL CONSTRUCT.
+
+    Args:
+        client: The triplestore client.
+
+    Returns:
+        An rdflib Graph containing the merged ontology class/property hierarchy.
+    """
+    sparql = f"""SELECT ?modelId WHERE {{
+  GRAPH <{MODELS_GRAPH}> {{
+    ?model a <{SEMPKM_NS}MentalModel> ;
+           <{SEMPKM_NS}modelId> ?modelId .
+  }}
+}}"""
+    result = await client.query(sparql)
+    bindings = result.get("results", {}).get("bindings", [])
+
+    from_clauses = [f"FROM <{GIST_GRAPH}>"]
+    for b in bindings:
+        model_id = b["modelId"]["value"]
+        from_clauses.append(f"FROM <urn:sempkm:model:{model_id}:ontology>")
+    from_clauses.append(f"FROM <{USER_TYPES_GRAPH}>")
+
+    from_str = "\n".join(from_clauses)
+    construct_sparql = f"""CONSTRUCT {{ ?s ?p ?o }}
+{from_str}
+WHERE {{
+  VALUES ?p {{ <{RDFS.subClassOf}> <{RDFS.subPropertyOf}> }}
+  ?s ?p ?o .
+  FILTER(isIRI(?s) && isIRI(?o))
+}}"""
+
+    turtle_bytes = await client.construct(construct_sparql)
+    ontology_graph = Graph()
+    if turtle_bytes.strip():
+        ontology_graph.parse(data=turtle_bytes, format="turtle")
+
+    logger.info(
+        "Loaded %d ontology triples from gist + %d model(s) + user-types",
+        len(ontology_graph),
+        len(bindings),
+    )
+    return ontology_graph
 
 
 async def ensure_starter_model(

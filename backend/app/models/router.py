@@ -95,8 +95,10 @@ async def install_model(
             detail={"errors": result.errors},
         )
 
-    # Invalidate ViewSpec cache after successful model install
+    # Invalidate ViewSpec and ValidationService caches after successful model install
     request.app.state.view_spec_service.invalidate_cache()
+    if getattr(request.app.state, "validation_service", None) is not None:
+        request.app.state.validation_service.invalidate_cache()
 
     return InstallResponse(
         model_id=result.model_id,
@@ -144,8 +146,10 @@ async def remove_model(
                 detail={"errors": result.errors},
             )
 
-    # Invalidate ViewSpec cache after successful model removal
+    # Invalidate ViewSpec and ValidationService caches after successful model removal
     request.app.state.view_spec_service.invalidate_cache()
+    if getattr(request.app.state, "validation_service", None) is not None:
+        request.app.state.validation_service.invalidate_cache()
 
     return RemoveResponse(
         model_id=result.model_id,
@@ -319,6 +323,8 @@ async def upgrade_model(
         raise HTTPException(status_code=400, detail={"errors": result.errors})
 
     request.app.state.view_spec_service.invalidate_cache()
+    if getattr(request.app.state, "validation_service", None) is not None:
+        request.app.state.validation_service.invalidate_cache()
 
     return UpgradeResponse(
         model_id=result.model_id,

@@ -84,6 +84,14 @@ def _find_existing_import(user: User) -> tuple[str, Path] | None:
     return None
 
 
+def _group_warnings(warnings: list) -> dict[str, list]:
+    """Pre-group scan warnings by category for scan_results.html."""
+    warning_categories: dict[str, list] = {}
+    for w in warnings:
+        warning_categories.setdefault(w.category, []).append(w)
+    return warning_categories
+
+
 @router.get("")
 async def import_page(
     request: Request,
@@ -104,6 +112,7 @@ async def import_page(
             )
             context["scan_result"] = result
             context["import_id"] = import_id
+            context["warning_categories"] = _group_warnings(result.warnings)
         else:
             context["import_id"] = import_id
             context["has_extract"] = True
@@ -247,9 +256,7 @@ async def trigger_scan(
 
         templates = request.app.state.templates
         # Pre-group warnings by category for the template
-        warning_categories: dict[str, list] = {}
-        for w in result.warnings:
-            warning_categories.setdefault(w.category, []).append(w)
+        warning_categories = _group_warnings(result.warnings)
         return templates.TemplateResponse(
             request,
             "obsidian/partials/scan_results.html",
@@ -341,9 +348,7 @@ async def get_results(
 
     templates = request.app.state.templates
     # Pre-group warnings by category for the template
-    warning_categories: dict[str, list] = {}
-    for w in result.warnings:
-        warning_categories.setdefault(w.category, []).append(w)
+    warning_categories = _group_warnings(result.warnings)
     return templates.TemplateResponse(
         request,
         "obsidian/partials/scan_results.html",

@@ -38,7 +38,7 @@ When you install a Mental Model, SemPKM performs a multi-step pipeline:
 
 3. **Archive loading** -- the JSON-LD files referenced by the manifest's entrypoints (ontology, shapes, views, and optionally seed data) are loaded and parsed into RDF graphs.
 
-4. **Archive validation** -- the loaded archive is checked for structural correctness, ensuring that required triples are present and well-formed.
+4. **Archive validation** -- the loaded archive is checked for structural correctness, IRI namespacing, and cross-file reference integrity (ensuring shapes `sh:targetClass`, view specs `sempkm:targetClass`, and seed data `rdf:type` reference classes declared in the model's ontology).
 
 5. **Transactional graph writes** -- all model artifacts are written to the triplestore within a single transaction:
    - The ontology is stored in a named graph: `urn:sempkm:model:{modelId}:ontology`

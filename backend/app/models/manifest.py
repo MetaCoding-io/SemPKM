@@ -4,10 +4,15 @@ Defines a Pydantic model for manifest.yaml files and a parser
 that reads and validates manifest files from model directories.
 """
 
+import logging
 from pathlib import Path
 
 import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
+
+from app.inference.entailments import MANIFEST_KEY_TO_TYPE
+
+logger = logging.getLogger(__name__)
 
 
 class ManifestSettingDef(BaseModel):
@@ -95,6 +100,19 @@ class ManifestSchema(BaseModel):
     entrypoints: ManifestEntrypoints = Field(default_factory=ManifestEntrypoints)
     settings: list[ManifestSettingDef] = Field(default_factory=list)
     icons: list[ManifestIconDef] = Field(default_factory=list)
+    entailment_defaults: dict[str, bool] = Field(default_factory=dict)
+
+    @field_validator("entailment_defaults")
+    @classmethod
+    def warn_unknown_entailment_keys(cls, v: dict[str, bool]) -> dict[str, bool]:
+        """Warn on unrecognized entailment_defaults keys without failing install."""
+        unknown = [k for k in v if k not in MANIFEST_KEY_TO_TYPE]
+        if unknown:
+            logger.warning(
+                "Manifest declares unrecognized entailment_defaults keys: %s",
+                ", ".join(sorted(unknown)),
+            )
+        return v
 
     @field_validator("namespace")
     @classmethod

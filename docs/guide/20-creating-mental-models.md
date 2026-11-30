@@ -201,6 +201,22 @@ settings:
 
 Supported input types: `text`, `select`, `toggle`, `color`.
 
+### Entailment Defaults
+
+Models can declare default OWL 2 RL / SHACL-AF inference toggles in `manifest.yaml` under `entailment_defaults`:
+
+```yaml
+entailment_defaults:
+  owl_inverseOf: true
+  rdfs_subClassOf: false
+  rdfs_subPropertyOf: false
+  owl_TransitiveProperty: false
+  rdfs_domain_range: false
+  shacl_rules: true
+```
+
+Values must be booleans (`true` or `false`). Unknown keys emit a warning during manifest parsing without blocking installation so forward-compatible manifests continue to load cleanly.
+
 ## Defining an Ontology
 
 The ontology file declares the types (classes) and properties that your model introduces. It is written as JSON-LD using OWL vocabulary.
