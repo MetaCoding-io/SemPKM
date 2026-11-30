@@ -9,8 +9,8 @@
 | Metric | Value | Notes |
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
-| **Active Backlog Items** | **28** open · **0** in progress · **30** done | P0: 0, P1: 9, P2: 6, P3: 13 |
-| **Tracked Open GitHub Issues** | **14** | Just-in-time issues opened when dispatching unfiled items |
+| **Active Backlog Items** | **28** open · **8** in progress · **30** done | P0: 0, P1: 9, P2: 6, P3: 13 |
+| **Tracked Open GitHub Issues** | **17** | Just-in-time issues opened when dispatching unfiled items |
 | **TOUR.md Walkthrough** | **59 / 159** (37%) | 100 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
 | **Last Synced** | `2026-11-30` | Integration: `develop` · Prod: `main` |
@@ -21,16 +21,16 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 
 | Lane | State | File Ownership | Active Queue | Top Next Candidates |
 |---|---|---|---|---|
-| `setup-infra` | 🟢 Free | Setup wizard, startup seed hooks, docker-compose, auth bootstrap | 2 | `P1` GH #70: Setup wizard: Custom domain cannot express a namespace pat; `P1` GH #72: Let users skip seed data when installing a Mental Model (U |
+| `setup-infra` | 🟡 Busy (GH #72, GH #70) | Setup wizard, startup seed hooks, docker-compose, auth bootstrap | 2 | — |
 | `app-sdk` | 🟢 Free | backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/ | 4 | `P1` GH #18: First-class object.delete / tombstone command in Command A; `P2` GH #24: Relax app settings key pattern (allow underscores) & unify |
-| `backend-rdf` | 🟢 Free | backend/app/services/validation.py, backend/app/models/, models/, importers | 2 | `P1` TOUR #76: Command write path (_to_rdf_value) ignores declared SHACL ; `P3` GH #38: Experimental SPARQL-RL inference support |
+| `backend-rdf` | 🟡 Busy (GH #93 · TOUR #76) | backend/app/services/validation.py, backend/app/models/, models/, importers | 2 | `P3` GH #38: Experimental SPARQL-RL inference support |
 | `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 1 | `P3` WORKSPACE-UI-POLISH D.7: Click-to-edit object view (replace 3D flip card Read/Edit  |
 | `workspace-shell` | 🟢 Free | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 1 | `P2` GH #26: Disambiguate "Federation" naming collision in UI & codebas |
-| `views-graph` | 🟢 Free | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 6 | `P1` WORKSPACE-UI-POLISH D.1,D.4,D.6 + TOUR #23: Cards view density, Read view wrapping, Lucide editor tool; `P1` TOUR #61, #62, #64 (Sec 5): Business Planning inline custom renderers on object read v |
+| `views-graph` | 🟡 Busy (GH #94 · WORKSPACE-UI-POLISH D.1,D.4,D.6 + TOUR #23, GH #95 · TOUR #61, #62, #64) | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 6 | `P1` WORKSPACE-UI-POLISH D.2 + TOUR #43: Graph View legibility & structured Claims/Evidence debate ; `P2` TOUR #56, #60: Timeline bar detail panel (#56) & Map View geo seed data ( |
 | `research-pkm` | 🟢 Free | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 4 | `P1` Walkthrough + academic-workspace.md: Research Workflow v2: DOI/arXiv/PDF auto-import + split-pa; `P3` GH #64 · ZETTEL-TREE-PRD: Zettel Tree Viewer: Folgezettel / train-of-thought rendere |
 | `vfs-sync` | 🟢 Free | backend/app/vfs/ | 2 | `P3` GH #19: Pluggable or template-driven VFS mount strategies; `P3` GH #23: Read-only marking and write authorization for VFS WebDAV P |
 | `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 2 | `P3` SEMANTIC-AGENTS-EPIC-REVIEW: Semantic Agent Platform — Phase 0 Prerequisites + PROV-O A; `P3` docs/research/mcp-server-proposal.md: Build MCP Server for AI Agent access to SemPKM (stdio + SS |
-| `docs-hygiene` | 🟢 Free | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 4 | `P1` TOUR Sec 5, 7–21: Complete remaining 100 checks across 15 untested TOUR.md s; `P2` GH #16: Docs drift: Command API auth/bulk/@slot/target_graph (ch.1 |
+| `docs-hygiene` | 🟡 Busy (GH #53 · prof-alignment.md, GH #29, GH #16) | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 4 | `P1` TOUR Sec 5, 7–21: Complete remaining 100 checks across 15 untested TOUR.md s |
 
 ## Prioritized Backlog
 
@@ -42,24 +42,24 @@ _No active items._
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
+| 🟡 In Progress | [GH #93 · TOUR #76](https://github.com/MetaCoding-io/SemPKM/issues/93) | `backend-rdf` | **Command write path (_to_rdf_value) ignores declared SHACL sh:datatype and sh:class** | Thread PropertyShape datatype/target_class through dispatcher + unit & E2E tests |
+| 🟡 In Progress | [GH #70](https://github.com/MetaCoding-io/SemPKM/issues/70) | `setup-infra` | **Setup wizard: Custom domain cannot express a namespace path** | Relax URL validation + update setup docs & test |
+| 🟡 In Progress | [GH #72](https://github.com/MetaCoding-io/SemPKM/issues/72) | `setup-infra` | **Let users skip seed data when installing a Mental Model (UI + API)** | Add skip_seed toggle to API, admin UI, docs & E2E |
+| 🟡 In Progress | [GH #94 · WORKSPACE-UI-POLISH D.1,D.4,D.6 + TOUR #23](https://github.com/MetaCoding-io/SemPKM/issues/94) | `views-graph` | **Cards view density, Read view wrapping, Lucide editor toolbar & systemic borders** | Open GH issue, polish cards/read view + E2E |
+| 🟡 In Progress | [GH #95 · TOUR #61, #62, #64](https://github.com/MetaCoding-io/SemPKM/issues/95) | `views-graph` | **Business Planning inline custom renderers on object read view & empty-state guidance** | Open GH issue, wire inline custom renderers + E2E |
 | ⚪ Open | [GH #18](https://github.com/MetaCoding-io/SemPKM/issues/18) | `app-sdk` | **First-class object.delete / tombstone command in Command API** | Add object.delete handler + Command API docs & tests |
-| ⚪ Open | `TOUR #76` | `backend-rdf` | **Command write path (_to_rdf_value) ignores declared SHACL sh:datatype and sh:class** | Thread PropertyShape datatype/target_class through dispatcher + unit & E2E tests |
 | ⚪ Open | `TOUR Sec 5, 7–21` | `docs-hygiene` | **Complete remaining 100 checks across 15 untested TOUR.md sections** | Run guided QA pass section-by-section & log any bugs |
 | ⚪ Open | `Walkthrough + academic-workspace.md` | `research-pkm` | **Research Workflow v2: DOI/arXiv/PDF auto-import + split-pane Paper reader with inline Claim extraction** | Open GH issue & design slice (DOI lookup + split reader) |
-| ⚪ Open | [GH #70](https://github.com/MetaCoding-io/SemPKM/issues/70) | `setup-infra` | **Setup wizard: Custom domain cannot express a namespace path** | Relax URL validation + update setup docs & test |
-| ⚪ Open | [GH #72](https://github.com/MetaCoding-io/SemPKM/issues/72) | `setup-infra` | **Let users skip seed data when installing a Mental Model (UI + API)** | Add skip_seed toggle to API, admin UI, docs & E2E |
-| ⚪ Open | `WORKSPACE-UI-POLISH D.1,D.4,D.6 + TOUR #23` | `views-graph` | **Cards view density, Read view wrapping, Lucide editor toolbar & systemic borders** | Open GH issue, polish cards/read view + E2E |
-| ⚪ Open | `TOUR #61, #62, #64 (Sec 5)` | `views-graph` | **Business Planning inline custom renderers on object read view & empty-state guidance** | Open GH issue, wire inline custom renderers + E2E |
 | ⚪ Open | `WORKSPACE-UI-POLISH D.2 + TOUR #43` | `views-graph` | **Graph View legibility & structured Claims/Evidence debate layout** | Open GH issue, update graph.js Cytoscape styles & layouts + E2E |
 
 ### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (6)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
+| 🟡 In Progress | [GH #16](https://github.com/MetaCoding-io/SemPKM/issues/16) | `docs-hygiene` | **Docs drift: Command API auth/bulk/@slot/target_graph (ch.17) & VFS read-only claim (ch.23)** | Update guide chapters alongside #29 |
+| 🟡 In Progress | [GH #29](https://github.com/MetaCoding-io/SemPKM/issues/29) | `docs-hygiene` | **Document Bearer / API-token auth for /api/commands, /api/commands/bulk & /api/sparql** | Update docs/guide/18-command-api.md & 19-sparql-endpoint.md |
+| 🟡 In Progress | [GH #53 · prof-alignment.md](https://github.com/MetaCoding-io/SemPKM/issues/53) | `docs-hygiene` | **PROF 1.0 Mental Model research resolved — close issue or spawn small derived-export task** | Close #53 with research summary |
 | ⚪ Open | [GH #24](https://github.com/MetaCoding-io/SemPKM/issues/24) | `app-sdk` | **Relax app settings key pattern (allow underscores) & unify with model-manifest schema** | Relax regex + update schema tests |
-| ⚪ Open | [GH #16](https://github.com/MetaCoding-io/SemPKM/issues/16) | `docs-hygiene` | **Docs drift: Command API auth/bulk/@slot/target_graph (ch.17) & VFS read-only claim (ch.23)** | Update guide chapters alongside #29 |
-| ⚪ Open | [GH #29](https://github.com/MetaCoding-io/SemPKM/issues/29) | `docs-hygiene` | **Document Bearer / API-token auth for /api/commands, /api/commands/bulk & /api/sparql** | Update docs/guide/18-command-api.md & 19-sparql-endpoint.md |
-| ⚪ Open | [GH #53 · prof-alignment.md](https://github.com/MetaCoding-io/SemPKM/issues/53) | `docs-hygiene` | **PROF 1.0 Mental Model research resolved — close issue or spawn small derived-export task** | Close #53 with research summary |
 | ⚪ Open | `TOUR #56, #60` | `views-graph` | **Timeline bar detail panel (#56) & Map View geo seed data (#60)** | Open GH issue when scheduling Views polish |
 | ⚪ Open | [GH #26](https://github.com/MetaCoding-io/SemPKM/issues/26) | `workspace-shell` | **Disambiguate "Federation" naming collision in UI & codebase** | Rename UI labels & update docs/guide/50-federation.md |
 
