@@ -95,6 +95,28 @@ data it is) and a **strength** (how compelling it is). Evidence links to claims 
 (confirming) or `refutes` (challenging). When a claim has both supporting and refuting evidence,
 the rules flag it as contested.
 
+## Paper Auto-Import & Split-Pane Paper Reader
+
+SemPKM provides built-in Research Workflow tooling in the Workspace for ingesting papers and
+extracting structured claims directly while reading:
+
+- **Import Paper (DOI / arXiv / PDF):** Open via `Alt+K` → **Import Paper (DOI / arXiv / PDF)** or
+  the **Import Paper** button in the Explorer header. Enter a DOI (`10.xxxx/...` or `https://doi.org/...`),
+  an arXiv ID/URL (`2301.07041` or `https://arxiv.org/abs/...`), or upload a `.pdf` file. SemPKM
+  fetches bibliographic metadata from Crossref/arXiv (when reachable) or extracts metadata and
+  readable text deterministically from the uploaded PDF, lets you review/adjust fields (including
+  offline Crossref JSON / arXiv Atom XML fallback), and creates an event-sourced `res:Paper` object.
+- **Split-Pane Paper Reader:** Open any `res:Paper` object and click **Paper Reader** in the toolbar
+  (or the inline **Open Paper Reader** banner) to switch to a side-by-side reading and extraction view:
+  - **Left pane:** Displays paper metadata, DOI/URL link, abstract, rendered Markdown/extracted text,
+    and an inline **PDF** preview tab when a PDF was uploaded. Highlight text and click **Use Selection as Quote**
+    to copy passages into the extraction form.
+  - **Right pane:** Provides **Extract Claim** (`res:Claim` linked via `res:extractedFrom` with
+    `res:confidence`, optional `res:rationale`, and optional attached quote `res:Evidence`) and
+    **Add Evidence** (`res:Evidence` with `supports` / `refutes` polarity, `res:strength`,
+    `res:evidenceType`, quote/source excerpt, linked via `res:supports`/`res:refutes` and
+    `res:fromPaper`) alongside a live list of extracted claims and evidence.
+
 ## Relationships
 
 ```

@@ -17,6 +17,7 @@ from .favorites import favorites_router
 from .objects import objects_router
 from .pages import pages_router
 from .quickwins import quickwins_api_router, quickwins_router
+from .research import research_router
 from .search import search_router
 from .settings import settings_router
 from .sparql_result import sparql_result_router
@@ -34,6 +35,7 @@ _browser_router.include_router(sparql_result_router)
 _browser_router.include_router(apps_router)
 _browser_router.include_router(quickwins_router)
 _browser_router.include_router(daily_notes_router)
+_browser_router.include_router(research_router)
 _browser_router.include_router(objects_router)
 _browser_router.include_router(pages_router)
 _browser_router.include_router(workspace_router)

@@ -15,6 +15,7 @@
      safe_id: URL-safe object identifier for element IDs
 #}
 
+{% set is_research_paper = (form and form.target_class == 'urn:sempkm:model:research:Paper') %}
 {% if not form %}
 <div class="object-read-view">
   {% if bp_inline %}
@@ -46,6 +47,24 @@
 </div>
 {% else %}
 <div class="object-read-view">
+  {% if is_research_paper %}
+  <div class="research-paper-banner" id="paper-reader-banner-{{ safe_id }}" data-testid="paper-reader-banner">
+    <div class="research-paper-banner-info">
+      <i data-lucide="book-open"></i>
+      <span><strong>Split-Pane Paper Reader</strong> — read content side-by-side and extract Claims &amp; Evidence.</span>
+    </div>
+    <button type="button"
+            class="btn btn-sm btn-primary"
+            data-action="toggle-paper-reader"
+            data-safe-id="{{ safe_id }}"
+            data-iri="{{ object_iri }}"
+            data-testid="open-paper-reader-btn">
+      Open Paper Reader
+    </button>
+  </div>
+  <div class="research-reader-host" id="paper-reader-host-{{ safe_id }}" hidden></div>
+  {% endif %}
+  <div class="object-read-standard" id="read-standard-{{ safe_id }}">
   {% if not has_values and not body_text and not bp_inline %}
   <div class="read-empty">
     <p>This object has no content yet.</p>
@@ -170,6 +189,7 @@
   {% endif %}
 
   {% endif %}
+  </div>
 </div>
 
 <script>
