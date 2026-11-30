@@ -9,8 +9,8 @@
 | Metric | Value | Notes |
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
-| **Active Backlog Items** | **23** open · **0** in progress · **38** done | P0: 0, P1: 5, P2: 5, P3: 13 |
-| **Tracked Open GitHub Issues** | **9** | Just-in-time issues opened when dispatching unfiled items |
+| **Active Backlog Items** | **23** open · **9** in progress · **38** done | P0: 0, P1: 5, P2: 5, P3: 13 |
+| **Tracked Open GitHub Issues** | **15** | Just-in-time issues opened when dispatching unfiled items |
 | **TOUR.md Walkthrough** | **63 / 159** (40%) | 96 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
 | **Last Synced** | `2026-11-30` | Integration: `develop` · Prod: `main` |
@@ -22,12 +22,12 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | Lane | State | File Ownership | Active Queue | Top Next Candidates |
 |---|---|---|---|---|
 | `setup-infra` | 🟢 Free | Setup wizard, startup seed hooks, docker-compose, auth bootstrap | 0 | — |
-| `app-sdk` | 🟢 Free | backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/ | 4 | `P1` GH #18: First-class object.delete / tombstone command in Command A; `P2` GH #24: Relax app settings key pattern (allow underscores) & unify |
+| `app-sdk` | 🟡 Busy (GH #18, GH #24) | backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/ | 4 | `P3` GH #20: Server-side body content hash + conditional body.set (opti; `P3` GH #21: Platform-rendered app settings UI + settings-changed lifec |
 | `backend-rdf` | 🟢 Free | backend/app/services/validation.py, backend/app/models/, models/, importers | 1 | `P3` GH #38: Experimental SPARQL-RL inference support |
 | `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 1 | `P3` WORKSPACE-UI-POLISH D.7: Click-to-edit object view (replace 3D flip card Read/Edit  |
-| `workspace-shell` | 🟢 Free | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 4 | `P1` Wave 6 Follow-up: Wire shapes_service into HTML form create_object / save_ob; `P2` GH #26: Disambiguate "Federation" naming collision in UI & codebas |
-| `views-graph` | 🟢 Free | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 4 | `P1` WORKSPACE-UI-POLISH D.2 + TOUR #43: Graph View legibility & structured Claims/Evidence debate ; `P2` TOUR #56, #60: Timeline bar detail panel (#56) & Map View geo seed data ( |
-| `research-pkm` | 🟢 Free | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 4 | `P1` Walkthrough + academic-workspace.md: Research Workflow v2: DOI/arXiv/PDF auto-import + split-pa; `P3` GH #64 · ZETTEL-TREE-PRD: Zettel Tree Viewer: Folgezettel / train-of-thought rendere |
+| `workspace-shell` | 🟡 Busy (GH #26, GH #99 · Wave 6 Follow-up, GH #100 · Wave 6 Follow-up, GH #101 · Wave 6 Follow-up) | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 4 | — |
+| `views-graph` | 🟡 Busy (GH #96 · WORKSPACE-UI-POLISH D.2 + TOUR #43, GH #97 · TOUR #56, #60) | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 4 | `P3` QUEUE.md + newms.txt: Block-Based Custom Multi-Object SHACL Forms & Widget Libra; `P3` docs/research/web-components-for-mental-models.md: Web Components / Custom Renderers packaged inside Mental M |
+| `research-pkm` | 🟡 Busy (GH #98 · Walkthrough + academic-workspace.md) | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 4 | `P3` GH #64 · ZETTEL-TREE-PRD: Zettel Tree Viewer: Folgezettel / train-of-thought rendere; `P3` WORKSPACE-UI-POLISH Part 2: PKM Table Stakes Part 2 (Deferred Remainder): Outline/TOC  |
 | `vfs-sync` | 🟢 Free | backend/app/vfs/ | 2 | `P3` GH #19: Pluggable or template-driven VFS mount strategies; `P3` GH #23: Read-only marking and write authorization for VFS WebDAV P |
 | `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 2 | `P3` SEMANTIC-AGENTS-EPIC-REVIEW: Semantic Agent Platform — Phase 0 Prerequisites + PROV-O A; `P3` docs/research/mcp-server-proposal.md: Build MCP Server for AI Agent access to SemPKM (stdio + SS |
 | `docs-hygiene` | 🟢 Free | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 1 | `P1` TOUR Sec 5, 7–21: Complete remaining 100 checks across 15 untested TOUR.md s |
@@ -42,21 +42,21 @@ _No active items._
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
-| ⚪ Open | [GH #18](https://github.com/MetaCoding-io/SemPKM/issues/18) | `app-sdk` | **First-class object.delete / tombstone command in Command API** | Add object.delete handler + Command API docs & tests |
+| 🟡 In Progress | [GH #18](https://github.com/MetaCoding-io/SemPKM/issues/18) | `app-sdk` | **First-class object.delete / tombstone command in Command API** | Add object.delete handler + Command API docs & tests |
+| 🟡 In Progress | [GH #98 · Walkthrough + academic-workspace.md](https://github.com/MetaCoding-io/SemPKM/issues/98) | `research-pkm` | **Research Workflow v2: DOI/arXiv/PDF auto-import + split-pane Paper reader with inline Claim extraction** | Open GH issue & design slice (DOI lookup + split reader) |
+| 🟡 In Progress | [GH #96 · WORKSPACE-UI-POLISH D.2 + TOUR #43](https://github.com/MetaCoding-io/SemPKM/issues/96) | `views-graph` | **Graph View legibility & structured Claims/Evidence debate layout** | Open GH issue, update graph.js Cytoscape styles & layouts + E2E |
+| 🟡 In Progress | [GH #99 · Wave 6 Follow-up](https://github.com/MetaCoding-io/SemPKM/issues/99) | `workspace-shell` | **Wire shapes_service into HTML form create_object / save_object in browser/objects.py** | Pass shapes_service (+ type_iris/client on patch) in objects.py + unit & E2E test |
 | ⚪ Open | `TOUR Sec 5, 7–21` | `docs-hygiene` | **Complete remaining 100 checks across 15 untested TOUR.md sections** | Run guided QA pass section-by-section & log any bugs |
-| ⚪ Open | `Walkthrough + academic-workspace.md` | `research-pkm` | **Research Workflow v2: DOI/arXiv/PDF auto-import + split-pane Paper reader with inline Claim extraction** | Open GH issue & design slice (DOI lookup + split reader) |
-| ⚪ Open | `WORKSPACE-UI-POLISH D.2 + TOUR #43` | `views-graph` | **Graph View legibility & structured Claims/Evidence debate layout** | Open GH issue, update graph.js Cytoscape styles & layouts + E2E |
-| ⚪ Open | `Wave 6 Follow-up` | `workspace-shell` | **Wire shapes_service into HTML form create_object / save_object in browser/objects.py** | Pass shapes_service (+ type_iris/client on patch) in objects.py + unit & E2E test |
 
 ### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (5)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
-| ⚪ Open | [GH #24](https://github.com/MetaCoding-io/SemPKM/issues/24) | `app-sdk` | **Relax app settings key pattern (allow underscores) & unify with model-manifest schema** | Relax regex + update schema tests |
-| ⚪ Open | `TOUR #56, #60` | `views-graph` | **Timeline bar detail panel (#56) & Map View geo seed data (#60)** | Open GH issue when scheduling Views polish |
-| ⚪ Open | [GH #26](https://github.com/MetaCoding-io/SemPKM/issues/26) | `workspace-shell` | **Disambiguate "Federation" naming collision in UI & codebase** | Rename UI labels & update docs/guide/50-federation.md |
-| ⚪ Open | `Wave 6 Follow-up` | `workspace-shell` | **Align stale 'API Keys' / 'Generate New Key' terminology across 6 guide chapters** | Update 6 guide chapters & verify test_guide_structure.py |
-| ⚪ Open | `Wave 6 Follow-up` | `workspace-shell` | **Replace legacy B I H emoji toolbar in object_tab_app.html & non-dockview loadViewContent /table/ fallback** | Align object_tab_app.html toolbar & workspace.js loadViewContent + test |
+| 🟡 In Progress | [GH #24](https://github.com/MetaCoding-io/SemPKM/issues/24) | `app-sdk` | **Relax app settings key pattern (allow underscores) & unify with model-manifest schema** | Relax regex + update schema tests |
+| 🟡 In Progress | [GH #97 · TOUR #56, #60](https://github.com/MetaCoding-io/SemPKM/issues/97) | `views-graph` | **Timeline bar detail panel (#56) & Map View geo seed data (#60)** | Open GH issue when scheduling Views polish |
+| 🟡 In Progress | [GH #26](https://github.com/MetaCoding-io/SemPKM/issues/26) | `workspace-shell` | **Disambiguate "Federation" naming collision in UI & codebase** | Rename UI labels & update docs/guide/50-federation.md |
+| 🟡 In Progress | [GH #101 · Wave 6 Follow-up](https://github.com/MetaCoding-io/SemPKM/issues/101) | `workspace-shell` | **Align stale 'API Keys' / 'Generate New Key' terminology across 6 guide chapters** | Update 6 guide chapters & verify test_guide_structure.py |
+| 🟡 In Progress | [GH #100 · Wave 6 Follow-up](https://github.com/MetaCoding-io/SemPKM/issues/100) | `workspace-shell` | **Replace legacy B I H emoji toolbar in object_tab_app.html & non-dockview loadViewContent /table/ fallback** | Align object_tab_app.html toolbar & workspace.js loadViewContent + test |
 
 ### P3 — Next Scheduled Milestones & Strategic Bets (13)
 
