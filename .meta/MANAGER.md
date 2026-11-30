@@ -9,7 +9,7 @@
 | Metric | Value | Notes |
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
-| **Active Backlog Items** | **14** open · **0** in progress · **47** done | P0: 0, P1: 1, P2: 0, P3: 13 |
+| **Active Backlog Items** | **18** open · **0** in progress · **47** done | P0: 0, P1: 3, P2: 3, P3: 12 |
 | **Tracked Open GitHub Issues** | **6** | Just-in-time issues opened when dispatching unfiled items |
 | **TOUR.md Walkthrough** | **63 / 159** (40%) | 96 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
@@ -22,12 +22,12 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | Lane | State | File Ownership | Active Queue | Top Next Candidates |
 |---|---|---|---|---|
 | `setup-infra` | 🟢 Free | Setup wizard, startup seed hooks, docker-compose, auth bootstrap | 0 | — |
-| `app-sdk` | 🟢 Free | backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/ | 2 | `P3` GH #20: Server-side body content hash + conditional body.set (opti; `P3` GH #21: Platform-rendered app settings UI + settings-changed lifec |
+| `app-sdk` | 🟢 Free | backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/ | 4 | `P1` Wave 7 Audit: Disable slowapi rate limiting by default in pytest conftes; `P2` Wave 7 Follow-up: Support same-batch @slot:<name> ordering on object.delete  |
 | `backend-rdf` | 🟢 Free | backend/app/services/validation.py, backend/app/models/, models/, importers | 1 | `P3` GH #38: Experimental SPARQL-RL inference support |
-| `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 1 | `P3` WORKSPACE-UI-POLISH D.7: Click-to-edit object view (replace 3D flip card Read/Edit  |
+| `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 1 | `P1` WORKSPACE-UI-POLISH D.7: Click-to-edit object view (replace 3D flip card Read/Edit  |
 | `workspace-shell` | 🟢 Free | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 0 | — |
-| `views-graph` | 🟢 Free | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 2 | `P3` QUEUE.md + newms.txt: Block-Based Custom Multi-Object SHACL Forms & Widget Libra; `P3` docs/research/web-components-for-mental-models.md: Web Components / Custom Renderers packaged inside Mental M |
-| `research-pkm` | 🟢 Free | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 3 | `P3` GH #64 · ZETTEL-TREE-PRD: Zettel Tree Viewer: Folgezettel / train-of-thought rendere; `P3` WORKSPACE-UI-POLISH Part 2: PKM Table Stakes Part 2 (Deferred Remainder): Outline/TOC  |
+| `views-graph` | 🟢 Free | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 3 | `P2` Wave 7 Follow-up: Scope timeline.js event listeners per-panel & align legacy; `P3` QUEUE.md + newms.txt: Block-Based Custom Multi-Object SHACL Forms & Widget Libra |
+| `research-pkm` | 🟢 Free | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 4 | `P2` Wave 7 Follow-up: Harden research.py PDF multipart magic-bytes check, zlib d; `P3` GH #64 · ZETTEL-TREE-PRD: Zettel Tree Viewer: Folgezettel / train-of-thought rendere |
 | `vfs-sync` | 🟢 Free | backend/app/vfs/ | 2 | `P3` GH #19: Pluggable or template-driven VFS mount strategies; `P3` GH #23: Read-only marking and write authorization for VFS WebDAV P |
 | `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 2 | `P3` SEMANTIC-AGENTS-EPIC-REVIEW: Semantic Agent Platform — Phase 0 Prerequisites + PROV-O A; `P3` docs/research/mcp-server-proposal.md: Build MCP Server for AI Agent access to SemPKM (stdio + SS |
 | `docs-hygiene` | 🟢 Free | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 1 | `P1` TOUR Sec 5, 7–21: Complete remaining 100 checks across 15 untested TOUR.md s |
@@ -38,17 +38,23 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 
 _No active items._
 
-### P1 — High-ROI UX, Research Workflow & QA Pass (1)
+### P1 — High-ROI UX, Research Workflow & QA Pass (3)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
-| ⚪ Open | `TOUR Sec 5, 7–21` | `docs-hygiene` | **Complete remaining 100 checks across 15 untested TOUR.md sections** | Run guided QA pass section-by-section & log any bugs |
+| ⚪ Open | `Wave 7 Audit` | `app-sdk` | **Disable slowapi rate limiting by default in pytest conftest.py (+ autouse limiter.reset)** | Set RATE_LIMIT_ENABLED=false + autouse limiter.reset() in backend/tests/conftest.py in Wave 8 |
+| ⚪ Open | `TOUR Sec 5, 7–21` | `docs-hygiene` | **Complete remaining 100 checks across 15 untested TOUR.md sections** | Schedule in Wave 9 interactive QA session |
+| ⚪ Open | `WORKSPACE-UI-POLISH D.7` | `shacl-forms` | **Click-to-edit object view (replace 3D flip card Read/Edit mode)** | Open GH issue & ship in Wave 8 (shacl-forms lane) |
 
-### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (0)
+### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (3)
 
-_No active items._
+| Status | Ref | Lane | Item | Next Action |
+|---|---|---|---|---|
+| ⚪ Open | `Wave 7 Follow-up` | `app-sdk` | **Support same-batch @slot:<name> ordering on object.delete & align event_log.html undo gating** | Ship alongside GH #20/#21 in Wave 8 (app-sdk lane) |
+| ⚪ Open | `Wave 7 Follow-up` | `research-pkm` | **Harden research.py PDF multipart magic-bytes check, zlib decompression cap & .index.json.tmp atomic lock** | Ship alongside GH #64 in Wave 8 (research-pkm lane) |
+| ⚪ Open | `Wave 7 Follow-up` | `views-graph` | **Scope timeline.js event listeners per-panel & align legacy test_basic_pkm / test_model_refresh assertions** | Schedule in Wave 9 alongside QA pass |
 
-### P3 — Next Scheduled Milestones & Strategic Bets (13)
+### P3 — Next Scheduled Milestones & Strategic Bets (12)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
@@ -60,7 +66,6 @@ _No active items._
 | ⚪ Open | [GH #64 · ZETTEL-TREE-PRD](https://github.com/MetaCoding-io/SemPKM/issues/64) | `research-pkm` | **Zettel Tree Viewer: Folgezettel / train-of-thought renderer for Zettelkasten** | Schedule Phase 1 tree renderer from PRD |
 | ⚪ Open | `WORKSPACE-UI-POLISH Part 2` | `research-pkm` | **PKM Table Stakes Part 2 (Deferred Remainder): Outline/TOC & Word Count, Object History Tab, VFS ZIP Export & Image Drop** | Break into sub-issues in a future PKM wave |
 | ⚪ Open | `docs/research/rss-reader-hypothesis-integration.md` | `research-pkm` | **Hypothes.is Web/PDF Annotation Integration** | Evaluate alongside Research Workflow v2 |
-| ⚪ Open | `WORKSPACE-UI-POLISH D.7` | `shacl-forms` | **Click-to-edit object view (replace 3D flip card Read/Edit mode)** | Design RFC after SHACL form polish lands |
 | ⚪ Open | [GH #19](https://github.com/MetaCoding-io/SemPKM/issues/19) | `vfs-sync` | **Pluggable or template-driven VFS mount strategies** | Schedule in VFS v3 |
 | ⚪ Open | [GH #23](https://github.com/MetaCoding-io/SemPKM/issues/23) | `vfs-sync` | **Read-only marking and write authorization for VFS WebDAV PUT** | Schedule in VFS hardening pass |
 | ⚪ Open | `QUEUE.md + newms.txt` | `views-graph` | **Block-Based Custom Multi-Object SHACL Forms & Widget Library** | Schedule after SHACL form redesign |

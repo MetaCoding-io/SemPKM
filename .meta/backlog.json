@@ -269,8 +269,8 @@
       "lane": "docs-hygiene",
       "branch": null,
       "title": "Complete remaining 100 checks across 15 untested TOUR.md sections",
-      "note": "Sections 7–21 (SPARQL, Search, Lint, VFS, Importers, Apps, Sync, Copilot, Auth, Federation, Dashboards, Inference, Event Log, Docs, UI Quality) are 0% walked.",
-      "next_action": "Run guided QA pass section-by-section & log any bugs"
+      "note": "Sections 7–21 (SPARQL, Search, Lint, VFS, Importers, Apps, Sync, Copilot, Auth, Federation, Dashboards, Inference, Event Log, Docs, UI Quality) are 0% walked. Deferred to Wave 9 interactive QA session with user.",
+      "next_action": "Schedule in Wave 9 interactive QA session"
     },
     {
       "id": "tour-bp",
@@ -652,7 +652,7 @@
     },
     {
       "id": "click-edit",
-      "priority": "P3",
+      "priority": "P1",
       "status": "open",
       "source": "GSD Design",
       "ref": "WORKSPACE-UI-POLISH D.7",
@@ -662,7 +662,7 @@
       "branch": null,
       "title": "Click-to-edit object view (replace 3D flip card Read/Edit mode)",
       "note": "Eliminates historical flip-card compositing bugs; inline body editing + explicit Edit properties sheet.",
-      "next_action": "Design RFC after SHACL form polish lands"
+      "next_action": "Open GH issue & ship in Wave 8 (shacl-forms lane)"
     },
     {
       "id": "gh-21",
@@ -901,6 +901,62 @@
       "title": "Align stale 'API Keys' / 'Generate New Key' terminology across 6 guide chapters",
       "note": "docs/guide chapters 04, 14, 34, 35, 46, and appendix-d still refer to 'API Keys' / 'Generate New Key' instead of current API Tokens UI.",
       "next_action": "Done in 66733c6b"
+    },
+    {
+      "id": "pytest-rate-limit-off",
+      "priority": "P1",
+      "status": "open",
+      "source": "Audit",
+      "ref": "Wave 7 Audit",
+      "gh_issue": null,
+      "area": "SDK / API",
+      "lane": "app-sdk",
+      "branch": null,
+      "title": "Disable slowapi rate limiting by default in pytest conftest.py (+ autouse limiter.reset)",
+      "note": "test_commands_bearer_auth.py triggers slowapi's 20/min in-memory limit when run before test_object_delete.py / test_shacl_command_typing.py; rate_limit.py already supports RATE_LIMIT_ENABLED=false while dedicated rate-limit tests explicitly opt in.",
+      "next_action": "Set RATE_LIMIT_ENABLED=false + autouse limiter.reset() in backend/tests/conftest.py in Wave 8"
+    },
+    {
+      "id": "w7-obj-delete-polish",
+      "priority": "P2",
+      "status": "open",
+      "source": "Audit",
+      "ref": "Wave 7 Follow-up",
+      "gh_issue": null,
+      "area": "SDK / API",
+      "lane": "app-sdk",
+      "branch": null,
+      "title": "Support same-batch @slot:<name> ordering on object.delete & align event_log.html undo gating",
+      "note": "Ensure _SLOT_RESOLVABLE_FIELDS / batch ordering handles object.delete cleanly and event_log.html undo button recognizes object.delete events.",
+      "next_action": "Ship alongside GH #20/#21 in Wave 8 (app-sdk lane)"
+    },
+    {
+      "id": "w7-research-pdf-hardening",
+      "priority": "P2",
+      "status": "open",
+      "source": "Audit",
+      "ref": "Wave 7 Follow-up",
+      "gh_issue": null,
+      "area": "Research / PKM",
+      "lane": "research-pkm",
+      "branch": null,
+      "title": "Harden research.py PDF multipart magic-bytes check, zlib decompression cap & .index.json.tmp atomic lock",
+      "note": "Wave 7 reviewer follow-ups on backend/app/browser/research.py: validate %PDF- header on direct multipart uploads, bound zlib stream decompression size, and guard concurrent .index.json.tmp writes.",
+      "next_action": "Ship alongside GH #64 in Wave 8 (research-pkm lane)"
+    },
+    {
+      "id": "w7-timeline-and-test-drift",
+      "priority": "P2",
+      "status": "open",
+      "source": "Audit",
+      "ref": "Wave 7 Follow-up",
+      "gh_issue": null,
+      "area": "Views / Graph",
+      "lane": "views-graph",
+      "branch": null,
+      "title": "Scope timeline.js event listeners per-panel & align legacy test_basic_pkm / test_model_refresh assertions",
+      "note": "Wave 7 reviewer/auditor follow-ups: replace module-global listener state in timeline.js for multi-panel dockview safety, and update stale version/is_dir expectations in test_basic_pkm_{v2,event}.py & test_model_refresh.py.",
+      "next_action": "Schedule in Wave 9 alongside QA pass"
     }
   ],
   "tour_open_bugs": [],
