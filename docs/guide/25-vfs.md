@@ -273,6 +273,40 @@ This means:
 
 If filename stability is critical for your workflow, avoid renaming objects while the filesystem is mounted.
 
+## Exporting Vaults as ZIP Archives
+
+You can download a portable `.zip` snapshot of your entire knowledge base or any individual mount (including custom `template` mounts and system `model:<id>` mounts) as Markdown files with SHACL-aware YAML frontmatter.
+
+### Exporting from the UI
+
+1. Open **Settings** → **Virtual Filesystem** (or click the **Export Vault (.zip)** download button in the **VFS Browser** header at `/browser/vfs`).
+2. Under **Export Vault (.zip)**, choose a directory strategy:
+   - **By Type** (`by-type`, default) — `{Type}/{slug}.md`
+   - **By Model** (`by-model`) — `{model-id}/{Type}/{slug}.md`
+   - **Flat** (`flat`) — all files at the archive root
+   - **By Date** (`by-date`) — `{year}/{MM-MonthName}/{slug}.md`
+   - **By Tag** (`by-tag`) — `{tag}/{slug}.md` (plus `_uncategorized/`)
+3. Optionally check **Include attachments** to bundle stored images and uploaded research PDFs under `attachments/`.
+4. Click **Export Vault (.zip)**, or click **Export (.zip)** next to any model or custom mount in the **All Mounts** list.
+
+### Exporting via the API
+
+Both export endpoints accept `sempkm_session` cookies or `Authorization: Bearer <token>` headers with the `sparql:read` (or `*`) scope:
+
+```bash
+# Export the entire vault using the by-type strategy
+curl -H "Authorization: Bearer $SEMPKM_TOKEN" \
+  "http://localhost:4000/api/vfs/export?strategy=by-type&include_attachments=false" \
+  -o sempkm-vault.zip
+
+# Export a specific saved custom mount or template mount
+curl -H "Authorization: Bearer $SEMPKM_TOKEN" \
+  "http://localhost:4000/api/vfs/mounts/<mount-id>/export" \
+  -o mount-export.zip
+```
+
+Every ZIP entry path is sanitized against path-traversal (`..`, leading `/`, backslashes, and control characters), and colliding filenames are deterministically deduplicated using the `--{sha256(iri)[:6]}.md` suffix.
+
 ---
 
 **Previous:** [Chapter 24: Keyword Search](24-keyword-search.md) | **Next:** [Chapter 26: Obsidian Import](26-obsidian-onboarding.md)

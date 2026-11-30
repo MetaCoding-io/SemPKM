@@ -66,7 +66,40 @@
   {% endif %}
 </div>
 
-<!-- Section 4: Custom Mounts -->
+<!-- Section 4: Export Vault (.zip) -->
+<div class="vfs-export-section" id="vfs-export-section" data-testid="vfs-export-section">
+  <span class="settings-label">Export Vault (.zip)</span>
+  <span class="settings-description">
+    Download your knowledge graph as Markdown files with YAML frontmatter in a portable ZIP archive.
+  </span>
+  <div class="vfs-export-controls">
+    <div class="vfs-export-row">
+      <label class="mount-form-label" for="vfs-export-strategy">Strategy</label>
+      <select id="vfs-export-strategy" class="settings-select" data-testid="vfs-export-strategy">
+        <option value="by-type" selected>By Type (Type/file.md)</option>
+        <option value="by-model">By Model (model/Type/file.md)</option>
+        <option value="flat">Flat (all files in root)</option>
+        <option value="by-date">By Date (year/month/file.md)</option>
+        <option value="by-tag">By Tag (tag/file.md)</option>
+      </select>
+      <button type="button"
+              id="vfs-export-vault-btn"
+              class="btn-primary vfs-export-btn"
+              data-action="vfs-export-vault"
+              data-testid="vfs-export-vault-btn">
+        <i data-lucide="download" aria-hidden="true"></i>
+        <span>Export Vault (.zip)</span>
+      </button>
+    </div>
+    <label class="mount-checkbox-label vfs-export-attachments-label">
+      <input type="checkbox" id="vfs-export-include-attachments" data-testid="vfs-export-include-attachments">
+      <span>Include attachments (images &amp; uploaded PDFs)</span>
+    </label>
+    <div id="vfs-export-status" class="vfs-export-status" role="status" aria-live="polite"></div>
+  </div>
+</div>
+
+<!-- Section 5: Custom Mounts -->
 <div class="vfs-mount-section" id="vfs-mount-section">
   <span class="settings-label">Custom Mounts</span>
   <span class="settings-description">

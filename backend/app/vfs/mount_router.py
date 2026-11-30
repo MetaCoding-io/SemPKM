@@ -14,10 +14,10 @@ import uuid
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.auth.dependencies import get_current_user
+from app.auth.dependencies import get_current_user, scope_required
 from app.auth.models import User
 from app.dependencies import get_triplestore_client
 from app.triplestore.client import TriplestoreClient
@@ -750,6 +750,32 @@ async def get_mount_tree(
         "folders": folders,
         "files": files,
     })
+
+
+@router.get("/mounts/{mount_id}/export")
+async def export_mount(
+    mount_id: str,
+    include_attachments: bool = Query(False, description="Include stored attachments/PDFs under attachments/"),
+    user: User = Depends(scope_required("sparql:read")),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+):
+    """Export a saved mount (including template mounts and model:<id> mounts) as a ZIP archive."""
+    from app.vfs.export import export_mount_zip
+
+    zip_bytes, filename = await export_mount_zip(
+        mount_id,
+        user,
+        client,
+        include_attachments=include_attachments,
+    )
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 # ── Preview helper: strategy → folders query ─────────────────────────
