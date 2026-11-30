@@ -207,7 +207,7 @@
              class="suggestions-dropdown" role="listbox"></div>
     </div>
 
-{% elif (prop.name and prop.name.lower() == 'body') or prop.path.endswith(':body') or prop.path.endswith('/body') %}
+{% elif (prop.name and prop.name.lower() == 'body') or (prop.path and (prop.path.lower() == 'urn:sempkm:body' or prop.path.lower().endswith(':body') or prop.path.lower().endswith('/body') or prop.path.lower().endswith('#body'))) %}
     {# Long-text body property: multi-line textarea (e.g. create form) #}
     <textarea name="{{ input_name }}" id="{{ input_id }}"
               class="form-input form-textarea {{ css_class }}"

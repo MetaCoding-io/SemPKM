@@ -145,6 +145,22 @@ _TITLE_PREDICATES = (
 _BODY_DIFF_PRED = "urn:sempkm:bodyDiff"
 _MODIFIED_PRED = "http://purl.org/dc/terms/modified"
 _HISTORY_USER_IRI_RE = re.compile(r"^urn:sempkm:user:(.+)$")
+_ISO_CURSOR_RE = re.compile(
+    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?$"
+)
+
+
+def _validate_history_cursor(cursor: str | None) -> str | None:
+    """Validate an ISO-8601 datetime pagination cursor before SPARQL filtering."""
+    if cursor is None or cursor == "":
+        return None
+    if not isinstance(cursor, str) or not _ISO_CURSOR_RE.match(cursor):
+        raise HTTPException(status_code=400, detail="Invalid cursor timestamp")
+    try:
+        datetime.fromisoformat(cursor.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid cursor timestamp") from exc
+    return cursor
 
 _OP_VERB_LABELS = {
     "object.create": "Created",
@@ -224,27 +240,27 @@ async def _resolve_history_user_names(
 
 
 async def _build_object_history_compensation(
-    query_svc, event_iri: str, detail
+    query_svc, event_iri: str, detail, *, target_object_iri: str | None = None
 ) -> Operation | None:
     """Build a compensation Operation for an object history event.
 
-    Uses ``EventQueryService.build_compensation()`` first, and falls back to
-    reconstructing a ``body.set`` restoration Operation for ``body.diff`` events
-    whose prior body was resolved in ``detail.before_values``.
+    Handles ``body.diff`` and ``body.set`` (including compound ``body.*,edge.create``
+    events) BEFORE ``EventQueryService.build_compensation()``, so compound
+    wikilink-save events never fall into ``edge.create.undo`` (which would delete
+    all ``data_triple_terms`` including the source object's body). Enforces that
+    ``target_object_iri`` matches the body subject for body restorations.
     """
     op_type = detail.summary.operation_type or ""
     if "undo" in op_type or "object.create" in op_type:
         return None
 
-    compensation = await query_svc.build_compensation(event_iri, detail)
-    if compensation is not None:
-        return compensation
-
-    if "body.diff" in op_type:
+    if "body.diff" in op_type or "body.set" in op_type:
         subject_iri = (
             detail.summary.affected_iris[0] if detail.summary.affected_iris else None
         )
         if not subject_iri:
+            return None
+        if target_object_iri is not None and subject_iri != target_object_iri:
             return None
         body_pred = next(
             (
@@ -255,9 +271,26 @@ async def _build_object_history_compensation(
             ),
             None,
         )
-        if not body_pred or body_pred not in detail.before_values:
+        if not body_pred:
             return None
+        if body_pred not in detail.before_values:
+            # EventQueryService.get_event_detail skips _query_before_value when
+            # "edge.create" is in op_type; recover prior body if available.
+            if (
+                "edge.create" in op_type
+                and detail.summary.timestamp
+                and hasattr(query_svc, "_query_before_value")
+            ):
+                prior_body = await query_svc._query_before_value(
+                    subject_iri, body_pred, detail.summary.timestamp
+                )
+                if prior_body is not None:
+                    detail.before_values[body_pred] = prior_body
+            if body_pred not in detail.before_values:
+                return None
         old_body = detail.before_values[body_pred]
+        if old_body is None:
+            return None
         old_literal = Literal(old_body, datatype=XSD.string)
         return Operation(
             operation_type="body.set",
@@ -271,6 +304,10 @@ async def _build_object_history_compensation(
                 (URIRef(subject_iri), URIRef(body_pred), Variable("old_body"))
             ],
         )
+
+    compensation = await query_svc.build_compensation(event_iri, detail)
+    if compensation is not None:
+        return compensation
 
     return None
 
@@ -295,6 +332,14 @@ def _body_template_setting_key(type_iri: str) -> str:
     return f"body_template.sha256.{digest}"
 
 
+def _extract_type_label(form) -> str:
+    """Safely extract a human-readable type label from a shape form (or mock)."""
+    raw_label = getattr(form, "label", None) if form else None
+    if isinstance(raw_label, str):
+        return raw_label.removesuffix(" Shape")
+    return ""
+
+
 async def _resolve_effective_body_template(
     user_id,
     type_iri: str,
@@ -307,13 +352,18 @@ async def _resolve_effective_body_template(
     ``source`` is ``"user"`` (per-user override in UserSetting), ``"shape"``
     (``sempkm:bodyTemplate`` or body ``sh:defaultValue``), or ``"none"``.
     """
-    shape_template = getattr(form, "body_template", None) if form else None
+    raw_shape_template = getattr(form, "body_template", None) if form else None
+    shape_template = (
+        raw_shape_template if isinstance(raw_shape_template, str) else None
+    )
     if settings_svc is not None and db is not None and user_id is not None and type_iri:
         try:
             overrides = await settings_svc.get_user_overrides(user_id, db)
-            key = _body_template_setting_key(type_iri)
-            if key in overrides and overrides[key].strip():
-                return overrides[key], "user", shape_template
+            if isinstance(overrides, dict):
+                key = _body_template_setting_key(type_iri)
+                override_val = overrides.get(key)
+                if isinstance(override_val, str) and override_val.strip():
+                    return override_val, "user", shape_template
         except Exception:
             logger.debug(
                 "Failed to load user body template override for %s",
@@ -2057,7 +2107,7 @@ async def get_body_template_override(
     effective, source, shape_template = await _resolve_effective_body_template(
         user.id, decoded_type, form, settings_svc, db
     )
-    type_label = form.label.removesuffix(" Shape") if form and form.label else ""
+    type_label = _extract_type_label(form)
     expanded = (
         ShapesService.render_body_template(
             effective, type_label=type_label, keep_missing_title=True
@@ -2106,7 +2156,7 @@ async def save_body_template_override(
     effective, source, shape_template = await _resolve_effective_body_template(
         user_id, type_iri, form, settings_svc, db
     )
-    type_label = form.label.removesuffix(" Shape") if form and form.label else ""
+    type_label = _extract_type_label(form)
     expanded = (
         ShapesService.render_body_template(
             effective, type_label=type_label, keep_missing_title=True
@@ -2144,7 +2194,7 @@ async def reset_body_template_override(
     effective, source, shape_template = await _resolve_effective_body_template(
         user.id, decoded_type, form, settings_svc, db
     )
-    type_label = form.label.removesuffix(" Shape") if form and form.label else ""
+    type_label = _extract_type_label(form)
     expanded = (
         ShapesService.render_body_template(
             effective, type_label=type_label, keep_missing_title=True
@@ -2225,11 +2275,16 @@ async def create_form(
                 prefill_values[key] = clean_vals
 
     body_property_path = _find_body_property_path(form)
+    target_type_iri = (
+        form.target_class
+        if isinstance(getattr(form, "target_class", None), str)
+        else type
+    )
     raw_template, template_source, shape_template = await _resolve_effective_body_template(
-        user.id, form.target_class, form, settings_svc, db
+        user.id, target_type_iri, form, settings_svc, db
     )
     prefill_title = _extract_title_from_properties(prefill_values)
-    type_label = form.label.removesuffix(" Shape") if form.label else ""
+    type_label = _extract_type_label(form)
     expanded_template = ""
     if raw_template:
         expanded_template = ShapesService.render_body_template(
@@ -2339,7 +2394,18 @@ async def create_object(
         user.id, type_iri, form, settings_svc, db
     )
     submitted_title = _extract_title_from_properties(properties)
-    type_label = form.label.removesuffix(" Shape") if form and form.label else ""
+    type_label = _extract_type_label(form)
+    template_applied = form_data.get("_template_applied") == "1"
+    submitted_body_present = any(
+        (
+            clean_k == body_property_path
+            or clean_k == "urn:sempkm:body"
+            or is_body_predicate(clean_k)
+        )
+        for key in form_data.keys()
+        if key not in skip_fields and not key.startswith("_search_")
+        for clean_k in (key.rstrip("[]"),)
+    )
     existing_body_key = next(
         (
             k
@@ -2349,19 +2415,25 @@ async def create_object(
         None,
     )
     if existing_body_key:
-        # If the pre-populated template still contains unexpanded {{title}} / {{date}},
-        # expand placeholders safely against the submitted title and current time.
+        # Only re-expand {{title}} when the submitted body matches the server's
+        # blank-title expansion of raw_template, so literal {{...}} in user text
+        # is preserved verbatim.
         body_val = properties[existing_body_key]
-        if isinstance(body_val, str) and (
-            form_data.get("_template_applied") == "1"
-            or (raw_template and "{{title}}" in body_val)
-        ):
-            properties[existing_body_key] = ShapesService.render_body_template(
-                body_val,
-                title=submitted_title,
+        if isinstance(body_val, str) and raw_template:
+            blank_title_expansion = ShapesService.render_body_template(
+                raw_template,
                 type_label=type_label,
+                keep_missing_title=True,
             )
-    elif raw_template:
+            if body_val.replace("\r\n", "\n") == blank_title_expansion.replace(
+                "\r\n", "\n"
+            ):
+                properties[existing_body_key] = ShapesService.render_body_template(
+                    body_val,
+                    title=submitted_title,
+                    type_label=type_label,
+                )
+    elif raw_template and not template_applied and not submitted_body_present:
         target_body_pred = body_property_path or "urn:sempkm:body"
         rendered_body = ShapesService.render_body_template(
             raw_template,
@@ -2626,12 +2698,13 @@ async def get_object_history(
     decoded_iri = unquote(object_iri)
     if not _validate_iri(decoded_iri):
         raise HTTPException(status_code=400, detail="Invalid IRI")
+    validated_cursor = _validate_history_cursor(cursor)
 
     resolved_safe_id = safe_id or quote(decoded_iri, safe="").replace("%", "_")
 
     query_svc = EventQueryService(client)
     events, next_cursor = await query_svc.list_events(
-        cursor_timestamp=cursor,
+        cursor_timestamp=validated_cursor,
         object_iri=decoded_iri,
     )
 
@@ -2656,12 +2729,15 @@ async def get_object_history(
         else []
     )
 
-    # Check reversibility via build_compensation() (plus body.diff fallback)
+    # Check reversibility via _build_object_history_compensation()
     compensations = (
         await asyncio.gather(
             *[
                 _build_object_history_compensation(
-                    query_svc, d.summary.event_iri, d
+                    query_svc,
+                    d.summary.event_iri,
+                    d,
+                    target_object_iri=decoded_iri,
                 )
                 for d in details
             ]
@@ -2832,7 +2908,7 @@ async def get_object_history(
             "safe_id": resolved_safe_id,
             "history_entries": history_entries,
             "next_cursor": next_cursor,
-            "is_page_chunk": bool(cursor),
+            "is_page_chunk": bool(validated_cursor),
         },
     )
 
@@ -2878,7 +2954,7 @@ async def restore_object_history(
         )
 
     compensation = await _build_object_history_compensation(
-        query_svc, event_iri, detail
+        query_svc, event_iri, detail, target_object_iri=decoded_iri
     )
     if not compensation:
         raise HTTPException(

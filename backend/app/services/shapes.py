@@ -701,11 +701,11 @@ WHERE {{ ?s ?p ?o }}"""
 
         Unknown placeholders and arbitrary Python syntax are left untouched.
         """
-        if not template:
+        if not isinstance(template, str) or not template:
             return ""
         dt = now or datetime.now(timezone.utc)
-        clean_title = (title or "").strip()
-        clean_type = (type_label or "").strip()
+        clean_title = title.strip() if isinstance(title, str) else ""
+        clean_type = type_label.strip() if isinstance(type_label, str) else ""
 
         def _replace(match: re.Match[str]) -> str:
             key = match.group(1)

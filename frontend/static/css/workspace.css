@@ -3557,6 +3557,7 @@ tr:hover .rbox-edit-btn {
     color: var(--color-error-text);
 }
 
+.object-history-list,
 .object-history-entries {
     display: flex;
     flex-direction: column;
@@ -3638,7 +3639,6 @@ tr:hover .rbox-edit-btn {
 .object-history-load-more {
     display: flex;
     justify-content: center;
-    padding-top: 12px;
 }
 
 /* Legacy app-renderer tab compat (object_tab_app.html) */

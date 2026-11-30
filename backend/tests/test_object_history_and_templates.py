@@ -730,3 +730,415 @@ class TestObjectHistoryAndRestore:
                     assert r4.status_code == 400
         finally:
             await engine.dispose()
+
+
+# ---------------------------------------------------------------------------
+# Iteration 2 Regression Guards (Reviewer + Challenger findings)
+# ---------------------------------------------------------------------------
+
+
+class TestIteration2RegressionFixes:
+    def test_render_body_template_guards_non_string_magicmock(self):
+        assert ShapesService.render_body_template(MagicMock()) == ""
+        rendered = ShapesService.render_body_template(
+            "Hello {{title}} ({{type}})",
+            title=MagicMock(),
+            type_label=MagicMock(),
+        )
+        assert rendered == "Hello  ({{type}})"
+
+    async def test_create_object_tolerates_magicmock_shape_form(self):
+        mock_form = MagicMock()
+        mock_form.properties = []
+        shapes_svc = MagicMock()
+        shapes_svc.get_form_for_type = AsyncMock(return_value=mock_form)
+
+        created_iri = "https://example.org/data/Note/mock-safe-1"
+        fake_op = Operation(
+            operation_type="object.create",
+            affected_iris=[created_iri],
+            description="Created Note",
+            data_triples=[],
+        )
+        event_store = MagicMock()
+        event_store.commit = AsyncMock(
+            return_value=EventResult(
+                event_iri=URIRef("urn:sempkm:event:ev-mock-safe"),
+                timestamp="2026-11-30T12:00:00Z",
+                affected_iris=[created_iri],
+            )
+        )
+        label_svc = MagicMock()
+        label_svc.invalidate = MagicMock()
+        label_svc.resolve_batch = AsyncMock(return_value={created_iri: "Mock Safe"})
+        vq = MagicMock()
+        vq.enqueue = AsyncMock()
+        triplestore = MagicMock()
+        triplestore.query = AsyncMock(return_value={"results": {"bindings": []}})
+
+        app, engine, _ = await _make_test_app(
+            triplestore_client=triplestore,
+            shapes_service=shapes_svc,
+            label_service=label_svc,
+            event_store=event_store,
+            validation_queue=vq,
+        )
+        try:
+            with patch(
+                "app.commands.handlers.object_create.handle_object_create",
+                new_callable=AsyncMock,
+                return_value=fake_op,
+            ):
+                async with AsyncClient(
+                    transport=ASGITransport(app=app), base_url="http://t"
+                ) as client:
+                    resp = await client.post(
+                        "/browser/objects",
+                        data={
+                            "type_iri": "urn:sempkm:model:basic-pkm:Note",
+                            str(DCTERMS.title): "Mock Safe",
+                        },
+                    )
+            assert resp.status_code == 200
+        finally:
+            await engine.dispose()
+
+    async def test_compound_body_edge_create_restore_and_boundary_denial(self):
+        source_iri = "https://example.org/data/Note/source"
+        target_iri = "https://example.org/data/Note/target"
+        edge_iri = "urn:sempkm:edge:e1"
+        body_pred = "urn:sempkm:model:basic-pkm:body"
+        ev_diff_edge = "urn:sempkm:event:ev-body-diff-edge"
+        ev_set_edge = "urn:sempkm:event:ev-body-set-edge"
+
+        details = {
+            ev_diff_edge: EventDetail(
+                summary=EventSummary(
+                    event_iri=ev_diff_edge,
+                    timestamp="2026-11-30T15:00:00Z",
+                    operation_type="body.diff,edge.create",
+                    affected_iris=[source_iri, target_iri],
+                ),
+                data_triples=[
+                    (source_iri, "urn:sempkm:bodyDiff", "---\n+++\n-Before\n+See [[Target]]"),
+                    (source_iri, body_pred, "See [[Target]]"),
+                    (edge_iri, "urn:sempkm:source", source_iri),
+                    (edge_iri, "urn:sempkm:target", target_iri),
+                ],
+                data_triple_terms=[
+                    (URIRef(source_iri), URIRef("urn:sempkm:bodyDiff"), Literal("---\n+++\n-Before\n+See [[Target]]")),
+                    (URIRef(source_iri), URIRef(body_pred), Literal("See [[Target]]")),
+                    (URIRef(edge_iri), URIRef("urn:sempkm:source"), URIRef(source_iri)),
+                    (URIRef(edge_iri), URIRef("urn:sempkm:target"), URIRef(target_iri)),
+                ],
+                before_values={body_pred: "Before"},
+                new_values={
+                    "urn:sempkm:bodyDiff": "---\n+++\n-Before\n+See [[Target]]",
+                    body_pred: "See [[Target]]",
+                },
+                body_diff=[
+                    {"type": "remove", "text": "Before"},
+                    {"type": "add", "text": "See [[Target]]"},
+                ],
+            ),
+            ev_set_edge: EventDetail(
+                summary=EventSummary(
+                    event_iri=ev_set_edge,
+                    timestamp="2026-11-30T15:05:00Z",
+                    operation_type="body.set,edge.create",
+                    affected_iris=[source_iri, target_iri],
+                ),
+                data_triples=[
+                    (source_iri, body_pred, "Set with [[Target]]"),
+                    (edge_iri, "urn:sempkm:source", source_iri),
+                    (edge_iri, "urn:sempkm:target", target_iri),
+                ],
+                data_triple_terms=[
+                    (URIRef(source_iri), URIRef(body_pred), Literal("Set with [[Target]]")),
+                    (URIRef(edge_iri), URIRef("urn:sempkm:source"), URIRef(source_iri)),
+                    (URIRef(edge_iri), URIRef("urn:sempkm:target"), URIRef(target_iri)),
+                ],
+                before_values={},
+                new_values={body_pred: "Set with [[Target]]"},
+                body_diff=None,
+            ),
+        }
+
+        committed: list[Operation] = []
+
+        async def _commit(ops, **_kwargs):
+            committed.extend(ops)
+            return EventResult(
+                event_iri=URIRef("urn:sempkm:event:ev-undo-compound"),
+                timestamp="2026-11-30T16:00:00Z",
+                affected_iris=ops[0].affected_iris,
+            )
+
+        event_store = MagicMock()
+        event_store.commit = AsyncMock(side_effect=_commit)
+        label_svc = MagicMock()
+        label_svc.invalidate = MagicMock()
+        label_svc.resolve_batch = AsyncMock(return_value={source_iri: "Source", target_iri: "Target"})
+        shapes_svc = MagicMock()
+        shapes_svc.get_labels_for_predicates = AsyncMock(return_value={})
+        shapes_svc.get_helptext_for_predicates = AsyncMock(return_value={})
+        vq = MagicMock()
+        vq.enqueue = AsyncMock()
+        triplestore = MagicMock()
+        triplestore.query = AsyncMock(
+            return_value={"results": {"bindings": [{"old_value": {"value": "Recovered prior"}}]}}
+        )
+
+        app, engine, _ = await _make_test_app(
+            triplestore_client=triplestore,
+            shapes_service=shapes_svc,
+            event_store=event_store,
+            label_service=label_svc,
+            validation_queue=vq,
+        )
+        try:
+            with patch.object(
+                EventQueryService,
+                "get_event_detail",
+                new=AsyncMock(side_effect=lambda iri: details.get(iri)),
+            ), patch.object(
+                EventQueryService,
+                "list_events",
+                new=AsyncMock(return_value=([details[ev_diff_edge].summary], None)),
+            ):
+                async with AsyncClient(
+                    transport=ASGITransport(app=app), base_url="http://t"
+                ) as client:
+                    # 1. Source object restores body.diff,edge.create -> body.set inserting "Before"
+                    r_src = await client.post(
+                        f"/browser/objects/{source_iri}/history/restore",
+                        json={"event_iri": ev_diff_edge},
+                    )
+                    assert r_src.status_code == 200
+                    assert committed[-1].operation_type == "body.set"
+                    assert committed[-1].affected_iris == [source_iri]
+                    assert any(
+                        str(o) == "Before"
+                        for _s, _p, o in committed[-1].materialize_inserts
+                    )
+
+                    # 2. Source object restores body.set,edge.create (recovering prior value via _query_before_value)
+                    r_set = await client.post(
+                        f"/browser/objects/{source_iri}/history/restore",
+                        json={"event_iri": ev_set_edge},
+                    )
+                    assert r_set.status_code == 200
+                    assert committed[-1].operation_type == "body.set"
+                    assert any(
+                        str(o) == "Recovered prior"
+                        for _s, _p, o in committed[-1].materialize_inserts
+                    )
+
+                    # 3. Target object of the wikilink is denied (400) and commits nothing
+                    commit_count_before = len(committed)
+                    r_tgt = await client.post(
+                        f"/browser/objects/{target_iri}/history/restore",
+                        json={"event_iri": ev_diff_edge},
+                    )
+                    assert r_tgt.status_code == 400
+                    assert len(committed) == commit_count_before
+
+                    # 4. Target object history does not render a Restore button for source's body event
+                    r_hist_tgt = await client.get(
+                        f"/browser/objects/{target_iri}/history",
+                        params={"safe_id": "tgt_safe"},
+                    )
+                    assert r_hist_tgt.status_code == 200
+                    assert 'data-testid="history-restore-btn"' not in r_hist_tgt.text
+        finally:
+            await engine.dispose()
+
+    async def test_create_object_template_applied_preserves_empty_clear_and_literal_braces(self):
+        form = _make_note_form_with_template("# {{title}}\n\nCreated {{date}}")
+        shapes_svc = MagicMock()
+        shapes_svc.get_form_for_type = AsyncMock(return_value=form)
+        shapes_svc.get_property_shapes_for_types = AsyncMock(
+            return_value={p.path: p for p in form.properties}
+        )
+        label_svc = MagicMock()
+        label_svc.resolve_batch = AsyncMock(return_value={})
+        label_svc.invalidate = MagicMock()
+
+        captured_ops: list[Operation] = []
+
+        async def _commit(ops, **_kwargs):
+            captured_ops.extend(ops)
+            return EventResult(
+                event_iri=URIRef("urn:sempkm:event:ev-tpl-edge"),
+                timestamp="2026-11-30T12:00:00Z",
+                affected_iris=ops[0].affected_iris,
+            )
+
+        event_store = MagicMock()
+        event_store.commit = AsyncMock(side_effect=_commit)
+        vq = MagicMock()
+        vq.enqueue = AsyncMock()
+        triplestore = MagicMock()
+        triplestore.query = AsyncMock(return_value={"results": {"bindings": []}})
+
+        app, engine, _ = await _make_test_app(
+            triplestore_client=triplestore,
+            shapes_service=shapes_svc,
+            label_service=label_svc,
+            event_store=event_store,
+            validation_queue=vq,
+        )
+        try:
+            today = datetime.now(timezone.utc).date().isoformat()
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://t"
+            ) as client:
+                # 1. User clears pre-populated body to "" -> omitted (NOT overwritten by template)
+                r_empty = await client.post(
+                    "/browser/objects",
+                    data={
+                        "type_iri": "urn:sempkm:model:basic-pkm:Note",
+                        str(DCTERMS.title): "Intentionally Empty",
+                        "_template_applied": "1",
+                        "urn:sempkm:model:basic-pkm:body": "",
+                    },
+                )
+                assert r_empty.status_code == 200
+                body_triples_empty = [
+                    str(o)
+                    for _s, p, o in captured_ops[-1].data_triples
+                    if str(p) == "urn:sempkm:model:basic-pkm:body"
+                ]
+                assert body_triples_empty == []
+
+                # 2. User types custom body with literal {{date}} -> preserved verbatim
+                r_literal = await client.post(
+                    "/browser/objects",
+                    data={
+                        "type_iri": "urn:sempkm:model:basic-pkm:Note",
+                        str(DCTERMS.title): "Template Docs",
+                        "_template_applied": "1",
+                        "urn:sempkm:model:basic-pkm:body": "Use {{date}} syntax in templates.",
+                    },
+                )
+                assert r_literal.status_code == 200
+                body_triples_literal = [
+                    str(o)
+                    for _s, p, o in captured_ops[-1].data_triples
+                    if str(p) == "urn:sempkm:model:basic-pkm:body"
+                ]
+                assert body_triples_literal == ["Use {{date}} syntax in templates."]
+
+                # 3. Unedited blank-title template expansion (even with CRLF) expands {{title}}
+                r_unmodified = await client.post(
+                    "/browser/objects",
+                    data={
+                        "type_iri": "urn:sempkm:model:basic-pkm:Note",
+                        str(DCTERMS.title): "Filled Title",
+                        "_template_applied": "1",
+                        "urn:sempkm:model:basic-pkm:body": f"# {{{{title}}}}\r\n\r\nCreated {today}",
+                    },
+                )
+                assert r_unmodified.status_code == 200
+                body_triples_unmodified = [
+                    str(o)
+                    for _s, p, o in captured_ops[-1].data_triples
+                    if str(p) == "urn:sempkm:model:basic-pkm:body"
+                ]
+                assert body_triples_unmodified == [f"# Filled Title\r\n\r\nCreated {today}"]
+        finally:
+            await engine.dispose()
+
+    async def test_get_object_history_rejects_invalid_cursor_and_accepts_iso_cursor(self):
+        obj_iri = "https://example.org/data/Note/n1"
+        triplestore = MagicMock()
+        shapes_svc = MagicMock()
+        shapes_svc.get_labels_for_predicates = AsyncMock(return_value={})
+        shapes_svc.get_helptext_for_predicates = AsyncMock(return_value={})
+        label_svc = MagicMock()
+        label_svc.resolve_batch = AsyncMock(return_value={obj_iri: "Note"})
+
+        app, engine, _ = await _make_test_app(
+            triplestore_client=triplestore,
+            shapes_service=shapes_svc,
+            label_service=label_svc,
+        )
+        try:
+            with patch.object(
+                EventQueryService,
+                "list_events",
+                new=AsyncMock(return_value=([], None)),
+            ) as mock_list:
+                async with AsyncClient(
+                    transport=ASGITransport(app=app), base_url="http://t"
+                ) as client:
+                    bad_injection = await client.get(
+                        f"/browser/objects/{obj_iri}/history",
+                        params={"cursor": '2026-01-01T00:00:00Z"^^xsd:dateTime) || true || ("'},
+                    )
+                    assert bad_injection.status_code == 400
+
+                    bad_plain = await client.get(
+                        f"/browser/objects/{obj_iri}/history",
+                        params={"cursor": "not-a-timestamp"},
+                    )
+                    assert bad_plain.status_code == 400
+                    mock_list.assert_not_called()
+
+                    valid_resp = await client.get(
+                        f"/browser/objects/{obj_iri}/history",
+                        params={"cursor": "2026-11-30T15:00:00Z"},
+                    )
+                    assert valid_resp.status_code == 200
+                    mock_list.assert_awaited_once_with(
+                        cursor_timestamp="2026-11-30T15:00:00Z",
+                        object_iri=obj_iri,
+                    )
+        finally:
+            await engine.dispose()
+
+    async def test_create_form_renders_textarea_for_hash_body_predicate(self):
+        hash_body_path = "https://example.org/vocab#body"
+        form = NodeShapeForm(
+            shape_iri="urn:test:HashTypeShape",
+            target_class="urn:test:HashType",
+            label="Hash Type Shape",
+            groups=[],
+            properties=[
+                PropertyShape(
+                    path=str(DCTERMS.title),
+                    name="Title",
+                    datatype=str(XSD.string),
+                    min_count=1,
+                    max_count=1,
+                ),
+                PropertyShape(
+                    path=hash_body_path,
+                    name="Markdown Content",
+                    datatype=str(XSD.string),
+                    max_count=1,
+                ),
+            ],
+            body_template="# {{title}}\n\nHash body",
+        )
+        shapes_svc = MagicMock()
+        shapes_svc.get_form_for_type = AsyncMock(return_value=form)
+        label_svc = MagicMock()
+        label_svc.resolve_batch = AsyncMock(return_value={})
+
+        app, engine, _ = await _make_test_app(
+            shapes_service=shapes_svc, label_service=label_svc
+        )
+        try:
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://t"
+            ) as client:
+                resp = await client.get(
+                    "/browser/objects/new",
+                    params={"type": "urn:test:HashType"},
+                )
+            assert resp.status_code == 200
+            assert f'<textarea name="{hash_body_path}"' in resp.text
+            assert 'data-testid="starter-body-textarea"' not in resp.text
+        finally:
+            await engine.dispose()
