@@ -20,7 +20,8 @@
    * @param {HTMLElement} boardEl - The .bmc-board container
    */
   function initBMC(boardEl) {
-    if (!boardEl) return;
+    if (!boardEl || boardEl.dataset.bmcInit) return;
+    boardEl.dataset.bmcInit = '1';
 
     /* Attach textarea listeners */
     boardEl.querySelectorAll('.bmc-item-textarea').forEach(function (textarea) {
@@ -76,6 +77,8 @@
     var iri = _getIri(textarea);
     if (!iri) return;
 
+    var boardEl = textarea.closest('.bmc-board');
+    var predicate = textarea.dataset.contentPredicate || (boardEl && boardEl.dataset.contentPredicate) || SECTION_CONTENT_PREDICATE;
     var content = textarea.value;
     var payload = {
       command: 'object.patch',
@@ -84,7 +87,7 @@
         properties: {}
       }
     };
-    payload.params.properties[SECTION_CONTENT_PREDICATE] = content;
+    payload.params.properties[predicate] = content;
 
     apiFetch('/api/commands', {
       method: 'POST',

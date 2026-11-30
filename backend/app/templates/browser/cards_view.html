@@ -26,11 +26,45 @@
 <div class="flip-card" data-iri="{{ card.iri }}" data-testid="card-item">
     <div class="flip-card-inner">
         <div class="flip-card-front">
+            <div class="card-front-header">
+                {% if card.type_label %}
+                <span class="card-type-chip" style="--type-color: {{ card.type_icon.color if card.type_icon else '' }}">
+                    {% if card.type_icon %}<i data-lucide="{{ card.type_icon.icon }}"></i>{% endif %}
+                    <span>{{ card.type_label }}</span>
+                </span>
+                {% else %}
+                <span class="card-type-chip-spacer"></span>
+                {% endif %}
+                <div class="card-front-actions">
+                    <button type="button" class="card-btn card-btn-focus" data-action="focus-card" title="Focus card" aria-label="Focus card">&#x26F6;</button>
+                    <button type="button" class="card-btn card-btn-flip" data-action="flip-card" title="Flip card" aria-label="Flip card">&#x21BB;</button>
+                </div>
+            </div>
             <div class="card-title" role="button" tabindex="0"
                  data-action="open-tab" data-iri="{{ card.iri }}" data-label="{{ card.label }}">{{ card.label }}</div>
+            {% if card.snippet %}
             <div class="card-snippet">{{ card.snippet }}</div>
-            <button type="button" class="card-btn card-btn-focus" data-action="focus-card" title="Focus card" aria-label="Focus card">&#x26F6;</button>
-            <button type="button" class="card-btn card-btn-flip" data-action="flip-card" title="Flip card" aria-label="Flip card">&#x21BB;</button>
+            {% endif %}
+            <div class="card-meta-footer">
+                {% if card.tags %}
+                <div class="card-tags">
+                    {% for tag in card.tags[:2] %}
+                    <span class="card-tag-chip">#{{ tag }}</span>
+                    {% endfor %}
+                    {% if card.tags|length > 2 %}
+                    <span class="card-tag-more">+{{ card.tags|length - 2 }}</span>
+                    {% endif %}
+                </div>
+                {% endif %}
+                <div class="card-meta-stats">
+                    {% if card.modified %}
+                    <span class="card-modified" title="Modified">{{ card.modified }}</span>
+                    {% endif %}
+                    <span class="card-rel-count" title="Relations ({{ card.relation_count | default(0) }})">
+                        <i data-lucide="link"></i><span>{{ card.relation_count | default(0) }}</span>
+                    </span>
+                </div>
+            </div>
         </div>
         <div class="flip-card-back">
             <div class="card-back-header">

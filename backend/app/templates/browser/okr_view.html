@@ -79,6 +79,11 @@
     {% endif %}
 </div>
 
+{% elif has_structure | default(false) %}
+<div class="view-empty-state">
+    <p>No Key Results found yet. Create Key Result items linked to an Objective to track progress.</p>
+</div>
+
 {% else %}
 <div class="view-empty-state">
     <p>Select a type with currentValue/targetValue properties to use OKR View.</p>
@@ -89,9 +94,10 @@
 <script>
 (function() {
     function _boot() {
-        var board = document.querySelector('.okr-board');
-        if (board && window.SemPKM && typeof SemPKM.initOKR === 'function') {
-            SemPKM.initOKR(board);
+        if (window.SemPKM && typeof SemPKM.initOKR === 'function') {
+            document.querySelectorAll('.okr-board').forEach(function(board) {
+                SemPKM.initOKR(board);
+            });
         }
     }
     if (window.SemPKM && typeof SemPKM.initOKR === 'function') {

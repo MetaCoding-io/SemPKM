@@ -940,7 +940,7 @@ WHERE {{
                 elif p == "http://purl.org/dc/terms/description":
                     desc_by_subject[s] = o_val
 
-        # Fetch outbound relationships (IRI objects, not literals)
+        # Fetch outbound relationships (IRI objects, including rdf:type for card type chip)
         out_query = f"""PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 SELECT ?s ?predicate ?object
 FROM <{CURRENT_GRAPH}>
@@ -948,7 +948,6 @@ WHERE {{
   VALUES ?s {{ {values_clause} }}
   ?s ?predicate ?object .
   FILTER(isIRI(?object))
-  FILTER(?predicate != rdf:type)
 }}"""
 
         try:
@@ -958,11 +957,18 @@ WHERE {{
             logger.warning("Outbound query failed for cards view spec %s", spec.spec_iri, exc_info=True)
             out_bindings = []
 
+        rdf_type_iri = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+        types_by_subject: dict[str, list[str]] = {iri: [] for iri in subject_iris}
         outbound_by_subject: dict[str, list[tuple[str, str]]] = {iri: [] for iri in subject_iris}
         for b in out_bindings:
             s = b["s"]["value"]
             pred = b["predicate"]["value"]
             obj = b["object"]["value"]
+            if pred == rdf_type_iri:
+                if s in types_by_subject and obj not in types_by_subject[s]:
+                    types_by_subject[s].append(obj)
+                    all_iris_to_resolve.add(obj)
+                continue
             if s in outbound_by_subject:
                 outbound_by_subject[s].append((pred, obj))
                 all_iris_to_resolve.add(pred)
@@ -999,30 +1005,69 @@ WHERE {{
         # Resolve all labels in one batch
         labels = await self._label_service.resolve_batch(list(all_iris_to_resolve)) if all_iris_to_resolve else {}
 
+        _dcterms_modified = "http://purl.org/dc/terms/modified"
+        _dcterms_created = "http://purl.org/dc/terms/created"
+
+        def _format_card_date(raw_val: str) -> str:
+            if not raw_val:
+                return ""
+            try:
+                dt = datetime.fromisoformat(raw_val.replace("Z", "+00:00"))
+                return dt.strftime("%b %d, %Y")
+            except (ValueError, TypeError):
+                return raw_val[:10]
+
+        def _clean_excerpt(raw_val: str) -> str:
+            # Strip basic markdown prefixes/linebreaks for a clean 2-line excerpt
+            collapsed = " ".join(re.sub(r"[#*_`>]+", "", raw_val).split())
+            if len(collapsed) > 180:
+                return collapsed[:180].rstrip() + "..."
+            return collapsed
+
         # Build card data
         cards: list[dict] = []
         for iri in subject_iris:
             # Snippet: prefer body, fallback to description
             snippet = ""
             if iri in body_by_subject:
-                snippet = body_by_subject[iri][:300]
-                if len(body_by_subject[iri]) > 300:
-                    snippet += "..."
+                snippet = _clean_excerpt(body_by_subject[iri])
             elif iri in desc_by_subject:
-                snippet = desc_by_subject[iri][:300]
-                if len(desc_by_subject[iri]) > 300:
-                    snippet += "..."
+                snippet = _clean_excerpt(desc_by_subject[iri])
 
-            # Properties list (name/value pairs with resolved labels)
+            # Type chip info
+            card_types = types_by_subject.get(iri, [])
+            type_iri = card_types[0] if card_types else (spec.target_class or "")
+            type_label = labels.get(type_iri, _local_name(type_iri)) if type_iri else ""
+            if type_label.endswith(" Shape") and len(type_label) > 6:
+                type_label = type_label[:-6]
+
+            # Tags, modified date, and properties list
+            tags: list[str] = []
+            seen_tags: set[str] = set()
+            modified_raw = ""
+            created_raw = ""
             properties = []
             for p, v in props_by_subject[iri]:
                 # Skip body predicates and rdf:type from property display
                 if p == "http://www.w3.org/1999/02/22-rdf-syntax-ns#type" or _is_body_predicate(p):
                     continue
+                local_p = _local_name(p).lower()
+                if local_p in ("tags", "keywords", "tag"):
+                    for part in v.split(","):
+                        cleaned_tag = part.strip().lstrip("#")
+                        if cleaned_tag and cleaned_tag not in seen_tags:
+                            seen_tags.add(cleaned_tag)
+                            tags.append(cleaned_tag)
+                if p == _dcterms_modified and not modified_raw:
+                    modified_raw = v
+                elif p == _dcterms_created and not created_raw:
+                    created_raw = v
                 properties.append({
                     "name": labels.get(p, _local_name(p)),
                     "value": v,
                 })
+
+            modified_display = _format_card_date(modified_raw or created_raw)
 
             # Outbound relations
             outbound_relations = []
@@ -1044,10 +1089,17 @@ WHERE {{
                     "direction": "inbound",
                 })
 
+            relation_count = len(outbound_relations) + len(inbound_relations)
+
             cards.append({
                 "iri": iri,
                 "label": labels.get(iri, _local_name(iri)),
+                "type_iri": type_iri,
+                "type_label": type_label,
                 "snippet": snippet,
+                "tags": tags,
+                "modified": modified_display,
+                "relation_count": relation_count,
                 "properties": properties,
                 "outbound_relations": outbound_relations,
                 "inbound_relations": inbound_relations,
@@ -2587,12 +2639,29 @@ WHERE {{
         )
         return section_prop, canvas_prop
 
+    async def _detect_bmc_content_path(self, type_iri: str) -> str:
+        """Detect the section content predicate IRI for a 9-box canvas item type."""
+        default_path = "urn:sempkm:model:business-planning:sectionContent"
+        if self._shapes_service:
+            try:
+                form = await self._shapes_service.get_form_for_type(type_iri)
+                if form:
+                    for prop in form.properties:
+                        if not prop.target_class and "content" in _local_name(prop.path).lower():
+                            return prop.path
+            except Exception:
+                logger.debug("_detect_bmc_content_path: shapes lookup failed for %s", type_iri)
+        if "leancanvas" in type_iri.lower():
+            return "urn:sempkm:model:business-planning:leanSectionContent"
+        return default_path
+
     @staticmethod
     def _build_bmc_select(
         type_iri: str,
         section_path: str,
         canvas_path: str | None = None,
         scope_filter: str | None = None,
+        content_path: str = "urn:sempkm:model:business-planning:sectionContent",
     ) -> str:
         """Build a SELECT query that fetches BMC section data.
 
@@ -2604,6 +2673,7 @@ WHERE {{
             section_path: The property IRI for the sectionType field.
             canvas_path: Optional property IRI for the canvas link.
             scope_filter: Optional SPARQL WHERE body for scope filtering.
+            content_path: Property IRI for the section content field.
 
         Returns:
             SPARQL SELECT query string.
@@ -2627,7 +2697,7 @@ WHERE {{
             f"  ?s {safe_iri(section_path)} ?sectionType .\n"
             f"{scope_clause}"
             "  OPTIONAL { ?s rdfs:label|dcterms:title ?label }\n"
-            "  OPTIONAL { ?s <urn:sempkm:model:business-planning:sectionContent> ?sectionContent }\n"
+            f"  OPTIONAL {{ ?s {safe_iri(content_path)} ?sectionContent }}\n"
             f"{canvas_clause}"
             "}"
         )
@@ -2638,21 +2708,35 @@ WHERE {{
         section_prop: "PropertyShape",
         canvas_prop: "PropertyShape | None",
         scope_filter: str | None = None,
+        content_path: str | None = None,
     ) -> dict:
-        """Execute a BMC grouping query and return bucketed section data.
+        """Execute a BMC / Lean Canvas grouping query and return bucketed section data.
 
         Groups results into 9 section buckets keyed by sectionType value.
-        Items whose sectionType doesn't match any known bucket are skipped.
+        Supports both Business Model Canvas (kebab-case sectionType) and
+        Lean Canvas (title-case leanSectionType) via ``section_prop.in_values``.
 
         Returns:
-            ``{"sections": [...], "section_types": {...}, "total": N}``
+            ``{"sections": [...], "section_types": {...}, "content_predicate": str, "total": N}``
             where each section has ``type``, ``label``, and ``items``.
         """
+        resolved_content_path = content_path or await self._detect_bmc_content_path(type_iri)
+
+        if (
+            section_prop.in_values
+            and len(section_prop.in_values) == 9
+            and not set(section_prop.in_values).issubset(self.BMC_SECTION_TYPES.keys())
+        ):
+            section_types_map = {val: val for val in section_prop.in_values}
+        else:
+            section_types_map = dict(self.BMC_SECTION_TYPES)
+
         query = self._build_bmc_select(
             type_iri,
             section_prop.path,
             canvas_path=canvas_prop.path if canvas_prop else None,
             scope_filter=scope_filter,
+            content_path=resolved_content_path,
         )
         scoped = scope_to_current_graph(query)
 
@@ -2667,9 +2751,10 @@ WHERE {{
             return {
                 "sections": [
                     {"type": st, "label": lbl, "items": []}
-                    for st, lbl in self.BMC_SECTION_TYPES.items()
+                    for st, lbl in section_types_map.items()
                 ],
-                "section_types": dict(self.BMC_SECTION_TYPES),
+                "section_types": dict(section_types_map),
+                "content_predicate": resolved_content_path,
                 "total": 0,
             }
 
@@ -2677,7 +2762,7 @@ WHERE {{
 
         # Build section buckets keyed by sectionType value
         buckets: dict[str, list[dict]] = {
-            st: [] for st in self.BMC_SECTION_TYPES
+            st: [] for st in section_types_map
         }
         seen: set[str] = set()
 
@@ -2708,7 +2793,7 @@ WHERE {{
                 "label": lbl,
                 "items": buckets[st],
             }
-            for st, lbl in self.BMC_SECTION_TYPES.items()
+            for st, lbl in section_types_map.items()
         ]
 
         total = len(seen)
@@ -2720,7 +2805,8 @@ WHERE {{
 
         return {
             "sections": sections,
-            "section_types": dict(self.BMC_SECTION_TYPES),
+            "section_types": dict(section_types_map),
+            "content_predicate": resolved_content_path,
             "total": total,
         }
 

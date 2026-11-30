@@ -10,7 +10,8 @@
   'use strict';
 
   function initQuadrant(boardEl) {
-    if (!boardEl) return;
+    if (!boardEl || boardEl.dataset.quadrantInit) return;
+    boardEl.dataset.quadrantInit = '1';
 
     boardEl.querySelectorAll('.quadrant-card').forEach(function (card) {
       card.addEventListener('dragstart', onDragStart, false);

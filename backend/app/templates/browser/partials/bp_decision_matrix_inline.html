@@ -1,0 +1,89 @@
+{# Inline weighted scoring table for DecisionMatrix containers (supports partial/zero scores). #}
+<link rel="stylesheet" href="{{ 'decision-matrix.css' | asset_url }}">
+<section class="bp-inline-container bp-inline-dm" data-testid="bp-inline-view" data-bp-kind="decision-matrix">
+  {% include "browser/partials/_bp_inline_header.html" %}
+
+  {% if bp_inline.alternatives or bp_inline.criteria %}
+  <div class="dm-board bp-inline-board" data-type-iri="{{ bp_inline.item_type_iri }}">
+    {% if bp_inline.total_scores == 0 %}
+    <div class="bp-inline-subhint">
+      Criteria and/or Alternatives are linked, but no Scores exist yet. Create <strong>Score</strong> objects to rate each Alternative on each Criterion.
+    </div>
+    {% endif %}
+    <div class="dm-table-wrapper">
+      <table class="dm-table">
+        <thead>
+          <tr>
+            <th class="dm-th-rank">#</th>
+            <th class="dm-th-alternative">Alternative</th>
+            {% for crit in bp_inline.criteria %}
+            <th class="dm-th-criterion" data-crit-iri="{{ crit['iri'] }}">
+              <span class="bp-inline-crit-link" data-action="open-tab" data-iri="{{ crit['iri'] }}" data-label="{{ crit['title'] }}">{{ crit['title'] }}</span>
+              <span class="dm-weight-badge">w={{ crit['weight'] }}</span>
+            </th>
+            {% endfor %}
+            <th class="dm-th-total">Weighted Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% if bp_inline.alternatives %}
+            {% for alt in bp_inline.alternatives %}
+            <tr class="dm-row" data-iri="{{ alt['iri'] }}" data-rank="{{ alt['rank'] }}">
+              <td class="dm-cell-rank">
+                {% if bp_inline.total_scores > 0 %}
+                  {% if alt['rank'] == 1 %}🥇
+                  {% elif alt['rank'] == 2 %}🥈
+                  {% elif alt['rank'] == 3 %}🥉
+                  {% else %}{{ alt['rank'] }}{% endif %}
+                {% else %}
+                  —
+                {% endif %}
+              </td>
+              <td class="dm-cell-alternative">
+                <span class="dm-alt-title"
+                      data-action="open-tab" data-iri="{{ alt['iri'] }}" data-label="{{ alt['title'] }}">
+                  {{ alt['title'] }}
+                </span>
+              </td>
+              {% for crit in bp_inline.criteria %}
+              <td class="dm-cell-score" data-crit-iri="{{ crit['iri'] }}">
+                {{ alt['scores'].get(crit['iri'], '-') }}
+              </td>
+              {% endfor %}
+              <td class="dm-cell-total">
+                <strong>{{ alt['weighted_score'] }}</strong>
+              </td>
+            </tr>
+            {% endfor %}
+          {% else %}
+            <tr>
+              <td colspan="{{ 3 + (bp_inline.criteria | length) }}" class="bp-inline-empty-cell">
+                No Alternatives linked yet — add Alternatives to score against your Criteria.
+              </td>
+            </tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+</section>
+<script>
+(function() {
+  function _boot() {
+    if (window.SemPKM && typeof SemPKM.initDecisionMatrix === 'function') {
+      document.querySelectorAll('.dm-board').forEach(function(board) {
+        SemPKM.initDecisionMatrix(board);
+      });
+    }
+  }
+  if (window.SemPKM && typeof SemPKM.initDecisionMatrix === 'function') {
+    _boot();
+  } else {
+    var s = document.createElement('script');
+    s.src = {{ 'decision-matrix.js' | asset_url | tojson }};
+    s.onload = _boot;
+    document.head.appendChild(s);
+  }
+})();
+</script>

@@ -573,6 +573,7 @@ function _applyFormatting(view, action) {
   var selectedText = state.sliceDoc(selection.from, selection.to);
 
   var replacement = '';
+  var nextAnchor = null;
   switch (action) {
     case 'bold':
       replacement = '**' + (selectedText || 'bold text') + '**';
@@ -588,6 +589,11 @@ function _applyFormatting(view, action) {
         ? selectedText.split('\n').map(function (line) { return '- ' + line; }).join('\n')
         : '- list item';
       break;
+    case 'ordered-list':
+      replacement = selectedText
+        ? selectedText.split('\n').map(function (line, i) { return (i + 1) + '. ' + line; }).join('\n')
+        : '1. list item';
+      break;
     case 'quote':
       replacement = selectedText
         ? selectedText.split('\n').map(function (line) { return '> ' + line; }).join('\n')
@@ -599,13 +605,26 @@ function _applyFormatting(view, action) {
     case 'link':
       replacement = '[' + (selectedText || 'link text') + '](url)';
       break;
+    case 'link-to-object':
+      if (selectedText) {
+        replacement = '[[' + selectedText + ']]';
+        nextAnchor = selection.from + 2 + selectedText.length;
+      } else {
+        replacement = '[[';
+        nextAnchor = selection.from + 2;
+      }
+      break;
     default:
       return false;
   }
 
-  view.dispatch({
+  var tx = {
     changes: { from: selection.from, to: selection.to, insert: replacement }
-  });
+  };
+  if (nextAnchor !== null) {
+    tx.selection = { anchor: nextAnchor };
+  }
+  view.dispatch(tx);
   view.focus();
   return true;
 }

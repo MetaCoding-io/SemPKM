@@ -86,7 +86,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 |--------|---------|
 | `services` | Domain service singletons: labels, shapes, validation (with `ont_graph` + inferred graph), webhooks, settings, search (Lucene), LLM connection, marketplace registry, ops log, email, icons, prefixes |
 | `models` | Mental Model loader, registry, manifest validation, bundled-model discovery, versioned data migrations (`migrations.py`) |
-| `views` | ViewSpec service + paginated SPARQL query execution for all view renderers |
+| `views` | ViewSpec service + paginated SPARQL query execution for all view renderers (including compact Cards metadata and custom model renderer routes `/browser/views/{quadrant,bmc,okr,decision-matrix}/{spec_iri}` with `LeanCanvasSection` support) |
 | `validation` | Background SHACL validation queue (asyncio worker) |
 | `inference` | OWL 2 RL forward-chaining inference engine |
 | `lint` | Structured SHACL lint results (paginated API, SSE stream) |
@@ -105,7 +105,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 
 | Module | Purpose |
 |--------|---------|
-| `browser` | Main IDE-style workspace (nav tree, object tabs, forms, views, lint, explorer configs) plus Workspace Home, Quick Capture, Daily Notes, object suggest & PKM Part 2 wikilink/embed/tooltip/unlinked-mentions endpoints (`browser/quickwins.py`: `/browser/home`, `/browser/quick-capture`, `/api/objects/suggest`; `browser/daily_notes.py`: `/browser/daily-notes/*`; `browser/objects.py` + `browser/_wikilinks.py`: `/browser/objects/{iri}/body` edge sync, `/browser/wikilinks/create-note`, `/browser/embed/note`, `/browser/tooltip/{iri}`, `/browser/relations/{iri}`, `/browser/relations/link-mention`) |
+| `browser` | Main IDE-style workspace (nav tree, object tabs, forms, views, lint, explorer configs) plus Workspace Home, Quick Capture, Daily Notes, object suggest & PKM Part 2 wikilink/embed/tooltip/unlinked-mentions endpoints (`browser/quickwins.py`: `/browser/home`, `/browser/quick-capture`, `/api/objects/suggest`; `browser/daily_notes.py`: `/browser/daily-notes/*`; `browser/objects.py` + `browser/_wikilinks.py` + `browser/_bp_inline.py`: `/browser/objects/{iri}/body` edge sync, `/browser/wikilinks/create-note`, `/browser/embed/note`, `/browser/tooltip/{iri}`, `/browser/relations/{iri}`, `/browser/relations/link-mention`, inline Business Planning container views for all 15 frameworks) |
 | `admin` | Admin portal (models + marketplace, webhooks, users, teams, API keys, applications, federation SPARQL-endpoint allowlist) |
 | `shell` | Top-level navigation pages, Docs & Tutorials hub (`GUIDE_SECTIONS` chapter registry) |
 | `debug` | SPARQL console, command executor (dev only) |
@@ -195,7 +195,7 @@ Mental Models are pluggable domain schemas containing:
 | `zettelkasten` | Zettelkasten note-taking (fleeting/literature/permanent notes) |
 | `research` | Research workflow (papers, claims, research questions) |
 | `crm` | Contacts, companies, deals, interactions |
-| `business-planning` | OKRs, Business Model Canvas, decision matrices |
+| `business-planning` | 15 strategic frameworks: 6 Quadrant matrices, Business Model & Lean Canvases, OKRs, Decision Matrices, Porter's Five Forces, PESTLE, Balanced Scorecard, RACI Matrix, and Value Chain (with inline container read views) |
 | `ppv` | Pillars–Pipelines–Vaults personal productivity |
 | `rss-feeds` | Types backing the RSS Reader app |
 | `media-scheduler` | Types backing the Media Scheduler app |

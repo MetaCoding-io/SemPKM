@@ -1,0 +1,122 @@
+{# Inline visual renderers for Porter's Five Forces, PESTLE Analysis, Balanced Scorecard, RACI Matrix, and Value Chain containers. #}
+<section class="bp-inline-container bp-inline-{{ bp_inline.kind }}" data-testid="bp-inline-view" data-bp-kind="{{ bp_inline.kind }}">
+  {% include "browser/partials/_bp_inline_header.html" %}
+
+  {% if bp_inline.kind == 'raci' %}
+    {% if bp_inline.raci_activities and bp_inline.raci_people %}
+    <div class="bp-raci-wrapper">
+      <table class="bp-raci-table">
+        <thead>
+          <tr>
+            <th class="bp-raci-activity-col">Activity</th>
+            {% for person in bp_inline.raci_people %}
+            <th>{{ person }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for activity in bp_inline.raci_activities %}
+          <tr>
+            <td class="bp-raci-activity-cell">{{ activity }}</td>
+            {% for person in bp_inline.raci_people %}
+            {% set cell_entries = bp_inline.raci_grid.get(activity, {}).get(person, []) %}
+            <td class="bp-raci-role-cell">
+              {% if cell_entries %}
+                {% for entry in cell_entries %}
+                <span class="bp-raci-badge bp-raci-badge--{{ entry.code | lower }}"
+                      role="button" tabindex="0"
+                      title="{{ entry.title }} ({{ entry.role }})"
+                      data-action="open-tab" data-iri="{{ entry.iri }}" data-label="{{ entry.title }}">
+                  {{ entry.code }}
+                </span>
+                {% endfor %}
+              {% else %}
+                <span class="bp-raci-empty">—</span>
+              {% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% elif bp_inline.raci_entries %}
+    <div class="bp-framework-list">
+      {% for entry in bp_inline.raci_entries %}
+      <div class="bp-framework-card" data-iri="{{ entry.iri }}">
+        <div class="bp-framework-card-top">
+          <span class="bp-framework-card-title" data-action="open-tab" data-iri="{{ entry.iri }}" data-label="{{ entry.title }}">{{ entry.title }}</span>
+          {% if entry.role %}<span class="bp-raci-badge bp-raci-badge--{{ entry.code | lower }}">{{ entry.role }}</span>{% endif %}
+        </div>
+        {% if entry.activity or entry.person %}
+        <div class="bp-framework-card-meta">{{ entry.activity }}{% if entry.activity and entry.person %} · {% endif %}{{ entry.person }}</div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+  {% elif bp_inline.kind == 'value-chain' %}
+    <div class="bp-vc-stack">
+      {% for group in bp_inline.groups %}
+      <div class="bp-vc-tier bp-vc-tier--{{ group.name | lower }}">
+        <div class="bp-framework-bucket-header">
+          <span class="bp-framework-bucket-title">{{ group.name }} Activities</span>
+          <span class="bp-framework-bucket-count">{{ group['items'] | length }}</span>
+        </div>
+        <div class="bp-vc-items">
+          {% if group['items'] %}
+            {% for item in group['items'] %}
+            <div class="bp-framework-card" data-iri="{{ item.iri }}">
+              <div class="bp-framework-card-top">
+                <span class="bp-framework-card-title" data-action="open-tab" data-iri="{{ item.iri }}" data-label="{{ item.title }}">{{ item.title }}</span>
+                {% if item.subcat %}<span class="bp-framework-pill">{{ item.subcat }}</span>{% endif %}
+              </div>
+              {% if item.description %}<p class="bp-framework-card-desc">{{ item.description }}</p>{% endif %}
+            </div>
+            {% endfor %}
+          {% else %}
+            <div class="bp-framework-bucket-empty">No {{ group.name | lower }} activities yet</div>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+  {% else %}
+    {# Porter's Five Forces (5 buckets), PESTLE (6 buckets), Balanced Scorecard (4 buckets) #}
+    <div class="bp-framework-grid bp-framework-grid--{{ bp_inline.kind }}">
+      {% for group in bp_inline.groups %}
+      <div class="bp-framework-bucket">
+        <div class="bp-framework-bucket-header">
+          <span class="bp-framework-bucket-title">{{ group.name }}</span>
+          <span class="bp-framework-bucket-count">{{ group['items'] | length }}</span>
+        </div>
+        <div class="bp-framework-bucket-body">
+          {% if group['items'] %}
+            {% for item in group['items'] %}
+            <div class="bp-framework-card" data-iri="{{ item.iri }}">
+              <div class="bp-framework-card-top">
+                <span class="bp-framework-card-title" data-action="open-tab" data-iri="{{ item.iri }}" data-label="{{ item.title }}">{{ item.title }}</span>
+                {% if item.metric %}
+                <span class="bp-intensity-badge bp-intensity--{{ item.metric | lower }}">{{ item.metric }}</span>
+                {% endif %}
+              </div>
+              {% if item.measure or item.target %}
+              <div class="bp-framework-card-meta">
+                {% if item.measure %}<span>Measure: {{ item.measure }}</span>{% endif %}
+                {% if item.target %}<span>Target: {{ item.target }}</span>{% endif %}
+              </div>
+              {% endif %}
+              {% if item.description %}<p class="bp-framework-card-desc">{{ item.description }}</p>{% endif %}
+            </div>
+            {% endfor %}
+          {% else %}
+            <div class="bp-framework-bucket-empty">No items</div>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+</section>

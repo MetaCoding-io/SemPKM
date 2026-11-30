@@ -1,0 +1,40 @@
+{# Shared header and empty-state workflow guidance for inline Business Planning container renderers. #}
+<div class="bp-inline-header">
+  <div class="bp-inline-title-group">
+    <span class="bp-inline-badge">{{ bp_inline.framework_label }}</span>
+    <span class="bp-inline-count">{{ bp_inline.total }} item{{ '' if bp_inline.total == 1 else 's' }}</span>
+  </div>
+  <div class="bp-inline-actions">
+    {% if bp_inline.extra_create_buttons %}
+      {% for btn in bp_inline.extra_create_buttons %}
+      <button type="button" class="btn btn-sm btn-secondary bp-inline-add-btn"
+              data-action="call" data-fn="showCreateFormForType"
+              data-arg0="{{ btn.type }}" data-arg1="{{ btn.label }}"
+              data-testid="bp-create-{{ btn.label | lower | replace(' ', '-') }}">
+        + {{ btn.label }}
+      </button>
+      {% endfor %}
+    {% else %}
+      <button type="button" class="btn btn-sm btn-secondary bp-inline-add-btn"
+              data-action="call" data-fn="showCreateFormForType"
+              data-arg0="{{ bp_inline.item_type_iri }}" data-arg1="{{ bp_inline.item_type_label }}"
+              data-testid="bp-create-item">
+        + Add {{ bp_inline.item_type_label }}
+      </button>
+    {% endif %}
+  </div>
+</div>
+
+{% if bp_inline.container_description %}
+<p class="bp-inline-desc">{{ bp_inline.container_description }}</p>
+{% endif %}
+
+{% if bp_inline.total == 0 %}
+<div class="bp-inline-empty-guidance" data-testid="bp-empty-guidance">
+  <div class="bp-inline-empty-icon"><i data-lucide="compass"></i></div>
+  <div class="bp-inline-empty-body">
+    <div class="bp-inline-empty-title">No {{ bp_inline.item_type_label }} items linked yet</div>
+    <p class="bp-inline-empty-hint">{{ bp_inline.guide_hint }}</p>
+  </div>
+</div>
+{% endif %}

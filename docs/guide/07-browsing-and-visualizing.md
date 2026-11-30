@@ -360,10 +360,11 @@ Table View is better when you have many objects (50+) and need to sort, compare,
 
 ### Card Anatomy
 
-**Front face:**
+**Front face (compact layout):**
+- **Type chip** -- colored Lucide icon and human-readable object type label.
 - **Title** -- the object's primary label (e.g., a Person's name, a Note's title).
-- **Subtitle** -- a secondary property defined by the view specification (e.g., a Person's job title, a Note's type).
-- **Snippet** -- a truncated body or description, showing up to 300 characters with an ellipsis if longer.
+- **Snippet** -- a 2-line truncated body or description excerpt.
+- **Metadata footer** -- compact pills for **tags**, formatted **modified date**, and total **relation count** (outbound + inbound links).
 
 **Back face** (revealed by clicking or hovering to flip):
 - **Properties** -- all literal properties of the object with human-readable labels.
@@ -482,7 +483,7 @@ Open **3D Graph View** from the **VIEWS** section in the Explorer sidebar. Like 
 Each view you see in SemPKM is backed by a **view specification** stored as part of a Mental Model. A view specification defines:
 
 - **Target class** -- what type of object the view displays (e.g., `bpkm:Project`).
-- **Renderer type** -- how to render the data: `table`, `card`, `graph`, or `graph-3d`.
+- **Renderer type** -- how to render the data: `table`, `card`, `graph`, `graph-3d`, or Mental Model custom renderers (`quadrant`, `bmc`, `okr`, `decision-matrix`).
 - **SPARQL query** -- the query used to fetch data. Table and card views use SELECT queries; graph views use CONSTRUCT queries.
 - **Columns** -- for table views, the ordered list of SPARQL variables to display as columns.
 - **Sort default** -- for table views, which column to sort by initially.

@@ -17,9 +17,13 @@
 
 {% if not form %}
 <div class="object-read-view">
+  {% if bp_inline %}
+  {% include bp_inline.template %}
+  {% else %}
   <div class="read-empty">
     <p>No form schema available for this object type.</p>
   </div>
+  {% endif %}
   {% if body_text %}
   <script type="text/plain" id="md-source-{{ safe_id }}">{{ body_text }}</script>
   <div class="markdown-body" id="md-rendered-{{ safe_id }}">
@@ -42,7 +46,7 @@
 </div>
 {% else %}
 <div class="object-read-view">
-  {% if not has_values and not body_text %}
+  {% if not has_values and not body_text and not bp_inline %}
   <div class="read-empty">
     <p>This object has no content yet.</p>
   </div>
@@ -137,6 +141,11 @@
   </div>
   {% endif %}
 
+  {# Inline Business Planning visual renderer (for all 15 container types) #}
+  {% if bp_inline %}
+  {% include bp_inline.template %}
+  {% endif %}
+
   {# Markdown body (primary content) or placeholder #}
   {% if body_text and body_text.strip() %}
   <script type="text/plain" id="md-source-{{ safe_id }}">{{ body_text }}</script>
@@ -156,7 +165,7 @@
       }
     })();
   </script>
-  {% else %}
+  {% elif not bp_inline %}
   <div class="body-placeholder">No content</div>
   {% endif %}
 

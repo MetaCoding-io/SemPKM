@@ -1,0 +1,61 @@
+{# Inline OKR progress card for an Objective container and its linked Key Results. #}
+<link rel="stylesheet" href="{{ 'okr.css' | asset_url }}">
+<section class="bp-inline-container bp-inline-okr" data-testid="bp-inline-view" data-bp-kind="okr">
+  {% include "browser/partials/_bp_inline_header.html" %}
+
+  <div class="okr-board bp-inline-board" data-type-iri="{{ bp_inline.item_type_iri }}">
+    <div class="okr-objective-card" data-iri="{{ bp_inline.container_iri }}">
+      <div class="okr-objective-header">
+        <span class="okr-objective-title">{{ bp_inline.container_title }}</span>
+        <span class="okr-objective-progress">{{ bp_inline.progress }}%</span>
+      </div>
+      <div class="okr-progress-bar okr-progress-bar--aggregate">
+        <div class="okr-progress-fill
+            {% if bp_inline.progress >= 70 %}okr-progress--green
+            {% elif bp_inline.progress >= 30 %}okr-progress--amber
+            {% else %}okr-progress--red{% endif %}"
+             style="width: {{ bp_inline.progress }}%"></div>
+      </div>
+      {% if bp_inline.key_results %}
+      <div class="okr-key-results">
+        {% for kr in bp_inline.key_results %}
+        <div class="okr-kr-row" data-iri="{{ kr['iri'] }}">
+          <span class="okr-kr-title"
+                data-action="open-tab" data-iri="{{ kr['iri'] }}" data-label="{{ kr['title'] }}">
+            {{ kr['title'] }}
+          </span>
+          <span class="okr-kr-values"><span class="okr-current-value">{{ kr['current_value'] }}</span> / {{ kr['target_value'] }}{% if kr['unit'] %} {{ kr['unit'] }}{% endif %}</span>
+          <span class="okr-kr-percent">{{ kr['progress'] }}%</span>
+          <div class="okr-progress-bar okr-progress-bar--kr">
+            <div class="okr-progress-fill
+                {% if kr['progress'] >= 70 %}okr-progress--green
+                {% elif kr['progress'] >= 30 %}okr-progress--amber
+                {% else %}okr-progress--red{% endif %}"
+                 style="width: {{ kr['progress'] }}%"></div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</section>
+<script>
+(function() {
+  function _boot() {
+    if (window.SemPKM && typeof SemPKM.initOKR === 'function') {
+      document.querySelectorAll('.okr-board').forEach(function(board) {
+        SemPKM.initOKR(board);
+      });
+    }
+  }
+  if (window.SemPKM && typeof SemPKM.initOKR === 'function') {
+    _boot();
+  } else {
+    var s = document.createElement('script');
+    s.src = {{ 'okr.js' | asset_url | tojson }};
+    s.onload = _boot;
+    document.head.appendChild(s);
+  }
+})();
+</script>

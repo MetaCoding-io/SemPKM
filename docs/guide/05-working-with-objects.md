@@ -102,7 +102,7 @@ The body section is only displayed when the object has body content. If there is
 
 ### Property Table
 
-Below the body (or at the top if there is no body), a collapsible **Properties** section displays the object's structured data in a two-column grid layout (property name on the left, value on the right). The property table uses type-aware formatting:
+Below the body (or at the top if there is no body), a collapsible **Properties** section displays the object's structured data in a two-column grid layout with hairline row separators (property name on the left, value on the right). Long property values, tags, and reference pills wrap cleanly inside the grid without clipping inline **inferred** or **mirrored** badges. The property table uses type-aware formatting:
 
 - **Text values** are displayed as plain text
 - **Dates** are formatted as human-readable strings (e.g., "Feb 23, 2026")
@@ -169,12 +169,17 @@ Required fields validate on blur: if you leave a required field empty, a red err
 
 ### The Markdown Editor
 
-The body editor is built on **CodeMirror 6** with Markdown syntax highlighting and a formatting toolbar. The toolbar provides quick-access buttons for:
+The body editor is built on **CodeMirror 6** with Markdown syntax highlighting and a Lucide-icon formatting toolbar. The toolbar provides quick-access buttons for:
 
 - **Bold** (`Ctrl+B` within the editor)
 - **Italic** (`Ctrl+I` within the editor)
 - **Heading** -- wraps selected text in `## ` prefix
-- **Link** -- wraps selected text in `[text](url)` syntax
+- **Bullet list** -- inserts a `- ` list item
+- **Numbered list** -- inserts a `1. ` ordered list item
+- **Blockquote** -- prefixes selected lines with `> `
+- **Inline code** -- wraps selected text in backticks
+- **Insert link** -- wraps selected text in `[text](url)` syntax
+- **Link to object** (`[[`) -- inserts `[[` (or `[[selected]]`) to trigger wikilink autocomplete for linking internal SemPKM objects
 
 A **maximize button** in the toolbar expands the editor to fill the entire edit area, collapsing the form section to zero height. Click it again to restore the split layout.
 
