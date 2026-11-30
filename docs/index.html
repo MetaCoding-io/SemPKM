@@ -276,46 +276,41 @@
       <div class="feature-pane" id="mp-personal-crm" role="tabpanel" aria-labelledby="mt-personal-crm" hidden>
         <h3>Personal CRM</h3>
         <p class="kit-types">4 types — Contacts, Companies, Interactions, Deals</p>
-        <p>Track relationships, log meetings, and manage opportunities. Every interaction is linked to the people and companies involved.</p>
-        <div class="feature-shot feature-shot-placeholder">
-          <span class="model-shot-icon">🤝</span>
-          <span>Screenshot coming soon</span>
+        <p>Track relationships, log meetings, and manage opportunities. Every interaction is linked to the people and companies involved with filterable CRM tables and timeline context.</p>
+        <div class="feature-shot">
+          <img src="screenshots/33-personal-crm-dark.png" width="1440" height="900" loading="lazy" alt="Personal CRM Mental Model in SemPKM showing CRM Contact details alongside the active Contacts table">
         </div>
       </div>
       <div class="feature-pane" id="mp-zettelkasten" role="tabpanel" aria-labelledby="mt-zettelkasten" hidden>
         <h3>Zettelkasten+</h3>
         <p class="kit-types">5 types — Fleeting → Literature → Permanent → Structure notes</p>
-        <p>The Zettelkasten method, enforced. Notes progress through stages with provenance chains and automatic relationship discovery.</p>
-        <div class="feature-shot feature-shot-placeholder">
-          <span class="model-shot-icon">🧠</span>
-          <span>Screenshot coming soon</span>
+        <p>The Zettelkasten method, enforced &mdash; complete with the <strong>Zettel Tree Viewer (Trains of Thought)</strong> that highlights active Folgezettel note lineages and opens an inline Detail Pane beside your permanent notes.</p>
+        <div class="feature-shot">
+          <img src="screenshots/30-zettel-tree-dark.png" width="1440" height="900" loading="lazy" alt="Zettel Tree Viewer Trains of Thought showing Folgezettel parent-child branch lineage with highlighted chain nodes and inline Detail Pane">
         </div>
       </div>
       <div class="feature-pane" id="mp-research-workflow" role="tabpanel" aria-labelledby="mt-research-workflow" hidden>
         <h3>Research Workflow</h3>
         <p class="kit-types">5 types — Papers, Claims, Evidence, Arguments, Research Questions</p>
-        <p>For academics and researchers. Track claims with supporting evidence, spot unsupported arguments, and build reproducible knowledge.</p>
-        <div class="feature-shot feature-shot-placeholder">
-          <span class="model-shot-icon">🔬</span>
-          <span>Screenshot coming soon</span>
+        <p>For academics and researchers. Annotate PDFs in the <strong>Split-Pane PDF Paper Reader</strong> with inline Claim extraction, trace evidence chains in the <strong>Claims/Evidence Graph</strong>, and spot unsupported arguments.</p>
+        <div class="feature-shot">
+          <img src="screenshots/31-research-paper-reader-dark.png" width="1440" height="900" loading="lazy" alt="Split-Pane PDF Paper Reader in SemPKM showing rendered PDF pages alongside linked Claims and Evidence extraction metadata">
         </div>
       </div>
       <div class="feature-pane" id="mp-business-planning" role="tabpanel" aria-labelledby="mt-business-planning" hidden>
         <h3>Business Planning</h3>
         <p class="kit-types">30+ types — OKRs, Business Model Canvas, decision &amp; strategy matrices</p>
-        <p>Plan strategy with structured frameworks: objectives and key results, canvases, and scoring matrices &mdash; each with its own dedicated view.</p>
-        <div class="feature-shot feature-shot-placeholder">
-          <span class="model-shot-icon">📊</span>
-          <span>Screenshot coming soon</span>
+        <p>Plan strategy with structured <strong>Business Planning Frameworks</strong>: Business Model Canvases, OKR trees, and Eisenhower &amp; decision matrices &mdash; each rendered with its own dedicated interactive view.</p>
+        <div class="feature-shot">
+          <img src="screenshots/32-business-planning-bmc-dark.png" width="1440" height="900" loading="lazy" alt="Business Planning Frameworks in SemPKM rendering an interactive nine-block Business Model Canvas">
         </div>
       </div>
       <div class="feature-pane" id="mp-pillars-pipelines-and-vaults" role="tabpanel" aria-labelledby="mt-pillars-pipelines-and-vaults" hidden>
         <h3>Pillars, Pipelines &amp; Vaults</h3>
         <p class="kit-types">12 types — Pillars, Value Goals, Projects, Reviews</p>
-        <p>The PPV productivity method. Align projects to life pillars and value goals, then track weekly through yearly reviews with pillar scoring.</p>
-        <div class="feature-shot feature-shot-placeholder">
-          <span class="model-shot-icon">🧭</span>
-          <span>Screenshot coming soon</span>
+        <p>The PPV productivity method. Align projects to life pillars and value goals, then track daily action items and weekly through yearly reviews on custom SPARQL dashboards.</p>
+        <div class="feature-shot">
+          <img src="screenshots/34-ppv-dark.png" width="1440" height="900" loading="lazy" alt="Pillars, Pipelines and Vaults in SemPKM showing a PPV Action Items view alongside a live Life Alignment dashboard">
         </div>
       </div>
       </div>
@@ -389,6 +384,10 @@
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent-orange)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
         <span>Forms That Build Themselves</span>
       </button>
+      <button class="feature-tab" id="ft-properties-sheet" role="tab" aria-selected="false" aria-controls="fp-properties-sheet">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent-orange)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/><line x1="7" y1="8" x2="11" y2="8"/><line x1="7" y1="12" x2="11" y2="12"/></svg>
+        <span>Click-to-Edit &amp; Properties Sheet</span>
+      </button>
       <button class="feature-tab" id="ft-obsidian-compatible" role="tab" aria-selected="false" aria-controls="fp-obsidian-compatible">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent-orange)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 11-7.778 7.778 5.5 5.5 0 017.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
         <span>Obsidian Compatible</span>
@@ -433,9 +432,9 @@
       </div>
       <div class="feature-pane" id="fp-graph-visualization" role="tabpanel" aria-labelledby="ft-graph-visualization" hidden>
         <h3>Graph Visualization</h3>
-        <p>See your knowledge as a navigable graph. Multiple layouts, type-based styling, and labeled edges.</p>
+        <p>See your knowledge as a navigable graph with crisp halo labels, type-based styling, force-directed and hierarchical layouts, plus a dedicated <strong>Claims/Evidence Graph</strong> layout for argumentation chains.</p>
         <div class="feature-shot">
-          <img src="screenshots/12-dark-mode-graph.png" width="1440" height="900" loading="lazy" alt="The graph view with typed, labeled edges between concepts">
+          <img src="screenshots/12-dark-mode-graph.png" width="1440" height="900" loading="lazy" alt="SemPKM graph view in dark mode displaying halo-labeled nodes, typed relationships, and Claims/Evidence research argumentation chains">
         </div>
       </div>
       <div class="feature-pane" id="fp-3d-graph" role="tabpanel" aria-labelledby="ft-3d-graph" hidden>
@@ -468,32 +467,37 @@
       </div>
       <div class="feature-pane" id="fp-forms-that-build-themselves" role="tabpanel" aria-labelledby="ft-forms-that-build-themselves" hidden>
         <h3>Forms That Build Themselves</h3>
-        <p>Define your types &mdash; SemPKM generates forms with validation, hints, and constraints automatically.</p>
+        <p>Define your types &mdash; SemPKM generates SHACL forms with grouped fieldsets, live reference search, validation hints, and constraints automatically.</p>
         <div class="feature-shot">
-          <img src="screenshots/03-object-edit-form-dark.png" width="1440" height="900" loading="lazy" alt="A SHACL-generated edit form with grouped fields and validation">
+          <img src="screenshots/03-object-edit-form-dark.png" width="1440" height="900" loading="lazy" alt="A redesigned SHACL-generated edit form paired with the slide-over Properties Sheet in dark mode">
+        </div>
+      </div>
+      <div class="feature-pane" id="fp-properties-sheet" role="tabpanel" aria-labelledby="ft-properties-sheet" hidden>
+        <h3>Click-to-Edit &amp; Slide-Over Properties Sheet</h3>
+        <p>Write in a clean, document-first view with <strong>Click-to-Edit</strong> body blocks, and toggle the <strong>Slide-Over SHACL Properties Sheet</strong> from any object header to inspect or edit schema fields without leaving your page.</p>
+        <div class="feature-shot">
+          <img src="screenshots/29-properties-sheet-dark.png" width="1440" height="900" loading="lazy" alt="Click-to-Edit document view with the Slide-Over SHACL Properties Sheet open on the right">
         </div>
       </div>
       <div class="feature-pane" id="fp-obsidian-compatible" role="tabpanel" aria-labelledby="ft-obsidian-compatible" hidden>
-        <h3>Obsidian Compatible</h3>
-        <p>Mount your knowledge graph via WebDAV. Browse and edit alongside your vault &mdash; Markdown files, typed frontmatter, all synced.</p>
+        <h3>Obsidian Compatible &amp; Template VFS Mounts</h3>
+        <p>Mount your knowledge graph via WebDAV with <strong>Template-Driven VFS Mounts</strong> &mdash; define custom folder paths and filename templates like <code>{type}/{status}/{title}.md</code> while keeping typed frontmatter in sync.</p>
         <div class="feature-shot">
-          <img src="screenshots/21-vfs-browser-dark.png" width="1440" height="900" loading="lazy" alt="SemPKM Virtual Filesystem browser exposing typed Markdown files over WebDAV">
+          <img src="screenshots/21-vfs-browser-dark.png" width="1440" height="900" loading="lazy" alt="SemPKM Virtual Filesystem browser exposing a custom Template-Driven VFS Mount over WebDAV">
         </div>
       </div>
       <div class="feature-pane" id="fp-dashboards-and-workflows" role="tabpanel" aria-labelledby="ft-dashboards-and-workflows" hidden>
         <h3>Dashboards &amp; Workflows</h3>
-        <p>Build custom dashboards with tables, charts, and cards. Create multi-step workflows with guided progress tracking.</p>
-        <div class="feature-shot feature-shot-placeholder">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent-orange)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 009 5.197V21H3V8.197A6 6 0 0012 3z"/><circle cx="12" cy="10" r="3"/></svg>
-          <span>Screenshot coming soon</span>
+        <p>Build custom SPARQL dashboards with stat cards, Chart.js analytics, tables, and cards, alongside multi-step guided workflows for repeatable daily and weekly reviews.</p>
+        <div class="feature-shot">
+          <img src="screenshots/35-dashboards-workflows-dark.png" width="1440" height="900" loading="lazy" alt="SemPKM custom Dashboard with live SPARQL stat cards and Chart.js chart beside a multi-step Workflow runner">
         </div>
       </div>
       <div class="feature-pane" id="fp-ai-copilot" role="tabpanel" aria-labelledby="ft-ai-copilot" hidden>
         <h3>AI Copilot</h3>
-        <p>Ask questions in plain language &mdash; the Copilot writes and runs the queries. Bring your own OpenAI-compatible LLM endpoint.</p>
-        <div class="feature-shot feature-shot-placeholder">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent-orange)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>
-          <span>Screenshot coming soon</span>
+        <p>Ask questions in plain language &mdash; the Copilot plans and executes SPARQL queries grounded in your graph schema. Bring your own OpenAI-compatible LLM endpoint.</p>
+        <div class="feature-shot">
+          <img src="screenshots/36-ai-copilot-dark.png" width="1440" height="900" loading="lazy" alt="SemPKM AI Copilot panel answering a question from the live knowledge graph">
         </div>
       </div>
       <div class="feature-pane" id="fp-sync-your-tools" role="tabpanel" aria-labelledby="ft-sync-your-tools" hidden>
@@ -530,10 +534,9 @@
       </div>
       <div class="feature-pane" id="fp-full-text-search" role="tabpanel" aria-labelledby="ft-full-text-search" hidden>
         <h3>Full-Text Search</h3>
-        <p>Lucene-powered keyword search across every property and body text, with fuzzy matching. Find anything, however you phrased it.</p>
-        <div class="feature-shot feature-shot-placeholder">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent-orange)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <span>Screenshot coming soon</span>
+        <p>Lucene-powered keyword search across every property and body text, with fuzzy matching inside the Command Palette (<kbd>Alt</kbd>+<kbd>K</kbd>). Find anything, however you phrased it.</p>
+        <div class="feature-shot">
+          <img src="screenshots/37-keyword-search-dark.png" width="1440" height="900" loading="lazy" alt="SemPKM Command Palette running Lucene full-text keyword search across graph objects">
         </div>
       </div>
       </div>
