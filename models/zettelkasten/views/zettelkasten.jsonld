@@ -53,6 +53,15 @@
       "sempkm:sparqlQuery": "CONSTRUCT { ?s a <urn:sempkm:model:zettelkasten:PermanentNote> ; <http://purl.org/dc/terms/title> ?title ; <urn:sempkm:model:zettelkasten:supports> ?supported ; <urn:sempkm:model:zettelkasten:contradicts> ?contradicted ; <urn:sempkm:model:zettelkasten:followsFrom> ?predecessor . ?supported <http://purl.org/dc/terms/title> ?sTitle . ?contradicted <http://purl.org/dc/terms/title> ?cTitle . ?predecessor <http://purl.org/dc/terms/title> ?pTitle } WHERE { ?s a <urn:sempkm:model:zettelkasten:PermanentNote> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:zettelkasten:supports> ?supported . ?supported <http://purl.org/dc/terms/title> ?sTitle } . OPTIONAL { ?s <urn:sempkm:model:zettelkasten:contradicts> ?contradicted . ?contradicted <http://purl.org/dc/terms/title> ?cTitle } . OPTIONAL { ?s <urn:sempkm:model:zettelkasten:followsFrom> ?predecessor . ?predecessor <http://purl.org/dc/terms/title> ?pTitle } }"
     },
     {
+      "@id": "zk:view-trains-of-thought",
+      "@type": "sempkm:ViewSpec",
+      "rdfs:label": "Trains of Thought",
+      "dcterms:description": "Folgezettel branching tree view of permanent notes ordered by sequence ID",
+      "sempkm:targetClass": { "@id": "zk:PermanentNote" },
+      "sempkm:rendererType": "tree",
+      "sempkm:sparqlQuery": "SELECT ?s ?title ?sequenceId ?followsFrom ?body WHERE { ?s a <urn:sempkm:model:zettelkasten:PermanentNote> . OPTIONAL { ?s <http://purl.org/dc/terms/title> ?title } . OPTIONAL { ?s <urn:sempkm:model:zettelkasten:sequenceId> ?sequenceId } . OPTIONAL { ?s <urn:sempkm:model:zettelkasten:followsFrom> ?followsFrom } . OPTIONAL { ?s <urn:sempkm:model:zettelkasten:body> ?body } }"
+    },
+    {
       "@id": "zk:view-structure-table",
       "@type": "sempkm:ViewSpec",
       "rdfs:label": "Structure Notes Table",

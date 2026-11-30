@@ -1,0 +1,151 @@
+{% from "browser/partials/tree_node.html" import render_tree_node %}
+<link rel="stylesheet" href="{{ 'tree-view.css' | asset_url }}">
+<div class="view-flex-column zt-view-root{% if density == 'excerpt' %} is-density-excerpt{% endif %}"
+     data-testid="tree-view"
+     data-tree-base-url="{{ tree_base_url }}"
+     data-type-iri="{{ type_iri | default('') }}"
+     data-section="{{ current_section | default('') }}"
+     data-initial-selected="{{ selected_uri | default('') }}"
+     data-detail-url="/browser/views/tree/detail">
+
+    {% if is_generic | default(false) %}
+    {% include "browser/type_filter_dropdown.html" %}
+    {% endif %}
+    {% include "browser/view_toolbar.html" %}
+
+    <div class="zt-controls-bar" role="toolbar" aria-label="Zettel tree controls">
+        <label class="zt-section-picker">
+            <span class="zt-ctrl-label">Section</span>
+            <select class="zt-section-select"
+                    aria-label="Select section or structure note"
+                    data-tree-control="section"
+                    data-testid="zt-section-select">
+                <option value="">All sections</option>
+                {% if available_sections %}
+                <optgroup label="Sections">
+                    {% for sec in available_sections %}
+                    <option value="{{ sec.id }}"{% if current_section == sec.id %} selected{% endif %}>{{ sec.label }}</option>
+                    {% endfor %}
+                </optgroup>
+                {% endif %}
+                {% if available_structures %}
+                <optgroup label="Structure Notes">
+                    {% for sn in available_structures %}
+                    <option value="{{ sn.id }}"{% if current_section == sn.id %} selected{% endif %}>{{ sn.label }} ({{ sn.count }})</option>
+                    {% endfor %}
+                </optgroup>
+                {% endif %}
+            </select>
+        </label>
+
+        <div class="zt-controls-actions">
+            <button type="button"
+                    class="zt-ctrl-btn"
+                    data-tree-action="toggle-train"
+                    data-testid="zt-train-btn"
+                    aria-pressed="false"
+                    disabled
+                    title="Focus on selected train of thought (T)">
+                <i data-lucide="git-branch"></i>
+                <span>Train</span>
+            </button>
+            <button type="button"
+                    class="zt-ctrl-btn"
+                    data-tree-action="expand-all"
+                    data-testid="zt-expand-all-btn"
+                    title="Expand all branches">
+                <i data-lucide="chevrons-down"></i>
+                <span>Expand</span>
+            </button>
+            <button type="button"
+                    class="zt-ctrl-btn"
+                    data-tree-action="collapse-all"
+                    data-testid="zt-collapse-all-btn"
+                    title="Collapse branches">
+                <i data-lucide="chevrons-up"></i>
+                <span>Collapse</span>
+            </button>
+            <button type="button"
+                    class="zt-ctrl-btn{% if density == 'excerpt' %} is-active{% endif %}"
+                    data-tree-action="toggle-density"
+                    data-testid="zt-density-btn"
+                    aria-pressed="{{ 'true' if density == 'excerpt' else 'false' }}"
+                    title="Toggle title-only vs body excerpt">
+                <i data-lucide="align-left"></i>
+                <span>Excerpt</span>
+            </button>
+            <span class="zt-total-badge" data-testid="zt-total-count">{{ total_notes }} {{ 'note' if total_notes == 1 else 'notes' }}</span>
+        </div>
+    </div>
+
+    <div class="zt-train-breadcrumb" data-testid="zt-train-breadcrumb" hidden></div>
+
+    <div class="zt-workspace">
+        <div class="zt-canvas" data-testid="zettel-tree-canvas">
+            {% if not has_sequence_or_chain and total_notes == 0 %}
+            <div class="view-empty-state zt-empty-state" data-testid="zt-empty-state">
+                <i data-lucide="git-branch"></i>
+                <p>No sequence IDs yet. Add a Sequence ID to a permanent note to see it here.</p>
+                <a class="zt-docs-link" href="/guide#model-zettelkasten.md" target="_blank" rel="noopener">Read the Zettelkasten model docs</a>
+            </div>
+            {% elif sections %}
+                {% set first_section = namespace(seen=false) %}
+                {% for sec in sections %}
+                <section class="zt-section" data-section-id="{{ sec.section_id }}" data-testid="zt-section-{{ sec.section_id }}">
+                    <div class="zt-section-header">
+                        <span class="zt-section-badge">{{ 'UNLINKED' if sec.section_id == 'unlinked' else sec.section_id }}</span>
+                        <h3 class="zt-section-title">{{ sec.label }}</h3>
+                        {% if not sec.has_heading_note and sec.section_id != 'unlinked' %}
+                        <span class="zt-no-heading-badge">NO HEADING NOTE</span>
+                        {% endif %}
+                        <span class="zt-section-count">{{ sec.note_count }}</span>
+                    </div>
+                    <ul class="zt-tree" role="tree" aria-label="{{ sec.label }}">
+                        {% for root in sec.roots %}
+                        {% set is_first = (not first_section.seen and loop.first) %}
+                        {{ render_tree_node(root, is_first) }}
+                        {% endfor %}
+                    </ul>
+                    {% set first_section.seen = true %}
+                </section>
+                {% endfor %}
+            {% else %}
+            <div class="view-empty-state" data-testid="zt-empty-state">
+                <p>No matching notes in this section.</p>
+            </div>
+            {% endif %}
+        </div>
+
+        <aside class="zt-detail-pane is-empty"
+               role="region"
+               aria-label="Note details"
+               aria-live="polite"
+               data-testid="zt-detail-pane">
+            <div class="zt-detail-placeholder">Select a note to inspect its chain and links.</div>
+        </aside>
+    </div>
+</div>
+
+<script>
+(function() {
+    var rootEl = document.currentScript ? document.currentScript.previousElementSibling : null;
+    if (!rootEl || !rootEl.classList.contains('zt-view-root')) {
+        rootEl = document.querySelector('.zt-view-root');
+    }
+    function _boot() {
+        if (window.SemPKM && typeof window.SemPKM.initTreeView === 'function') {
+            document.querySelectorAll('.zt-view-root').forEach(function(el) {
+                window.SemPKM.initTreeView(el);
+            });
+        }
+    }
+    if (window.SemPKM && typeof window.SemPKM.initTreeView === 'function') {
+        _boot();
+    } else {
+        var s = document.createElement('script');
+        s.src = {{ 'tree-view.js' | asset_url | tojson }};
+        s.onload = _boot;
+        document.head.appendChild(s);
+    }
+})();
+</script>

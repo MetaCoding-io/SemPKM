@@ -108,9 +108,12 @@ PKM Part 2 (GH #83): `backend/app/browser/_wikilinks.py`, `backend/app/browser/o
 - [x] **4.9** View filtering / scope select
 - [x] **4.10** Column preferences (table) persist
 - [x] **4.11** Save view / promoted views folder
+- [x] **4.12** Zettel Tree View ("Trains of Thought" Folgezettel branching tree, chain highlight, detail pane, Train focus mode, keyboard nav)
 
 **Notes:**
 ```
+Zettel Tree Viewer Phase 1 (GH #64): `backend/app/views/folgezettel.py`, `registry.py` (`tree`), `service.py`, `router.py` (`/browser/views/tree/*`), `tree_view.html`, `tree-view.css`, `tree-view.js`, `models/zettelkasten/views/zettelkasten.jsonld` (`zk:view-trains-of-thought`).
+Research PDF Hardening (GH #104): `backend/app/browser/research.py` enforces `%PDF-` magic bytes on direct multipart uploads, strictly bounded `zlib` decompression without `max_length=0` bypass, and thread + `fcntl.flock` atomic temp-file writes for `index.json`.
 ```
 
 ---
