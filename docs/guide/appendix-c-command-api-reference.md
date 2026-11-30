@@ -57,6 +57,7 @@ Commands in a batch (`POST /api/commands` or `POST /api/commands/bulk`) can refe
 | `body.diff` | `params.iri` |
 | `object.patch` | `params.iri` |
 | `object.upsert` | `params.iri` |
+| `object.delete` | `params.iri` |
 
 Unresolved slot references fail with HTTP 400 (`"Unresolved slot reference: @slot:<name>"`).
 
@@ -126,6 +127,7 @@ Commits up to **1,000** commands atomically using `EventStore.commit_bulk()`, wr
 | 400 | `{ "error": "..." }` | Invalid request body, empty command batch (`[]`), unresolved `@slot:<name>`, bulk batch > 1,000 operations, missing required fields, or malformed JSON. |
 | 401 | `{ "detail": "..." }` | Not authenticated (missing/expired session cookie or invalid/expired Bearer token). |
 | 403 | `{ "detail": "..." }` | Insufficient role (requires `owner` or `member`) or Bearer token lacking `commands:execute` scope. |
+| 404 | `{ "error": "..." }` | Target object not found (e.g., `object.delete` on an IRI with no triples in the target graph). |
 | 429 | `{ "error": "..." }` | Rate limit exceeded (`20/min` Bearer vs `120/min` session on `/api/commands`). |
 | 500 | `{ "error": "..." }` | Internal server error during command execution. |
 
@@ -250,6 +252,45 @@ Updates specified properties on an existing object. Only the listed properties a
   ],
   "event_iri": "urn:sempkm:event:2026-02-10T14:30:00.000Z:d4e5f6",
   "timestamp": "2026-02-10T14:30:00.000Z"
+}
+```
+
+---
+
+### object.delete
+
+Deletes an existing object by removing all outbound triples (`<iri> ?p ?o`), inbound references (`?s ?p <iri>`), and any `sempkm:Edge` resources referencing `iri` from `urn:sempkm:current` (or `target_graph`). The deleted triples are recorded in the immutable event graph so the operation is reversible via Event Log Undo (`object.delete.undo`). Returns HTTP 404 if no triples exist for `iri`.
+
+**Parameters:**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `iri` | string | Yes | Full IRI of the object to delete (supports `@slot:<name>`). |
+
+**Example Request:**
+
+```json
+{
+  "command": "object.delete",
+  "params": {
+    "iri": "https://example.org/data/Person/alice-chen"
+  }
+}
+```
+
+**Example Response:**
+
+```json
+{
+  "results": [
+    {
+      "iri": "https://example.org/data/Person/alice-chen",
+      "event_iri": "urn:sempkm:event:2026-02-10T14:40:00.000Z:z9y8x7",
+      "command": "object.delete"
+    }
+  ],
+  "event_iri": "urn:sempkm:event:2026-02-10T14:40:00.000Z:z9y8x7",
+  "timestamp": "2026-02-10T14:40:00.000Z"
 }
 ```
 
@@ -486,6 +527,7 @@ After successful command execution, SemPKM dispatches webhook events for registe
 | `object.create` | `object.changed` |
 | `object.upsert` | `object.changed` |
 | `object.patch` | `object.changed` |
+| `object.delete` | `object.changed` |
 | `body.set` | `object.changed` |
 | `body.diff` | `object.changed` |
 | `edge.create` | `edge.changed` |

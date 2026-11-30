@@ -169,6 +169,7 @@ Key manifest fields:
 | `ui.pages` | Standalone pages registered in the workspace navigation |
 | `ui.contributions` | Panels, views, and command palette entries |
 | `ui.objectRenderers` | Custom renderers for specific RDF types |
+| `settings` | User-configurable app settings (requires `permissions.settings: true`). Each setting's `key` matches `^[a-zA-Z][a-zA-Z0-9_]*$` (1–64 chars, allowing camelCase and `snake_case`, unified with Mental Model settings), `label` is 1–200 chars, `inputType` is `text \| password \| toggle \| select \| number` (`select` requires non-empty `options`). |
 
 ### The App Class and Decorators
 
@@ -218,7 +219,7 @@ Every handler receives an `AppContext` instance that provides scoped access to p
 
 | Property | Client | Description |
 |----------|--------|-------------|
-| `ctx.commands` | `CommandClient` | Execute platform commands via `execute(command_type, params)` (posts `{"command": ..., "params": ...}` to `POST /api/commands`) or `bulk()` (`POST /api/commands/bulk`), including `object.create` (with optional deterministic `iri`) and `object.upsert`. Enforces the `permissions.commands` whitelist and app IRI prefix policy. |
+| `ctx.commands` | `CommandClient` | Execute platform commands via `execute(command_type, params)` (posts `{"command": ..., "params": ...}` to `POST /api/commands`) or `bulk()` (`POST /api/commands/bulk`), including `object.create` (with optional deterministic `iri`), `object.upsert`, `object.patch`, `object.delete`, `body.set`, `body.diff`, `edge.create`, and `edge.patch`. Enforces the `permissions.commands` whitelist and app IRI prefix policy. |
 | `ctx.graph` | `GraphClient` | Run SPARQL SELECT queries against the knowledge graph (`await ctx.graph.query(sparql)`). Gated by `permissions.sparql.read` (`sparql: { read: true }` in `manifest.yaml`). |
 | `ctx.state` | `StateClient` | Key-value storage scoped to `urn:sempkm:app:{appId}:state` via the dedicated `/api/apps/{appId}/state` endpoint (authenticated with the app's per-app JWT). Persists across restarts. |
 | `ctx.settings` | `SettingsClient` | App settings (delegates to `StateClient` with a `settings:` key prefix). |

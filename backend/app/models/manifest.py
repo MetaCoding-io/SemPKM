@@ -14,16 +14,39 @@ from app.inference.entailments import MANIFEST_KEY_TO_TYPE
 
 logger = logging.getLogger(__name__)
 
+# Unified setting key pattern shared across Mental Model and App manifests.
+# Allows camelCase (defaultNoteType) and snake_case (poll_interval) identifiers.
+SETTING_KEY_PATTERN = r"^[a-zA-Z][a-zA-Z0-9_]*$"
+
+MODEL_SETTING_INPUT_TYPES = frozenset({"toggle", "select", "text", "color"})
+
 
 class ManifestSettingDef(BaseModel):
     """Setting definition contributed by a Mental Model manifest."""
 
-    key: str               # short key, e.g. "defaultNoteType" -- prefixed by modelId at service layer
-    label: str
+    key: str = Field(
+        pattern=SETTING_KEY_PATTERN, min_length=1, max_length=64
+    )  # short key, e.g. "defaultNoteType" or "default_note_type" -- prefixed by modelId at service layer
+    label: str = Field(min_length=1, max_length=200)
     description: str = ""
     input_type: str = "text"   # "toggle" | "select" | "text" | "color"
     options: list[str] | None = None
     default: str = ""
+
+    @field_validator("input_type")
+    @classmethod
+    def validate_input_type(cls, v: str) -> str:
+        if v not in MODEL_SETTING_INPUT_TYPES:
+            raise ValueError(
+                f"Invalid input_type: {v!r}. Must be one of {sorted(MODEL_SETTING_INPUT_TYPES)}"
+            )
+        return v
+
+    @model_validator(mode="after")
+    def validate_options(self) -> "ManifestSettingDef":
+        if self.input_type == "select" and not self.options:
+            raise ValueError("select input_type requires options list")
+        return self
 
 
 class ManifestIconContextDef(BaseModel):

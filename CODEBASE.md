@@ -1,6 +1,6 @@
 # SemPKM Codebase Guide
 
-**Last updated:** 2026-11-29
+**Last updated:** 2026-11-30
 
 > **Keeping this file honest:** when a milestone adds a backend module, a top-level
 > directory, a Mental Model, or a Compose stack, update this file in the same change.
@@ -77,7 +77,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 
 | Module | Purpose |
 |--------|---------|
-| `commands` | Write command API (`POST /api/commands`, `POST /api/commands/bulk`): non-empty batch validation, router, dispatcher with SHACL property-shape coercion (`ShapesService`) and `@slot:` batch type tracking, typed handlers (`object.create` with optional deterministic `iri`, `object.upsert`, `object.patch`, `body.set`, `body.diff`, `edge.create`, `edge.patch`), atomic `@slot:` batches |
+| `commands` | Write command API (`POST /api/commands`, `POST /api/commands/bulk`): non-empty batch validation, router, dispatcher with SHACL property-shape coercion (`ShapesService`) and `@slot:` batch type tracking, typed handlers (`object.create` with optional deterministic `iri`, `object.upsert`, `object.patch`, `object.delete` with reversible triple snapshot & edge cascade, `body.set`, `body.diff`, `edge.create`, `edge.patch`), atomic `@slot:` batches |
 | `events` | Event store: immutable named graphs + current-state materialization, diff/undo support, unified multiplexed SSE bus (`events/stream.py` → `/api/events/stream`) |
 
 ### Services and Knowledge

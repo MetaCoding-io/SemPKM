@@ -16,6 +16,7 @@ _IRI_PARAMS: dict[str, list[str]] = {
     "object.create": ["iri"],  # optional client-supplied IRI validated if present
     "object.upsert": ["iri"],
     "object.patch": ["iri"],
+    "object.delete": ["iri"],
     "body.set": ["iri"],
     "body.diff": ["iri"],
     "edge.create": ["source", "target"],
@@ -41,7 +42,13 @@ class BulkAccumulator:
         """Number of commands accumulated so far."""
         return len(self._commands)
 
-    def add(self, command_type: str, params: dict | None = None) -> None:
+    def add(
+        self,
+        command_type: str,
+        params: dict | None = None,
+        *,
+        slot: str | None = None,
+    ) -> None:
         """Add a command to the batch.
 
         Runs the same permission checks as ``CommandClient.execute()``.
@@ -49,6 +56,7 @@ class BulkAccumulator:
         Args:
             command_type: Command type identifier (e.g. ``"object.create"``).
             params: Additional command parameters.
+            slot: Optional batch slot name for ``object.create`` / ``object.upsert``.
 
         Raises:
             PermissionError: If command type or IRI params are not permitted.
@@ -60,6 +68,8 @@ class BulkAccumulator:
             "command": command_type,
             "params": params if params is not None else {},
         }
+        if slot is not None:
+            body["slot"] = slot
         self._commands.append(body)
 
     async def _submit(self) -> dict:

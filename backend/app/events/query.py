@@ -22,11 +22,14 @@ logger = logging.getLogger(__name__)
 _OP_PRIORITY = [
     "object.create",
     "object.patch",
+    "object.delete",
     "body.set",
     "body.diff",
     "edge.create",
     "edge.patch",
     "edge.create.undo",
+    "object.create.undo",
+    "object.delete.undo",
 ]
 
 
@@ -117,6 +120,31 @@ def _build_delete_terms(detail: EventDetail) -> list[tuple]:
         except Exception:
             pass
     return materialize_deletes
+
+
+def _build_restore_terms(detail: EventDetail) -> list[tuple]:
+    """Reconstruct exact (s, p, o) rdflib triples to restore when compensating a delete event.
+
+    Uses ``detail.data_triple_terms`` (which preserves exact datatypes, language
+    tags, URIRefs, and BNodes from SPARQL bindings) when available, falling back
+    to lexical reconstruction from ``detail.data_triples``.
+    """
+    if detail.data_triple_terms:
+        return list(detail.data_triple_terms)
+
+    restore_triples: list[tuple] = []
+    for s_str, p_str, o_str in detail.data_triples:
+        try:
+            s = URIRef(s_str)
+            p = URIRef(p_str)
+            if o_str.startswith(("http://", "https://", "urn:")):
+                o: URIRef | Literal = URIRef(o_str)
+            else:
+                o = Literal(o_str)
+            restore_triples.append((s, p, o))
+        except Exception:
+            pass
+    return restore_triples
 
 
 class EventQueryService:
@@ -303,21 +331,35 @@ WHERE {{
             except Exception:
                 pass
 
-        # Build new_values: predicate -> object for the primary affected IRI
+        # Build new_values / before_values for the primary affected IRI
         subject_iri = affected_iris[0] if affected_iris else None
         new_values: dict[str, str] = {}
-        if subject_iri:
-            for s, p, o in data_triples:
-                if s == subject_iri:
-                    new_values[p] = o
-
-        # For create operations, skip backward query — no before state
         before_values: dict[str, str] = {}
-        if "object.create" not in op_type and "edge.create" not in op_type and subject_iri and new_values:
-            for pred_iri in new_values:
-                old_val = await self._query_before_value(subject_iri, pred_iri, timestamp)
-                if old_val is not None:
-                    before_values[pred_iri] = old_val
+
+        if "object.delete" in op_type and "undo" not in op_type:
+            # For object.delete, data_triples holds the deleted before-state snapshot
+            if subject_iri:
+                for s, p, o in data_triples:
+                    if s == subject_iri:
+                        before_values[p] = o
+        else:
+            if subject_iri:
+                for s, p, o in data_triples:
+                    if s == subject_iri:
+                        new_values[p] = o
+
+            # For create/undo operations, skip backward query — no before state needed
+            if (
+                "object.create" not in op_type
+                and "edge.create" not in op_type
+                and "undo" not in op_type
+                and subject_iri
+                and new_values
+            ):
+                for pred_iri in new_values:
+                    old_val = await self._query_before_value(subject_iri, pred_iri, timestamp)
+                    if old_val is not None:
+                        before_values[pred_iri] = old_val
 
         # Compute body_diff for body.set and body.diff events
         body_diff: list[dict] | None = None
@@ -525,6 +567,25 @@ LIMIT 1"""
                 data_triples=data_triples,
                 materialize_inserts=materialize_inserts,
                 materialize_deletes=materialize_deletes,
+            )
+
+        elif "object.delete" in op_type and "undo" not in op_type and "object.create" not in op_type:
+            # Undo object deletion by restoring all deleted triples into materialized state
+            if not detail.data_triple_terms and not detail.data_triples:
+                return None
+            restore_triples = _build_restore_terms(detail)
+            if not restore_triples:
+                return None
+            affected = list(detail.summary.affected_iris) or list(
+                dict.fromkeys(str(s) for s, _, _ in restore_triples)
+            )
+            return Operation(
+                operation_type="object.delete.undo",
+                affected_iris=affected,
+                description=f"Undo object.delete: {event_iri}",
+                data_triples=restore_triples,
+                materialize_inserts=restore_triples,
+                materialize_deletes=[],
             )
 
         elif "object.create" in op_type and "undo" not in op_type:

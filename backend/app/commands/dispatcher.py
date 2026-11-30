@@ -32,6 +32,7 @@ def _register_handlers() -> None:
     from app.commands.handlers.object_create import handle_object_create
     from app.commands.handlers.object_upsert import handle_object_upsert
     from app.commands.handlers.object_patch import handle_object_patch
+    from app.commands.handlers.object_delete import handle_object_delete
     from app.commands.handlers.body_set import handle_body_set
     from app.commands.handlers.body_diff import handle_body_diff
     from app.commands.handlers.edge_create import handle_edge_create
@@ -40,6 +41,7 @@ def _register_handlers() -> None:
     HANDLER_REGISTRY["object.create"] = handle_object_create
     HANDLER_REGISTRY["object.upsert"] = handle_object_upsert
     HANDLER_REGISTRY["object.patch"] = handle_object_patch
+    HANDLER_REGISTRY["object.delete"] = handle_object_delete
     HANDLER_REGISTRY["body.set"] = handle_body_set
     HANDLER_REGISTRY["body.diff"] = handle_body_diff
     HANDLER_REGISTRY["edge.create"] = handle_edge_create
@@ -146,6 +148,14 @@ async def dispatch(
             command.params,
             base_namespace,
             property_shapes=property_shapes,
+        )
+
+    if command.command == "object.delete":
+        return await handler(
+            command.params,
+            base_namespace,
+            client=client,
+            target_graph=target_graph,
         )
 
     if command.command in ("edge.create", "edge.patch"):
