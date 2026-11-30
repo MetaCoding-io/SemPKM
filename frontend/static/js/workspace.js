@@ -306,16 +306,11 @@
       if (selectedType) {
         url += '?type=' + encodeURIComponent(selectedType);
       }
-    } else if (viewType === 'table') {
-      url = '/browser/views/table/' + encodeURIComponent(viewId);
-    } else if (viewType === 'card') {
-      url = '/browser/views/card/' + encodeURIComponent(viewId);
-    } else if (viewType === 'graph') {
-      url = '/browser/views/graph/' + encodeURIComponent(viewId);
     } else if (viewType === 'canvas') {
       url = '/browser/canvas';
     } else {
-      url = '/browser/views/table/' + encodeURIComponent(viewId);
+      var rendererType = viewType || 'table';
+      url = '/browser/views/' + encodeURIComponent(rendererType) + '/' + encodeURIComponent(viewId);
     }
 
     if (typeof htmx !== 'undefined') {

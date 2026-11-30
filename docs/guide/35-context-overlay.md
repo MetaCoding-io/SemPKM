@@ -220,8 +220,8 @@ The context query failed. The most common causes:
 
 - The SemPKM instance is not running. Check with `docker compose ps`.
 - The Instance URL in extension settings is incorrect.
-- The API key is invalid or expired. Generate a new one in
-  **Settings > API Keys**.
+- The API token is invalid or expired. Generate a new one in
+  **Settings → Virtual Filesystem → Generate API Token**.
 - A firewall or proxy is blocking the request.
 
 Open the extension's service worker console (`chrome://extensions` → click

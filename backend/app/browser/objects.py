@@ -1939,7 +1939,11 @@ async def create_object(
             type=type_iri,  # pass full IRI; handler resolves local name for object IRI minting
             properties=properties,
         )
-        operation = await handle_object_create(params, settings.base_namespace)
+        operation = await handle_object_create(
+            params,
+            settings.base_namespace,
+            shapes_service=shapes_service,
+        )
         user_iri = URIRef(f"urn:sempkm:user:{user.id}")
         event_result = await event_store.commit([operation], performed_by=user_iri, performed_by_role=user.role)
         label_service.invalidate(event_result.affected_iris)
@@ -2085,7 +2089,13 @@ async def save_object(
                 iri=decoded_iri,
                 properties=changed_properties,
             )
-            operation = await handle_object_patch(params, settings.base_namespace)
+            operation = await handle_object_patch(
+                params,
+                settings.base_namespace,
+                shapes_service=shapes_service,
+                client=client,
+                type_iris=[type_iri] if type_iri else None,
+            )
             user_iri = URIRef(f"urn:sempkm:user:{user.id}")
             event_result = await event_store.commit([operation], performed_by=user_iri, performed_by_role=user.role)
             label_service.invalidate(event_result.affected_iris)

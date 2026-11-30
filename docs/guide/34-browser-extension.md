@@ -66,16 +66,15 @@ For persistent installation, the extension must be signed through
 
 ---
 
-## Generating an API Key
+## Generating an API Token
 
 The extension authenticates with your SemPKM instance using a Bearer API token.
-Generate one from the Admin panel:
+Generate one from Settings:
 
-1. Log in to SemPKM and navigate to **Settings** (gear icon in the sidebar).
-2. Under the **API Keys** section, click **Generate New Key**.
-3. Enter a descriptive name (e.g., "Chrome Extension").
-4. Copy the token immediately — **it is shown only once**.
-5. Store the token securely until you paste it into the extension settings.
+1. Log in to SemPKM and navigate to **Settings** (gear icon in the sidebar) and select **Virtual Filesystem**.
+2. Under **Generate API Token**, enter a descriptive token name (e.g., "Chrome Extension") and click **Generate Token**.
+3. Copy the token immediately — **it is shown only once**.
+4. Store the token securely until you paste it into the extension settings.
 
 The token is sent as an `Authorization: Bearer <token>` header with every API
 request the extension makes. See [Chapter 33: API Surface](33-api-surface.md)
@@ -95,11 +94,11 @@ Open the extension settings page:
 | Field          | Description                                                        |
 |----------------|--------------------------------------------------------------------|
 | **Instance URL** | The address of your SemPKM server (e.g., `http://localhost:4000`). |
-| **API Key**    | The Bearer token from the previous step. Stored in `chrome.storage.local`. |
+| **API Token** (labeled **API Key** in extension options) | The Bearer token from the previous step. Stored in `chrome.storage.local`. |
 
 Click **Test Connection** to verify the extension can reach your instance. A
 green status indicator means the connection is working. A red indicator means the
-URL is unreachable or the API key is invalid — double-check both values.
+URL is unreachable or the API token is invalid — double-check both values.
 
 ### Capture Defaults
 
@@ -254,12 +253,12 @@ Press **Alt+S** to open the capture popup from any page — no mouse required.
 - Check that no firewall or proxy is blocking the connection.
 - If using HTTPS, ensure the certificate is valid or accepted by the browser.
 
-### "Invalid API key" or 401 errors
+### "Invalid API token" or 401 errors
 
-- The API key may have been deleted or expired. Generate a new one in
-  **Settings > API Keys**.
+- The API token may have been revoked or expired (the extension displays `"Invalid API key"` on 401). Generate a new token in
+  **Settings → Virtual Filesystem → Generate API Token**.
 - Ensure you copied the full token (no leading/trailing spaces).
-- Verify the key works with a curl test:
+- Verify the token works with a curl test:
   ```bash
   curl -H "Authorization: Bearer YOUR_TOKEN" http://localhost:4000/.well-known/sempkm
   ```

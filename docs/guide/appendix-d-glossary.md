@@ -14,7 +14,7 @@ A 3D-flippable Spatial Canvas card that hosts a growing, streaming Markdown conv
 The set of structured JSON endpoints that external clients — browser extensions, mobile apps, CLI tools, and integrations — use to interact with a SemPKM instance. Includes instance discovery, type listing, SHACL shapes, and context query. See [Chapter 33: API Surface](33-api-surface.md).
 
 **API Token**
-A secret key generated in the Admin panel that allows external clients (like the browser extension) to authenticate with your SemPKM instance without a session cookie. Tokens are created at Settings > API Keys and shown only once. See [Chapter 33: API Surface](33-api-surface.md) and [Chapter 34: Browser Extension](34-browser-extension.md).
+A secret Bearer token that allows external clients (such as the browser extension, mobile app, or WebDAV clients) to authenticate with your SemPKM instance without a session cookie. Generate tokens under **Settings → Virtual Filesystem → Generate API Token** (or manage them in the Admin Portal); tokens are shown only once. See [Chapter 33: API Surface](33-api-surface.md) and [Chapter 34: Browser Extension](34-browser-extension.md).
 
 **App Contribution**
 A UI element an app contributes to the workspace: right-pane sections, views, command palette entries, or object renderer overrides. Declared in the manifest's `ui.contributions` section. See [Chapter 30: App Platform](30-app-platform.md).
@@ -123,6 +123,9 @@ The architectural pattern used by SemPKM where every state change is stored as a
 
 **Favorites**
 Objects starred by the user for quick access. Shown in the FAVORITES section of the Explorer panel.
+
+**Federation (Shared Graphs & Instance Sync)**
+Instance-to-instance collaboration using WebIDs, WebFinger, signed Linked Data Notifications (LDN), and RDF Patch sync across shared named graphs (`urn:sempkm:shared:{uuid}`). Managed in the workspace **SHARED GRAPHS**, **COLLABORATION**, and **INBOX** panels (backed by `/api/federation/*`). Distinct from **SPARQL Remote Endpoints**. See [Chapter 50: Federation and Shared Graphs](50-federation.md).
 
 **FleetingNote** (Zettelkasten+)
 A quick-capture note in the Zettelkasten workflow — the entry point for raw ideas and thoughts that will be processed later into literature or permanent notes. See [Chapter 11: Mental Model Catalog](11-mental-model-catalog.md).
@@ -297,6 +300,9 @@ An organizing note that curates permanent notes into coherent topics — argumen
 
 **SPARQL**
 SPARQL Protocol and RDF Query Language. The standard query language for RDF data, analogous to SQL for relational databases. SemPKM uses SPARQL internally for all data retrieval and manipulation. View specifications contain SPARQL queries that power table, card, and graph views. The bottom panel includes a SPARQL console for running ad-hoc queries.
+
+**SPARQL Remote Endpoints (Federated SPARQL)**
+An admin-managed allowlist of external SPARQL endpoints (configured via **Admin → SPARQL Remote Endpoints** at `/admin/federation` or `FEDERATION_ALLOWED_ENDPOINTS`) that may be queried with `SERVICE` clauses and mirrored into the local triplestore from the SPARQL Console. Distinct from **Federation (Shared Graphs & Instance Sync)**. See [Chapter 23: SPARQL Console](23-sparql-console.md).
 
 **TBox**
 (Terminological Box) The set of class definitions and their hierarchy in an ontology. Viewable in the Ontology Viewer's TBox tab.

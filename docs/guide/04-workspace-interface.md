@@ -35,7 +35,7 @@ The sidebar organizes links into clean, collapsible groups:
 
 - **Workspace** -- **Object Browser** (your main workspace), **File Browser**, a consolidated **Import** submenu (**Import Vault**, **Import Notion**, **Import RDF**), and **Settings**
 - **Help** -- Keyboard **Shortcuts** reference and **Docs & Tutorials**
-- **Admin** *(hidden by default)* -- Mental Models, Applications, Webhooks, Operations Log, API Keys, and SPARQL Console. Owners can open **Admin Portal** directly from the User Menu or pin the Admin group via **User Menu → Admin Sidebar** (or **Settings → General → Show Admin in Sidebar**).
+- **Admin** *(hidden by default)* -- Mental Models, Applications, Webhooks, Operations Log, API Tokens, and SPARQL Console. Owners can open **Admin Portal** directly from the User Menu or pin the Admin group via **User Menu → Admin Sidebar** (or **Settings → General → Show Admin in Sidebar**).
 - **Developer** *(hidden by default)* -- Event Console, API Docs (ReDoc and Swagger), and Health Check. Reveal it via **User Menu → Developer Mode** (or **Settings → General → Developer Mode**).
 
 Click a group header to collapse or expand its links. The collapsed/expanded state of each group is saved to local storage so your preferred arrangement persists across sessions.
@@ -61,7 +61,7 @@ At the bottom of the sidebar sits the **User Area**, displaying your avatar (an 
 
 The left column of the workspace is titled **Explorer**. Its header includes a **Today's Daily Note** calendar button (`Alt+D`), a **`+ Capture`** button (opening [Global Quick Capture](#global-quick-capture)), and a pane collapse toggle (`Alt+[`), followed by a **Search & commands…** bar that opens the Command Palette.
 
-Below the header, the Explorer organizes workspace resources into collapsible, lazy-loaded sections: **FAVORITES**, **OBJECTS**, **VIEWS**, **CANVASES**, **QUERIES**, **DASHBOARDS**, **WORKFLOWS**, **APPS**, and **SHARED** (when federated graphs are configured). Section headers keep their primary **`+`** creation button visible at rest while secondary actions (Configure, Duplicate, Refresh) reveal smoothly on hover or keyboard focus. Click any section header to expand or collapse it; the **CANVASES** section lets you open, create, rename, or delete saved Spatial Canvas sessions directly (see [Chapter 28: Spatial Canvas](28-spatial-canvas.md)).
+Below the header, the Explorer organizes workspace resources into collapsible, lazy-loaded sections: **FAVORITES**, **OBJECTS**, **VIEWS**, **CANVASES**, **QUERIES**, **DASHBOARDS**, **WORKFLOWS**, **APPS**, and **SHARED GRAPHS** (for instance-to-instance shared graphs). Section headers keep their primary **`+`** creation button visible at rest while secondary actions (Configure, Duplicate, Refresh) reveal smoothly on hover or keyboard focus. Click any section header to expand or collapse it; the **CANVASES** section lets you open, create, rename, or delete saved Spatial Canvas sessions directly (see [Chapter 28: Spatial Canvas](28-spatial-canvas.md)).
 
 ### The Objects Section
 
@@ -295,11 +295,11 @@ Comments are stored server-side and visible to all users with access to the obje
 
 ### Inbox Section
 
-The **INBOX** section shows notifications relevant to your account — such as mentions, assignment changes, or federation invitations. It stays collapsed by default when empty (displaying "No notifications" when opened) and automatically expands when unread notifications arrive.
+The **INBOX** section shows instance-to-instance notifications relevant to your account — such as shared-graph invitations, sync alerts, object recommendations, and direct messages (LDN). It stays collapsed by default when empty (displaying "No notifications" when opened) and automatically expands when unread notifications arrive.
 
 ### Collaboration Section
 
-The **COLLABORATION** section shows shared activity on the current object — other users' recent edits or comments. This section is collapsed by default.
+The **COLLABORATION** section manages instance-to-instance **Shared Graphs** and **Contacts** — creating shared graphs, inviting remote collaborators by handle or WebID, and syncing RDF Patch updates (see [Chapter 50: Federation and Shared Graphs](50-federation.md)). This section is collapsed by default.
 
 ### Moving Sidebar Panels
 
