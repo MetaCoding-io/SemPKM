@@ -1,6 +1,6 @@
 # SemPKM Codebase Guide
 
-**Last updated:** 2026-11-29
+**Last updated:** 2026-11-30
 
 > **Keeping this file honest:** when a milestone adds a backend module, a top-level
 > directory, a Mental Model, or a Compose stack, update this file in the same change.
@@ -99,14 +99,14 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 | `auth` | Passwordless magic-link auth, sessions, roles (owner/member), teams |
 | `indieauth` | IndieAuth OAuth2 provider (authorization code + PKCE) |
 | `webid` | WebID profile (username, Ed25519 keys, link management, public page) |
-| `federation` | Instance-to-instance federation: shared graphs, WebFinger, LDN inbox, RFC 9421 HTTP Message Signatures, RDF Patch sync (see [user guide ch. 50](docs/guide/50-federation.md)) |
+| `federation` | Instance-to-instance Shared Graphs & Collaboration: shared named graphs (`SHARED GRAPHS` / `COLLABORATION`), WebFinger, LDN inbox (`INBOX`), RFC 9421 HTTP Message Signatures, RDF Patch sync via `/api/federation/*` (distinct from Admin SPARQL Remote Endpoints; see [user guide ch. 50](docs/guide/50-federation.md)) |
 
 ### UI Routers
 
 | Module | Purpose |
 |--------|---------|
-| `browser` | Main IDE-style workspace (nav tree, object tabs, forms, views, lint, explorer configs) plus Workspace Home, Quick Capture, Daily Notes, object suggest & PKM Part 2 wikilink/embed/tooltip/unlinked-mentions endpoints (`browser/quickwins.py`: `/browser/home`, `/browser/quick-capture`, `/api/objects/suggest`; `browser/daily_notes.py`: `/browser/daily-notes/*`; `browser/objects.py` + `browser/_wikilinks.py` + `browser/_bp_inline.py`: `/browser/objects/{iri}/body` edge sync, `/browser/wikilinks/create-note`, `/browser/embed/note`, `/browser/tooltip/{iri}`, `/browser/relations/{iri}`, `/browser/relations/link-mention`, inline Business Planning container views for all 15 frameworks) |
-| `admin` | Admin portal (models + marketplace with optional `skip_seed`, webhooks, users, teams, API keys, applications, federation SPARQL-endpoint allowlist) |
+| `browser` | Main IDE-style workspace (nav tree, object tabs, SHACL-typed `create_object`/`save_object` forms, views, lint, explorer configs) plus Workspace Home, Quick Capture, Daily Notes, object suggest & PKM Part 2 wikilink/embed/tooltip/unlinked-mentions endpoints (`browser/quickwins.py`: `/browser/home`, `/browser/quick-capture`, `/api/objects/suggest`; `browser/daily_notes.py`: `/browser/daily-notes/*`; `browser/objects.py` + `browser/_wikilinks.py` + `browser/_bp_inline.py`: `/browser/objects/{iri}/body` edge sync, `/browser/wikilinks/create-note`, `/browser/embed/note`, `/browser/tooltip/{iri}`, `/browser/relations/{iri}`, `/browser/relations/link-mention`, inline Business Planning container views for all 15 frameworks) |
+| `admin` | Admin portal (models + marketplace with optional `skip_seed`, webhooks, users, teams, API keys/tokens, applications, SPARQL Remote Endpoints allowlist at `/admin/federation`) |
 | `shell` | Top-level navigation pages, Docs & Tutorials hub (`GUIDE_SECTIONS` chapter registry) |
 | `debug` | SPARQL console, command executor (dev only) |
 | `api` | External API surface: well-known discovery, types/shapes/context-query endpoints, first-run instance setup (`setup_routes.py` supporting bare hostnames and HTTP/HTTPS namespace path URIs) |
@@ -158,7 +158,7 @@ Jinja2 templates under `backend/app/templates/` (rendered full-page or as htmx f
 ```
 backend/app/templates/
 ├── base.html / base_embed.html   # Base layouts (htmx, CDN scripts, sidebar)
-├── admin/        # Admin portal (models, marketplace, webhooks, users, apps, federation endpoints)
+├── admin/        # Admin portal (models, marketplace, webhooks, users, apps, SPARQL remote endpoints)
 ├── browser/      # Workspace: nav tree, object tabs, views, lint, canvas, dashboards,
 │                 #   workflows, ontology viewer, federation panels (largest group)
 ├── components/   # Shared partials (_sidebar.html, _tabs.html)

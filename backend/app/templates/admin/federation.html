@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% block page_css %}{% endblock %}
 
-{% block title %}SemPKM - Federation Endpoints{% endblock %}
+{% block title %}SemPKM - SPARQL Remote Endpoints{% endblock %}
 
 {% block content %}
 <div class="admin-page">
-    <h1>Federation Endpoints</h1>
-    <p class="lead">Manage the SPARQL endpoint allowlist for federated queries. Endpoints listed here can be used in SERVICE clauses and mirrored via the SPARQL console.</p>
+    <h1>SPARQL Remote Endpoints</h1>
+    <p class="lead">Manage the allowlist of external SPARQL endpoints for federated <code>SERVICE</code> queries and result mirroring in the SPARQL Console. (Instance-to-instance Shared Graphs and LDN Collaboration live in the Workspace sidebar and right pane.)</p>
 
     <div class="card">
         <h2>Add Endpoint</h2>
@@ -71,7 +71,7 @@
         </table>
         {% else %}
         <div class="card" style="text-align: center; color: var(--color-text-muted); padding: 2rem;">
-            <p>No federation endpoints configured.</p>
+            <p>No remote SPARQL endpoints configured.</p>
             <p style="font-size: 0.85rem;">Add an endpoint above, or set <code>FEDERATION_ALLOWED_ENDPOINTS</code> in your environment.</p>
         </div>
         {% endif %}

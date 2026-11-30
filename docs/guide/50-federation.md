@@ -4,15 +4,17 @@ Federation lets separate SemPKM instances collaborate. You can create a **shared
 
 By the end of this chapter you will understand what shared graphs are, how to create one and invite a remote collaborator, how invitations arrive in your Inbox, how sync pulls changes between instances, and what security guarantees protect your knowledge base from remote data.
 
-> **Note:** "Federation" appears in two places in SemPKM. This chapter covers **instance-to-instance federation** (shared graphs and notifications). The **Admin > Federation Endpoints** page is a different feature — an allowlist of external SPARQL endpoints (e.g., Wikidata, DBpedia) that may be used in `SERVICE` clauses; see the note at the end of this chapter.
+> **Disambiguation — Two Features Called "Federation":**
+> - **Shared Graphs & Instance Sync (this chapter):** Instance-to-instance collaboration using WebIDs, WebFinger, signed Linked Data Notifications (LDN), and RDF Patch sync. Surfaces in the workspace as **SHARED GRAPHS** (Explorer), **COLLABORATION** (Right Pane), and **INBOX** (Right Pane), backed by `/api/federation/*` endpoints.
+> - **SPARQL Remote Endpoints (Federated SPARQL):** An admin-managed allowlist of external SPARQL endpoints (e.g., Wikidata, DBpedia) used in `SERVICE` clauses and mirrored from the [SPARQL Console](23-sparql-console.md). Managed under **Admin → SPARQL Remote Endpoints** (route `/admin/federation`, kept for backward compatibility).
 
 ---
 
-## How Federation Works
+## How Instance Sync & Collaboration Work
 
-Four building blocks make up SemPKM federation:
+Four building blocks make up SemPKM instance-to-instance federation:
 
-1. **Shared graphs.** A shared graph is a named graph (`urn:sempkm:shared:{uuid}`) that exists on every member's instance. Objects copied into it are visible to all members, appear in the **SHARED** section of the Explorer, and are included when the workspace queries your data.
+1. **Shared graphs.** A shared graph is a named graph (`urn:sempkm:shared:{uuid}`) that exists on every member's instance. Objects copied into it are visible to all members, appear in the **SHARED GRAPHS** section of the Explorer, and are included when the workspace queries your data.
 
 2. **WebID + WebFinger identity.** Each participant is identified by their WebID URI (e.g., `https://your-instance/users/alice#me`). Remote users can be addressed by handle (`alice@instance-a.example`), which SemPKM resolves through the standard `/.well-known/webfinger` endpoint to find their WebID profile and LDN inbox.
 
@@ -29,13 +31,13 @@ Before federating, on **both** instances:
 
 ---
 
-## The Federation UI
+## The Collaboration & Shared Graphs UI
 
-Federation lives in three places in the workspace:
+Instance-to-instance federation lives in three places in the workspace:
 
 - **COLLABORATION panel** (right pane) — your shared graphs and contacts. Each shared graph card shows its name, a sync status dot, the member count, the last sync time, a pending-changes badge, and **Sync Now** / **Invite** buttons.
-- **INBOX panel** (right pane) — notifications received from remote instances, with a badge showing the unread count. The badge and the list refresh automatically about once a minute.
-- **SHARED section** (Explorer sidebar) — the contents of your shared graphs, grouped by type. Clicking an object opens it in a workspace tab.
+- **INBOX panel** (right pane) — notifications received from remote instances (LDN), with a badge showing the unread count. The badge and the list refresh automatically about once a minute.
+- **SHARED GRAPHS section** (Explorer sidebar) — the contents of your shared graphs, grouped by type. Clicking an object opens it in a workspace tab.
 
 The sync status dot on each shared graph card is color-coded:
 
@@ -80,7 +82,7 @@ On the recipient's instance, the invitation appears in the **INBOX** panel as an
 - **Accept** creates the shared graph locally (same IRI as on the sender's instance), records both of you as members, adds the sender to your **Contacts**, and marks the notification as acted.
 - **Decline** dismisses the notification. Nothing is created and the sender is not notified.
 
-After accepting, the graph appears in your COLLABORATION panel and its contents populate the SHARED section of the Explorer once you sync.
+After accepting, the graph appears in your COLLABORATION panel and its contents populate the **SHARED GRAPHS** section of the Explorer once you sync.
 
 ---
 
@@ -209,7 +211,7 @@ Instance A serves on `http://localhost:3911` and instance B on `http://localhost
 - [Chapter 21: Production Deployment](21-production-deployment.md) — HTTPS deployment, a prerequisite for cross-instance federation
 - [Chapter 19: The SPARQL Endpoint](19-sparql-endpoint.md) — querying shared graphs directly
 
-> **Federated SPARQL queries:** the **Admin > Federation Endpoints** page manages an allowlist of external SPARQL endpoints usable in `SERVICE` clauses and from the SPARQL console. It is configured there or via the `FEDERATION_ALLOWED_ENDPOINTS` environment variable (comma-separated URLs; empty means none allowed).
+> **Federated SPARQL queries:** the **Admin → SPARQL Remote Endpoints** page (`/admin/federation`) manages an allowlist of external SPARQL endpoints usable in `SERVICE` clauses and mirrored from the [SPARQL Console](23-sparql-console.md). It is configured there or via the `FEDERATION_ALLOWED_ENDPOINTS` environment variable (comma-separated URLs; empty means none allowed).
 
 ---
 
