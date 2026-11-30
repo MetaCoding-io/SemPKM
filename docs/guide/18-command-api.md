@@ -86,6 +86,7 @@ Subsequent commands in the same batch (on both `/api/commands` and
 | `body.diff` | `params.iri` |
 | `object.patch` | `params.iri` |
 | `object.upsert` | `params.iri` |
+| `object.delete` | `params.iri` |
 
 Slots are resolved in order during batch execution. Referencing a slot that was
 not bound by an earlier `object.create` or `object.upsert` in the same request
@@ -274,6 +275,36 @@ value is deleted and the new value is inserted.
 
 ---
 
+### `object.delete`
+
+Deletes an existing object and records a reversible event in the EventStore.
+SemPKM queries all outbound triples (`<iri> ?p ?o`), inbound references
+(`?s ?p <iri>`), and any `sempkm:Edge` resources whose source or target is
+`iri`, removes them from the current state graph (or `target_graph`), and stores
+the deleted triple snapshot in the immutable event graph so the deletion can be
+reversed via Event Log Undo (`POST /browser/events/{event_iri}/undo`, which
+records a compensating `object.delete.undo` event). Returns HTTP 404 if no
+triples exist for `iri`.
+
+**Parameters:**
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `iri` | string | Yes | The full IRI of the object to delete (supports `@slot:<name>`) |
+
+**Example:**
+
+```json
+{
+  "command": "object.delete",
+  "params": {
+    "iri": "https://example.org/data/Note/standup-notes"
+  }
+}
+```
+
+---
+
 ### `body.set`
 
 Sets or replaces the Markdown body content of an object. The body is stored as
@@ -447,7 +478,7 @@ Command validation and execution errors return an `error` field (`{"error": "...
 
 ```json
 {
-  "error": "Unknown command type: object.delete"
+  "error": "Unknown command type: object.unknown"
 }
 ```
 

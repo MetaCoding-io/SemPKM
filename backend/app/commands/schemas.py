@@ -37,6 +37,12 @@ class ObjectPatchParams(BaseModel):
     properties: dict[str, Any]  # predicate -> new value (only specified predicates updated)
 
 
+class ObjectDeleteParams(BaseModel):
+    """Parameters for deleting an existing object and its materialized triples."""
+
+    iri: str = Field(min_length=1)  # The object IRI to delete (supports @slot:<name>)
+
+
 class BodySetParams(BaseModel):
     """Parameters for setting an object's Markdown body."""
 
@@ -96,6 +102,13 @@ class ObjectPatchCommand(BaseModel):
     params: ObjectPatchParams
 
 
+class ObjectDeleteCommand(BaseModel):
+    """Delete an existing object and record a reversible event."""
+
+    command: Literal["object.delete"]
+    params: ObjectDeleteParams
+
+
 class BodySetCommand(BaseModel):
     """Set an object's Markdown body."""
 
@@ -130,6 +143,7 @@ Command = Annotated[
         ObjectCreateCommand,
         ObjectUpsertCommand,
         ObjectPatchCommand,
+        ObjectDeleteCommand,
         BodySetCommand,
         BodyDiffCommand,
         EdgeCreateCommand,

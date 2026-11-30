@@ -55,6 +55,7 @@ _COMMAND_EVENT_MAP: dict[str, str] = {
     "object.create": "object.changed",
     "object.upsert": "object.changed",
     "object.patch": "object.changed",
+    "object.delete": "object.changed",
     "body.set": "object.changed",
     "body.diff": "object.changed",
     "edge.create": "edge.changed",
@@ -107,6 +108,7 @@ _SLOT_RESOLVABLE_FIELDS: dict[str, tuple[str, ...]] = {
     "body.diff": ("iri",),
     "object.patch": ("iri",),
     "object.upsert": ("iri",),
+    "object.delete": ("iri",),
 }
 
 
@@ -114,8 +116,9 @@ def _resolve_slot_references(cmd: Command, slot_map: dict[str, str]) -> None:
     """Resolve ``@slot:<name>`` references on supported command params in place.
 
     Supports ``edge.create`` (``source``, ``target``) as well as ``body.set``,
-    ``body.diff``, and ``object.patch`` (``iri``). Raises ``CommandError`` if
-    a referenced slot has not been bound by a prior ``object.create`` command.
+    ``body.diff``, ``object.patch``, ``object.upsert``, and ``object.delete``
+    (``iri``). Raises ``CommandError`` if a referenced slot has not been bound
+    by a prior ``object.create`` or ``object.upsert`` command.
     """
     fields = _SLOT_RESOLVABLE_FIELDS.get(cmd.command)
     if not fields:

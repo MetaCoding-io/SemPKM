@@ -14,6 +14,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.models.manifest import SETTING_KEY_PATTERN
+
 
 # ── Nested models ──
 
@@ -190,15 +192,27 @@ class AppUI(BaseModel):
     objectRenderers: list[AppObjectRenderer] = []
 
 
+APP_SETTING_INPUT_TYPES = frozenset({"text", "password", "toggle", "select", "number"})
+
+
 class AppSettingDef(BaseModel):
     key: str = Field(
-        pattern=r"^[a-zA-Z][a-zA-Z0-9]*$", min_length=1, max_length=64
+        pattern=SETTING_KEY_PATTERN, min_length=1, max_length=64
     )
     label: str = Field(min_length=1, max_length=200)
     description: str = ""
     inputType: str  # "text" | "password" | "toggle" | "select" | "number"
     options: list[str] | None = None
     default: Any = ""
+
+    @field_validator("inputType")
+    @classmethod
+    def validate_input_type(cls, v: str) -> str:
+        if v not in APP_SETTING_INPUT_TYPES:
+            raise ValueError(
+                f"Invalid inputType: {v!r}. Must be one of {sorted(APP_SETTING_INPUT_TYPES)}"
+            )
+        return v
 
     @model_validator(mode="after")
     def validate_options(self) -> "AppSettingDef":
