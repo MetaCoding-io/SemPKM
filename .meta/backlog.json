@@ -260,7 +260,7 @@
     },
     {
       "id": "tour-walk",
-      "priority": "P1",
+      "priority": "P2",
       "status": "open",
       "source": "TOUR.md",
       "ref": "TOUR Sec 5, 7–21",
@@ -268,9 +268,9 @@
       "area": "Setup / Infra",
       "lane": "docs-hygiene",
       "branch": null,
-      "title": "Complete remaining 100 checks across 15 untested TOUR.md sections",
-      "note": "Sections 7–21 (SPARQL, Search, Lint, VFS, Importers, Apps, Sync, Copilot, Auth, Federation, Dashboards, Inference, Event Log, Docs, UI Quality) are 0% walked. Deferred to Wave 9 interactive QA session with user.",
-      "next_action": "Schedule in Wave 9 interactive QA session"
+      "title": "Complete remaining 96 checks across untested TOUR.md sections",
+      "note": "Sections 7–21 (SPARQL, Search, Lint, VFS, Importers, Apps, Sync, Copilot, Auth, Federation, Dashboards, Inference, Event Log, Docs, UI Quality) plus Pre-flight/Sec 1/Sec 5 remainders. Deferred for a dedicated interactive QA session with user.",
+      "next_action": "Run interactive QA session when user is ready"
     },
     {
       "id": "tour-bp",
@@ -595,7 +595,63 @@
       "next_action": "Done in c158a262"
     },
     {
-      "id": "pkm-part2-next",
+      "id": "zettel-tree-phase2",
+      "priority": "P1",
+      "status": "open",
+      "source": "GSD Design",
+      "ref": "ZETTEL-TREE-PRD Phase 2",
+      "gh_issue": null,
+      "area": "Research / PKM",
+      "lane": "research-pkm",
+      "branch": null,
+      "title": "Zettel Tree Viewer Phase 2: Drag-to-reparent with subtree renumbering, +child/+sibling quick-create & followsFrom lint rule",
+      "note": "ZT-13 drag card onto card to reparent + batch renumber zk:sequenceId (undoable), ZT-14 +child/+sibling pre-filled PermanentNote create form, ZT-15 SHACL-AF warning when zk:followsFrom disagrees with derived sequenceId parent.",
+      "next_action": "Open GH issue & execute in Wave 9 research-pkm lane"
+    },
+    {
+      "id": "pkm-toc-wordcount",
+      "priority": "P1",
+      "status": "open",
+      "source": "GSD Design",
+      "ref": "WORKSPACE-UI-POLISH Part 2",
+      "gh_issue": null,
+      "area": "Research / PKM",
+      "lane": "research-pkm",
+      "branch": null,
+      "title": "PKM Part 2 (Outline & Word Count): Rendered heading Table of Contents & live Markdown editor word/character count",
+      "note": "Auto-derived interactive heading outline (h1–h4) on object read view + live word/char count in CodeMirror 6 Markdown body editor status.",
+      "next_action": "Open GH issue & execute in Wave 9 research-pkm lane"
+    },
+    {
+      "id": "pkm-object-history",
+      "priority": "P3",
+      "status": "open",
+      "source": "GSD Design",
+      "ref": "WORKSPACE-UI-POLISH Part 2",
+      "gh_issue": null,
+      "area": "Research / PKM",
+      "lane": "shacl-forms",
+      "branch": null,
+      "title": "PKM Part 2 (Object History): Per-object History tab with readable diffs & restore",
+      "note": "Filter EventQueryService history to a single object IRI with readable property/body diffs and one-click restore/undo on the object view.",
+      "next_action": "Queue for Wave 10"
+    },
+    {
+      "id": "pkm-vfs-zip-export",
+      "priority": "P3",
+      "status": "open",
+      "source": "GSD Design",
+      "ref": "WORKSPACE-UI-POLISH Part 2",
+      "gh_issue": null,
+      "area": "VFS / Sync",
+      "lane": "vfs-sync",
+      "branch": null,
+      "title": "PKM Part 2 (Vault Export): One-click VFS Markdown folder ZIP export from Settings",
+      "note": "Stream a VFS mount or full knowledge graph Markdown+frontmatter projection as a downloadable .zip archive.",
+      "next_action": "Queue for Wave 10"
+    },
+    {
+      "id": "pkm-editor-image-drop",
       "priority": "P3",
       "status": "open",
       "source": "GSD Design",
@@ -604,9 +660,23 @@
       "area": "Research / PKM",
       "lane": "research-pkm",
       "branch": null,
-      "title": "PKM Table Stakes Part 2 (Deferred Remainder): Outline/TOC & Word Count, Object History Tab, VFS ZIP Export & Image Drop",
-      "note": "Remaining Part 2 items after Daily Notes (#81) and Wave 4 linking/transclusion/mentions slice: rendered heading TOC + editor word count, per-object History tab (diff/restore), one-click VFS Markdown ZIP export, drop-to-upload editor attachments, per-shape body templates.",
-      "next_action": "Break into sub-issues in a future PKM wave"
+      "title": "PKM Part 2 (Editor Attachments): Drag-and-drop / paste image upload into Markdown body editor",
+      "note": "Drop or paste image into CM6 body editor -> store attachment resource and insert Markdown image link.",
+      "next_action": "Queue for Wave 10"
+    },
+    {
+      "id": "pkm-shape-templates",
+      "priority": "P3",
+      "status": "open",
+      "source": "GSD Design",
+      "ref": "WORKSPACE-UI-POLISH Part 2",
+      "gh_issue": null,
+      "area": "UX / UI Polish",
+      "lane": "shacl-forms",
+      "branch": null,
+      "title": "PKM Part 2 (Note Templates): Per-shape default Markdown body templates applied on object create",
+      "note": "Allow SHACL NodeShapes or user settings to declare a starter Markdown body template pre-populated on object creation.",
+      "next_action": "Queue for Wave 10"
     },
     {
       "id": "gh-64",
@@ -624,7 +694,7 @@
     },
     {
       "id": "mcp-srv",
-      "priority": "P3",
+      "priority": "P1",
       "status": "open",
       "source": "Research",
       "ref": "docs/research/mcp-server-proposal.md",
@@ -634,10 +704,10 @@
       "branch": null,
       "title": "Build MCP Server for AI Agent access to SemPKM (stdio + SSE)",
       "note": "Expose browse/search, read/write SHACL-validated properties, read-only SPARQL, graph traversal, and lint triggers to Claude/Codex/GPT.",
-      "next_action": "Open GH issue & design MCP server transport"
+      "next_action": "Open GH issue & execute in Wave 9 agents-ai lane"
     },
     {
-      "id": "agents-prereq",
+      "id": "agents-p0-event-sequence-outbox",
       "priority": "P3",
       "status": "open",
       "source": "GSD Design",
@@ -646,9 +716,65 @@
       "area": "Agents / AI",
       "lane": "agents-ai",
       "branch": null,
-      "title": "Semantic Agent Platform — Phase 0 Prerequisites + PROV-O Alignment",
-      "note": "Durable event outbox, command idempotency_key, server-side per-app capability grants, PROV-O delegated actor provenance, structured LLMActivity layer.",
-      "next_action": "Split Phase 0 platform prerequisites into GH issues"
+      "title": "Semantic Agents Phase 0.1: Monotonic sempkm:sequence ledger cursor & rebuildable SQLite event subscription outbox",
+      "note": "Mint monotonic sempkm:sequence in RDF4J EventStore.commit(), fix timestamp-tie cursor bug in EventQueryService.list_events(), and index rebuildable per-consumer at-least-once delivery cursors in SQLite (§9.2).",
+      "next_action": "Open tracked GH issue in Wave 9 prep for Wave 10+"
+    },
+    {
+      "id": "agents-p0-command-idempotency",
+      "priority": "P3",
+      "status": "open",
+      "source": "GSD Design",
+      "ref": "SEMANTIC-AGENTS-EPIC-REVIEW",
+      "gh_issue": null,
+      "area": "Agents / AI",
+      "lane": "agents-ai",
+      "branch": null,
+      "title": "Semantic Agents Phase 0.2: Optional idempotency_key deduplication on POST /api/commands & EventStore",
+      "note": "Support optional idempotency_key on command envelopes stored in event metadata so repeated keys return the existing committed event without duplicate mutations (§2.2).",
+      "next_action": "Open tracked GH issue in Wave 9 prep for Wave 10+"
+    },
+    {
+      "id": "agents-p0-constrained-grants",
+      "priority": "P3",
+      "status": "open",
+      "source": "GSD Design",
+      "ref": "SEMANTIC-AGENTS-EPIC-REVIEW",
+      "gh_issue": null,
+      "area": "Agents / AI",
+      "lane": "agents-ai",
+      "branch": null,
+      "title": "Semantic Agents Phase 0.3: Agent principals, server-side SHACL-constrained command grants & dedicated rate-limit class",
+      "note": "Move capability enforcement server-side in command router with SHACL-validated command grants (type, target graph, predicates, budget, expiry) and service-principal rate-limit tier (§9.3).",
+      "next_action": "Open tracked GH issue in Wave 9 prep for Wave 10+"
+    },
+    {
+      "id": "agents-p0-provo-delegation",
+      "priority": "P3",
+      "status": "open",
+      "source": "GSD Design",
+      "ref": "SEMANTIC-AGENTS-EPIC-REVIEW",
+      "gh_issue": null,
+      "area": "Agents / AI",
+      "lane": "agents-ai",
+      "branch": null,
+      "title": "Semantic Agents Phase 0.4: PROV-O delegated-actor provenance (prov:Agent, prov:actedOnBehalfOf, prov:wasAssociatedWith)",
+      "note": "Dual-write PROV-O delegation triples in EventStore metadata and ops-log per PROV-O-ALIGNMENT.md and SEMANTIC-AGENTS-EPIC-REVIEW §9.4.",
+      "next_action": "Open tracked GH issue in Wave 9 prep for Wave 10+"
+    },
+    {
+      "id": "agents-p0-approvals-and-llm-activity",
+      "priority": "P3",
+      "status": "open",
+      "source": "GSD Design",
+      "ref": "SEMANTIC-AGENTS-EPIC-REVIEW",
+      "gh_issue": null,
+      "area": "Agents / AI",
+      "lane": "agents-ai",
+      "branch": null,
+      "title": "Semantic Agents Phase 0.5: Immutable payload + precondition-hash approval substrate & recorded LLMActivity layer",
+      "note": "Durable approval objects binding canonical command batch hash + ledger precondition hash (§9.7) plus schema-constrained, redacted, token-metered LLMActivity adapter (§2.5).",
+      "next_action": "Open tracked GH issue in Wave 9 prep for Wave 10+"
     },
     {
       "id": "click-edit",
@@ -946,7 +1072,7 @@
     },
     {
       "id": "w7-timeline-and-test-drift",
-      "priority": "P2",
+      "priority": "P1",
       "status": "open",
       "source": "Audit",
       "ref": "Wave 7 Follow-up",
@@ -956,7 +1082,35 @@
       "branch": null,
       "title": "Scope timeline.js event listeners per-panel & align legacy test_basic_pkm / test_model_refresh assertions",
       "note": "Wave 7 reviewer/auditor follow-ups: replace module-global listener state in timeline.js for multi-panel dockview safety, and update stale version/is_dir expectations in test_basic_pkm_{v2,event}.py & test_model_refresh.py.",
-      "next_action": "Schedule in Wave 9 alongside QA pass"
+      "next_action": "Open GH issue & execute in Wave 9 views-graph lane"
+    },
+    {
+      "id": "e2e-explorer-selector-drift",
+      "priority": "P2",
+      "status": "open",
+      "source": "Audit",
+      "ref": "Wave 8 Audit",
+      "gh_issue": null,
+      "area": "Views / Graph",
+      "lane": "views-graph",
+      "branch": null,
+      "title": "Migrate 20-vfs-explorer & 24-tag-hierarchy E2E specs off deprecated #explorer-mode-select",
+      "note": "e2e/tests/20-vfs-explorer/vfs-explorer.spec.ts and e2e/tests/24-tag-hierarchy/tag-hierarchy.spec.ts still call selectOption(SEL.explorer.modeSelect); update to current explorer config / VFS browser UI.",
+      "next_action": "Open GH issue & execute in Wave 9 views-graph lane"
+    },
+    {
+      "id": "website-gui-screenshots-refresh",
+      "priority": "P1",
+      "status": "open",
+      "source": "Audit",
+      "ref": "Website & Guide GUI Refresh",
+      "gh_issue": null,
+      "area": "Docs / Hygiene",
+      "lane": "docs-hygiene",
+      "branch": null,
+      "title": "Refresh User Guide & Website (docs/index.html) screenshots to showcase Waves 3–8 GUIs",
+      "note": "Recapture stale Nov 29 pre-Wave-3 PNGs, capture new Zettel Tree Viewer, Click-to-Edit & Properties Sheet, Redesigned SHACL Forms, Split-Pane PDF Paper Reader, Business Planning BMC/OKR, CRM, PPV, Dashboards, Copilot & Search shots, and replace 'Screenshot coming soon' placeholders on docs/index.html.",
+      "next_action": "Open GH issue & execute in Wave 9 docs-hygiene lane"
     }
   ],
   "tour_open_bugs": [],
