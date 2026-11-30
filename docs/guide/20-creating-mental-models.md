@@ -376,6 +376,11 @@ Each entry in the `sh:property` array describes one form field. Here is a comple
 | `sh:group`      | Property group for visual grouping in form   | `{ "@id": "bpkm:ProjectBasicInfoGroup" }`           |
 | `sh:in`         | Allowed values list (renders as dropdown)    | `{ "@list": ["low", "medium", "high"] }`            |
 | `sh:defaultValue`| Pre-filled value for new objects             | `"active"`                                          |
+| `sempkm:bodyTemplate` | Starter Markdown body template on NodeShape or body PropertyShape (supports `{{date}}`, `{{datetime}}`, `{{title}}`, `{{type}}`) | `"## Summary\\n\\nDate: {{date}}\\n"` |
+
+#### Starter Markdown Body Templates (`sempkm:bodyTemplate`)
+
+Shapes can supply a starter Markdown body for newly created objects via `sempkm:bodyTemplate` (placed either directly on the `sh:NodeShape` or on its body `sh:PropertyShape`), with `sh:defaultValue` on the body `sh:PropertyShape` serving as a fallback. Precedence order is: per-user custom template override > `sh:NodeShape` `sempkm:bodyTemplate` > body `sh:PropertyShape` `sempkm:bodyTemplate` > body `sh:PropertyShape` `sh:defaultValue`. Safe placeholders `{{date}}`, `{{datetime}}`, `{{iso_datetime}}`, `{{title}}`, and `{{type}}` are expanded automatically on form load (`GET /browser/objects/new`) and when creating objects (`POST /browser/objects`) without an explicit body.
 
 ### Supported Data Types
 

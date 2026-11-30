@@ -3401,6 +3401,246 @@ tr:hover .rbox-edit-btn {
     flex-shrink: 0;
 }
 
+/* History toolbar button & slide-over History sheet (GH #117) */
+.object-history-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+}
+
+.object-history-btn svg {
+    width: 13px;
+    height: 13px;
+    flex-shrink: 0;
+    stroke: currentColor;
+}
+
+.object-history-btn.is-active {
+    background: var(--color-accent-subtle);
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+}
+
+.history-sheet-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.22);
+    z-index: 20;
+}
+
+.history-sheet-backdrop[hidden] {
+    display: none;
+}
+
+.history-sheet {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(620px, 95%);
+    max-width: 100%;
+    background: var(--color-surface);
+    border-left: 1px solid var(--color-border);
+    box-shadow: var(--shadow-lg);
+    z-index: 21;
+    display: flex;
+    flex-direction: column;
+    transform: translateX(100%);
+    transition: transform var(--dur-normal) var(--ease-out);
+}
+
+.history-sheet.is-open {
+    transform: none;
+}
+
+.history-sheet[hidden] {
+    display: none;
+}
+
+.history-sheet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--color-border-subtle);
+    background: var(--color-surface-raised);
+    flex-shrink: 0;
+}
+
+.history-sheet-title-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.history-sheet-eyebrow {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--color-text-muted);
+}
+
+.history-sheet-title {
+    margin: 0;
+    font-size: 0.96rem;
+    font-weight: 600;
+    color: var(--color-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.history-sheet-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    color: var(--color-text-muted);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast);
+}
+
+.history-sheet-close:hover {
+    background: var(--color-surface-hover);
+    border-color: var(--color-border-subtle);
+    color: var(--color-text);
+}
+
+.history-sheet-close svg {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    stroke: currentColor;
+}
+
+.history-sheet-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 14px 16px;
+}
+
+.object-history-loading,
+.object-history-error,
+.object-history-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 32px 16px;
+    text-align: center;
+    color: var(--color-text-muted);
+    font-size: 0.85rem;
+}
+
+.object-history-empty svg {
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    stroke: currentColor;
+    color: var(--color-text-faint);
+}
+
+.object-history-error {
+    color: var(--color-error-text);
+}
+
+.object-history-list,
+.object-history-entries {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.object-history-entry {
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-raised);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.object-history-entry-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.object-history-entry-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.object-history-op-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: var(--radius-sm);
+    font-size: 0.72rem;
+    font-weight: 600;
+    background: var(--color-accent-subtle);
+    color: var(--color-accent);
+    border: 1px solid var(--color-accent-border);
+}
+
+.object-history-actor {
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--color-text);
+}
+
+.object-history-time {
+    font-size: 0.74rem;
+    color: var(--color-text-muted);
+}
+
+.object-history-restore-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+}
+
+.object-history-restore-btn svg {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+    stroke: currentColor;
+}
+
+.object-history-body-diff,
+.object-history-diff-table,
+.object-history-triples {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+}
+
+.object-history-load-more {
+    display: flex;
+    justify-content: center;
+}
+
 /* Legacy app-renderer tab compat (object_tab_app.html) */
 
 .object-flip-container {
@@ -3456,7 +3696,8 @@ tr:hover .rbox-edit-btn {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .properties-sheet {
+    .properties-sheet,
+    .history-sheet {
         transition: none !important;
     }
 

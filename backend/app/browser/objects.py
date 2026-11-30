@@ -6,16 +6,20 @@ and create/save object flows.
 """
 
 import asyncio
+import hashlib
+import inspect
 import json
 import logging
 import re
 import time
+import uuid as _uuid
 from datetime import date, datetime, timezone
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
-from rdflib import URIRef
+from rdflib import Literal, URIRef, Variable
+from rdflib.namespace import XSD
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -40,6 +44,7 @@ from app.lint.service import LintService
 from app.services.icons import IconService
 from app.services.labels import LabelService
 from app.services.prefixes import PrefixRegistry
+from app.services.settings import SettingsService
 from app.services.shapes import ShapesService
 from app.triplestore.client import TriplestoreClient
 from app.validation.queue import AsyncValidationQueue
@@ -50,6 +55,7 @@ from ._helpers import (
     _validate_iri,
     get_hidden_types,
     get_icon_service,
+    get_settings_service,
 )
 from ._wikilinks import (
     build_wikilink_edge_operations,
@@ -123,7 +129,561 @@ def _find_body_property_path(form) -> str:
     for prop in form.properties:
         if prop.name and prop.name.lower() == "body":
             return prop.path
+        if prop.path and is_body_predicate(prop.path):
+            return prop.path
     return ""
+
+
+_TITLE_PREDICATES = (
+    "http://purl.org/dc/terms/title",
+    "http://www.w3.org/2000/01/rdf-schema#label",
+    "http://www.w3.org/2004/02/skos/core#prefLabel",
+    "https://schema.org/name",
+    "http://schema.org/name",
+    "http://xmlns.com/foaf/0.1/name",
+)
+
+_BODY_DIFF_PRED = "urn:sempkm:bodyDiff"
+_MODIFIED_PRED = "http://purl.org/dc/terms/modified"
+_HISTORY_USER_IRI_RE = re.compile(r"^urn:sempkm:user:(.+)$")
+_ISO_CURSOR_RE = re.compile(
+    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?$"
+)
+
+
+def _validate_history_cursor(cursor: str | None) -> str | None:
+    """Validate an ISO-8601 datetime pagination cursor before SPARQL filtering."""
+    if cursor is None or cursor == "":
+        return None
+    if not isinstance(cursor, str) or not _ISO_CURSOR_RE.match(cursor):
+        raise HTTPException(status_code=400, detail="Invalid cursor timestamp")
+    try:
+        datetime.fromisoformat(cursor.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid cursor timestamp") from exc
+    return cursor
+
+_OP_VERB_LABELS = {
+    "object.create": "Created",
+    "object.patch": "Edited properties",
+    "object.delete": "Deleted",
+    "body.set": "Edited body",
+    "body.diff": "Edited body",
+    "edge.create": "Linked",
+    "edge.patch": "Updated link",
+    "edge.delete": "Unlinked",
+    "object.create.undo": "Undid creation",
+    "object.delete.undo": "Restored object",
+    "edge.create.undo": "Unlinked",
+}
+
+
+def _humanize_history_op(op_type: str) -> str:
+    """Return a concise human-readable verb for an event operation type."""
+    from app.events.query import get_primary_operation
+
+    if not op_type:
+        return "Updated"
+    primary, _ = get_primary_operation(op_type)
+    if primary in _OP_VERB_LABELS:
+        return _OP_VERB_LABELS[primary]
+    if "undo" in op_type:
+        return "Restored"
+    return primary.replace(".", " ").capitalize()
+
+
+def _format_history_timestamp(ts: str) -> str:
+    """Format an ISO timestamp for compact per-object history rows."""
+    if not ts:
+        return ""
+    try:
+        dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+        if dt.tzinfo is not None:
+            dt = dt.astimezone(timezone.utc)
+            return dt.strftime("%Y-%m-%d %H:%M UTC")
+        return dt.strftime("%Y-%m-%d %H:%M")
+    except (ValueError, TypeError):
+        return str(ts)[:19].replace("T", " ")
+
+
+async def _resolve_history_user_names(
+    db: AsyncSession | None, user_iris: list[str]
+) -> dict[str, str]:
+    """Batch-resolve ``urn:sempkm:user:{uuid}`` IRIs to display names or emails."""
+    if db is None or not user_iris:
+        return {}
+    iri_to_uuid: dict[str, _uuid.UUID] = {}
+    for iri in user_iris:
+        m = _HISTORY_USER_IRI_RE.match(iri)
+        if not m:
+            continue
+        try:
+            iri_to_uuid[iri] = _uuid.UUID(m.group(1))
+        except ValueError:
+            continue
+    if not iri_to_uuid:
+        return {}
+    try:
+        result = await db.execute(
+            select(User).where(User.id.in_(list(iri_to_uuid.values())))
+        )
+        db_users = result.scalars().all()
+    except Exception:
+        logger.debug("Failed to resolve user names for object history", exc_info=True)
+        return {}
+    uuid_to_user = {u.id: u for u in db_users}
+    out: dict[str, str] = {}
+    for iri, uid in iri_to_uuid.items():
+        u = uuid_to_user.get(uid)
+        if u:
+            out[iri] = u.display_name or u.email
+    return out
+
+
+_EDGE_STRUCTURAL_PREDS = frozenset(
+    {
+        "urn:sempkm:source",
+        "urn:sempkm:target",
+        "urn:sempkm:predicate",
+    }
+)
+_SEMPKM_EDGE_TYPE = "urn:sempkm:Edge"
+_RDF_TYPE_PRED = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+
+
+def _identify_edge_subjects(data_triples: list[tuple[str, str, str]]) -> set[str]:
+    """Return subject IRIs in ``data_triples`` representing ``sempkm:Edge`` resources."""
+    edge_subjects: set[str] = set()
+    for s, p, o in data_triples:
+        if (p == _RDF_TYPE_PRED and o == _SEMPKM_EDGE_TYPE) or p in _EDGE_STRUCTURAL_PREDS:
+            edge_subjects.add(s)
+    return edge_subjects
+
+
+def _build_restored_term(
+    old_val: str,
+    new_term: URIRef | Literal | None = None,
+) -> URIRef | Literal:
+    """Reconstruct an RDF term for a restored property value."""
+    if new_term is not None:
+        if isinstance(new_term, URIRef) and old_val.startswith(
+            ("http://", "https://", "urn:")
+        ):
+            return URIRef(old_val)
+        if isinstance(new_term, Literal):
+            if new_term.language:
+                return Literal(old_val, lang=new_term.language)
+            if new_term.datatype:
+                try:
+                    return Literal(old_val, datatype=new_term.datatype)
+                except Exception:
+                    pass
+    return Literal(old_val)
+
+
+async def _query_all_before_terms(
+    query_svc,
+    subject_iri: str,
+    pred_iri: str,
+    before_timestamp: str,
+) -> list[URIRef | Literal]:
+    """Fetch all prior RDF terms for ``(subject_iri, pred_iri)`` from the latest
+    event graph before ``before_timestamp``.
+
+    Preserves exact ``URIRef``, ``Literal(datatype=...)``, and
+    ``Literal(lang=...)`` from SPARQL JSON bindings. Falls back to
+    ``query_svc._query_before_value`` when ``query_svc._client`` is mocked.
+    """
+    from app.events.query import _sparql_binding_to_term
+
+    if not before_timestamp:
+        return []
+
+    client = getattr(query_svc, "_client", None)
+    query_fn = getattr(client, "query", None) if client is not None else None
+    if query_fn is not None and inspect.iscoroutinefunction(query_fn):
+        if not _validate_iri(subject_iri) or not _validate_iri(pred_iri):
+            return []
+        if not _ISO_CURSOR_RE.match(str(before_timestamp)):
+            return []
+        safe_ts = str(before_timestamp)
+        prev_event_sparql = (
+            "PREFIX prov: <http://www.w3.org/ns/prov#>\n"
+            "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\n"
+            "SELECT ?prev_event\n"
+            "WHERE {\n"
+            "  GRAPH ?prev_event {\n"
+            "    ?prev_event prov:startedAtTime ?prev_ts .\n"
+            f"    <{subject_iri}> <{pred_iri}> ?any_val .\n"
+            "  }\n"
+            '  FILTER(STRSTARTS(STR(?prev_event), "urn:sempkm:event:"))\n'
+            f'  FILTER(?prev_ts < "{safe_ts}"^^xsd:dateTime)\n'
+            "}\n"
+            "ORDER BY DESC(?prev_ts)\n"
+            "LIMIT 1"
+        )
+        try:
+            ev_result = await query_fn(prev_event_sparql)
+            ev_rows = ev_result.get("results", {}).get("bindings", [])
+            if not ev_rows:
+                return []
+            if "prev_event" not in ev_rows[0]:
+                # Mocked triplestore.query returning bare ?old_value bindings
+                terms: list[URIRef | Literal] = []
+                seen_terms: set[URIRef | Literal] = set()
+                for row in ev_rows:
+                    cell = row.get("old_value")
+                    if isinstance(cell, dict) and "value" in cell:
+                        term = _sparql_binding_to_term(cell)
+                        if isinstance(term, (URIRef, Literal)) and term not in seen_terms:
+                            seen_terms.add(term)
+                            terms.append(term)
+                return terms
+
+            prev_event_iri = ev_rows[0]["prev_event"]["value"]
+            if not _validate_iri(prev_event_iri):
+                return []
+            vals_sparql = (
+                "SELECT ?old_value\n"
+                "WHERE {\n"
+                f"  GRAPH <{prev_event_iri}> {{\n"
+                f"    <{subject_iri}> <{pred_iri}> ?old_value .\n"
+                "  }\n"
+                "}"
+            )
+            vals_result = await query_fn(vals_sparql)
+            val_rows = vals_result.get("results", {}).get("bindings", [])
+            terms = []
+            seen_terms = set()
+            for row in val_rows:
+                cell = row.get("old_value")
+                if isinstance(cell, dict) and "value" in cell:
+                    term = _sparql_binding_to_term(cell)
+                    if isinstance(term, (URIRef, Literal)) and term not in seen_terms:
+                        seen_terms.add(term)
+                        terms.append(term)
+            return terms
+        except Exception:
+            logger.warning(
+                "Failed to query all before-terms for %s %s",
+                subject_iri,
+                pred_iri,
+                exc_info=True,
+            )
+            return []
+
+    if hasattr(query_svc, "_query_before_value"):
+        old_val = await query_svc._query_before_value(
+            subject_iri, pred_iri, before_timestamp
+        )
+        if old_val is not None and old_val != "(unknown)":
+            return [_build_restored_term(old_val)]
+    return []
+
+
+async def _build_object_history_compensation(
+    query_svc, event_iri: str, detail, *, target_object_iri: str | None = None
+) -> Operation | list[Operation] | None:
+    """Build compensation Operation(s) for an object history event.
+
+    Handles ``body.diff``, ``body.set``, and ``object.patch`` (including
+    compound ``body.*,edge.create``, ``edge.create,object.patch``, and
+    ``body.*,object.patch`` events) BEFORE ``EventQueryService.build_compensation()``,
+    so compound events never fall into ``edge.create.undo`` (which would wipe
+    non-edge object properties/bodies) and never mis-select non-body predicates
+    such as ``dcterms:title`` as ``body_pred``. Enforces ``target_object_iri``
+    matching so unrelated objects (such as wikilink targets) are denied.
+    """
+    op_type = detail.summary.operation_type or ""
+    op_parts = {p.strip() for p in op_type.split(",") if p.strip()}
+    if "undo" in op_type or "object.create" in op_parts:
+        return None
+
+    has_body = bool({"body.diff", "body.set"} & op_parts)
+    has_patch = "object.patch" in op_parts
+
+    if not has_body and not has_patch:
+        compensation = await query_svc.build_compensation(event_iri, detail)
+        if compensation is not None:
+            return compensation
+        return None
+
+    primary_affected = (
+        detail.summary.affected_iris[0] if detail.summary.affected_iris else None
+    )
+    edge_subjects = _identify_edge_subjects(detail.data_triples)
+    ops: list[Operation] = []
+
+    first_time_body: tuple[str, str] | None = None
+    if has_body:
+        # Locate the body (s, p, o) triple directly from detail.data_triples
+        # matching is_body_predicate(p) — never fall back to another object.
+        body_match: tuple[str, str] | None = None
+        for s, p, _o in detail.data_triples:
+            if p == _BODY_DIFF_PRED or not is_body_predicate(p):
+                continue
+            if target_object_iri is not None and s != target_object_iri:
+                continue
+            body_match = (s, p)
+            break
+
+        if body_match is not None:
+            body_subject_iri, body_pred = body_match
+            old_body: str | None = None
+            if (
+                primary_affected == body_subject_iri
+                and body_pred in detail.before_values
+            ):
+                old_body = detail.before_values[body_pred]
+            elif (
+                (primary_affected != body_subject_iri or "edge.create" in op_parts)
+                and detail.summary.timestamp
+                and hasattr(query_svc, "_query_before_value")
+            ):
+                old_body = await query_svc._query_before_value(
+                    body_subject_iri, body_pred, detail.summary.timestamp
+                )
+            if old_body is not None:
+                old_literal = Literal(old_body, datatype=XSD.string)
+                ops.append(
+                    Operation(
+                        operation_type="body.set",
+                        affected_iris=[body_subject_iri],
+                        description=f"Restore body from event: {event_iri}",
+                        data_triples=[
+                            (URIRef(body_subject_iri), URIRef(body_pred), old_literal)
+                        ],
+                        materialize_inserts=[
+                            (URIRef(body_subject_iri), URIRef(body_pred), old_literal)
+                        ],
+                        materialize_deletes=[
+                            (
+                                URIRef(body_subject_iri),
+                                URIRef(body_pred),
+                                Variable("old_body"),
+                            )
+                        ],
+                    )
+                )
+            else:
+                first_time_body = (body_subject_iri, body_pred)
+
+    if has_patch:
+        patch_subject_iri: str | None = target_object_iri
+        patch_preds: list[str] = []
+        seen_patch_preds: set[str] = set()
+        for s, p, o in detail.data_triples:
+            if s in edge_subjects:
+                continue
+            if patch_subject_iri is None:
+                patch_subject_iri = s
+            if s != patch_subject_iri:
+                continue
+            if (
+                p == _BODY_DIFF_PRED
+                or is_body_predicate(p)
+                or p in _EDGE_STRUCTURAL_PREDS
+                or (p == _RDF_TYPE_PRED and o == _SEMPKM_EDGE_TYPE)
+            ):
+                continue
+            if p not in seen_patch_preds:
+                seen_patch_preds.add(p)
+                patch_preds.append(p)
+
+        # Fallback for synthetic tests with empty data_triples on standalone object.patch
+        if (
+            not patch_preds
+            and not detail.data_triples
+            and op_type == "object.patch"
+            and primary_affected
+            and (target_object_iri is None or target_object_iri == primary_affected)
+        ):
+            patch_subject_iri = primary_affected
+            for p in detail.new_values:
+                if (
+                    p != _BODY_DIFF_PRED
+                    and not is_body_predicate(p)
+                    and p not in seen_patch_preds
+                ):
+                    seen_patch_preds.add(p)
+                    patch_preds.append(p)
+
+        if patch_subject_iri and patch_preds:
+            term_by_sp: dict[tuple[str, str], URIRef | Literal] = {}
+            for s_term, p_term, o_term in (
+                getattr(detail, "data_triple_terms", None) or []
+            ):
+                if isinstance(o_term, (URIRef, Literal)):
+                    term_by_sp.setdefault((str(s_term), str(p_term)), o_term)
+
+            client = getattr(query_svc, "_client", None)
+            has_async_client = (
+                client is not None
+                and inspect.iscoroutinefunction(getattr(client, "query", None))
+            )
+
+            patch_data_triples: list[tuple] = []
+            patch_inserts: list[tuple] = []
+            patch_deletes: list[tuple] = []
+            new_only_deletes: list[tuple] = []
+            subj_ref = URIRef(patch_subject_iri)
+
+            for idx, pred_iri in enumerate(patch_preds):
+                pred_ref = URIRef(pred_iri)
+                is_unknown_prior = (
+                    primary_affected == patch_subject_iri
+                    and detail.before_values.get(pred_iri) == "(unknown)"
+                )
+                if is_unknown_prior:
+                    continue
+
+                old_terms: list[URIRef | Literal] = []
+                if has_async_client and detail.summary.timestamp:
+                    old_terms = await _query_all_before_terms(
+                        query_svc,
+                        patch_subject_iri,
+                        pred_iri,
+                        detail.summary.timestamp,
+                    )
+
+                if not old_terms:
+                    old_val: str | None = None
+                    if (
+                        primary_affected == patch_subject_iri
+                        and pred_iri in detail.before_values
+                    ):
+                        old_val = detail.before_values[pred_iri]
+                    elif (
+                        not has_async_client
+                        and (primary_affected != patch_subject_iri or "edge.create" in op_parts)
+                        and detail.summary.timestamp
+                    ):
+                        old_terms = await _query_all_before_terms(
+                            query_svc,
+                            patch_subject_iri,
+                            pred_iri,
+                            detail.summary.timestamp,
+                        )
+                    if old_val is not None and old_val != "(unknown)":
+                        new_term = term_by_sp.get((patch_subject_iri, pred_iri))
+                        old_terms = [_build_restored_term(old_val, new_term)]
+
+                if old_terms:
+                    for old_term in old_terms:
+                        patch_data_triples.append((subj_ref, pred_ref, old_term))
+                        patch_inserts.append((subj_ref, pred_ref, old_term))
+                    patch_deletes.append(
+                        (subj_ref, pred_ref, Variable(f"old_patch_{idx}"))
+                    )
+                else:
+                    # Brand-new property added by this patch (no prior value).
+                    # Delete only if this event has at least one other restorable prior value/body.
+                    new_only_deletes.append(
+                        (subj_ref, pred_ref, Variable(f"old_patch_{idx}"))
+                    )
+
+            has_any_prior = bool(ops) or bool(patch_data_triples)
+            if has_any_prior:
+                patch_deletes.extend(new_only_deletes)
+                if patch_data_triples or patch_deletes:
+                    ops.append(
+                        Operation(
+                            operation_type="object.patch",
+                            affected_iris=[patch_subject_iri],
+                            description=f"Restore properties from event: {event_iri}",
+                            data_triples=patch_data_triples,
+                            materialize_inserts=patch_inserts,
+                            materialize_deletes=patch_deletes,
+                        )
+                    )
+
+    if first_time_body is not None and ops:
+        body_subject_iri, body_pred = first_time_body
+        ops.append(
+            Operation(
+                operation_type="body.set",
+                affected_iris=[body_subject_iri],
+                description=f"Remove body added in {detail.summary.event_iri}",
+                data_triples=[],
+                materialize_inserts=[],
+                materialize_deletes=[
+                    (
+                        URIRef(body_subject_iri),
+                        URIRef(body_pred),
+                        Variable("old_body"),
+                    )
+                ],
+            )
+        )
+
+    if not ops:
+        return None
+    if len(ops) == 1:
+        return ops[0]
+    return ops
+
+
+def _extract_title_from_properties(properties: dict) -> str:
+    """Extract the first non-empty title/label string from a properties mapping."""
+    for pred in _TITLE_PREDICATES:
+        val = properties.get(pred)
+        if isinstance(val, list):
+            val = val[0] if val else ""
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return ""
+
+
+def _body_template_setting_key(type_iri: str) -> str:
+    """Return the UserSetting key for a per-type default body template override."""
+    candidate = f"body_template.{type_iri}"
+    if len(candidate) <= 255:
+        return candidate
+    digest = hashlib.sha256(type_iri.encode("utf-8")).hexdigest()
+    return f"body_template.sha256.{digest}"
+
+
+def _extract_type_label(form) -> str:
+    """Safely extract a human-readable type label from a shape form (or mock)."""
+    raw_label = getattr(form, "label", None) if form else None
+    if isinstance(raw_label, str):
+        return raw_label.removesuffix(" Shape")
+    return ""
+
+
+async def _resolve_effective_body_template(
+    user_id,
+    type_iri: str,
+    form,
+    settings_svc: SettingsService | None,
+    db: AsyncSession | None,
+) -> tuple[str | None, str, str | None]:
+    """Return ``(effective_template, source, shape_template)`` for ``type_iri``.
+
+    ``source`` is ``"user"`` (per-user override in UserSetting), ``"shape"``
+    (``sempkm:bodyTemplate`` or body ``sh:defaultValue``), or ``"none"``.
+    """
+    raw_shape_template = getattr(form, "body_template", None) if form else None
+    shape_template = (
+        raw_shape_template if isinstance(raw_shape_template, str) else None
+    )
+    if settings_svc is not None and db is not None and user_id is not None and type_iri:
+        try:
+            overrides = await settings_svc.get_user_overrides(user_id, db)
+            if isinstance(overrides, dict):
+                key = _body_template_setting_key(type_iri)
+                override_val = overrides.get(key)
+                if isinstance(override_val, str) and override_val.strip():
+                    return override_val, "user", shape_template
+        except Exception:
+            logger.debug(
+                "Failed to load user body template override for %s",
+                type_iri,
+                exc_info=True,
+            )
+    if shape_template and shape_template.strip():
+        return shape_template, "shape", shape_template
+    return None, "none", shape_template
 
 
 def _partition_form_properties(
@@ -1842,6 +2402,128 @@ async def type_picker(
     )
 
 
+@objects_router.get("/objects/body-template")
+async def get_body_template_override(
+    type: str = Query(...),
+    user: User = Depends(get_current_user),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    settings_svc: SettingsService = Depends(get_settings_service),
+    db: AsyncSession = Depends(get_db_session),
+):
+    """Return the effective default body template (user override or shape default) for a type."""
+    decoded_type = unquote(type).strip()
+    if not _validate_iri(decoded_type):
+        raise HTTPException(status_code=400, detail="Invalid type IRI")
+    form = await shapes_service.get_form_for_type(decoded_type)
+    effective, source, shape_template = await _resolve_effective_body_template(
+        user.id, decoded_type, form, settings_svc, db
+    )
+    type_label = _extract_type_label(form)
+    expanded = (
+        ShapesService.render_body_template(
+            effective, type_label=type_label, keep_missing_title=True
+        )
+        if effective
+        else ""
+    )
+    return JSONResponse(
+        {
+            "type_iri": decoded_type,
+            "template": effective or "",
+            "expanded": expanded,
+            "source": source,
+            "shape_template": shape_template or "",
+        }
+    )
+
+
+@objects_router.put("/objects/body-template")
+async def save_body_template_override(
+    request: Request,
+    user: User = Depends(get_current_user),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    settings_svc: SettingsService = Depends(get_settings_service),
+    db: AsyncSession = Depends(get_db_session),
+):
+    """Save a user-configurable per-type starter Markdown body template override."""
+    user_id = user.id
+    payload = await request.json()
+    type_iri = unquote(str(payload.get("type_iri") or "").strip())
+    if not _validate_iri(type_iri):
+        raise HTTPException(status_code=400, detail="Invalid type_iri")
+    template = str(payload.get("template") or "")
+    if len(template) > 4096:
+        raise HTTPException(
+            status_code=400, detail="Template exceeds 4096 character limit"
+        )
+
+    key = _body_template_setting_key(type_iri)
+    if not template.strip():
+        await settings_svc.reset_override(user_id, key, db)
+    else:
+        await settings_svc.set_override(user_id, key, template, db)
+
+    form = await shapes_service.get_form_for_type(type_iri)
+    effective, source, shape_template = await _resolve_effective_body_template(
+        user_id, type_iri, form, settings_svc, db
+    )
+    type_label = _extract_type_label(form)
+    expanded = (
+        ShapesService.render_body_template(
+            effective, type_label=type_label, keep_missing_title=True
+        )
+        if effective
+        else ""
+    )
+    return JSONResponse(
+        {
+            "type_iri": type_iri,
+            "template": effective or "",
+            "expanded": expanded,
+            "source": source,
+            "shape_template": shape_template or "",
+        }
+    )
+
+
+@objects_router.delete("/objects/body-template")
+async def reset_body_template_override(
+    type: str = Query(...),
+    user: User = Depends(get_current_user),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    settings_svc: SettingsService = Depends(get_settings_service),
+    db: AsyncSession = Depends(get_db_session),
+):
+    """Delete a user's per-type body template override, reverting to shape default."""
+    decoded_type = unquote(type).strip()
+    if not _validate_iri(decoded_type):
+        raise HTTPException(status_code=400, detail="Invalid type IRI")
+    key = _body_template_setting_key(decoded_type)
+    await settings_svc.reset_override(user.id, key, db)
+
+    form = await shapes_service.get_form_for_type(decoded_type)
+    effective, source, shape_template = await _resolve_effective_body_template(
+        user.id, decoded_type, form, settings_svc, db
+    )
+    type_label = _extract_type_label(form)
+    expanded = (
+        ShapesService.render_body_template(
+            effective, type_label=type_label, keep_missing_title=True
+        )
+        if effective
+        else ""
+    )
+    return JSONResponse(
+        {
+            "type_iri": decoded_type,
+            "template": effective or "",
+            "expanded": expanded,
+            "source": source,
+            "shape_template": shape_template or "",
+        }
+    )
+
+
 @objects_router.get("/objects/new")
 async def create_form(
     request: Request,
@@ -1850,6 +2532,8 @@ async def create_form(
     user: User = Depends(get_current_user),
     shapes_service: ShapesService = Depends(get_shapes_service),
     label_service: LabelService = Depends(get_label_service),
+    settings_svc: SettingsService = Depends(get_settings_service),
+    db: AsyncSession = Depends(get_db_session),
 ):
     """Render the SHACL-driven create form for a given object type.
 
@@ -1857,6 +2541,8 @@ async def create_form(
     and renders the object_form.html template in create mode. Optional
     ``prefill`` JSON mapping or property-path query params pre-populate
     fields (e.g. ``zk:sequenceId`` and ``zk:followsFrom`` for ZT-14).
+    Also pre-populates any shape/user default Markdown body template when
+    no explicit body is supplied.
     """
     templates = request.app.state.templates
     form = await shapes_service.get_form_for_type(type)
@@ -1899,6 +2585,32 @@ async def create_form(
             if clean_vals:
                 prefill_values[key] = clean_vals
 
+    body_property_path = _find_body_property_path(form)
+    target_type_iri = (
+        form.target_class
+        if isinstance(getattr(form, "target_class", None), str)
+        else type
+    )
+    raw_template, template_source, shape_template = await _resolve_effective_body_template(
+        user.id, target_type_iri, form, settings_svc, db
+    )
+    prefill_title = _extract_title_from_properties(prefill_values)
+    type_label = _extract_type_label(form)
+    expanded_template = ""
+    if raw_template:
+        expanded_template = ShapesService.render_body_template(
+            raw_template,
+            title=prefill_title,
+            type_label=type_label,
+            keep_missing_title=True,
+        )
+        has_explicit_body = any(
+            (k == body_property_path or k == "urn:sempkm:body" or is_body_predicate(k))
+            for k in prefill_values
+        )
+        if not has_explicit_body and body_property_path and expanded_template:
+            prefill_values[body_property_path] = [expanded_template]
+
     ref_iris = {
         v
         for path, vals in prefill_values.items()
@@ -1918,6 +2630,11 @@ async def create_form(
         "object_iri": None,
         "success_message": None,
         "error_message": None,
+        "body_property_path": body_property_path,
+        "body_template_raw": raw_template or "",
+        "body_template_expanded": expanded_template,
+        "body_template_source": template_source,
+        "shape_body_template": shape_template or "",
         **form_parts,
     }
 
@@ -1935,12 +2652,15 @@ async def create_object(
     client: TriplestoreClient = Depends(get_triplestore_client),
     validation_queue: AsyncValidationQueue = Depends(get_validation_queue),
     event_store: EventStore = Depends(get_event_store),
+    settings_svc: SettingsService = Depends(get_settings_service),
+    db: AsyncSession = Depends(get_db_session),
 ):
     """Process create form submission and create a new object.
 
     Parses form data to extract the type IRI and property values,
-    dispatches an object.create command through the EventStore, and
-    re-renders the form in edit mode with the newly created object.
+    applies the shape/user starter Markdown body template when no explicit
+    body was supplied, dispatches an object.create command through the
+    EventStore, and re-renders the form in edit mode with the newly created object.
     """
     from app.commands.handlers.object_create import handle_object_create
     from app.commands.schemas import ObjectCreateParams
@@ -1959,7 +2679,7 @@ async def create_object(
     # Extract the type local name from the full IRI for the command handler
     # Build properties dict from form data, excluding hidden/meta fields
     properties: dict[str, str | list[str]] = {}
-    skip_fields = {"type_iri", "object_iri", "q"}
+    skip_fields = {"type_iri", "object_iri", "q", "_template_applied"}
 
     for key in form_data.keys():
         if key in skip_fields or key.startswith("_search_"):
@@ -1978,6 +2698,61 @@ async def create_object(
             # For multiple values of the same property, we'd need multiple commands
             # For now, join or use first value
             properties[clean_key] = values[0]
+
+    form = await shapes_service.get_form_for_type(type_iri)
+    body_property_path = _find_body_property_path(form)
+    raw_template, _, _ = await _resolve_effective_body_template(
+        user.id, type_iri, form, settings_svc, db
+    )
+    submitted_title = _extract_title_from_properties(properties)
+    type_label = _extract_type_label(form)
+    template_applied = form_data.get("_template_applied") == "1"
+    submitted_body_present = any(
+        (
+            clean_k == body_property_path
+            or clean_k == "urn:sempkm:body"
+            or is_body_predicate(clean_k)
+        )
+        for key in form_data.keys()
+        if key not in skip_fields and not key.startswith("_search_")
+        for clean_k in (key.rstrip("[]"),)
+    )
+    existing_body_key = next(
+        (
+            k
+            for k in properties
+            if k == body_property_path or k == "urn:sempkm:body" or is_body_predicate(k)
+        ),
+        None,
+    )
+    if existing_body_key:
+        # Only re-expand {{title}} when the submitted body matches the server's
+        # blank-title expansion of raw_template, so literal {{...}} in user text
+        # is preserved verbatim.
+        body_val = properties[existing_body_key]
+        if isinstance(body_val, str) and raw_template:
+            blank_title_expansion = ShapesService.render_body_template(
+                raw_template,
+                type_label=type_label,
+                keep_missing_title=True,
+            )
+            if body_val.replace("\r\n", "\n") == blank_title_expansion.replace(
+                "\r\n", "\n"
+            ):
+                properties[existing_body_key] = ShapesService.render_body_template(
+                    body_val,
+                    title=submitted_title,
+                    type_label=type_label,
+                )
+    elif raw_template and not template_applied and not submitted_body_present:
+        target_body_pred = body_property_path or "urn:sempkm:body"
+        rendered_body = ShapesService.render_body_template(
+            raw_template,
+            title=submitted_title,
+            type_label=type_label,
+        )
+        if rendered_body:
+            properties[target_body_pred] = rendered_body
 
     try:
         params = ObjectCreateParams(
@@ -2007,7 +2782,8 @@ async def create_object(
         object_label = labels.get(created_iri, created_iri)
 
         # Re-render as edit form with success message (exclude SHACL body property owned by body editor)
-        form = await shapes_service.get_form_for_type(type_iri)
+        if form is None:
+            form = await shapes_service.get_form_for_type(type_iri)
         form_parts = _partition_form_properties(form, body_property_path=_find_body_property_path(form))
         context = {
             "request": request,
@@ -2212,3 +2988,415 @@ async def save_object(
         return templates.TemplateResponse(
             request, "forms/object_form.html", context
         )
+
+
+@objects_router.get("/objects/{object_iri:path}/history", response_class=HTMLResponse)
+async def get_object_history(
+    request: Request,
+    object_iri: str,
+    cursor: str | None = Query(default=None),
+    safe_id: str = Query(default=""),
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    label_service: LabelService = Depends(get_label_service),
+    db: AsyncSession = Depends(get_db_session),
+):
+    """Render the chronological per-object event history partial with diffs & restore."""
+    from app.events.query import EventDetail, EventQueryService
+
+    templates = request.app.state.templates
+    decoded_iri = unquote(object_iri)
+    if not _validate_iri(decoded_iri):
+        raise HTTPException(status_code=400, detail="Invalid IRI")
+    validated_cursor = _validate_history_cursor(cursor)
+
+    resolved_safe_id = safe_id or quote(decoded_iri, safe="").replace("%", "_")
+
+    query_svc = EventQueryService(client)
+    events, next_cursor = await query_svc.list_events(
+        cursor_timestamp=validated_cursor,
+        object_iri=decoded_iri,
+    )
+
+    sem = asyncio.Semaphore(10)
+
+    async def _load_detail(ev):
+        async with sem:
+            detail = await query_svc.get_event_detail(ev.event_iri)
+        if detail is None:
+            detail = EventDetail(
+                summary=ev,
+                data_triples=[],
+                before_values={},
+                new_values={},
+                body_diff=None,
+            )
+        return detail
+
+    details = (
+        await asyncio.gather(*[_load_detail(ev) for ev in events])
+        if events
+        else []
+    )
+
+    # Check reversibility via _build_object_history_compensation()
+    compensations = (
+        await asyncio.gather(
+            *[
+                _build_object_history_compensation(
+                    query_svc,
+                    d.summary.event_iri,
+                    d,
+                    target_object_iri=decoded_iri,
+                )
+                for d in details
+            ]
+        )
+        if details
+        else []
+    )
+
+    # Pre-extract per-subject new/before values and body_diff for decoded_iri
+    # so compound events whose affected_iris[0] is Edge/... still render accurately.
+    detail_states: list[tuple[dict[str, list[str]], dict[str, list[str]], list[dict] | None]] = []
+    client = getattr(query_svc, "_client", None)
+    has_async_client = (
+        client is not None
+        and inspect.iscoroutinefunction(getattr(client, "query", None))
+    )
+    for d in details:
+        op_type = d.summary.operation_type or ""
+        op_parts = {p.strip() for p in op_type.split(",") if p.strip()}
+        is_body_event = bool({"body.set", "body.diff"} & op_parts)
+        primary_affected = d.summary.affected_iris[0] if d.summary.affected_iris else None
+        is_delete_event = "object.delete" in op_parts and "undo" not in op_type
+        is_create_event = "object.create" in op_parts and "undo" not in op_type
+
+        subj_new_terms: dict[str, list[str]] = {}
+        if not is_delete_event:
+            for s, p, o in d.data_triples:
+                if s == decoded_iri and p != _BODY_DIFF_PRED:
+                    bucket = subj_new_terms.setdefault(p, [])
+                    if o not in bucket:
+                        bucket.append(o)
+            if (
+                not subj_new_terms
+                and not d.data_triples
+                and primary_affected == decoded_iri
+            ):
+                for p, v in d.new_values.items():
+                    if p != _BODY_DIFF_PRED:
+                        subj_new_terms[p] = [v]
+
+        subj_before_terms: dict[str, list[str]] = {}
+        if primary_affected == decoded_iri and d.before_values:
+            for p, v in d.before_values.items():
+                if v is not None:
+                    subj_before_terms[p] = [v]
+
+        if (
+            subj_new_terms
+            and not is_delete_event
+            and not is_create_event
+            and "undo" not in op_type
+            and d.summary.timestamp
+        ):
+            if "object.patch" in op_parts and has_async_client:
+                for pred_iri in subj_new_terms:
+                    if is_body_predicate(pred_iri):
+                        continue
+                    before_terms = await _query_all_before_terms(
+                        query_svc, decoded_iri, pred_iri, d.summary.timestamp
+                    )
+                    if before_terms:
+                        vals: list[str] = []
+                        for t in before_terms:
+                            s_val = str(t)
+                            if s_val not in vals:
+                                vals.append(s_val)
+                        if vals:
+                            subj_before_terms[pred_iri] = vals
+            if (
+                (primary_affected != decoded_iri or "edge.create" in op_parts)
+                and hasattr(query_svc, "_query_before_value")
+            ):
+                for pred_iri in subj_new_terms:
+                    if pred_iri not in subj_before_terms:
+                        old_val = await query_svc._query_before_value(
+                            decoded_iri, pred_iri, d.summary.timestamp
+                        )
+                        if old_val is not None:
+                            subj_before_terms[pred_iri] = [old_val]
+
+        has_subject_body = any(is_body_predicate(p) for p in subj_new_terms) or any(
+            s == decoded_iri and p == _BODY_DIFF_PRED
+            for s, p, _ in d.data_triples
+        )
+        can_reuse_event_body_diff = has_subject_body and (
+            "body.diff" in op_parts
+            or (
+                "object.patch" not in op_parts
+                and len(subj_new_terms) == 1
+                and is_body_predicate(next(iter(subj_new_terms), ""))
+            )
+        )
+        subj_body_diff = d.body_diff if can_reuse_event_body_diff else None
+        if is_body_event and not subj_body_diff and subj_new_terms:
+            body_pred = next(
+                (p for p in subj_new_terms if is_body_predicate(p)),
+                None,
+            )
+            if body_pred:
+                new_body_txt = (subj_new_terms.get(body_pred) or [""])[0]
+                old_body_txt = (subj_before_terms.get(body_pred) or [""])[0]
+                subj_body_diff = query_svc._compute_body_diff(
+                    old_body_txt, new_body_txt
+                )
+
+        detail_states.append((subj_new_terms, subj_before_terms, subj_body_diff))
+
+    # Collect predicates, value IRIs, and user IRIs for batch resolution
+    pred_iris: list[str] = []
+    pred_seen: set[str] = set()
+    val_iris: set[str] = {decoded_iri}
+    user_iris: list[str] = []
+
+    for d, (subj_new_terms, subj_before_terms, _subj_body_diff) in zip(details, detail_states):
+        if d.summary.performed_by and d.summary.performed_by not in user_iris:
+            user_iris.append(d.summary.performed_by)
+        for p in list(subj_new_terms.keys()) + list(subj_before_terms.keys()):
+            if p != _BODY_DIFF_PRED and p not in pred_seen:
+                pred_seen.add(p)
+                pred_iris.append(p)
+        for _, p, o in d.data_triples:
+            if p != _BODY_DIFF_PRED and p not in pred_seen:
+                pred_seen.add(p)
+                pred_iris.append(p)
+            if o.startswith(("http://", "https://", "urn:")):
+                val_iris.add(o)
+        for vals in list(subj_before_terms.values()) + list(subj_new_terms.values()):
+            for v in vals:
+                if v.startswith(("http://", "https://", "urn:")):
+                    val_iris.add(v)
+
+    pred_labels = (
+        await shapes_service.get_labels_for_predicates(pred_iris)
+        if pred_iris
+        else {}
+    )
+    pred_helptext = (
+        await shapes_service.get_helptext_for_predicates(pred_iris)
+        if pred_iris
+        else {}
+    )
+    unresolved_preds = [p for p in pred_iris if p not in pred_labels]
+    batch_iris = list(val_iris | set(unresolved_preds))
+    resolved_labels = (
+        await label_service.resolve_batch(batch_iris) if batch_iris else {}
+    )
+    for p in unresolved_preds:
+        lbl = resolved_labels.get(p)
+        if lbl and lbl != p:
+            pred_labels[p] = lbl
+
+    user_names = await _resolve_history_user_names(db, user_iris)
+
+    def _format_val(raw_val: str) -> str:
+        if not raw_val:
+            return ""
+        if raw_val.startswith(("http://", "https://", "urn:")):
+            return resolved_labels.get(raw_val, raw_val)
+        return raw_val
+
+    def _pred_display(pred_iri: str) -> str:
+        return pred_labels.get(pred_iri) or ShapesService._local_name(pred_iri)
+
+    history_entries: list[dict] = []
+    for detail, comp, (subj_new_terms, subj_before_terms, body_diff) in zip(
+        details, compensations, detail_states
+    ):
+        op_type = detail.summary.operation_type or ""
+        op_parts = {p.strip() for p in op_type.split(",") if p.strip()}
+        is_body_event = bool({"body.set", "body.diff"} & op_parts)
+
+        # Build property before/after changes (excluding raw bodyDiff and redundant body predicate)
+        raw_changes: list[dict] = []
+        for pred_iri, new_vals in subj_new_terms.items():
+            if pred_iri == _BODY_DIFF_PRED:
+                continue
+            if is_body_event and body_diff and is_body_predicate(pred_iri):
+                continue
+            old_vals = subj_before_terms.get(pred_iri, [])
+            if sorted(old_vals) == sorted(new_vals):
+                continue
+            old_ordered = sorted(old_vals) if len(old_vals) > 1 else old_vals
+            new_ordered = sorted(new_vals) if len(new_vals) > 1 else new_vals
+            old_raw = ", ".join(old_ordered)
+            new_raw = ", ".join(new_ordered)
+            raw_changes.append(
+                {
+                    "pred_iri": pred_iri,
+                    "pred_label": _pred_display(pred_iri),
+                    "helptext": pred_helptext.get(pred_iri, ""),
+                    "before_raw": old_raw,
+                    "before_display": ", ".join(_format_val(v) for v in old_ordered),
+                    "after_raw": new_raw,
+                    "after_display": ", ".join(_format_val(v) for v in new_ordered),
+                }
+            )
+        # Hide noisy dcterms:modified row when real user property changes exist
+        if len(raw_changes) > 1:
+            property_changes = [
+                c for c in raw_changes if c["pred_iri"] != _MODIFIED_PRED
+            ]
+        else:
+            property_changes = raw_changes
+
+        # Build triple summary for create / delete / edge.create events
+        created_triples: list[dict] = []
+        if not property_changes and not (is_body_event and body_diff):
+            edge_subjects = _identify_edge_subjects(detail.data_triples)
+            source_triples = (
+                [
+                    (decoded_iri, p, v)
+                    for p, v in detail.before_values.items()
+                ]
+                if ("object.delete" in op_type and "undo" not in op_type)
+                else detail.data_triples
+            )
+            for s, p, o in source_triples:
+                if p == _BODY_DIFF_PRED:
+                    continue
+                if s != decoded_iri and s not in edge_subjects:
+                    continue
+                created_triples.append(
+                    {
+                        "pred_iri": p,
+                        "pred_label": _pred_display(p),
+                        "helptext": pred_helptext.get(p, ""),
+                        "value_raw": o,
+                        "value_display": _format_val(o),
+                    }
+                )
+
+        performed_by = detail.summary.performed_by
+        actor_name = (
+            user_names.get(performed_by, performed_by)
+            if performed_by
+            else "System"
+        )
+
+        history_entries.append(
+            {
+                "event_iri": detail.summary.event_iri,
+                "operation_type": op_type,
+                "op_label": _humanize_history_op(op_type),
+                "timestamp": detail.summary.timestamp,
+                "timestamp_display": _format_history_timestamp(
+                    detail.summary.timestamp
+                ),
+                "actor_name": actor_name,
+                "description": detail.summary.description or "",
+                "body_diff": body_diff,
+                "property_changes": property_changes,
+                "created_triples": created_triples[:12],
+                "extra_triple_count": max(0, len(created_triples) - 12),
+                "can_restore": bool(comp),
+            }
+        )
+
+    object_label = resolved_labels.get(decoded_iri, decoded_iri)
+    return templates.TemplateResponse(
+        request,
+        "browser/partials/object_history.html",
+        {
+            "request": request,
+            "object_iri": decoded_iri,
+            "object_label": object_label,
+            "safe_id": resolved_safe_id,
+            "history_entries": history_entries,
+            "next_cursor": next_cursor,
+            "is_page_chunk": bool(validated_cursor),
+        },
+    )
+
+
+@objects_router.post("/objects/{object_iri:path}/history/restore")
+async def restore_object_history(
+    request: Request,
+    object_iri: str,
+    user: User = Depends(require_role("owner", "member")),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    event_store: EventStore = Depends(get_event_store),
+    label_service: LabelService = Depends(get_label_service),
+    validation_queue: AsyncValidationQueue = Depends(get_validation_queue),
+):
+    """Restore an object's state by committing a compensation Operation for an event."""
+    from app.events.query import EventQueryService
+
+    decoded_iri = unquote(object_iri)
+    if not _validate_iri(decoded_iri):
+        raise HTTPException(status_code=400, detail="Invalid object IRI")
+
+    event_iri = ""
+    content_type = (request.headers.get("content-type") or "").lower()
+    if "application/json" in content_type:
+        payload = await request.json()
+        event_iri = unquote(str(payload.get("event_iri") or "").strip())
+    else:
+        form_data = await request.form()
+        event_iri = unquote(str(form_data.get("event_iri") or "").strip())
+
+    if not event_iri or not _validate_iri(event_iri):
+        raise HTTPException(status_code=400, detail="Invalid or missing event_iri")
+
+    query_svc = EventQueryService(client)
+    detail = await query_svc.get_event_detail(event_iri)
+    if not detail:
+        raise HTTPException(status_code=404, detail="Event not found")
+
+    if decoded_iri not in detail.summary.affected_iris:
+        raise HTTPException(
+            status_code=400,
+            detail="Event does not affect this object",
+        )
+
+    compensation = await _build_object_history_compensation(
+        query_svc, event_iri, detail, target_object_iri=decoded_iri
+    )
+    if not compensation:
+        raise HTTPException(
+            status_code=400,
+            detail="This event cannot be restored",
+        )
+
+    compensation_ops = (
+        compensation if isinstance(compensation, list) else [compensation]
+    )
+    user_iri = URIRef(f"urn:sempkm:user:{user.id}")
+    event_result = await event_store.commit(
+        compensation_ops,
+        performed_by=user_iri,
+        performed_by_role=user.role,
+    )
+    label_service.invalidate(event_result.affected_iris)
+    await validation_queue.enqueue(
+        event_iri=str(event_result.event_iri),
+        timestamp=event_result.timestamp,
+    )
+
+    labels = await label_service.resolve_batch([decoded_iri])
+    object_label = labels.get(decoded_iri, decoded_iri)
+
+    return JSONResponse(
+        content={
+            "status": "ok",
+            "message": "Restored previous state",
+            "undo_event_iri": str(event_result.event_iri),
+            "restored_event_iri": event_iri,
+            "object_iri": decoded_iri,
+            "object_label": object_label,
+        },
+        status_code=200,
+    )

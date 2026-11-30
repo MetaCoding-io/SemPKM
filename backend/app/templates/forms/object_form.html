@@ -78,6 +78,9 @@
         {% if mode != 'create' and object_iri %}
         <input type="hidden" name="object_iri" value="{{ object_iri }}">
         {% endif %}
+        {% if mode == 'create' and body_template_raw %}
+        <input type="hidden" name="_template_applied" value="1">
+        {% endif %}
 
         {# ref_labels: IRI -> label for reference field display #}
         {% set rl = ref_labels if ref_labels is defined else {} %}
@@ -134,6 +137,62 @@
         {% endif %}
 
         {% if mode == 'create' %}
+        {% if not body_property_path %}
+        <div class="form-field form-body-template-preview"
+             id="starter-body-wrapper-{{ form_uid }}"
+             data-prop-path="urn:sempkm:body"{% if not body_template_expanded %} hidden{% endif %}>
+            <label for="starter-body-{{ form_uid }}">Body (Starter Template)</label>
+            <textarea name="urn:sempkm:body"
+                      id="starter-body-{{ form_uid }}"
+                      class="form-input form-textarea"
+                      rows="4"
+                      data-testid="starter-body-textarea">{{ body_template_expanded | default('', true) }}</textarea>
+        </div>
+        {% endif %}
+
+        <details class="form-group form-body-template-config" data-testid="body-template-config">
+            <summary class="form-group-summary">
+                Default Body Template
+                {% if body_template_source == 'user' %}
+                <span class="template-source-badge template-source-user" data-testid="body-template-badge">Custom</span>
+                {% elif body_template_source == 'shape' %}
+                <span class="template-source-badge template-source-shape" data-testid="body-template-badge">Shape Default</span>
+                {% endif %}
+            </summary>
+            <div class="form-group-content">
+                <small class="field-help">
+                    Starter Markdown body applied when creating {{ form.label | replace(' Shape', '') }} objects without an explicit body.
+                    Supported placeholders: <code>{{ '{{date}}' }}</code>, <code>{{ '{{datetime}}' }}</code>, <code>{{ '{{title}}' }}</code>.
+                </small>
+                <textarea class="form-input form-textarea body-template-override-input"
+                          rows="3"
+                          data-testid="body-template-override-input"
+                          placeholder="# {{ '{{title}}' }}&#10;&#10;Created {{ '{{date}}' }}">{{ body_template_raw | default('', true) }}</textarea>
+                <div class="body-template-actions">
+                    <button type="button"
+                            class="btn btn-sm btn-secondary"
+                            data-action="call"
+                            data-fn="saveBodyTemplateOverride"
+                            data-pass-el="true"
+                            data-type-iri="{{ form.target_class }}"
+                            data-body-path="{{ body_property_path | default('urn:sempkm:body', true) }}"
+                            data-testid="save-body-template-btn">
+                        Save Template Default
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-ghost"
+                            data-action="call"
+                            data-fn="resetBodyTemplateOverride"
+                            data-pass-el="true"
+                            data-type-iri="{{ form.target_class }}"
+                            data-body-path="{{ body_property_path | default('urn:sempkm:body', true) }}"
+                            data-testid="reset-body-template-btn"{% if body_template_source != 'user' %} hidden{% endif %}>
+                        Reset to Default
+                    </button>
+                </div>
+            </div>
+        </details>
+
         <div class="form-actions">
             <button type="submit" class="btn btn-primary" id="form-submit-{{ form_uid }}" data-testid="save-button">
                 Create {{ form.label | replace(' Shape', '') }}

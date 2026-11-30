@@ -829,3 +829,48 @@ details.form-group[open] > .form-group-summary::before {
     color: var(--color-success);
     font-size: 0.82rem;
 }
+
+/* Per-shape starter body template override controls (GH #120) */
+.form-body-template-preview {
+    margin-top: 12px;
+}
+
+.form-body-template-config {
+    margin-top: 12px;
+}
+
+.template-source-badge {
+    display: inline-flex;
+    align-items: center;
+    margin-left: auto;
+    padding: 1px 7px;
+    border-radius: var(--radius-sm);
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.template-source-user {
+    background: var(--color-accent-subtle);
+    color: var(--color-accent);
+    border: 1px solid var(--color-accent-border);
+}
+
+.template-source-shape {
+    background: var(--color-surface-recessed);
+    color: var(--color-text-muted);
+    border: 1px solid var(--color-border-subtle);
+}
+
+.body-template-override-input {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+}
+
+.body-template-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+}
