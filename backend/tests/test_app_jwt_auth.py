@@ -518,6 +518,10 @@ class TestAppJwtPermissionsAndRoleEnforcement:
             r"SELECT DISTINCT ?g WH\u0045RE { GR\u0041PH ?g { ?s ?p ?o } } LIMIT 5",
             r"SELECT ?s WH\u0045RE { SE\u0052VICE <http://127.0.0.1:9999/sparql> { ?s ?p ?o } } LIMIT 1",
             r'SELECT ?s ?p ?o ("x\u0022 AS ?x) FROM <urn:sempkm:queries> WHERE { ?s ?p ?o } # " )',
+            "SELECT ?s ?p ?o # comment \r FROM <urn:sempkm:queries> \r WHERE { ?s ?p ?o } LIMIT 3",
+            r"SELECT ?s ?p ?o # comment \u000D FROM <urn:sempkm:queries> \u000D WHERE { ?s ?p ?o } LIMIT 3",
+            r"SELECT DISTINCT ?g # comment \u000D WHERE { GRAPH ?g { ?s ?p ?o } } LIMIT 5",
+            r"SELECT ?s # c\u000D WHERE { SERVICE <http://127.0.0.1:9999/sparql> { ?s ?p ?o } } LIMIT 1",
         ],
     )
     async def test_member_sparql_unicode_escape_bypass_rejected_403(
@@ -547,6 +551,122 @@ class TestAppJwtPermissionsAndRoleEnforcement:
 
         assert post_resp.status_code == 403
         assert get_resp.status_code == 403
+
+    @pytest.mark.parametrize(
+        ("query", "preserved_fragment"),
+        [
+            (
+                r"SELECT ?s ?p ?o \u005Cu0046ROM <urn:sempkm:queries> WHERE { ?s ?p ?o } LIMIT 3",
+                r"\u005Cu0046ROM",
+            ),
+            (
+                r"SELECT ?s ?p ?o \u005CU00000046ROM <urn:sempkm:queries> WHERE { ?s ?p ?o } LIMIT 3",
+                r"\u005CU00000046ROM",
+            ),
+            (
+                r"SELECT DISTINCT ?g { \u005Cu0047RAPH ?g { ?s ?p ?o } } LIMIT 5",
+                r"\u005Cu0047RAPH",
+            ),
+            (
+                r"SELECT ?s WHERE { \u005Cu0053ERVICE <http://127.0.0.1:9999/sparql> { ?s ?p ?o } } LIMIT 1",
+                r"\u005Cu0053ERVICE",
+            ),
+        ],
+    )
+    async def test_member_sparql_double_decode_escapes_preserved_not_decoded(
+        self, db_session_factory, db_session, query, preserved_fragment
+    ):
+        manifest = _make_manifest("rss-reader", sparql_read=True, commands=["object.create"])
+        app = _build_api_app(
+            db_session_factory,
+            db_session,
+            app_manager=_make_app_manager({"rss-reader": manifest}),
+        )
+        token = generate_app_token(
+            "rss-reader", manifest.permissions.model_dump(), get_app_secret("rss-reader")
+        )
+        mock_triplestore = app.dependency_overrides[get_triplestore_client]()
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            resp = await client.post(
+                "/api/sparql",
+                data={"query": query},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+
+        assert resp.status_code == 200
+        sent_query = mock_triplestore.query.call_args.args[0]
+        assert preserved_fragment in sent_query
+        assert "FROM <urn:sempkm:current>" in sent_query
+        assert "FROM <urn:sempkm:queries>" not in sent_query
+        assert "GRAPH ?g" not in sent_query
+        assert "SERVICE <http://127.0.0.1:9999/sparql>" not in sent_query
+
+    @pytest.mark.parametrize(
+        "query",
+        [
+            "SELECT ?s ?p ?o { ?s a <urn:sempkm:Event> . ?s ?p ?o } LIMIT 3",
+            "ASK { ?s a <urn:sempkm:Event> }",
+            "CONSTRUCT { ?s ?p ?o } { ?s ?p ?o }",
+            "DESCRIBE ?s { ?s ?p ?o }",
+            "DESCRIBE <urn:example:thing> LIMIT 1",
+        ],
+    )
+    async def test_member_sparql_omitted_where_always_scoped_to_current_graph(
+        self, db_session_factory, db_session, query
+    ):
+        manifest = _make_manifest("rss-reader", sparql_read=True, commands=["object.create"])
+        app = _build_api_app(
+            db_session_factory,
+            db_session,
+            app_manager=_make_app_manager({"rss-reader": manifest}),
+        )
+        token = generate_app_token(
+            "rss-reader", manifest.permissions.model_dump(), get_app_secret("rss-reader")
+        )
+        mock_triplestore = app.dependency_overrides[get_triplestore_client]()
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            post_resp = await client.post(
+                "/api/sparql",
+                data={"query": query},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            get_resp = await client.get(
+                "/api/sparql",
+                params={"query": query},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+
+        assert post_resp.status_code == 200
+        assert get_resp.status_code == 200
+        for call in mock_triplestore.query.call_args_list:
+            assert "FROM <urn:sempkm:current>" in call.args[0]
+
+    async def test_member_sparql_unrecognized_or_breakout_query_rejected_400(
+        self, db_session_factory, db_session
+    ):
+        manifest = _make_manifest("rss-reader", sparql_read=True, commands=["object.create"])
+        app = _build_api_app(
+            db_session_factory,
+            db_session,
+            app_manager=_make_app_manager({"rss-reader": manifest}),
+        )
+        token = generate_app_token(
+            "rss-reader", manifest.permissions.model_dump(), get_app_secret("rss-reader")
+        )
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            for bad_q in (
+                r'SELECT ?s ?p ?o ("x\u005Cu0022 AS ?x) \u005Cu0046ROM <urn:sempkm:queries> WHERE { ?s ?p ?o } # ")',
+                "INSERT DATA { <urn:a> <urn:b> <urn:c> }",
+            ):
+                resp = await client.post(
+                    "/api/sparql",
+                    data={"query": bad_q},
+                    headers={"Authorization": f"Bearer {token}"},
+                )
+                assert resp.status_code == 400
 
     async def test_member_sparql_hyphenated_prefixed_names_and_escaped_where_allowed(
         self, db_session_factory, db_session
