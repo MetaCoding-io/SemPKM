@@ -77,14 +77,14 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 
 | Module | Purpose |
 |--------|---------|
-| `commands` | Write command API (`POST /api/commands`, `POST /api/commands/bulk`): non-empty batch validation, router, dispatcher, typed handlers (`object.create` with optional deterministic `iri`, `object.upsert`, `object.patch`, `body.set`, `body.diff`, `edge.create`, `edge.patch`), atomic `@slot:` batches |
+| `commands` | Write command API (`POST /api/commands`, `POST /api/commands/bulk`): non-empty batch validation, router, dispatcher with SHACL property-shape coercion (`ShapesService`) and `@slot:` batch type tracking, typed handlers (`object.create` with optional deterministic `iri`, `object.upsert`, `object.patch`, `body.set`, `body.diff`, `edge.create`, `edge.patch`), atomic `@slot:` batches |
 | `events` | Event store: immutable named graphs + current-state materialization, diff/undo support, unified multiplexed SSE bus (`events/stream.py` → `/api/events/stream`) |
 
 ### Services and Knowledge
 
 | Module | Purpose |
 |--------|---------|
-| `services` | Domain service singletons: labels, shapes, validation (with `ont_graph` + inferred graph), webhooks, settings, search (Lucene), LLM connection, marketplace registry, ops log, email, icons, prefixes |
+| `services` | Domain service singletons: labels, shapes (`nodeKind` extraction, merged `get_property_shapes_for_type(s)`), validation (with `ont_graph` + inferred graph), webhooks, settings, search (Lucene), LLM connection, marketplace registry, ops log, email, icons, prefixes |
 | `models` | Mental Model loader, registry, manifest validation, bundled-model discovery, versioned data migrations (`migrations.py`) |
 | `views` | ViewSpec service + paginated SPARQL query execution for all view renderers |
 | `validation` | Background SHACL validation queue (asyncio worker) |
@@ -252,7 +252,7 @@ Browser JS (editor.js)
 nginx (port 4000) --> proxy_pass --> FastAPI (port 8000)
   |
   v
-commands/router.py --> dispatcher.py --> handlers/{command}.py
+commands/router.py --> dispatcher.py (ShapesService lookup) --> handlers/{command}.py
   |  Returns Operation (data_triples + materialize_inserts)
   v
 events/store.py EventStore.commit()

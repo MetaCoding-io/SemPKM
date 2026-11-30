@@ -369,6 +369,7 @@ Each entry in the `sh:property` array describes one form field. Here is a comple
 | `sh:name`       | Display label shown in the form              | `"Title"`                                           |
 | `sh:datatype`   | Expected data type for literal values        | `{ "@id": "xsd:string" }`, `{ "@id": "xsd:date" }` |
 | `sh:class`      | Expected type for object references          | `{ "@id": "bpkm:Person" }`                         |
+| `sh:nodeKind`   | Expected RDF node kind (`sh:IRI`, `sh:Literal`) | `{ "@id": "sh:IRI" }`                           |
 | `sh:minCount`   | Minimum number of values (1 = required)      | `1`                                                 |
 | `sh:maxCount`   | Maximum number of values (1 = single-value)  | `1`                                                 |
 | `sh:order`      | Display order within the form (lower = first)| `1`, `2`, `3`                                       |
@@ -387,6 +388,20 @@ Each entry in the `sh:property` array describes one form field. Here is a comple
 | `xsd:decimal`   | Number input    | Decimal numbers               |
 | `xsd:boolean`   | Checkbox        | True/false toggle             |
 | `xsd:anyURI`    | URL input       | Rendered as clickable link    |
+
+#### How SHACL Write Typing Works
+
+When objects or edges are written through the Command API (`POST /api/commands` or `POST /api/commands/bulk`), the command dispatcher queries `ShapesService` for the target class's `PropertyShape` definitions and coerces incoming JSON/string values to the declared RDF terms before materializing triples:
+
+- **`sh:class` or `sh:nodeKind sh:IRI`**: Coerced to an RDF IRI (`URIRef`), even for non-`http(s):` / `urn:` schemes.
+- **`xsd:boolean`**: Accepts booleans as well as `"true"`, `"false"`, `"1"`, and `"0"` (case-insensitive) and stores an `xsd:boolean` literal.
+- **`xsd:integer`** (and integer subtypes `xsd:int`, `xsd:long`, `xsd:nonNegativeInteger`, `xsd:positiveInteger`): Parses integers/numeric strings into typed integer literals (rejecting booleans).
+- **`xsd:decimal`**: Emits an exact `xsd:decimal` literal (never `xsd:double`).
+- **`xsd:double` / `xsd:float`**: Emits typed floating-point literals.
+- **`xsd:date` / `xsd:dateTime`**: Validates ISO 8601 strings and emits typed date/datetime literals (normalizing 16-character HTML `datetime-local` values like `2026-11-30T10:30` with `:00` seconds).
+- **`xsd:anyURI`**: Stored as a typed `xsd:anyURI` literal (not a `URIRef`, matching SHACL `sh:datatype xsd:anyURI` validation).
+- **`xsd:string`** (and `rdf:langString`, `xsd:normalizedString`, `xsd:token`): Always stored as a string literal — URL-like text such as `"https://example.org"` is **not** converted into an IRI.
+- **Untyped / custom properties** (including `sh:in` lists without `sh:datatype`): Preserve fallback value sniffing (`http(s)://`/`urn:` IRIs, ISO date/datetime strings, or plain literals).
 
 ### Dropdown Fields with sh:in
 

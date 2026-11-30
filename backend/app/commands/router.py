@@ -197,6 +197,8 @@ async def execute_commands(
         command_iris: list[tuple[str, str]] = []  # (iri, command_type)
         slot_map: dict[str, str] = {}  # slot_name -> minted IRI
         seen_created_iris: set[str] = set()
+        batch_types: dict[str, list[str] | str] = {}
+        shapes_service = getattr(request.app.state, "shapes_service", None)
 
         # Extract optional target_graph from the request body
         # Supports creating objects directly in a shared graph
@@ -221,6 +223,8 @@ async def execute_commands(
                 client=client,
                 target_graph=target_graph,
                 has_created_override=has_created_override,
+                shapes_service=shapes_service,
+                batch_types=batch_types,
             )
             operations.append(operation)
             # Track the primary IRI for each command's result
@@ -311,6 +315,7 @@ async def execute_commands(
 
 @router.post("/commands/bulk", dependencies=[Depends(scope_required("commands:execute"))])
 async def execute_bulk_commands(
+    request: Request,
     request_body: BulkCommandRequest,
     user: User = Depends(require_role_or_api("owner", "member")),
     client: TriplestoreClient = Depends(get_triplestore_client),
@@ -342,6 +347,8 @@ async def execute_bulk_commands(
         operations: list[Operation] = []
         slot_map: dict[str, str] = {}
         seen_created_iris: set[str] = set()
+        batch_types: dict[str, list[str] | str] = {}
+        shapes_service = getattr(request.app.state, "shapes_service", None)
         for cmd in commands:
             _resolve_slot_references(cmd, slot_map)
             has_created_override = (
@@ -353,6 +360,8 @@ async def execute_bulk_commands(
                 settings.base_namespace,
                 client=client,
                 has_created_override=has_created_override,
+                shapes_service=shapes_service,
+                batch_types=batch_types,
             )
             operations.append(operation)
             primary_iri = operation.affected_iris[0] if operation.affected_iris else ""

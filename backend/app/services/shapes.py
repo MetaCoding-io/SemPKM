@@ -42,6 +42,7 @@ class PropertyShape:
     default_value: str | None = None
     description: str | None = None
     helptext: str | None = None
+    node_kind: str | None = None
 
 
 @dataclass
@@ -231,6 +232,10 @@ WHERE {{ ?s ?p ?o }}"""
         classes = list(graph.objects(prop_node, SH["class"]))
         target_class = str(classes[0]) if classes else None
 
+        # sh:nodeKind (e.g. sh:IRI, sh:Literal, sh:BlankNodeOrIRI)
+        node_kinds = list(graph.objects(prop_node, SH.nodeKind))
+        node_kind = str(node_kinds[0]) if node_kinds else None
+
         # sh:order
         orders = list(graph.objects(prop_node, SH.order))
         order = float(orders[0]) if orders else 0.0
@@ -275,6 +280,7 @@ WHERE {{ ?s ?p ?o }}"""
             default_value=default_value,
             description=description,
             helptext=helptext,
+            node_kind=node_kind,
         )
 
     def _extract_in_values(self, graph: Graph, prop_node) -> list[str]:
@@ -414,6 +420,63 @@ WHERE {{ ?s ?p ?o }}"""
         # Use a sentinel: store None is not possible with TTLCache get(),
         # so we don't cache misses — they'll re-query each time.
         return None
+
+    async def get_property_shapes_for_type(
+        self, type_iri: str
+    ) -> dict[str, PropertyShape]:
+        """Return ``{path_iri: PropertyShape}`` for all NodeShapes targeting *type_iri*.
+
+        Merges properties if multiple NodeShapes target the same class.
+        """
+        return await self.get_property_shapes_for_types([type_iri])
+
+    async def get_property_shapes_for_types(
+        self, type_iris: list[str]
+    ) -> dict[str, PropertyShape]:
+        """Return merged ``{path_iri: PropertyShape}`` across *type_iris*.
+
+        Iterates all NodeShapes whose ``sh:targetClass`` is in *type_iris*
+        and combines their property constraints by ``sh:path``. When multiple
+        NodeShapes declare the same path, non-empty constraint fields
+        (``datatype``, ``target_class``, ``node_kind``) are merged so no
+        typing constraint is dropped.
+        """
+        if not type_iris:
+            return {}
+
+        target_set = set(type_iris)
+        forms = await self.get_node_shapes()
+        merged: dict[str, PropertyShape] = {}
+
+        for form in forms:
+            if form.target_class not in target_set:
+                continue
+            for prop in form.properties:
+                existing = merged.get(prop.path)
+                if existing is None:
+                    merged[prop.path] = prop
+                elif (
+                    (existing.datatype is None and prop.datatype is not None)
+                    or (existing.target_class is None and prop.target_class is not None)
+                    or (existing.node_kind is None and prop.node_kind is not None)
+                ):
+                    merged[prop.path] = PropertyShape(
+                        path=existing.path,
+                        name=existing.name,
+                        datatype=existing.datatype or prop.datatype,
+                        target_class=existing.target_class or prop.target_class,
+                        order=existing.order,
+                        group=existing.group,
+                        min_count=existing.min_count,
+                        max_count=existing.max_count,
+                        in_values=existing.in_values or prop.in_values,
+                        default_value=existing.default_value,
+                        description=existing.description,
+                        helptext=existing.helptext,
+                        node_kind=existing.node_kind or prop.node_kind,
+                    )
+
+        return merged
 
     @staticmethod
     def _default_properties() -> list[PropertyShape]:
