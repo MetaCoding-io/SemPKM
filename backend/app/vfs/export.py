@@ -22,6 +22,7 @@ import logging
 import os
 import re
 import zipfile
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -214,9 +215,14 @@ def deduplicate_zip_path(
         filename = safe_candidate
         prefix = ""
 
-    if "." in filename and not filename.startswith("."):
-        stem, ext = filename.rsplit(".", 1)
-        dot_ext = f".{ext}"
+    if "." in filename:
+        stem_candidate, ext = filename.rsplit(".", 1)
+        if stem_candidate and ext:
+            stem = stem_candidate
+            dot_ext = f".{ext}"
+        else:
+            stem = filename
+            dot_ext = ""
     else:
         stem = filename
         dot_ext = ""
@@ -491,7 +497,8 @@ WHERE {{
                 if fm_key not in fm:
                     fm[fm_key] = vals[0].get("value", "") if len(vals) == 1 else [v.get("value", "") for v in vals]
 
-        post = frontmatter.Post(content=body_text, **fm)
+        post = frontmatter.Post(body_text)
+        post.metadata.update(fm)
         rendered[iri] = frontmatter.dumps(post).encode("utf-8")
 
     return rendered
@@ -525,14 +532,15 @@ def collect_attachments() -> list[tuple[str, bytes]]:
         for file_path in sorted(root_dir.rglob("*")):
             if not file_path.is_file():
                 continue
-            if file_path.name.startswith(".") or file_path.name in skip_names:
-                continue
             try:
+                rel_path = file_path.relative_to(root_dir)
+                if any(part.startswith(".") for part in rel_path.parts) or file_path.name in skip_names:
+                    continue
                 resolved = file_path.resolve()
                 if not resolved.is_relative_to(root_real):
                     logger.warning("Skipping attachment escaping root: %s", file_path)
                     continue
-                rel = file_path.relative_to(root_dir).as_posix()
+                rel = rel_path.as_posix()
                 safe_rel = sanitize_zip_entry_path(f"{zip_prefix}/{rel}", allow_non_md=True)
                 collected.append((safe_rel, resolved.read_bytes()))
             except Exception as exc:
@@ -617,8 +625,14 @@ async def _collect_strategy_entries_async(
         cur_strat = chain[chain_depth]
         entries: list[tuple[str, dict[str, str]]] = []
         folders = await _query_folder_names_async(client, mount, cur_strat, scope_filter)
+        effective_mount = replace(
+            mount,
+            date_property=mount.date_property or _DEFAULT_DATE_PROPERTY,
+            group_by_property=mount.group_by_property
+            or (_DEFAULT_TAG_PROPERTY if cur_strat == "by-tag" else None),
+        )
         for folder_val in folders:
-            narrowing = build_chain_narrowing_filter(cur_strat, folder_val, mount)
+            narrowing = build_chain_narrowing_filter(cur_strat, folder_val, effective_mount)
             next_scope = f"{scope_filter}\n  {narrowing}" if (scope_filter and narrowing) else (narrowing or scope_filter)
             sub_entries = await _collect_strategy_entries_async(
                 client,

@@ -842,7 +842,9 @@ WHERE {{
   FILTER(isIRI(?groupValue))
   OPTIONAL {{ ?groupValue <http://purl.org/dc/terms/title> ?gt }}
   OPTIONAL {{ ?groupValue <http://www.w3.org/2000/01/rdf-schema#label> ?gr }}
-  BIND(COALESCE(?gt, ?gr, REPLACE(STR(?groupValue), ".*[/:#]", "")) AS ?resolvedLabel)
+  OPTIONAL {{ ?groupValue <http://www.w3.org/2004/02/skos/core#prefLabel> ?gs }}
+  OPTIONAL {{ ?groupValue <http://xmlns.com/foaf/0.1/name> ?gf }}
+  BIND(COALESCE(?gt, ?gr, ?gs, ?gf, REPLACE(STR(?groupValue), ".*[/:#]", "")) AS ?resolvedLabel)
   FILTER(STR(?resolvedLabel) = "{folder_label}")
 }}
 LIMIT 1

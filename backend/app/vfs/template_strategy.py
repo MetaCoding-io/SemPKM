@@ -162,7 +162,10 @@ def sanitize_path_segment(
     while ".." in cleaned:
         cleaned = cleaned.replace("..", "-")
     cleaned = re.sub(r"-{2,}", "-", cleaned)
-    cleaned = cleaned.strip().lstrip(".").strip("-")
+    cleaned = cleaned.strip()
+    while cleaned and (cleaned[0] in (".", "-") or cleaned[0].isspace()):
+        cleaned = cleaned[1:]
+    cleaned = cleaned.rstrip("-").strip()
     if not cleaned or cleaned in (".", ".."):
         return fallback
     return cleaned

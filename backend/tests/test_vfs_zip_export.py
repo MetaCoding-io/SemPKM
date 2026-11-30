@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import io
 import os
+import re
 import secrets
 import uuid
 import zipfile
@@ -43,12 +44,16 @@ from app.dependencies import get_triplestore_client
 from app.vfs.export import (
     collect_attachments,
     deduplicate_zip_path,
+    render_objects_markdown_batch,
     sanitize_download_filename,
     sanitize_zip_entry_path,
     validate_zip_entry_path,
 )
 from app.vfs.mount_router import router as vfs_mount_router
+from app.vfs.mount_service import MountDefinition
 from app.vfs.router import router as vfs_browser_router
+from app.vfs.strategies import build_chain_narrowing_filter
+from app.vfs.template_strategy import sanitize_path_segment
 
 
 # ── Helpers & Fixtures ───────────────────────────────────────────────
@@ -877,3 +882,355 @@ class TestZipExportAuthAndBearerScopes:
             )
         assert r1.status_code == 403
         assert r2.status_code == 403
+
+
+# ── Challenger Regression Tests (GH #118 R2) ─────────────────────────
+
+
+def _make_chain_narrowing_mock_triplestore(
+    *,
+    mounts: dict[str, dict],
+    objects: list[dict],
+    triples_by_iri: dict[str, list[tuple[str, dict]]],
+    shapes_by_type: dict[str, list[dict]] | None = None,
+) -> AsyncMock:
+    """Triplestore mock that evaluates chain narrowing clauses in SPARQL queries."""
+    base = _make_mock_triplestore(
+        mounts=mounts,
+        objects=objects,
+        triples_by_iri=triples_by_iri,
+        shapes_by_type=shapes_by_type or {},
+    )
+    base_query = base.query.side_effect
+
+    label_preds = (
+        "http://purl.org/dc/terms/title",
+        "http://www.w3.org/2000/01/rdf-schema#label",
+        "http://www.w3.org/2004/02/skos/core#prefLabel",
+        "http://xmlns.com/foaf/0.1/name",
+    )
+
+    def _resolve_target_label(iri: str) -> str:
+        vals = triples_by_iri.get(iri, [])
+        for pred in label_preds:
+            for p, node in vals:
+                if p == pred:
+                    return node["value"]
+        return iri.rsplit("/", 1)[-1].rsplit("#", 1)[-1].rsplit(":", 1)[-1]
+
+    def _narrowed_objects(sparql: str) -> list[dict]:
+        filtered = list(objects)
+
+        # by-date year narrowing: ?iri <dateProp> ?_chainDate . FILTER(STR(YEAR(?_chainDate)) = "YYYY")
+        m_date = re.search(
+            r'\?iri\s+<([^>]+)>\s+\?_chainDate\s*\.\s*FILTER\(STR\(YEAR\(\?_chainDate\)\)\s*=\s*"([^"]+)"\)',
+            sparql,
+        )
+        if m_date:
+            date_prop, year = m_date.groups()
+            kept = []
+            for o in filtered:
+                date_vals = [v["value"] for p, v in triples_by_iri.get(o["iri"], []) if p == date_prop]
+                if not date_vals and date_prop == "http://purl.org/dc/terms/created" and o.get("created"):
+                    date_vals = [o["created"]]
+                if any(dv[:4] == year for dv in date_vals):
+                    kept.append(o)
+            filtered = kept
+
+        # by-tag narrowing: ?iri <tagProp> ?_chainTag . FILTER(STR(?_chainTag) = "tag")
+        m_tag = re.search(
+            r'\?iri\s+<([^>]+)>\s+\?_chainTag\s*\.\s*FILTER\(STR\(\?_chainTag\)\s*=\s*"([^"]+)"\)',
+            sparql,
+        )
+        if m_tag:
+            tag_prop, tag_val = m_tag.groups()
+            filtered = [
+                o
+                for o in filtered
+                if any(
+                    p == tag_prop and v["value"] == tag_val
+                    for p, v in triples_by_iri.get(o["iri"], [])
+                )
+            ]
+
+        # by-property narrowing with IRI / local name / label OPTIONALs
+        m_prop = re.search(r'\?iri\s+<([^>]+)>\s+\?_chainPval\s*\.', sparql)
+        if m_prop:
+            prop_iri = m_prop.group(1)
+            m_lit = re.search(r'FILTER\(STR\(\?_chainPval\)\s*=\s*"([^"]+)"', sparql)
+            target_val = m_lit.group(1) if m_lit else ""
+            checks_title = "?_chainPtitle" in sparql and "BOUND(?_chainPtitle)" in sparql
+            checks_label = "?_chainPlabel" in sparql and "BOUND(?_chainPlabel)" in sparql
+            checks_pref = "?_chainPpref" in sparql and "BOUND(?_chainPpref)" in sparql
+            checks_name = "?_chainPname" in sparql and "BOUND(?_chainPname)" in sparql
+
+            kept = []
+            for o in filtered:
+                matched = False
+                for p, node in triples_by_iri.get(o["iri"], []):
+                    if p != prop_iri:
+                        continue
+                    val = node["value"]
+                    if node.get("type") != "uri":
+                        if val == target_val:
+                            matched = True
+                            break
+                    else:
+                        local = val.rsplit("/", 1)[-1].rsplit("#", 1)[-1].rsplit(":", 1)[-1]
+                        if val == target_val or local == target_val:
+                            matched = True
+                            break
+                        target_triples = triples_by_iri.get(val, [])
+                        for tp, tnode in target_triples:
+                            if (
+                                (checks_title and tp == "http://purl.org/dc/terms/title" and tnode["value"] == target_val)
+                                or (checks_label and tp == "http://www.w3.org/2000/01/rdf-schema#label" and tnode["value"] == target_val)
+                                or (checks_pref and tp == "http://www.w3.org/2004/02/skos/core#prefLabel" and tnode["value"] == target_val)
+                                or (checks_name and tp == "http://xmlns.com/foaf/0.1/name" and tnode["value"] == target_val)
+                            ):
+                                matched = True
+                                break
+                    if matched:
+                        break
+                if matched:
+                    kept.append(o)
+            filtered = kept
+
+        return filtered
+
+    async def _query(sparql: str) -> dict:
+        # Property folders query with label resolution
+        m_pf = re.search(r'SELECT DISTINCT \?groupValue \?groupLabel.*?WHERE \{\s*\?iri <([^>]+)> \?groupValue', sparql, re.DOTALL)
+        if m_pf:
+            prop_iri = m_pf.group(1)
+            seen: dict[str, dict] = {}
+            for o in _narrowed_objects(sparql):
+                for p, node in triples_by_iri.get(o["iri"], []):
+                    if p == prop_iri:
+                        val = node["value"]
+                        is_iri = node.get("type") == "uri"
+                        lbl = _resolve_target_label(val) if is_iri else val
+                        seen[val] = {
+                            "groupValue": {"type": node.get("type", "literal"), "value": val},
+                            "groupLabel": {"value": lbl},
+                        }
+            return {"results": {"bindings": sorted(seen.values(), key=lambda b: b["groupLabel"]["value"])}}
+
+        # Type folders with chain narrowing
+        if "SELECT DISTINCT ?typeIri ?typeLabel" in sparql:
+            filtered = _narrowed_objects(sparql)
+            seen = sorted({o["typeIri"] for o in filtered if o.get("typeIri")})
+            return {
+                "results": {
+                    "bindings": [
+                        {
+                            "typeIri": {"value": t},
+                            "typeLabel": {"value": t.rsplit("/", 1)[-1].rsplit("#", 1)[-1].rsplit(":", 1)[-1]},
+                        }
+                        for t in seen
+                    ]
+                }
+            }
+
+        # Objects by type with chain narrowing
+        if "?iri a <" in sparql and "SELECT ?iri ?label ?created" in sparql:
+            filtered = _narrowed_objects(sparql)
+            matched = []
+            for o in filtered:
+                if f"<{o['typeIri']}>" in sparql:
+                    b = {"iri": {"value": o["iri"]}, "label": {"value": o["label"]}}
+                    if o.get("created"):
+                        b["created"] = {"value": o["created"]}
+                    matched.append(b)
+            return {"results": {"bindings": matched}}
+
+        return await base_query(sparql)
+
+    client = AsyncMock()
+    client.query = AsyncMock(side_effect=_query)
+    return client
+
+
+class TestChallengerRegressions:
+    async def test_shacl_content_and_handler_property_names_do_not_collide(self):
+        note_type = "urn:sempkm:model:basic-pkm:Note"
+        note_iri = "urn:sempkm:object:collision-note"
+        triplestore = _make_mock_triplestore(
+            objects=[{"iri": note_iri, "label": "Collision Note", "typeIri": note_type}],
+            triples_by_iri={
+                note_iri: [
+                    ("urn:p:content", {"type": "literal", "value": "short summary"}),
+                    ("urn:p:handler", {"type": "literal", "value": "custom-handler-value"}),
+                    ("urn:sempkm:model:basic-pkm:body", {"type": "literal", "value": "# Real Body\n\nStill intact."}),
+                ]
+            },
+            shapes_by_type={
+                note_type: [
+                    {"path": "urn:p:content", "name": "content", "max_count": 1, "order": 1},
+                    {"path": "urn:p:handler", "name": "handler", "max_count": 1, "order": 2},
+                    {"path": "urn:sempkm:model:basic-pkm:body", "name": "Body", "max_count": 1, "order": 3},
+                ]
+            },
+        )
+
+        rendered = await render_objects_markdown_batch(
+            [{"iri": note_iri, "label": "Collision Note", "type_iri": note_type}],
+            triplestore,
+        )
+        raw_md = rendered[note_iri].decode("utf-8")
+        metadata, content = frontmatter.parse(raw_md)
+        assert metadata["object_iri"] == note_iri
+        assert metadata["content"] == "short summary"
+        assert metadata["handler"] == "custom-handler-value"
+        assert content == "# Real Body\n\nStill intact."
+
+    async def test_chained_by_date_and_by_tag_without_explicit_props_narrow_properly(
+        self, db_session, db_session_factory, owner_user, owner_session,
+    ):
+        note_type = "urn:sempkm:model:basic-pkm:Note"
+        person_type = "urn:sempkm:model:basic-pkm:Person"
+        objects = [
+            {"iri": "urn:o:n2025", "label": "Alpha 2025", "typeIri": note_type, "created": "2025-05-01T00:00:00Z"},
+            {"iri": "urn:o:n2026", "label": "Beta 2026", "typeIri": note_type, "created": "2026-06-01T00:00:00Z"},
+            {"iri": "urn:o:p2026", "label": "Alice 2026", "typeIri": person_type, "created": "2026-02-01T00:00:00Z"},
+        ]
+        triples = {
+            "urn:o:n2025": [
+                ("http://purl.org/dc/terms/created", {"type": "literal", "value": "2025-05-01T00:00:00Z"}),
+                ("urn:sempkm:model:basic-pkm:tags", {"type": "literal", "value": "t1"}),
+            ],
+            "urn:o:n2026": [
+                ("http://purl.org/dc/terms/created", {"type": "literal", "value": "2026-06-01T00:00:00Z"}),
+                ("urn:sempkm:model:basic-pkm:tags", {"type": "literal", "value": "t2"}),
+            ],
+            "urn:o:p2026": [
+                ("http://purl.org/dc/terms/created", {"type": "literal", "value": "2026-02-01T00:00:00Z"}),
+            ],
+        }
+        date_chain_id = "44444444-4444-4444-4444-444444444444"
+        tag_chain_id = "55555555-5555-5555-5555-555555555555"
+        mounts = {
+            date_chain_id: {
+                "name": {"value": "Date by Type"},
+                "path": {"value": "date-type"},
+                "strategy": {"value": "by-date|by-type"},
+                "createdBy": {"value": f"urn:sempkm:user:{owner_user.id}"},
+                "visibility": {"value": "shared"},
+                "readOnly": {"value": "false"},
+            },
+            tag_chain_id: {
+                "name": {"value": "Tag by Type"},
+                "path": {"value": "tag-type"},
+                "strategy": {"value": "by-tag|by-type"},
+                "createdBy": {"value": f"urn:sempkm:user:{owner_user.id}"},
+                "visibility": {"value": "shared"},
+                "readOnly": {"value": "false"},
+            },
+        }
+        triplestore = _make_chain_narrowing_mock_triplestore(
+            mounts=mounts, objects=objects, triples_by_iri=triples,
+        )
+        app = _build_vfs_app(db_session_factory, db_session, triplestore)
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            r_date = await client.get(
+                f"/api/vfs/mounts/{date_chain_id}/export",
+                cookies={"sempkm_session": owner_session.token},
+            )
+            r_tag = await client.get(
+                f"/api/vfs/mounts/{tag_chain_id}/export",
+                cookies={"sempkm_session": owner_session.token},
+            )
+
+        assert r_date.status_code == 200
+        date_names = zipfile.ZipFile(io.BytesIO(r_date.content)).namelist()
+        assert sorted(date_names) == [
+            "2025/Note/alpha-2025.md",
+            "2026/Note/beta-2026.md",
+            "2026/Person/alice-2026.md",
+        ]
+
+        assert r_tag.status_code == 200
+        tag_names = zipfile.ZipFile(io.BytesIO(r_tag.content)).namelist()
+        assert sorted(tag_names) == [
+            "t1/Note/alpha-2025.md",
+            "t2/Note/beta-2026.md",
+        ]
+
+    async def test_chained_by_property_with_labeled_iri_retains_matching_objects(
+        self, db_session, db_session_factory, owner_user, owner_session,
+    ):
+        mount = MountDefinition(
+            id="m-prop",
+            name="Author by Type",
+            path="author-type",
+            strategy="by-property|by-type",
+            group_by_property="urn:sempkm:model:basic-pkm:author",
+        )
+        narrowing = build_chain_narrowing_filter("by-property", "Alice Smith", mount)
+        assert "OPTIONAL" in narrowing
+        assert "http://purl.org/dc/terms/title" in narrowing
+        assert "http://www.w3.org/2000/01/rdf-schema#label" in narrowing
+        assert "http://www.w3.org/2004/02/skos/core#prefLabel" in narrowing
+        assert "http://xmlns.com/foaf/0.1/name" in narrowing
+
+        objects, triples, shapes, mounts = _sample_graph_fixture(owner_user)
+        prop_chain_id = "66666666-6666-6666-6666-666666666666"
+        mounts[prop_chain_id] = {
+            "name": {"value": "Author by Type"},
+            "path": {"value": "author-type"},
+            "strategy": {"value": "by-property|by-type"},
+            "groupByProp": {"value": "urn:sempkm:model:basic-pkm:author"},
+            "createdBy": {"value": f"urn:sempkm:user:{owner_user.id}"},
+            "visibility": {"value": "shared"},
+            "readOnly": {"value": "false"},
+        }
+        triplestore = _make_chain_narrowing_mock_triplestore(
+            mounts=mounts, objects=objects, triples_by_iri=triples, shapes_by_type=shapes,
+        )
+        app = _build_vfs_app(db_session_factory, db_session, triplestore)
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            resp = await client.get(
+                f"/api/vfs/mounts/{prop_chain_id}/export",
+                cookies={"sempkm_session": owner_session.token},
+            )
+
+        assert resp.status_code == 200
+        names = zipfile.ZipFile(io.BytesIO(resp.content)).namelist()
+        assert names == ["Alice Smith/Note/meeting-notes.md"]
+
+    def test_collect_attachments_skips_hidden_subdirectories(self, tmp_path, monkeypatch):
+        att_dir = tmp_path / "attachments"
+        pdf_dir = tmp_path / "pdfs"
+        (att_dir / "img1").mkdir(parents=True)
+        (att_dir / ".git").mkdir(parents=True)
+        (att_dir / "nested" / ".ssh").mkdir(parents=True)
+        pdf_dir.mkdir(parents=True)
+
+        (att_dir / "img1" / "diagram.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        (att_dir / ".env").write_text("SECRET=1", encoding="utf-8")
+        (att_dir / ".git" / "config").write_text("[core]", encoding="utf-8")
+        (att_dir / "nested" / ".ssh" / "id_rsa").write_text("PRIVATE", encoding="utf-8")
+
+        monkeypatch.setenv("SEMPKM_ATTACHMENTS_DIR", str(att_dir))
+        monkeypatch.setenv("SEMPKM_RESEARCH_PDF_DIR", str(pdf_dir))
+
+        collected = collect_attachments()
+        paths = [p for p, _ in collected]
+        assert paths == ["attachments/img1/diagram.png"]
+
+    def test_leading_dot_sanitization_and_dedup_preserves_extension(self):
+        assert sanitize_path_segment("...hidden") == "hidden"
+        assert sanitize_path_segment("..-.hidden") == "hidden"
+        assert sanitize_path_segment(". . .hidden") == "hidden"
+        assert sanitize_zip_entry_path("...hidden/...hidden.md") == "hidden/hidden.md"
+
+        used: set[str] = set()
+        h2 = hashlib.sha256(b"urn:obj:2").hexdigest()[:6]
+        assert deduplicate_zip_path(".hidden.md", "urn:obj:1", used) == ".hidden.md"
+        assert deduplicate_zip_path(".hidden.md", "urn:obj:2", used) == f".hidden--{h2}.md"
+
+        used_dotfile: set[str] = set()
+        assert deduplicate_zip_path(".gitignore", "urn:obj:1", used_dotfile) == ".gitignore"
+        assert deduplicate_zip_path(".gitignore", "urn:obj:2", used_dotfile) == f".gitignore--{h2}"

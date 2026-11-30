@@ -319,9 +319,15 @@ WHERE {{
   OPTIONAL {{
     ?groupValue <http://www.w3.org/2000/01/rdf-schema#label> ?gr .
   }}
+  OPTIONAL {{
+    ?groupValue <http://www.w3.org/2004/02/skos/core#prefLabel> ?gs .
+  }}
+  OPTIONAL {{
+    ?groupValue <http://xmlns.com/foaf/0.1/name> ?gf .
+  }}
   BIND(
     IF(isIRI(?groupValue),
-       COALESCE(?gt, ?gr, REPLACE(STR(?groupValue), ".*[/:#]", "")),
+       COALESCE(?gt, ?gr, ?gs, ?gf, REPLACE(STR(?groupValue), ".*[/:#]", "")),
        STR(?groupValue))
     AS ?groupLabel
   )
@@ -441,8 +447,17 @@ def build_chain_narrowing_filter(
         escaped = _escape(folder_value)
         return (
             f'?iri <{mount.group_by_property}> ?_chainPval .\n'
-            f'  FILTER(STR(?_chainPval) = "{escaped}" || '
-            f'(isIRI(?_chainPval) && REPLACE(STR(?_chainPval), ".*[/:#]", "") = "{escaped}"))'
+            f'  OPTIONAL {{ ?_chainPval <http://purl.org/dc/terms/title> ?_chainPtitle }}\n'
+            f'  OPTIONAL {{ ?_chainPval <http://www.w3.org/2000/01/rdf-schema#label> ?_chainPlabel }}\n'
+            f'  OPTIONAL {{ ?_chainPval <http://www.w3.org/2004/02/skos/core#prefLabel> ?_chainPpref }}\n'
+            f'  OPTIONAL {{ ?_chainPval <http://xmlns.com/foaf/0.1/name> ?_chainPname }}\n'
+            f'  FILTER(STR(?_chainPval) = "{escaped}" || (isIRI(?_chainPval) && (\n'
+            f'    REPLACE(STR(?_chainPval), ".*[/:#]", "") = "{escaped}" ||\n'
+            f'    (BOUND(?_chainPtitle) && STR(?_chainPtitle) = "{escaped}") ||\n'
+            f'    (BOUND(?_chainPlabel) && STR(?_chainPlabel) = "{escaped}") ||\n'
+            f'    (BOUND(?_chainPpref) && STR(?_chainPpref) = "{escaped}") ||\n'
+            f'    (BOUND(?_chainPname) && STR(?_chainPname) = "{escaped}")\n'
+            f'  )))'
         )
 
     elif strategy == "by-date":
