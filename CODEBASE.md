@@ -84,7 +84,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 
 | Module | Purpose |
 |--------|---------|
-| `services` | Domain service singletons: labels, shapes, webhooks, settings, search (Lucene), LLM connection, marketplace registry, ops log, email, icons, prefixes |
+| `services` | Domain service singletons: labels, shapes, validation (with `ont_graph` + inferred graph), webhooks, settings, search (Lucene), LLM connection, marketplace registry, ops log, email, icons, prefixes |
 | `models` | Mental Model loader, registry, manifest validation, bundled-model discovery, versioned data migrations (`migrations.py`) |
 | `views` | ViewSpec service + paginated SPARQL query execution for all view renderers |
 | `validation` | Background SHACL validation queue (asyncio worker) |

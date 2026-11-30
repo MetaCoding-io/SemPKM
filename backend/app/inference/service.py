@@ -624,10 +624,8 @@ class InferenceService:
             Falls back to hardcoded defaults (only owl:inverseOf) if no
             models are installed or user_id is not provided.
         """
-        import os
-
-        import yaml
-
+        from app.models.manifest import parse_manifest
+        from app.models.paths import resolve_model_dir
         from app.services.settings import SettingsService
 
         # Default config: only inverseOf enabled (fallback)
@@ -655,18 +653,21 @@ class InferenceService:
         merged_config = {etype: False for etype in ENTAILMENT_TYPES}
 
         for model_id in model_ids:
-            manifest_path = os.path.join("/app/models", model_id, "manifest.yaml")
             model_defaults = {key: False for key in MANIFEST_KEY_TO_TYPE}
 
-            try:
-                with open(manifest_path) as f:
-                    raw = yaml.safe_load(f)
-                if raw and "entailment_defaults" in raw:
-                    for key, val in raw["entailment_defaults"].items():
+            model_dir = resolve_model_dir(model_id)
+            if model_dir is not None:
+                try:
+                    manifest = parse_manifest(model_dir)
+                    for key, val in manifest.entailment_defaults.items():
                         if key in MANIFEST_KEY_TO_TYPE:
-                            model_defaults[key] = bool(val)
-            except Exception:
-                pass
+                            model_defaults[key] = val
+                except Exception:
+                    logger.warning(
+                        "Failed to parse manifest for model '%s' when loading entailment defaults",
+                        model_id,
+                        exc_info=True,
+                    )
 
             # Apply user overrides if user_id provided
             if user_id is not None:

@@ -52,9 +52,9 @@ EXPECTED_NAMESPACES = {
 
 # Expected pyshacl result counts: (warnings, infos)
 EXPECTED_PYSHACL = {
-    "basic-pkm": (1, 0),
+    "basic-pkm": (2, 6),
     "crm": (2, 0),
-    "zettelkasten": (2, 1),
+    "zettelkasten": (2, 10),
     "research": (2, 2),
 }
 
@@ -182,14 +182,14 @@ def _run_pyshacl(model_name):
 
 
 def test_pyshacl_basic_pkm_warnings():
-    """pyshacl fires exactly 1 Warning (overdue task) for basic-pkm seed data."""
+    """pyshacl fires 2 Warnings (2 overdue tasks) + 6 Infos (empty body) for basic-pkm seed data."""
     conforms, warnings, infos, results_text = _run_pyshacl("basic-pkm")
     assert conforms, f"basic-pkm: expected conforms=True with allow_warnings.\n{results_text}"
-    assert len(warnings) == 1, (
-        f"basic-pkm: expected 1 warning, got {len(warnings)}.\n{results_text}"
+    assert len(warnings) == 2, (
+        f"basic-pkm: expected 2 warnings, got {len(warnings)}.\n{results_text}"
     )
-    assert len(infos) == 0, (
-        f"basic-pkm: expected 0 infos, got {len(infos)}.\n{results_text}"
+    assert len(infos) == 6, (
+        f"basic-pkm: expected 6 infos, got {len(infos)}.\n{results_text}"
     )
 
 
@@ -206,7 +206,7 @@ def test_pyshacl_crm_warnings():
 
 
 def test_pyshacl_zettelkasten_warnings():
-    """pyshacl fires 2 Warnings + 1 Info for zettelkasten seed data."""
+    """pyshacl fires 2 Warnings + 10 Infos (9 empty body + 1 unsourced permanent note) for zettelkasten seed data."""
     conforms, warnings, infos, results_text = _run_pyshacl("zettelkasten")
     assert conforms, (
         f"zettelkasten: expected conforms=True with allow_warnings.\n{results_text}"
@@ -214,8 +214,8 @@ def test_pyshacl_zettelkasten_warnings():
     assert len(warnings) == 2, (
         f"zettelkasten: expected 2 warnings, got {len(warnings)}.\n{results_text}"
     )
-    assert len(infos) == 1, (
-        f"zettelkasten: expected 1 info, got {len(infos)}.\n{results_text}"
+    assert len(infos) == 10, (
+        f"zettelkasten: expected 10 infos, got {len(infos)}.\n{results_text}"
     )
 
 

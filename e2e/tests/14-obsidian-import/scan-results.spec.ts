@@ -103,6 +103,17 @@ test.describe('Obsidian Scan Results', () => {
     expect(count).toBeGreaterThanOrEqual(1);
   });
 
+  test('revisiting /browser/import with persisted warnings renders without error', async ({ ownerPage }) => {
+    // Revisit /browser/import directly while scan_result.json (containing warnings) exists on disk
+    const response = await ownerPage.goto(`${BASE_URL}/browser/import`);
+    expect(response?.status()).toBe(200);
+    await ownerPage.waitForSelector('#import-container', { timeout: 15000 });
+    await expect(ownerPage.locator('.import-stat-cards')).toBeVisible({ timeout: 5000 });
+    const warningSection = ownerPage.locator('.import-warnings-section');
+    await expect(warningSection).toBeVisible({ timeout: 5000 });
+    expect(await ownerPage.locator('.import-warning').count()).toBeGreaterThanOrEqual(1);
+  });
+
   test('Discard Import button exists and works', async ({ ownerPage }) => {
     const discardBtn = ownerPage.locator('button:has-text("Discard Import")');
     await expect(discardBtn).toBeVisible();

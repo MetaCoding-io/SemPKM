@@ -15,7 +15,6 @@ from typing import Optional
 from unittest.mock import MagicMock
 
 import httpx
-import yaml
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -1340,8 +1339,10 @@ async def admin_models_install(
         except Exception:
             logger.warning("Failed to write ops log for model install failure", exc_info=True)
     else:
-        # Invalidate ViewSpec cache after successful model install
+        # Invalidate ViewSpec & ValidationService caches after successful model install
         request.app.state.view_spec_service.invalidate_cache()
+        if getattr(request.app.state, "validation_service", None) is not None:
+            request.app.state.validation_service.invalidate_cache()
         context["success"] = f"Model '{result.model_id}' installed successfully."
         if result.warnings:
             context["success"] += " Warnings: " + "; ".join(result.warnings)
@@ -1422,8 +1423,10 @@ async def admin_models_marketplace_install(
     available_models = scan_available_models("/app/models", installed_ids)
     context = {"request": request, "models": models, "available_models": available_models}
 
-    # Invalidate ViewSpec cache
+    # Invalidate ViewSpec & ValidationService caches
     request.app.state.view_spec_service.invalidate_cache()
+    if getattr(request.app.state, "validation_service", None) is not None:
+        request.app.state.validation_service.invalidate_cache()
 
     context["success"] = f"Model '{model_id}' installed from marketplace."
 
@@ -1523,6 +1526,8 @@ async def admin_models_upgrade(
 
     await _reset_inference_state(db, model_id)
     request.app.state.view_spec_service.invalidate_cache()
+    if getattr(request.app.state, "validation_service", None) is not None:
+        request.app.state.validation_service.invalidate_cache()
 
     summary = (
         f"Model '{model_id}' upgraded from v{result.from_version} to "
@@ -1695,8 +1700,10 @@ async def admin_models_update(
         registry_service._models_data_dir.mkdir(parents=True, exist_ok=True)
         _shutil.copytree(model_dir, dest)
 
-        # Invalidate ViewSpec cache
+        # Invalidate ViewSpec & ValidationService caches
         request.app.state.view_spec_service.invalidate_cache()
+        if getattr(request.app.state, "validation_service", None) is not None:
+            request.app.state.validation_service.invalidate_cache()
 
         duration_ms = (time.monotonic() - t0) * 1000
 
@@ -1817,8 +1824,10 @@ async def admin_models_remove(
         except Exception:
             logger.warning("Failed to write ops log for model remove failure", exc_info=True)
     else:
-        # Invalidate ViewSpec cache after successful model removal
+        # Invalidate ViewSpec & ValidationService caches after successful model removal
         request.app.state.view_spec_service.invalidate_cache()
+        if getattr(request.app.state, "validation_service", None) is not None:
+            request.app.state.validation_service.invalidate_cache()
 
         # Clean up inference artifacts
         await _cleanup_inference_on_uninstall(client, db, user.id, model_id)
@@ -1892,8 +1901,10 @@ async def admin_models_refresh_artifacts(
             context = {"request": request, "models": models, "available_models": available_models, "error": error_msg}
             return templates_response(request, "admin/models.html", context, block_name="model_table")
     else:
-        # Invalidate ViewSpec cache after successful artifact refresh
+        # Invalidate ViewSpec & ValidationService caches after successful artifact refresh
         request.app.state.view_spec_service.invalidate_cache()
+        if getattr(request.app.state, "validation_service", None) is not None:
+            request.app.state.validation_service.invalidate_cache()
         graphs_str = ", ".join(result.graphs_refreshed)
         success_msg = f"Model '{model_id}' artifacts refreshed ({graphs_str})."
         # Log successful refresh to ops log (fire-and-forget)
@@ -2258,6 +2269,7 @@ def _load_entailment_defaults(model_id: str) -> dict[str, bool]:
     Returns a dict mapping manifest keys (e.g., 'owl_inverseOf') to booleans.
     Falls back to all-disabled if manifest cannot be read.
     """
+    from app.models.manifest import parse_manifest
     from app.models.paths import resolve_model_dir
 
     defaults = {key: False for key in MANIFEST_KEY_TO_TYPE}
@@ -2266,16 +2278,19 @@ def _load_entailment_defaults(model_id: str) -> dict[str, bool]:
     if model_dir is None:
         return defaults
 
-    manifest_path = model_dir / "manifest.yaml"
     try:
-        with open(manifest_path) as f:
-            raw = yaml.safe_load(f)
-        if raw and "entailment_defaults" in raw:
-            for key, val in raw["entailment_defaults"].items():
-                if key in MANIFEST_KEY_TO_TYPE:
-                    defaults[key] = bool(val)
+        manifest = parse_manifest(model_dir)
     except Exception:
-        pass
+        logger.warning(
+            "Failed to parse manifest for model '%s' when loading entailment defaults",
+            model_id,
+            exc_info=True,
+        )
+        return defaults
+
+    for key, val in manifest.entailment_defaults.items():
+        if key in MANIFEST_KEY_TO_TYPE:
+            defaults[key] = val
 
     return defaults
 

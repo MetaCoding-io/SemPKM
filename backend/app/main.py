@@ -61,7 +61,12 @@ from app.models.router import router as models_router
 from app.ontology.service import OntologyService
 from app.services.icons import load_user_type_icons
 from app.services.labels import LabelService
-from app.services.models import ModelService, model_shapes_loader, ensure_starter_model
+from app.services.models import (
+    ModelService,
+    ensure_starter_model,
+    model_ontology_loader,
+    model_shapes_loader,
+)
 from app.services.search import SearchService
 from app.services.prefixes import PrefixRegistry
 from app.services.shapes import ShapesService
@@ -236,11 +241,16 @@ async def lifespan(app: FastAPI):
         logger.warning("Failed to load user-type icons at startup")
         app.state.user_type_icons = {}
 
-    # Create validation service with real shapes loader (replaces empty_shapes_loader)
+    # Create validation service with real shapes + cached ontology loaders
     async def shapes_loader():
         return await model_shapes_loader(client)
 
-    validation_service = ValidationService(client, shapes_loader)
+    async def ontology_loader():
+        return await model_ontology_loader(client)
+
+    validation_service = ValidationService(
+        client, shapes_loader, ontology_loader=ontology_loader
+    )
     app.state.validation_service = validation_service
 
     # Create WebhookService for outbound event notifications

@@ -14,6 +14,9 @@ from app.config import settings
 # SemPKM system namespace for events, state graph, metadata
 SEMPKM = Namespace("urn:sempkm:")
 
+# SemPKM vocabulary namespace for model view specs, body predicates, etc.
+SEMPKM_VOCAB = Namespace("urn:sempkm:vocab:")
+
 # User data namespace, dynamically constructed from settings
 DATA = Namespace(settings.base_namespace)
 
@@ -27,6 +30,7 @@ GIST = Namespace("https://w3id.org/semanticarts/ns/ontology/gist/")
 # Standard vocabularies (re-exported for convenience)
 __all__ = [
     "SEMPKM",
+    "SEMPKM_VOCAB",
     "DATA",
     "RDF",
     "RDFS",
