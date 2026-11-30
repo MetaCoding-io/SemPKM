@@ -200,10 +200,10 @@ async def lifespan(app: FastAPI):
     )
     app.state.registry_service = registry_service
 
-    # Auto-install starter model if no models are installed
+    # Store starter model path for deferred seed installation on setup completion
     # models/ directory is mounted at /app/models in the container
     starter_model_path = Path("/app/models/basic-pkm")
-    await ensure_starter_model(model_service, starter_model_path)
+    app.state.starter_model_path = starter_model_path
 
     # Load gist upper ontology into the triplestore (idempotent)
     ontology_service = OntologyService(client)
@@ -500,6 +500,16 @@ async def lifespan(app: FastAPI):
     else:
         app.state.setup_mode = False
         app.state.setup_token = None
+
+    # --- Auto-install Basic PKM starter model ---
+    # When setup is not yet complete (and not in demo_mode), install schema/
+    # shapes/views/rules ONLY (skip_seed=True) so urn:sempkm:current remains free
+    # of demo objects until the setup wizard completes.
+    await ensure_starter_model(
+        model_service,
+        starter_model_path,
+        skip_seed=(not setup_complete and not settings.demo_mode),
+    )
 
     # --- Seed sample data for first-time users ---
     if setup_complete:

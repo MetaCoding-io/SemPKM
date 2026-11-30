@@ -8,6 +8,7 @@ class SetupRequest(BaseModel):
 
     token: str
     email: str | None = None  # Optional; defaults to "owner@local" if not provided
+    include_seed: bool = True  # Install starter model seed data on setup completion
 
 
 class SetupResponse(BaseModel):

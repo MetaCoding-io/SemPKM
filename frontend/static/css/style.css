@@ -3068,6 +3068,28 @@ kbd {
   margin-top: 0.5rem;
 }
 
+.setup-seed-option {
+  margin-top: 0.25rem;
+}
+
+.setup-checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: normal;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.setup-checkbox-label input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
 
 /* ── App Catalog ──────────────────────────────────────────────────────── */
 

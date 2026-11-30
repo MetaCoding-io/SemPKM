@@ -12,6 +12,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel
 
+from app.config import _apply_instance_config_overrides, settings
 from app.instance_config import (
     DEFAULT_CONFIG_PATH,
     InstanceConfig,
@@ -180,6 +181,11 @@ async def configure_instance(
         configured_at=datetime.now(timezone.utc).isoformat(),
     )
     save_instance_config(config)
+    _apply_instance_config_overrides()
+
+    app_manager = getattr(request.app.state, "app_manager", None)
+    if app_manager is not None and settings.app_base_url:
+        app_manager.platform_url = settings.app_base_url
 
     logger.info(
         "Instance configured: mode=%s, base_namespace=%s, app_base_url=%s",

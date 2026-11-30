@@ -277,6 +277,37 @@ class TestConfigPriorityChain:
         assert s.base_namespace == "https://override.example.com/data/"
         assert s.app_base_url == "https://override.example.com"
 
+    def test_default_placeholder_env_does_not_shadow_instance_config(
+        self, tmp_path, monkeypatch
+    ):
+        """Placeholder BASE_NAMESPACE=https://example.org/data/ does not shadow wizard config."""
+        config = InstanceConfig(
+            instance_id="test-uuid",
+            deployment_mode="domain",
+            base_namespace="https://mykb.example.com/data/",
+            app_base_url="https://mykb.example.com",
+            configured_at="2026-03-22T00:00:00+00:00",
+        )
+        config_path = tmp_path / ".instance-config.json"
+        save_instance_config(config, path=config_path)
+
+        monkeypatch.setenv("BASE_NAMESPACE", "https://example.org/data/")
+        monkeypatch.setenv("APP_BASE_URL", "")
+
+        from app.config import Settings, _apply_instance_config_overrides
+
+        s = Settings(secret_key="test")
+        with patch(
+            "app.instance_config.load_instance_config",
+            return_value=load_instance_config(config_path),
+        ):
+            object.__setattr__(s, "base_namespace", "https://example.org/data/")
+            object.__setattr__(s, "app_base_url", "")
+            with patch("app.config.settings", s):
+                _apply_instance_config_overrides()
+        assert s.base_namespace == "https://mykb.example.com/data/"
+        assert s.app_base_url == "https://mykb.example.com"
+
 
 # ---------------------------------------------------------------------------
 # Setup endpoint tests
@@ -307,6 +338,13 @@ class TestConfigureInstanceEndpoint:
     @pytest_asyncio.fixture
     async def client(self, tmp_path, monkeypatch):
         """Provide an async test client with instance config path overridden."""
+        from app.config import settings
+
+        monkeypatch.setattr(settings, "base_namespace", settings.base_namespace)
+        monkeypatch.setattr(settings, "app_base_url", settings.app_base_url)
+        monkeypatch.delenv("BASE_NAMESPACE", raising=False)
+        monkeypatch.delenv("APP_BASE_URL", raising=False)
+
         config_path = tmp_path / ".instance-config.json"
         monkeypatch.setattr(
             "app.instance_config.DEFAULT_CONFIG_PATH", config_path
@@ -330,12 +368,38 @@ class TestConfigureInstanceEndpoint:
         data = resp.json()
         assert data["base_namespace"].startswith("urn:sempkm:")
         assert data["base_namespace"].endswith("/")
-        assert data["app_base_url"] == "http://localhost:4000"
+        assert data["app_base_url"] == "http://test"
         assert data["instance_id"]
         # Verify config was persisted
         loaded = load_instance_config(path=config_path)
         assert loaded is not None
         assert loaded.deployment_mode == "local"
+
+    @pytest.mark.asyncio
+    async def test_local_mode_respects_app_base_url_env(
+        self, client, tmp_path, monkeypatch
+    ):
+        monkeypatch.setenv("APP_BASE_URL", "http://localhost:4010")
+        resp = await client.post(
+            "/api/setup/configure-instance",
+            json={"mode": "local"},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["app_base_url"] == "http://localhost:4010"
+
+    @pytest.mark.asyncio
+    async def test_configure_instance_updates_settings_in_memory(
+        self, client, tmp_path, monkeypatch
+    ):
+        from app.config import settings
+
+        resp = await client.post(
+            "/api/setup/configure-instance",
+            json={"mode": "domain", "domain": "mykb.example.com"},
+        )
+        assert resp.status_code == 200
+        assert settings.base_namespace == "https://mykb.example.com/data/"
+        assert settings.app_base_url == "https://mykb.example.com"
 
     @pytest.mark.asyncio
     async def test_domain_mode(self, client, tmp_path, monkeypatch):
@@ -538,3 +602,134 @@ class TestStatusResponseInstanceConfigured:
             instance_configured=False,
         )
         assert resp.instance_configured is False
+
+
+# ---------------------------------------------------------------------------
+# Real RDF SPARQL execution tests for GH #68 sentinel & user-data guard
+# ---------------------------------------------------------------------------
+
+
+def _make_rdflib_triplestore_client(dataset):
+    """Wrap an rdflib.Dataset in an async triplestore client for SPARQL ASK."""
+    client = MagicMock()
+
+    async def _query(sparql: str) -> dict:
+        res = dataset.query(sparql)
+        return {"boolean": bool(res.askAnswer)}
+
+    client.query = AsyncMock(side_effect=_query)
+    return client
+
+
+class TestSentinelGuardRealSparql:
+    """Execute _check_user_data_exists SPARQL against a real rdflib.Dataset."""
+
+    @pytest_asyncio.fixture
+    async def dataset_and_client(self, tmp_path, monkeypatch):
+        from rdflib import Dataset, URIRef
+        from rdflib.namespace import RDF
+        from app.api.setup_routes import setup_router
+        from app.config import settings
+        from app.rdf.namespaces import CURRENT_GRAPH
+
+        monkeypatch.setattr(settings, "base_namespace", settings.base_namespace)
+        monkeypatch.setattr(settings, "app_base_url", settings.app_base_url)
+        monkeypatch.delenv("BASE_NAMESPACE", raising=False)
+        monkeypatch.delenv("APP_BASE_URL", raising=False)
+
+        config_path = tmp_path / ".instance-config.json"
+        monkeypatch.setattr(
+            "app.instance_config.DEFAULT_CONFIG_PATH", config_path
+        )
+
+        ds = Dataset()
+        # Insert the exact startup sentinel triple written by ensure_repository()
+        g = ds.graph(URIRef(CURRENT_GRAPH))
+        g.add((URIRef(CURRENT_GRAPH), RDF.type, URIRef("urn:sempkm:StateGraph")))
+
+        app = FastAPI()
+        app.include_router(setup_router)
+        app.state.triplestore_client = _make_rdflib_triplestore_client(ds)
+        app.state.setup_mode = True
+
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as ac:
+            yield ds, g, ac
+
+    @pytest.mark.asyncio
+    async def test_fresh_install_with_sentinel_only_allows_configure(
+        self, dataset_and_client
+    ):
+        """Fresh triplestore containing only StateGraph sentinel allows configure-instance."""
+        _ds, _g, ac = dataset_and_client
+        resp = await ac.post(
+            "/api/setup/configure-instance",
+            json={"mode": "domain", "domain": "fresh.example.com"},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["base_namespace"] == "https://fresh.example.com/data/"
+
+    @pytest.mark.asyncio
+    async def test_sentinel_plus_model_seed_allows_configure(
+        self, dataset_and_client
+    ):
+        """StateGraph sentinel + model seed IRIs still allow configure-instance."""
+        from rdflib import URIRef
+        from rdflib.namespace import RDF
+
+        _ds, g, ac = dataset_and_client
+        g.add((
+            URIRef("urn:sempkm:model:basic-pkm:seed-project-sempkm"),
+            RDF.type,
+            URIRef("urn:sempkm:model:basic-pkm:Project"),
+        ))
+
+        resp = await ac.post(
+            "/api/setup/configure-instance",
+            json={"mode": "local"},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["base_namespace"].startswith("urn:sempkm:")
+
+    @pytest.mark.asyncio
+    async def test_real_user_object_blocks_configure_with_409(
+        self, dataset_and_client
+    ):
+        """Any real user-created object in CURRENT_GRAPH blocks reconfiguration with 409."""
+        from rdflib import URIRef
+        from rdflib.namespace import RDF
+
+        _ds, g, ac = dataset_and_client
+        g.add((
+            URIRef("https://mykb.example.com/data/Note/my-first-note"),
+            RDF.type,
+            URIRef("urn:sempkm:model:basic-pkm:Note"),
+        ))
+
+        resp = await ac.post(
+            "/api/setup/configure-instance",
+            json={"mode": "domain", "domain": "other.example.com"},
+        )
+        assert resp.status_code == 409
+        assert "user data" in resp.json()["detail"].lower()
+
+    @pytest.mark.asyncio
+    async def test_local_namespace_user_object_blocks_configure_with_409(
+        self, dataset_and_client
+    ):
+        """A user object minted under urn:sempkm:<instance_id>/ still blocks with 409."""
+        from rdflib import URIRef
+        from rdflib.namespace import RDF
+
+        _ds, g, ac = dataset_and_client
+        g.add((
+            URIRef("urn:sempkm:inst-uuid-123/Person/alice"),
+            RDF.type,
+            URIRef("urn:sempkm:model:basic-pkm:Person"),
+        ))
+
+        resp = await ac.post(
+            "/api/setup/configure-instance",
+            json={"mode": "local"},
+        )
+        assert resp.status_code == 409
