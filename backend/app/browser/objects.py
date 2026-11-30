@@ -51,7 +51,21 @@ from ._helpers import (
     get_hidden_types,
     get_icon_service,
 )
+from ._wikilinks import (
+    build_wikilink_edge_operations,
+    existing_edges_between,
+    find_unlinked_mentions,
+    is_body_predicate,
+    pick_tooltip_excerpt,
+    pick_wikilink_predicate,
+    resolve_title_to_iri,
+    truncate_excerpt,
+    wrap_first_unlinked_mention,
+)
 from .daily_notes import adjacent_date, extract_daily_note_date, parse_daily_date
+from .quickwins import _humanize_type_label, _pick_default_note_type
+
+MAX_EMBED_DEPTH = 3
 
 logger = logging.getLogger(__name__)
 
@@ -520,6 +534,192 @@ async def get_object(
     )
 
 
+@objects_router.get("/embed/note", response_class=HTMLResponse)
+async def get_embed_note(
+    request: Request,
+    iri: str = Query(default=""),
+    title: str = Query(default=""),
+    depth: int = Query(default=0, ge=0, le=10),
+    visited: str = Query(default=""),
+    source_iri: str = Query(default=""),
+    user: User = Depends(get_current_user),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    label_service: LabelService = Depends(get_label_service),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+):
+    """Render a lightweight, sanitized HTML partial for ``![[embed]]`` transclusion.
+
+    Enforces ``MAX_EMBED_DEPTH`` and ``visited`` IRI cycle detection so self-embeds
+    (A -> A) or mutual cycles (A -> B -> A) terminate cleanly.
+    """
+    templates = request.app.state.templates
+    visited_list: list[str] = []
+    visited_set: set[str] = set()
+    for raw_v in visited.split(","):
+        cleaned_v = unquote(raw_v.strip())
+        if cleaned_v and _validate_iri(cleaned_v) and cleaned_v not in visited_set:
+            visited_set.add(cleaned_v)
+            visited_list.append(cleaned_v)
+
+    clean_source = unquote(source_iri.strip()) if source_iri else ""
+    if clean_source and _validate_iri(clean_source) and clean_source not in visited_set:
+        visited_set.add(clean_source)
+        visited_list.append(clean_source)
+
+    clean_iri = unquote(iri.strip()) if iri else ""
+    clean_title = title.strip()
+
+    if depth >= MAX_EMBED_DEPTH:
+        return templates.TemplateResponse(
+            request,
+            "browser/partials/note_transclusion.html",
+            {
+                "request": request,
+                "guard_reason": "max_depth",
+                "guard_message": f"Maximum embed depth ({MAX_EMBED_DEPTH}) reached.",
+                "embed_title": clean_title or clean_iri or "Embedded note",
+                "target_iri": clean_iri,
+                "missing": False,
+                "source_iri": clean_source,
+            },
+        )
+
+    target_iri = ""
+    if clean_iri:
+        if not _validate_iri(clean_iri):
+            raise HTTPException(status_code=400, detail="Invalid IRI")
+        target_iri = clean_iri
+    elif clean_title:
+        resolved_iri, _ = await resolve_title_to_iri(
+            client, clean_title, hidden_types=get_hidden_types()
+        )
+        target_iri = resolved_iri or ""
+
+    if not target_iri:
+        return templates.TemplateResponse(
+            request,
+            "browser/partials/note_transclusion.html",
+            {
+                "request": request,
+                "guard_reason": "",
+                "guard_message": "",
+                "embed_title": clean_title or "Unknown note",
+                "target_iri": "",
+                "missing": True,
+                "source_iri": clean_source,
+            },
+        )
+
+    if target_iri in visited_set:
+        lbl_map = await label_service.resolve_batch([target_iri])
+        cycle_label = lbl_map.get(target_iri) or clean_title or target_iri
+        return templates.TemplateResponse(
+            request,
+            "browser/partials/note_transclusion.html",
+            {
+                "request": request,
+                "guard_reason": "cycle",
+                "guard_message": f"Circular embed blocked for {cycle_label}.",
+                "embed_title": cycle_label,
+                "object_label": cycle_label,
+                "target_iri": target_iri,
+                "missing": False,
+                "source_iri": clean_source,
+            },
+        )
+
+    props_sparql = f"""
+    SELECT ?p ?o WHERE {{
+      GRAPH <{CURRENT_GRAPH}> {{
+        <{target_iri}> ?p ?o .
+      }}
+    }}
+    """
+    try:
+        res = await client.query(props_sparql)
+        bindings = res.get("results", {}).get("bindings", [])
+    except Exception:
+        logger.warning("Failed to load transclusion target %s", target_iri, exc_info=True)
+        bindings = []
+
+    if not bindings:
+        return templates.TemplateResponse(
+            request,
+            "browser/partials/note_transclusion.html",
+            {
+                "request": request,
+                "guard_reason": "",
+                "guard_message": "",
+                "embed_title": clean_title or target_iri,
+                "target_iri": target_iri,
+                "missing": True,
+                "source_iri": clean_source,
+            },
+        )
+
+    rdf_type = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+    type_iris: list[str] = []
+    raw_props: dict[str, str] = {}
+    for b in bindings:
+        pred = b["p"]["value"]
+        val = b["o"]["value"]
+        if pred == rdf_type:
+            type_iris.append(val)
+        elif pred not in raw_props:
+            raw_props[pred] = val
+
+    form = None
+    for t_iri in type_iris:
+        form = await shapes_service.get_form_for_type(t_iri)
+        if form:
+            break
+    shacl_body_path = _find_body_property_path(form)
+
+    body_text = ""
+    if shacl_body_path and shacl_body_path in raw_props:
+        body_text = raw_props[shacl_body_path]
+    elif "urn:sempkm:body" in raw_props:
+        body_text = raw_props["urn:sempkm:body"]
+    else:
+        for pred, val in raw_props.items():
+            if is_body_predicate(pred):
+                body_text = val
+                break
+
+    label_iris = [target_iri] + type_iris
+    resolved_labels = await label_service.resolve_batch(label_iris) if label_iris else {}
+    object_label = resolved_labels.get(target_iri) or clean_title or target_iri
+    type_label = (
+        _humanize_type_label(type_iris[0], resolved_labels.get(type_iris[0]))
+        if type_iris
+        else ""
+    )
+    excerpt = "" if body_text.strip() else pick_tooltip_excerpt(raw_props, "", max_len=240)
+
+    next_visited = visited_list + [target_iri]
+
+    return templates.TemplateResponse(
+        request,
+        "browser/partials/note_transclusion.html",
+        {
+            "request": request,
+            "guard_reason": "",
+            "guard_message": "",
+            "missing": False,
+            "target_iri": target_iri,
+            "object_label": object_label,
+            "object_type_label": type_label,
+            "body_text": body_text,
+            "excerpt": excerpt,
+            "depth": depth,
+            "next_depth": depth + 1,
+            "next_visited": ",".join(next_visited),
+            "embed_title": object_label,
+            "source_iri": clean_source,
+        },
+    )
+
+
 @objects_router.get("/tooltip/{object_iri:path}")
 async def get_tooltip(
     request: Request,
@@ -550,26 +750,53 @@ async def get_tooltip(
         bindings = []
 
     rdf_type = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
-    sempkm_body = "urn:sempkm:body"
     type_iris: list[str] = []
     props: dict[str, str] = {}
+    raw_body_candidates: dict[str, str] = {}
 
     for b in bindings:
         pred = b["p"]["value"]
         val = b["o"]["value"]
         if pred == rdf_type:
             type_iris.append(val)
-        elif pred == sempkm_body:
-            continue  # skip body in tooltip
+        elif is_body_predicate(pred):
+            raw_body_candidates[pred] = val
         else:
             props[pred] = val
+
+    shacl_body_path = ""
+    if type_iris and shapes_service is not None:
+        for t_iri in type_iris:
+            try:
+                form = await shapes_service.get_form_for_type(t_iri)
+            except Exception:
+                form = None
+            if form:
+                shacl_body_path = _find_body_property_path(form)
+                break
+
+    body_text = ""
+    if shacl_body_path and shacl_body_path in raw_body_candidates:
+        body_text = raw_body_candidates[shacl_body_path]
+    elif shacl_body_path and shacl_body_path in props:
+        body_text = props.pop(shacl_body_path)
+    elif "urn:sempkm:body" in raw_body_candidates:
+        body_text = raw_body_candidates["urn:sempkm:body"]
+    elif raw_body_candidates:
+        body_text = next(iter(raw_body_candidates.values()))
+
+    excerpt = pick_tooltip_excerpt(props, body_text, max_len=200)
 
     # Resolve labels for the object, its type, and property predicates
     all_iris = [decoded_iri] + type_iris + list(props.keys())
     labels = await label_service.resolve_batch(all_iris) if all_iris else {}
 
     object_label = labels.get(decoded_iri, decoded_iri)
-    type_label = labels.get(type_iris[0], "") if type_iris else ""
+    type_label = (
+        _humanize_type_label(type_iris[0], labels.get(type_iris[0]))
+        if type_iris
+        else ""
+    )
 
     # Build property display (resolved predicate labels -> values, max 5)
     display_props: list[dict[str, str]] = []
@@ -582,12 +809,138 @@ async def get_tooltip(
         "request": request,
         "object_label": object_label,
         "type_label": type_label,
+        "excerpt": excerpt,
         "properties": display_props,
         "object_iri": decoded_iri,
     }
 
     return templates.TemplateResponse(
         request, "browser/ref_tooltip.html", context
+    )
+
+
+@objects_router.post("/wikilinks/create-note")
+async def create_note_from_wikilink(
+    request: Request,
+    user: User = Depends(require_role("owner", "member")),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    label_service: LabelService = Depends(get_label_service),
+    event_store: EventStore = Depends(get_event_store),
+    validation_queue: AsyncValidationQueue = Depends(get_validation_queue),
+):
+    """Create a Note (or resolve existing object) from an unresolved ``[[wikilink]]``.
+
+    Optionally creates a deduplicated typed RDF edge when ``source_iri`` is
+    supplied (e.g. clicking "Create Note" on an unresolved wikilink inside an
+    existing object's read view).
+    """
+    from app.commands.handlers.edge_create import handle_edge_create
+    from app.commands.handlers.object_create import handle_object_create
+    from app.commands.schemas import EdgeCreateParams, ObjectCreateParams
+    from app.config import settings
+
+    payload = await request.json()
+    raw_title = str(payload.get("title") or "").strip()
+    if not raw_title:
+        raise HTTPException(status_code=400, detail="Missing wikilink title")
+
+    requested_type = str(payload.get("type_iri") or "").strip()
+    source_iri = unquote(str(payload.get("source_iri") or "").strip())
+    if source_iri and not _validate_iri(source_iri):
+        raise HTTPException(status_code=400, detail="Invalid source_iri")
+
+    hidden_types = get_hidden_types()
+    existing_iri, existing_label = await resolve_title_to_iri(
+        client, raw_title, hidden_types=hidden_types
+    )
+
+    operations = []
+    created = False
+    chosen_type_iri = requested_type
+
+    if existing_iri:
+        target_iri = existing_iri
+        target_title = existing_label or raw_title
+    else:
+        if not chosen_type_iri:
+            try:
+                raw_types = await shapes_service.get_types(exclude_iris=hidden_types)
+                type_entries = [
+                    {
+                        "iri": t.get("iri", ""),
+                        "label": _humanize_type_label(t.get("iri", ""), t.get("label")),
+                    }
+                    for t in raw_types
+                    if t.get("iri")
+                ]
+                default_t = _pick_default_note_type(type_entries)
+                chosen_type_iri = (
+                    default_t["iri"]
+                    if default_t
+                    else "urn:sempkm:model:basic-pkm:Note"
+                )
+            except Exception:
+                chosen_type_iri = "urn:sempkm:model:basic-pkm:Note"
+
+        create_params = ObjectCreateParams(
+            type=chosen_type_iri,
+            properties={"http://purl.org/dc/terms/title": raw_title},
+        )
+        create_op = await handle_object_create(create_params, settings.base_namespace)
+        target_iri = create_op.affected_iris[0]
+        target_title = raw_title
+        operations.append(create_op)
+        created = True
+
+    edge_created = False
+    if source_iri and source_iri != target_iri:
+        existing_pairs, existing_source_preds = await existing_edges_between(
+            client, source_iri, [target_iri]
+        )
+        if not any(t == target_iri for _, t in existing_pairs):
+            target_types = {chosen_type_iri} if chosen_type_iri else set()
+            predicate = await pick_wikilink_predicate(
+                client,
+                shapes_service,
+                source_iri,
+                target_types,
+                existing_source_preds=existing_source_preds,
+            )
+            edge_op = await handle_edge_create(
+                EdgeCreateParams(
+                    source=source_iri,
+                    target=target_iri,
+                    predicate=predicate,
+                ),
+                settings.base_namespace,
+            )
+            operations.append(edge_op)
+            edge_created = True
+
+    event_iri: str | None = None
+    if operations:
+        user_iri = URIRef(f"urn:sempkm:user:{user.id}")
+        event_result = await event_store.commit(
+            operations, performed_by=user_iri, performed_by_role=user.role
+        )
+        label_service.invalidate(event_result.affected_iris)
+        await validation_queue.enqueue(
+            event_iri=str(event_result.event_iri),
+            timestamp=event_result.timestamp,
+        )
+        event_iri = str(event_result.event_iri)
+
+    return JSONResponse(
+        content={
+            "iri": target_iri,
+            "title": target_title,
+            "typeIri": chosen_type_iri,
+            "created": created,
+            "edgeCreated": edge_created,
+            "eventIri": event_iri,
+        },
+        status_code=200,
     )
 
 
@@ -601,8 +954,9 @@ async def save_body(
     validation_queue: AsyncValidationQueue = Depends(get_validation_queue),
     event_store: EventStore = Depends(get_event_store),
     label_service: LabelService = Depends(get_label_service),
+    shapes_service: ShapesService = Depends(get_shapes_service),
 ):
-    """Save the Markdown body of an object.
+    """Save the Markdown body of an object and sync resolved ``[[wikilinks]]`` to RDF edges.
 
     Accepts body content as text/plain. Queries for an existing body first:
     - If body exists and content is unchanged → returns early (no-op)
@@ -672,8 +1026,23 @@ async def save_body(
         (subject, dcterms_modified_uri, now_literal)
     )
 
+    edge_ops: list[Operation] = []
+    try:
+        edge_ops = await build_wikilink_edge_operations(
+            client=client,
+            shapes_service=shapes_service,
+            source_iri=decoded_iri,
+            body_text=body_content,
+            base_namespace=settings.base_namespace,
+            hidden_types=get_hidden_types(),
+        )
+    except Exception:
+        logger.warning("Wikilink edge sync skipped for %s", decoded_iri, exc_info=True)
+
     user_iri = URIRef(f"urn:sempkm:user:{user.id}")
-    event_result = await event_store.commit([operation], performed_by=user_iri, performed_by_role=user.role)
+    event_result = await event_store.commit(
+        [operation, *edge_ops], performed_by=user_iri, performed_by_role=user.role
+    )
     label_service.invalidate(event_result.affected_iris)
 
     await validation_queue.enqueue(
@@ -695,19 +1064,19 @@ async def get_relations(
     label_service: LabelService = Depends(get_label_service),
     client: TriplestoreClient = Depends(get_triplestore_client),
 ):
-    """Query and render related objects for the right pane.
+    """Query and render related objects and unlinked mentions for the right pane.
 
-    Queries outbound edges (this object as subject) and inbound edges
-    (this object as object) from the current graph. Groups by predicate
-    and resolves all IRIs to labels.
+    Queries outbound edges (this object as subject), inbound edges
+    (this object as object) across direct triples and first-class
+    ``sempkm:Edge`` resources, plus Unlinked Mentions in other objects' bodies.
     """
     templates = request.app.state.templates
     decoded_iri = unquote(object_iri)
     if not _validate_iri(decoded_iri):
         raise HTTPException(status_code=400, detail="Invalid IRI")
 
-    # Use UNION pattern to query both current and inferred graphs,
-    # annotating each result with its source graph (Pitfall 5: do NOT
+    # Use UNION pattern to query current, inferred, and mirrored graphs,
+    # including first-class sempkm:Edge resources (Pitfall 5: do NOT
     # mix FROM and GRAPH patterns in the same query).
     outbound_sparql = f"""
     PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
@@ -717,6 +1086,16 @@ async def get_relations(
           <{decoded_iri}> ?predicate ?object .
           FILTER(isIRI(?object))
           FILTER(?predicate != rdf:type)
+          FILTER(?predicate != <urn:sempkm:source> && ?predicate != <urn:sempkm:target> && ?predicate != <urn:sempkm:predicate>)
+        }}
+        BIND("user" AS ?source)
+      }} UNION {{
+        GRAPH <{CURRENT_GRAPH}> {{
+          ?edge a <urn:sempkm:Edge> ;
+                <urn:sempkm:source> <{decoded_iri}> ;
+                <urn:sempkm:predicate> ?predicate ;
+                <urn:sempkm:target> ?object .
+          FILTER(isIRI(?object))
         }}
         BIND("user" AS ?source)
       }} UNION {{
@@ -745,6 +1124,16 @@ async def get_relations(
           ?subject ?predicate <{decoded_iri}> .
           FILTER(isIRI(?subject))
           FILTER(?predicate != rdf:type)
+          FILTER(?predicate != <urn:sempkm:source> && ?predicate != <urn:sempkm:target> && ?predicate != <urn:sempkm:predicate>)
+        }}
+        BIND("user" AS ?source)
+      }} UNION {{
+        GRAPH <{CURRENT_GRAPH}> {{
+          ?edge a <urn:sempkm:Edge> ;
+                <urn:sempkm:source> ?subject ;
+                <urn:sempkm:predicate> ?predicate ;
+                <urn:sempkm:target> <{decoded_iri}> .
+          FILTER(isIRI(?subject))
         }}
         BIND("user" AS ?source)
       }} UNION {{
@@ -812,7 +1201,7 @@ async def get_relations(
         deduped_inbound.append(e)
     inbound_edges = deduped_inbound
 
-    all_iris: set[str] = set()
+    all_iris: set[str] = {decoded_iri}
     for e in outbound_edges:
         all_iris.add(e["predicate"])
         all_iris.add(e["target"])
@@ -821,6 +1210,7 @@ async def get_relations(
         all_iris.add(e["source_iri"])
 
     labels = await label_service.resolve_batch(list(all_iris)) if all_iris else {}
+    object_label = labels.get(decoded_iri, decoded_iri)
 
     outbound_grouped: dict[str, list[dict]] = {}
     for e in outbound_edges:
@@ -846,15 +1236,183 @@ async def get_relations(
             "predicate_iri": e["predicate"],
         })
 
+    linked_iris = (
+        {e["target"] for e in outbound_edges}
+        | {e["source_iri"] for e in inbound_edges}
+        | {decoded_iri}
+    )
+    search_service = getattr(
+        getattr(getattr(request, "app", None), "state", None),
+        "search_service",
+        None,
+    )
+    unlinked_mentions = await find_unlinked_mentions(
+        client=client,
+        label_service=label_service,
+        search_service=search_service,
+        object_iri=decoded_iri,
+        object_label=object_label,
+        linked_iris=linked_iris,
+        hidden_types=get_hidden_types(),
+    )
+
     context = {
         "request": request,
         "object_iri": decoded_iri,
+        "object_label": object_label,
         "outbound_grouped": outbound_grouped,
         "inbound_grouped": inbound_grouped,
+        "unlinked_mentions": unlinked_mentions,
     }
 
     return templates.TemplateResponse(
         request, "browser/properties.html", context
+    )
+
+
+@objects_router.post("/relations/link-mention")
+async def link_unlinked_mention(
+    request: Request,
+    user: User = Depends(require_role("owner", "member")),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    label_service: LabelService = Depends(get_label_service),
+    event_store: EventStore = Depends(get_event_store),
+    validation_queue: AsyncValidationQueue = Depends(get_validation_queue),
+):
+    """One-click link action converting/linking an unlinked mention to an RDF edge."""
+    import difflib
+
+    from app.commands.handlers.body_diff import handle_body_diff
+    from app.commands.handlers.edge_create import handle_edge_create
+    from app.commands.schemas import BodyDiffParams, EdgeCreateParams
+    from app.config import settings
+
+    payload = await request.json()
+    source_iri = unquote(str(payload.get("source_iri") or "").strip())
+    target_iri = unquote(str(payload.get("target_iri") or "").strip())
+    requested_pred = str(payload.get("predicate") or "").strip()
+
+    if not source_iri or not target_iri:
+        raise HTTPException(status_code=400, detail="Missing source_iri or target_iri")
+    if not _validate_iri(source_iri) or not _validate_iri(target_iri):
+        raise HTTPException(status_code=400, detail="Invalid IRI")
+    if source_iri == target_iri:
+        raise HTTPException(status_code=400, detail="Cannot link an object to itself")
+    if requested_pred and not _validate_iri(requested_pred):
+        raise HTTPException(status_code=400, detail="Invalid predicate IRI")
+
+    labels = await label_service.resolve_batch([source_iri, target_iri])
+    target_label = labels.get(target_iri, target_iri)
+
+    existing_pairs, existing_source_preds = await existing_edges_between(
+        client, source_iri, [target_iri]
+    )
+
+    if requested_pred:
+        predicate_iri = requested_pred
+    else:
+        target_types_sparql = f"""SELECT DISTINCT ?t WHERE {{
+          GRAPH <{CURRENT_GRAPH}> {{
+            <{target_iri}> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> ?t .
+          }}
+        }}"""
+        target_types: set[str] = set()
+        try:
+            t_res = await client.query(target_types_sparql)
+            target_types = {
+                b["t"]["value"]
+                for b in t_res.get("results", {}).get("bindings", [])
+                if b.get("t", {}).get("value")
+            }
+        except Exception:
+            pass
+        predicate_iri = await pick_wikilink_predicate(
+            client,
+            shapes_service,
+            source_iri,
+            target_types,
+            existing_source_preds=existing_source_preds,
+        )
+
+    operations: list[Operation] = []
+    edge_created = False
+    if not any(t == target_iri for _, t in existing_pairs):
+        edge_op = await handle_edge_create(
+            EdgeCreateParams(
+                source=source_iri,
+                target=target_iri,
+                predicate=predicate_iri,
+            ),
+            settings.base_namespace,
+        )
+        operations.append(edge_op)
+        edge_created = True
+
+    # Also convert plain-text mention in source_iri's Markdown body into [[wikilink]]
+    body_updated = False
+    if target_label and target_label != target_iri:
+        body_sparql = f"""SELECT ?p ?body WHERE {{
+          GRAPH <{CURRENT_GRAPH}> {{
+            <{source_iri}> ?p ?body .
+            FILTER(isLiteral(?body))
+            FILTER(?p = <urn:sempkm:body> || STRENDS(STR(?p), ":body") || STRENDS(STR(?p), "/body") || STRENDS(STR(?p), "#body"))
+          }}
+        }}
+        LIMIT 1"""
+        try:
+            b_res = await client.query(body_sparql)
+            b_rows = b_res.get("results", {}).get("bindings", [])
+            if b_rows:
+                body_pred = b_rows[0]["p"]["value"]
+                existing_body = b_rows[0]["body"]["value"]
+                updated_body = wrap_first_unlinked_mention(existing_body, target_label)
+                if updated_body is not None and updated_body != existing_body:
+                    diff_text = "".join(
+                        difflib.unified_diff(
+                            existing_body.splitlines(keepends=True),
+                            updated_body.splitlines(keepends=True),
+                            lineterm="",
+                        )
+                    )
+                    body_op = await handle_body_diff(
+                        BodyDiffParams(
+                            iri=source_iri,
+                            body=updated_body,
+                            diff_text=diff_text,
+                            predicate=body_pred,
+                        ),
+                        settings.base_namespace,
+                    )
+                    operations.append(body_op)
+                    body_updated = True
+        except Exception:
+            logger.debug("Optional body mention wrap skipped for %s", source_iri, exc_info=True)
+
+    event_iri: str | None = None
+    if operations:
+        user_iri = URIRef(f"urn:sempkm:user:{user.id}")
+        event_result = await event_store.commit(
+            operations, performed_by=user_iri, performed_by_role=user.role
+        )
+        label_service.invalidate(event_result.affected_iris)
+        await validation_queue.enqueue(
+            event_iri=str(event_result.event_iri),
+            timestamp=event_result.timestamp,
+        )
+        event_iri = str(event_result.event_iri)
+
+    return JSONResponse(
+        content={
+            "linked": True,
+            "source_iri": source_iri,
+            "target_iri": target_iri,
+            "predicate": predicate_iri,
+            "edgeCreated": edge_created,
+            "bodyUpdated": body_updated,
+            "eventIri": event_iri,
+        },
+        status_code=200,
     )
 
 

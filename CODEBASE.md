@@ -105,7 +105,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 
 | Module | Purpose |
 |--------|---------|
-| `browser` | Main IDE-style workspace (nav tree, object tabs, forms, views, lint, explorer configs) plus Workspace Home, Quick Capture, Daily Notes & object suggest (`browser/quickwins.py`: `/browser/home`, `/browser/quick-capture`, `/api/objects/suggest`; `browser/daily_notes.py`: `/browser/daily-notes/*`) |
+| `browser` | Main IDE-style workspace (nav tree, object tabs, forms, views, lint, explorer configs) plus Workspace Home, Quick Capture, Daily Notes, object suggest & PKM Part 2 wikilink/embed/tooltip/unlinked-mentions endpoints (`browser/quickwins.py`: `/browser/home`, `/browser/quick-capture`, `/api/objects/suggest`; `browser/daily_notes.py`: `/browser/daily-notes/*`; `browser/objects.py` + `browser/_wikilinks.py`: `/browser/objects/{iri}/body` edge sync, `/browser/wikilinks/create-note`, `/browser/embed/note`, `/browser/tooltip/{iri}`, `/browser/relations/{iri}`, `/browser/relations/link-mention`) |
 | `admin` | Admin portal (models + marketplace, webhooks, users, teams, API keys, applications, federation SPARQL-endpoint allowlist) |
 | `shell` | Top-level navigation pages, Docs & Tutorials hub (`GUIDE_SECTIONS` chapter registry) |
 | `debug` | SPARQL console, command executor (dev only) |
@@ -142,7 +142,7 @@ Vanilla JS modules under `frontend/static/js/` (IIFE, `window.SemPKM` namespace)
 | Core & Stage 1 primitives | `core-vendor.js` (esbuild bundle built by `frontend/build.js`), `lazy-loader.js` (on-demand vendor chunk loader), `island-host.js` (`<sempkm-island>` lifecycle + `AbortSignal`/resize/visibility), `command-client.js` (`SemPKM.command` + `@slot:` batches + Undo toasts + draft recovery), `ui-chrome.js` (top-layer toast stack, native `<dialog>` confirm/prompt, popovers, htmx error boundary), `event-bus.js` (cross-tab leader-elected SSE bus over `/api/events/stream`) |
 | Bootstrap & shared | `app.js`, `api-fetch.js`, `auth.js`, `cleanup.js`, `favicon-active.js`, `sempkm-shims.js`, `dropdown-dismiss.js`, `posthog.js`, `theme.js` |
 | Workspace shell | `workspace.js` (also centrally drives `#lint-content` SSE refresh via `eventBus`), `workspace-layout.js` (Dockview, deep links, closed-tab recovery), `quick-capture.js` (`Alt+N` / `+ Capture` modal), `daily-notes.js` (`Alt+D` Daily Notes + prev/next nav), `sidebar.js` (48px icon rail default, `Alt+Shift+\` toggle, Admin/Developer visibility & Import submenu), `named-layouts.js`, `explorer-config.js`, `context-indicator.js`, `tutorials.js` (Driver.js tours + persona walkthroughs registry, `?tour=` dispatcher, Docs page picker) |
-| Editing | `editor.js` (writing-surface CodeMirror 6 + command dispatch), `markdown-render.js` (marked.js + DOMPurify), `recurrence-editor.js`, `column-prefs.js` |
+| Editing | `editor.js` (writing-surface CodeMirror 6 + `[[wikilink]]` autocomplete with "Create Note" + command dispatch), `markdown-render.js` (marked.js + DOMPurify + `[[wikilink]]` resolution/"Create Note" popover + `![[embed]]` transclusion with cycle/depth guard), `recurrence-editor.js`, `column-prefs.js` |
 | View renderers | `graph.js` (Cytoscape), `graph-3d.js` (WebGL 3D force graph via lazy `vendor-graph-3d`), `kanban.js`, `calendar.js`, `okr.js`, `bmc.js`, `quadrant.js`, `decision-matrix.js` |
 | Spatial Canvas 2.1 | `canvas.js` (island bootstrap shell) + 12 modular files under `frontend/static/js/canvas/`: `canvas-state.js`, `canvas-viewport.js`, `canvas-edges.js`, `canvas-nodes.js`, `canvas-embeds.js`, `canvas-engine.js`, `canvas-lod.js`, `canvas-frames.js`, `canvas-mindmap.js`, `canvas-promote.js`, `canvas-convo.js`, `canvas-interop.js` |
 | Feature panels | `ontology-graph.js` (TBox graph), `federation.js` (collab/inbox panels), `copilot.js`, `sparql-console.js`, `vfs-browser.js`, `settings.js` |
@@ -217,7 +217,7 @@ Playwright specs under `e2e/tests/`, grouped by numbered directory (55+ director
 | `18`–`23` | Federation (UI + two-instance sync), explorer modes, favorites/tags/VFS explorer, comments, ontology viewer, class creation |
 | `24`–`30` | Tag hierarchy, browser extension, ops log, mental models + marketplace, event log, body diff, personas, API surface, app platform |
 | `31`–`47` | Sync apps (Linear, GitHub, Jira, Monday, Asana, Todoist, Google/Outlook/CalDAV calendars), RSS reader, business planning, dashboard blocks, copilot, PPV |
-| `50`–`99` | Hosted demo, browser history, media scheduler, Notion import, Workspace Home & Quick Capture (`61-workspace-home-capture/`), rate limiting |
+| `50`–`99` | Hosted demo, browser history, media scheduler, Notion import, Workspace Home & Quick Capture (`61-workspace-home-capture/`), strict CSP (`62-csp-strict/`), Daily Notes (`63-daily-notes/`), PKM Part 2 (`64-pkm-part2/`), rate limiting |
 | `screenshots/` | Marketing + guide screenshot capture (`capture.spec.ts`, `canvas-v2-capture.spec.ts`, `walkthrough-capture.spec.ts`) |
 
 **Run:** `cd e2e && npx playwright test --project=chromium` against the test stack (`docker compose -f docker-compose.test.yml up -d --build`, sequential, 1 worker). Federation specs need the federation stack (`--project=federation`).

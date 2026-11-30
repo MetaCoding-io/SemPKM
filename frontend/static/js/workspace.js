@@ -1015,7 +1015,7 @@
               var renderedId = src.id.replace('md-source-', 'md-rendered-');
               var tgt = document.getElementById(renderedId);
               if (src && tgt && typeof window.SemPKM.renderMarkdownBody === 'function') {
-                window.SemPKM.renderMarkdownBody(src.id, renderedId);
+                window.SemPKM.renderMarkdownBody(src.id, renderedId, { sourceIri: objectIri });
               } else if (src && tgt) {
                 tgt.textContent = src.textContent;
               }
@@ -1608,6 +1608,10 @@
         }).then(function (resp) {
             editor._sempkmSavedContent = content;
             markClean(activeIri);
+            if (typeof window.SemPKM.invalidateTooltipCache === 'function') {
+              window.SemPKM.invalidateTooltipCache(activeIri);
+            }
+            refreshRightPaneSection(activeIri, 'relations');
         }).catch(function (err) {
           console.error('Body save error:', err);
         });
@@ -1630,6 +1634,10 @@
           silent: true
         }).then(function (resp) {
             markClean(fallback.dataset.objectIri);
+            if (typeof window.SemPKM.invalidateTooltipCache === 'function') {
+              window.SemPKM.invalidateTooltipCache(fallback.dataset.objectIri);
+            }
+            refreshRightPaneSection(fallback.dataset.objectIri, 'relations');
         }).catch(function (err) {
           console.error('Body save error:', err);
         });
@@ -4129,6 +4137,46 @@
     );
   }
 
+  /**
+   * Link an unlinked body mention to the current target object in one click.
+   */
+  function linkUnlinkedMention(btnEl) {
+    if (!btnEl || btnEl.disabled) return;
+    var sourceIri = btnEl.dataset ? (btnEl.dataset.sourceIri || '') : '';
+    var targetIri = btnEl.dataset ? (btnEl.dataset.targetIri || '') : '';
+    if (!sourceIri || !targetIri) return;
+
+    btnEl.disabled = true;
+    apiFetch('/browser/relations/link-mention', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      silent: true,
+      body: JSON.stringify({
+        source_iri: sourceIri,
+        target_iri: targetIri
+      })
+    })
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        showToast('Linked mention to object');
+        refreshRightPaneSection(targetIri, 'relations');
+        if (data && data.bodyUpdated) {
+          if (typeof window.SemPKM.invalidateTooltipCache === 'function') {
+            window.SemPKM.invalidateTooltipCache(sourceIri);
+          }
+          var openTabEl = document.querySelector('.object-tab[data-object-iri="' + CSS.escape(sourceIri) + '"]');
+          if (openTabEl && typeof refreshObjectTab === 'function') {
+            refreshObjectTab(sourceIri);
+          }
+        }
+      })
+      .catch(function() {
+        btnEl.disabled = false;
+        showToast('Failed to link mention');
+      });
+  }
+
   // --- Comment reply form toggle ---
   function toggleReplyForm(btn) {
     var commentItem = btn.closest('.comment-item');
@@ -4533,6 +4581,7 @@
   window.SemPKM.showConfirmDialog = showConfirmDialog;
   window.SemPKM.showInputDialog = showInputDialog;
   window.SemPKM.deleteEdge = deleteEdge;
+  window.SemPKM.linkUnlinkedMention = linkUnlinkedMention;
 
   // --- Persona functions (exposed for sidebar template onclick handlers) ---
   window.SemPKM.switchPersona = switchPersona;

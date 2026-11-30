@@ -175,6 +175,9 @@
     'add-multi-value': function (el) { _call('addMultiValue', el.dataset.fieldId, el.dataset.propPath, el); },
     'toggle-edge-detail': function (el) { _call('toggleEdgeDetail', el); },
     'toggle-reply-form': function (el) { _call('toggleReplyForm', el); },
+    'create-note-from-wikilink': function (el) { _call('createNoteFromWikilink', el); },
+    'dismiss-wikilink-create-popover': function () { _call('dismissWikilinkCreatePopover'); },
+    'link-unlinked-mention': function (el) { _call('linkUnlinkedMention', el); },
 
     // Lint
     'jump-to-field': function (el) { _call('jumpToField', el.dataset.path); },

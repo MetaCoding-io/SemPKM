@@ -1143,3 +1143,206 @@ a.sempkm-wikilink.is-resolving {
   color: var(--color-text-muted);
   white-space: nowrap;
 }
+
+/* --------------------------------------------------------------------------
+   Unresolved Wikilinks, Create-Note Popover & ![[embed]] Transclusions
+   -------------------------------------------------------------------------- */
+
+.markdown-body a.sempkm-wikilink.is-unresolved,
+a.sempkm-wikilink.is-unresolved {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+  border-bottom: 1px dashed var(--color-warning);
+}
+
+.markdown-body a.sempkm-wikilink.is-unresolved:hover,
+a.sempkm-wikilink.is-unresolved:hover {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+  border-bottom-color: var(--color-warning-text);
+}
+
+.sempkm-wikilink-create-option .sempkm-wikilink-icon {
+  color: var(--color-accent);
+}
+
+.sempkm-wikilink-create-option .sempkm-wikilink-type {
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
+}
+
+.sempkm-wikilink-create-popover {
+  position: fixed;
+  z-index: var(--z-popover);
+  max-width: 280px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-elevated);
+  color: var(--color-text);
+  box-shadow: var(--shadow-elevated);
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+}
+
+.sempkm-wikilink-create-msg {
+  margin-bottom: 8px;
+  color: var(--color-text-muted);
+  line-height: 1.35;
+}
+
+.sempkm-wikilink-create-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sempkm-wikilink-create-btn {
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sempkm-wikilink-create-btn:hover {
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
+}
+
+.sempkm-wikilink-dismiss-btn {
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.sempkm-wikilink-dismiss-btn:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+.sempkm-embed-slot {
+  margin: 10px 0;
+}
+
+.sempkm-embed {
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  padding: 10px 14px;
+}
+
+.sempkm-embed--guarded {
+  border-left-color: var(--color-warning);
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+  font-size: 0.84rem;
+}
+
+.sempkm-embed-guard-msg {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sempkm-embed-guard-msg svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+
+.sempkm-embed--missing {
+  border-left-color: var(--color-border-strong);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.84rem;
+  color: var(--color-text-muted);
+}
+
+.sempkm-embed-create-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.sempkm-embed-create-btn svg {
+  width: 13px;
+  height: 13px;
+  stroke: currentColor;
+}
+
+.sempkm-embed-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.sempkm-embed-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-accent);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.sempkm-embed-title:hover {
+  color: var(--color-accent-hover);
+  text-decoration: underline;
+}
+
+.sempkm-embed-title svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+
+.sempkm-embed-type {
+  margin-left: auto;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-recessed);
+  color: var(--color-text-muted);
+}
+
+.sempkm-embed-body {
+  font-size: 0.9rem;
+}
+
+.sempkm-embed-excerpt,
+.sempkm-embed-empty {
+  font-size: 0.84rem;
+  color: var(--color-text-muted);
+  line-height: 1.45;
+}

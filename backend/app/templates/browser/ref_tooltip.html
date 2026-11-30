@@ -4,6 +4,9 @@
   <span class="graph-popover-type">{{ type_label }}</span>
   {% endif %}
 </div>
+{% if excerpt %}
+<div class="graph-popover-excerpt" data-testid="ref-tooltip-excerpt">{{ excerpt }}</div>
+{% endif %}
 {% if properties %}
 <div class="graph-popover-props">
   {% for prop in properties %}
@@ -13,7 +16,7 @@
   </div>
   {% endfor %}
 </div>
-{% else %}
+{% elif not excerpt %}
 <div class="graph-popover-empty">No additional properties</div>
 {% endif %}
 <div class="graph-popover-footer">

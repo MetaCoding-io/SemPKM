@@ -9,7 +9,7 @@
 #}
 
 <div class="relations-panel" data-object-iri="{{ object_iri }}">
-  {% if not outbound_grouped and not inbound_grouped %}
+  {% if not outbound_grouped and not inbound_grouped and not unlinked_mentions %}
   <div class="right-empty">No related objects found.</div>
   {% else %}
 
@@ -85,6 +85,44 @@
       <div class="relation-detail" style="display:none"></div>
       {% endfor %}
     </details>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if unlinked_mentions %}
+  <div class="relations-section relations-section--unlinked" data-testid="unlinked-mentions-section">
+    <div class="relations-section-title">
+      Unlinked Mentions
+      <span class="relation-pred-count">{{ unlinked_mentions | length }}</span>
+    </div>
+    {% for mention in unlinked_mentions %}
+    <div class="unlinked-mention-item" data-testid="unlinked-mention-item" data-source-iri="{{ mention.iri | e }}">
+      <div class="unlinked-mention-header">
+        <button type="button"
+                class="unlinked-mention-title"
+                data-action="open-tab"
+                data-iri="{{ mention.iri | e }}"
+                data-label="{{ mention.label | e }}"
+                title="Open {{ mention.label | e }}">
+          {{ mention.label }}
+        </button>
+        <button type="button"
+                class="unlinked-mention-link-btn"
+                data-action="link-unlinked-mention"
+                data-stop-propagation="true"
+                data-source-iri="{{ mention.iri | e }}"
+                data-target-iri="{{ object_iri | e }}"
+                data-target-label="{{ object_label | e }}"
+                data-testid="link-unlinked-mention-btn"
+                title="Link {{ mention.label | e }} to {{ object_label | e }}">
+          <i data-lucide="link"></i>
+          <span>Link</span>
+        </button>
+      </div>
+      {% if mention.snippet %}
+      <div class="unlinked-mention-snippet">{{ mention.snippet }}</div>
+      {% endif %}
+    </div>
     {% endfor %}
   </div>
   {% endif %}
