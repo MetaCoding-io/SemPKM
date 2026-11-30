@@ -1,9 +1,10 @@
 # Chapter 36: AI Features
 
-SemPKM integrates AI capabilities in two places:
+SemPKM integrates AI capabilities in three places:
 
 - **Browser Extension AI Insights** — Analyze web pages as you browse to detect claims, match them against your existing knowledge graph, suggest new relationships, and generate personalized summaries that highlight what is new versus what you already know.
 - **Spatial Canvas AI Convo Notes** — Run streaming, context-aware Markdown conversations directly on a [Spatial Canvas](28-spatial-canvas.md), visually wiring RDF objects and drafts into the prompt and automatically synthesizing structured follow-up cards onto the board.
+- **MCP Server (`stdio`, Streamable HTTP, & SSE)** — Expose typed knowledge graph tools (`list_types`, `get_type_shape`, `search_objects`, `get_object`, `traverse_neighbors`, read-only `sparql_query`, `create_object`, `patch_object`, `set_body`, `create_edge`, `get_lint_results`, `trigger_validation`) to external AI agents such as Claude Desktop, Claude Code, Codex, Cursor, and Antigravity. See [Chapter 51: MCP Server](51-mcp-server.md).
 
 By the end of this chapter you will understand how claim detection, graph matching, relationship suggestions, personalized summaries, and Spatial Canvas AI Convo Notes work together with your configured LLM provider.
 
@@ -244,6 +245,7 @@ The LLM assigns confidence levels and types as best it can, but these are AI-gen
 ## See Also
 
 - [Chapter 28: Spatial Canvas](28-spatial-canvas.md) — AI Convo Notes, Visual Context Wiring, and `<canvas_ops>` synthesis
+- [Chapter 51: MCP Server](51-mcp-server.md) — connect external AI agents via `stdio`, Streamable HTTP, or SSE
 - [Chapter 10: Managing Mental Models](10-managing-mental-models.md) — install the Research Workflow model for richer graph matching
 - [Chapter 34: Browser Extension](34-browser-extension.md) — extension installation and connection setup
 - [Appendix A: Environment Variable Reference](appendix-a-environment-variables.md) — LLM configuration environment variables

@@ -6,8 +6,9 @@ SemPKM instance programmatically. These endpoints let you discover the instance,
 query available types and shapes, and find related objects by URL or keywords.
 
 The API surface complements the [Command API](18-command-api.md) (`/api/commands`
-and `/api/commands/bulk`, which handle writes) and the [SPARQL endpoint](19-sparql-endpoint.md)
-(`/api/sparql`, which handles ad-hoc queries). All of these programmatic endpoints
+and `/api/commands/bulk`, which handle writes), the [SPARQL endpoint](19-sparql-endpoint.md)
+(`/api/sparql`, which handles ad-hoc queries), and the [MCP Server](51-mcp-server.md)
+(`/api/mcp` and `/api/mcp/sse`, which expose SemPKM tools over JSON-RPC 2.0 to AI agents). All of these programmatic endpoints
 share the same dual-authentication layer supporting both session cookies and
 `Authorization: Bearer <token>` API tokens.
 
@@ -574,6 +575,8 @@ Content-Type: application/json
 | `/api/commands/bulk` | POST | `commands:execute` | Bulk command batch up to 1,000 ops ([Ch. 18](18-command-api.md)) |
 | `/api/sparql` | GET/POST | `sparql:read` | Execute read-only SPARQL queries ([Ch. 19](19-sparql-endpoint.md)) |
 | `/api/search` | GET | `sparql:read` | Full-text keyword search |
+| `/api/mcp` | POST | *(per-tool scope)* | MCP Streamable HTTP JSON-RPC 2.0 endpoint ([Ch. 51](51-mcp-server.md)) |
+| `/api/mcp/sse`, `/api/mcp/messages` | GET / POST | *(per-tool scope)* | MCP Server-Sent Events transport ([Ch. 51](51-mcp-server.md)) |
 | `/api/auth/tokens` | GET/POST | *(session cookie only)* | List or create API tokens |
 | `/api/auth/tokens/{token_id}` | DELETE | *(session cookie only)* | Revoke an API token |
 

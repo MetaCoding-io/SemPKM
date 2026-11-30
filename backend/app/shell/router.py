@@ -108,6 +108,7 @@ GUIDE_SECTIONS: list[dict] = [
             {"filename": "48-webid-profiles.md", "title": "48. WebID Profiles", "icon": "user-check"},
             {"filename": "49-indieauth.md", "title": "49. IndieAuth", "icon": "shield-check"},
             {"filename": "50-federation.md", "title": "50. Federation and Shared Graphs", "icon": "share-2"},
+            {"filename": "51-mcp-server.md", "title": "51. MCP Server", "icon": "cpu"},
             # Appendices
             {"filename": "appendix-a-environment-variables.md", "title": "Appendix A: Environment Variables", "icon": "file-text", "appendix": True},
             {"filename": "appendix-b-keyboard-shortcuts.md", "title": "Appendix B: Keyboard Shortcuts", "icon": "file-text", "appendix": True},
