@@ -1,19 +1,23 @@
-"""FastAPI router for app proxy forwarding and token renewal.
+"""FastAPI router for app proxy forwarding, token renewal, and app state storage.
 
 Exposes:
 - ``ANY /app/{app_id}/{path:path}`` — catch-all proxy to app subprocesses
 - ``POST /api/apps/{app_id}/token/renew`` — JWT token renewal with grace period
+- ``GET /api/apps/{app_id}/state`` — read app-scoped state key-value entry
+- ``PUT|POST /api/apps/{app_id}/state`` — write app-scoped state key-value entry
 """
 
 from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 
 from app.apps.proxy import AppNotReachableError
 from app.apps.tokens import generate_app_token, get_app_secret, validate_app_token
+from app.sparql.builder import safe_iri, safe_literal
 
 logger = logging.getLogger(__name__)
 
@@ -98,3 +102,118 @@ async def renew_app_token(app_id: str, request: Request):
         status_code=200,
         content={"token": new_token},
     )
+
+
+class AppStateSetRequest(BaseModel):
+    """Payload for setting an app state key-value pair."""
+
+    key: str = Field(..., min_length=1)
+    value: str
+
+
+def _authenticate_app_jwt(app_id: str, request: Request) -> JSONResponse | None:
+    """Validate the per-app HS256 Bearer JWT on app platform endpoints.
+
+    Returns ``None`` if valid and matching *app_id*, or a 401/403 ``JSONResponse``.
+    """
+    auth_header = request.headers.get("authorization", "")
+    parts = auth_header.split(" ", 1)
+    if len(parts) != 2 or parts[0].lower() != "bearer" or not parts[1].strip():
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Missing or malformed Authorization header"},
+        )
+
+    token = parts[1].strip()
+    secret = get_app_secret(app_id)
+    claims = validate_app_token(token, secret)
+    if claims is None:
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "Invalid or expired app token"},
+        )
+
+    if claims.get("sub") != f"app:{app_id}":
+        return JSONResponse(
+            status_code=403,
+            content={"detail": "App token subject does not match app_id"},
+        )
+
+    app_manager = getattr(request.app.state, "app_manager", None)
+    if app_manager is not None and hasattr(app_manager, "get_token"):
+        if app_manager.get_token(app_id) is None:
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Invalid or expired API token"},
+            )
+
+    return None
+
+
+def _build_state_refs(app_id: str, key: str) -> tuple[str, str]:
+    """Validate and serialize the state graph IRI and key subject IRI."""
+    graph_ref = safe_iri(f"urn:sempkm:app:{app_id}:state")
+    subject_ref = safe_iri(f"urn:sempkm:state:{key}")
+    return graph_ref, subject_ref
+
+
+@app_proxy_router.get("/api/apps/{app_id}/state")
+async def get_app_state(
+    app_id: str,
+    request: Request,
+    key: str = Query(..., min_length=1, description="State key to retrieve"),
+):
+    """Retrieve a single value from ``urn:sempkm:app:{app_id}:state``."""
+    auth_err = _authenticate_app_jwt(app_id, request)
+    if auth_err is not None:
+        return auth_err
+
+    try:
+        graph_ref, subject_ref = _build_state_refs(app_id, key)
+    except ValueError as exc:
+        return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+    sparql = (
+        f"SELECT ?value WHERE {{ "
+        f"GRAPH {graph_ref} {{ "
+        f"{subject_ref} <urn:sempkm:state:value> ?value . "
+        f"}} }} LIMIT 1"
+    )
+    triplestore = request.app.state.triplestore_client
+    result = await triplestore.query(sparql)
+    bindings = result.get("results", {}).get("bindings", [])
+    value = bindings[0].get("value", {}).get("value") if bindings else None
+
+    return JSONResponse(status_code=200, content={"key": key, "value": value})
+
+
+@app_proxy_router.api_route("/api/apps/{app_id}/state", methods=["PUT", "POST"])
+async def set_app_state(
+    app_id: str,
+    body: AppStateSetRequest,
+    request: Request,
+):
+    """Upsert a key-value entry in ``urn:sempkm:app:{app_id}:state``."""
+    auth_err = _authenticate_app_jwt(app_id, request)
+    if auth_err is not None:
+        return auth_err
+
+    try:
+        graph_ref, subject_ref = _build_state_refs(app_id, body.key)
+        value_lit = safe_literal(body.value)
+    except ValueError as exc:
+        return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+    sparql = (
+        f"DELETE {{ GRAPH {graph_ref} {{ "
+        f"{subject_ref} <urn:sempkm:state:value> ?old . }} }} "
+        f"INSERT {{ GRAPH {graph_ref} {{ "
+        f"{subject_ref} <urn:sempkm:state:value> {value_lit} . }} }} "
+        f"WHERE {{ OPTIONAL {{ GRAPH {graph_ref} {{ "
+        f"{subject_ref} <urn:sempkm:state:value> ?old . }} }} }}"
+    )
+    triplestore = request.app.state.triplestore_client
+    await triplestore.update(sparql)
+
+    logger.debug("state set app=%s key=%s", app_id, body.key)
+    return JSONResponse(status_code=200, content={"key": body.key, "value": body.value})

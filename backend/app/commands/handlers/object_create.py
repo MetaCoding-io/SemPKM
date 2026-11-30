@@ -12,10 +12,12 @@ from typing import Any
 from rdflib import URIRef, Literal
 from rdflib.namespace import RDF, XSD
 
+from app.commands.exceptions import InvalidCommandError
 from app.commands.schemas import ObjectCreateParams
 from app.events.store import Operation
 from app.rdf.iri import mint_object_iri
 from app.rdf.namespaces import COMMON_PREFIXES, DATA
+from app.sparql.builder import safe_iri
 
 DCTERMS_CREATED = URIRef("http://purl.org/dc/terms/created")
 DCTERMS_MODIFIED = URIRef("http://purl.org/dc/terms/modified")
@@ -117,7 +119,14 @@ async def handle_object_create(
         local_name = params.type
         type_iri = URIRef(f"{base_namespace.rstrip('/')}/{local_name}")
 
-    object_iri = mint_object_iri(base_namespace, local_name, params.slug)
+    if params.iri is not None:
+        try:
+            safe_iri(params.iri)
+        except ValueError as exc:
+            raise InvalidCommandError(f"Invalid IRI for object.create: {exc}") from exc
+        object_iri = params.iri
+    else:
+        object_iri = mint_object_iri(base_namespace, local_name, params.slug)
     subject = URIRef(object_iri)
 
     triples: list[tuple] = []

@@ -25,7 +25,7 @@ SemPKM/
 │   ├── app/                       # Application package (~39 modules, see tables below)
 │   ├── migrations/                # Alembic SQL migrations
 │   ├── ontologies/                # Bundled base ontologies (gist)
-│   ├── sdk/                       # sempkm-app-sdk package (App, AppContext, CommandClient, GraphClient, StateClient, HttpClient)
+│   ├── sdk/                       # sempkm-app-sdk package (App, AppContext, CommandClient, GraphClient, StateClient via /api/apps/{app_id}/state, SettingsClient, HttpClient)
 │   └── pyproject.toml             # Python dependencies
 ├── frontend/                      # Nginx static server + auth pages
 │   ├── static/css/                # CSS (theme tokens, workspace, per-view styles)
@@ -77,7 +77,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 
 | Module | Purpose |
 |--------|---------|
-| `commands` | Write command API (`POST /api/commands`, `POST /api/commands/bulk`): non-empty batch validation, router, dispatcher, typed handlers, atomic `@slot:` batches |
+| `commands` | Write command API (`POST /api/commands`, `POST /api/commands/bulk`): non-empty batch validation, router, dispatcher, typed handlers (`object.create` with optional deterministic `iri`, `object.upsert`, `object.patch`, `body.set`, `body.diff`, `edge.create`, `edge.patch`), atomic `@slot:` batches |
 | `events` | Event store: immutable named graphs + current-state materialization, diff/undo support, unified multiplexed SSE bus (`events/stream.py` → `/api/events/stream`) |
 
 ### Services and Knowledge
@@ -118,7 +118,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 | `canvas` | Spatial Canvas 2.1 workspace (`backend/app/canvas/`): `router.py` (save/load, sessions, enrichment, SSE AI Convo, JSON Canvas, htmx live blocks), `service.py` (user-settings persistence + revision conflict checks), `schemas.py` (Pydantic document/node/edge/frame models), `convo.py` (streaming AI Convo Note turn engine + `<canvas_ops>` parser), `jsoncanvas.py` (lossless Obsidian JSON Canvas 1.0 export/import), `rdf_sync.py` (first-class `sempkm:Canvas` RDF backlink sync) |
 | `dashboard` | DashboardSpec CRUD + GridStack dashboard builder/renderer |
 | `workflow` | WorkflowSpec CRUD + step-by-step workflow runner/builder |
-| `apps` | App platform: manifest validation, subprocess lifecycle manager, scheduler, proxy, tokens, admin routes |
+| `apps` | App platform: manifest validation, subprocess lifecycle manager, scheduler, proxy, tokens, per-app JWT state API (`/api/apps/{app_id}/state`), admin routes |
 | `copilot` | AI Copilot chat — natural-language SPARQL generation and execution |
 | `obsidian` | Obsidian vault import (ZIP upload, scan, frontmatter date sanitization, two-pass executor, streaming progress) |
 | `notion` | Notion workspace ZIP import (scanner, models, router) |

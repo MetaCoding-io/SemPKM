@@ -300,8 +300,9 @@ async def poll_feeds(ctx: AppContext) -> dict:
             # Get existing articles for dedup
             existing_iris = await get_existing_article_iris(ctx.graph, sub_iri)
 
-            # Build list of new articles — attach _feed_url for downstream use
+            # Build list of new articles — deduplicate against existing and within feed
             new_articles = []
+            seen_iris = set(existing_iris)
             for entry in parsed.get("entries", []):
                 # Convert SimpleNamespace entries (JSON Feed) to dict for entry_to_article
                 if hasattr(entry, "__dict__") and not isinstance(entry, dict):
@@ -309,7 +310,8 @@ async def poll_feeds(ctx: AppContext) -> dict:
                 else:
                     entry_dict = entry
                 article = entry_to_article(entry_dict, sub_iri, ctx.app_id)
-                if article["iri"] not in existing_iris:
+                if article["iri"] not in seen_iris:
+                    seen_iris.add(article["iri"])
                     new_articles.append(article)
 
             # Cap initial imports to MAX_INITIAL_ARTICLES
@@ -320,14 +322,14 @@ async def poll_feeds(ctx: AppContext) -> dict:
                 )
                 new_articles = new_articles[:MAX_INITIAL_ARTICLES]
 
-            # Bulk-create new articles
+            # Bulk-upsert new articles (idempotent by deterministic IRI)
             if new_articles:
                 async with ctx.commands.bulk(
                     summary=f"Poll feed: {feed_url}",
                     source=ctx.app_id,
                 ) as batch:
                     for article in new_articles:
-                        batch.add("object.create", article)
+                        batch.add("object.upsert", article)
 
             feeds_polled += 1
             created_count = len(new_articles)
@@ -1205,11 +1207,14 @@ def validate_articles_per_page(raw: str) -> str:
     return str(max(10, min(200, value)))
 
 
-async def save_settings(ctx: AppContext, form_data: dict) -> None:
+async def save_settings(ctx: AppContext, form_data: dict) -> str:
     """Save settings from form data to ctx.settings.
 
     Args:
         form_data: Dict-like with 'articlesPerPage' and 'markReadOnOpen' keys.
+
+    Returns:
+        Confirmation message string.
     """
     articles_per_page = validate_articles_per_page(
         form_data.get("articlesPerPage", SETTINGS_DEFAULTS["articlesPerPage"])
@@ -1217,6 +1222,7 @@ async def save_settings(ctx: AppContext, form_data: dict) -> None:
     mark_read_on_open = "true" if form_data.get("markReadOnOpen") else "false"
     await ctx.settings.set("articlesPerPage", articles_per_page)
     await ctx.settings.set("markReadOnOpen", mark_read_on_open)
+    return "Settings saved"
 
 
 @rss_reader_app.route("/_fragments/settings")

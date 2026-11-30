@@ -11,6 +11,7 @@ from fastapi import HTTPException
 
 from app.rdf.namespaces import CURRENT_GRAPH_IRI, INFERRED_GRAPH_IRI, MIRRORED_GRAPH_IRI
 from app.sparql.client import (
+    _decode_sparql_unicode_escapes,
     _find_outer_where,
     _strip_sparql_strings,
     check_member_query_safety,
@@ -160,12 +161,38 @@ class TestScopeToCurrentGraph:
         result = scope_to_current_graph(query)
         assert f"FROM <{CURRENT_GRAPH}>" in result
 
-    def test_no_where_clause_returned_as_is(self):
-        """Query without WHERE clause returned as-is."""
+    def test_describe_without_where_gets_from_injected_at_eof(self):
+        """DESCRIBE without WHERE or braces receives FROM clause at EOF."""
         query = "DESCRIBE <urn:example:thing>"
         result = scope_to_current_graph(query)
-        # No WHERE to inject before, so returned unchanged
-        assert result == query
+        assert f"FROM <{CURRENT_GRAPH}>" in result
+        assert result.startswith("DESCRIBE <urn:example:thing> FROM <")
+
+    def test_existing_from_without_space_unchanged(self):
+        """FROM<...> without whitespace is recognized as explicit FROM clause."""
+        query = "SELECT ?s FROM<urn:other:graph> WHERE { ?s ?p ?o }"
+        assert scope_to_current_graph(query) == query
+
+    def test_existing_from_named_without_space_unchanged(self):
+        """FROM NAMED<...> without whitespace is recognized as explicit FROM clause."""
+        query = "SELECT ?s FROM NAMED<urn:other:graph> WHERE { ?s ?p ?o }"
+        assert scope_to_current_graph(query) == query
+
+    def test_graph_without_space_referencing_current_unchanged(self):
+        """GRAPH<current> without whitespace is recognized."""
+        query = f"SELECT ?s WHERE {{ GRAPH<{CURRENT_GRAPH}> {{ ?s ?p ?o }} }}"
+        assert scope_to_current_graph(query) == query
+
+    def test_iri_containing_from_graph_service_still_gets_scoped(self):
+        """Keywords inside IRIs like <urn:sempkm:graph:foo> or ?query do not skip scoping."""
+        query = (
+            "SELECT ?s WHERE { "
+            "?s <https://example.org/from?a=1> <urn:sempkm:graph:foo> . "
+            "?s <https://example.org/service?wsdl> ?o "
+            "}"
+        )
+        result = scope_to_current_graph(query)
+        assert f"FROM <{CURRENT_GRAPH}>" in result
 
 
 # ── check_member_query_safety ───────────────────────────────────────
@@ -232,6 +259,277 @@ class TestCheckMemberQuerySafety:
         """SERVICE in a hash comment does NOT raise."""
         query = "SELECT ?s # SERVICE <http://example.org>\nWHERE { ?s ?p ?o }"
         check_member_query_safety(query)
+
+    @pytest.mark.parametrize(
+        "query",
+        [
+            "SELECT ?s ?p ?o FROM<urn:sempkm:queries> WHERE { ?s ?p ?o } LIMIT 5",
+            "SELECT ?s FROM NAMED<urn:sempkm:queries> WHERE { ?s ?p ?o }",
+            "SELECT ?s WHERE { GRAPH<urn:sempkm:events> { ?s ?p ?o } }",
+            "SELECT ?s WHERE { GRAPH?g { ?s ?p ?o } }",
+            "SELECT ?s WHERE { GRAPH$g { ?s ?p ?o } }",
+            "SELECT ?s WHERE { GRAPH{ ?s ?p ?o } }",
+            "SELECT ?s WHERE { SERVICE<http://dbpedia.org/sparql> { ?s ?p ?o } }",
+            "SELECT ?s WHERE { SERVICE?ep { ?s ?p ?o } }",
+            "SELECT ?s WHERE { SERVICE$ep { ?s ?p ?o } }",
+            "SELECT ?s WHERE { SERVICE{ ?s ?p ?o } }",
+            "SELECT ?s WHERE { SERVICE SILENT<http://dbpedia.org/sparql> { ?s ?p ?o } }",
+        ],
+    )
+    def test_non_whitespace_from_graph_service_raises_403(self, query):
+        """FROM/GRAPH/SERVICE followed by <, ?, $, or { without whitespace raises 403."""
+        with pytest.raises(HTTPException) as exc_info:
+            check_member_query_safety(query)
+        assert exc_info.value.status_code == 403
+
+    @pytest.mark.parametrize(
+        "query",
+        [
+            "SELECT ?s WHERE { ?s ?p <urn:sempkm:graph:foo> }",
+            "SELECT ?s WHERE { ?s <https://example.org/service?wsdl> ?o }",
+            "SELECT ?s WHERE { ?s <https://example.org/from?a=1> ?o }",
+            "SELECT ?s WHERE { ?s <http://example.org/ns#FROM> ?o }",
+            "SELECT ?from ?graph ?service WHERE { ?from ?graph ?service }",
+            "SELECT ?s WHERE { ?s ex:from ?o . ?s ex:graph ?g . ?s ex:service ?v }",
+            "PREFIX ex: <http://example.org/> SELECT ?s WHERE { ?s ex:my-graph ?o } LIMIT 1",
+            "PREFIX ex: <http://example.org/> SELECT ?s WHERE { ?s ex:copied-from ?o }",
+            "PREFIX ex: <http://example.org/> SELECT ?s WHERE { ?s ex:web-service ?o }",
+            'SELECT ?s WHERE { ?s rdfs:label "FROM<urn:sempkm:queries>" }',
+            'SELECT ?s WHERE { ?s rdfs:label "GRAPH?g SERVICE<http://x>" }',
+            r'SELECT ?s WHERE { ?s ?p "\\u0022 FROM <urn:sempkm:queries>" }',
+        ],
+    )
+    def test_legitimate_iris_vars_prefixed_and_strings_allowed(self, query):
+        """Keywords inside IRIs, variable names, prefixed names, or strings pass."""
+        check_member_query_safety(query)
+
+    @pytest.mark.parametrize(
+        "query",
+        [
+            r"SELECT ?s ?p ?o FR\u004FM <urn:sempkm:queries> WH\u0045RE { ?s ?p ?o } LIMIT 3",
+            r"SELECT ?s ?p ?o \U00000046ROM <urn:sempkm:queries> WH\u0045RE { ?s ?p ?o } LIMIT 3",
+            r"SELECT ?s ?p ?o FR\u004FM <urn:sempkm:queries> WHERE { ?s ?p ?o } LIMIT 3",
+            r"SELECT DISTINCT ?g WH\u0045RE { GR\u0041PH ?g { ?s ?p ?o } } LIMIT 5",
+            r"SELECT ?s WH\u0045RE { SE\u0052VICE <http://127.0.0.1:9999/sparql> { ?s ?p ?o } } LIMIT 1",
+            r'SELECT ?s ?p ?o ("x\u0022 AS ?x) FROM <urn:sempkm:queries> WHERE { ?s ?p ?o } # " )',
+            r"SELECT ?s ?p ?o # comment \u000A FROM <urn:sempkm:queries> \u000A WHERE { ?s ?p ?o }",
+            "SELECT ?s ?p ?o # comment \r FROM <urn:sempkm:queries> \r WHERE { ?s ?p ?o } LIMIT 3",
+            r"SELECT ?s ?p ?o # comment \u000D FROM <urn:sempkm:queries> \u000D WHERE { ?s ?p ?o } LIMIT 3",
+            r"SELECT DISTINCT ?g # comment \u000D WHERE { GRAPH ?g { ?s ?p ?o } } LIMIT 5",
+            "SELECT ?s # c\r WHERE { SERVICE <http://127.0.0.1:9999/sparql> { ?s ?p ?o } } LIMIT 1",
+            r"SELECT ?s # c\u000D WHERE { SERVICE <http://127.0.0.1:9999/sparql> { ?s ?p ?o } } LIMIT 1",
+        ],
+    )
+    def test_unicode_escape_bypass_raises_403(self, query):
+        """SPARQL 1.1 §19.2 Unicode escape and CR comment obfuscation of FROM/GRAPH/SERVICE raises 403."""
+        with pytest.raises(HTTPException) as exc_info:
+            check_member_query_safety(query)
+        assert exc_info.value.status_code == 403
+
+    @pytest.mark.parametrize(
+        "query",
+        [
+            r'SELECT ?s WHERE { ?s ?p "\uD800" }',
+            r'SELECT ?s WHERE { ?s ?p "\uDFFF" }',
+            r'SELECT ?s WHERE { ?s ?p "\U00110000" }',
+        ],
+    )
+    def test_invalid_unicode_escape_codepoint_raises_400(self, query):
+        """Surrogate or out-of-range SPARQL Unicode escape codepoints raise 400."""
+        with pytest.raises(HTTPException) as exc_info:
+            check_member_query_safety(query)
+        assert exc_info.value.status_code == 400
+
+
+class TestDecodeSparqlUnicodeEscapes:
+    """Tests for _decode_sparql_unicode_escapes() and Unicode scoping edge cases."""
+
+    def test_decodes_u4_and_u8_escapes(self):
+        raw = r"SELECT ?s FR\u004FM <urn:g> WH\u0045RE { \U00000047RAPH ?g { ?s ?p ?o } }"
+        decoded, index_map = _decode_sparql_unicode_escapes(raw)
+        assert decoded == "SELECT ?s FROM <urn:g> WHERE { GRAPH ?g { ?s ?p ?o } }"
+        assert len(index_map) == len(decoded) + 1
+        assert index_map[-1] == len(raw)
+
+    def test_even_backslash_run_not_decoded(self):
+        raw = r'SELECT ("\\u0022" AS ?a) ("\\\u0041" AS ?b) WHERE {}'
+        decoded, _ = _decode_sparql_unicode_escapes(raw)
+        assert decoded == r'SELECT ("\\u0022" AS ?a) ("\\A" AS ?b) WHERE {}'
+
+    def test_single_pass_decoding(self):
+        raw = r'SELECT ("\u005Cu0041" AS ?x) WHERE {}'
+        decoded, _ = _decode_sparql_unicode_escapes(raw)
+        assert decoded == r'SELECT ("\u0041" AS ?x) WHERE {}'
+
+    def test_scope_to_current_graph_finds_escaped_where(self):
+        raw = r"SELECT ?s ?p ?o WH\u0045RE { ?s ?p ?o }"
+        scoped = scope_to_current_graph(raw)
+        assert f"FROM <{CURRENT_GRAPH}>" in scoped
+        assert r"WH\u0045RE" in scoped
+        assert scoped.index(f"FROM <{CURRENT_GRAPH}>") < scoped.index(r"WH\u0045RE")
+
+    def test_scope_to_current_graph_finds_escaped_leading_where(self):
+        raw = r"SELECT ?s ?p ?o \u0057HERE { ?s ?p ?o }"
+        scoped = scope_to_current_graph(raw)
+        assert f"FROM <{CURRENT_GRAPH}>" in scoped
+        assert r"\u0057HERE" in scoped
+        assert scoped.index(f"FROM <{CURRENT_GRAPH}>") < scoped.index(r"\u0057HERE")
+
+    @pytest.mark.parametrize(
+        ("raw", "preserved_fragment"),
+        [
+            (
+                r"SELECT ?s ?p ?o \u005Cu0046ROM <urn:sempkm:queries> WHERE { ?s ?p ?o } LIMIT 3",
+                r"\u005Cu0046ROM",
+            ),
+            (
+                r"SELECT ?s ?p ?o \u005CU00000046ROM <urn:sempkm:queries> WHERE { ?s ?p ?o } LIMIT 3",
+                r"\u005CU00000046ROM",
+            ),
+            (
+                r"SELECT DISTINCT ?g { \u005Cu0047RAPH ?g { ?s ?p ?o } } LIMIT 5",
+                r"\u005Cu0047RAPH",
+            ),
+            (
+                r"SELECT ?s WHERE { \u005Cu0053ERVICE <http://127.0.0.1:9999/sparql> { ?s ?p ?o } } LIMIT 1",
+                r"\u005Cu0053ERVICE",
+            ),
+        ],
+    )
+    def test_scope_to_current_graph_never_double_decodes_escapes(
+        self, raw, preserved_fragment
+    ):
+        """Raw \\u005CuXXXX sequences must remain un-decoded so RDF4J sees the same single pass."""
+        scoped = scope_to_current_graph(raw)
+        assert preserved_fragment in scoped
+        assert f"FROM <{CURRENT_GRAPH}>" in scoped
+        assert "FROM <urn:sempkm:queries>" not in scoped
+        assert "GRAPH ?g" not in scoped
+        assert "SERVICE <http://127.0.0.1:9999/sparql>" not in scoped
+
+    def test_scope_to_current_graph_double_decode_string_breakout_fails_closed(self):
+        """Double-decode quote breakout leaves unclosed string in pass 1 and fails closed with 400."""
+        raw = r'SELECT ?s ?p ?o ("x\u005Cu0022 AS ?x) \u005Cu0046ROM <urn:sempkm:queries> WHERE { ?s ?p ?o } # ")'
+        with pytest.raises(HTTPException) as exc_info:
+            scope_to_current_graph(raw)
+        assert exc_info.value.status_code == 400
+
+    def test_scope_to_current_graph_cr_comment_still_scopes_where(self):
+        """Carriage return (literal \\r and \\u000D) terminates # comments before WHERE."""
+        for raw in (
+            "SELECT ?s ?p ?o # c\rWHERE { ?s ?p ?o }",
+            r"SELECT ?s ?p ?o # c\u000D WHERE { ?s ?p ?o }",
+        ):
+            scoped = scope_to_current_graph(raw)
+            assert f"FROM <{CURRENT_GRAPH}>" in scoped
+            assert scoped.index(f"FROM <{CURRENT_GRAPH}>") < scoped.index("WHERE")
+
+    def test_scope_to_current_graph_ignores_where_variable(self):
+        raw = "SELECT ?where WHERE { ?where ?p ?o }"
+        scoped = scope_to_current_graph(raw)
+        assert scoped.startswith("SELECT ?where FROM ")
+
+    def test_scope_to_current_graph_hyphenated_prefixed_name_gets_scoped(self):
+        raw = "PREFIX ex: <http://example.org/> SELECT ?s WHERE { ?s ex:my-graph ?o }"
+        scoped = scope_to_current_graph(raw)
+        assert f"FROM <{CURRENT_GRAPH}>" in scoped
+
+    def test_scope_to_current_graph_invalid_codepoint_raises_400(self):
+        with pytest.raises(HTTPException) as exc_info:
+            scope_to_current_graph(r'SELECT ?s WHERE { ?s ?p "\U00110000" }')
+        assert exc_info.value.status_code == 400
+
+
+class TestOmittedWhereAndFailClosedScoping:
+    """Tests for SPARQL 1.1 queries omitting WHERE and fail-closed 400 handling."""
+
+    @pytest.mark.parametrize(
+        ("query", "expected_after"),
+        [
+            ("SELECT ?s ?p ?o { ?s ?p ?o } LIMIT 3", "{ ?s ?p ?o }"),
+            ("SELECT ?s ?p ?o{ ?s ?p ?o }", "{ ?s ?p ?o }"),
+            ("SELECT (EXISTS { ?s a ?t } AS ?e) { ?s ?p ?o }", "{ ?s ?p ?o }"),
+            ("PREFIX ex: <http://example.org/> SELECT ?s { ?s ex:p ?o }", "{ ?s ex:p ?o }"),
+            ("BASE <http://example.org/> SELECT ?s { ?s ?p ?o }", "{ ?s ?p ?o }"),
+            ("ASK { ?s a <urn:sempkm:Event> }", "{ ?s a <urn:sempkm:Event> }"),
+            ("ASK{ ?s ?p ?o }", "{ ?s ?p ?o }"),
+            ("CONSTRUCT { ?s ?p ?o } { ?s ?p ?o }", "{ ?s ?p ?o }"),
+            ("CONSTRUCT{ ?s ?p ?o }{ ?s ?p ?o }", "{ ?s ?p ?o }"),
+            ("DESCRIBE ?s { ?s ?p ?o }", "{ ?s ?p ?o }"),
+            ("DESCRIBE <urn:x> LIMIT 1", "LIMIT 1"),
+            ("DESCRIBE <urn:x> ORDER BY ?x", "ORDER BY ?x"),
+            ("DESCRIBE <urn:x> GROUP BY ?x", "GROUP BY ?x"),
+            ("DESCRIBE <urn:x> HAVING (?x > 1)", "HAVING (?x > 1)"),
+            ("DESCRIBE <urn:x> OFFSET 5", "OFFSET 5"),
+            ("DESCRIBE <urn:x> VALUES ?y { <urn:y> }", "VALUES ?y"),
+        ],
+    )
+    def test_omitted_where_injects_from_at_grammar_position(self, query, expected_after):
+        scoped = scope_to_current_graph(query)
+        assert f"FROM <{CURRENT_GRAPH}>" in scoped
+        from_pos = scoped.index(f"FROM <{CURRENT_GRAPH}>")
+        if query.upper().startswith("CONSTRUCT"):
+            # Must appear AFTER ConstructTemplate closing brace and BEFORE pattern brace
+            first_close = scoped.index("}")
+            second_open = scoped.index("{", first_close)
+            assert first_close < from_pos < second_open
+        else:
+            after_pos = scoped.rindex(expected_after)
+            assert from_pos < after_pos
+
+    def test_describe_star_and_iri_eof_scoped(self):
+        for query in ("DESCRIBE *", "DESCRIBE <urn:example:thing>"):
+            scoped = scope_to_current_graph(query)
+            assert scoped.startswith(f"{query} FROM <{CURRENT_GRAPH}>")
+
+    @pytest.mark.parametrize(
+        "query",
+        [
+            "DESCRIBE <urn:sempkm:current> # trailing comment",
+            "DESCRIBE <urn:sempkm:current> # trailing comment   ",
+            r"DESCRIBE <urn:sempkm:current> # trailing comment \u0020",
+            r"DESCRIBE <urn:sempkm:current> \u0023 trailing comment",
+        ],
+    )
+    def test_describe_eof_trailing_comment_places_from_on_new_line(self, query):
+        """Trailing # comment at EOF must not swallow FROM <urn:sempkm:current>."""
+        for kwargs in (
+            {},
+            {"include_inferred": False, "include_mirrored": False},
+        ):
+            scoped = scope_to_current_graph(query, **kwargs)
+            assert f"\nFROM <{CURRENT_GRAPH}>" in scoped
+            first_line, rest = scoped.split("\n", 1)
+            assert f"FROM <{CURRENT_GRAPH}>" not in first_line
+            assert rest.startswith(f"FROM <{CURRENT_GRAPH}>")
+
+    def test_describe_iri_with_fragment_hash_not_treated_as_comment(self):
+        query = "DESCRIBE <http://example.org/ns#Thing>"
+        scoped = scope_to_current_graph(query)
+        assert scoped.startswith(f"{query} FROM <{CURRENT_GRAPH}>")
+
+    @pytest.mark.parametrize(
+        "malformed_query",
+        [
+            "",
+            "   ",
+            "INSERT DATA { <a> <b> <c> }",
+            "DELETE WHERE { ?s ?p ?o }",
+            "DROP ALL",
+            "SELECT ?s",
+            "ASK",
+            "CONSTRUCT { ?s ?p ?o }",
+            "DESCRIBE",
+            "DESCRIBE { ?s ?p ?o }",
+            "DESCRIBE LIMIT 1",
+            "FOOBAR { ?s ?p ?o }",
+        ],
+    )
+    def test_unrecognized_or_malformed_query_fails_closed_400(self, malformed_query):
+        with pytest.raises(HTTPException) as exc_info:
+            scope_to_current_graph(malformed_query)
+        assert exc_info.value.status_code == 400
+        assert "Unable to scope SPARQL query" in exc_info.value.detail
 
 
 # ── _find_outer_where ───────────────────────────────────────────────

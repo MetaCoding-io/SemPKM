@@ -340,6 +340,8 @@ async def sparql_get(
             content=result,
             media_type="application/sparql-results+json",
         )
+    except HTTPException:
+        raise
     except httpx.TimeoutException:
         logger.warning("SPARQL query timed out after 30s")
         return JSONResponse(
@@ -437,6 +439,8 @@ async def sparql_post(
             media_type="application/sparql-results+json",
         )
 
+    except HTTPException:
+        raise
     except httpx.TimeoutException:
         logger.warning("SPARQL query timed out after 30s")
         return JSONResponse(

@@ -243,6 +243,7 @@ services:
       - ./frontend/static:/usr/share/nginx/html:ro
       - ./frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - frontend_test_assets:/srv/built-assets
+      - sempkm_test_data:/app/data:ro
     depends_on:
       api:
         condition: service_healthy

@@ -17,8 +17,17 @@ class ObjectCreateParams(BaseModel):
     """Parameters for creating a new object."""
 
     type: str  # RDF type: full IRI (e.g. "urn:sempkm:model:basic-pkm:Note") or local name ("Note")
+    iri: str | None = None  # Optional deterministic IRI; minted from type/slug if omitted
     slug: str | None = None  # Optional human-readable slug; UUID fallback
     properties: dict[str, Any] = {}  # predicate -> value pairs (compact IRI or full)
+
+
+class ObjectUpsertParams(BaseModel):
+    """Parameters for idempotently creating or updating an object at a deterministic IRI."""
+
+    iri: str  # Required deterministic object IRI
+    type: str  # RDF type: full IRI (e.g. "urn:sempkm:model:basic-pkm:Note") or local name ("Note")
+    properties: dict[str, Any] = {}  # predicate -> value pairs (replaces specified predicates)
 
 
 class ObjectPatchParams(BaseModel):
@@ -72,6 +81,14 @@ class ObjectCreateCommand(BaseModel):
     slot: str | None = None  # Optional slot name for batch IRI resolution
 
 
+class ObjectUpsertCommand(BaseModel):
+    """Idempotently create or update an object at a deterministic IRI."""
+
+    command: Literal["object.upsert"]
+    params: ObjectUpsertParams
+    slot: str | None = None  # Optional slot name for batch IRI resolution
+
+
 class ObjectPatchCommand(BaseModel):
     """Patch an existing object's properties."""
 
@@ -111,6 +128,7 @@ class EdgePatchCommand(BaseModel):
 Command = Annotated[
     Union[
         ObjectCreateCommand,
+        ObjectUpsertCommand,
         ObjectPatchCommand,
         BodySetCommand,
         BodyDiffCommand,

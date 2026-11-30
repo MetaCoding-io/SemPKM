@@ -9,10 +9,12 @@ import logging
 import uuid as _uuid
 from datetime import UTC, datetime, timedelta
 
+import jwt
 from fastapi import Cookie, Depends, Header, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.apps.tokens import get_app_secret, validate_app_token
 from app.auth.models import User, UserSession
 from app.config import settings
 from app.db.session import get_db_session
@@ -221,6 +223,96 @@ def _extract_bearer_token(authorization: str | None) -> str | None:
     return token if token else None
 
 
+def _verify_app_jwt(bearer_token: str, request: Request) -> User | None:
+    """Authenticate a per-app HS256 JWT (``sub: "app:{app_id}"``).
+
+    Returns:
+        A transient ``User(role="member")`` for valid running-app tokens.
+        ``None`` if *bearer_token* is not an ``app:*`` 3-part JWT so normal
+        SQLite ``verify_api_token`` handling proceeds unchanged.
+
+    Raises:
+        HTTPException(401): If the token claims ``sub: "app:*"`` but fails
+            signature/expiry validation, has an empty app ID, or belongs to a
+            stopped/uninstalled app.
+    """
+    if bearer_token.count(".") != 2:
+        return None
+
+    try:
+        unverified = jwt.decode(
+            bearer_token,
+            options={"verify_signature": False, "verify_exp": False},
+        )
+    except jwt.InvalidTokenError:
+        return None
+
+    sub = unverified.get("sub") if isinstance(unverified, dict) else None
+    if not isinstance(sub, str) or not sub.startswith("app:"):
+        return None
+
+    app_id = sub[4:]
+    if not app_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired API token",
+        )
+
+    claims = validate_app_token(bearer_token, get_app_secret(app_id))
+    if claims is None or claims.get("sub") != f"app:{app_id}":
+        logger.warning(
+            "auth.app_jwt_failed app_id=%s source_ip=%s",
+            app_id,
+            request.client.host if request.client else "unknown",
+        )
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired API token",
+        )
+
+    app_manager = getattr(request.app.state, "app_manager", None)
+    scopes: set[str] = set()
+    if app_manager is not None and hasattr(app_manager, "get_token"):
+        if app_manager.get_token(app_id) is None:
+            logger.warning(
+                "auth.app_jwt_stopped app_id=%s source_ip=%s",
+                app_id,
+                request.client.host if request.client else "unknown",
+            )
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired API token",
+            )
+        manifest = app_manager.registry.get_manifest(app_id)
+        if manifest is not None:
+            if manifest.permissions.sparql.read:
+                scopes.add("sparql:read")
+            if manifest.permissions.commands:
+                scopes.add("commands:execute")
+    else:
+        raw_perms = claims.get("permissions")
+        if isinstance(raw_perms, dict) and raw_perms:
+            sparql_perms = raw_perms.get("sparql")
+            if isinstance(sparql_perms, dict) and sparql_perms.get("read"):
+                scopes.add("sparql:read")
+            if raw_perms.get("commands"):
+                scopes.add("commands:execute")
+        else:
+            scopes = {"sparql:read", "commands:execute"}
+
+    request.state.auth_method = "bearer"
+    request.state.api_token_scopes = scopes
+    request.state.api_token_id = f"app:{app_id}"
+    request.state.app_id = app_id
+
+    return User(
+        id=_uuid.uuid5(_uuid.NAMESPACE_URL, f"urn:sempkm:app:{app_id}"),
+        email=f"app:{app_id}@sempkm.local",
+        display_name=f"App: {app_id}",
+        role="member",
+    )
+
+
 async def get_current_user_or_api(
     request: Request,
     sempkm_session: str | None = Cookie(None),
@@ -268,9 +360,17 @@ async def get_current_user_or_api(
                 request.state.auth_method = "session"
                 return user
 
-    # --- Path 2: Bearer API token ---
+    # --- Path 2: Bearer API token (or per-app JWT) ---
     bearer_token = _extract_bearer_token(authorization)
     if bearer_token is not None:
+        app_user = _verify_app_jwt(bearer_token, request)
+        if app_user is not None:
+            logger.debug(
+                "dual-auth resolved via app JWT for app_id=%s",
+                request.state.app_id,
+            )
+            return app_user
+
         auth_service = request.app.state.auth_service
         user, token_row = await auth_service.verify_api_token(bearer_token)
         if user is not None:

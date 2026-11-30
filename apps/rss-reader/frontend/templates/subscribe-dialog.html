@@ -1,6 +1,6 @@
 <div id="rss-subscribe-dialog" class="rss-subscribe-form">
   <h3>Subscribe to Feed</h3>
-  <form hx-post="/_fragments/subscribe" hx-target="#subscribe-result" hx-swap="innerHTML">
+  <form hx-post="/app/rss-reader/_fragments/subscribe" hx-target="#subscribe-result" hx-swap="innerHTML">
     <div class="form-group">
       <label for="feed-url-input">Feed URL</label>
       <input type="url" id="feed-url-input" name="feed_url"
@@ -15,7 +15,7 @@
     </div>
     <div class="form-actions">
       <button type="button"
-              hx-get="/_fragments/discover-feeds"
+              hx-get="/app/rss-reader/_fragments/discover-feeds"
               hx-include="#feed-url-input"
               hx-target="#discover-result"
               hx-swap="innerHTML"

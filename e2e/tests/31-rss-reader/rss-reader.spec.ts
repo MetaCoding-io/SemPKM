@@ -85,30 +85,37 @@ test.describe('RSS Reader', () => {
     await ownerPage.waitForTimeout(300);
 
     // Fill app path and submit
-    await ownerPage.locator(SEL.apps.installPathInput).fill('rss-reader');
+    await ownerPage.locator(SEL.apps.installPathInput).fill('/app/apps/rss-reader');
     await ownerPage.locator(`${SEL.apps.installDetails} button[type="submit"]`).click();
 
-    // Wait for install (venv creation + pip install) — redirects to /admin/apps
-    await ownerPage.waitForURL('**/admin/apps', { timeout: 90_000 });
+    // Wait for install (venv creation + pip install) — redirects to /admin/apps?success=...
+    await ownerPage.waitForURL('**/admin/apps*', { timeout: 90_000 });
     await ownerPage.waitForLoadState('domcontentloaded');
 
     // Poll for "running" status (health check takes time)
     let appRunning = false;
-    for (let attempt = 0; attempt < 10; attempt++) {
-      const cardText = await ownerPage.locator('.admin-page').textContent();
-      if (cardText && cardText.includes('RSS Reader') && cardText.includes('running')) {
-        appRunning = true;
-        break;
+    for (let attempt = 0; attempt < 15; attempt++) {
+      const runningCard = ownerPage.locator('.dashboard-cards .card')
+        .filter({ hasText: 'RSS Reader' })
+        .filter({ has: ownerPage.locator('.status-badge') });
+      if (await runningCard.count() > 0) {
+        const badgeText = await runningCard.locator('.status-badge').textContent();
+        if (badgeText && /running/i.test(badgeText)) {
+          appRunning = true;
+          break;
+        }
       }
-      await ownerPage.waitForTimeout(5000);
+      await ownerPage.waitForTimeout(3000);
       await ownerPage.goto(`${BASE_URL}/admin/apps`);
       await ownerPage.waitForLoadState('domcontentloaded');
     }
     expect(appRunning).toBe(true);
 
-    const appCard = ownerPage.locator('.admin-page .card').filter({ hasText: 'RSS Reader' });
+    const appCard = ownerPage.locator('.dashboard-cards .card')
+      .filter({ hasText: 'RSS Reader' })
+      .filter({ has: ownerPage.locator('.status-badge') });
     await expect(appCard).toBeVisible();
-    await expect(appCard.locator('.badge')).toContainText('running');
+    await expect(appCard.locator('.status-badge')).toContainText(/running/i);
 
     // ────────────────────────────────────────────
     // Phase 3: Verify admin detail page
@@ -117,26 +124,37 @@ test.describe('RSS Reader', () => {
     await ownerPage.waitForLoadState('domcontentloaded');
 
     await expect(ownerPage.locator('h1')).toContainText('RSS Reader');
-    await expect(ownerPage.locator('.model-title-row .badge')).toContainText('running');
+    await expect(ownerPage.locator('.model-title-row .status-badge')).toContainText(/running/i);
+
+    // Permissions table should include object.create and object.upsert
+    const permissionsSection = ownerPage.locator('.detail-section').filter({ hasText: 'Permissions' });
+    await expect(permissionsSection).toContainText('object.create');
+    await expect(permissionsSection).toContainText('object.upsert');
+
+    // Expand Operations <details> for PID and Task History
+    await ownerPage.locator('details summary', { hasText: 'Operations' }).click();
 
     // PID should not be "—"
-    const pidStat = ownerPage.locator('.stats-bar .stat-box').first();
-    const pidValue = await pidStat.locator('.stat-value').textContent();
-    expect(pidValue?.trim()).not.toBe('—');
-
-    // Permissions table should include object.create
-    const permissionsTable = ownerPage.locator('h2:has-text("Permissions") + table');
-    await expect(permissionsTable).toContainText('object.create');
+    const pidStat = ownerPage.locator('.stat-box').filter({ hasText: 'PID' });
+    await expect(pidStat.locator('.stat-value')).not.toContainText('—');
 
     // Scheduled tasks should include poll-feeds
-    const tasksSection = ownerPage.locator('h2:has-text("Scheduled Tasks")');
+    const tasksSection = ownerPage.locator('.detail-section').filter({ hasText: 'Task History' });
     await expect(tasksSection).toBeVisible();
-    await expect(ownerPage.locator('.task-section')).toContainText('poll-feeds');
+    await expect(tasksSection).toContainText('poll-feeds');
 
     // ────────────────────────────────────────────
-    // Phase 4: Verify workspace integration
+    // Phase 4: Verify workspace integration & /app-static/ assets
     // ────────────────────────────────────────────
-    await ownerPage.goto(`${BASE_URL}/`);
+    const stylesResp = await ownerRequest.get(`${BASE_URL}/app-static/rss-reader/styles.css`);
+    expect(stylesResp.status()).toBe(200);
+    expect(stylesResp.headers()['content-type']).toContain('text/css');
+
+    const readerJsResp = await ownerRequest.get(`${BASE_URL}/app-static/rss-reader/reader.js`);
+    expect(readerJsResp.status()).toBe(200);
+    expect(readerJsResp.headers()['content-type']).toContain('javascript');
+
+    await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
     await waitForIdle(ownerPage);
 
@@ -153,7 +171,7 @@ test.describe('RSS Reader', () => {
 
     // Wait for apps tree to populate
     const appsTree = ownerPage.locator(SEL.apps.appsTree);
-    await expect(appsTree.locator('.tree-leaf')).toBeVisible({ timeout: 15_000 });
+    await expect(appsTree.locator('.tree-leaf', { hasText: 'RSS Reader' })).toBeVisible({ timeout: 15_000 });
     await expect(appsTree).toContainText('RSS Reader');
 
     // Click RSS Reader to open it
@@ -213,51 +231,104 @@ test.describe('RSS Reader', () => {
     // At minimum "All Feeds" item should appear once we have a subscription
     expect(feedItemCount).toBeGreaterThanOrEqual(1);
 
+    // Verify GH #15 subscription deduplication (subscribing to same feed URL is idempotent)
+    const dupSubResp = await ownerRequest.post(`${BASE_URL}/app/rss-reader/_fragments/subscribe`, {
+      form: { feed_url: 'https://example.com/feed.xml' },
+    });
+    expect(dupSubResp.status()).toBe(200);
+    const dupSubHtml = await dupSubResp.text();
+    expect(dupSubHtml).toContain('Already subscribed');
+
+    const subSparqlResp = await ownerRequest.post(`${BASE_URL}/api/sparql`, {
+      form: {
+        query:
+          'SELECT ?sub WHERE { ?sub a <urn:sempkm:model:rss-feeds:FeedSubscription> . ?sub <urn:sempkm:model:rss-feeds:feedUrl> ?feedUrl . FILTER(STR(?feedUrl) = "https://example.com/feed.xml") }',
+      },
+    });
+    expect(subSparqlResp.status()).toBe(200);
+    const subSparqlData = await subSparqlResp.json();
+    expect(subSparqlData.results.bindings.length).toBe(1);
+    const subIri: string = subSparqlData.results.bindings[0].sub.value;
+
     // ────────────────────────────────────────────
-    // Phase 6: Seed test article (if needed) and verify display
+    // Phase 6: Seed test article via Command API (with GH #15/#17 upsert dedup) and verify display
     // ────────────────────────────────────────────
     // Check if articles appeared from the poll (unlikely in offline Docker)
     let articleCount = await ownerPage.locator(SEL.rss.articleItem).count();
 
     if (articleCount === 0) {
-      // Seed an article via the API
+      // Seed an article via POST /api/commands using deterministic IRI + rss-feeds predicates
       const articleType = 'urn:sempkm:model:rss-feeds:Article';
-      try {
-        const createResp = await ownerRequest.post(`${BASE_URL}/api/objects`, {
-          data: {
+      const seededArticleIri = 'urn:sempkm:app:rss-reader:article-e2e-seeded-1';
+
+      const createResp = await ownerRequest.post(`${BASE_URL}/api/commands`, {
+        data: {
+          command: 'object.create',
+          params: {
+            iri: seededArticleIri,
             type: articleType,
             properties: {
-              'http://purl.org/dc/terms/title': 'E2E Test Article',
-              'urn:sempkm:model:rss-feeds:prop:isRead': 'false',
-              'urn:sempkm:model:rss-feeds:prop:isStarred': 'false',
-              'urn:sempkm:model:rss-feeds:prop:articleUrl': 'https://example.com/article-1',
+              'dcterms:title': 'E2E Test Article',
+              'urn:sempkm:model:rss-feeds:feedSource': subIri,
+              'urn:sempkm:model:rss-feeds:isRead': false,
+              'urn:sempkm:model:rss-feeds:isStarred': false,
+              'urn:sempkm:model:rss-feeds:link': 'https://example.com/article-1',
             },
           },
-        });
+        },
+      });
+      expect(createResp.status()).toBe(200);
+      const createData = await createResp.json();
+      expect(createData.results[0].iri).toBe(seededArticleIri);
 
-        if (createResp.status() === 200 || createResp.status() === 201) {
-          const createData = await createResp.json();
-          const articleIri = createData.iri || createData.id;
+      // Exercise GH #15 / GH #17 idempotency: object.upsert on the same deterministic IRI
+      // must update in-place without creating duplicate Article triples
+      const upsertResp = await ownerRequest.post(`${BASE_URL}/api/commands`, {
+        data: {
+          command: 'object.upsert',
+          params: {
+            iri: seededArticleIri,
+            type: articleType,
+            properties: {
+              'dcterms:title': 'E2E Test Article (Upserted)',
+              'urn:sempkm:model:rss-feeds:feedSource': subIri,
+              'urn:sempkm:model:rss-feeds:isRead': false,
+              'urn:sempkm:model:rss-feeds:isStarred': false,
+              'urn:sempkm:model:rss-feeds:link': 'https://example.com/article-1',
+            },
+          },
+        },
+      });
+      expect(upsertResp.status()).toBe(200);
 
-          // Set article body
-          if (articleIri) {
-            await ownerRequest.post(`${BASE_URL}/api/objects/${encodeURIComponent(articleIri)}/body`, {
-              data: { content: '# E2E Test Article\n\nThis is a test article created by the E2E test suite.', format: 'markdown' },
-            });
-          }
-        } else {
-          const body = await createResp.text();
-          console.log('Article seed response:', createResp.status(), body);
-        }
-      } catch (e) {
-        console.log('Article seeding failed:', String(e));
-      }
+      // Verify exactly 1 Article exists for this subscription with updated title
+      const articleDedupResp = await ownerRequest.post(`${BASE_URL}/api/sparql`, {
+        form: {
+          query: `SELECT ?article ?title WHERE { ?article a <${articleType}> . ?article <urn:sempkm:model:rss-feeds:feedSource> <${subIri}> . OPTIONAL { ?article <http://purl.org/dc/terms/title> ?title } }`,
+        },
+      });
+      expect(articleDedupResp.status()).toBe(200);
+      const articleDedupData = await articleDedupResp.json();
+      expect(articleDedupData.results.bindings.length).toBe(1);
+      expect(articleDedupData.results.bindings[0].article.value).toBe(seededArticleIri);
+      expect(articleDedupData.results.bindings[0].title.value).toBe('E2E Test Article (Upserted)');
 
-      // Reload the reader to pick up the seeded article
-      await appsTree.locator('.tree-leaf', { hasText: 'RSS Reader' }).click();
-      await ownerPage.waitForTimeout(3000);
-      await waitForIdle(ownerPage);
+      // Set article body via POST /api/commands body.set
+      const bodyResp = await ownerRequest.post(`${BASE_URL}/api/commands`, {
+        data: {
+          command: 'body.set',
+          params: {
+            iri: seededArticleIri,
+            body: '# E2E Test Article\n\nThis is a test article created by the E2E test suite.',
+          },
+        },
+      });
+      expect(bodyResp.status()).toBe(200);
+
+      // Refresh the article list via "All Feeds" in the sidebar to pick up the seeded article
+      await ownerPage.locator(`${SEL.rss.feedSidebar} ${SEL.rss.feedItem}[data-feed-iri="all"]`).click();
       await ownerPage.waitForTimeout(2000);
+      await waitForIdle(ownerPage);
 
       articleCount = await ownerPage.locator(SEL.rss.articleItem).count();
     }
@@ -288,8 +359,8 @@ test.describe('RSS Reader', () => {
     const starBtnCount = await starBtn.count();
 
     if (starBtnCount > 0) {
-      // Record initial star state
-      const initialStarred = await starBtn.getAttribute('data-starred');
+      // Record initial star state (class "starred" on .rss-star-btn)
+      const initialStarred = await starBtn.evaluate((el) => el.classList.contains('starred'));
 
       await starBtn.click();
       await ownerPage.waitForTimeout(1500);
@@ -297,10 +368,15 @@ test.describe('RSS Reader', () => {
 
       // Star state should have toggled
       const newStarBtn = ownerPage.locator(SEL.rss.starBtn).first();
-      const newStarred = await newStarBtn.getAttribute('data-starred');
-      expect(newStarred).not.toBe(initialStarred);
+      const newStarred = await newStarBtn.evaluate((el) => el.classList.contains('starred'));
+      expect(newStarred).toBe(!initialStarred);
 
-      // Verify persistence — reload the reader page and check star state
+      // Verify persistence — close and reopen the reader tab, then check star state
+      const closeTabBtn = ownerPage.locator('.dv-tab', { hasText: 'RSS Reader' }).locator('.dv-default-tab-action');
+      if (await closeTabBtn.count() > 0) {
+        await closeTabBtn.first().click();
+        await ownerPage.waitForTimeout(500);
+      }
       await appsTree.locator('.tree-leaf', { hasText: 'RSS Reader' }).click();
       await ownerPage.waitForTimeout(3000);
       await waitForIdle(ownerPage);
@@ -313,7 +389,7 @@ test.describe('RSS Reader', () => {
       const persistedStarBtn = ownerPage.locator(SEL.rss.starBtn).first();
       const persistedCount = await persistedStarBtn.count();
       if (persistedCount > 0) {
-        const persistedStarred = await persistedStarBtn.getAttribute('data-starred');
+        const persistedStarred = await persistedStarBtn.evaluate((el) => el.classList.contains('starred'));
         expect(persistedStarred).toBe(newStarred);
       }
     }
@@ -332,7 +408,7 @@ test.describe('RSS Reader', () => {
     // ────────────────────────────────────────────
     // Phase 10: Workspace views (Unread/Starred)
     // ────────────────────────────────────────────
-    await ownerPage.goto(`${BASE_URL}/`);
+    await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
     await waitForIdle(ownerPage);
 
@@ -369,38 +445,31 @@ test.describe('RSS Reader', () => {
     // ────────────────────────────────────────────
     // Phase 11: Command palette
     // ────────────────────────────────────────────
-    await ownerPage.goto(`${BASE_URL}/`);
+    await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
     await waitForIdle(ownerPage);
 
-    // Open command palette (Ctrl+K)
-    await ownerPage.keyboard.press('Control+k');
+    // Open command palette (Alt+K)
+    await ownerPage.keyboard.press('Alt+k');
     await ownerPage.waitForTimeout(500);
 
     const ninjaKeys = ownerPage.locator(SEL.commandPalette.overlay);
-    await expect(ninjaKeys).toBeVisible({ timeout: 5_000 });
+    await expect(ninjaKeys).toHaveAttribute('opened', '', { timeout: 5_000 });
 
-    // Type "RSS" to filter commands
-    // ninja-keys uses shadow DOM, so we use evaluate to type into it
-    await ownerPage.evaluate(() => {
-      const nk = document.querySelector('ninja-keys');
-      if (nk && nk.shadowRoot) {
-        const input = nk.shadowRoot.querySelector('input');
-        if (input) {
-          input.value = 'RSS';
-          input.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      }
-    });
-    await ownerPage.waitForTimeout(1000);
+    // Wait for async _loadAppCommandEntries() to populate RSS Reader commands in ninja.data
+    await ownerPage.waitForFunction(() => {
+      const nk = document.querySelector('ninja-keys') as any;
+      return nk && Array.isArray(nk.data) && nk.data.some((d: any) => String(d.id || '').startsWith('appcmd:rss-reader:'));
+    }, { timeout: 10_000 });
 
-    // Check that RSS Reader commands appear
-    const ninjaContent = await ownerPage.evaluate(() => {
-      const nk = document.querySelector('ninja-keys');
-      if (!nk || !nk.shadowRoot) return '';
-      return nk.shadowRoot.textContent || '';
+    const rssCommands = await ownerPage.evaluate(() => {
+      const nk = document.querySelector('ninja-keys') as any;
+      return (nk?.data || [])
+        .filter((d: any) => String(d.id || '').startsWith('appcmd:rss-reader:'))
+        .map((d: any) => ({ id: d.id, title: d.title, section: d.section }));
     });
-    expect(ninjaContent).toContain('RSS');
+    expect(rssCommands.length).toBeGreaterThanOrEqual(2);
+    expect(rssCommands.some((c: any) => c.title.includes('RSS'))).toBe(true);
 
     // Close command palette
     await ownerPage.keyboard.press('Escape');
@@ -410,7 +479,7 @@ test.describe('RSS Reader', () => {
     // Phase 12: OPML import
     // ────────────────────────────────────────────
     // Navigate back to the RSS Reader
-    await ownerPage.goto(`${BASE_URL}/`);
+    await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
     await waitForIdle(ownerPage);
 
@@ -422,13 +491,13 @@ test.describe('RSS Reader', () => {
       await ownerPage.waitForTimeout(500);
     }
     const appsTree2 = ownerPage.locator(SEL.apps.appsTree);
-    await expect(appsTree2.locator('.tree-leaf')).toBeVisible({ timeout: 15_000 });
+    await expect(appsTree2.locator('.tree-leaf', { hasText: 'RSS Reader' })).toBeVisible({ timeout: 15_000 });
     await appsTree2.locator('.tree-leaf', { hasText: 'RSS Reader' }).click();
     await ownerPage.waitForTimeout(3000);
     await waitForIdle(ownerPage);
 
-    // Click "Import OPML" button
-    const importBtn = ownerPage.locator(SEL.rss.subscribeBtn, { hasText: 'Import OPML' }).first();
+    // Click "Import OPML" button in feed sidebar header
+    const importBtn = ownerPage.locator(`${SEL.rss.feedSidebar} button[title="Import OPML"]`).first();
     await importBtn.click();
     await ownerPage.waitForTimeout(1000);
 
@@ -445,34 +514,25 @@ test.describe('RSS Reader', () => {
     await ownerPage.waitForTimeout(3000);
     await waitForIdle(ownerPage);
 
-    // Verify import result — check for success message or result div
+    // Verify import result — check for .rss-success inside #opml-import-result
     const opmlResult = ownerPage.locator(SEL.rss.opmlResult);
-    const successMsg = ownerPage.locator(SEL.rss.successMessage);
-    const resultVisible = await opmlResult.count() > 0;
-    const successVisible = await successMsg.count() > 0;
-    expect(resultVisible || successVisible).toBe(true);
-
-    // If the result div has data-created attribute, check it
-    if (resultVisible) {
-      const resultContent = await opmlResult.textContent();
-      expect(resultContent).toBeTruthy();
-      // The result div should show import counts
-      const createdAttr = await opmlResult.locator('.rss-success').first().getAttribute('data-created');
-      if (createdAttr !== null) {
-        expect(parseInt(createdAttr, 10)).toBeGreaterThanOrEqual(0);
-      }
+    const opmlSuccess = opmlResult.locator('.rss-success');
+    await expect(opmlSuccess).toBeVisible({ timeout: 5_000 });
+    const createdAttr = await opmlSuccess.first().getAttribute('data-created');
+    if (createdAttr !== null) {
+      expect(parseInt(createdAttr, 10)).toBeGreaterThanOrEqual(0);
     }
 
     // ────────────────────────────────────────────
     // Phase 13: Settings
     // ────────────────────────────────────────────
-    // Click the gear icon in feed sidebar header
+    // Click the gear icon ("Reader Settings") in feed sidebar header
     // First re-navigate to reader to get the feed sidebar with feeds
     await appsTree2.locator('.tree-leaf', { hasText: 'RSS Reader' }).click();
     await ownerPage.waitForTimeout(3000);
     await waitForIdle(ownerPage);
 
-    const gearBtn = ownerPage.locator(`${SEL.rss.feedSidebar} ${SEL.rss.sidebarIconBtn}`).first();
+    const gearBtn = ownerPage.locator(`${SEL.rss.feedSidebar} button[title="Reader Settings"]`).first();
     const gearCount = await gearBtn.count();
 
     if (gearCount > 0) {
@@ -494,7 +554,7 @@ test.describe('RSS Reader', () => {
 
       // Verify success message appeared
       const settingsResult = ownerPage.locator(SEL.rss.settingsResult);
-      const settingsSuccess = settingsResult.locator(SEL.rss.successMessage);
+      const settingsSuccess = settingsResult.locator('.rss-success');
       await expect(settingsSuccess).toBeVisible({ timeout: 5_000 });
     }
 
@@ -515,10 +575,12 @@ test.describe('RSS Reader', () => {
     await ownerRequest.delete(`${BASE_URL}/admin/models/rss-feeds`);
     await ownerPage.waitForTimeout(1000);
 
-    // Verify app is gone from admin list
+    // Verify app is gone from installed apps list
     await ownerPage.goto(`${BASE_URL}/admin/apps`);
     await ownerPage.waitForLoadState('domcontentloaded');
-    const remainingAppCards = ownerPage.locator('.admin-page .card').filter({ hasText: 'RSS Reader' });
+    const remainingAppCards = ownerPage.locator('.dashboard-cards .card')
+      .filter({ hasText: 'RSS Reader' })
+      .filter({ has: ownerPage.locator('.status-badge') });
     await expect(remainingAppCards).toHaveCount(0, { timeout: 10_000 });
 
     // Verify model is gone
@@ -528,7 +590,7 @@ test.describe('RSS Reader', () => {
     expect(pageText).not.toContain('rss-feeds');
 
     // Verify workspace no longer shows RSS Reader in apps tree
-    await ownerPage.goto(`${BASE_URL}/`);
+    await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
     await waitForIdle(ownerPage);
     await ownerPage.waitForTimeout(3000);
