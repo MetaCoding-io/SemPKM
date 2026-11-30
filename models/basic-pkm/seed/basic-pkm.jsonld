@@ -7,6 +7,7 @@
     "schema": "https://schema.org/",
     "foaf": "http://xmlns.com/foaf/0.1/",
     "skos": "http://www.w3.org/2004/02/skos/core#",
+    "wgs84": "http://www.w3.org/2003/01/geo/wgs84_pos#",
     "bpkm": "urn:sempkm:model:basic-pkm:"
   },
   "@graph": [
@@ -292,6 +293,8 @@
       "bpkm:showAs": "out-of-office",
       "bpkm:visibility": "public",
       "bpkm:location": "Mountain View Conference Center, 123 Innovation Dr",
+      "wgs84:lat": { "@value": "37.4267", "@type": "xsd:decimal" },
+      "wgs84:long": { "@value": "-122.0806", "@type": "xsd:decimal" },
       "bpkm:allDay": true,
       "bpkm:responseStatus": "accepted",
       "bpkm:calendarName": "Work",
@@ -341,6 +344,8 @@
       "bpkm:visibility": "public",
       "bpkm:recurringEventId": "bpkm:seed-event-review",
       "bpkm:location": "Mountain View Conference Center, Room B",
+      "wgs84:lat": { "@value": "37.3861", "@type": "xsd:decimal" },
+      "wgs84:long": { "@value": "-122.0839", "@type": "xsd:decimal" },
       "bpkm:timeZone": "America/New_York",
       "bpkm:responseStatus": "accepted",
       "bpkm:calendarName": "Work",

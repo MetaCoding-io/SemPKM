@@ -7,11 +7,12 @@
 <div class="graph-toolbar">
     <label class="layout-picker-label" for="layout-picker">Layout:</label>
     <select id="layout-picker" class="layout-picker" data-change-action="graph-layout">
+        {% set active_default = default_layout | default('fcose') %}
         {% for layout in available_layouts %}
-        {% if loop.index0 == 4 and available_layouts | length > 4 %}
+        {% if has_model_layouts | default(false) and layout.name not in ['fcose', 'dagre', 'concentric', 'isometric', 'argument'] and loop.previtem is defined and loop.previtem.name in ['fcose', 'dagre', 'concentric', 'isometric', 'argument'] %}
         <option disabled>--- Model Layouts ---</option>
         {% endif %}
-        <option value="{{ layout.name }}"{% if loop.first %} selected{% endif %}>{{ layout.label }}</option>
+        <option value="{{ layout.name }}"{% if layout.name == active_default %} selected{% endif %}>{{ layout.label }}</option>
         {% endfor %}
     </select>
     <button class="graph-fit-btn" data-action="graph-fit" title="Fit graph to view">Fit</button>
@@ -29,13 +30,14 @@
     var typeColors = {{ type_colors | tojson }};
     var availableLayouts = {{ available_layouts | tojson }};
     var customDataUrl = {{ graph_data_url | tojson if graph_data_url is defined and graph_data_url else 'null' }};
+    var defaultLayout = {{ default_layout | default('fcose') | tojson }};
 
     var initialFilter = '{{ current_filter | e }}';
 
     // Wait for graph.js to be loaded, then initialize
     function tryInit() {
         if (typeof SemPKM.initGraph === 'function') {
-            SemPKM.initGraph('cy-container', specIri, typeColors, availableLayouts, customDataUrl);
+            SemPKM.initGraph('cy-container', specIri, typeColors, availableLayouts, customDataUrl, defaultLayout);
             // Apply carried-over filter after graph data loads
             if (initialFilter && typeof SemPKM.filterGraph === 'function') {
                 setTimeout(function() { SemPKM.filterGraph(initialFilter); }, 500);

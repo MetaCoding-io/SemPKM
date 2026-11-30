@@ -149,6 +149,8 @@ calendar view and the Google Calendar, Outlook, and CalDAV sync apps.
 | Description | string | | Agenda or notes |
 | Status | enum | | `confirmed`, `tentative`, `cancelled` (default: `confirmed`) |
 | Location | string | | Physical or virtual location |
+| Latitude | decimal | | WGS84 latitude (`wgs84:lat`) for Map View |
+| Longitude | decimal | | WGS84 longitude (`wgs84:long`) for Map View |
 | Visibility | enum | | `public`, `private`, `confidential` |
 | Show As | enum | | `free`, `tentative`, `busy`, `out-of-office`, `working-elsewhere` (default: `busy`) |
 | Conference URL | URI | | Video conference link |
@@ -232,8 +234,10 @@ per model under **Admin > Models > Basic PKM > Inference Settings**.
 
 A fresh install materializes a small demo graph through the event store: a "SemPKM Development"
 project with participants, notes about the architecture, a concept hierarchy under Knowledge
-Management, and tasks and milestones with an intentionally overdue task so the lint panel has
-something to show. Delete or edit these objects like any other data.
+Management, tasks and milestones with an intentionally overdue task so the lint panel has
+something to show, and sample events including two physical locations with `wgs84:lat` /
+`wgs84:long` coordinates so **Map View** renders pins out of the box. Delete or edit these
+objects like any other data.
 
 ## Recommended dashboards
 

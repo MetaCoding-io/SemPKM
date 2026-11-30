@@ -143,7 +143,7 @@ Vanilla JS modules under `frontend/static/js/` (IIFE, `window.SemPKM` namespace)
 | Bootstrap & shared | `app.js`, `api-fetch.js`, `auth.js`, `cleanup.js`, `favicon-active.js`, `sempkm-shims.js`, `dropdown-dismiss.js`, `posthog.js`, `theme.js` |
 | Workspace shell | `workspace.js` (also centrally drives `#lint-content` SSE refresh via `eventBus`), `workspace-layout.js` (Dockview, deep links, closed-tab recovery), `quick-capture.js` (`Alt+N` / `+ Capture` modal), `daily-notes.js` (`Alt+D` Daily Notes + prev/next nav), `sidebar.js` (48px icon rail default, `Alt+Shift+\` toggle, Admin/Developer visibility & Import submenu), `named-layouts.js`, `explorer-config.js`, `context-indicator.js`, `tutorials.js` (Driver.js tours + persona walkthroughs registry, `?tour=` dispatcher, Docs page picker) |
 | Editing | `editor.js` (writing-surface CodeMirror 6 + `[[wikilink]]` autocomplete with "Create Note" + command dispatch), `markdown-render.js` (marked.js + DOMPurify + `[[wikilink]]` resolution/"Create Note" popover + `![[embed]]` transclusion with cycle/depth guard), `recurrence-editor.js`, `column-prefs.js` |
-| View renderers | `graph.js` (Cytoscape), `graph-3d.js` (WebGL 3D force graph via lazy `vendor-graph-3d`), `kanban.js`, `calendar.js`, `okr.js`, `bmc.js`, `quadrant.js`, `decision-matrix.js` |
+| View renderers | `graph.js` (Cytoscape with Explorer-matched colors, side halo labels, hover/selection edge labels, auto-fit, Claims/Evidence Argument layout), `graph-3d.js` (WebGL 3D force graph via lazy `vendor-graph-3d`), `timeline.js` (Frappe Gantt with bar-click tab/right-pane open, drag reschedule, hover tooltips), `kanban.js`, `calendar.js`, `okr.js`, `bmc.js`, `quadrant.js`, `decision-matrix.js` |
 | Spatial Canvas 2.1 | `canvas.js` (island bootstrap shell) + 12 modular files under `frontend/static/js/canvas/`: `canvas-state.js`, `canvas-viewport.js`, `canvas-edges.js`, `canvas-nodes.js`, `canvas-embeds.js`, `canvas-engine.js`, `canvas-lod.js`, `canvas-frames.js`, `canvas-mindmap.js`, `canvas-promote.js`, `canvas-convo.js`, `canvas-interop.js` |
 | Feature panels | `ontology-graph.js` (TBox graph), `federation.js` (collab/inbox panels), `copilot.js`, `sparql-console.js`, `vfs-browser.js`, `settings.js` |
 
@@ -191,7 +191,7 @@ Mental Models are pluggable domain schemas containing:
 
 | Model | Domain |
 |-------|--------|
-| `basic-pkm` | Starter PKM: Notes, Projects, Concepts, Persons |
+| `basic-pkm` | Starter PKM: Notes, Projects, Concepts, Persons, Tasks, Events (with `wgs84:lat`/`wgs84:long` map seed pins) |
 | `zettelkasten` | Zettelkasten note-taking (fleeting/literature/permanent notes) |
 | `research` | Research workflow (papers, claims, research questions) |
 | `crm` | Contacts, companies, deals, interactions |
