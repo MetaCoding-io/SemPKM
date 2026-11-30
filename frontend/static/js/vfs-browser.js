@@ -173,6 +173,9 @@
     if (customMounts.length > 0) {
       customMounts.forEach(function (mount) {
         var strategyLabel = mount.strategy.replace(/-/g, ' ').replace('by ', 'by-');
+        if (mount.read_only) {
+          strategyLabel += ' · read-only';
+        }
         var mountNode = createNode({
           label: mount.name,
           icon: _mountStrategyIcon(mount.strategy),
@@ -203,6 +206,9 @@
    * Return a Lucide icon name based on the mount strategy.
    */
   function _mountStrategyIcon(strategy) {
+    if (strategy && (strategy === 'template' || strategy.indexOf('template:') === 0)) {
+      return 'folder-tree';
+    }
     switch (strategy) {
       case 'by-type': return 'shapes';
       case 'by-date': return 'calendar';
@@ -305,6 +311,11 @@
       '<div class="vfs-loading-spinner" style="width:12px;height:12px"></div>' +
       '<span>Loading...</span></div>';
 
+    if (strategy && (strategy === 'template' || strategy.indexOf('template:') === 0)) {
+      _loadTemplateMountLevel(container, mountId, '', 1);
+      return;
+    }
+
     apiFetch('/browser/explorer/tree?mode=mount:' + encodeURIComponent(mountId), { credentials: 'include', silent: true })
       .then(function (r) { return r.text(); })
       .then(function (html) {
@@ -334,6 +345,73 @@
         container.innerHTML =
           '<div class="vfs-tree-loading" style="padding:4px 0 4px 24px;font-size:12px;color:var(--color-danger)">Failed to load</div>';
         console.error('Mount tree load error:', err);
+      });
+  }
+
+  function _loadTemplateMountLevel(container, mountId, relPath, level) {
+    var url = '/api/vfs/mounts/' + encodeURIComponent(mountId) + '/tree?path=' + encodeURIComponent(relPath || '');
+    apiFetch(url, { credentials: 'include', silent: true })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        container.innerHTML = '';
+        var folders = data.folders || [];
+        var files = data.files || [];
+
+        folders.forEach(function (fname) {
+          var nextPath = relPath ? (relPath + '/' + fname) : fname;
+          var folderNode = createNode({
+            label: fname,
+            icon: 'folder',
+            iconClass: 'vfs-tree-icon--folder',
+            expandable: true,
+            level: level,
+            expanded: false
+          });
+          var childContainer = folderNode.querySelector('.vfs-tree-children');
+          var folderRow = folderNode.querySelector('.vfs-tree-row');
+          var loaded = false;
+          folderRow.addEventListener('click', function () {
+            if (loaded) return;
+            loaded = true;
+            childContainer.innerHTML =
+              '<div class="vfs-tree-loading" style="padding:4px 0 4px 24px;font-size:12px">' +
+              '<div class="vfs-loading-spinner" style="width:12px;height:12px"></div>' +
+              '<span>Loading...</span></div>';
+            _loadTemplateMountLevel(childContainer, mountId, nextPath, level + 1);
+          });
+          container.appendChild(folderNode);
+        });
+
+        files.forEach(function (fileInfo) {
+          var fileNode = createNode({
+            label: fileInfo.filename,
+            icon: 'file-text',
+            iconClass: 'vfs-tree-icon--file',
+            expandable: false,
+            level: level
+          });
+          var row = fileNode.querySelector('.vfs-tree-row');
+          row.addEventListener('click', function () {
+            if (typeof window.SemPKM.openTab === 'function') {
+              window.SemPKM.openTab(fileInfo.iri, fileInfo.label);
+            } else {
+              window.location.href = '/browser/object/' + encodeURIComponent(fileInfo.iri);
+            }
+          });
+          row.style.cursor = 'pointer';
+          container.appendChild(fileNode);
+        });
+
+        if (folders.length === 0 && files.length === 0) {
+          container.innerHTML =
+            '<div class="vfs-tree-loading" style="padding:4px 0 4px 24px;font-size:12px;opacity:0.6">Empty folder</div>';
+        }
+        if (typeof lucide !== 'undefined') lucide.createIcons({ root: container });
+      })
+      .catch(function (err) {
+        container.innerHTML =
+          '<div class="vfs-tree-loading" style="padding:4px 0 4px 24px;font-size:12px;color:var(--color-danger)">Failed to load</div>';
+        console.error('Template mount tree load error:', err);
       });
   }
 

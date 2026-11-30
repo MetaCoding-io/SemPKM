@@ -3,7 +3,6 @@
 Each object is presented as a .md file with YAML frontmatter containing
 metadata (type IRI, object IRI, label, key properties) and a Markdown body
 from the object's body predicate.
-from app.rdf.namespaces import CURRENT_GRAPH
 
 Write path (PUT):
   begin_write() returns a BytesIO buffer.
@@ -23,6 +22,7 @@ from wsgidav.dav_error import DAVError, HTTP_FORBIDDEN
 
 import frontmatter
 
+from app.rdf.namespaces import CURRENT_GRAPH
 from app.triplestore.sync_client import SyncTriplestoreClient
 
 logger = logging.getLogger(__name__)
@@ -199,15 +199,16 @@ class ResourceFile(DAVNonCollection):
     # --- Write path: PUT body edits only ---
 
     def begin_write(self, *, content_type=None) -> io.BytesIO:
-        """Start a PUT write cycle. Returns a BytesIO buffer for wsgidav to fill.
+        """Start a PUT write cycle. Returns a DavWriteBuffer for wsgidav to fill.
 
-        wsgidav streams the request body into the returned buffer. After streaming
-        completes, wsgidav calls end_write() to commit the change.
-
-        ETag concurrency (If-Match) has already been validated by wsgidav
-        before this method is called — no manual check needed here.
+        Enforces user role (owner/member) and token write scope before
+        accepting PUT payload bytes.
         """
-        self._write_buffer = io.BytesIO()
+        from app.vfs.auth import check_webdav_write_permission
+        from app.vfs.write import DavWriteBuffer
+
+        check_webdav_write_permission(self.environ)
+        self._write_buffer = DavWriteBuffer()
         return self._write_buffer
 
     def end_write(self, *, with_errors: bool) -> None:
@@ -221,12 +222,17 @@ class ResourceFile(DAVNonCollection):
         """
         if with_errors or self._write_buffer is None:
             # Something went wrong during streaming — abandon the write
+            if self._write_buffer is not None:
+                self._write_buffer.release()
             self._write_buffer = None
             return
 
+        from app.vfs.auth import check_webdav_write_permission
         from app.vfs.write import parse_dav_put_body, write_body_via_event_store
 
-        raw_bytes = self._write_buffer.getvalue()
+        check_webdav_write_permission(self.environ)
+
+        raw_bytes = self._write_buffer.release()
         self._write_buffer = None
 
         # Strip frontmatter; extract Markdown body only

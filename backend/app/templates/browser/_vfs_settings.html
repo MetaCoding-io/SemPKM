@@ -2,6 +2,7 @@
    api_tokens = list[ApiToken] (id, name, created_at)
    webdav_endpoint = str (full URL to /dav/)
 #}
+<link rel="stylesheet" href="{{ 'vfs-mounts.css' | asset_url }}">
 
 <!-- Section 1: WebDAV Mount Endpoint -->
 <div class="vfs-endpoint-row">
@@ -103,8 +104,25 @@
           <option value="by-date">By Date (year/month folders)</option>
           <option value="by-tag">By Tag (one folder per tag value)</option>
           <option value="by-property">By Property (group by any property)</option>
+          <option value="template">Custom Path Template (user-defined pattern)</option>
         </select>
         <button type="button" id="add-chain-level-btn" class="btn-sm btn-secondary" data-action="mount-add-chain-level" title="Add another nesting level (max 3)">+ Add level</button>
+      </div>
+    </div>
+
+    <!-- Custom Path Template (shown when strategy == "template") -->
+    <div class="mount-form-row" id="mount-path-template-row" style="display:none">
+      <label class="mount-form-label" for="mount-path-template">Path Template</label>
+      <input type="text" id="mount-path-template" class="settings-text-input"
+             placeholder="{type}/{year}/{slug}.md" maxlength="255">
+      <div class="mount-form-hint">
+        Variables: <code>{type}</code>, <code>{year}</code>, <code>{month}</code>, <code>{day}</code>, <code>{date}</code>,
+        <code>{slug}</code>, <code>{label}</code>, <code>{id}</code>, <code>{tag}</code>, <code>{property:name}</code>
+      </div>
+      <div class="mount-template-presets">
+        <button type="button" class="btn-sm btn-secondary" data-action="call" data-fn="applyTemplatePreset" data-arg0="{type}/{year}/{slug}.md">{type}/{year}/{slug}.md</button>
+        <button type="button" class="btn-sm btn-secondary" data-action="call" data-fn="applyTemplatePreset" data-arg0="{property:status}/{label}.md">{property:status}/{label}.md</button>
+        <button type="button" class="btn-sm btn-secondary" data-action="call" data-fn="applyTemplatePreset" data-arg0="{year}/{month}/{slug}.md">{year}/{month}/{slug}.md</button>
       </div>
     </div>
 
@@ -138,7 +156,7 @@
     </div>
 
     <!-- Filename template -->
-    <div class="mount-form-row">
+    <div class="mount-form-row" id="mount-filename-template-row">
       <label class="mount-form-label" for="mount-filename-template">Filename template</label>
       <input type="text" id="mount-filename-template" class="settings-text-input"
              placeholder="{title} — or {date}-{title}, {type}/{title}, etc.">
@@ -178,6 +196,14 @@
       </select>
     </div>
 
+    <div class="mount-form-row">
+      <label class="mount-form-label" for="mount-read-only">Access Mode</label>
+      <label class="mount-checkbox-label">
+        <input type="checkbox" id="mount-read-only">
+        <span>Read-only mount (reject WebDAV writes with 403 Forbidden)</span>
+      </label>
+    </div>
+
     <!-- Preview area -->
     <div id="mount-preview" class="mount-preview" style="display:none">
       <span class="mount-preview-label">Preview</span>
@@ -193,10 +219,12 @@
 
   <!-- Active mounts list -->
   <div id="mount-list" class="mount-list">
-    <span class="settings-label" style="margin-top:var(--spacing-lg)">All Mounts</span>
+    <span class="settings-label mount-list-heading">All Mounts</span>
     <div id="mount-list-items"></div>
   </div>
 </div>
+
+<script src="{{ 'vfs-mounts.js' | asset_url }}" defer></script>
 
 <script>
 function vfsSubmitTokenForm(e) {

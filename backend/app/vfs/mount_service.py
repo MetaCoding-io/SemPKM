@@ -35,11 +35,13 @@ SPARQL_SCOPE = f"{NS_SEMPKM}sparqlScope"
 SCOPE_QUERY = f"{NS_SEMPKM}scopeQuery"
 TYPE_FILTER = f"{NS_SEMPKM}typeFilter"
 FILENAME_TEMPLATE = f"{NS_SEMPKM}filenameTemplate"
+PATH_TEMPLATE = f"{NS_SEMPKM}pathTemplate"
+READ_ONLY = f"{NS_SEMPKM}readOnly"
 CREATED_BY = f"{NS_SEMPKM}createdBy"
 VISIBILITY = f"{NS_SEMPKM}visibility"
 CREATED_AT = f"{NS_SEMPKM}createdAt"
 
-# Valid strategies
+# Valid base enum strategies (kept for backward compatibility)
 VALID_STRATEGIES = {"flat", "by-type", "by-date", "by-tag", "by-property"}
 
 # Path validation regex: lowercase letters, digits, hyphens; must start with letter or digit
@@ -58,26 +60,44 @@ class MountDefinition:
     id: str  # UUID string
     name: str
     path: str  # URL-safe prefix for the mount directory
-    strategy: str  # one of VALID_STRATEGIES
+    strategy: str  # registered strategy name, pipe-chain, or "template"
     group_by_property: str | None = None
     date_property: str | None = None
     sparql_scope: str = "all"
     scope_query: str | None = None
     type_filter: list[str] | None = None
     filename_template: str | None = None
+    path_template: str | None = None
+    read_only: bool = False
     created_by: str = ""  # user URN (urn:sempkm:user:{uuid})
     visibility: str = "personal"  # "shared" or "personal"
     created_at: str = ""  # ISO datetime string
 
     @property
+    def is_template(self) -> bool:
+        """True if this mount uses a template-driven path strategy."""
+        return self.strategy == "template" or self.strategy.startswith("template:")
+
+    @property
+    def effective_path_template(self) -> str | None:
+        """Return the effective path template for template-driven mounts."""
+        if self.path_template:
+            return self.path_template
+        if self.strategy.startswith("template:"):
+            return self.strategy[len("template:"):]
+        return None
+
+    @property
     def strategy_chain(self) -> list[str]:
         """Parse strategy into ordered list. Single = ['by-tag'], chain = ['by-tag', 'by-date']."""
+        if self.is_template:
+            return [self.strategy]
         return self.strategy.split("|")
 
     @property
     def is_chain(self) -> bool:
         """True if strategy is a multi-level chain."""
-        return "|" in self.strategy
+        return "|" in self.strategy and not self.is_template
 
     def to_dict(self) -> dict:
         """Serialize to JSON-compatible dict."""
@@ -92,6 +112,8 @@ class MountDefinition:
             "scope_query": self.scope_query,
             "type_filter": self.type_filter,
             "filename_template": self.filename_template,
+            "path_template": self.effective_path_template,
+            "read_only": self.read_only,
             "created_by": self.created_by,
             "visibility": self.visibility,
             "created_at": self.created_at,
@@ -102,35 +124,22 @@ class MountDefinition:
         return result
 
 
-# ── Chain Validation Helper ──────────────────────────────────────────
+# ── Chain & Strategy Validation Helper ──────────────────────────────
 
-def _validate_strategy_chain(strategy: str) -> None:
-    """Validate a strategy string, including pipe-delimited chains.
+def _validate_strategy_chain(strategy: str, path_template: str | None = None) -> None:
+    """Validate a strategy string, including pipe-delimited chains and templates.
 
     Rules:
-    - Each segment must be a valid strategy name
-    - Maximum 3 levels in a chain
-    - No empty segments
+    - Accepts registered strategies (``flat``, ``by-type``, ``by-date``,
+      ``by-tag``, ``by-property``, ``template``, or ``template:<pattern>``)
+    - Maximum 3 levels in a chain; no empty segments
+    - Template strategy requires a valid, traversal-safe ``path_template``
 
     Raises ValueError with a descriptive message on failure.
     """
-    segments = strategy.split("|")
-    if len(segments) > 3:
-        raise ValueError(
-            f"Strategy chain too long ({len(segments)} levels). "
-            f"Maximum is 3 levels. Got: '{strategy}'"
-        )
-    for i, seg in enumerate(segments):
-        seg = seg.strip()
-        if not seg:
-            raise ValueError(
-                f"Empty strategy segment at position {i + 1} in chain '{strategy}'."
-            )
-        if seg not in VALID_STRATEGIES:
-            raise ValueError(
-                f"Invalid strategy '{seg}' at position {i + 1} in chain '{strategy}'. "
-                f"Must be one of: {', '.join(sorted(VALID_STRATEGIES))}"
-            )
+    from app.vfs.template_strategy import parse_strategy_and_template
+
+    parse_strategy_and_template(strategy, path_template)
 
 
 # ── Path Validation Helper ───────────────────────────────────────────
@@ -219,7 +228,7 @@ class SyncMountService:
             f"""
             SELECT ?mount ?name ?path ?strategy ?groupByProp ?dateProp
                    ?scope ?scopeQuery ?createdBy ?visibility ?createdAt
-                   ?filenameTemplate
+                   ?filenameTemplate ?pathTemplate ?readOnly
             FROM <{GRAPH_MOUNTS}>
             WHERE {{
               ?mount a <{NS_SEMPKM}MountSpec> ;
@@ -234,6 +243,8 @@ class SyncMountService:
               OPTIONAL {{ ?mount <{SCOPE_QUERY}> ?scopeQuery }}
               OPTIONAL {{ ?mount <{CREATED_AT}> ?createdAt }}
               OPTIONAL {{ ?mount <{FILENAME_TEMPLATE}> ?filenameTemplate }}
+              OPTIONAL {{ ?mount <{PATH_TEMPLATE}> ?pathTemplate }}
+              OPTIONAL {{ ?mount <{READ_ONLY}> ?readOnly }}
               FILTER(
                 ?visibility = "shared" ||
                 ?createdBy = <{user_iri}>
@@ -271,7 +282,7 @@ class SyncMountService:
             f"""
             SELECT ?name ?path ?strategy ?groupByProp ?dateProp
                    ?scope ?scopeQuery ?createdBy ?visibility ?createdAt
-                   ?filenameTemplate
+                   ?filenameTemplate ?pathTemplate ?readOnly
                    (GROUP_CONCAT(DISTINCT ?tf; separator="|") AS ?typeFilters)
             FROM <{GRAPH_MOUNTS}>
             WHERE {{
@@ -288,10 +299,12 @@ class SyncMountService:
               OPTIONAL {{ <{mount_iri}> <{CREATED_AT}> ?createdAt }}
               OPTIONAL {{ <{mount_iri}> <{TYPE_FILTER}> ?tf }}
               OPTIONAL {{ <{mount_iri}> <{FILENAME_TEMPLATE}> ?filenameTemplate }}
+              OPTIONAL {{ <{mount_iri}> <{PATH_TEMPLATE}> ?pathTemplate }}
+              OPTIONAL {{ <{mount_iri}> <{READ_ONLY}> ?readOnly }}
             }}
             GROUP BY ?name ?path ?strategy ?groupByProp ?dateProp
                      ?scope ?scopeQuery ?createdBy ?visibility ?createdAt
-                     ?filenameTemplate
+                     ?filenameTemplate ?pathTemplate ?readOnly
             LIMIT 1
             """
         )
@@ -302,6 +315,7 @@ class SyncMountService:
         b = bindings[0]
         tf_raw = b.get("typeFilters", {}).get("value", "")
         type_filter = [s for s in tf_raw.split("|") if s] or None
+        read_only_raw = str(b.get("readOnly", {}).get("value", "")).lower()
         return MountDefinition(
             id=mount_id,
             name=b["name"]["value"],
@@ -313,6 +327,8 @@ class SyncMountService:
             scope_query=b.get("scopeQuery", {}).get("value"),
             type_filter=type_filter,
             filename_template=b.get("filenameTemplate", {}).get("value"),
+            path_template=b.get("pathTemplate", {}).get("value"),
+            read_only=(read_only_raw == "true"),
             created_by=b["createdBy"]["value"],
             visibility=b["visibility"]["value"],
             created_at=b.get("createdAt", {}).get("value", ""),
@@ -324,7 +340,7 @@ class SyncMountService:
             f"""
             SELECT ?mount ?name ?strategy ?groupByProp ?dateProp
                    ?scope ?scopeQuery ?createdBy ?visibility ?createdAt
-                   ?filenameTemplate
+                   ?filenameTemplate ?pathTemplate ?readOnly
                    (GROUP_CONCAT(DISTINCT ?tf; separator="|") AS ?typeFilters)
             FROM <{GRAPH_MOUNTS}>
             WHERE {{
@@ -341,10 +357,12 @@ class SyncMountService:
               OPTIONAL {{ ?mount <{CREATED_AT}> ?createdAt }}
               OPTIONAL {{ ?mount <{TYPE_FILTER}> ?tf }}
               OPTIONAL {{ ?mount <{FILENAME_TEMPLATE}> ?filenameTemplate }}
+              OPTIONAL {{ ?mount <{PATH_TEMPLATE}> ?pathTemplate }}
+              OPTIONAL {{ ?mount <{READ_ONLY}> ?readOnly }}
             }}
             GROUP BY ?mount ?name ?strategy ?groupByProp ?dateProp
                      ?scope ?scopeQuery ?createdBy ?visibility ?createdAt
-                     ?filenameTemplate
+                     ?filenameTemplate ?pathTemplate ?readOnly
             LIMIT 1
             """
         )
@@ -357,6 +375,7 @@ class SyncMountService:
         mount_id = mount_iri.replace(NS_MOUNT, "") if mount_iri.startswith(NS_MOUNT) else mount_iri
         tf_raw = b.get("typeFilters", {}).get("value", "")
         type_filter = [s for s in tf_raw.split("|") if s] or None
+        read_only_raw = str(b.get("readOnly", {}).get("value", "")).lower()
         return MountDefinition(
             id=mount_id,
             name=b["name"]["value"],
@@ -368,6 +387,8 @@ class SyncMountService:
             scope_query=b.get("scopeQuery", {}).get("value"),
             type_filter=type_filter,
             filename_template=b.get("filenameTemplate", {}).get("value"),
+            path_template=b.get("pathTemplate", {}).get("value"),
+            read_only=(read_only_raw == "true"),
             created_by=b["createdBy"]["value"],
             visibility=b["visibility"]["value"],
             created_at=b.get("createdAt", {}).get("value", ""),
@@ -379,12 +400,16 @@ class SyncMountService:
         Generates UUID and timestamp, validates path, and inserts RDF triples.
         Raises ValueError on validation failure.
         """
+        from app.vfs.template_strategy import parse_strategy_and_template
+
         # Generate ID and timestamp
         mount.id = str(uuid.uuid4())
         mount.created_at = datetime.now(UTC).isoformat()
 
-        # Validate strategy (supports pipe-delimited chains)
-        _validate_strategy_chain(mount.strategy)
+        # Validate strategy (supports pipe-delimited chains & templates)
+        mount.strategy, mount.path_template = parse_strategy_and_template(
+            mount.strategy, mount.path_template
+        )
 
         # Validate path
         _validate_mount_path(mount.path, self._client)
@@ -425,6 +450,14 @@ class SyncMountService:
             triples.append(
                 f'<{mount_iri}> <{FILENAME_TEMPLATE}> "{sparql_escape_string(mount.filename_template)}"'
             )
+        if mount.path_template:
+            triples.append(
+                f'<{mount_iri}> <{PATH_TEMPLATE}> "{sparql_escape_string(mount.path_template)}"'
+            )
+        if mount.read_only:
+            triples.append(
+                f'<{mount_iri}> <{READ_ONLY}> "true"^^<http://www.w3.org/2001/XMLSchema#boolean>'
+            )
 
         sparql = f"""
         INSERT DATA {{
@@ -447,6 +480,8 @@ class SyncMountService:
         Deletes all existing triples for the mount and re-inserts with updates applied.
         Returns the updated MountDefinition or raises ValueError.
         """
+        from app.vfs.template_strategy import parse_strategy_and_template
+
         existing = self.get_mount_by_id(mount_id)
         if existing is None:
             raise ValueError(f"Mount '{mount_id}' not found.")
@@ -470,11 +505,17 @@ class SyncMountService:
             existing.type_filter = updates["type_filter"]
         if "filename_template" in updates:
             existing.filename_template = updates["filename_template"]
+        if "path_template" in updates:
+            existing.path_template = updates["path_template"]
+        if "read_only" in updates and updates["read_only"] is not None:
+            existing.read_only = bool(updates["read_only"])
         if "visibility" in updates:
             existing.visibility = updates["visibility"]
 
-        # Validate strategy if changed (supports pipe-delimited chains)
-        _validate_strategy_chain(existing.strategy)
+        # Validate strategy if changed (supports pipe-delimited chains & templates)
+        existing.strategy, existing.path_template = parse_strategy_and_template(
+            existing.strategy, existing.path_template
+        )
 
         # Validate path if changed
         if "path" in updates:
@@ -526,6 +567,14 @@ class SyncMountService:
             triples.append(
                 f'<{mount_iri}> <{FILENAME_TEMPLATE}> "{sparql_escape_string(existing.filename_template)}"'
             )
+        if existing.path_template:
+            triples.append(
+                f'<{mount_iri}> <{PATH_TEMPLATE}> "{sparql_escape_string(existing.path_template)}"'
+            )
+        if existing.read_only:
+            triples.append(
+                f'<{mount_iri}> <{READ_ONLY}> "true"^^<http://www.w3.org/2001/XMLSchema#boolean>'
+            )
 
         insert_sparql = f"""
         INSERT DATA {{
@@ -574,6 +623,7 @@ class SyncMountService:
             if mount_iri.startswith(NS_MOUNT)
             else mount_iri
         )
+        read_only_raw = str(b.get("readOnly", {}).get("value", "")).lower()
         return MountDefinition(
             id=mount_id,
             name=b["name"]["value"],
@@ -584,6 +634,8 @@ class SyncMountService:
             sparql_scope=b.get("scope", {}).get("value", "all"),
             scope_query=b.get("scopeQuery", {}).get("value"),
             filename_template=b.get("filenameTemplate", {}).get("value"),
+            path_template=b.get("pathTemplate", {}).get("value"),
+            read_only=(read_only_raw == "true"),
             created_by=b["createdBy"]["value"],
             visibility=b["visibility"]["value"],
             created_at=b.get("createdAt", {}).get("value", ""),

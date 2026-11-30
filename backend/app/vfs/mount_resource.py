@@ -177,6 +177,9 @@ class MountedResourceFile(DAVNonCollection):
         object_label: str,
         type_iri: str,
         event_store=None,
+        *,
+        read_only: bool = False,
+        mount_id: str | None = None,
     ) -> None:
         super().__init__(path, environ)
         self._client = client
@@ -184,6 +187,8 @@ class MountedResourceFile(DAVNonCollection):
         self._object_label = object_label
         self._type_iri = type_iri
         self._event_store = event_store
+        self._read_only = bool(read_only)
+        self._mount_id = mount_id
         self._cached_content: bytes | None = None
         self._write_buffer: io.BytesIO | None = None
 
@@ -311,8 +316,15 @@ class MountedResourceFile(DAVNonCollection):
     # --- Write path ---
 
     def begin_write(self, *, content_type=None) -> io.BytesIO:
-        """Start PUT write cycle."""
-        self._write_buffer = io.BytesIO()
+        """Start PUT write cycle after verifying write auth and read-only guard."""
+        from app.vfs.auth import check_webdav_write_permission
+        from app.vfs.write import DavWriteBuffer
+
+        check_webdav_write_permission(
+            self.environ,
+            read_only_mount=self._read_only,
+        )
+        self._write_buffer = DavWriteBuffer()
         return self._write_buffer
 
     def end_write(self, *, with_errors: bool) -> None:
@@ -323,10 +335,19 @@ class MountedResourceFile(DAVNonCollection):
         for body changes.
         """
         if with_errors or self._write_buffer is None:
+            if self._write_buffer is not None:
+                self._write_buffer.release()
             self._write_buffer = None
             return
 
-        raw_bytes = self._write_buffer.getvalue()
+        from app.vfs.auth import check_webdav_write_permission
+
+        check_webdav_write_permission(
+            self.environ,
+            read_only_mount=self._read_only,
+        )
+
+        raw_bytes = self._write_buffer.release()
         self._write_buffer = None
 
         try:
@@ -379,15 +400,27 @@ class MountedResourceFile(DAVNonCollection):
                 list(changed_props.keys()),
                 user_id,
             )
+            from app.vfs.cache import clear_mount_cache
+            clear_mount_cache()
 
         # Diff and write body
         if new_body != old_body:
+            body_predicate = next(
+                (
+                    s.path
+                    for s in shapes
+                    if s.path.rsplit("/", 1)[-1].rsplit("#", 1)[-1].rsplit(":", 1)[-1]
+                    in _BODY_LOCAL_NAMES
+                ),
+                None,
+            )
             write_body_via_event_store(
                 object_iri=self._object_iri,
                 body=new_body,
                 event_store=self._event_store,
                 user_iri=user_iri_str,
                 user_role=user_role,
+                body_predicate=body_predicate,
             )
             logger.info(
                 "DAV PUT committed body.set for %s (user=%s)",

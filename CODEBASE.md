@@ -123,7 +123,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 | `obsidian` | Obsidian vault import (ZIP upload, scan, frontmatter date sanitization, two-pass executor, streaming progress) |
 | `notion` | Notion workspace ZIP import (scanner, models, router) |
 | `rdf_import` | Generic RDF data import: format detection, parsing, subject extraction |
-| `vfs` | Virtual filesystem / WebDAV (file browser, collections, resources) |
+| `vfs` | Virtual filesystem / WebDAV (file browser, collections, resources, write auth & read-only guards, pluggable/template mount strategies) |
 | `context` | Context awareness: user location/activity/time tracking (feeds mobile + overlay) |
 | `persona` | Workspace persona management (named layout/sidebar/explorer configurations) |
 | `favorites` | Starred objects (SQLAlchemy model) |
@@ -145,9 +145,9 @@ Vanilla JS modules under `frontend/static/js/` (IIFE, `window.SemPKM` namespace)
 | Editing | `editor.js` (writing-surface CodeMirror 6 + `[[wikilink]]` autocomplete with "Create Note" + command dispatch), `markdown-render.js` (marked.js + DOMPurify + `[[wikilink]]` resolution/"Create Note" popover + `![[embed]]` transclusion with cycle/depth guard), `recurrence-editor.js`, `column-prefs.js` |
 | View renderers | `graph.js` (Cytoscape with Explorer-matched colors, side halo labels, hover/selection edge labels, auto-fit, Claims/Evidence Argument layout), `graph-3d.js` (WebGL 3D force graph via lazy `vendor-graph-3d`), `tree-view.js` (Zettel Tree Viewer with Folgezettel chain highlight, detail pane, Train focus mode, and WAI-ARIA keyboard navigation), `timeline.js` (Frappe Gantt with bar-click tab/right-pane open, drag reschedule, hover tooltips), `kanban.js`, `calendar.js`, `okr.js`, `bmc.js`, `quadrant.js`, `decision-matrix.js` |
 | Spatial Canvas 2.1 | `canvas.js` (island bootstrap shell) + 12 modular files under `frontend/static/js/canvas/`: `canvas-state.js`, `canvas-viewport.js`, `canvas-edges.js`, `canvas-nodes.js`, `canvas-embeds.js`, `canvas-engine.js`, `canvas-lod.js`, `canvas-frames.js`, `canvas-mindmap.js`, `canvas-promote.js`, `canvas-convo.js`, `canvas-interop.js` |
-| Feature panels | `ontology-graph.js` (TBox graph), `federation.js` (collab/inbox panels), `copilot.js`, `sparql-console.js`, `vfs-browser.js`, `settings.js` |
+| Feature panels | `ontology-graph.js` (TBox graph), `federation.js` (collab/inbox panels), `copilot.js`, `sparql-console.js`, `vfs-browser.js`, `vfs-mounts.js`, `settings.js` |
 
-CSS under `frontend/static/css/` follows the same split: base (`style.css`, `theme.css` — light/dark tokens), workspace (`workspace.css`, `workspace-home.css`, `dockview-sempkm-bridge.css`, `forms.css`, `views.css`), and one file per feature panel/renderer (`canvas.css`, `federation.css`, `copilot.css`, `explorer-config.css`, `okr.css`, `bmc.css`, `quadrant.css`, `decision-matrix.css`, `tree-view.css`, `context-indicator.css`, `import.css`, `research-workflow.css`, `vfs-browser.css`, `settings.css`).
+CSS under `frontend/static/css/` follows the same split: base (`style.css`, `theme.css` — light/dark tokens), workspace (`workspace.css`, `workspace-home.css`, `dockview-sempkm-bridge.css`, `forms.css`, `views.css`), and one file per feature panel/renderer (`canvas.css`, `federation.css`, `copilot.css`, `explorer-config.css`, `okr.css`, `bmc.css`, `quadrant.css`, `decision-matrix.css`, `tree-view.css`, `context-indicator.css`, `import.css`, `research-workflow.css`, `vfs-browser.css`, `vfs-mounts.css`, `settings.css`).
 
 ---
 
