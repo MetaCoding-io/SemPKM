@@ -87,6 +87,8 @@ At the top of every object tab is a toolbar showing:
 - A **Save** button (filled primary action, hidden in read mode, visible while editing the Markdown body).
 - A **Delete** button (trash icon, destructive action).
 
+![Split-pane PDF Paper Reader with inline Claim extraction](images/31-research-paper-reader.png)
+
 ### Markdown Body (Primary Content)
 
 The read view is **markdown-first**: the object's Markdown body content is rendered prominently as styled HTML at the top of the view. This puts your free-form writing front and center. The rendering supports full Markdown syntax including:
@@ -147,6 +149,8 @@ To edit an object's structured SHACL properties without leaving your reading or 
 1. Click **Edit Properties** in the object toolbar.
 2. A slide-over **Properties** sheet opens on the right edge of the tab, rendering the full SHACL-driven property form (identical in structure to the create form and pre-populated with the object's current values).
 3. Edit any fields, then click **Save** (filled primary Teal button) to commit changes and close the sheet, or **Cancel** (ghost button) / `Escape` to close without saving. If you have unsaved property edits, a confirmation dialog protects against accidental discard.
+
+![Slide-over Properties sheet](images/29-properties-sheet.png)
 
 ### SHACL Helptext
 

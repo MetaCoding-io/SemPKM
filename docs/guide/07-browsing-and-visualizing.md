@@ -490,6 +490,8 @@ Open **3D Graph View** from the **VIEWS** section in the Explorer sidebar. Like 
 
 ## Zettel Tree View (Trains of Thought)
 
+![Zettel Tree View showing Folgezettel trains of thought](images/30-zettel-tree.png)
+
 Zettel Tree View displays Zettelkasten permanent notes (`zk:PermanentNote` or any type declaring `zk:sequenceId`) as a branching Folgezettel tree ordered by Luhmann-style sequence IDs (`4 → 4.1 → 4.1b → 4.1b1 → 4.1b1a1`). The **Zettelkasten+** model ships a default **Trains of Thought** tree view (`zk:view-trains-of-thought`).
 
 ### Layout and Section Scoping
@@ -523,7 +525,9 @@ Each view you see in SemPKM is backed by a **view specification** stored as part
 - **Sort default** -- for table views, which column to sort by initially.
 - **Card title/subtitle** -- for card views, which properties map to the card's title and subtitle.
 
-You do not need to write view specifications yourself -- they come pre-packaged with Mental Models. The Basic PKM model includes 12 view specifications: a table, card, and graph view for each of its four types (Note, Concept, Project, Person).
+You do not need to write view specifications yourself -- they come pre-packaged with Mental Models. The Basic PKM model includes 12 view specifications: a table, card, and graph view for each of its four types (Note, Concept, Project, Person). Specialized models also provide dedicated custom renderers such as the interactive 9-block **Business Model Canvas**:
+
+![Business Model Canvas view](images/32-business-planning-bmc.png)
 
 For a deeper look at what Mental Models contain and how they shape your experience, see [Understanding Mental Models](09-understanding-mental-models.md).
 
