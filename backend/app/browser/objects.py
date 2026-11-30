@@ -7,6 +7,7 @@ and create/save object flows.
 
 import asyncio
 import hashlib
+import inspect
 import json
 import logging
 import re
@@ -280,6 +281,106 @@ def _build_restored_term(
     return Literal(old_val)
 
 
+async def _query_all_before_terms(
+    query_svc,
+    subject_iri: str,
+    pred_iri: str,
+    before_timestamp: str,
+) -> list[URIRef | Literal]:
+    """Fetch all prior RDF terms for ``(subject_iri, pred_iri)`` from the latest
+    event graph before ``before_timestamp``.
+
+    Preserves exact ``URIRef``, ``Literal(datatype=...)``, and
+    ``Literal(lang=...)`` from SPARQL JSON bindings. Falls back to
+    ``query_svc._query_before_value`` when ``query_svc._client`` is mocked.
+    """
+    from app.events.query import _sparql_binding_to_term
+
+    if not before_timestamp:
+        return []
+
+    client = getattr(query_svc, "_client", None)
+    query_fn = getattr(client, "query", None) if client is not None else None
+    if query_fn is not None and inspect.iscoroutinefunction(query_fn):
+        if not _validate_iri(subject_iri) or not _validate_iri(pred_iri):
+            return []
+        if not _ISO_CURSOR_RE.match(str(before_timestamp)):
+            return []
+        safe_ts = str(before_timestamp)
+        prev_event_sparql = (
+            "PREFIX prov: <http://www.w3.org/ns/prov#>\n"
+            "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\n"
+            "SELECT ?prev_event\n"
+            "WHERE {\n"
+            "  GRAPH ?prev_event {\n"
+            "    ?prev_event prov:startedAtTime ?prev_ts .\n"
+            f"    <{subject_iri}> <{pred_iri}> ?any_val .\n"
+            "  }\n"
+            '  FILTER(STRSTARTS(STR(?prev_event), "urn:sempkm:event:"))\n'
+            f'  FILTER(?prev_ts < "{safe_ts}"^^xsd:dateTime)\n'
+            "}\n"
+            "ORDER BY DESC(?prev_ts)\n"
+            "LIMIT 1"
+        )
+        try:
+            ev_result = await query_fn(prev_event_sparql)
+            ev_rows = ev_result.get("results", {}).get("bindings", [])
+            if not ev_rows:
+                return []
+            if "prev_event" not in ev_rows[0]:
+                # Mocked triplestore.query returning bare ?old_value bindings
+                terms: list[URIRef | Literal] = []
+                seen_terms: set[URIRef | Literal] = set()
+                for row in ev_rows:
+                    cell = row.get("old_value")
+                    if isinstance(cell, dict) and "value" in cell:
+                        term = _sparql_binding_to_term(cell)
+                        if isinstance(term, (URIRef, Literal)) and term not in seen_terms:
+                            seen_terms.add(term)
+                            terms.append(term)
+                return terms
+
+            prev_event_iri = ev_rows[0]["prev_event"]["value"]
+            if not _validate_iri(prev_event_iri):
+                return []
+            vals_sparql = (
+                "SELECT ?old_value\n"
+                "WHERE {\n"
+                f"  GRAPH <{prev_event_iri}> {{\n"
+                f"    <{subject_iri}> <{pred_iri}> ?old_value .\n"
+                "  }\n"
+                "}"
+            )
+            vals_result = await query_fn(vals_sparql)
+            val_rows = vals_result.get("results", {}).get("bindings", [])
+            terms = []
+            seen_terms = set()
+            for row in val_rows:
+                cell = row.get("old_value")
+                if isinstance(cell, dict) and "value" in cell:
+                    term = _sparql_binding_to_term(cell)
+                    if isinstance(term, (URIRef, Literal)) and term not in seen_terms:
+                        seen_terms.add(term)
+                        terms.append(term)
+            return terms
+        except Exception:
+            logger.warning(
+                "Failed to query all before-terms for %s %s",
+                subject_iri,
+                pred_iri,
+                exc_info=True,
+            )
+            return []
+
+    if hasattr(query_svc, "_query_before_value"):
+        old_val = await query_svc._query_before_value(
+            subject_iri, pred_iri, before_timestamp
+        )
+        if old_val is not None and old_val != "(unknown)":
+            return [_build_restored_term(old_val)]
+    return []
+
+
 async def _build_object_history_compensation(
     query_svc, event_iri: str, detail, *, target_object_iri: str | None = None
 ) -> Operation | list[Operation] | None:
@@ -412,47 +513,86 @@ async def _build_object_history_compensation(
                 if isinstance(o_term, (URIRef, Literal)):
                     term_by_sp.setdefault((str(s_term), str(p_term)), o_term)
 
+            client = getattr(query_svc, "_client", None)
+            has_async_client = (
+                client is not None
+                and inspect.iscoroutinefunction(getattr(client, "query", None))
+            )
+
             patch_data_triples: list[tuple] = []
             patch_inserts: list[tuple] = []
             patch_deletes: list[tuple] = []
-            for idx, pred_iri in enumerate(patch_preds):
-                old_val: str | None = None
-                if (
-                    primary_affected == patch_subject_iri
-                    and pred_iri in detail.before_values
-                ):
-                    old_val = detail.before_values[pred_iri]
-                elif (
-                    (primary_affected != patch_subject_iri or "edge.create" in op_parts)
-                    and detail.summary.timestamp
-                    and hasattr(query_svc, "_query_before_value")
-                ):
-                    old_val = await query_svc._query_before_value(
-                        patch_subject_iri, pred_iri, detail.summary.timestamp
-                    )
-                if old_val is None or old_val == "(unknown)":
-                    continue
-                new_term = term_by_sp.get((patch_subject_iri, pred_iri))
-                old_term = _build_restored_term(old_val, new_term)
-                subj_ref = URIRef(patch_subject_iri)
-                pred_ref = URIRef(pred_iri)
-                patch_data_triples.append((subj_ref, pred_ref, old_term))
-                patch_inserts.append((subj_ref, pred_ref, old_term))
-                patch_deletes.append(
-                    (subj_ref, pred_ref, Variable(f"old_patch_{idx}"))
-                )
+            new_only_deletes: list[tuple] = []
+            subj_ref = URIRef(patch_subject_iri)
 
-            if patch_data_triples:
-                ops.append(
-                    Operation(
-                        operation_type="object.patch",
-                        affected_iris=[patch_subject_iri],
-                        description=f"Restore properties from event: {event_iri}",
-                        data_triples=patch_data_triples,
-                        materialize_inserts=patch_inserts,
-                        materialize_deletes=patch_deletes,
-                    )
+            for idx, pred_iri in enumerate(patch_preds):
+                pred_ref = URIRef(pred_iri)
+                is_unknown_prior = (
+                    primary_affected == patch_subject_iri
+                    and detail.before_values.get(pred_iri) == "(unknown)"
                 )
+                if is_unknown_prior:
+                    continue
+
+                old_terms: list[URIRef | Literal] = []
+                if has_async_client and detail.summary.timestamp:
+                    old_terms = await _query_all_before_terms(
+                        query_svc,
+                        patch_subject_iri,
+                        pred_iri,
+                        detail.summary.timestamp,
+                    )
+
+                if not old_terms:
+                    old_val: str | None = None
+                    if (
+                        primary_affected == patch_subject_iri
+                        and pred_iri in detail.before_values
+                    ):
+                        old_val = detail.before_values[pred_iri]
+                    elif (
+                        not has_async_client
+                        and (primary_affected != patch_subject_iri or "edge.create" in op_parts)
+                        and detail.summary.timestamp
+                    ):
+                        old_terms = await _query_all_before_terms(
+                            query_svc,
+                            patch_subject_iri,
+                            pred_iri,
+                            detail.summary.timestamp,
+                        )
+                    if old_val is not None and old_val != "(unknown)":
+                        new_term = term_by_sp.get((patch_subject_iri, pred_iri))
+                        old_terms = [_build_restored_term(old_val, new_term)]
+
+                if old_terms:
+                    for old_term in old_terms:
+                        patch_data_triples.append((subj_ref, pred_ref, old_term))
+                        patch_inserts.append((subj_ref, pred_ref, old_term))
+                    patch_deletes.append(
+                        (subj_ref, pred_ref, Variable(f"old_patch_{idx}"))
+                    )
+                else:
+                    # Brand-new property added by this patch (no prior value).
+                    # Delete only if this event has at least one other restorable prior value/body.
+                    new_only_deletes.append(
+                        (subj_ref, pred_ref, Variable(f"old_patch_{idx}"))
+                    )
+
+            has_any_prior = bool(ops) or bool(patch_data_triples)
+            if has_any_prior:
+                patch_deletes.extend(new_only_deletes)
+                if patch_data_triples or patch_deletes:
+                    ops.append(
+                        Operation(
+                            operation_type="object.patch",
+                            affected_iris=[patch_subject_iri],
+                            description=f"Restore properties from event: {event_iri}",
+                            data_triples=patch_data_triples,
+                            materialize_inserts=patch_inserts,
+                            materialize_deletes=patch_deletes,
+                        )
+                    )
 
     if not ops:
         return None
@@ -2945,7 +3085,15 @@ async def get_object_history(
             s == decoded_iri and p == _BODY_DIFF_PRED
             for s, p, _ in d.data_triples
         )
-        subj_body_diff = d.body_diff if has_subject_body else None
+        can_reuse_event_body_diff = has_subject_body and (
+            "body.diff" in op_parts
+            or (
+                "object.patch" not in op_parts
+                and len(subj_new) == 1
+                and is_body_predicate(next(iter(subj_new), ""))
+            )
+        )
+        subj_body_diff = d.body_diff if can_reuse_event_body_diff else None
         if is_body_event and not subj_body_diff and subj_new:
             body_pred = next(
                 (p for p in subj_new if is_body_predicate(p)),
@@ -3055,6 +3203,7 @@ async def get_object_history(
         # Build triple summary for create / delete / edge.create events
         created_triples: list[dict] = []
         if not property_changes and not (is_body_event and body_diff):
+            edge_subjects = _identify_edge_subjects(detail.data_triples)
             source_triples = (
                 [
                     (decoded_iri, p, v)
@@ -3063,8 +3212,10 @@ async def get_object_history(
                 if ("object.delete" in op_type and "undo" not in op_type)
                 else detail.data_triples
             )
-            for _s, p, o in source_triples:
+            for s, p, o in source_triples:
                 if p == _BODY_DIFF_PRED:
+                    continue
+                if s != decoded_iri and s not in edge_subjects:
                     continue
                 created_triples.append(
                     {

@@ -1799,3 +1799,516 @@ class TestIteration3CompoundEventRestoreRealSparql:
         assert str(comp_both[0].data_triples[0][2]) == "Old Body"
         assert str(comp_both[1].data_triples[0][1]) == str(DCTERMS.title)
         assert str(comp_both[1].data_triples[0][2]) == "Old Title"
+
+
+# ---------------------------------------------------------------------------
+# Iteration 4: Challenger R3 Edge-Case Fixes (Real-SPARQL Regression Suite)
+# ---------------------------------------------------------------------------
+
+
+class _TitleFirstDatasetTriplestoreClient(_InMemoryDatasetTriplestoreClient):
+    """Test client that sorts data_sparql bindings so dcterms:title precedes body_pred."""
+
+    async def query(self, sparql: str) -> dict:
+        res = await super().query(sparql)
+        bindings = res.get("results", {}).get("bindings", [])
+        if bindings and all("p" in b and "s" in b and "o" in b for b in bindings):
+            bindings.sort(key=lambda b: b["p"]["value"])
+        return res
+
+
+class TestIteration4EdgeCaseFixesRealSparql:
+    async def test_real_sparql_body_set_object_patch_title_first_renders_true_body_diff(
+        self,
+    ):
+        import asyncio
+        import re
+
+        from app.commands.handlers.body_set import handle_body_set
+        from app.commands.handlers.object_create import handle_object_create
+        from app.commands.handlers.object_patch import handle_object_patch
+        from app.commands.schemas import (
+            BodySetParams,
+            ObjectCreateParams,
+            ObjectPatchParams,
+        )
+        from app.events.store import EventStore
+
+        client = _TitleFirstDatasetTriplestoreClient()
+        event_store = EventStore(client)
+        query_svc = EventQueryService(client)
+        body_pred = "urn:sempkm:model:basic-pkm:body"
+        user = _make_user()
+        user_iri = URIRef(f"urn:sempkm:user:{user.id}")
+
+        op_create = await handle_object_create(
+            ObjectCreateParams(
+                type="urn:sempkm:model:basic-pkm:Note",
+                properties={str(DCTERMS.title): "TitleE V1"},
+            ),
+            "https://example.org/data/",
+        )
+        obj_iri = op_create.affected_iris[0]
+        await event_store.commit([op_create], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        op_body_init = await handle_body_set(
+            BodySetParams(iri=obj_iri, body="BodyE V1", predicate=body_pred),
+            "https://example.org/data/",
+        )
+        await event_store.commit([op_body_init], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        op_patch = await handle_object_patch(
+            ObjectPatchParams(
+                iri=obj_iri,
+                properties={str(DCTERMS.title): "TitleE V2"},
+            ),
+            "https://example.org/data/",
+        )
+        op_body_v2 = await handle_body_set(
+            BodySetParams(iri=obj_iri, body="BodyE V2", predicate=body_pred),
+            "https://example.org/data/",
+        )
+        res_compound = await event_store.commit(
+            [op_patch, op_body_v2], performed_by=user_iri
+        )
+        ev_compound = str(res_compound.event_iri)
+
+        # Confirm the upstream EventQueryService trigger is reproduced:
+        # dcterms:title precedes body_pred so detail.body_diff has TitleE diff.
+        detail = await query_svc.get_event_detail(ev_compound)
+        assert detail is not None
+        assert list(detail.new_values.keys())[0] == str(DCTERMS.title)
+        assert any("TitleE V1" in line.get("text", "") for line in (detail.body_diff or []))
+
+        shapes_svc = MagicMock()
+        shapes_svc.get_labels_for_predicates = AsyncMock(
+            return_value={str(DCTERMS.title): "Title"}
+        )
+        shapes_svc.get_helptext_for_predicates = AsyncMock(return_value={})
+        label_svc = MagicMock()
+        label_svc.invalidate = MagicMock()
+        label_svc.resolve_batch = AsyncMock(return_value={obj_iri: "TitleE V2"})
+        vq = MagicMock()
+        vq.enqueue = AsyncMock()
+
+        app, engine, _ = await _make_test_app(
+            user=user,
+            triplestore_client=client,
+            shapes_service=shapes_svc,
+            event_store=event_store,
+            label_service=label_svc,
+            validation_queue=vq,
+        )
+        try:
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://t"
+            ) as http:
+                h_resp = await http.get(f"/browser/objects/{obj_iri}/history")
+                assert h_resp.status_code == 200
+                html = h_resp.text
+
+                # Body changes block must show BodyE V1 -> BodyE V2, NOT TitleE V1 -> TitleE V2
+                body_diff_match = re.search(
+                    rf'data-event-iri="{re.escape(ev_compound)}".*?'
+                    r'data-testid="history-body-diff"(.*?)</div>\s*</div>',
+                    html,
+                    re.DOTALL,
+                )
+                assert body_diff_match is not None
+                body_diff_html = body_diff_match.group(1)
+                assert "BodyE V1" in body_diff_html
+                assert "BodyE V2" in body_diff_html
+                assert "TitleE V1" not in body_diff_html
+                assert "TitleE V2" not in body_diff_html
+
+                # Property diff table must still display TitleE V1 -> TitleE V2
+                prop_diff_match = re.search(
+                    rf'data-event-iri="{re.escape(ev_compound)}".*?'
+                    r'data-testid="history-property-diff"(.*?)</table>',
+                    html,
+                    re.DOTALL,
+                )
+                assert prop_diff_match is not None
+                prop_diff_html = prop_diff_match.group(1)
+                assert "TitleE V1" in prop_diff_html
+                assert "TitleE V2" in prop_diff_html
+        finally:
+            await engine.dispose()
+
+    async def test_real_sparql_mixed_patch_and_body_patch_with_new_property_removes_new_property_on_restore(
+        self,
+    ):
+        import asyncio
+
+        from app.commands.handlers.body_set import handle_body_set
+        from app.commands.handlers.object_create import handle_object_create
+        from app.commands.handlers.object_patch import handle_object_patch
+        from app.commands.schemas import (
+            BodySetParams,
+            ObjectCreateParams,
+            ObjectPatchParams,
+        )
+        from app.events.store import EventStore
+
+        client = _InMemoryDatasetTriplestoreClient()
+        event_store = EventStore(client)
+        body_pred = "urn:sempkm:model:basic-pkm:body"
+        user = _make_user()
+        user_iri = URIRef(f"urn:sempkm:user:{user.id}")
+
+        # Object A: object.patch modifying title + adding brand-new description
+        op_create_a = await handle_object_create(
+            ObjectCreateParams(
+                type="urn:sempkm:model:basic-pkm:Note",
+                properties={str(DCTERMS.title): "Orig Mix Title"},
+            ),
+            "https://example.org/data/",
+        )
+        obj_a = op_create_a.affected_iris[0]
+        await event_store.commit([op_create_a], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        op_mix_a = await handle_object_patch(
+            ObjectPatchParams(
+                iri=obj_a,
+                properties={
+                    str(DCTERMS.title): "New Mix Title",
+                    str(DCTERMS.description): "Brand New Description",
+                },
+            ),
+            "https://example.org/data/",
+        )
+        res_a = await event_store.commit([op_mix_a], performed_by=user_iri)
+        ev_a = str(res_a.event_iri)
+        await asyncio.sleep(0.002)
+
+        # Object B: body.set,object.patch modifying body + adding brand-new description
+        op_create_b = await handle_object_create(
+            ObjectCreateParams(
+                type="urn:sempkm:model:basic-pkm:Note",
+                properties={str(DCTERMS.title): "Note B"},
+            ),
+            "https://example.org/data/",
+        )
+        obj_b = op_create_b.affected_iris[0]
+        await event_store.commit([op_create_b], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        op_body_b1 = await handle_body_set(
+            BodySetParams(iri=obj_b, body="Old Body C", predicate=body_pred),
+            "https://example.org/data/",
+        )
+        await event_store.commit([op_body_b1], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        op_body_b2 = await handle_body_set(
+            BodySetParams(iri=obj_b, body="New Body C", predicate=body_pred),
+            "https://example.org/data/",
+        )
+        op_patch_b2 = await handle_object_patch(
+            ObjectPatchParams(
+                iri=obj_b,
+                properties={str(DCTERMS.description): "Added Desc C"},
+            ),
+            "https://example.org/data/",
+        )
+        res_b = await event_store.commit(
+            [op_body_b2, op_patch_b2], performed_by=user_iri
+        )
+        ev_b = str(res_b.event_iri)
+
+        label_svc = MagicMock()
+        label_svc.invalidate = MagicMock()
+        label_svc.resolve_batch = AsyncMock(
+            return_value={obj_a: "Orig Mix Title", obj_b: "Note B"}
+        )
+        vq = MagicMock()
+        vq.enqueue = AsyncMock()
+
+        app, engine, _ = await _make_test_app(
+            user=user,
+            triplestore_client=client,
+            event_store=event_store,
+            label_service=label_svc,
+            validation_queue=vq,
+        )
+        try:
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://t"
+            ) as http:
+                r_a = await http.post(
+                    f"/browser/objects/{obj_a}/history/restore",
+                    json={"event_iri": ev_a},
+                )
+                assert r_a.status_code == 200
+                assert _current_graph_values(
+                    client.dataset, obj_a, str(DCTERMS.title)
+                ) == ["Orig Mix Title"]
+                assert _current_graph_values(
+                    client.dataset, obj_a, str(DCTERMS.description)
+                ) == []
+
+                r_b = await http.post(
+                    f"/browser/objects/{obj_b}/history/restore",
+                    json={"event_iri": ev_b},
+                )
+                assert r_b.status_code == 200
+                assert _current_graph_values(
+                    client.dataset, obj_b, body_pred
+                ) == ["Old Body C"]
+                assert _current_graph_values(
+                    client.dataset, obj_b, str(DCTERMS.description)
+                ) == []
+        finally:
+            await engine.dispose()
+
+    async def test_real_sparql_target_history_does_not_leak_source_triples_on_compound_events(
+        self,
+    ):
+        import asyncio
+        import difflib
+
+        from app.commands.handlers.body_diff import handle_body_diff
+        from app.commands.handlers.edge_create import handle_edge_create
+        from app.commands.handlers.object_create import handle_object_create
+        from app.commands.handlers.object_patch import handle_object_patch
+        from app.commands.schemas import (
+            BodyDiffParams,
+            EdgeCreateParams,
+            ObjectCreateParams,
+            ObjectPatchParams,
+        )
+        from app.events.store import EventStore
+
+        client = _InMemoryDatasetTriplestoreClient()
+        event_store = EventStore(client)
+        body_pred = "urn:sempkm:model:basic-pkm:body"
+        user = _make_user()
+        user_iri = URIRef(f"urn:sempkm:user:{user.id}")
+
+        op_src = await handle_object_create(
+            ObjectCreateParams(
+                type="urn:sempkm:model:basic-pkm:Note",
+                properties={str(DCTERMS.title): "Source Alpha"},
+            ),
+            "https://example.org/data/",
+        )
+        src_iri = op_src.affected_iris[0]
+        await event_store.commit([op_src], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        op_tgt = await handle_object_create(
+            ObjectCreateParams(
+                type="urn:sempkm:model:basic-pkm:Note",
+                properties={str(DCTERMS.title): "Target Beta"},
+            ),
+            "https://example.org/data/",
+        )
+        tgt_iri = op_tgt.affected_iris[0]
+        await event_store.commit([op_tgt], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        # 1. body.diff,edge.create linking src -> tgt
+        new_body = "Secret Source Body XYZ referencing [[Target Beta]]"
+        diff_txt = "".join(
+            difflib.unified_diff(
+                "Old".splitlines(keepends=True),
+                new_body.splitlines(keepends=True),
+                lineterm="",
+            )
+        )
+        op_bdiff = await handle_body_diff(
+            BodyDiffParams(
+                iri=src_iri,
+                body=new_body,
+                diff_text=diff_txt,
+                predicate=body_pred,
+            ),
+            "https://example.org/data/",
+        )
+        op_edge_1 = await handle_edge_create(
+            EdgeCreateParams(
+                source=src_iri,
+                target=tgt_iri,
+                predicate=str(DCTERMS.references),
+            ),
+            "https://example.org/data/",
+        )
+        await event_store.commit([op_bdiff, op_edge_1], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        # 2. edge.create,object.patch patching source title + linking src -> tgt
+        op_patch = await handle_object_patch(
+            ObjectPatchParams(
+                iri=src_iri,
+                properties={str(DCTERMS.title): "Patched Source Title ABC"},
+            ),
+            "https://example.org/data/",
+        )
+        op_edge_2 = await handle_edge_create(
+            EdgeCreateParams(
+                source=src_iri,
+                target=tgt_iri,
+                predicate=str(DCTERMS.references),
+            ),
+            "https://example.org/data/",
+        )
+        await event_store.commit([op_patch, op_edge_2], performed_by=user_iri)
+
+        shapes_svc = MagicMock()
+        shapes_svc.get_labels_for_predicates = AsyncMock(return_value={})
+        shapes_svc.get_helptext_for_predicates = AsyncMock(return_value={})
+        label_svc = MagicMock()
+        label_svc.invalidate = MagicMock()
+        label_svc.resolve_batch = AsyncMock(
+            return_value={src_iri: "Source Alpha", tgt_iri: "Target Beta"}
+        )
+
+        app, engine, _ = await _make_test_app(
+            user=user,
+            triplestore_client=client,
+            shapes_service=shapes_svc,
+            event_store=event_store,
+            label_service=label_svc,
+        )
+        try:
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://t"
+            ) as http:
+                h_tgt = await http.get(f"/browser/objects/{tgt_iri}/history")
+                assert h_tgt.status_code == 200
+                html = h_tgt.text
+                assert 'data-testid="history-triples"' in html
+                assert 'data-testid="history-restore-btn"' not in html
+                assert "Secret Source Body XYZ" not in html
+                assert "Patched Source Title ABC" not in html
+        finally:
+            await engine.dispose()
+
+    async def test_real_sparql_multivalued_tags_restore_recovers_all_values(self):
+        import asyncio
+
+        from app.browser.objects import _query_all_before_terms
+        from app.commands.handlers.edge_create import handle_edge_create
+        from app.commands.handlers.object_create import handle_object_create
+        from app.commands.handlers.object_patch import handle_object_patch
+        from app.commands.schemas import (
+            EdgeCreateParams,
+            ObjectCreateParams,
+            ObjectPatchParams,
+        )
+        from app.events.store import EventStore
+
+        client = _InMemoryDatasetTriplestoreClient()
+        event_store = EventStore(client)
+        tags_pred = "urn:sempkm:model:basic-pkm:tags"
+        user = _make_user()
+        user_iri = URIRef(f"urn:sempkm:user:{user.id}")
+
+        op_create = await handle_object_create(
+            ObjectCreateParams(
+                type="urn:sempkm:model:basic-pkm:Note",
+                properties={
+                    str(DCTERMS.title): "Tagged Note",
+                    tags_pred: ["tag-alpha", "tag-beta"],
+                },
+            ),
+            "https://example.org/data/",
+        )
+        obj_iri = op_create.affected_iris[0]
+        await event_store.commit([op_create], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        op_tgt = await handle_object_create(
+            ObjectCreateParams(
+                type="urn:sempkm:model:basic-pkm:Note",
+                properties={str(DCTERMS.title): "Target"},
+            ),
+            "https://example.org/data/",
+        )
+        tgt_iri = op_tgt.affected_iris[0]
+        await event_store.commit([op_tgt], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        # 1. Standalone object.patch changing tags ["tag-alpha", "tag-beta"] -> ["tag-gamma", "tag-delta"]
+        op_patch_1 = await handle_object_patch(
+            ObjectPatchParams(
+                iri=obj_iri,
+                properties={tags_pred: ["tag-gamma", "tag-delta"]},
+            ),
+            "https://example.org/data/",
+        )
+        res_patch_1 = await event_store.commit([op_patch_1], performed_by=user_iri)
+        ev_patch_1 = str(res_patch_1.event_iri)
+        await asyncio.sleep(0.002)
+
+        label_svc = MagicMock()
+        label_svc.invalidate = MagicMock()
+        label_svc.resolve_batch = AsyncMock(return_value={obj_iri: "Tagged Note"})
+        vq = MagicMock()
+        vq.enqueue = AsyncMock()
+
+        app, engine, _ = await _make_test_app(
+            user=user,
+            triplestore_client=client,
+            event_store=event_store,
+            label_service=label_svc,
+            validation_queue=vq,
+        )
+        try:
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://t"
+            ) as http:
+                r1 = await http.post(
+                    f"/browser/objects/{obj_iri}/history/restore",
+                    json={"event_iri": ev_patch_1},
+                )
+                assert r1.status_code == 200
+                assert sorted(
+                    _current_graph_values(client.dataset, obj_iri, tags_pred)
+                ) == ["tag-alpha", "tag-beta"]
+
+                await asyncio.sleep(0.002)
+
+                # 2. Compound edge.create,object.patch changing tags -> ["tag-eps", "tag-zeta"]
+                op_patch_2 = await handle_object_patch(
+                    ObjectPatchParams(
+                        iri=obj_iri,
+                        properties={tags_pred: ["tag-eps", "tag-zeta"]},
+                    ),
+                    "https://example.org/data/",
+                )
+                op_edge_2 = await handle_edge_create(
+                    EdgeCreateParams(
+                        source=obj_iri,
+                        target=tgt_iri,
+                        predicate=str(DCTERMS.references),
+                    ),
+                    "https://example.org/data/",
+                )
+                res_patch_2 = await event_store.commit(
+                    [op_patch_2, op_edge_2], performed_by=user_iri
+                )
+                ev_patch_2 = str(res_patch_2.event_iri)
+                await asyncio.sleep(0.002)
+
+                r2 = await http.post(
+                    f"/browser/objects/{obj_iri}/history/restore",
+                    json={"event_iri": ev_patch_2},
+                )
+                assert r2.status_code == 200
+                assert sorted(
+                    _current_graph_values(client.dataset, obj_iri, tags_pred)
+                ) == ["tag-alpha", "tag-beta"]
+        finally:
+            await engine.dispose()
+
+        # 3. Direct fallback test for mocked query_svc
+        mock_qsvc = MagicMock()
+        mock_qsvc._query_before_value = AsyncMock(return_value="fallback-tag")
+        fallback_terms = await _query_all_before_terms(
+            mock_qsvc, obj_iri, tags_pred, "2026-11-30T15:00:00Z"
+        )
+        assert [str(t) for t in fallback_terms] == ["fallback-tag"]
