@@ -9,9 +9,9 @@
 | Metric | Value | Notes |
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
-| **Active Backlog Items** | **22** open · **2** in progress · **36** done | P0: 0, P1: 6, P2: 3, P3: 13 |
-| **Tracked Open GitHub Issues** | **11** | Just-in-time issues opened when dispatching unfiled items |
-| **TOUR.md Walkthrough** | **59 / 159** (37%) | 100 unchecked across remaining sections |
+| **Active Backlog Items** | **20** open · **0** in progress · **38** done | P0: 0, P1: 4, P2: 3, P3: 13 |
+| **Tracked Open GitHub Issues** | **9** | Just-in-time issues opened when dispatching unfiled items |
+| **TOUR.md Walkthrough** | **63 / 159** (40%) | 96 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
 | **Last Synced** | `2026-11-30` | Integration: `develop` · Prod: `main` |
 
@@ -26,7 +26,7 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | `backend-rdf` | 🟢 Free | backend/app/services/validation.py, backend/app/models/, models/, importers | 1 | `P3` GH #38: Experimental SPARQL-RL inference support |
 | `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 1 | `P3` WORKSPACE-UI-POLISH D.7: Click-to-edit object view (replace 3D flip card Read/Edit  |
 | `workspace-shell` | 🟢 Free | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 1 | `P2` GH #26: Disambiguate "Federation" naming collision in UI & codebas |
-| `views-graph` | 🟡 Busy (GH #94 · WORKSPACE-UI-POLISH D.1,D.4,D.6 + TOUR #23, GH #95 · TOUR #61, #62, #64) | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 6 | `P1` WORKSPACE-UI-POLISH D.2 + TOUR #43: Graph View legibility & structured Claims/Evidence debate ; `P2` TOUR #56, #60: Timeline bar detail panel (#56) & Map View geo seed data ( |
+| `views-graph` | 🟢 Free | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 4 | `P1` WORKSPACE-UI-POLISH D.2 + TOUR #43: Graph View legibility & structured Claims/Evidence debate ; `P2` TOUR #56, #60: Timeline bar detail panel (#56) & Map View geo seed data ( |
 | `research-pkm` | 🟢 Free | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 4 | `P1` Walkthrough + academic-workspace.md: Research Workflow v2: DOI/arXiv/PDF auto-import + split-pa; `P3` GH #64 · ZETTEL-TREE-PRD: Zettel Tree Viewer: Folgezettel / train-of-thought rendere |
 | `vfs-sync` | 🟢 Free | backend/app/vfs/ | 2 | `P3` GH #19: Pluggable or template-driven VFS mount strategies; `P3` GH #23: Read-only marking and write authorization for VFS WebDAV P |
 | `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 2 | `P3` SEMANTIC-AGENTS-EPIC-REVIEW: Semantic Agent Platform — Phase 0 Prerequisites + PROV-O A; `P3` docs/research/mcp-server-proposal.md: Build MCP Server for AI Agent access to SemPKM (stdio + SS |
@@ -38,12 +38,10 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 
 _No active items._
 
-### P1 — High-ROI UX, Research Workflow & QA Pass (6)
+### P1 — High-ROI UX, Research Workflow & QA Pass (4)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
-| 🟡 In Progress | [GH #94 · WORKSPACE-UI-POLISH D.1,D.4,D.6 + TOUR #23](https://github.com/MetaCoding-io/SemPKM/issues/94) | `views-graph` | **Cards view density, Read view wrapping, Lucide editor toolbar & systemic borders** | Open GH issue, polish cards/read view + E2E |
-| 🟡 In Progress | [GH #95 · TOUR #61, #62, #64](https://github.com/MetaCoding-io/SemPKM/issues/95) | `views-graph` | **Business Planning inline custom renderers on object read view & empty-state guidance** | Open GH issue, wire inline custom renderers + E2E |
 | ⚪ Open | [GH #18](https://github.com/MetaCoding-io/SemPKM/issues/18) | `app-sdk` | **First-class object.delete / tombstone command in Command API** | Add object.delete handler + Command API docs & tests |
 | ⚪ Open | `TOUR Sec 5, 7–21` | `docs-hygiene` | **Complete remaining 100 checks across 15 untested TOUR.md sections** | Run guided QA pass section-by-section & log any bugs |
 | ⚪ Open | `Walkthrough + academic-workspace.md` | `research-pkm` | **Research Workflow v2: DOI/arXiv/PDF auto-import + split-pane Paper reader with inline Claim extraction** | Open GH issue & design slice (DOI lookup + split reader) |
@@ -75,7 +73,7 @@ _No active items._
 | ⚪ Open | `QUEUE.md + newms.txt` | `views-graph` | **Block-Based Custom Multi-Object SHACL Forms & Widget Library** | Schedule after SHACL form redesign |
 | ⚪ Open | `docs/research/web-components-for-mental-models.md` | `views-graph` | **Web Components / Custom Renderers packaged inside Mental Models** | Future extensibility epic |
 
-### Completed Since Transition (36)
+### Completed Since Transition (38)
 
 - ✅ [GH #68](https://github.com/MetaCoding-io/SemPKM/issues/68) — Setup wizard refuses instance configuration on every fresh install
 - ✅ [GH #69](https://github.com/MetaCoding-io/SemPKM/issues/69) — Basic PKM starter auto-installs seed data before setup wizard runs
@@ -89,6 +87,8 @@ _No active items._
 - ✅ [GH #79](https://github.com/MetaCoding-io/SemPKM/issues/79) — Lint panel (#lint-content) does not auto-refresh on save via unified SSE eventBus
 - ✅ [GH #91](https://github.com/MetaCoding-io/SemPKM/issues/91) — Create/Edit Object SHACL Form visual redesign
 - ✅ [GH #80](https://github.com/MetaCoding-io/SemPKM/issues/80) — Workspace shell density & accessibility pass
+- ✅ [GH #94 · WORKSPACE-UI-POLISH D.1,D.4,D.6 + TOUR #23](https://github.com/MetaCoding-io/SemPKM/issues/94) — Cards view density, Read view wrapping, Lucide editor toolbar & systemic borders
+- ✅ [GH #95 · TOUR #61, #62, #64](https://github.com/MetaCoding-io/SemPKM/issues/95) — Business Planning inline custom renderers on object read view & empty-state guidance
 - ✅ [GH #72](https://github.com/MetaCoding-io/SemPKM/issues/72) — Let users skip seed data when installing a Mental Model (UI + API)
 - ✅ [GH #70](https://github.com/MetaCoding-io/SemPKM/issues/70) — Setup wizard: Custom domain cannot express a namespace path
 - ✅ [GH #17](https://github.com/MetaCoding-io/SemPKM/issues/17) — Deterministic identity for external writers (client-supplied IRI or object.upsert)
@@ -123,7 +123,7 @@ _No active items._
 | 2. Object CRUD | 14 | 0 | 100% |
 | 3. Workspace & Navigation | 16 | 0 | 100% |
 | 4. Views & Data Browsing | 11 | 0 | 100% |
-| 5. Business Planning Renderers | 1 | 6 | 14% |
+| 5. Business Planning Renderers | 5 | 2 | 71% |
 | 6. Spatial Canvas | 9 | 0 | 100% |
 | 7. SPARQL Console | 0 | 6 | 0% |
 | 8. Search | 0 | 4 | 0% |

@@ -247,7 +247,7 @@
     {
       "id": "polish-cards",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "GSD Design",
       "ref": "GH #94 · WORKSPACE-UI-POLISH D.1,D.4,D.6 + TOUR #23",
       "gh_issue": 94,
@@ -275,7 +275,7 @@
     {
       "id": "tour-bp",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "TOUR.md",
       "ref": "GH #95 · TOUR #61, #62, #64",
       "gh_issue": 95,
