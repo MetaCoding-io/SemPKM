@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+import threading
+import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -268,6 +270,169 @@ class TestMonotonicSequence:
         )
         assert (await store.commit([op])).sequence == 1
 
+    async def test_cross_thread_two_event_loop_concurrent_commits_no_deadlock(self):
+        class ThreadSafeTriplestoreClient(InMemoryTriplestoreClient):
+            def __init__(self) -> None:
+                super().__init__()
+                self.base_url = "http://inmem"
+                self.repository_id = "cross-thread-test"
+                self._ds_lock = threading.Lock()
+                self.slow_first_commit = True
+
+            async def query(self, sparql: str) -> dict[str, Any]:
+                with self._ds_lock:
+                    return await super().query(sparql)
+
+            async def begin_transaction(self) -> str:
+                with self._ds_lock:
+                    return await super().begin_transaction()
+
+            async def transaction_update(self, txn_url: str, sparql: str) -> None:
+                with self._ds_lock:
+                    await super().transaction_update(txn_url, sparql)
+
+            async def commit_transaction(self, txn_url: str) -> None:
+                if self.slow_first_commit:
+                    self.slow_first_commit = False
+                    await asyncio.sleep(0.15)
+                with self._ds_lock:
+                    await super().commit_transaction(txn_url)
+
+        client = ThreadSafeTriplestoreClient()
+        main_store = EventStore(client)
+
+        def make_op(tag: str) -> Operation:
+            return Operation(
+                operation_type="object.create",
+                affected_iris=[f"https://example.org/data/Note/{tag}"],
+                description=tag,
+                data_triples=[],
+            )
+
+        thread_results: list[Any] = []
+        thread_errors: list[BaseException] = []
+        thread_started = threading.Event()
+
+        def worker_loop_commit(tag: str) -> None:
+            async def _run() -> None:
+                thread_started.set()
+                worker_store = EventStore(client)
+                res = await worker_store.commit([make_op(tag)])
+                thread_results.append(res)
+
+            try:
+                asyncio.run(_run())
+            except BaseException as exc:  # pragma: no cover - surfaced in assertion
+                thread_errors.append(exc)
+
+        main_task = asyncio.create_task(main_store.commit([make_op("main-1")]))
+        await asyncio.sleep(0.02)
+        t1 = threading.Thread(target=worker_loop_commit, args=("dav-1",))
+        t2 = threading.Thread(target=worker_loop_commit, args=("dav-2",))
+        t1.start()
+        thread_started.wait(timeout=2.0)
+        t2.start()
+
+        main_res = await asyncio.wait_for(main_task, timeout=5.0)
+        await asyncio.to_thread(t1.join, 5.0)
+        await asyncio.to_thread(t2.join, 5.0)
+
+        assert not thread_errors, f"Cross-thread commit failed: {thread_errors}"
+        assert len(thread_results) == 2
+
+        # Subsequent commit on main loop must not deadlock
+        follow_up = await asyncio.wait_for(
+            main_store.commit([make_op("main-2")]), timeout=5.0
+        )
+        all_seqs = sorted([main_res.sequence, follow_up.sequence, *(r.sequence for r in thread_results)])
+        assert all_seqs == [1, 2, 3, 4]
+
+    async def test_sequence_coordinator_cancellation_does_not_leak_locks(self):
+        from app.events.store import _SequenceCoordinator
+
+        coord = _SequenceCoordinator()
+        held = threading.Event()
+        release = threading.Event()
+
+        def holder() -> None:
+            coord._thread_lock.acquire()
+            held.set()
+            release.wait(timeout=2.0)
+            coord._thread_lock.release()
+
+        t = threading.Thread(target=holder)
+        t.start()
+        held.wait(timeout=2.0)
+
+        async def waiter() -> None:
+            async with coord.acquire():
+                pass
+
+        task = asyncio.create_task(waiter())
+        await asyncio.sleep(0.05)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+        release.set()
+        await asyncio.to_thread(t.join, 2.0)
+
+        # Neither _thread_lock nor loop_lock leaked
+        async with asyncio.timeout(1.0):
+            async with coord.acquire():
+                entered = True
+        assert entered is True
+
+    async def test_hydrate_sequence_failure_keeps_hydrated_false_and_recovers_on_commit(
+        self, ts_client
+    ):
+        from app.events.store import _get_sequence_coordinator
+
+        ts_client.insert_raw_event(
+            "urn:sempkm:event:existing-1",
+            timestamp="2026-11-30T10:00:00+00:00",
+            sequence=1,
+        )
+        ts_client.insert_raw_event(
+            "urn:sempkm:event:existing-2",
+            timestamp="2026-11-30T10:01:00+00:00",
+            sequence=2,
+        )
+
+        orig_query = ts_client.query
+        fail_state = {"fail": True}
+
+        async def flaky_query(sparql: str) -> dict[str, Any]:
+            if fail_state["fail"]:
+                raise RuntimeError("Simulated RDF4J startup outage")
+            return await orig_query(sparql)
+
+        ts_client.query = flaky_query  # type: ignore[method-assign]
+        store = EventStore(ts_client)
+        assert await store.hydrate_sequence() == 0
+        assert _get_sequence_coordinator(ts_client).hydrated is False
+
+        # RDF4J recovers before first commit/commit_bulk -> lazy hydration avoids seq collision
+        fail_state["fail"] = False
+        op = Operation(
+            operation_type="object.create",
+            affected_iris=["https://example.org/data/Note/recovered"],
+            description="recovered",
+            data_triples=[],
+        )
+        res = await store.commit([op])
+        assert res.sequence == 3
+        assert _get_sequence_coordinator(ts_client).hydrated is True
+
+        # Reset and verify commit_bulk() also lazily hydrates
+        reset_sequence_counters()
+        fail_state["fail"] = True
+        assert await store.hydrate_sequence() == 0
+        assert _get_sequence_coordinator(ts_client).hydrated is False
+        fail_state["fail"] = False
+        bulk_res = await store.commit_bulk([op], summary="bulk recovered", source="test")
+        assert bulk_res.sequence == 4
+
 
 # ---------------------------------------------------------------------------
 # 2. EventQueryService timestamp-tie pagination & backward compatibility
@@ -364,6 +529,65 @@ class TestEventQuerySequencePagination:
         assert detail is not None
         assert detail.summary.sequence == 1
         assert detail.data_triples == [(str(subj), str(pred), "Hello")]
+
+    async def test_equal_sort_seq_differing_timestamps_paginate_without_skipping(
+        self, ts_client
+    ):
+        ts_client.insert_raw_event(
+            "urn:sempkm:event:a-newer",
+            timestamp="2026-11-30T12:00:00+00:00",
+            sequence=10,
+        )
+        ts_client.insert_raw_event(
+            "urn:sempkm:event:z-older",
+            timestamp="2026-11-30T11:00:00+00:00",
+            sequence=10,
+        )
+
+        qsvc = EventQueryService(ts_client)
+        page1, c1 = await qsvc.list_events(limit=1)
+        assert [e.event_iri for e in page1] == ["urn:sempkm:event:a-newer"]
+        assert c1 is not None
+
+        page2, c2 = await qsvc.list_events(cursor_timestamp=c1, limit=1)
+        assert [e.event_iri for e in page2] == ["urn:sempkm:event:z-older"]
+        assert c2 is None
+
+    async def test_list_events_fallback_many_affected_iris_does_not_truncate(
+        self, ts_client
+    ):
+        many_iris = [f"https://example.org/data/Note/m-{i}" for i in range(12)]
+        ts_client.insert_raw_event(
+            "urn:sempkm:event:many-affected-2",
+            timestamp="2026-11-30T12:00:00+00:00",
+            affected_iris=many_iris,
+            sequence=2,
+        )
+        ts_client.insert_raw_event(
+            "urn:sempkm:event:older-1",
+            timestamp="2026-11-30T11:00:00+00:00",
+            affected_iris=["https://example.org/data/Note/o-1"],
+            sequence=1,
+        )
+
+        orig_query = ts_client.query
+
+        async def no_group_concat_query(sparql: str) -> dict[str, Any]:
+            if "GROUP_CONCAT" in sparql:
+                raise RuntimeError("GROUP_CONCAT not supported")
+            return await orig_query(sparql)
+
+        ts_client.query = no_group_concat_query  # type: ignore[method-assign]
+        qsvc = EventQueryService(ts_client)
+
+        p1, c1 = await qsvc.list_events(limit=1)
+        assert [e.event_iri for e in p1] == ["urn:sempkm:event:many-affected-2"]
+        assert len(p1[0].affected_iris) == 12
+        assert c1 is not None
+
+        p2, c2 = await qsvc.list_events(cursor_timestamp=c1, limit=1)
+        assert [e.event_iri for e in p2] == ["urn:sempkm:event:older-1"]
+        assert c2 is None
 
 
 # ---------------------------------------------------------------------------
@@ -541,6 +765,198 @@ class TestOutboxService:
         assert partial["rebuilt_deliveries"] == 2
         after_partial = await outbox.list_deliveries(subscription_id=sub_all.id)
         assert [d.sequence for d in after_partial] == [1, 2, 3, 4, 5]
+
+    async def test_rebuild_from_ledger_high_from_sequence_does_not_skip_future_events(
+        self, ts_client, session_factory
+    ):
+        store = EventStore(ts_client)
+        for i in range(1, 6):
+            op = Operation(
+                operation_type="object.create",
+                affected_iris=[f"https://example.org/data/Note/r-{i}"],
+                description=f"Op {i}",
+                data_triples=[],
+            )
+            await store.commit([op])
+
+        outbox = OutboxService(ts_client, session_factory)
+        sub = await outbox.create_subscription("sub-high-reset", consumer_type="agent")
+        await outbox.poll_and_record(subscription_id=sub.id)
+        sub_after_poll = await outbox.get_subscription(sub.id)
+        assert sub_after_poll is not None and sub_after_poll.last_sequence == 5
+
+        await outbox.rebuild_from_ledger(
+            from_sequence=10, subscription_id=sub.id, reset=True
+        )
+        sub_after_reset = await outbox.get_subscription(sub.id)
+        assert sub_after_reset is not None and sub_after_reset.last_sequence == 5
+
+        # Commit seq 6 and ensure poll_and_record picks it up cleanly
+        await store.commit(
+            [
+                Operation(
+                    operation_type="object.create",
+                    affected_iris=["https://example.org/data/Note/r-6"],
+                    description="Op 6",
+                    data_triples=[],
+                )
+            ]
+        )
+        poll_res = await outbox.poll_and_record(subscription_id=sub.id)
+        assert poll_res["recorded"] == 1
+        deliveries = await outbox.list_deliveries(subscription_id=sub.id)
+        assert [d.sequence for d in deliveries] == [1, 2, 3, 4, 5, 6]
+
+    async def test_concurrent_lease_deliveries_has_zero_overlap(
+        self, ts_client, session_factory, tmp_path: Path
+    ):
+        store = EventStore(ts_client)
+        for i in range(1, 7):
+            await store.commit(
+                [
+                    Operation(
+                        operation_type="object.create",
+                        affected_iris=[f"https://example.org/data/Note/cl-{i}"],
+                        description=f"CL {i}",
+                        data_triples=[],
+                    )
+                ]
+            )
+
+        # 1. In-memory StaticPool concurrency
+        outbox = OutboxService(ts_client, session_factory)
+        sub = await outbox.create_subscription("concurrent-lease", consumer_type="agent")
+        await outbox.poll_and_record(subscription_id=sub.id)
+
+        res_a, res_b = await asyncio.gather(
+            outbox.lease_deliveries(sub.id, "worker-A", limit=3),
+            outbox.lease_deliveries(sub.id, "worker-B", limit=3),
+        )
+        seqs_a = [d.sequence for d in res_a]
+        seqs_b = [d.sequence for d in res_b]
+        assert len(seqs_a) == 3 and len(seqs_b) == 3
+        assert set(seqs_a).isdisjoint(set(seqs_b))
+        assert sorted(seqs_a + seqs_b) == [1, 2, 3, 4, 5, 6]
+
+        # 2. Multi-connection file-backed SQLite concurrency with separate OutboxService instances
+        db_file = tmp_path / "concurrent_outbox.db"
+        file_engine = create_async_engine(f"sqlite+aiosqlite:///{db_file}", echo=False)
+        async with file_engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        try:
+            sf_1 = async_sessionmaker(file_engine, expire_on_commit=False)
+            sf_2 = async_sessionmaker(file_engine, expire_on_commit=False)
+            ob_1 = OutboxService(ts_client, sf_1)
+            ob_2 = OutboxService(ts_client, sf_2)
+            sub_f = await ob_1.create_subscription("file-concurrent", consumer_type="agent")
+            await ob_1.poll_and_record(subscription_id=sub_f.id)
+
+            f_a, f_b = await asyncio.gather(
+                ob_1.lease_deliveries(sub_f.id, "file-wA", limit=3),
+                ob_2.lease_deliveries(sub_f.id, "file-wB", limit=3),
+            )
+            f_seqs_a = [d.sequence for d in f_a]
+            f_seqs_b = [d.sequence for d in f_b]
+            assert set(f_seqs_a).isdisjoint(set(f_seqs_b))
+            assert sorted(f_seqs_a + f_seqs_b) == [1, 2, 3, 4, 5, 6]
+        finally:
+            await file_engine.dispose()
+
+    async def test_expired_lease_reclaim_increments_attempts_and_dead_letters(
+        self, ts_client, session_factory
+    ):
+        from sqlalchemy import update
+
+        store = EventStore(ts_client)
+        await store.commit(
+            [
+                Operation(
+                    operation_type="object.create",
+                    affected_iris=["https://example.org/data/Note/exp-1"],
+                    description="exp",
+                    data_triples=[],
+                )
+            ]
+        )
+
+        outbox = OutboxService(ts_client, session_factory)
+        sub = await outbox.create_subscription(
+            "exp-sub", consumer_type="agent", max_retries=2, lease_seconds=60
+        )
+        await outbox.poll_and_record(subscription_id=sub.id)
+
+        first = await outbox.lease_deliveries(sub.id, "w1", limit=1)
+        assert len(first) == 1 and first[0].attempts == 0
+
+        # Force lease expiry -> w2 reclaims with attempts=1
+        expired_at = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=5)
+        async with session_factory() as session:
+            await session.execute(
+                update(EventDelivery)
+                .where(EventDelivery.id == first[0].id)
+                .values(lease_expires_at=expired_at)
+            )
+            await session.commit()
+
+        second = await outbox.lease_deliveries(sub.id, "w2", limit=1)
+        assert len(second) == 1
+        assert second[0].id == first[0].id
+        assert second[0].attempts == 1
+        assert second[0].lease_owner == "w2"
+
+        # Stale worker w1 cannot ack w2's reclaimed lease
+        assert await outbox.ack(first[0].id, lease_owner="w1") is None
+
+        # Force lease expiry a second time -> exceeds max_retries=2 -> dead_letter
+        async with session_factory() as session:
+            await session.execute(
+                update(EventDelivery)
+                .where(EventDelivery.id == first[0].id)
+                .values(lease_expires_at=expired_at)
+            )
+            await session.commit()
+
+        third = await outbox.lease_deliveries(sub.id, "w3", limit=1)
+        assert third == []
+        dead = await outbox.list_deliveries(subscription_id=sub.id, status="dead_letter")
+        assert len(dead) == 1 and dead[0].attempts == 2
+
+    async def test_ack_and_nack_state_transition_guards(
+        self, ts_client, session_factory
+    ):
+        store = EventStore(ts_client)
+        await store.commit(
+            [
+                Operation(
+                    operation_type="object.create",
+                    affected_iris=["https://example.org/data/Note/guard-1"],
+                    description="guard",
+                    data_triples=[],
+                )
+            ]
+        )
+
+        outbox = OutboxService(ts_client, session_factory)
+        sub = await outbox.create_subscription("guard-sub", consumer_type="agent")
+        await outbox.poll_and_record(subscription_id=sub.id)
+        pending = await outbox.list_deliveries(subscription_id=sub.id)
+        assert len(pending) == 1
+
+        # Cannot ack a pending delivery
+        assert await outbox.ack(pending[0].id) is None
+
+        leased = await outbox.lease_deliveries(sub.id, "w1", limit=1)
+        assert len(leased) == 1
+        assert await outbox.nack(leased[0].id, lease_owner="wrong-owner") is None
+
+        acked = await outbox.ack(leased[0].id, lease_owner="w1")
+        assert acked is not None and acked.status == "acked"
+
+        # Cannot nack or re-ack an already acked delivery
+        assert await outbox.nack(acked.id, error="late fail") is None
+        assert await outbox.ack(acked.id) is None
+        final = await outbox.list_deliveries(subscription_id=sub.id)
+        assert final[0].status == "acked"
 
 
 # ---------------------------------------------------------------------------

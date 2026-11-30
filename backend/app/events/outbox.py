@@ -14,18 +14,35 @@ Implements the derived delivery layer described in
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import threading
 import uuid
+import weakref
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, Text, UniqueConstraint, delete, func, select
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Text,
+    UniqueConstraint,
+    case,
+    delete,
+    func,
+    select,
+    update,
+)
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.sparql.builder import sparql_escape_string
 from app.triplestore.client import TriplestoreClient
 
 logger = logging.getLogger(__name__)
@@ -228,6 +245,31 @@ def _cursor_gt(
 # OutboxService
 # ---------------------------------------------------------------------------
 
+_session_locks_guard = threading.Lock()
+_session_factory_locks: weakref.WeakKeyDictionary[
+    asyncio.AbstractEventLoop, weakref.WeakKeyDictionary[Any, asyncio.Lock]
+] = weakref.WeakKeyDictionary()
+
+
+def _get_session_lock(session_factory: Any) -> asyncio.Lock:
+    """Return a per-(event_loop, session_factory) asyncio.Lock.
+
+    Serializes in-process SQLite sessions on the same loop (essential for
+    in-memory ``StaticPool`` engines where sessions share one connection),
+    complementing atomic SQL conditional updates for cross-connection safety.
+    """
+    loop = asyncio.get_running_loop()
+    with _session_locks_guard:
+        per_loop = _session_factory_locks.get(loop)
+        if per_loop is None:
+            per_loop = weakref.WeakKeyDictionary()
+            _session_factory_locks[loop] = per_loop
+        lock = per_loop.get(session_factory)
+        if lock is None:
+            lock = asyncio.Lock()
+            per_loop[session_factory] = lock
+        return lock
+
 
 class OutboxService:
     """Manages SQLite event subscriptions and rebuildable delivery records."""
@@ -330,7 +372,7 @@ class OutboxService:
         filters: list[str] = []
         if after_sequence is not None:
             if after_event_iri:
-                escaped_iri = after_event_iri.replace('"', '\\"')
+                escaped_iri = sparql_escape_string(after_event_iri)
                 filters.append(
                     f'FILTER(?seq > {int(after_sequence)} || (?seq = {int(after_sequence)} && STR(?event) > "{escaped_iri}"))'
                 )
@@ -541,6 +583,25 @@ LIMIT {int(limit)}
             "subscriptions": sub_summaries,
         }
 
+    async def _query_max_ledger_sequence(self) -> int:
+        """Query the highest ``sempkm:sequence`` currently present in RDF4J."""
+        sparql = """PREFIX sempkm: <urn:sempkm:>
+SELECT (MAX(?seq) AS ?maxSeq)
+WHERE {
+  GRAPH ?event {
+    ?event sempkm:sequence ?seq .
+  }
+  FILTER(STRSTARTS(STR(?event), "urn:sempkm:event:"))
+}"""
+        result = await self._triplestore.query(sparql)
+        if isinstance(result, dict):
+            bindings = result.get("results", {}).get("bindings", [])
+            if bindings and isinstance(bindings[0], dict) and "maxSeq" in bindings[0]:
+                raw_val = bindings[0]["maxSeq"].get("value")
+                if raw_val is not None:
+                    return int(raw_val)
+        return 0
+
     async def rebuild_from_ledger(
         self,
         from_sequence: int = 0,
@@ -562,82 +623,99 @@ LIMIT {int(limit)}
             from_sequence=from_sequence, batch_size=batch_size
         )
 
+        max_ledger_seq = 0
+        if events:
+            max_ledger_seq = max(ev.sequence for ev in events)
+        elif reset and int(from_sequence) > 1:
+            max_ledger_seq = await self._query_max_ledger_sequence()
+
         rebuilt_total = 0
         sub_summaries: list[dict[str, Any]] = []
 
-        async with self._session_factory() as session:
-            stmt = select(EventSubscription)
-            if subscription_id is not None:
-                stmt = stmt.where(EventSubscription.id == subscription_id)
-            subs = list((await session.execute(stmt)).scalars().all())
+        async with _get_session_lock(self._session_factory):
+            async with self._session_factory() as session:
+                stmt = select(EventSubscription)
+                if subscription_id is not None:
+                    stmt = stmt.where(EventSubscription.id == subscription_id)
+                subs = list((await session.execute(stmt)).scalars().all())
 
-            now = _utcnow()
-            for sub in subs:
-                if reset:
-                    del_stmt = delete(EventDelivery).where(
-                        EventDelivery.subscription_id == sub.id
+                now = _utcnow()
+                for sub in subs:
+                    if reset:
+                        del_stmt = delete(EventDelivery).where(
+                            EventDelivery.subscription_id == sub.id
+                        )
+                        if from_sequence > 0:
+                            del_stmt = del_stmt.where(
+                                EventDelivery.sequence >= int(from_sequence)
+                            )
+                        await session.execute(del_stmt)
+                        requested_reset_seq = max(0, int(from_sequence) - 1)
+                        if events:
+                            capped_seq = min(requested_reset_seq, max_ledger_seq)
+                            sub.last_sequence = capped_seq
+                            sub.last_event_iri = None
+                        else:
+                            capped_seq = min(
+                                sub.last_sequence, requested_reset_seq, max_ledger_seq
+                            )
+                            if capped_seq < sub.last_sequence or capped_seq == 0:
+                                sub.last_sequence = capped_seq
+                                sub.last_event_iri = None
+
+                    existing_iris = set(
+                        (
+                            await session.execute(
+                                select(EventDelivery.event_iri).where(
+                                    EventDelivery.subscription_id == sub.id
+                                )
+                            )
+                        ).scalars().all()
                     )
-                    if from_sequence > 0:
-                        del_stmt = del_stmt.where(
-                            EventDelivery.sequence >= int(from_sequence)
-                        )
-                    await session.execute(del_stmt)
-                    sub.last_sequence = max(0, int(from_sequence) - 1)
-                    sub.last_event_iri = None
 
-                existing_iris = set(
-                    (
-                        await session.execute(
-                            select(EventDelivery.event_iri).where(
-                                EventDelivery.subscription_id == sub.id
+                    flt = sub.filter_config
+                    rebuilt_for_sub = 0
+                    for ev in events:
+                        if ev.event_iri not in existing_iris and _matches_filter(ev, flt):
+                            session.add(
+                                EventDelivery(
+                                    subscription_id=sub.id,
+                                    sequence=ev.sequence,
+                                    event_iri=ev.event_iri,
+                                    operation_type=ev.operation_type,
+                                    affected_iris_json=json.dumps(ev.affected_iris),
+                                    performed_by=ev.performed_by,
+                                    event_timestamp=ev.timestamp,
+                                    payload_json=json.dumps(ev.to_payload_dict()),
+                                    status="pending",
+                                    attempts=0,
+                                    max_attempts=sub.max_retries,
+                                    created_at=now,
+                                    updated_at=now,
+                                )
                             )
-                        )
-                    ).scalars().all()
-                )
+                            existing_iris.add(ev.event_iri)
+                            rebuilt_for_sub += 1
 
-                flt = sub.filter_config
-                rebuilt_for_sub = 0
-                for ev in events:
-                    if ev.event_iri not in existing_iris and _matches_filter(ev, flt):
-                        session.add(
-                            EventDelivery(
-                                subscription_id=sub.id,
-                                sequence=ev.sequence,
-                                event_iri=ev.event_iri,
-                                operation_type=ev.operation_type,
-                                affected_iris_json=json.dumps(ev.affected_iris),
-                                performed_by=ev.performed_by,
-                                event_timestamp=ev.timestamp,
-                                payload_json=json.dumps(ev.to_payload_dict()),
-                                status="pending",
-                                attempts=0,
-                                max_attempts=sub.max_retries,
-                                created_at=now,
-                                updated_at=now,
-                            )
-                        )
-                        existing_iris.add(ev.event_iri)
-                        rebuilt_for_sub += 1
+                        if _cursor_gt(
+                            ev.sequence, ev.event_iri, sub.last_sequence, sub.last_event_iri
+                        ):
+                            sub.last_sequence = ev.sequence
+                            sub.last_event_iri = ev.event_iri
 
-                    if _cursor_gt(
-                        ev.sequence, ev.event_iri, sub.last_sequence, sub.last_event_iri
-                    ):
-                        sub.last_sequence = ev.sequence
-                        sub.last_event_iri = ev.event_iri
+                    sub.updated_at = now
+                    rebuilt_total += rebuilt_for_sub
+                    sub_summaries.append(
+                        {
+                            "subscription_id": sub.id,
+                            "name": sub.name,
+                            "rebuilt": rebuilt_for_sub,
+                            "last_sequence": sub.last_sequence,
+                            "last_event_iri": sub.last_event_iri,
+                        }
+                    )
 
-                sub.updated_at = now
-                rebuilt_total += rebuilt_for_sub
-                sub_summaries.append(
-                    {
-                        "subscription_id": sub.id,
-                        "name": sub.name,
-                        "rebuilt": rebuilt_for_sub,
-                        "last_sequence": sub.last_sequence,
-                        "last_event_iri": sub.last_event_iri,
-                    }
-                )
-
-            await session.commit()
+                await session.commit()
 
         return {
             "scanned_events": len(events),
@@ -653,74 +731,144 @@ LIMIT {int(limit)}
         lease_owner: str,
         limit: int = 10,
     ) -> list[EventDelivery]:
-        """Lease pending or lease-expired deliveries in strict sequence order."""
+        """Atomically lease pending or lease-expired deliveries in strict sequence order."""
         now = _utcnow()
-        async with self._session_factory() as session:
-            sub = (
+        effective_limit = max(1, int(limit))
+        async with _get_session_lock(self._session_factory):
+            async with self._session_factory() as session:
+                lease_seconds = (
+                    await session.execute(
+                        select(EventSubscription.lease_seconds).where(
+                            EventSubscription.id == subscription_id
+                        )
+                    )
+                ).scalar_one_or_none()
+                if lease_seconds is None:
+                    return []
+                # End the read transaction before starting the write statements so
+                # multi-connection SQLite avoids SHARED -> RESERVED upgrade deadlocks.
+                await session.rollback()
+
+                lease_until = now + timedelta(seconds=int(lease_seconds))
+
+                # 1. Dead-letter expired leases that have exhausted max_attempts
                 await session.execute(
-                    select(EventSubscription).where(
-                        EventSubscription.id == subscription_id
+                    update(EventDelivery)
+                    .where(
+                        EventDelivery.subscription_id == subscription_id,
+                        EventDelivery.status == "leased",
+                        EventDelivery.lease_expires_at.is_not(None),
+                        EventDelivery.lease_expires_at <= now,
+                        (EventDelivery.attempts + 1) >= EventDelivery.max_attempts,
+                    )
+                    .values(
+                        status="dead_letter",
+                        attempts=EventDelivery.attempts + 1,
+                        lease_owner=None,
+                        lease_expires_at=None,
+                        next_retry_at=None,
+                        last_error=func.coalesce(EventDelivery.last_error, "Lease expired"),
+                        updated_at=now,
                     )
                 )
-            ).scalar_one_or_none()
-            if sub is None:
-                return []
 
-            stmt = (
-                select(EventDelivery)
-                .where(
-                    EventDelivery.subscription_id == subscription_id,
+                # 2. Atomically claim pending or reclaimable-expired deliveries
+                eligible_cond = (
                     (
-                        (
-                            (EventDelivery.status == "pending")
-                            & (
-                                EventDelivery.next_retry_at.is_(None)
-                                | (EventDelivery.next_retry_at <= now)
-                            )
+                        (EventDelivery.status == "pending")
+                        & (
+                            EventDelivery.next_retry_at.is_(None)
+                            | (EventDelivery.next_retry_at <= now)
                         )
-                        | (
-                            (EventDelivery.status == "leased")
-                            & EventDelivery.lease_expires_at.is_not(None)
-                            & (EventDelivery.lease_expires_at <= now)
-                        )
-                    ),
+                    )
+                    | (
+                        (EventDelivery.status == "leased")
+                        & EventDelivery.lease_expires_at.is_not(None)
+                        & (EventDelivery.lease_expires_at <= now)
+                        & ((EventDelivery.attempts + 1) < EventDelivery.max_attempts)
+                    )
                 )
-                .order_by(EventDelivery.sequence.asc(), EventDelivery.id.asc())
-                .limit(max(1, int(limit)))
-            )
-            deliveries = list((await session.execute(stmt)).scalars().all())
-            lease_until = now + timedelta(seconds=sub.lease_seconds)
-            for d in deliveries:
-                d.status = "leased"
-                d.lease_owner = lease_owner
-                d.lease_expires_at = lease_until
-                d.updated_at = now
-            await session.commit()
-            for d in deliveries:
-                await session.refresh(d)
-            return deliveries
+                candidate_ids_subq = (
+                    select(EventDelivery.id)
+                    .where(EventDelivery.subscription_id == subscription_id, eligible_cond)
+                    .order_by(EventDelivery.sequence.asc(), EventDelivery.id.asc())
+                    .limit(effective_limit)
+                )
+                claim_stmt = (
+                    update(EventDelivery)
+                    .where(
+                        EventDelivery.id.in_(candidate_ids_subq),
+                        eligible_cond,
+                    )
+                    .values(
+                        status="leased",
+                        attempts=case(
+                            (EventDelivery.status == "leased", EventDelivery.attempts + 1),
+                            else_=EventDelivery.attempts,
+                        ),
+                        lease_owner=lease_owner,
+                        lease_expires_at=lease_until,
+                        updated_at=now,
+                    )
+                    .returning(EventDelivery.id)
+                )
+                claimed_ids = list((await session.execute(claim_stmt)).scalars().all())
+                await session.commit()
 
-    async def ack(self, delivery_id: int) -> EventDelivery | None:
-        """Mark a delivery as acknowledged."""
-        now = _utcnow()
-        async with self._session_factory() as session:
-            delivery = (
-                await session.execute(
-                    select(EventDelivery).where(EventDelivery.id == delivery_id)
+                if not claimed_ids:
+                    return []
+
+                deliveries = list(
+                    (
+                        await session.execute(
+                            select(EventDelivery)
+                            .where(EventDelivery.id.in_(claimed_ids))
+                            .order_by(EventDelivery.sequence.asc(), EventDelivery.id.asc())
+                        )
+                    ).scalars().all()
                 )
-            ).scalar_one_or_none()
-            if delivery is None:
-                return None
-            delivery.status = "acked"
-            delivery.acked_at = now
-            delivery.lease_owner = None
-            delivery.lease_expires_at = None
-            delivery.next_retry_at = None
-            delivery.last_error = None
-            delivery.updated_at = now
-            await session.commit()
-            await session.refresh(delivery)
-            return delivery
+                return deliveries
+
+    async def ack(
+        self,
+        delivery_id: int,
+        *,
+        lease_owner: str | None = None,
+    ) -> EventDelivery | None:
+        """Mark a leased delivery as acknowledged."""
+        now = _utcnow()
+        async with _get_session_lock(self._session_factory):
+            async with self._session_factory() as session:
+                conds = [
+                    EventDelivery.id == delivery_id,
+                    EventDelivery.status == "leased",
+                ]
+                if lease_owner is not None:
+                    conds.append(EventDelivery.lease_owner == lease_owner)
+                stmt = (
+                    update(EventDelivery)
+                    .where(*conds)
+                    .values(
+                        status="acked",
+                        acked_at=now,
+                        lease_owner=None,
+                        lease_expires_at=None,
+                        next_retry_at=None,
+                        last_error=None,
+                        updated_at=now,
+                    )
+                    .returning(EventDelivery.id)
+                )
+                updated_id = (await session.execute(stmt)).scalar_one_or_none()
+                if updated_id is None:
+                    await session.rollback()
+                    return None
+                await session.commit()
+                return (
+                    await session.execute(
+                        select(EventDelivery).where(EventDelivery.id == updated_id)
+                    )
+                ).scalar_one_or_none()
 
     async def nack(
         self,
@@ -728,39 +876,57 @@ LIMIT {int(limit)}
         *,
         error: str | None = None,
         backoff_seconds: int | None = None,
+        lease_owner: str | None = None,
     ) -> EventDelivery | None:
         """Record a failed delivery attempt; dead-letter once attempts >= max_attempts."""
         now = _utcnow()
-        async with self._session_factory() as session:
-            delivery = (
-                await session.execute(
-                    select(EventDelivery).where(EventDelivery.id == delivery_id)
+        delay = (
+            max(0, int(backoff_seconds))
+            if backoff_seconds is not None
+            else 0
+        )
+        retry_at = now + timedelta(seconds=delay)
+        async with _get_session_lock(self._session_factory):
+            async with self._session_factory() as session:
+                conds = [
+                    EventDelivery.id == delivery_id,
+                    EventDelivery.status.in_(("pending", "leased")),
+                ]
+                if lease_owner is not None:
+                    conds.append(EventDelivery.lease_owner == lease_owner)
+
+                new_attempts = EventDelivery.attempts + 1
+                will_dead_letter = new_attempts >= EventDelivery.max_attempts
+                stmt = (
+                    update(EventDelivery)
+                    .where(*conds)
+                    .values(
+                        attempts=new_attempts,
+                        lease_owner=None,
+                        lease_expires_at=None,
+                        last_error=error,
+                        updated_at=now,
+                        status=case(
+                            (will_dead_letter, "dead_letter"),
+                            else_="pending",
+                        ),
+                        next_retry_at=case(
+                            (will_dead_letter, None),
+                            else_=retry_at,
+                        ),
+                    )
+                    .returning(EventDelivery.id)
                 )
-            ).scalar_one_or_none()
-            if delivery is None:
-                return None
-
-            delivery.attempts += 1
-            delivery.lease_owner = None
-            delivery.lease_expires_at = None
-            delivery.last_error = error
-            delivery.updated_at = now
-
-            if delivery.attempts >= delivery.max_attempts:
-                delivery.status = "dead_letter"
-                delivery.next_retry_at = None
-            else:
-                delivery.status = "pending"
-                delay = (
-                    max(0, int(backoff_seconds))
-                    if backoff_seconds is not None
-                    else 0
-                )
-                delivery.next_retry_at = now + timedelta(seconds=delay)
-
-            await session.commit()
-            await session.refresh(delivery)
-            return delivery
+                updated_id = (await session.execute(stmt)).scalar_one_or_none()
+                if updated_id is None:
+                    await session.rollback()
+                    return None
+                await session.commit()
+                return (
+                    await session.execute(
+                        select(EventDelivery).where(EventDelivery.id == updated_id)
+                    )
+                ).scalar_one_or_none()
 
     async def list_deliveries(
         self,

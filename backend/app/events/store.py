@@ -57,7 +57,7 @@ class _SequenceCoordinator:
     """Process-local monotonic sequence counter guarded by asyncio.Lock.
 
     Shared across all EventStore instances targeting the same RDF4J
-    repository, with per-event-loop asyncio.Lock + cross-thread RLock so
+    repository, with per-event-loop asyncio.Lock + cross-thread Lock so
     concurrent coroutines on the main ASGI loop and worker-thread loops
     (such as WebDAV writes) never allocate duplicate sequence numbers.
     """
@@ -68,7 +68,7 @@ class _SequenceCoordinator:
         self._loop_locks: weakref.WeakKeyDictionary[
             asyncio.AbstractEventLoop, asyncio.Lock
         ] = weakref.WeakKeyDictionary()
-        self._thread_lock = threading.RLock()
+        self._thread_lock = threading.Lock()
         self._meta_lock = threading.Lock()
 
     def _get_loop_lock(self) -> asyncio.Lock:
@@ -84,13 +84,40 @@ class _SequenceCoordinator:
     async def acquire(self):
         loop_lock = self._get_loop_lock()
         await loop_lock.acquire()
-        thread_acquired = self._thread_lock.acquire(blocking=False)
-        if not thread_acquired:
-            await asyncio.to_thread(self._thread_lock.acquire)
         try:
-            yield
+            thread_acquired = self._thread_lock.acquire(blocking=False)
+            if not thread_acquired:
+                state_lock = threading.Lock()
+                state = {"cancelled": False, "acquired": False}
+
+                def _acquire_with_cancel() -> bool:
+                    while True:
+                        with state_lock:
+                            if state["cancelled"]:
+                                return False
+                        if self._thread_lock.acquire(timeout=0.02):
+                            with state_lock:
+                                if state["cancelled"]:
+                                    self._thread_lock.release()
+                                    return False
+                                state["acquired"] = True
+                                return True
+
+                try:
+                    thread_acquired = await asyncio.to_thread(_acquire_with_cancel)
+                except BaseException:
+                    with state_lock:
+                        state["cancelled"] = True
+                        was_acquired = state["acquired"]
+                    if was_acquired:
+                        self._thread_lock.release()
+                    raise
+            try:
+                yield
+            finally:
+                if thread_acquired:
+                    self._thread_lock.release()
         finally:
-            self._thread_lock.release()
             loop_lock.release()
 
 
@@ -186,14 +213,8 @@ class EventStore:
         """Return the current process-local sequence counter for this repository."""
         return _get_sequence_coordinator(self._client).value
 
-    async def hydrate_sequence(self) -> int:
-        """Hydrate the process-local sequence counter from MAX(sempkm:sequence) in RDF4J.
-
-        Safe to call on startup and idempotent across repeated invocations.
-        """
-        coord = _get_sequence_coordinator(self._client)
-        async with coord.acquire():
-            sparql = """PREFIX sempkm: <urn:sempkm:>
+    async def _hydrate_sequence_locked(self, coord: _SequenceCoordinator) -> int:
+        sparql = """PREFIX sempkm: <urn:sempkm:>
 SELECT (MAX(?seq) AS ?maxSeq)
 WHERE {
   GRAPH ?event {
@@ -201,26 +222,38 @@ WHERE {
   }
   FILTER(STRSTARTS(STR(?event), "urn:sempkm:event:"))
 }"""
-            max_seq = 0
-            try:
-                result = await self._client.query(sparql)
-                if isinstance(result, dict):
-                    bindings = result.get("results", {}).get("bindings", [])
-                    if bindings and isinstance(bindings[0], dict) and "maxSeq" in bindings[0]:
-                        raw_val = bindings[0]["maxSeq"].get("value")
-                        if raw_val is not None:
-                            max_seq = int(raw_val)
-            except Exception:
-                logger.warning(
-                    "Failed to hydrate event sequence counter from RDF4J; keeping current=%d",
-                    coord.value,
-                    exc_info=True,
-                )
-            if max_seq > coord.value:
-                coord.value = max_seq
-            coord.hydrated = True
-            logger.info("Hydrated event sequence counter at %d", coord.value)
+        max_seq = 0
+        try:
+            result = await self._client.query(sparql)
+            if isinstance(result, dict):
+                bindings = result.get("results", {}).get("bindings", [])
+                if bindings and isinstance(bindings[0], dict) and "maxSeq" in bindings[0]:
+                    raw_val = bindings[0]["maxSeq"].get("value")
+                    if raw_val is not None:
+                        max_seq = int(raw_val)
+        except Exception:
+            logger.warning(
+                "Failed to hydrate event sequence counter from RDF4J; keeping current=%d (hydrated=%s)",
+                coord.value,
+                coord.hydrated,
+                exc_info=True,
+            )
             return coord.value
+
+        if max_seq > coord.value:
+            coord.value = max_seq
+        coord.hydrated = True
+        logger.info("Hydrated event sequence counter at %d", coord.value)
+        return coord.value
+
+    async def hydrate_sequence(self) -> int:
+        """Hydrate the process-local sequence counter from MAX(sempkm:sequence) in RDF4J.
+
+        Safe to call on startup and idempotent across repeated invocations.
+        """
+        coord = _get_sequence_coordinator(self._client)
+        async with coord.acquire():
+            return await self._hydrate_sequence_locked(coord)
 
     async def commit(
         self,
@@ -282,6 +315,8 @@ WHERE {
 
         coord = _get_sequence_coordinator(self._client)
         async with coord.acquire():
+            if not coord.hydrated:
+                await self._hydrate_sequence_locked(coord)
             sequence = coord.value + 1
             txn_url = await self._client.begin_transaction()
             try:
@@ -471,6 +506,8 @@ WHERE {
 
         coord = _get_sequence_coordinator(self._client)
         async with coord.acquire():
+            if not coord.hydrated:
+                await self._hydrate_sequence_locked(coord)
             sequence = coord.value + 1
             txn_url = await self._client.begin_transaction()
             try:

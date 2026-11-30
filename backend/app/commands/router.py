@@ -38,7 +38,7 @@ from app.dependencies import get_triplestore_client, get_validation_queue, get_w
 from app.events.store import EventStore, Operation, get_client_repo_key
 from app.rdf.namespaces import SEMPKM
 from app.services.webhooks import WebhookService
-from app.sparql.builder import sparql_escape_string
+from app.sparql.builder import safe_iri, safe_literal
 from app.triplestore.client import TriplestoreClient
 from app.validation.queue import AsyncValidationQueue
 
@@ -227,7 +227,8 @@ class _IdempotencyRecord:
 
 _idempotency_cache: OrderedDict[tuple[Any, str, str], _IdempotencyRecord] = OrderedDict()
 _idempotency_loop_locks: weakref.WeakKeyDictionary[
-    asyncio.AbstractEventLoop, dict[tuple[Any, str, str], asyncio.Lock]
+    asyncio.AbstractEventLoop,
+    weakref.WeakValueDictionary[tuple[Any, str, str], asyncio.Lock],
 ] = weakref.WeakKeyDictionary()
 
 
@@ -240,7 +241,7 @@ def _get_idempotency_lock(cache_key: tuple[Any, str, str]) -> asyncio.Lock:
     loop = asyncio.get_running_loop()
     loop_map = _idempotency_loop_locks.get(loop)
     if loop_map is None:
-        loop_map = {}
+        loop_map = weakref.WeakValueDictionary()
         _idempotency_loop_locks[loop] = loop_map
     lock = loop_map.get(cache_key)
     if lock is None:
@@ -337,11 +338,11 @@ async def _lookup_idempotency_record(
         _idempotency_cache.move_to_end(cache_key)
         return cached
 
-    escaped_key = sparql_escape_string(idempotency_key)
+    key_literal = safe_literal(idempotency_key)
     principal_term = (
-        f"<{principal}>"
+        safe_iri(principal)
         if principal.startswith(("urn:", "http://", "https://"))
-        else f'"{sparql_escape_string(principal)}"'
+        else safe_literal(principal)
     )
     sparql = f"""PREFIX sempkm: <urn:sempkm:>
 PREFIX prov: <http://www.w3.org/ns/prov#>
@@ -349,7 +350,7 @@ SELECT ?event ?timestamp ?payloadHash ?resultsJson ?opType (GROUP_CONCAT(STR(?af
 WHERE {{
   GRAPH ?event {{
     ?event a sempkm:Event ;
-           sempkm:idempotencyKey "{escaped_key}" ;
+           sempkm:idempotencyKey {key_literal} ;
            sempkm:idempotencyPrincipal {principal_term} ;
            sempkm:payloadHash ?payloadHash ;
            prov:startedAtTime ?timestamp ;
@@ -365,7 +366,7 @@ LIMIT 1"""
         res = await client.query(sparql)
     except Exception:
         logger.warning("Idempotency RDF4J lookup failed", exc_info=True)
-        return None
+        raise
 
     if not isinstance(res, dict):
         return None

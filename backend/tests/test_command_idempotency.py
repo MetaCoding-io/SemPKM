@@ -17,6 +17,7 @@ Covers:
 from __future__ import annotations
 
 import asyncio
+import gc
 import hashlib
 import secrets
 import uuid
@@ -499,6 +500,117 @@ class TestCommandIdempotencyAPI:
                 headers={"Authorization": f"Bearer {token_a}", "Idempotency-Key": "   "},
             )
             assert r_empty.status_code == 400
+
+    async def test_single_quote_idempotency_key_cold_lookup_and_conflict(
+        self, commands_app, token_a, ts_client
+    ):
+        payload = {
+            "command": "object.create",
+            "params": {
+                "type": "urn:sempkm:model:basic-pkm:Note",
+                "slug": "apostrophe-key-note",
+                "properties": {"dcterms:title": "Apostrophe Key"},
+            },
+        }
+        headers = {
+            "Authorization": f"Bearer {token_a}",
+            "Idempotency-Key": "k'1",
+        }
+        transport = ASGITransport(app=commands_app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            r1 = await client.post("/api/commands", json=payload, headers=headers)
+            assert r1.status_code == 200, r1.text
+            d1 = r1.json()
+            assert d1["idempotent_replay"] is False
+            assert ts_client.count_event_graphs() == 1
+
+            # Force cold RDF4J lookup (exercises safe_literal("k'1") in rdflib & RDF4J)
+            reset_idempotency_cache()
+            r2 = await client.post("/api/commands", json=payload, headers=headers)
+            assert r2.status_code == 200, r2.text
+            d2 = r2.json()
+            assert d2["idempotent_replay"] is True
+            assert d2["event_iri"] == d1["event_iri"]
+            assert ts_client.count_event_graphs() == 1
+
+            # Cold conflict with different payload on key "k'1" returns 409
+            reset_idempotency_cache()
+            r3 = await client.post(
+                "/api/commands",
+                json={
+                    "command": "object.create",
+                    "params": {
+                        "type": "urn:sempkm:model:basic-pkm:Note",
+                        "slug": "apostrophe-key-other",
+                        "properties": {"dcterms:title": "Different"},
+                    },
+                },
+                headers=headers,
+            )
+            assert r3.status_code == 409
+            assert ts_client.count_event_graphs() == 1
+
+    async def test_idempotency_lookup_query_error_fails_closed(
+        self, commands_app, token_a, ts_client
+    ):
+        payload = {
+            "command": "object.create",
+            "params": {
+                "type": "urn:sempkm:model:basic-pkm:Note",
+                "slug": "fail-closed-note",
+                "properties": {"dcterms:title": "Fail Closed"},
+            },
+        }
+        headers = {
+            "Authorization": f"Bearer {token_a}",
+            "Idempotency-Key": "fail-closed-key",
+        }
+        transport = ASGITransport(app=commands_app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            r1 = await client.post("/api/commands", json=payload, headers=headers)
+            assert r1.status_code == 200
+            assert ts_client.count_event_graphs() == 1
+
+            reset_idempotency_cache()
+
+            async def broken_query(_sparql: str) -> dict[str, Any]:
+                raise RuntimeError("RDF4J unavailable")
+
+            ts_client.query = broken_query  # type: ignore[method-assign]
+            r2 = await client.post("/api/commands", json=payload, headers=headers)
+            assert r2.status_code == 500
+            assert ts_client.count_event_graphs() == 1
+
+    async def test_idempotency_loop_locks_weakref_eviction(
+        self, commands_app, token_a
+    ):
+        from app.commands.router import _idempotency_loop_locks
+
+        loop = asyncio.get_running_loop()
+        payload = {
+            "command": "object.create",
+            "params": {
+                "type": "urn:sempkm:model:basic-pkm:Note",
+                "slug": "weakref-lock-note",
+                "properties": {"dcterms:title": "Weakref Lock"},
+            },
+        }
+        transport = ASGITransport(app=commands_app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            r = await client.post(
+                "/api/commands",
+                json=payload,
+                headers={
+                    "Authorization": f"Bearer {token_a}",
+                    "Idempotency-Key": "weakref-key-1",
+                },
+            )
+            assert r.status_code == 200
+
+        gc.collect()
+        loop_map = _idempotency_loop_locks.get(loop)
+        assert loop_map is not None
+        assert len(loop_map) == 0
 
 
 class TestSDKCommandClientIdempotency:

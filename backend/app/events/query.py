@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 
 from rdflib import BNode, URIRef, Literal, Variable
 
+from app.sparql.builder import sparql_escape_string
 from app.triplestore.client import TriplestoreClient
 
 logger = logging.getLogger(__name__)
@@ -68,7 +69,7 @@ class EventSummary:
 def encode_event_cursor(event: EventSummary) -> str:
     """Encode a tie-safe pagination cursor for an EventSummary."""
     if event.sequence is not None and event.sequence > 0:
-        return f"seq:{event.sequence}:{event.event_iri}"
+        return f"seq:{event.sequence}:{event.timestamp}|{event.event_iri}"
     return f"ts:{event.timestamp}|{event.event_iri}"
 
 
@@ -78,7 +79,8 @@ def _decode_event_cursor(
     """Decode a cursor string into ``(sequence, timestamp, event_iri)``.
 
     Supports:
-    - ``"seq:<int>:<event_iri>"`` (sequence + event IRI tie-breaker)
+    - ``"seq:<int>:<iso>|<event_iri>"`` (sequence + timestamp + event IRI tie-breaker)
+    - ``"seq:<int>:<event_iri>"`` (legacy sequence + event IRI tie-breaker)
     - ``"ts:<iso>|<event_iri>"`` (unsequenced timestamp + event IRI tie-breaker)
     - legacy raw ISO timestamp strings -> ``(None, cursor, None)``
     """
@@ -89,8 +91,11 @@ def _decode_event_cursor(
         if len(parts) >= 2:
             try:
                 seq = int(parts[1])
-                ev_iri = parts[2] if len(parts) == 3 and parts[2] else None
-                return (seq, None, ev_iri)
+                rest = parts[2] if len(parts) == 3 else ""
+                if "|" in rest:
+                    ts_part, ev_iri = rest.split("|", 1)
+                    return (seq, ts_part or None, ev_iri or None)
+                return (seq, None, rest or None)
             except ValueError:
                 pass
     if cursor.startswith("ts:"):
@@ -232,6 +237,7 @@ class EventQueryService:
             dec_seq, dec_ts, dec_ev = _decode_event_cursor(cursor_timestamp)
             if dec_seq is not None:
                 eff_seq = dec_seq
+                eff_ts = dec_ts
                 eff_ev_iri = eff_ev_iri or dec_ev
             else:
                 eff_ts = dec_ts
@@ -239,30 +245,45 @@ class EventQueryService:
                     eff_ev_iri = eff_ev_iri or dec_ev
 
         if eff_seq is not None:
-            if eff_ev_iri:
+            seq_int = int(eff_seq)
+            if eff_ts and eff_ev_iri:
+                esc_ts = sparql_escape_string(eff_ts)
+                esc_ev = sparql_escape_string(eff_ev_iri)
                 filters.append(
-                    f'FILTER(?sortSeq < {int(eff_seq)} || (?sortSeq = {int(eff_seq)} && STR(?event) < "{eff_ev_iri}"))'
+                    f'FILTER(?sortSeq < {seq_int} || (?sortSeq = {seq_int} && (?timestamp < "{esc_ts}"^^xsd:dateTime || (?timestamp = "{esc_ts}"^^xsd:dateTime && STR(?event) < "{esc_ev}"))))'
+                )
+            elif eff_ts:
+                esc_ts = sparql_escape_string(eff_ts)
+                filters.append(
+                    f'FILTER(?sortSeq < {seq_int} || (?sortSeq = {seq_int} && ?timestamp < "{esc_ts}"^^xsd:dateTime))'
+                )
+            elif eff_ev_iri:
+                esc_ev = sparql_escape_string(eff_ev_iri)
+                filters.append(
+                    f'FILTER(?sortSeq < {seq_int} || (?sortSeq = {seq_int} && STR(?event) < "{esc_ev}"))'
                 )
             else:
-                filters.append(f"FILTER(?sortSeq < {int(eff_seq)})")
+                filters.append(f"FILTER(?sortSeq < {seq_int})")
         elif eff_ts:
+            esc_ts = sparql_escape_string(eff_ts)
             if eff_ev_iri:
+                esc_ev = sparql_escape_string(eff_ev_iri)
                 filters.append(
-                    f'FILTER(?sortSeq = 0 && (?timestamp < "{eff_ts}"^^xsd:dateTime || (?timestamp = "{eff_ts}"^^xsd:dateTime && STR(?event) < "{eff_ev_iri}")))'
+                    f'FILTER(?sortSeq = 0 && (?timestamp < "{esc_ts}"^^xsd:dateTime || (?timestamp = "{esc_ts}"^^xsd:dateTime && STR(?event) < "{esc_ev}")))'
                 )
             else:
-                filters.append(f'FILTER(?timestamp < "{eff_ts}"^^xsd:dateTime)')
+                filters.append(f'FILTER(?timestamp < "{esc_ts}"^^xsd:dateTime)')
 
         if op_type:
-            filters.append(f'FILTER(STR(?opType) = "{op_type}")')
+            filters.append(f'FILTER(STR(?opType) = "{sparql_escape_string(op_type)}")')
         if user_iri:
             filters.append(f'FILTER(?performedBy = <{user_iri}>)')
         if object_iri:
             filters.append(f'FILTER(?affectedIRI = <{object_iri}>)')
         if date_from:
-            filters.append(f'FILTER(?timestamp >= "{date_from}"^^xsd:dateTime)')
+            filters.append(f'FILTER(?timestamp >= "{sparql_escape_string(date_from)}"^^xsd:dateTime)')
         if date_to:
-            filters.append(f'FILTER(?timestamp <= "{date_to}"^^xsd:dateTime)')
+            filters.append(f'FILTER(?timestamp <= "{sparql_escape_string(date_to)}"^^xsd:dateTime)')
         if predicate_iri:
             filters.append(
                 f'FILTER EXISTS {{ GRAPH ?event {{ ?s <{predicate_iri}> ?o . FILTER(?s != ?event) }} }}'
@@ -304,7 +325,7 @@ LIMIT {page_size + 1}
             # Fallback: plain SELECT + Python-side grouping
             events = await self._list_events_fallback(
                 filter_block=filter_block,
-                limit=(page_size + 1) * 5,
+                limit=page_size + 1,
             )
 
         # Cursor: if we got page_size + 1 rows, there is a next page
@@ -727,19 +748,20 @@ LIMIT 1"""
     async def _list_events_fallback(
         self,
         filter_block: str,
-        limit: int = 255,
+        limit: int = 51,
     ) -> list[EventSummary]:
-        """Fallback: plain SELECT (no GROUP_CONCAT) + Python-side grouping.
+        """Fallback: SELECT DISTINCT events (no GROUP_CONCAT) + batched affectedIRI lookup.
 
         Used when GROUP_CONCAT is not supported by the triplestore.
-        Groups rows by event IRI, preserving (sequence DESC, timestamp DESC, event_iri DESC) order.
+        Selects distinct events first so events with many affectedIRI triples
+        never consume the page LIMIT and truncate subsequent events.
         """
-        plain_sparql = f"""PREFIX sempkm: <urn:sempkm:>
+        distinct_sparql = f"""PREFIX sempkm: <urn:sempkm:>
 PREFIX prov: <http://www.w3.org/ns/prov#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
-SELECT ?event ?sortSeq ?timestamp ?opType ?affectedIRI ?performedBy ?description
+SELECT DISTINCT ?event ?sortSeq ?timestamp ?opType ?performedBy ?description
 WHERE {{
   GRAPH ?event {{
     ?event a sempkm:Event ;
@@ -757,7 +779,7 @@ WHERE {{
 ORDER BY DESC(?sortSeq) DESC(?timestamp) DESC(STR(?event))
 LIMIT {limit}
 """
-        result = await self._client.query(plain_sparql)
+        result = await self._client.query(distinct_sparql)
         rows = result.get("results", {}).get("bindings", [])
 
         # Group by event IRI, preserving DESC(?sortSeq), DESC(?timestamp), DESC(?event) order
@@ -776,8 +798,22 @@ LIMIT {limit}
                     description=row.get("description", {}).get("value") if "description" in row else None,
                     sequence=sequence,
                 )
-            iri = row.get("affectedIRI", {}).get("value", "")
-            if iri and iri not in grouped[event_iri].affected_iris:
-                grouped[event_iri].affected_iris.append(iri)
+
+        if grouped:
+            event_values = " ".join(f"<{iri}>" for iri in grouped)
+            affected_sparql = f"""PREFIX sempkm: <urn:sempkm:>
+SELECT ?event ?affectedIRI
+WHERE {{
+  VALUES ?event {{ {event_values} }}
+  GRAPH ?event {{
+    ?event sempkm:affectedIRI ?affectedIRI .
+  }}
+}}"""
+            affected_res = await self._client.query(affected_sparql)
+            for row in affected_res.get("results", {}).get("bindings", []):
+                ev_iri = row.get("event", {}).get("value", "")
+                iri = row.get("affectedIRI", {}).get("value", "")
+                if ev_iri in grouped and iri and iri not in grouped[ev_iri].affected_iris:
+                    grouped[ev_iri].affected_iris.append(iri)
 
         return list(grouped.values())
