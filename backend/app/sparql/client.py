@@ -48,10 +48,49 @@ _SPARQL_NON_CODE_RE = re.compile(
 
 # Match SPARQL FROM / GRAPH / SERVICE keywords followed by whitespace or an
 # immediate token delimiter (<, {, ?, $), while avoiding false positives on
-# prefixed local names (:graph) or variable names (?from, $service).
-_FROM_CLAUSE_RE = re.compile(r"(?<![\w:?$])FROM(?:\s|[<{?$])")
-_GRAPH_CLAUSE_RE = re.compile(r"(?<![\w:?$])GRAPH(?:\s|[<{?$])")
-_SERVICE_CLAUSE_RE = re.compile(r"(?<![\w:?$])SERVICE(?:\s|[<{?$])")
+# prefixed local names (:graph, ex:my-graph) or variable names (?from, $service).
+_FROM_CLAUSE_RE = re.compile(r"(?<![\w:?$-])FROM(?:\s|[<{?$])")
+_GRAPH_CLAUSE_RE = re.compile(r"(?<![\w:?$-])GRAPH(?:\s|[<{?$])")
+_SERVICE_CLAUSE_RE = re.compile(r"(?<![\w:?$-])SERVICE(?:\s|[<{?$])")
+
+# Match SPARQL 1.1 §19.2 Unicode codepoint escapes (\uXXXX / \UXXXXXXXX)
+# along with any immediately preceding backslashes so even-length runs
+# (escaped backslashes like \\u0041) are not mis-decoded.
+_SPARQL_UNICODE_ESCAPE_RE = re.compile(
+    r"(\\+)(?:u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8}))"
+)
+
+
+def _decode_sparql_unicode_escapes(query: str) -> str:
+    """Decode SPARQL 1.1 §19.2 codepoint escapes (\\uXXXX / \\UXXXXXXXX).
+
+    SPARQL parsers decode \\uXXXX and \\UXXXXXXXX across the entire query
+    string before tokenization (affecting keywords, IRIs, comments, and
+    string literals). Even-length backslash prefixes (e.g. ``\\\\u0041``)
+    represent escaped backslashes rather than codepoint escapes and are
+    preserved untouched.
+
+    Raises:
+        HTTPException: 400 if a decoded codepoint is a UTF-16 surrogate
+            (0xD800-0xDFFF) or exceeds Unicode max (> 0x10FFFF).
+    """
+    if "\\" not in query:
+        return query
+
+    def _replace(match: re.Match[str]) -> str:
+        backslashes = match.group(1)
+        if len(backslashes) % 2 == 0:
+            return match.group(0)
+        hex_digits = match.group(2) or match.group(3)
+        codepoint = int(hex_digits, 16)
+        if 0xD800 <= codepoint <= 0xDFFF or codepoint > 0x10FFFF:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid SPARQL Unicode escape codepoint: U+{codepoint:04X}",
+            )
+        return backslashes[:-1] + chr(codepoint)
+
+    return _SPARQL_UNICODE_ESCAPE_RE.sub(_replace, query)
 
 
 def _blank_matches(pattern: re.Pattern[str], query: str) -> str:
@@ -102,9 +141,11 @@ def check_member_query_safety(query: str) -> None:
         query: The raw SPARQL query string.
 
     Raises:
-        HTTPException: 403 if FROM, GRAPH, or SERVICE clauses are detected.
+        HTTPException: 403 if FROM, GRAPH, or SERVICE clauses are detected;
+            400 if an invalid SPARQL Unicode escape codepoint is present.
     """
-    upper = _strip_sparql_non_code(query).upper()
+    decoded = _decode_sparql_unicode_escapes(query)
+    upper = _strip_sparql_non_code(decoded).upper()
     if _FROM_CLAUSE_RE.search(upper):
         raise HTTPException(
             status_code=403,
@@ -153,13 +194,13 @@ def _find_outer_where(query: str) -> int | None:
             i += 1
         elif depth == 0 and ch in ('W', 'w'):
             # Potential WHERE keyword — check word boundary and full keyword
-            # Ensure we're at a word boundary (start of string or non-alnum before)
-            if i == 0 or not stripped[i - 1].isalnum():
+            # Ensure we're not inside an identifier, variable, or prefixed name
+            if i == 0 or not (stripped[i - 1].isalnum() or stripped[i - 1] in "_:?$-"):
                 candidate = stripped[i:i + 5]
                 if candidate.upper() == 'WHERE':
                     # Check trailing word boundary
                     after = i + 5
-                    if after >= length or not stripped[after].isalnum():
+                    if after >= length or not (stripped[after].isalnum() or stripped[after] in "_:-"):
                         return i
             i += 1
         else:
@@ -210,6 +251,8 @@ def scope_to_current_graph(
     if all_graphs:
         return query
 
+    query = _decode_sparql_unicode_escapes(query)
+
     # Check if query already has FROM or GRAPH clauses.
     # Strip string literals, IRI interiors, and comments first to avoid
     # false-positives on keywords that appear inside strings, IRIs, or comments.
@@ -221,7 +264,7 @@ def scope_to_current_graph(
 
     # Already has GRAPH clause referencing current graph (ignore FILTERs mentioning the IRI)
     stripped = _strip_sparql_strings(query)
-    if re.search(rf'(?<![\w:?$])GRAPH\s*<{re.escape(CURRENT_GRAPH)}>', stripped, re.IGNORECASE):
+    if re.search(rf'(?<![\w:?$-])GRAPH\s*<{re.escape(CURRENT_GRAPH)}>', stripped, re.IGNORECASE):
         return query
 
     # Inject FROM <current> (and optionally FROM <inferred>, <mirrored>, and shared graphs) before WHERE

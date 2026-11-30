@@ -510,6 +510,78 @@ class TestAppJwtPermissionsAndRoleEnforcement:
         assert resp1.status_code == 200
         assert resp2.status_code == 200
 
+    @pytest.mark.parametrize(
+        "query",
+        [
+            r"SELECT ?s ?p ?o FR\u004FM <urn:sempkm:queries> WH\u0045RE { ?s ?p ?o } LIMIT 3",
+            r"SELECT ?s ?p ?o \U00000046ROM <urn:sempkm:queries> WH\u0045RE { ?s ?p ?o } LIMIT 3",
+            r"SELECT DISTINCT ?g WH\u0045RE { GR\u0041PH ?g { ?s ?p ?o } } LIMIT 5",
+            r"SELECT ?s WH\u0045RE { SE\u0052VICE <http://127.0.0.1:9999/sparql> { ?s ?p ?o } } LIMIT 1",
+            r'SELECT ?s ?p ?o ("x\u0022 AS ?x) FROM <urn:sempkm:queries> WHERE { ?s ?p ?o } # " )',
+        ],
+    )
+    async def test_member_sparql_unicode_escape_bypass_rejected_403(
+        self, db_session_factory, db_session, query
+    ):
+        manifest = _make_manifest("rss-reader", sparql_read=True, commands=["object.create"])
+        app = _build_api_app(
+            db_session_factory,
+            db_session,
+            app_manager=_make_app_manager({"rss-reader": manifest}),
+        )
+        token = generate_app_token(
+            "rss-reader", manifest.permissions.model_dump(), get_app_secret("rss-reader")
+        )
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            post_resp = await client.post(
+                "/api/sparql",
+                data={"query": query},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            get_resp = await client.get(
+                "/api/sparql",
+                params={"query": query},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+
+        assert post_resp.status_code == 403
+        assert get_resp.status_code == 403
+
+    async def test_member_sparql_hyphenated_prefixed_names_and_escaped_where_allowed(
+        self, db_session_factory, db_session
+    ):
+        manifest = _make_manifest("rss-reader", sparql_read=True, commands=["object.create"])
+        app = _build_api_app(
+            db_session_factory,
+            db_session,
+            app_manager=_make_app_manager({"rss-reader": manifest}),
+        )
+        token = generate_app_token(
+            "rss-reader", manifest.permissions.model_dump(), get_app_secret("rss-reader")
+        )
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            for q in (
+                "PREFIX ex: <http://example.org/> SELECT ?s WHERE { ?s ex:my-graph ?o } LIMIT 1",
+                "PREFIX ex: <http://example.org/> SELECT ?s WHERE { ?s ex:copied-from ?o } LIMIT 1",
+                "PREFIX ex: <http://example.org/> SELECT ?s WHERE { ?s ex:web-service ?o } LIMIT 1",
+                r"SELECT ?s WH\u0045RE { ?s ?p ?o } LIMIT 1",
+            ):
+                resp = await client.get(
+                    "/api/sparql",
+                    params={"query": q},
+                    headers={"Authorization": f"Bearer {token}"},
+                )
+                assert resp.status_code == 200
+
+            bad_resp = await client.get(
+                "/api/sparql",
+                params={"query": r'SELECT ?s WHERE { ?s ?p "\uD800" }'},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            assert bad_resp.status_code == 400
+
 
 class TestFallbackAndIsolation:
     async def test_isolated_app_without_app_manager_derives_from_claims_or_defaults(
