@@ -167,6 +167,32 @@ class TestScopeToCurrentGraph:
         # No WHERE to inject before, so returned unchanged
         assert result == query
 
+    def test_existing_from_without_space_unchanged(self):
+        """FROM<...> without whitespace is recognized as explicit FROM clause."""
+        query = "SELECT ?s FROM<urn:other:graph> WHERE { ?s ?p ?o }"
+        assert scope_to_current_graph(query) == query
+
+    def test_existing_from_named_without_space_unchanged(self):
+        """FROM NAMED<...> without whitespace is recognized as explicit FROM clause."""
+        query = "SELECT ?s FROM NAMED<urn:other:graph> WHERE { ?s ?p ?o }"
+        assert scope_to_current_graph(query) == query
+
+    def test_graph_without_space_referencing_current_unchanged(self):
+        """GRAPH<current> without whitespace is recognized."""
+        query = f"SELECT ?s WHERE {{ GRAPH<{CURRENT_GRAPH}> {{ ?s ?p ?o }} }}"
+        assert scope_to_current_graph(query) == query
+
+    def test_iri_containing_from_graph_service_still_gets_scoped(self):
+        """Keywords inside IRIs like <urn:sempkm:graph:foo> or ?query do not skip scoping."""
+        query = (
+            "SELECT ?s WHERE { "
+            "?s <https://example.org/from?a=1> <urn:sempkm:graph:foo> . "
+            "?s <https://example.org/service?wsdl> ?o "
+            "}"
+        )
+        result = scope_to_current_graph(query)
+        assert f"FROM <{CURRENT_GRAPH}>" in result
+
 
 # ── check_member_query_safety ───────────────────────────────────────
 
@@ -231,6 +257,45 @@ class TestCheckMemberQuerySafety:
     def test_service_in_hash_comment_does_not_raise(self):
         """SERVICE in a hash comment does NOT raise."""
         query = "SELECT ?s # SERVICE <http://example.org>\nWHERE { ?s ?p ?o }"
+        check_member_query_safety(query)
+
+    @pytest.mark.parametrize(
+        "query",
+        [
+            "SELECT ?s ?p ?o FROM<urn:sempkm:queries> WHERE { ?s ?p ?o } LIMIT 5",
+            "SELECT ?s FROM NAMED<urn:sempkm:queries> WHERE { ?s ?p ?o }",
+            "SELECT ?s WHERE { GRAPH<urn:sempkm:events> { ?s ?p ?o } }",
+            "SELECT ?s WHERE { GRAPH?g { ?s ?p ?o } }",
+            "SELECT ?s WHERE { GRAPH$g { ?s ?p ?o } }",
+            "SELECT ?s WHERE { GRAPH{ ?s ?p ?o } }",
+            "SELECT ?s WHERE { SERVICE<http://dbpedia.org/sparql> { ?s ?p ?o } }",
+            "SELECT ?s WHERE { SERVICE?ep { ?s ?p ?o } }",
+            "SELECT ?s WHERE { SERVICE$ep { ?s ?p ?o } }",
+            "SELECT ?s WHERE { SERVICE{ ?s ?p ?o } }",
+            "SELECT ?s WHERE { SERVICE SILENT<http://dbpedia.org/sparql> { ?s ?p ?o } }",
+        ],
+    )
+    def test_non_whitespace_from_graph_service_raises_403(self, query):
+        """FROM/GRAPH/SERVICE followed by <, ?, $, or { without whitespace raises 403."""
+        with pytest.raises(HTTPException) as exc_info:
+            check_member_query_safety(query)
+        assert exc_info.value.status_code == 403
+
+    @pytest.mark.parametrize(
+        "query",
+        [
+            "SELECT ?s WHERE { ?s ?p <urn:sempkm:graph:foo> }",
+            "SELECT ?s WHERE { ?s <https://example.org/service?wsdl> ?o }",
+            "SELECT ?s WHERE { ?s <https://example.org/from?a=1> ?o }",
+            "SELECT ?s WHERE { ?s <http://example.org/ns#FROM> ?o }",
+            "SELECT ?from ?graph ?service WHERE { ?from ?graph ?service }",
+            "SELECT ?s WHERE { ?s ex:from ?o . ?s ex:graph ?g . ?s ex:service ?v }",
+            'SELECT ?s WHERE { ?s rdfs:label "FROM<urn:sempkm:queries>" }',
+            'SELECT ?s WHERE { ?s rdfs:label "GRAPH?g SERVICE<http://x>" }',
+        ],
+    )
+    def test_legitimate_iris_vars_prefixed_and_strings_allowed(self, query):
+        """Keywords inside IRIs, variable names, prefixed names, or strings pass."""
         check_member_query_safety(query)
 
 

@@ -196,6 +196,7 @@ async def execute_commands(
         operations: list[Operation] = []
         command_iris: list[tuple[str, str]] = []  # (iri, command_type)
         slot_map: dict[str, str] = {}  # slot_name -> minted IRI
+        seen_created_iris: set[str] = set()
 
         # Extract optional target_graph from the request body
         # Supports creating objects directly in a shared graph
@@ -210,11 +211,16 @@ async def execute_commands(
             # Resolve @slot:name references before dispatching
             _resolve_slot_references(cmd, slot_map)
 
+            has_created_override = (
+                cmd.command == "object.upsert"
+                and cmd.params.iri in seen_created_iris
+            )
             operation = await dispatch(
                 cmd,
                 settings.base_namespace,
                 client=client,
                 target_graph=target_graph,
+                has_created_override=has_created_override,
             )
             operations.append(operation)
             # Track the primary IRI for each command's result
@@ -224,6 +230,8 @@ async def execute_commands(
             # Record slot mapping after successful dispatch
             if cmd.command in ("object.create", "object.upsert") and getattr(cmd, "slot", None):
                 slot_map[cmd.slot] = primary_iri
+            if cmd.command in ("object.create", "object.upsert") and primary_iri:
+                seen_created_iris.add(primary_iri)
 
         # Commit all operations atomically with user provenance
         event_store = EventStore(client)
@@ -332,9 +340,26 @@ async def execute_bulk_commands(
 
         # Dispatch all commands to get Operations
         operations: list[Operation] = []
+        slot_map: dict[str, str] = {}
+        seen_created_iris: set[str] = set()
         for cmd in commands:
-            operation = await dispatch(cmd, settings.base_namespace, client=client)
+            _resolve_slot_references(cmd, slot_map)
+            has_created_override = (
+                cmd.command == "object.upsert"
+                and cmd.params.iri in seen_created_iris
+            )
+            operation = await dispatch(
+                cmd,
+                settings.base_namespace,
+                client=client,
+                has_created_override=has_created_override,
+            )
             operations.append(operation)
+            primary_iri = operation.affected_iris[0] if operation.affected_iris else ""
+            if cmd.command in ("object.create", "object.upsert") and getattr(cmd, "slot", None):
+                slot_map[cmd.slot] = primary_iri
+            if cmd.command in ("object.create", "object.upsert") and primary_iri:
+                seen_created_iris.add(primary_iri)
 
         # Commit with bulk metadata
         event_store = EventStore(client)

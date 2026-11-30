@@ -48,6 +48,7 @@ async def dispatch(
     base_namespace: str,
     client: Any = None,
     target_graph: str | None = None,
+    has_created_override: bool = False,
 ) -> Operation:
     """Dispatch a command to its handler and return the resulting Operation.
 
@@ -57,6 +58,8 @@ async def dispatch(
         client: Optional TriplestoreClient passed to handlers that inspect
             existing state (e.g. ``object.upsert``).
         target_graph: Optional target named graph IRI for state checks.
+        has_created_override: Passed to ``object.upsert`` when an earlier
+            command in the same batch already established ``dcterms:created``.
 
     Returns:
         An Operation dataclass ready for EventStore.commit().
@@ -77,6 +80,7 @@ async def dispatch(
             base_namespace,
             client=client,
             target_graph=target_graph,
+            has_created_override=has_created_override,
         )
 
     return await handler(command.params, base_namespace)

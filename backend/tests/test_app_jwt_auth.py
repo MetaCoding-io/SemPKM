@@ -445,6 +445,71 @@ class TestAppJwtPermissionsAndRoleEnforcement:
         assert graph_resp.status_code == 403
         assert all_graphs_resp.status_code == 403
 
+    @pytest.mark.parametrize(
+        "query",
+        [
+            "SELECT ?s ?p ?o FROM<urn:sempkm:queries> WHERE { ?s ?p ?o } LIMIT 5",
+            "SELECT ?s WHERE { GRAPH<urn:sempkm:events> { ?s ?p ?o } }",
+            "SELECT ?s WHERE { GRAPH?g { ?s ?p ?o } }",
+            "SELECT ?s WHERE { GRAPH{ ?s ?p ?o } }",
+            "SELECT ?s WHERE { SERVICE<http://example.org/sparql> { ?s ?p ?o } }",
+        ],
+    )
+    async def test_member_sparql_non_whitespace_bypass_rejected_403(
+        self, db_session_factory, db_session, query
+    ):
+        manifest = _make_manifest("rss-reader", sparql_read=True, commands=["object.create"])
+        app = _build_api_app(
+            db_session_factory,
+            db_session,
+            app_manager=_make_app_manager({"rss-reader": manifest}),
+        )
+        token = generate_app_token(
+            "rss-reader", manifest.permissions.model_dump(), get_app_secret("rss-reader")
+        )
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            resp = await client.post(
+                "/api/sparql",
+                data={"query": query},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+
+        assert resp.status_code == 403
+
+    async def test_member_sparql_legitimate_iris_and_strings_allowed_200(
+        self, db_session_factory, db_session
+    ):
+        manifest = _make_manifest("rss-reader", sparql_read=True, commands=["object.create"])
+        app = _build_api_app(
+            db_session_factory,
+            db_session,
+            app_manager=_make_app_manager({"rss-reader": manifest}),
+        )
+        token = generate_app_token(
+            "rss-reader", manifest.permissions.model_dump(), get_app_secret("rss-reader")
+        )
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            resp1 = await client.post(
+                "/api/sparql",
+                data={"query": "SELECT ?s WHERE { ?s ?p <urn:sempkm:graph:foo> }"},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            resp2 = await client.post(
+                "/api/sparql",
+                data={
+                    "query": (
+                        'SELECT ?s WHERE { ?s <https://example.org/service?a=1> '
+                        '"FROM<urn:sempkm:queries>" }'
+                    )
+                },
+                headers={"Authorization": f"Bearer {token}"},
+            )
+
+        assert resp1.status_code == 200
+        assert resp2.status_code == 200
+
 
 class TestFallbackAndIsolation:
     async def test_isolated_app_without_app_manager_derives_from_claims_or_defaults(

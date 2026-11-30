@@ -295,6 +295,34 @@ class TestAppStateEndpointAndClients:
             )
             assert r_put.status_code == 400
 
+    async def test_state_endpoint_rejects_stopped_app_when_app_manager_present(
+        self, app_state_fastapi
+    ):
+        manager = MagicMock()
+        manager.get_token.return_value = None
+        app_state_fastapi.state.app_manager = manager
+
+        token = generate_app_token("rss-reader", {}, get_app_secret("rss-reader"))
+        transport = ASGITransport(app=app_state_fastapi)
+        async with AsyncClient(
+            transport=transport,
+            base_url="http://test",
+            headers={"Authorization": f"Bearer {token}"},
+        ) as http_client:
+            r_get = await http_client.get("/api/apps/rss-reader/state", params={"key": "k"})
+            r_put = await http_client.put(
+                "/api/apps/rss-reader/state", json={"key": "k", "value": "v"}
+            )
+            assert r_get.status_code == 401
+            assert r_get.json()["detail"] == "Invalid or expired API token"
+            assert r_put.status_code == 401
+            assert r_put.json()["detail"] == "Invalid or expired API token"
+
+            # When app is running (get_token returns non-None), access succeeds
+            manager.get_token.return_value = "active-token"
+            r_ok = await http_client.get("/api/apps/rss-reader/state", params={"key": "k"})
+            assert r_ok.status_code == 200
+
 
 # ═══════════════════════════════════════════════════════════════════════════
 # GH #17: object.create optional iri + object.upsert + SDK _IRI_PARAMS
@@ -546,6 +574,183 @@ class TestCommandRouterAndSDKUpsertIntegration:
             "object.upsert",
             {"iri": "urn:sempkm:app:rss-reader:article-1", "type": "Article"},
         )
+
+    @pytest.mark.parametrize("endpoint", ["/api/commands", "/api/commands/bulk"])
+    async def test_same_batch_create_then_upsert_emits_single_dcterms_created(
+        self, live_commands_app, owner_api_token, endpoint
+    ):
+        committed_ops = []
+
+        async def fake_commit(operations, **kwargs):
+            committed_ops.extend(operations)
+            return _FakeEventResult()
+
+        target_iri = "urn:sempkm:app:test-app:batch-dedup-1"
+        cmds = [
+            {
+                "command": "object.create",
+                "params": {
+                    "iri": target_iri,
+                    "type": "Note",
+                    "properties": {"dcterms:title": "Created"},
+                },
+            },
+            {
+                "command": "object.upsert",
+                "params": {
+                    "iri": target_iri,
+                    "type": "Note",
+                    "properties": {"dcterms:title": "Upserted"},
+                },
+            },
+        ]
+        payload = cmds if endpoint == "/api/commands" else {
+            "commands": cmds,
+            "summary": "create+upsert",
+            "source": "test-app",
+        }
+
+        with patch("app.commands.router.EventStore") as MockEventStore:
+            mock_store = AsyncMock()
+            mock_store.commit = AsyncMock(side_effect=fake_commit)
+            mock_store.commit_bulk = AsyncMock(side_effect=fake_commit)
+            MockEventStore.return_value = mock_store
+
+            async with AsyncClient(
+                transport=ASGITransport(app=live_commands_app),
+                base_url="http://test",
+                headers={"Authorization": f"Bearer {owner_api_token}"},
+            ) as http_client:
+                resp = await http_client.post(endpoint, json=payload)
+
+        assert resp.status_code == 200
+        assert len(committed_ops) == 2
+        created_inserts = [
+            t
+            for op in committed_ops
+            for t in op.materialize_inserts
+            if t[0] == URIRef(target_iri) and t[1] == DCTERMS_CREATED
+        ]
+        assert len(created_inserts) == 1
+
+    @pytest.mark.parametrize("endpoint", ["/api/commands", "/api/commands/bulk"])
+    async def test_same_batch_double_upsert_emits_single_dcterms_created(
+        self, live_commands_app, owner_api_token, endpoint
+    ):
+        committed_ops = []
+
+        async def fake_commit(operations, **kwargs):
+            committed_ops.extend(operations)
+            return _FakeEventResult()
+
+        target_iri = "urn:sempkm:app:test-app:batch-dedup-2"
+        cmds = [
+            {
+                "command": "object.upsert",
+                "params": {
+                    "iri": target_iri,
+                    "type": "Note",
+                    "properties": {"dcterms:title": "First"},
+                },
+            },
+            {
+                "command": "object.upsert",
+                "params": {
+                    "iri": target_iri,
+                    "type": "Note",
+                    "properties": {"dcterms:title": "Second"},
+                },
+            },
+        ]
+        payload = cmds if endpoint == "/api/commands" else {
+            "commands": cmds,
+            "summary": "double upsert",
+            "source": "test-app",
+        }
+
+        with patch("app.commands.router.EventStore") as MockEventStore:
+            mock_store = AsyncMock()
+            mock_store.commit = AsyncMock(side_effect=fake_commit)
+            mock_store.commit_bulk = AsyncMock(side_effect=fake_commit)
+            MockEventStore.return_value = mock_store
+
+            async with AsyncClient(
+                transport=ASGITransport(app=live_commands_app),
+                base_url="http://test",
+                headers={"Authorization": f"Bearer {owner_api_token}"},
+            ) as http_client:
+                resp = await http_client.post(endpoint, json=payload)
+
+        assert resp.status_code == 200
+        assert len(committed_ops) == 2
+        created_inserts = [
+            t
+            for op in committed_ops
+            for t in op.materialize_inserts
+            if t[0] == URIRef(target_iri) and t[1] == DCTERMS_CREATED
+        ]
+        assert len(created_inserts) == 1
+
+    async def test_same_batch_slotted_create_then_upsert_and_edge_emits_single_created(
+        self, live_commands_app, owner_api_token
+    ):
+        committed_ops = []
+
+        async def fake_commit(operations, **kwargs):
+            committed_ops.extend(operations)
+            return _FakeEventResult()
+
+        cmds = [
+            {
+                "command": "object.create",
+                "slot": "art",
+                "params": {
+                    "type": "Note",
+                    "slug": "slotted-dedup",
+                    "properties": {"dcterms:title": "Created via slot"},
+                },
+            },
+            {
+                "command": "object.upsert",
+                "params": {
+                    "iri": "@slot:art",
+                    "type": "Note",
+                    "properties": {"dcterms:title": "Upserted via slot"},
+                },
+            },
+            {
+                "command": "edge.create",
+                "params": {
+                    "source": "urn:sempkm:app:test-app:det-1",
+                    "target": "@slot:art",
+                    "predicate": "dcterms:references",
+                },
+            },
+        ]
+
+        with patch("app.commands.router.EventStore") as MockEventStore:
+            mock_store = AsyncMock()
+            mock_store.commit = AsyncMock(side_effect=fake_commit)
+            MockEventStore.return_value = mock_store
+
+            async with AsyncClient(
+                transport=ASGITransport(app=live_commands_app),
+                base_url="http://test",
+                headers={"Authorization": f"Bearer {owner_api_token}"},
+            ) as http_client:
+                resp = await http_client.post("/api/commands", json=cmds)
+
+        assert resp.status_code == 200
+        assert len(committed_ops) == 3
+        minted_iri = committed_ops[0].affected_iris[0]
+        assert committed_ops[1].affected_iris == [minted_iri]
+        created_inserts = [
+            t
+            for op in committed_ops
+            for t in op.materialize_inserts
+            if t[0] == URIRef(minted_iri) and t[1] == DCTERMS_CREATED
+        ]
+        assert len(created_inserts) == 1
 
 
 # ═══════════════════════════════════════════════════════════════════════════

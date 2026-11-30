@@ -31,6 +31,45 @@ _SPARQL_STRINGS_RE = re.compile(
     re.DOTALL,
 )
 
+# Regex for SPARQL string literals, IRIrefs (<...>), and comments.
+# Blanked interiors keep delimiters (< >, " ", ' ') so adjacent keywords such
+# as FROM<urn:...> or GRAPH<urn:...> are still detected while keywords or
+# delimiters (?, {, <) inside IRIs (e.g. <urn:sempkm:graph:foo> or
+# <https://example.org/service?a=1>) never trigger false positives.
+_SPARQL_NON_CODE_RE = re.compile(
+    r'"""(?:[^"\\]|\\.|"(?!""))*"""'   # """..."""
+    r"|'''(?:[^'\\]|\\.|'(?!''))*'''"  # '''...'''
+    r'|"(?:[^"\\]|\\.)*"'             # "..."
+    r"|'(?:[^'\\]|\\.)*'"             # '...'
+    r'|<[^<>\s"{}|\\^`]*>'             # <IRIref>
+    r"|#[^\n]*",                       # # comment to EOL
+    re.DOTALL,
+)
+
+# Match SPARQL FROM / GRAPH / SERVICE keywords followed by whitespace or an
+# immediate token delimiter (<, {, ?, $), while avoiding false positives on
+# prefixed local names (:graph) or variable names (?from, $service).
+_FROM_CLAUSE_RE = re.compile(r"(?<![\w:?$])FROM(?:\s|[<{?$])")
+_GRAPH_CLAUSE_RE = re.compile(r"(?<![\w:?$])GRAPH(?:\s|[<{?$])")
+_SERVICE_CLAUSE_RE = re.compile(r"(?<![\w:?$])SERVICE(?:\s|[<{?$])")
+
+
+def _blank_matches(pattern: re.Pattern[str], query: str) -> str:
+    """Blank interiors of matched strings/IRIs and full # comments."""
+
+    def _blank(m: re.Match) -> str:
+        text = m.group()
+        if text.startswith("#"):
+            return " " * len(text)
+        if text.startswith('"""') or text.startswith("'''"):
+            dlen = 3
+        else:
+            dlen = 1
+        interior_len = len(text) - 2 * dlen
+        return text[:dlen] + " " * interior_len + text[-dlen:]
+
+    return pattern.sub(_blank, query)
+
 
 def _strip_sparql_strings(query: str) -> str:
     """Blank out SPARQL string literal contents and comments.
@@ -44,22 +83,12 @@ def _strip_sparql_strings(query: str) -> str:
     Handles all four SPARQL string forms (``"…"``, ``'…'``,
     ``\"\"\"…\"\"\"``, ``'''…'''``) plus hash-comments.
     """
+    return _blank_matches(_SPARQL_STRINGS_RE, query)
 
-    def _blank(m: re.Match) -> str:
-        text = m.group()
-        if text.startswith("#"):
-            # Replace entire comment with spaces
-            return " " * len(text)
-        # Determine delimiter length (3 for triple-quoted, 1 for single)
-        if text.startswith('"""') or text.startswith("'''"):
-            dlen = 3
-        else:
-            dlen = 1
-        # Keep delimiters, blank interior with spaces
-        interior_len = len(text) - 2 * dlen
-        return text[:dlen] + " " * interior_len + text[-dlen:]
 
-    return _SPARQL_STRINGS_RE.sub(_blank, query)
+def _strip_sparql_non_code(query: str) -> str:
+    """Blank out SPARQL string literals, IRIref interiors, and comments."""
+    return _blank_matches(_SPARQL_NON_CODE_RE, query)
 
 
 def check_member_query_safety(query: str) -> None:
@@ -75,18 +104,18 @@ def check_member_query_safety(query: str) -> None:
     Raises:
         HTTPException: 403 if FROM, GRAPH, or SERVICE clauses are detected.
     """
-    upper = _strip_sparql_strings(query).upper()
-    if re.search(r'\bFROM\s+', upper):
+    upper = _strip_sparql_non_code(query).upper()
+    if _FROM_CLAUSE_RE.search(upper):
         raise HTTPException(
             status_code=403,
             detail="FROM/GRAPH clauses not allowed for member role",
         )
-    if re.search(r'\bGRAPH\s+', upper):
+    if _GRAPH_CLAUSE_RE.search(upper):
         raise HTTPException(
             status_code=403,
             detail="FROM/GRAPH clauses not allowed for member role",
         )
-    if re.search(r'\bSERVICE\s+', upper):
+    if _SERVICE_CLAUSE_RE.search(upper):
         raise HTTPException(
             status_code=403,
             detail="SERVICE clauses not allowed for member role",
@@ -109,7 +138,7 @@ def _find_outer_where(query: str) -> int | None:
         The character index of the outer WHERE keyword in *query*, or None
         if no outer WHERE is found.
     """
-    stripped = _strip_sparql_strings(query)
+    stripped = _strip_sparql_non_code(query)
     depth = 0
     i = 0
     length = len(stripped)
@@ -182,17 +211,17 @@ def scope_to_current_graph(
         return query
 
     # Check if query already has FROM or GRAPH clauses.
-    # Strip string literals and comments first to avoid false-positives
-    # on keywords like FROM/GRAPH that appear inside strings or comments.
-    stripped_upper = _strip_sparql_strings(query).upper()
+    # Strip string literals, IRI interiors, and comments first to avoid
+    # false-positives on keywords that appear inside strings, IRIs, or comments.
+    stripped_upper = _strip_sparql_non_code(query).upper()
 
     # Already has FROM clause -- user is explicitly controlling graph scope
-    if re.search(r'\bFROM\s+', stripped_upper):
+    if _FROM_CLAUSE_RE.search(stripped_upper):
         return query
 
     # Already has GRAPH clause referencing current graph (ignore FILTERs mentioning the IRI)
     stripped = _strip_sparql_strings(query)
-    if re.search(rf'\bGRAPH\s+<{re.escape(CURRENT_GRAPH)}>', stripped, re.IGNORECASE):
+    if re.search(rf'(?<![\w:?$])GRAPH\s*<{re.escape(CURRENT_GRAPH)}>', stripped, re.IGNORECASE):
         return query
 
     # Inject FROM <current> (and optionally FROM <inferred>, <mirrored>, and shared graphs) before WHERE

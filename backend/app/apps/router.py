@@ -139,6 +139,14 @@ def _authenticate_app_jwt(app_id: str, request: Request) -> JSONResponse | None:
             content={"detail": "App token subject does not match app_id"},
         )
 
+    app_manager = getattr(request.app.state, "app_manager", None)
+    if app_manager is not None and hasattr(app_manager, "get_token"):
+        if app_manager.get_token(app_id) is None:
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Invalid or expired API token"},
+            )
+
     return None
 
 

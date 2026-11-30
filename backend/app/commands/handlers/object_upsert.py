@@ -67,6 +67,7 @@ async def handle_object_upsert(
     base_namespace: str,
     client: Any = None,
     target_graph: str | None = None,
+    has_created_override: bool = False,
 ) -> Operation:
     """Handle ``object.upsert``: idempotently create or update an object.
 
@@ -76,6 +77,9 @@ async def handle_object_upsert(
         client: Optional ``TriplestoreClient`` used to check whether ``dcterms:created``
             already exists on *params.iri* so existing creation timestamps are preserved.
         target_graph: Optional target named graph IRI (defaults to ``CURRENT_GRAPH``).
+        has_created_override: When ``True``, treat ``dcterms:created`` as already
+            established (e.g. by an earlier command in the same uncommitted batch)
+            so a duplicate ``dcterms:created`` triple is not emitted.
 
     Returns:
         Operation with ``data_triples``, ``materialize_inserts``, and ``materialize_deletes``.
@@ -119,7 +123,7 @@ async def handle_object_upsert(
     # Preserve existing dcterms:created if present (and not explicitly supplied);
     # otherwise set it cleanly without duplicating.
     if DCTERMS_CREATED not in user_predicates:
-        has_created = await _has_existing_created(
+        has_created = has_created_override or await _has_existing_created(
             client, params.iri, target_graph=target_graph
         )
         if not has_created:
