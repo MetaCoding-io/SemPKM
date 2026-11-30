@@ -1,13 +1,14 @@
 # Chapter 18: The Command API
 
-All writes in SemPKM flow through a single endpoint: `POST /api/commands`. Whether
-you click Save in the workspace or send a request from a script, the same command
-pipeline processes the change, creates an immutable event, and updates the current
-state graph atomically.
+All writes in SemPKM flow through the Command API: `POST /api/commands` (and its
+high-throughput sibling `POST /api/commands/bulk`). Whether you click Save in the
+workspace or send a request from a script, the same command pipeline processes the
+change, creates an immutable event, and updates the current state graph atomically.
 
 This chapter covers how to use the Command API for scripting, automation, and
-integration. You will learn the available commands, their parameters, how batching
-works, and how to authenticate.
+integration. You will learn the available commands, how batching, `@slot:` IRI
+resolution, and bulk commits work, and how to authenticate with Bearer API tokens
+or session cookies.
 
 ---
 
@@ -15,12 +16,13 @@ works, and how to authenticate.
 
 The Command API follows a simple pattern:
 
-1. Send a `POST` request to `/api/commands` with a JSON body.
-2. The body contains a `command` field (the discriminator) and a `params` object.
+1. Send a `POST` request to `/api/commands` (or `/api/commands/bulk`) with a JSON body.
+2. Each command contains a `command` field (the discriminator) and a `params` object.
 3. All commands in the request execute atomically -- they share a single event
    and transaction. If any command fails, none are applied.
-4. The response contains a `results` array, the shared `event_iri`, and a
-   `timestamp`.
+4. `POST /api/commands` returns a `results` array, the shared `event_iri`, and a
+   `timestamp`. `POST /api/commands/bulk` returns compact summary counts instead of
+   per-operation results.
 
 ### Single Command
 
@@ -39,12 +41,14 @@ The Command API follows a simple pattern:
 
 ### Batch Commands
 
-Send an array of commands to execute them all in a single atomic transaction:
+Send an array of commands to `POST /api/commands` to execute them all in a
+single atomic transaction:
 
 ```json
 [
   {
     "command": "object.create",
+    "slot": "standup",
     "params": {
       "type": "Note",
       "slug": "standup-notes",
@@ -56,7 +60,7 @@ Send an array of commands to execute them all in a single atomic transaction:
   {
     "command": "body.set",
     "params": {
-      "iri": "https://example.org/data/Note/standup-notes",
+      "iri": "@slot:standup",
       "body": "# Standup Notes\n\nDaily standup log."
     }
   }
@@ -66,6 +70,76 @@ Send an array of commands to execute them all in a single atomic transaction:
 All commands in a batch share a single event graph. If any command fails,
 the entire batch is rolled back. Batches must contain at least one command;
 an empty array (`[]`) is rejected with HTTP 400 so no empty event is recorded.
+
+### Batch IRI Resolution (`slot` and `@slot:<name>`)
+
+When creating objects with server-minted UUIDs (or when you do not want to
+precompute IRIs), bind a temporary name on `object.create` or `object.upsert`
+using the top-level `"slot"` field (alongside `"command"` and `"params"`).
+Subsequent commands in the same batch (on both `/api/commands` and
+`/api/commands/bulk`) can reference that minted IRI with `"@slot:<name>"`:
+
+| Command | Fields supporting `"@slot:<name>"` |
+|---|---|
+| `edge.create` | `params.source`, `params.target` |
+| `body.set` | `params.iri` |
+| `body.diff` | `params.iri` |
+| `object.patch` | `params.iri` |
+| `object.upsert` | `params.iri` |
+
+Slots are resolved in order during batch execution. Referencing a slot that was
+not bound by an earlier `object.create` or `object.upsert` in the same request
+fails with HTTP 400 (`Unresolved slot reference: @slot:<name>`).
+
+### Targeting a Named Graph (`target_graph`)
+
+`POST /api/commands` accepts an optional `"target_graph"` string on a single
+command object, or on the first object in a batch array, to materialize writes
+into a specific named graph instead of the default `urn:sempkm:current` graph:
+
+```json
+{
+  "command": "object.create",
+  "target_graph": "urn:sempkm:shared:team-notes",
+  "params": {
+    "type": "Note",
+    "slug": "shared-agenda",
+    "properties": { "rdfs:label": "Team Agenda" }
+  }
+}
+```
+
+When `target_graph` begins with `urn:sempkm:shared:`, SemPKM also notifies
+remote federation members of the change after commit.
+
+### Bulk Command Endpoint (`POST /api/commands/bulk`)
+
+For large imports or sync jobs, use `POST /api/commands/bulk`. While
+`POST /api/commands` records per-operation metadata in the event graph (~5 triples
+per operation), `/api/commands/bulk` records a compact `sempkm:BulkEvent` (~10
+summary triples regardless of batch size) while materializing the exact same
+data triples into `urn:sempkm:current`.
+
+**Request body:**
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `commands` | array | Yes | Non-empty array of command objects (up to **1,000** operations per request) |
+| `summary` | string | No | Human-readable summary stored on the bulk event (default `""`) |
+| `source` | string | No | Identifier for the caller/import source (default `""`) |
+
+Batches exceeding **1,000** operations are rejected with HTTP 400. Note that
+`/api/commands/bulk` does not accept `target_graph` (it always materializes to
+`urn:sempkm:current`) and returns summary counts rather than a `results` array:
+
+```json
+{
+  "event_iri": "urn:sempkm:event:a1b2c3d4-...",
+  "timestamp": "2026-02-24T14:32:07.123456+00:00",
+  "operation_count": 2,
+  "affected_count": 2
+}
+```
 
 ---
 
@@ -85,6 +159,10 @@ property triples.
 | `slug`       | string or null    | No       | Human-readable slug for the IRI; UUID if omitted (ignored if `iri` is given) |
 | `properties` | object            | No       | Predicate-value pairs (compact IRI or full IRI keys)  |
 
+You can also include an optional top-level `"slot": "<name>"` field on the
+command object (alongside `"command"` and `"params"`) to bind the resulting IRI
+for `@slot:<name>` references later in the same batch.
+
 **IRI minting:** If `iri` is omitted, the new object's IRI follows the pattern
 `{base_namespace}/{type}/{slug-or-uuid}`. For example, with the default
 namespace and `type: "Note"`, `slug: "standup-notes"`:
@@ -98,18 +176,19 @@ full IRIs (`http://xmlns.com/foaf/0.1/name`). SemPKM resolves compact IRIs using
 the built-in prefix registry. Bare local names (no colon) are treated as terms
 under the base data namespace.
 
-**Property values** are interpreted as follows:
+**Property values** are converted to typed RDF terms:
 
-- Strings starting with `http://`, `https://`, or `urn:` become IRI references.
-- Other strings become RDF string literals.
-- Numbers become typed literals (`xsd:integer` or `xsd:double`).
-- Booleans become `xsd:boolean` literals.
+- Strings starting with `http://`, `https://`, or `urn:` become IRI references (`URIRef`).
+- Valid ISO 8601 date (`YYYY-MM-DD`) and datetime (`YYYY-MM-DDTHH:MM:SS...`) strings become typed `xsd:date` or `xsd:dateTime` literals; other strings become string literals.
+- Numbers become typed numeric literals (`xsd:integer` or `xsd:double`), and booleans become `xsd:boolean` literals.
+- When a predicate is governed by an installed SHACL property shape (`sh:datatype`, `sh:class`, or `sh:nodeKind`), SemPKM aligns typed literals and IRI references with the declared SHACL property type, falling back to automatic literal/IRI inference for untyped or custom properties.
 
 **Example:**
 
 ```json
 {
   "command": "object.create",
+  "slot": "alice",
   "params": {
     "type": "Person",
     "slug": "alice",
@@ -129,15 +208,35 @@ Idempotently creates or updates an object at a caller-supplied deterministic IRI
 If the object does not exist yet, it is created with `dcterms:created` and
 `dcterms:modified`. If it already exists, `rdf:type` and the specified properties
 are replaced, `dcterms:modified` is updated, and any existing `dcterms:created`
-timestamp is preserved without duplication.
+timestamp is preserved without duplication (including across earlier commands in
+the same batch).
 
 **Parameters:**
 
 | Parameter    | Type   | Required | Description                                              |
 |--------------|--------|----------|----------------------------------------------------------|
-| `iri`        | string | Yes      | Deterministic full IRI of the object                     |
+| `iri`        | string | Yes      | Deterministic full IRI of the object (supports `@slot:<name>`) |
 | `type`       | string | Yes      | The type local name or full IRI                          |
 | `properties` | object | No       | Predicate-value pairs to set (replaces specified predicates) |
+
+Like `object.create`, `object.upsert` also accepts an optional top-level
+`"slot": "<name>"` field to bind its `iri` for downstream commands in a batch.
+
+**Example:**
+
+```json
+{
+  "command": "object.upsert",
+  "params": {
+    "iri": "https://example.org/data/Person/alice",
+    "type": "Person",
+    "properties": {
+      "rdfs:label": "Alice Johnson",
+      "schema:jobTitle": "Staff Engineer"
+    }
+  }
+}
+```
 
 ---
 
@@ -151,7 +250,7 @@ value is deleted and the new value is inserted.
 
 | Parameter    | Type   | Required | Description                                           |
 |--------------|--------|----------|-------------------------------------------------------|
-| `iri`        | string | Yes      | The full IRI of the object to patch                    |
+| `iri`        | string | Yes      | The full IRI of the object to patch (supports `@slot:<name>`) |
 | `properties` | object | Yes      | Predicate-value pairs to update (same format as create) |
 
 **Example -- rename a Project:**
@@ -185,7 +284,7 @@ predicate if overridden).
 
 | Parameter   | Type           | Required | Description                                         |
 |-------------|----------------|----------|-----------------------------------------------------|
-| `iri`       | string         | Yes      | The full IRI of the object                            |
+| `iri`       | string         | Yes      | The full IRI of the object (supports `@slot:<name>`) |
 | `body`      | string         | Yes      | The Markdown content                                  |
 | `predicate` | string or null | No       | Override the body predicate (defaults to `sempkm:body`) |
 
@@ -207,6 +306,23 @@ leftover value under `sempkm:body` is also cleaned up to avoid duplication.
 
 ---
 
+### `body.diff`
+
+Records an incremental Markdown body diff in the event graph while materializing
+the updated full body identically to `body.set`. Used by editors that preserve
+unified diffs in the audit log.
+
+**Parameters:**
+
+| Parameter   | Type           | Required | Description                                         |
+|-------------|----------------|----------|-----------------------------------------------------|
+| `iri`       | string         | Yes      | The full IRI of the object (supports `@slot:<name>`) |
+| `body`      | string         | Yes      | The full new Markdown body content (materialized)    |
+| `diff_text` | string         | Yes      | Unified diff text stored via `sempkm:bodyDiff` in the event graph |
+| `predicate` | string or null | No       | Override the body predicate (defaults to `sempkm:body`) |
+
+---
+
 ### `edge.create`
 
 Creates a typed relationship between two objects. Edges in SemPKM are first-class
@@ -217,8 +333,8 @@ notes, timestamps) on the relationship itself.
 
 | Parameter    | Type   | Required | Description                                              |
 |--------------|--------|----------|----------------------------------------------------------|
-| `source`     | string | Yes      | The source object IRI                                     |
-| `target`     | string | Yes      | The target object IRI                                     |
+| `source`     | string | Yes      | The source object IRI (supports `@slot:<name>`)           |
+| `target`     | string | Yes      | The target object IRI (supports `@slot:<name>`)           |
 | `predicate`  | string | Yes      | The relationship type (compact or full IRI)                |
 | `properties` | object | No       | Optional annotation properties on the edge resource        |
 
@@ -283,7 +399,7 @@ source, target, or predicate -- those are immutable.
 
 ## Response Format
 
-A successful response (HTTP 200) returns a `CommandResponse` with three fields:
+A successful `POST /api/commands` response (HTTP 200) returns a `CommandResponse` with three fields:
 
 ```json
 {
@@ -305,16 +421,29 @@ A successful response (HTTP 200) returns a `CommandResponse` with three fields:
 | `event_iri` | The shared event graph IRI (same for all commands in a batch)  |
 | `timestamp` | ISO 8601 UTC timestamp of the commit                           |
 
+A successful `POST /api/commands/bulk` response (HTTP 200) returns summary counts
+instead of per-operation results:
+
+```json
+{
+  "event_iri": "urn:sempkm:event:a1b2c3d4-...",
+  "timestamp": "2026-02-24T14:32:07.123456+00:00",
+  "operation_count": 25,
+  "affected_count": 20
+}
+```
+
 ### Error Responses
 
 | HTTP Status | Meaning                                                    |
 |-------------|-----------------------------------------------------------|
-| 400         | Invalid request body, empty command batch (`[]`), malformed JSON, or bad params |
-| 401         | Not authenticated (missing or expired session)              |
-| 403         | Insufficient role (requires `owner` or `member`)            |
+| 400         | Invalid request body, empty command batch (`[]`), unresolved `@slot:<name>`, bulk batch exceeding 1,000 operations, malformed JSON, or bad params |
+| 401         | Not authenticated (missing/expired session cookie or invalid/expired Bearer token) |
+| 403         | Insufficient role (requires `owner` or `member`; `guest` is denied) or Bearer token lacking `commands:execute` scope |
+| 429         | Rate limit exceeded on `POST /api/commands` (`20/minute` for Bearer callers; `120/minute` for session cookie callers) |
 | 500         | Internal error (transaction rolled back)                    |
 
-Error bodies include an `error` field with a human-readable message:
+Command validation and execution errors return an `error` field (`{"error": "..."}`), while authentication and authorization rejections return `{"detail": "..."}`:
 
 ```json
 {
@@ -326,18 +455,72 @@ Error bodies include an `error` field with a human-readable message:
 
 ## Authentication
 
-The Command API uses the same session cookie authentication as the rest of
-SemPKM. Only users with the `owner` or `member` role can execute commands.
+Both `POST /api/commands` and `POST /api/commands/bulk` accept **two** authentication
+methods: a **Bearer API token** (recommended for scripts, CLI tools, and external
+integrations) or a **session cookie** (`sempkm_session`). Only users with the
+`owner` or `member` role can execute commands; `guest` accounts receive HTTP 403.
 
-### Session Cookie
+### Auth Resolution Order & Scopes
 
-The session cookie is named `sempkm_session` and is set as an httpOnly cookie
-after login. In a browser, this cookie is sent automatically with every request.
+If both a `sempkm_session` cookie and an `Authorization: Bearer` header are sent,
+SemPKM checks the session cookie first and falls back to the Bearer token if the
+cookie is absent or invalid:
 
-### Obtaining a Session for Scripting
+- **Bearer API token (`Authorization: Bearer <token>`):** Enforces token scopes.
+  The token must include the `commands:execute` scope or the wildcard `*` scope;
+  otherwise the request fails with HTTP 403 (`Token lacks required scope: commands:execute`).
+- **Session cookie (`sempkm_session`):** Inherits the user's full role permissions
+  and bypasses API token scope checks.
 
-To use the Command API from scripts or external tools, you need a session token.
-The recommended approach:
+### Rate Limits
+
+`POST /api/commands` applies separate rate-limit buckets by caller type:
+
+- **Bearer API token callers (`api:<ip>`):** `20/minute`
+- **Browser session callers (`session:<ip>`):** `120/minute`
+
+For large multi-object imports where 20 requests/minute is restrictive, batch up
+to 1,000 operations per request via `POST /api/commands/bulk`.
+
+### Bearer API Tokens (Recommended for Scripts)
+
+1. Generate an API token in the web UI under **Settings > Virtual Filesystem > Generate API Token**
+   (UI-created tokens default to `*` full access), or create a scoped token via
+   `POST /api/auth/tokens` with a session cookie:
+
+   ```bash
+   curl -X POST http://localhost:8000/api/auth/tokens \
+     -H "Content-Type: application/json" \
+     -b cookies.txt \
+     -d '{"name": "import-script", "scope": "commands:execute"}'
+   ```
+
+   See [Chapter 33: API Surface](33-api-surface.md) for the full list of `VALID_SCOPES`
+   and token management endpoints (`GET /api/auth/tokens`, `DELETE /api/auth/tokens/{token_id}`).
+
+2. Send the token in the `Authorization` header:
+
+   ```bash
+   curl -X POST http://localhost:8000/api/commands \
+     -H "Content-Type: application/json" \
+     -H "Authorization: Bearer $TOKEN" \
+     -d '{
+       "command": "object.create",
+       "params": {
+         "type": "Note",
+         "slug": "scripted-note",
+         "properties": {
+           "rdfs:label": "Created via API"
+         }
+       }
+     }'
+   ```
+
+### Session Cookie (Alternative)
+
+In a browser, the httpOnly `sempkm_session` cookie is sent automatically. To obtain
+a session cookie from a script (for example, to call `POST /api/auth/tokens` or
+run session-authenticated requests):
 
 1. **Request a magic link.** Send a POST to `/api/auth/magic-link`:
 
@@ -386,18 +569,19 @@ The recommended approach:
 
 ## Example Workflows
 
-### Create an Object and Set Its Body
+### Create an Object and Set Its Body (with `@slot:`)
 
-Use a batch to create a Note and set its Markdown body in a single atomic
-operation:
+Use a batch with `"slot"` and `"@slot:<name>"` to create a Note and set its
+Markdown body in a single atomic operation:
 
 ```bash
 curl -X POST http://localhost:8000/api/commands \
   -H "Content-Type: application/json" \
-  -b cookies.txt \
+  -H "Authorization: Bearer $TOKEN" \
   -d '[
     {
       "command": "object.create",
+      "slot": "weekly",
       "params": {
         "type": "Note",
         "slug": "weekly-review",
@@ -410,7 +594,7 @@ curl -X POST http://localhost:8000/api/commands \
     {
       "command": "body.set",
       "params": {
-        "iri": "https://example.org/data/Note/weekly-review",
+        "iri": "@slot:weekly",
         "body": "# Weekly Review\n\n## Accomplishments\n\n- Shipped v2.0\n\n## Next Week\n\n- Plan v2.1"
       }
     }
@@ -419,16 +603,18 @@ curl -X POST http://localhost:8000/api/commands \
 
 ### Create Two Objects and Link Them
 
-Create a Person and a Project, then create an edge between them -- all in a
-single transaction:
+Create a Person and a Project, then link them using `@slot:` references -- all in
+a single transaction (this also works with `-b cookies.txt` instead of the Bearer
+header):
 
 ```bash
 curl -X POST http://localhost:8000/api/commands \
   -H "Content-Type: application/json" \
-  -b cookies.txt \
+  -H "Authorization: Bearer $TOKEN" \
   -d '[
     {
       "command": "object.create",
+      "slot": "bob",
       "params": {
         "type": "Person",
         "slug": "bob",
@@ -437,6 +623,7 @@ curl -X POST http://localhost:8000/api/commands \
     },
     {
       "command": "object.create",
+      "slot": "site",
       "params": {
         "type": "Project",
         "slug": "website-redesign",
@@ -446,12 +633,45 @@ curl -X POST http://localhost:8000/api/commands \
     {
       "command": "edge.create",
       "params": {
-        "source": "https://example.org/data/Person/bob",
-        "target": "https://example.org/data/Project/website-redesign",
+        "source": "@slot:bob",
+        "target": "@slot:site",
         "predicate": "schema:memberOf"
       }
     }
   ]'
+```
+
+### Bulk Import with Compact Event Metadata
+
+Use `POST /api/commands/bulk` when importing or syncing up to 1,000 operations in
+a single atomic transaction:
+
+```bash
+curl -X POST http://localhost:8000/api/commands/bulk \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{
+    "summary": "Nightly CRM sync",
+    "source": "crm-importer",
+    "commands": [
+      {
+        "command": "object.upsert",
+        "slot": "alice",
+        "params": {
+          "iri": "https://example.org/data/Person/alice",
+          "type": "Person",
+          "properties": { "rdfs:label": "Alice Johnson" }
+        }
+      },
+      {
+        "command": "body.set",
+        "params": {
+          "iri": "@slot:alice",
+          "body": "Synced from CRM."
+        }
+      }
+    ]
+  }'
 ```
 
 ### Update a Property
@@ -461,7 +681,7 @@ Change the label of an existing Concept:
 ```bash
 curl -X POST http://localhost:8000/api/commands \
   -H "Content-Type: application/json" \
-  -b cookies.txt \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{
     "command": "object.patch",
     "params": {
@@ -472,8 +692,6 @@ curl -X POST http://localhost:8000/api/commands \
     }
   }'
 ```
-
----
 
 ---
 

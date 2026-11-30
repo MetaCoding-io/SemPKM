@@ -23,11 +23,11 @@ results rendered as a table.
 For scripting and integration, SemPKM provides a SPARQL endpoint at `/api/sparql`.
 It supports both GET and POST requests.
 
-**GET** -- query as a URL parameter:
+**GET** -- query as a URL parameter (using a Bearer API token):
 
 ```bash
 curl "http://localhost:8000/api/sparql?query=SELECT%20%3Fs%20%3Fp%20%3Fo%20WHERE%20%7B%20%3Fs%20%3Fp%20%3Fo%20%7D%20LIMIT%2010" \
-  -b cookies.txt
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 **POST (form-encoded)** -- standard SPARQL Protocol:
@@ -35,23 +35,37 @@ curl "http://localhost:8000/api/sparql?query=SELECT%20%3Fs%20%3Fp%20%3Fo%20WHERE
 ```bash
 curl -X POST http://localhost:8000/api/sparql \
   -H "Content-Type: application/x-www-form-urlencoded" \
-  -b cookies.txt \
+  -H "Authorization: Bearer $TOKEN" \
   -d 'query=SELECT ?s ?p ?o WHERE { ?s ?p ?o } LIMIT 10'
 ```
 
-**POST (JSON body)** -- convenience format:
+**POST (JSON body)** -- convenience format (or pass `-b cookies.txt` for session cookie auth):
 
 ```bash
 curl -X POST http://localhost:8000/api/sparql \
   -H "Content-Type: application/json" \
-  -b cookies.txt \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{
     "query": "SELECT ?s ?p ?o WHERE { ?s ?p ?o } LIMIT 10"
   }'
 ```
 
-All three methods require authentication via the `sempkm_session` cookie. See
-[The Command API](18-command-api.md) for how to obtain a session for scripting.
+### Authentication, Scopes, Roles & Rate Limits
+
+All `/api/sparql` methods accept either a **Bearer API token** (`Authorization: Bearer <token>`)
+or a **`sempkm_session` cookie** (checked first if both are sent; browser sessions
+bypass token scope checks):
+
+- **Token scope:** Bearer tokens must include `sparql:read` or the wildcard `*`
+  scope (otherwise HTTP `403` is returned). Generate tokens in **Settings > Virtual Filesystem > Generate API Token**
+  or via `POST /api/auth/tokens` (see [Chapter 33: API Surface](33-api-surface.md) and
+  [Chapter 18: The Command API](18-command-api.md)).
+- **Role restrictions:**
+  - `owner`: full query access, including `all_graphs=true` and explicit `FROM`/`GRAPH` clauses.
+  - `member`: automatically scoped to live/inferred/mirrored/shared graphs; `all_graphs=true`
+    and `FROM`, `GRAPH`, or `SERVICE` clauses are rejected with HTTP `403`.
+  - `guest`: denied access (`403 Forbidden`).
+- **Rate limit:** `POST /api/sparql` is rate-limited to **`60/minute`**.
 
 ---
 
@@ -60,9 +74,10 @@ All three methods require authentication via the `sempkm_session` cookie. See
 ### Automatic Graph Scoping
 
 By default, all queries are automatically scoped to the **current state graph**
-(`urn:sempkm:current`). SemPKM injects a `FROM <urn:sempkm:current>` clause before
-the `WHERE` keyword so you only see your live data -- not internal event graphs,
-shape graphs, or validation reports.
+(`urn:sempkm:current`), along with inferred (`urn:sempkm:inferred`), mirrored
+(`urn:sempkm:mirrored`), and any federation shared graphs you belong to. SemPKM
+injects `FROM` clauses before the `WHERE` keyword so you see your live data --
+not internal event graphs, shape graphs, or validation reports.
 
 This means you can write simple queries like:
 
@@ -77,20 +92,22 @@ WHERE {
 And you will only get results from your current workspace state. You do not need to
 add `GRAPH` or `FROM` clauses yourself.
 
-If your query already contains a `FROM` or `GRAPH` clause, SemPKM leaves it
-unchanged -- you are explicitly controlling the graph scope.
+If you have the `owner` role and your query already contains a `FROM` or `GRAPH`
+clause, SemPKM leaves it unchanged so you can explicitly control graph scope.
 
-> **Tip:** For advanced debugging, the JSON POST format accepts an `all_graphs`
-> parameter. Setting `"all_graphs": true` bypasses the automatic scoping and queries
-> across all named graphs, including event graphs and shapes. Use this for
-> troubleshooting, not for regular queries.
+> **Tip:** For advanced debugging (`owner` role only), the JSON POST format
+> accepts an `all_graphs` parameter (and GET accepts `?all_graphs=true`). Setting
+> `all_graphs` to `true` bypasses automatic scoping and queries across all named
+> graphs, including event graphs and shapes. Use this for troubleshooting, not
+> for regular queries.
 
 ### Automatic Prefix Injection
 
 SemPKM automatically prepends `PREFIX` declarations for all common prefixes
-(rdf, rdfs, owl, xsd, sh, skos, dcterms, schema, foaf, prov, sempkm) if they
-are not already declared in your query. This means you can use prefixed names
-like `rdfs:label` or `schema:email` without writing out the `PREFIX` lines:
+(`rdf`, `rdfs`, `owl`, `xsd`, `sh`, `skos`, `dcterms`, `schema`, `foaf`, `prov`,
+`ldp`, `as`, `gist`, `sempkm`) if they are not already declared in your query. This
+means you can use prefixed names like `rdfs:label` or `schema:email` without
+writing out the `PREFIX` lines:
 
 ```sparql
 SELECT ?person ?name
@@ -132,7 +149,9 @@ standard JSON serialization for SPARQL query results. The structure is:
 
 Each binding is an object with variable names as keys and RDF term descriptions
 as values. The `type` field indicates whether the value is a `uri`, `literal`, or
-`bnode` (blank node).
+`bnode` (blank node). On `POST /api/sparql`, SemPKM also records the query in
+your history and attaches an `_enrichment` map (`label`, `type_iri`, `icon`,
+`qname`) for object IRIs in the bindings.
 
 ---
 

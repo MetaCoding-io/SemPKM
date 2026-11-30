@@ -1,43 +1,89 @@
 # Appendix C: Command API Reference
 
-This appendix provides a complete reference for the SemPKM Command API. All write operations go through a single endpoint: `POST /api/commands`. The API accepts either a single command object or an array of commands for atomic batch execution.
+This appendix provides a complete reference for the SemPKM Command API. Write operations flow through `POST /api/commands` (single command or atomic array batch) or `POST /api/commands/bulk` (high-throughput batches with compact event metadata).
 
-## Endpoint
+## Endpoints
 
 ```
 POST /api/commands
+POST /api/commands/bulk
 Content-Type: application/json
 ```
 
-**Authentication:** Requires an authenticated session with `owner` or `member` role.
+**Authentication:** Requires `owner` or `member` role (`guest` receives `403`) via either:
+
+- **Session cookie (`sempkm_session`):** Checked first if present; bypasses API token scope checks.
+- **Bearer API token (`Authorization: Bearer <token>`):** Must carry the `commands:execute` scope or wildcard `*` (otherwise returns `403`). See [Chapter 33: API Surface](33-api-surface.md) for token creation (`POST /api/auth/tokens` or **Settings > Virtual Filesystem > Generate API Token**).
+
+**Rate limits (`POST /api/commands`):** `20/minute` for Bearer/API callers (`api:<ip>`) and `120/minute` for browser session callers (`session:<ip>`).
 
 **Batch semantics:** When an array of commands is submitted, all commands are committed atomically as a single event. If any command fails, none are applied.
 
 ## Request Format
 
-### Single Command
+### Single Command (`POST /api/commands`)
 
 ```json
 {
   "command": "object.create",
+  "slot": "alice",
+  "target_graph": "urn:sempkm:shared:team-kb",
   "params": { ... }
 }
 ```
 
-### Batch (Array) of Commands
+- `slot` *(string, optional, `object.create` and `object.upsert` only)*: Binds the resulting IRI to `<name>` for `@slot:<name>` references later in the batch.
+- `target_graph` *(string, optional, `POST /api/commands` only)*: Target named graph IRI (defaults to `urn:sempkm:current`). When targeting a shared graph (`urn:sempkm:shared:...`), triggers federation sync alerts to remote members.
 
-Must contain at least one command (empty arrays `[]` are rejected with HTTP 400):
+### Batch (Array) of Commands (`POST /api/commands`)
+
+Must contain at least one command (empty arrays `[]` are rejected with HTTP 400). On a batch array, an optional `target_graph` on the first command object (`body[0]`) applies to the entire batch:
 
 ```json
 [
-  { "command": "object.create", "params": { ... } },
-  { "command": "object.patch", "params": { ... } }
+  { "command": "object.create", "slot": "alice", "params": { ... } },
+  { "command": "object.patch", "params": { "iri": "@slot:alice", "properties": { ... } } }
 ]
 ```
 
+### Batch IRI Resolution (`@slot:<name>`)
+
+Commands in a batch (`POST /api/commands` or `POST /api/commands/bulk`) can reference an IRI created or upserted earlier in the same batch using `"@slot:<name>"` in these fields:
+
+| Command | Slot-Resolvable Fields |
+|---|---|
+| `edge.create` | `params.source`, `params.target` |
+| `body.set` | `params.iri` |
+| `body.diff` | `params.iri` |
+| `object.patch` | `params.iri` |
+| `object.upsert` | `params.iri` |
+
+Unresolved slot references fail with HTTP 400 (`"Unresolved slot reference: @slot:<name>"`).
+
+### Bulk Request (`POST /api/commands/bulk`)
+
+Commits up to **1,000** commands atomically using `EventStore.commit_bulk()`, writing a compact `sempkm:BulkEvent` (~10 summary triples regardless of batch size) instead of per-operation metadata. Does not accept `target_graph`.
+
+```json
+{
+  "summary": "Initial import",
+  "source": "sync-script",
+  "commands": [
+    { "command": "object.create", "slot": "p1", "params": { ... } },
+    { "command": "body.set", "params": { "iri": "@slot:p1", "body": "..." } }
+  ]
+}
+```
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `commands` | array | Yes | Non-empty array of command objects (max 1,000 operations; exceeding 1,000 returns HTTP 400). |
+| `summary` | string | No | Summary description stored on the `sempkm:BulkEvent` (default `""`). |
+| `source` | string | No | Caller/source identifier stored on the `sempkm:BulkEvent` (default `""`). |
+
 ## Response Format
 
-All successful responses return a `CommandResponse`:
+### `POST /api/commands` (`CommandResponse`)
 
 ```json
 {
@@ -62,12 +108,25 @@ All successful responses return a `CommandResponse`:
 | `event_iri` | string | The shared event graph IRI for the entire batch. |
 | `timestamp` | string | ISO 8601 timestamp of the event. |
 
+### `POST /api/commands/bulk`
+
+```json
+{
+  "event_iri": "urn:sempkm:event:2026-01-15T09:00:00.000Z:abc123",
+  "timestamp": "2026-01-15T09:00:00.000Z",
+  "operation_count": 2,
+  "affected_count": 2
+}
+```
+
 ### Error Responses
 
 | Status | Body | Cause |
 |--------|------|-------|
-| 400 | `{ "error": "..." }` | Invalid request body, empty command batch (`[]`), missing required fields, or malformed JSON. |
-| 403 | `{ "error": "..." }` | Insufficient permissions (not authenticated, or wrong role). |
+| 400 | `{ "error": "..." }` | Invalid request body, empty command batch (`[]`), unresolved `@slot:<name>`, bulk batch > 1,000 operations, missing required fields, or malformed JSON. |
+| 401 | `{ "detail": "..." }` | Not authenticated (missing/expired session cookie or invalid/expired Bearer token). |
+| 403 | `{ "detail": "..." }` | Insufficient role (requires `owner` or `member`) or Bearer token lacking `commands:execute` scope. |
+| 429 | `{ "error": "..." }` | Rate limit exceeded (`20/min` Bearer vs `120/min` session on `/api/commands`). |
 | 500 | `{ "error": "..." }` | Internal server error during command execution. |
 
 ---
@@ -87,6 +146,8 @@ Creates a new RDF object with a minted IRI, a type triple, and property triples.
 | `slug` | string | No | Human-readable slug for the object IRI. If omitted, a UUID is generated (ignored if `iri` is provided). |
 | `properties` | object | No | Key-value pairs of predicate-to-value mappings. Keys can be compact IRIs (e.g., `"dcterms:title"`), full IRIs, or bare local names. |
 
+Also accepts an optional top-level `"slot": "<name>"` field on the command object to bind the resulting IRI for `@slot:<name>` batch references.
+
 **Predicate Resolution:**
 
 - Full IRIs (`http://...`, `https://...`, `urn:...`) are used as-is.
@@ -95,10 +156,10 @@ Creates a new RDF object with a minted IRI, a type triple, and property triples.
 
 **Value Resolution:**
 
-- Strings starting with `http://`, `https://`, or `urn:` are treated as IRI references.
-- All other strings become RDF string literals.
-- Numbers become typed numeric literals.
-- Booleans become typed boolean literals.
+- Strings starting with `http://`, `https://`, or `urn:` are treated as IRI references (`URIRef`).
+- Valid ISO 8601 date (`YYYY-MM-DD`) and datetime (`YYYY-MM-DDTHH:MM:SS...`) strings become typed `xsd:date` or `xsd:dateTime` literals; other strings become string literals.
+- Numbers become typed numeric literals and booleans become `xsd:boolean` literals.
+- For predicates governed by installed SHACL property shapes (`sh:datatype`, `sh:class`, `sh:nodeKind`), SemPKM aligns typed literals and IRI references with the declared SHACL property type, falling back to automatic literal/IRI inference for untyped or custom properties.
 
 **Example Request:**
 
@@ -138,13 +199,13 @@ Creates a new RDF object with a minted IRI, a type triple, and property triples.
 
 ### object.upsert
 
-Idempotently creates or updates an object at a deterministic client-supplied IRI. Replaces `rdf:type` and any specified predicates in `properties`, updates `dcterms:modified`, and preserves any existing `dcterms:created` triple without duplicating it.
+Idempotently creates or updates an object at a deterministic client-supplied IRI. Replaces `rdf:type` and any specified predicates in `properties`, updates `dcterms:modified`, and preserves any existing `dcterms:created` triple without duplicating it (including across earlier commands in the same batch). Also accepts an optional top-level `"slot": "<name>"` field.
 
 **Parameters:**
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `iri` | string | Yes | Deterministic full IRI of the object to create or update. |
+| `iri` | string | Yes | Deterministic full IRI of the object to create or update (supports `@slot:<name>`). |
 | `type` | string | Yes | The RDF type local name or full IRI. |
 | `properties` | object | No | Key-value pairs of predicate-to-value mappings. Same resolution rules as `object.create`. |
 
@@ -158,7 +219,7 @@ Updates specified properties on an existing object. Only the listed properties a
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `iri` | string | Yes | The full IRI of the object to patch. |
+| `iri` | string | Yes | The full IRI of the object to patch (supports `@slot:<name>`). |
 | `properties` | object | Yes | Key-value pairs of predicate-to-new-value mappings. Same resolution rules as `object.create`. |
 
 **Example Request:**
@@ -202,7 +263,7 @@ Sets or replaces the Markdown body content of an object. Uses the `sempkm:body` 
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `iri` | string | Yes | The full IRI of the object. |
+| `iri` | string | Yes | The full IRI of the object (supports `@slot:<name>`). |
 | `body` | string | Yes | The Markdown content to set as the body. |
 | `predicate` | string | No | Override the body predicate. Defaults to `urn:sempkm:body`. If a model-specific predicate is provided, any leftover value under the canonical `sempkm:body` predicate is also cleaned up. |
 
@@ -236,6 +297,21 @@ Sets or replaces the Markdown body content of an object. Uses the `sempkm:body` 
 
 ---
 
+### body.diff
+
+Records an incremental body diff (`sempkm:bodyDiff`) in the event graph while materializing the full new Markdown body identically to `body.set`.
+
+**Parameters:**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `iri` | string | Yes | The full IRI of the object (supports `@slot:<name>`). |
+| `body` | string | Yes | The full new Markdown content (materialized to the target body predicate). |
+| `diff_text` | string | Yes | Unified diff string stored in the event graph under `sempkm:bodyDiff`. |
+| `predicate` | string | No | Override the body predicate. Defaults to `urn:sempkm:body`. |
+
+---
+
 ### edge.create
 
 Creates a first-class edge resource with its own IRI. Edges represent typed relationships between objects and can carry optional annotation properties.
@@ -251,8 +327,8 @@ The edge resource stores:
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `source` | string | Yes | Full IRI of the source object. |
-| `target` | string | Yes | Full IRI of the target object. |
+| `source` | string | Yes | Full IRI of the source object (supports `@slot:<name>`). |
+| `target` | string | Yes | Full IRI of the target object (supports `@slot:<name>`). |
 | `predicate` | string | Yes | The relationship type. Can be a compact IRI (e.g., `"bpkm:hasParticipant"`) or full IRI. |
 | `properties` | object | No | Optional annotation properties on the edge resource itself (e.g., a label, weight, or timestamp). |
 
@@ -336,12 +412,13 @@ Updates annotation properties on an existing edge resource. The structural prope
 
 ## Batch Example
 
-Create a Project, a Person, and link them together in a single atomic transaction:
+Create a Project, a Person, and link them together using `slot` and `@slot:` references in a single atomic transaction:
 
 ```json
 [
   {
     "command": "object.create",
+    "slot": "initiative",
     "params": {
       "type": "Project",
       "slug": "new-initiative",
@@ -354,6 +431,7 @@ Create a Project, a Person, and link them together in a single atomic transactio
   },
   {
     "command": "object.create",
+    "slot": "dana",
     "params": {
       "type": "Person",
       "slug": "dana-park",
@@ -366,8 +444,8 @@ Create a Project, a Person, and link them together in a single atomic transactio
   {
     "command": "edge.create",
     "params": {
-      "source": "https://example.org/data/Project/new-initiative",
-      "target": "https://example.org/data/Person/dana-park",
+      "source": "@slot:initiative",
+      "target": "@slot:dana",
       "predicate": "urn:sempkm:model:basic-pkm:hasParticipant"
     }
   }
@@ -380,19 +458,22 @@ All three commands share a single event graph and timestamp. If any one fails, n
 
 These prefixes are recognized in compact IRIs throughout the Command API:
 
-| Prefix    | Namespace                                      |
-|-----------|------------------------------------------------|
-| `rdf`     | `http://www.w3.org/1999/02/22-rdf-syntax-ns#`  |
-| `rdfs`    | `http://www.w3.org/2000/01/rdf-schema#`         |
-| `owl`     | `http://www.w3.org/2002/07/owl#`                |
-| `xsd`     | `http://www.w3.org/2001/XMLSchema#`             |
-| `sh`      | `http://www.w3.org/ns/shacl#`                   |
-| `sempkm`  | `urn:sempkm:`                                   |
-| `schema`  | `https://schema.org/`                           |
-| `dcterms` | `http://purl.org/dc/terms/`                     |
-| `skos`    | `http://www.w3.org/2004/02/skos/core#`          |
-| `foaf`    | `http://xmlns.com/foaf/0.1/`                    |
-| `prov`    | `http://www.w3.org/ns/prov#`                    |
+| Prefix    | Namespace                                           |
+|-----------|-----------------------------------------------------|
+| `rdf`     | `http://www.w3.org/1999/02/22-rdf-syntax-ns#`       |
+| `rdfs`    | `http://www.w3.org/2000/01/rdf-schema#`              |
+| `owl`     | `http://www.w3.org/2002/07/owl#`                     |
+| `xsd`     | `http://www.w3.org/2001/XMLSchema#`                  |
+| `sh`      | `http://www.w3.org/ns/shacl#`                        |
+| `sempkm`  | `urn:sempkm:`                                        |
+| `schema`  | `https://schema.org/`                                |
+| `dcterms` | `http://purl.org/dc/terms/`                          |
+| `skos`    | `http://www.w3.org/2004/02/skos/core#`               |
+| `foaf`    | `http://xmlns.com/foaf/0.1/`                         |
+| `prov`    | `http://www.w3.org/ns/prov#`                         |
+| `ldp`     | `http://www.w3.org/ns/ldp#`                          |
+| `as`      | `https://www.w3.org/ns/activitystreams#`             |
+| `gist`    | `https://w3id.org/semanticarts/ns/ontology/gist/`    |
 
 > **Note:** Model-specific prefixes (like `bpkm:` for the Basic PKM model) are not included in the common prefix map. Use the full namespace IRI for model-specific properties (e.g., `urn:sempkm:model:basic-pkm:status` instead of `bpkm:status`).
 
@@ -406,6 +487,7 @@ After successful command execution, SemPKM dispatches webhook events for registe
 | `object.upsert` | `object.changed` |
 | `object.patch` | `object.changed` |
 | `body.set` | `object.changed` |
+| `body.diff` | `object.changed` |
 | `edge.create` | `edge.changed` |
 | `edge.patch` | `edge.changed` |
 
