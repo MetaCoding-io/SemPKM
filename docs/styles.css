@@ -115,7 +115,7 @@ section {
 .section-subtitle {
   font-size: 1.1rem;
   color: var(--text-secondary);
-  max-width: 640px;
+  max-width: unset;
   line-height: 1.7;
 }
 
@@ -472,7 +472,7 @@ section {
   line-height: 1.7;
   min-height: 3.4em;
   margin-bottom: 1.25rem;
-  max-width: 640px;
+  max-width: unset;
 }
 
 .feature-shot {
@@ -745,7 +745,7 @@ section, footer {
 .hero-subtitle {
   font-size: clamp(1.1rem, 2.5vw, 1.35rem);
   color: var(--text-secondary);
-  max-width: 760px;
+  max-width: unset;
   margin: 0 auto 2.5rem;
   line-height: 1.7;
 }

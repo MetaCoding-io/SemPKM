@@ -226,11 +226,15 @@ a:hover {
   background: var(--bg-secondary);
 }
 
-.reader-content {
+.reader-content,
+#reader-content {
   flex: 1;
   padding: 2rem 2.5rem;
   min-width: 0;
   overflow-y: auto;
+  /* Solid panel matching primary dark surface so graph-paper bg stays in outer gutters */
+  background-color: var(--bg-primary);
+  border-right: 1px solid var(--border-subtle);
 }
 
 .sidebar-part-label {
@@ -419,8 +423,10 @@ a:hover {
     background: var(--bg-secondary);
   }
 
-  .reader-content {
+  .reader-content,
+  #reader-content {
     padding: 1.5rem;
+    border-right: none;
   }
 
   .nav-links {
@@ -682,6 +688,19 @@ a:hover {
     });
   }
 
+  function resetReaderScroll() {
+    var readerEl = document.getElementById('reader-content');
+    if (readerEl) readerEl.scrollTop = 0;
+    var guideEl = document.getElementById('guide-content');
+    if (guideEl) guideEl.scrollTop = 0;
+    var prevBehavior = document.documentElement.style.scrollBehavior;
+    document.documentElement.style.scrollBehavior = 'auto';
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+    document.documentElement.style.scrollBehavior = prevBehavior;
+  }
+
   function loadArticle(filename, linkEl) {
     var target = document.getElementById('guide-content');
     if (!target) return;
@@ -693,8 +712,7 @@ a:hover {
     if (linkEl) linkEl.classList.add('sidebar-link-active');
 
     target.innerHTML = '<p class="docs-loading">Loading...</p>';
-    target.scrollTop = 0;
-    document.querySelector('.reader-content').scrollTop = 0;
+    resetReaderScroll();
 
     fetch(filename)
       .then(function (r) {
@@ -703,11 +721,12 @@ a:hover {
       })
       .then(function (rawText) {
         var md = getMarked();
-        if (!md) { target.textContent = rawText; return; }
+        if (!md) { target.textContent = rawText; resetReaderScroll(); return; }
         var rawHtml = md.parse(rawText);
         if (typeof DOMPurify !== 'undefined') rawHtml = DOMPurify.sanitize(rawHtml);
         target.innerHTML = rawHtml;
         decorateCallouts(target);
+        resetReaderScroll();
       })
       .catch(function () {
         target.innerHTML = '<p class="docs-error">Failed to load document.</p>';
@@ -788,7 +807,14 @@ a:hover {
 
   // Sidebar links navigate via the hash, so every chapter is directly linkable
   document.querySelectorAll('.sidebar-chapter-list a[data-file]').forEach(function (a) {
-    a.setAttribute('href', '#' + a.getAttribute('data-file').replace(/\.md$/, ''));
+    var stem = a.getAttribute('data-file').replace(/\.md$/, '');
+    a.setAttribute('href', '#' + stem);
+    a.addEventListener('click', function (e) {
+      if (location.hash === '#' + stem) {
+        e.preventDefault();
+        resetReaderScroll();
+      }
+    });
   });
 
   // In-article links to sibling .md files (Previous/Next, See Also) load in the viewer
