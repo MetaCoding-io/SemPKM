@@ -15,7 +15,7 @@ from typing import Optional
 from unittest.mock import MagicMock
 
 import httpx
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -1311,12 +1311,30 @@ async def admin_models_install(
     model_service: ModelService = Depends(get_model_service),
     ops_log: OperationsLogService = Depends(get_ops_log_service),
     path: str = Form(...),
+    skip_seed: bool | None = Form(None),
+    include_seed: bool | None = Form(None),
 ):
     """Install a Mental Model from a filesystem path.
 
     Returns the updated model table partial for htmx swap.
     """
-    result = await model_service.install(Path(path))
+    if (
+        skip_seed is not None
+        and include_seed is not None
+        and skip_seed == include_seed
+    ):
+        flag_val = "true" if skip_seed else "false"
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot specify both skip_seed={flag_val} and include_seed={flag_val}",
+        )
+
+    effective_skip_seed = (
+        skip_seed if skip_seed is not None else (include_seed is False)
+    )
+    result = await model_service.install(
+        Path(path), user_id=user.id, skip_seed=effective_skip_seed
+    )
     models = await model_service.list_models()
     installed_ids = {m.model_id for m in models}
     available_models = scan_available_models("/app/models", installed_ids)
@@ -1339,11 +1357,15 @@ async def admin_models_install(
         except Exception:
             logger.warning("Failed to write ops log for model install failure", exc_info=True)
     else:
-        # Invalidate ViewSpec & ValidationService caches after successful model install
+        # Invalidate ViewSpec, ValidationService & ShapesService caches after successful model install
         request.app.state.view_spec_service.invalidate_cache()
         if getattr(request.app.state, "validation_service", None) is not None:
             request.app.state.validation_service.invalidate_cache()
+        if getattr(request.app.state, "shapes_service", None) is not None:
+            request.app.state.shapes_service.clear_cache()
         context["success"] = f"Model '{result.model_id}' installed successfully."
+        if effective_skip_seed:
+            context["success"] += " (Seed data skipped.)"
         if result.warnings:
             context["success"] += " Warnings: " + "; ".join(result.warnings)
         # Log successful install to ops log (fire-and-forget)
@@ -1362,7 +1384,11 @@ async def admin_models_install(
         await _security_audit(
             request, "model_installed",
             user_id=user.id,
-            detail={"model_id": result.model_id, "path": path},
+            detail={
+                "model_id": result.model_id,
+                "path": path,
+                "skip_seed": effective_skip_seed,
+            },
         )
 
     return templates_response(request, "admin/models.html", context, block_name="model_table")
@@ -1375,11 +1401,27 @@ async def admin_models_marketplace_install(
     model_service: ModelService = Depends(get_model_service),
     ops_log: OperationsLogService = Depends(get_ops_log_service),
     model_id: str = Form(...),
+    skip_seed: bool | None = Form(None),
+    include_seed: bool | None = Form(None),
 ):
     """Download, verify, extract, and install a marketplace model.
 
     Returns the updated model table partial for htmx swap.
     """
+    if (
+        skip_seed is not None
+        and include_seed is not None
+        and skip_seed == include_seed
+    ):
+        flag_val = "true" if skip_seed else "false"
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot specify both skip_seed={flag_val} and include_seed={flag_val}",
+        )
+
+    effective_skip_seed = (
+        skip_seed if skip_seed is not None else (include_seed is False)
+    )
     registry_service = getattr(request.app.state, "registry_service", None)
     models = await model_service.list_models()
     installed_ids = {m.model_id for m in models}
@@ -1393,7 +1435,7 @@ async def admin_models_marketplace_install(
     t0 = time.monotonic()
     try:
         result = await registry_service.download_and_install(
-            model_id, model_service, user.id
+            model_id, model_service, user.id, skip_seed=effective_skip_seed
         )
     except ValueError as exc:
         error_msg = str(exc)
@@ -1423,12 +1465,16 @@ async def admin_models_marketplace_install(
     available_models = scan_available_models("/app/models", installed_ids)
     context = {"request": request, "models": models, "available_models": available_models}
 
-    # Invalidate ViewSpec & ValidationService caches
+    # Invalidate ViewSpec, ValidationService & ShapesService caches
     request.app.state.view_spec_service.invalidate_cache()
     if getattr(request.app.state, "validation_service", None) is not None:
         request.app.state.validation_service.invalidate_cache()
+    if getattr(request.app.state, "shapes_service", None) is not None:
+        request.app.state.shapes_service.clear_cache()
 
     context["success"] = f"Model '{model_id}' installed from marketplace."
+    if effective_skip_seed:
+        context["success"] += " (Seed data skipped.)"
 
     try:
         await ops_log.log_activity(
@@ -1444,7 +1490,11 @@ async def admin_models_marketplace_install(
     await _security_audit(
         request, "model_marketplace_installed",
         user_id=user.id,
-        detail={"model_id": model_id, "duration_ms": round(duration_ms)},
+        detail={
+            "model_id": model_id,
+            "duration_ms": round(duration_ms),
+            "skip_seed": effective_skip_seed,
+        },
     )
 
     logger.info(

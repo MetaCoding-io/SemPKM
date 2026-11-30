@@ -144,10 +144,16 @@
                 <form hx-post="/admin/models/install" hx-target="#model-table" hx-swap="outerHTML"
                       hx-indicator="find .install-indicator">
                     <input type="hidden" name="path" value="{{ model.path }}">
-                    <button type="submit" class="btn btn-primary btn-sm available-model-install">
-                        Install
-                    </button>
-                    <span class="install-indicator htmx-indicator loading">Installing…</span>
+                    <label class="model-install-seed-option">
+                        <input type="checkbox" name="skip_seed" value="true">
+                        <span>Skip sample data</span>
+                    </label>
+                    <div class="available-model-actions">
+                        <button type="submit" class="btn btn-primary btn-sm available-model-install">
+                            Install
+                        </button>
+                        <span class="install-indicator htmx-indicator loading">Installing…</span>
+                    </div>
                 </form>
             </div>
             {% endfor %}
@@ -180,6 +186,10 @@
                            class="form-input"
                            placeholder="/app/models/basic-pkm" required>
                 </div>
+                <label class="model-install-seed-option" for="install-path-skip-seed">
+                    <input type="checkbox" id="install-path-skip-seed" name="skip_seed" value="true">
+                    <span>Skip sample data</span>
+                </label>
                 <div>
                     <button type="submit" class="btn btn-primary">Install</button>
                     <span id="install-spinner" class="htmx-indicator loading">Installing…</span>

@@ -55,10 +55,11 @@ When you install a Mental Model, SemPKM performs a multi-step pipeline:
 ### Installing from the Admin Portal
 
 1. Navigate to the **Models** page in the Admin Portal.
-2. In the **Install Model** form, enter the absolute filesystem path to the model's directory (the directory containing `manifest.yaml`).
-3. Click **Install**.
-4. If successful, the model appears in the installed models table and a success message is displayed. Any warnings (such as seed data issues) are shown alongside the success message.
-5. If installation fails, an error message explains what went wrong (e.g., manifest validation error, duplicate model, archive validation error).
+2. Choose a bundled model from **Available Models**, pick one from **Browse Marketplace**, or expand **Install from path…** and enter the absolute filesystem path to the model's directory (the directory containing `manifest.yaml`).
+3. Leave **Skip sample data** unchecked to load the model's seed objects alongside its schema, or check **Skip sample data** to install only the ontology, SHACL shapes, views, and rules without adding demo objects to your graph.
+4. Click **Install**.
+5. If successful, the model appears in the installed models table and a success message is displayed. Any warnings (such as seed data issues) are shown alongside the success message.
+6. If installation fails, an error message explains what went wrong (e.g., manifest validation error, duplicate model, archive validation error).
 
 
 > **Tip:** The Basic PKM model is located at `models/basic-pkm/` relative to the SemPKM project root. If you ever need to reinstall it, use the full absolute path to this directory.
@@ -72,9 +73,12 @@ POST /api/models/install
 Content-Type: application/json
 
 {
-  "path": "/absolute/path/to/model-directory"
+  "path": "/absolute/path/to/model-directory",
+  "skip_seed": false
 }
 ```
+
+Seed data is materialized by default when `skip_seed` is omitted. Pass `"skip_seed": true` (or `"include_seed": false`) to install the model's schema, shapes, views, and rules without materializing seed objects into `urn:sempkm:current`.
 
 A successful response (HTTP 201) returns:
 
@@ -448,7 +452,7 @@ The filenames default to `{modelId}.jsonld` but can be customized via the entryp
 
 | Operation | Admin Portal | API | Effect |
 |-----------|-------------|-----|--------|
-| Install | Models page form | `POST /api/models/install` | Loads ontology, shapes, views, seed data; registers model |
+| Install | Models page form | `POST /api/models/install` | Loads ontology, shapes, views, and optional seed data (default on; pass `skip_seed` to omit); registers model |
 | Remove | Models page button | `DELETE /api/models/{id}` | Clears ontology, shapes, views graphs; unregisters model; preserves user data |
 | List | Models page table | `GET /api/models` | Shows all installed models with metadata |
 | Refresh | Models page button | — | Reloads ontology, shapes, views, rules from disk; leaves all data alone |

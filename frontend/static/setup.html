@@ -51,14 +51,14 @@
                     </label>
 
                     <div class="setup-domain-input-wrap" id="domain-input-wrap" hidden>
-                        <label for="domain-input" class="sr-only">Your domain</label>
+                        <label for="domain-input" class="sr-only">Your domain or namespace URI</label>
                         <input type="text" id="domain-input"
                                class="setup-domain-input"
-                               placeholder="sempkm.example.com"
-                               aria-label="Your domain (without https://)"
+                               placeholder="sempkm.example.com or https://example.org/kb/"
+                               aria-label="Your domain or namespace URI"
                                autocomplete="off"
                                spellcheck="false">
-                        <span class="setup-domain-hint">No <code>https://</code> prefix — just the hostname.</span>
+                        <span class="setup-domain-hint">Enter a hostname (e.g. <code>sempkm.example.com</code>) or full HTTP/HTTPS namespace URI (e.g. <code>https://example.org/kb/</code>).</span>
                     </div>
 
                     <label class="setup-radio-card" for="mode-later">

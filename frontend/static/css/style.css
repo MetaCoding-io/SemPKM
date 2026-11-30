@@ -655,6 +655,28 @@ pre.json-output {
   margin-left: 6px;
 }
 
+.model-install-seed-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  margin-bottom: 8px;
+  user-select: none;
+}
+
+.install-path-form .model-install-seed-option {
+  margin-bottom: 6px;
+  white-space: nowrap;
+}
+
+.available-model-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .available-models-empty {
   text-align: center;
   padding: 1.5rem 1rem;

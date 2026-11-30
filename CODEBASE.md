@@ -106,10 +106,10 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 | Module | Purpose |
 |--------|---------|
 | `browser` | Main IDE-style workspace (nav tree, object tabs, forms, views, lint, explorer configs) plus Workspace Home, Quick Capture, Daily Notes, object suggest & PKM Part 2 wikilink/embed/tooltip/unlinked-mentions endpoints (`browser/quickwins.py`: `/browser/home`, `/browser/quick-capture`, `/api/objects/suggest`; `browser/daily_notes.py`: `/browser/daily-notes/*`; `browser/objects.py` + `browser/_wikilinks.py`: `/browser/objects/{iri}/body` edge sync, `/browser/wikilinks/create-note`, `/browser/embed/note`, `/browser/tooltip/{iri}`, `/browser/relations/{iri}`, `/browser/relations/link-mention`) |
-| `admin` | Admin portal (models + marketplace, webhooks, users, teams, API keys, applications, federation SPARQL-endpoint allowlist) |
+| `admin` | Admin portal (models + marketplace with optional `skip_seed`, webhooks, users, teams, API keys, applications, federation SPARQL-endpoint allowlist) |
 | `shell` | Top-level navigation pages, Docs & Tutorials hub (`GUIDE_SECTIONS` chapter registry) |
 | `debug` | SPARQL console, command executor (dev only) |
-| `api` | External API surface: well-known discovery, types/shapes/context-query endpoints, first-run instance setup (`setup_routes.py`) |
+| `api` | External API surface: well-known discovery, types/shapes/context-query endpoints, first-run instance setup (`setup_routes.py` supporting bare hostnames and HTTP/HTTPS namespace path URIs) |
 
 ### Features
 
@@ -200,7 +200,7 @@ Mental Models are pluggable domain schemas containing:
 | `rss-feeds` | Types backing the RSS Reader app |
 | `media-scheduler` | Types backing the Media Scheduler app |
 
-Models install via the admin UI (bundled catalog card grid) or from the **remote marketplace** (`MarketplaceRegistryService`: JSON registry + SHA-256-verified `.tar.gz` archives, version checking, downloads to `/app/data/models/`). Each model's artifacts land in named graphs: `urn:sempkm:model:{id}:ontology`, `:shapes`, `:views`, `:seed`.
+Models install via the admin UI (bundled catalog card grid, path form, or remote **Marketplace** `MarketplaceRegistryService` with SHA-256-verified `.tar.gz` archives to `/app/data/models/`) or `POST /api/models/install`, with seed data materialized by default unless `skip_seed=True` (`include_seed=False`). Each model's artifacts land in named graphs: `urn:sempkm:model:{id}:ontology`, `:shapes`, `:views`, `:seed`.
 
 **Upgrades.** Versioned Mental Model upgrades (`backend/app/models/migrations.py`, `ModelService.plan_upgrade()` / `upgrade()` / `rollback_migration()`) run declarative `migrations/{version}.yaml` steps with dry-run previews, `sempkm:appliedMigration` provenance in the EventStore, and rollback controls on the Admin Model Detail **Migrations** tab.
 
