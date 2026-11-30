@@ -51,13 +51,13 @@
     {
       "id": "gh-68",
       "priority": "P0",
-      "status": "open",
+      "status": "in_progress",
       "source": "GitHub",
       "ref": "GH #68",
       "gh_issue": 68,
       "area": "Setup / Infra",
       "lane": "setup-infra",
-      "branch": null,
+      "branch": "agent/setup-infra-w4",
       "title": "Setup wizard refuses instance configuration on every fresh install",
       "note": "Sentinel triple guard matches SemPKM's own sentinel, blocking fresh instance configuration.",
       "next_action": "Fix sentinel guard + add fresh-install E2E test"
@@ -65,13 +65,13 @@
     {
       "id": "gh-69",
       "priority": "P0",
-      "status": "open",
+      "status": "in_progress",
       "source": "GitHub",
       "ref": "GH #69",
       "gh_issue": 69,
       "area": "Setup / Infra",
       "lane": "setup-infra",
-      "branch": null,
+      "branch": "agent/setup-infra-w4",
       "title": "Basic PKM starter auto-installs seed data before setup wizard runs",
       "note": "Seed data lands under default namespace before user picks domain/base namespace.",
       "next_action": "Defer starter seed until setup completes (pair with #68)"
@@ -79,13 +79,13 @@
     {
       "id": "gh-71",
       "priority": "P0",
-      "status": "open",
+      "status": "in_progress",
       "source": "GitHub",
       "ref": "GH #71",
       "gh_issue": 71,
       "area": "SDK / API",
       "lane": "app-sdk",
-      "branch": null,
+      "branch": "agent/app-sdk-w4",
       "title": "POST /api/commands with empty batch still records an event",
       "note": "Should reject or no-op empty command batches instead of polluting EventStore.",
       "next_action": "Validate non-empty batch + unit test"
@@ -93,13 +93,13 @@
     {
       "id": "gh-12",
       "priority": "P0",
-      "status": "open",
+      "status": "in_progress",
       "source": "GitHub",
       "ref": "GH #12",
       "gh_issue": 12,
       "area": "SDK / API",
       "lane": "app-sdk",
-      "branch": null,
+      "branch": "agent/app-sdk-w4",
       "title": "sempkm_app_sdk: CommandClient.execute() sends payload rejected by POST /api/commands",
       "note": "SDK builds {\"commands\": [{\"type\": ...}]} which fails server schema validation.",
       "next_action": "Align SDK payload schema + integration test"
@@ -107,13 +107,13 @@
     {
       "id": "gh-13",
       "priority": "P0",
-      "status": "open",
+      "status": "in_progress",
       "source": "GitHub",
       "ref": "GH #13",
       "gh_issue": 13,
       "area": "SDK / API",
       "lane": "app-sdk",
-      "branch": null,
+      "branch": "agent/app-sdk-w4",
       "title": "sempkm_app_sdk: ctx.graph checks sparql_read permission manifest cannot express",
       "note": "Permission key mismatch prevents apps from declaring/using graph read permission.",
       "next_action": "Align manifest schema & SDK permission key"
@@ -583,16 +583,16 @@
     {
       "id": "pkm-part2-wave4",
       "priority": "P1",
-      "status": "open",
+      "status": "in_progress",
       "source": "GSD Design",
-      "ref": "WORKSPACE-UI-POLISH Part 2",
-      "gh_issue": null,
+      "ref": "GH #83",
+      "gh_issue": 83,
       "area": "Research / PKM",
       "lane": "research-pkm",
-      "branch": null,
+      "branch": "agent/research-pkm-w4",
       "title": "PKM Part 2 (Wave 4 Slice): Unresolved [[wikilink]] create + body edge sync, ![[embed]] transclusion, hover excerpts & unlinked mentions",
       "note": "Builds on existing Stage 2-4 /api/objects/suggest, CM6/Canvas [[ autocomplete, click-to-open & Canvas edge sync: add unresolved [[ create-note + object body wikilink edge sync, ![[embed]] inline note transclusion, ~200-char hover preview excerpts, and Relations unlinked mentions.",
-      "next_action": "Open GH issue & ship in Wave 4 (research-pkm lane)"
+      "next_action": "Ship in Wave 4 (research-pkm lane, agent/research-pkm-w4)"
     },
     {
       "id": "pkm-part2-next",
@@ -779,16 +779,16 @@
     {
       "id": "app-right-pane-tpl",
       "priority": "P1",
-      "status": "open",
+      "status": "in_progress",
       "source": "Audit",
-      "ref": "Wave 3 Audit",
-      "gh_issue": null,
+      "ref": "GH #82",
+      "gh_issue": 82,
       "area": "SDK / API",
       "lane": "app-sdk",
-      "branch": null,
+      "branch": "agent/app-sdk-w4",
       "title": "Missing browser/right_pane_sections.html template in GET /browser/apps/right-pane-sections",
       "note": "backend/app/browser/apps.py:185-187 renders browser/right_pane_sections.html, which does not exist under backend/app/templates/.",
-      "next_action": "Open GH issue & fix in Wave 4 alongside app-sdk P0s"
+      "next_action": "Fix in Wave 4 alongside app-sdk P0s (agent/app-sdk-w4)"
     },
     {
       "id": "obs-import-revisit",

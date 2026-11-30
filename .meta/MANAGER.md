@@ -9,8 +9,8 @@
 | Metric | Value | Notes |
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
-| **Active Backlog Items** | **46** open · **0** in progress · **11** done | P0: 7, P1: 17, P2: 9, P3: 13 |
-| **Tracked Open GitHub Issues** | **22** | Just-in-time issues opened when dispatching unfiled items |
+| **Active Backlog Items** | **46** open · **7** in progress · **11** done | P0: 7, P1: 17, P2: 9, P3: 13 |
+| **Tracked Open GitHub Issues** | **24** | Just-in-time issues opened when dispatching unfiled items |
 | **TOUR.md Walkthrough** | **58 / 158** (37%) | 100 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
 | **Last Synced** | `2026-11-29` | Integration: `develop` · Prod: `main` |
@@ -21,13 +21,13 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 
 | Lane | State | File Ownership | Active Queue | Top Next Candidates |
 |---|---|---|---|---|
-| `setup-infra` | 🟢 Free | Setup wizard, startup seed hooks, docker-compose, auth bootstrap | 4 | `P0` GH #68: Setup wizard refuses instance configuration on every fresh; `P0` GH #69: Basic PKM starter auto-installs seed data before setup wiz |
-| `app-sdk` | 🟢 Free | backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/ | 12 | `P0` GH #12: sempkm_app_sdk: CommandClient.execute() sends payload reje; `P0` GH #13: sempkm_app_sdk: ctx.graph checks sparql_read permission ma |
+| `setup-infra` | 🟡 Busy (GH #68, GH #69) | Setup wizard, startup seed hooks, docker-compose, auth bootstrap | 4 | `P1` GH #70: Setup wizard: Custom domain cannot express a namespace pat; `P1` GH #72: Let users skip seed data when installing a Mental Model (U |
+| `app-sdk` | 🟡 Busy (GH #71, GH #12, GH #13, GH #82) | backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/ | 12 | `P0` GH #14: sempkm_app_sdk: StateClient/SettingsClient post SPARQL UPD; `P0` GH #15: rss-reader: object.create passes iri that server silently  |
 | `backend-rdf` | 🟢 Free | backend/app/services/validation.py, backend/app/models/, models/, importers | 7 | `P1` Wave 3 Audit: Obsidian import_page() omits warning_categories when reloa; `P1` TOUR #75: Dead view->class reference-integrity check in model valida |
 | `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 2 | `P1` WORKSPACE-UI-POLISH + TOUR #18,#21,#22: Create/Edit Object SHACL Form visual redesign; `P3` WORKSPACE-UI-POLISH D.7: Click-to-edit object view (replace 3D flip card Read/Edit  |
 | `workspace-shell` | 🟢 Free | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 1 | `P2` GH #26: Disambiguate "Federation" naming collision in UI & codebas |
 | `views-graph` | 🟢 Free | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 6 | `P1` WORKSPACE-UI-POLISH D.1,D.4,D.6 + TOUR #23: Cards view density, Read view wrapping, Lucide editor tool; `P1` TOUR #61, #62, #64 (Sec 5): Business Planning inline custom renderers on object read v |
-| `research-pkm` | 🟢 Free | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 5 | `P1` WORKSPACE-UI-POLISH Part 2: PKM Part 2 (Wave 4 Slice): Unresolved [[wikilink]] create ; `P1` Walkthrough + academic-workspace.md: Research Workflow v2: DOI/arXiv/PDF auto-import + split-pa |
+| `research-pkm` | 🟡 Busy (GH #83) | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 5 | `P1` Walkthrough + academic-workspace.md: Research Workflow v2: DOI/arXiv/PDF auto-import + split-pa; `P3` GH #64 · ZETTEL-TREE-PRD: Zettel Tree Viewer: Folgezettel / train-of-thought rendere |
 | `vfs-sync` | 🟢 Free | backend/app/vfs/ | 2 | `P3` GH #19: Pluggable or template-driven VFS mount strategies; `P3` GH #23: Read-only marking and write authorization for VFS WebDAV P |
 | `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 2 | `P3` SEMANTIC-AGENTS-EPIC-REVIEW: Semantic Agent Platform — Phase 0 Prerequisites + PROV-O A; `P3` docs/research/mcp-server-proposal.md: Build MCP Server for AI Agent access to SemPKM (stdio + SS |
 | `docs-hygiene` | 🟢 Free | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 5 | `P1` TOUR Sec 5, 7–21: Complete remaining 100 checks across 15 untested TOUR.md s; `P2` GH #16: Docs drift: Command API auth/bulk/@slot/target_graph (ch.1 |
@@ -38,19 +38,20 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
-| ⚪ Open | [GH #12](https://github.com/MetaCoding-io/SemPKM/issues/12) | `app-sdk` | **sempkm_app_sdk: CommandClient.execute() sends payload rejected by POST /api/commands** | Align SDK payload schema + integration test |
-| ⚪ Open | [GH #13](https://github.com/MetaCoding-io/SemPKM/issues/13) | `app-sdk` | **sempkm_app_sdk: ctx.graph checks sparql_read permission manifest cannot express** | Align manifest schema & SDK permission key |
+| 🟡 In Progress | [GH #12](https://github.com/MetaCoding-io/SemPKM/issues/12) | `app-sdk` | **sempkm_app_sdk: CommandClient.execute() sends payload rejected by POST /api/commands** | Align SDK payload schema + integration test |
+| 🟡 In Progress | [GH #13](https://github.com/MetaCoding-io/SemPKM/issues/13) | `app-sdk` | **sempkm_app_sdk: ctx.graph checks sparql_read permission manifest cannot express** | Align manifest schema & SDK permission key |
+| 🟡 In Progress | [GH #71](https://github.com/MetaCoding-io/SemPKM/issues/71) | `app-sdk` | **POST /api/commands with empty batch still records an event** | Validate non-empty batch + unit test |
+| 🟡 In Progress | [GH #68](https://github.com/MetaCoding-io/SemPKM/issues/68) | `setup-infra` | **Setup wizard refuses instance configuration on every fresh install** | Fix sentinel guard + add fresh-install E2E test |
+| 🟡 In Progress | [GH #69](https://github.com/MetaCoding-io/SemPKM/issues/69) | `setup-infra` | **Basic PKM starter auto-installs seed data before setup wizard runs** | Defer starter seed until setup completes (pair with #68) |
 | ⚪ Open | [GH #14](https://github.com/MetaCoding-io/SemPKM/issues/14) | `app-sdk` | **sempkm_app_sdk: StateClient/SettingsClient post SPARQL UPDATE to query-only /api/sparql** | Route app state writes to dedicated state endpoint |
 | ⚪ Open | [GH #15](https://github.com/MetaCoding-io/SemPKM/issues/15) | `app-sdk` | **rss-reader: object.create passes iri that server silently ignores** | Fix alongside #17 deterministic IRI / upsert |
-| ⚪ Open | [GH #71](https://github.com/MetaCoding-io/SemPKM/issues/71) | `app-sdk` | **POST /api/commands with empty batch still records an event** | Validate non-empty batch + unit test |
-| ⚪ Open | [GH #68](https://github.com/MetaCoding-io/SemPKM/issues/68) | `setup-infra` | **Setup wizard refuses instance configuration on every fresh install** | Fix sentinel guard + add fresh-install E2E test |
-| ⚪ Open | [GH #69](https://github.com/MetaCoding-io/SemPKM/issues/69) | `setup-infra` | **Basic PKM starter auto-installs seed data before setup wizard runs** | Defer starter seed until setup completes (pair with #68) |
 
 ### P1 — High-ROI UX, Research Workflow & QA Pass (17)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
-| ⚪ Open | `Wave 3 Audit` | `app-sdk` | **Missing browser/right_pane_sections.html template in GET /browser/apps/right-pane-sections** | Open GH issue & fix in Wave 4 alongside app-sdk P0s |
+| 🟡 In Progress | [GH #82](https://github.com/MetaCoding-io/SemPKM/issues/82) | `app-sdk` | **Missing browser/right_pane_sections.html template in GET /browser/apps/right-pane-sections** | Fix in Wave 4 alongside app-sdk P0s (agent/app-sdk-w4) |
+| 🟡 In Progress | [GH #83](https://github.com/MetaCoding-io/SemPKM/issues/83) | `research-pkm` | **PKM Part 2 (Wave 4 Slice): Unresolved [[wikilink]] create + body edge sync, ![[embed]] transclusion, hover excerpts & unlinked mentions** | Ship in Wave 4 (research-pkm lane, agent/research-pkm-w4) |
 | ⚪ Open | [GH #17](https://github.com/MetaCoding-io/SemPKM/issues/17) | `app-sdk` | **Deterministic identity for external writers (client-supplied IRI or object.upsert)** | Implement object.upsert / IRI param + API docs & tests |
 | ⚪ Open | [GH #18](https://github.com/MetaCoding-io/SemPKM/issues/18) | `app-sdk` | **First-class object.delete / tombstone command in Command API** | Add object.delete handler + Command API docs & tests |
 | ⚪ Open | `Wave 3 Audit` | `backend-rdf` | **Obsidian import_page() omits warning_categories when reloading existing scan_result.json** | Populate warning_categories in import_page() + regression test |
@@ -59,7 +60,6 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | ⚪ Open | `TOUR #77` | `backend-rdf` | **ManifestSchema silently drops entailment_defaults (ad-hoc raw YAML readers remain)** | Declare entailment_defaults on ManifestSchema and consolidate readers |
 | ⚪ Open | `TOUR #78` | `backend-rdf` | **ValidationService runs pyshacl without ont_graph or urn:sempkm:inferred** | Pass cached ontology graph + inferred triples into pyshacl.validate() |
 | ⚪ Open | `TOUR Sec 5, 7–21` | `docs-hygiene` | **Complete remaining 100 checks across 15 untested TOUR.md sections** | Run guided QA pass section-by-section & log any bugs |
-| ⚪ Open | `WORKSPACE-UI-POLISH Part 2` | `research-pkm` | **PKM Part 2 (Wave 4 Slice): Unresolved [[wikilink]] create + body edge sync, ![[embed]] transclusion, hover excerpts & unlinked mentions** | Open GH issue & ship in Wave 4 (research-pkm lane) |
 | ⚪ Open | `Walkthrough + academic-workspace.md` | `research-pkm` | **Research Workflow v2: DOI/arXiv/PDF auto-import + split-pane Paper reader with inline Claim extraction** | Open GH issue & design slice (DOI lookup + split reader) |
 | ⚪ Open | [GH #70](https://github.com/MetaCoding-io/SemPKM/issues/70) | `setup-infra` | **Setup wizard: Custom domain cannot express a namespace path** | Relax URL validation + update setup docs & test |
 | ⚪ Open | [GH #72](https://github.com/MetaCoding-io/SemPKM/issues/72) | `setup-infra` | **Let users skip seed data when installing a Mental Model (UI + API)** | Add skip_seed toggle to API, admin UI, docs & E2E |
