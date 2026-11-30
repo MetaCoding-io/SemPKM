@@ -9,7 +9,7 @@
 | Metric | Value | Notes |
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
-| **Active Backlog Items** | **39** open · **0** in progress · **18** done | P0: 2, P1: 15, P2: 9, P3: 13 |
+| **Active Backlog Items** | **40** open · **0** in progress · **18** done | P0: 2, P1: 16, P2: 9, P3: 13 |
 | **Tracked Open GitHub Issues** | **17** | Just-in-time issues opened when dispatching unfiled items |
 | **TOUR.md Walkthrough** | **59 / 159** (37%) | 100 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
@@ -22,7 +22,7 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | Lane | State | File Ownership | Active Queue | Top Next Candidates |
 |---|---|---|---|---|
 | `setup-infra` | 🟢 Free | Setup wizard, startup seed hooks, docker-compose, auth bootstrap | 2 | `P1` GH #70: Setup wizard: Custom domain cannot express a namespace pat; `P1` GH #72: Let users skip seed data when installing a Mental Model (U |
-| `app-sdk` | 🟢 Free | backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/ | 8 | `P0` GH #14: sempkm_app_sdk: StateClient/SettingsClient post SPARQL UPD; `P0` GH #15: rss-reader: object.create passes iri that server silently  |
+| `app-sdk` | 🟢 Free | backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/ | 9 | `P0` GH #14: sempkm_app_sdk: StateClient/SettingsClient post SPARQL UPD; `P0` GH #15: rss-reader: object.create passes iri that server silently  |
 | `backend-rdf` | 🟢 Free | backend/app/services/validation.py, backend/app/models/, models/, importers | 7 | `P1` Wave 3 Audit: Obsidian import_page() omits warning_categories when reloa; `P1` TOUR #75: Dead view->class reference-integrity check in model valida |
 | `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 2 | `P1` WORKSPACE-UI-POLISH + TOUR #18,#21,#22: Create/Edit Object SHACL Form visual redesign; `P3` WORKSPACE-UI-POLISH D.7: Click-to-edit object view (replace 3D flip card Read/Edit  |
 | `workspace-shell` | 🟢 Free | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 1 | `P2` GH #26: Disambiguate "Federation" naming collision in UI & codebas |
@@ -41,10 +41,11 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | ⚪ Open | [GH #14](https://github.com/MetaCoding-io/SemPKM/issues/14) | `app-sdk` | **sempkm_app_sdk: StateClient/SettingsClient post SPARQL UPDATE to query-only /api/sparql** | Route app state writes to dedicated state endpoint |
 | ⚪ Open | [GH #15](https://github.com/MetaCoding-io/SemPKM/issues/15) | `app-sdk` | **rss-reader: object.create passes iri that server silently ignores** | Fix alongside #17 deterministic IRI / upsert |
 
-### P1 — High-ROI UX, Research Workflow & QA Pass (15)
+### P1 — High-ROI UX, Research Workflow & QA Pass (16)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
+| ⚪ Open | `Wave 4 Audit` | `app-sdk` | **GET /api/apps/commands omits appId/pageId on navigate commands matching manifest pages (regression from c287be12)** | Restore appId/pageId matching in apps.py + unit & E2E verification |
 | ⚪ Open | [GH #17](https://github.com/MetaCoding-io/SemPKM/issues/17) | `app-sdk` | **Deterministic identity for external writers (client-supplied IRI or object.upsert)** | Implement object.upsert / IRI param + API docs & tests |
 | ⚪ Open | [GH #18](https://github.com/MetaCoding-io/SemPKM/issues/18) | `app-sdk` | **First-class object.delete / tombstone command in Command API** | Add object.delete handler + Command API docs & tests |
 | ⚪ Open | `Wave 3 Audit` | `backend-rdf` | **Obsidian import_page() omits warning_categories when reloading existing scan_result.json** | Populate warning_categories in import_page() + regression test |

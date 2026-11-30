@@ -845,6 +845,20 @@
       "title": "test_feed_service.py collection fails when feedparser is absent from backend/.venv",
       "note": "feedparser is declared in apps/rss-reader/requirements.txt rather than backend dev/test dependencies, breaking full pytest collection.",
       "next_action": "Add pytest.importorskip or dev dependency in backend/pyproject.toml"
+    },
+    {
+      "id": "app-cmd-palette-tab",
+      "priority": "P1",
+      "status": "open",
+      "source": "Audit",
+      "ref": "Wave 4 Audit",
+      "gh_issue": null,
+      "area": "SDK / API",
+      "lane": "app-sdk",
+      "branch": null,
+      "title": "GET /api/apps/commands omits appId/pageId on navigate commands matching manifest pages (regression from c287be12)",
+      "note": "backend/app/browser/apps.py commands_list dropped appId/pageId lookup in c287be12, failing TestCommandPaletteAPI::test_navigate_matching_app_page_includes_appid_pageid and app-platform.spec.ts Phase 5.",
+      "next_action": "Restore appId/pageId matching in apps.py + unit & E2E verification"
     }
   ],
   "tour_open_bugs": [
