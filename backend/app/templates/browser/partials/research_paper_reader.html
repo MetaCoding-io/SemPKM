@@ -1,0 +1,344 @@
+{# Split-Pane Paper Reader partial for res:Paper objects.
+   Left pane: paper metadata, abstract, extracted/markdown body, and optional PDF preview.
+   Right pane: inline Extract Claim & Add Evidence workbench + live Claims/Evidence tree. #}
+<div class="research-reader-split"
+     id="paper-reader-split-{{ safe_id }}"
+     data-paper-iri="{{ paper.iri }}"
+     data-safe-id="{{ safe_id }}"
+     data-testid="paper-reader-split">
+  {# Left Pane: Paper Content / Abstract / PDF #}
+  <section class="research-reader-source" aria-label="Paper content">
+    <header class="research-reader-source-header">
+      <div class="research-reader-meta-top">
+        {% if paper.paper_type %}
+        <span class="research-pill research-pill--type">{{ paper.paper_type }}</span>
+        {% endif %}
+        {% if paper.year %}
+        <span class="research-pill">{{ paper.year }}</span>
+        {% endif %}
+        {% if paper.venue %}
+        <span class="research-meta-venue">{{ paper.venue }}</span>
+        {% endif %}
+      </div>
+      <h2 class="research-reader-title" data-testid="reader-paper-title">{{ paper.title }}</h2>
+      {% if paper.authors %}
+      <p class="research-reader-authors" data-testid="reader-paper-authors">{{ paper.authors }}</p>
+      {% endif %}
+      <div class="research-reader-toolbar">
+        {% if paper.doi and (paper.doi.startswith('http://') or paper.doi.startswith('https://')) %}
+        <a href="{{ paper.doi }}" target="_blank" rel="noopener" class="research-doi-link">
+          <i data-lucide="external-link"></i>
+          <span>{{ paper.doi }}</span>
+        </a>
+        {% elif paper.doi %}
+        <span class="research-doi-text">{{ paper.doi }}</span>
+        {% endif %}
+        <div class="research-reader-view-actions">
+          {% if paper.has_pdf %}
+          <div class="research-view-toggle" role="tablist" aria-label="Paper view format">
+            <button type="button"
+                    class="research-view-btn is-active"
+                    data-action="research-reader-subview"
+                    data-subview="text"
+                    data-safe-id="{{ safe_id }}"
+                    data-testid="reader-subview-text">
+              <i data-lucide="file-text"></i>
+              <span>Text</span>
+            </button>
+            <button type="button"
+                    class="research-view-btn"
+                    data-action="research-reader-subview"
+                    data-subview="pdf"
+                    data-safe-id="{{ safe_id }}"
+                    data-testid="reader-subview-pdf">
+              <i data-lucide="file"></i>
+              <span>PDF</span>
+            </button>
+          </div>
+          {% endif %}
+          <button type="button"
+                  class="btn btn-sm btn-secondary"
+                  data-action="research-use-selection"
+                  data-safe-id="{{ safe_id }}"
+                  data-testid="use-selection-quote-btn"
+                  title="Copy selected text from the paper into the active quote/claim field">
+            <i data-lucide="quote"></i>
+            <span>Use Selection as Quote</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div class="research-reader-content-scroll" data-reader-pane="text" id="reader-text-pane-{{ safe_id }}">
+      {% if paper.abstract %}
+      <div class="research-abstract-card" data-testid="reader-paper-abstract">
+        <h3 class="research-section-heading">Abstract</h3>
+        <p class="research-abstract-text">{{ paper.abstract }}</p>
+      </div>
+      {% endif %}
+
+      <div class="research-body-card" data-testid="reader-paper-body">
+        <h3 class="research-section-heading">Paper Content</h3>
+        {% if paper.body and paper.body.strip() %}
+        <script type="text/plain" id="reader-md-source-{{ safe_id }}">{{ paper.body }}</script>
+        <div class="markdown-body research-markdown-body" id="reader-md-rendered-{{ safe_id }}">
+          <div class="markdown-loading">Rendering...</div>
+        </div>
+        {% else %}
+        <p class="research-empty-hint">No extracted body text or reading notes yet. Switch to Edit mode to add notes, or import a PDF.</p>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if paper.has_pdf %}
+    <div class="research-reader-pdf-wrap" data-reader-pane="pdf" id="reader-pdf-pane-{{ safe_id }}" hidden>
+      <iframe src="{{ paper.pdf_url }}"
+              class="research-pdf-frame"
+              data-testid="reader-pdf-frame"
+              title="PDF viewer for {{ paper.title }}"></iframe>
+    </div>
+    {% endif %}
+  </section>
+
+  {# Right Pane: Inline Claim & Evidence Extraction Panel #}
+  <aside class="research-reader-extract" aria-label="Extract Claims and Evidence">
+    <header class="research-extract-header">
+      <div class="research-extract-title-row">
+        <h3 class="research-extract-title">
+          <i data-lucide="sparkles"></i>
+          <span>Extract Claims &amp; Evidence</span>
+        </h3>
+        <span class="research-counts" id="reader-counts-{{ safe_id }}">
+          {{ total_claims }} claim{{ '' if total_claims == 1 else 's' }} · {{ total_evidence }} evidence
+        </span>
+      </div>
+
+      <div class="research-extract-tabs" role="tablist" aria-label="Extraction mode">
+        <button type="button"
+                role="tab"
+                aria-selected="true"
+                class="research-extract-tab is-active"
+                data-action="research-extract-mode"
+                data-mode="claim"
+                data-safe-id="{{ safe_id }}"
+                data-testid="extract-tab-claim">
+          <i data-lucide="message-square-quote"></i>
+          <span>Extract Claim</span>
+        </button>
+        <button type="button"
+                role="tab"
+                aria-selected="false"
+                class="research-extract-tab"
+                data-action="research-extract-mode"
+                data-mode="evidence"
+                data-safe-id="{{ safe_id }}"
+                data-testid="extract-tab-evidence">
+          <i data-lucide="flask-conical"></i>
+          <span>Add Evidence</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="research-extract-scroll">
+      <div class="research-form-feedback" id="reader-feedback-{{ safe_id }}" hidden role="status"></div>
+
+      {# Form 1: Extract Claim #}
+      <form class="research-extract-form"
+            id="reader-claim-form-{{ safe_id }}"
+            data-submit-action="research-create-claim"
+            data-paper-iri="{{ paper.iri }}"
+            data-safe-id="{{ safe_id }}"
+            data-testid="reader-claim-form">
+        <div class="res-field">
+          <label for="claim-statement-{{ safe_id }}" class="res-field-label">Claim Statement <span class="res-required">*</span></label>
+          <textarea id="claim-statement-{{ safe_id }}"
+                    name="statement"
+                    class="sempkm-dialog-input"
+                    data-testid="claim-statement-input"
+                    rows="3"
+                    placeholder="State the discrete assertion extracted from this paper..."
+                    required></textarea>
+        </div>
+
+        <div class="res-form-row">
+          <div class="res-field">
+            <label for="claim-confidence-{{ safe_id }}" class="res-field-label">Confidence</label>
+            <select id="claim-confidence-{{ safe_id }}"
+                    name="confidence"
+                    class="sempkm-dialog-input"
+                    data-testid="claim-confidence-select">
+              {% for conf in confidence_levels %}
+              <option value="{{ conf }}"{% if conf == 'supported' %} selected{% endif %}>{{ conf }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="res-field">
+            <label for="claim-rationale-{{ safe_id }}" class="res-field-label">Rationale</label>
+            <input type="text"
+                   id="claim-rationale-{{ safe_id }}"
+                   name="rationale"
+                   class="sempkm-dialog-input"
+                   data-testid="claim-rationale-input"
+                   placeholder="Why this confidence level?">
+          </div>
+        </div>
+
+        <details class="res-inline-evidence-details">
+          <summary class="res-fixture-summary">Attach supporting/refuting quote as Evidence (optional)</summary>
+          <div class="res-inline-evidence-fields">
+            <div class="res-form-row">
+              <div class="res-field">
+                <label for="claim-ev-polarity-{{ safe_id }}" class="res-field-label">Polarity</label>
+                <select id="claim-ev-polarity-{{ safe_id }}"
+                        name="evidence_polarity"
+                        class="sempkm-dialog-input"
+                        data-testid="claim-ev-polarity-select">
+                  <option value="supports" selected>supports</option>
+                  <option value="refutes">refutes</option>
+                </select>
+              </div>
+              <div class="res-field">
+                <label for="claim-ev-strength-{{ safe_id }}" class="res-field-label">Strength</label>
+                <select id="claim-ev-strength-{{ safe_id }}"
+                        name="evidence_strength"
+                        class="sempkm-dialog-input">
+                  {% for st in strength_levels %}
+                  <option value="{{ st }}"{% if st == 'moderate' %} selected{% endif %}>{{ st }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+            <div class="res-field">
+              <label for="claim-ev-quote-{{ safe_id }}" class="res-field-label">Quote / Excerpt</label>
+              <textarea id="claim-ev-quote-{{ safe_id }}"
+                        name="evidence_quote"
+                        class="sempkm-dialog-input"
+                        data-testid="claim-quote-input"
+                        rows="2"
+                        placeholder="Verbatim quote or section reference..."></textarea>
+            </div>
+            <div class="res-field">
+              <label for="claim-ev-desc-{{ safe_id }}" class="res-field-label">Evidence Summary</label>
+              <input type="text"
+                     id="claim-ev-desc-{{ safe_id }}"
+                     name="evidence_description"
+                     class="sempkm-dialog-input"
+                     placeholder="What does this excerpt demonstrate?">
+            </div>
+          </div>
+        </details>
+
+        <div class="research-form-actions">
+          <button type="submit" class="btn btn-primary btn-sm" data-testid="submit-claim-btn">
+            <i data-lucide="plus"></i>
+            <span>Extract Claim</span>
+          </button>
+        </div>
+      </form>
+
+      {# Form 2: Add Evidence linked to an existing Claim #}
+      <form class="research-extract-form"
+            id="reader-evidence-form-{{ safe_id }}"
+            data-submit-action="research-create-evidence"
+            data-paper-iri="{{ paper.iri }}"
+            data-safe-id="{{ safe_id }}"
+            data-testid="reader-evidence-form"
+            hidden>
+        <div class="res-field">
+          <label for="ev-claim-{{ safe_id }}" class="res-field-label">Target Claim <span class="res-required">*</span></label>
+          <select id="ev-claim-{{ safe_id }}"
+                  name="claim_iri"
+                  class="sempkm-dialog-input"
+                  data-testid="evidence-claim-select"
+                  required>
+            {% if claims %}
+              {% for c in claims %}
+              <option value="{{ c.iri }}">{{ c.statement | truncate(90, true, '…') }}</option>
+              {% endfor %}
+            {% else %}
+              <option value="">Extract a claim first…</option>
+            {% endif %}
+          </select>
+        </div>
+
+        <div class="res-form-row">
+          <div class="res-field">
+            <label for="ev-polarity-{{ safe_id }}" class="res-field-label">Polarity <span class="res-required">*</span></label>
+            <select id="ev-polarity-{{ safe_id }}"
+                    name="polarity"
+                    class="sempkm-dialog-input"
+                    data-testid="evidence-polarity-select">
+              <option value="supports" selected>Supports Claim</option>
+              <option value="refutes">Refutes Claim</option>
+            </select>
+          </div>
+          <div class="res-field">
+            <label for="ev-strength-{{ safe_id }}" class="res-field-label">Strength</label>
+            <select id="ev-strength-{{ safe_id }}"
+                    name="strength"
+                    class="sempkm-dialog-input"
+                    data-testid="evidence-strength-select">
+              {% for st in strength_levels %}
+              <option value="{{ st }}"{% if st == 'moderate' %} selected{% endif %}>{{ st }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div class="res-field">
+          <label for="ev-description-{{ safe_id }}" class="res-field-label">Evidence Description <span class="res-required">*</span></label>
+          <textarea id="ev-description-{{ safe_id }}"
+                    name="description"
+                    class="sempkm-dialog-input"
+                    data-testid="evidence-description-input"
+                    rows="2"
+                    placeholder="What empirical finding or data does this provide?"
+                    required></textarea>
+        </div>
+
+        <div class="res-field">
+          <label for="ev-source-{{ safe_id }}" class="res-field-label">Quote / Excerpt / Source</label>
+          <textarea id="ev-source-{{ safe_id }}"
+                    name="source"
+                    class="sempkm-dialog-input"
+                    data-testid="evidence-source-input"
+                    rows="2"
+                    placeholder='e.g. "Table 3, p. 42" or verbatim quote'></textarea>
+        </div>
+
+        <div class="res-form-row">
+          <div class="res-field">
+            <label for="ev-type-{{ safe_id }}" class="res-field-label">Evidence Type</label>
+            <select id="ev-type-{{ safe_id }}"
+                    name="evidence_type"
+                    class="sempkm-dialog-input"
+                    data-testid="evidence-type-select">
+              {% for et in evidence_types %}
+              <option value="{{ et }}"{% if et == 'quote' %} selected{% endif %}>{{ et }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="res-field">
+            <label for="ev-methodology-{{ safe_id }}" class="res-field-label">Methodology</label>
+            <input type="text"
+                   id="ev-methodology-{{ safe_id }}"
+                   name="methodology"
+                   class="sempkm-dialog-input"
+                   placeholder="Optional method">
+          </div>
+        </div>
+
+        <div class="research-form-actions">
+          <button type="submit" class="btn btn-primary btn-sm" data-testid="submit-evidence-btn">
+            <i data-lucide="plus"></i>
+            <span>Add Evidence</span>
+          </button>
+        </div>
+      </form>
+
+      <div class="research-claims-panel-host" id="research-claims-panel-{{ safe_id }}">
+        {% include "browser/partials/research_claims_panel.html" %}
+      </div>
+    </div>
+  </aside>
+</div>

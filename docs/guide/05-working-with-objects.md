@@ -80,6 +80,7 @@ At the top of every object tab is a toolbar showing:
 - The **object label** (resolved from the object's `rdfs:label` or equivalent property)
 - A **type badge** showing the object type (e.g., "Note"). Click the badge to copy the object's IRI to your clipboard.
 - On **Daily Notes** (`bpkm:noteType = "journal"` with `dcterms:date`), a compact **Daily Note navigation bar** (`< YYYY-MM-DD >`) to jump to or create the previous or next day's note.
+- On **Research Papers** (`res:Paper` when the `research` Mental Model is installed), a **Paper Reader** toggle button opens the side-by-side **Split-Pane Paper Reader** with inline `res:Claim` and `res:Evidence` extraction (see [Research Workflow](model-research.md)).
 - An **Edit button** (secondary/ghost action) to switch to edit mode, toggling to **Cancel** in edit mode
 - A **Save button** (filled primary action, hidden in read mode, visible in edit mode)
 - A **Delete button** (trash icon, destructive action)
@@ -277,6 +278,8 @@ An important design principle: validation provides **guidance, not enforcement**
 |------|-----|
 | Create an object | `Alt+K` then "New Object", or `Alt+N` |
 | Open Today's Daily Note | `Alt+D`, Explorer calendar button, Workspace Home **Today's Note**, or `Alt+K` |
+| Import a Research Paper | `Alt+K` → **Import Paper (DOI / arXiv / PDF)**, or Explorer **Import Paper** button |
+| Open Split-Pane Paper Reader | Open a `res:Paper` tab and click **Paper Reader** in the toolbar |
 | Navigate adjacent Daily Notes | `<` / `>` buttons in the Daily Note toolbar, or `Alt+K` → Previous/Next Day |
 | Link or transclude another note | Type `[[Title]]` (with **Create Note** for missing targets) or `![[Title]]` in the Markdown body |
 | Open an object | Click in Explorer tree, or `Alt+K` and search by name |

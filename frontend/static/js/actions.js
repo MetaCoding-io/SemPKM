@@ -245,6 +245,20 @@
     'open-daily-note': function () { _call('openTodayDailyNote'); },
     'daily-note-prev': function (el) { _call('navigateDailyNote', el.dataset.date, 'prev'); },
     'daily-note-next': function (el) { _call('navigateDailyNote', el.dataset.date, 'next'); },
+    'open-paper-import': function () { _call('openPaperImport'); },
+    'install-research-model': function (el) { _call('installResearchModel', el); },
+    'toggle-paper-reader': function (el) { _call('togglePaperReader', el.dataset.safeId, el.dataset.iri); },
+    'research-reader-subview': function (el) { _call('switchReaderSubview', el.dataset.safeId, el.dataset.subview); },
+    'research-extract-mode': function (el) { _call('switchExtractMode', el.dataset.safeId, el.dataset.mode); },
+    'research-use-selection': function (el) { _call('useSelectionAsQuote', el.dataset.safeId); },
+    'research-prefill-evidence': function (el) {
+      var sid = el.dataset.safeId;
+      if (!sid) {
+        var split = el.closest('.research-reader-split');
+        if (split) sid = split.dataset.safeId || '';
+      }
+      _call('prefillEvidenceForClaim', sid, el.dataset.claimIri);
+    },
     'create-canvas-session': function () { _call('_createCanvasSession'); },
     'open-canvas-session': function (el) { _call('openCanvasTab', el.dataset.sessionId, el.dataset.sessionName); },
     'rename-canvas-session': function (el) { _call('_renameCanvasSession', el.dataset.sessionId, el.dataset.sessionName); },
@@ -433,6 +447,8 @@
     'create-shared-graph': function (el, evt) { _call('submitCreateSharedGraph', evt); },
     'invite-shared-graph': function (el, evt) { _call('submitInvite', evt, el.dataset.graphId); },
     'mount-submit': function (el, evt) { _call('mountSubmitForm', evt); },
+    'research-create-claim': function (el, evt) { _call('submitReaderClaim', el, evt); },
+    'research-create-evidence': function (el, evt) { _call('submitReaderEvidence', el, evt); },
     'confirm-submit': function (el, evt) {
       if (!window.confirm(el.dataset.confirmMessage || 'Are you sure?')) {
         evt.preventDefault();

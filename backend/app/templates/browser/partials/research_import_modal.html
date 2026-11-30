@@ -1,0 +1,208 @@
+{# Native <dialog> modal for DOI / arXiv / PDF Paper Auto-Import.
+   Loaded on demand by research-workflow.js from GET /browser/research/import. #}
+<dialog id="sempkm-research-import-dialog"
+        class="sempkm-dialog sempkm-research-import"
+        aria-labelledby="res-import-dialog-title"
+        data-testid="research-import-dialog">
+  <form id="res-import-form" class="sempkm-dialog-form" novalidate>
+    <div class="sempkm-dialog-header res-import-header">
+      <div class="res-import-header-left">
+        <span class="res-import-header-icon"><i data-lucide="book-plus"></i></span>
+        <h3 id="res-import-dialog-title" class="sempkm-dialog-title">Import Paper (DOI / arXiv / PDF)</h3>
+      </div>
+      <button type="button"
+              class="panel-btn res-import-close-btn"
+              id="res-import-close-btn"
+              aria-label="Close Import Paper dialog">
+        <i data-lucide="x"></i>
+      </button>
+    </div>
+
+    <div class="sempkm-dialog-body res-import-body">
+      {% if not research_installed %}
+      <div class="res-import-warning-banner" id="res-model-missing-banner" role="status">
+        <span>The <strong>Research Workflow</strong> model is not installed yet.</span>
+        <button type="button"
+                class="btn btn-sm btn-secondary"
+                id="res-install-model-btn"
+                data-action="install-research-model">
+          Install Model
+        </button>
+      </div>
+      {% endif %}
+
+      <div id="res-import-status-banner" class="res-import-status" hidden role="status" aria-live="polite"></div>
+      <div id="res-import-error-banner" class="res-import-error" hidden role="alert"></div>
+
+      {# Source mode tabs #}
+      <div class="res-import-tabs" role="tablist" aria-label="Import source">
+        <button type="button"
+                role="tab"
+                aria-selected="true"
+                class="res-import-tab is-active"
+                data-res-source-tab="identifier"
+                data-testid="res-tab-identifier">
+          <i data-lucide="link"></i>
+          <span>DOI / arXiv</span>
+        </button>
+        <button type="button"
+                role="tab"
+                aria-selected="false"
+                class="res-import-tab"
+                data-res-source-tab="pdf"
+                data-testid="res-tab-pdf">
+          <i data-lucide="file-up"></i>
+          <span>Upload PDF</span>
+        </button>
+      </div>
+
+      {# Panel 1: DOI / arXiv lookup #}
+      <div class="res-source-panel" id="res-panel-identifier" data-res-source-panel="identifier">
+        <label for="res-import-identifier" class="res-field-label">DOI or arXiv ID / URL</label>
+        <div class="res-lookup-row">
+          <input type="text"
+                 id="res-import-identifier"
+                 name="identifier"
+                 class="sempkm-dialog-input"
+                 data-testid="res-import-identifier-input"
+                 placeholder="10.1145/3447772 or 2301.07041 or https://arxiv.org/abs/..."
+                 autocomplete="off">
+          <button type="button"
+                  class="btn btn-secondary"
+                  id="res-import-fetch-btn"
+                  data-testid="res-import-fetch-btn">
+            <i data-lucide="search"></i>
+            <span>Fetch</span>
+          </button>
+        </div>
+        <details class="res-fixture-details">
+          <summary class="res-fixture-summary">Offline / Fixture JSON or Atom XML (optional)</summary>
+          <textarea id="res-import-fixture"
+                    class="sempkm-dialog-input res-textarea-sm"
+                    data-testid="res-import-fixture-input"
+                    rows="3"
+                    placeholder='Paste Crossref JSON or arXiv Atom XML for offline import...'></textarea>
+        </details>
+      </div>
+
+      {# Panel 2: PDF Upload #}
+      <div class="res-source-panel" id="res-panel-pdf" data-res-source-panel="pdf" hidden>
+        <label for="res-import-pdf-file" class="res-field-label">PDF File</label>
+        <div class="res-lookup-row">
+          <input type="file"
+                 id="res-import-pdf-file"
+                 name="pdf_file"
+                 accept=".pdf,application/pdf"
+                 class="sempkm-dialog-input"
+                 data-testid="res-import-pdf-input">
+          <button type="button"
+                  class="btn btn-secondary"
+                  id="res-import-extract-btn"
+                  data-testid="res-import-extract-btn">
+            <i data-lucide="file-search"></i>
+            <span>Extract</span>
+          </button>
+        </div>
+        <span class="res-field-hint">Extracts title, authors, year, DOI/arXiv, abstract, and full readable text offline.</span>
+      </div>
+
+      <hr class="res-divider">
+
+      {# Editable bibliographic metadata preview #}
+      <input type="hidden" id="res-import-pdf-token" name="pdf_token" value="">
+
+      <div class="res-meta-grid">
+        <div class="res-field res-field--full">
+          <label for="res-import-title" class="res-field-label">Title <span class="res-required">*</span></label>
+          <input type="text"
+                 id="res-import-title"
+                 name="title"
+                 class="sempkm-dialog-input"
+                 data-testid="res-import-title-input"
+                 placeholder="Paper title"
+                 required>
+        </div>
+
+        <div class="res-field res-field--full">
+          <label for="res-import-authors" class="res-field-label">Authors</label>
+          <input type="text"
+                 id="res-import-authors"
+                 name="authors"
+                 class="sempkm-dialog-input"
+                 data-testid="res-import-authors-input"
+                 placeholder="Last, First; Last, First">
+        </div>
+
+        <div class="res-field">
+          <label for="res-import-year" class="res-field-label">Year</label>
+          <input type="text"
+                 id="res-import-year"
+                 name="year"
+                 class="sempkm-dialog-input"
+                 data-testid="res-import-year-input"
+                 placeholder="2024"
+                 maxlength="4">
+        </div>
+
+        <div class="res-field">
+          <label for="res-import-paper-type" class="res-field-label">Paper Type</label>
+          <select id="res-import-paper-type"
+                  name="paper_type"
+                  class="sempkm-dialog-input"
+                  data-testid="res-import-type-select">
+            {% for pt in paper_types %}
+            <option value="{{ pt }}"{% if pt == 'journal-article' %} selected{% endif %}>{{ pt }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="res-field">
+          <label for="res-import-venue" class="res-field-label">Venue</label>
+          <input type="text"
+                 id="res-import-venue"
+                 name="venue"
+                 class="sempkm-dialog-input"
+                 data-testid="res-import-venue-input"
+                 placeholder="Journal or conference">
+        </div>
+
+        <div class="res-field">
+          <label for="res-import-doi" class="res-field-label">DOI / URL</label>
+          <input type="text"
+                 id="res-import-doi"
+                 name="doi"
+                 class="sempkm-dialog-input"
+                 data-testid="res-import-doi-input"
+                 placeholder="https://doi.org/10....">
+        </div>
+
+        <div class="res-field res-field--full">
+          <label for="res-import-abstract" class="res-field-label">Abstract</label>
+          <textarea id="res-import-abstract"
+                    name="abstract"
+                    class="sempkm-dialog-input"
+                    data-testid="res-import-abstract-input"
+                    rows="3"
+                    placeholder="Paper abstract or summary..."></textarea>
+        </div>
+
+        <div class="res-field res-field--full">
+          <label for="res-import-body" class="res-field-label">Reader Content / Notes <span class="res-field-hint-inline">(Markdown)</span></label>
+          <textarea id="res-import-body"
+                    name="body"
+                    class="sempkm-dialog-input"
+                    data-testid="res-import-body-input"
+                    rows="4"
+                    placeholder="Extracted paper text or reading notes..."></textarea>
+        </div>
+      </div>
+    </div>
+
+    <div class="sempkm-dialog-actions res-import-actions">
+      <button type="button" class="btn btn-secondary" id="res-import-cancel-btn">Cancel</button>
+      <button type="submit" class="btn btn-primary" id="res-import-submit-btn" data-testid="res-import-submit-btn">
+        Import Paper
+      </button>
+    </div>
+  </form>
+</dialog>

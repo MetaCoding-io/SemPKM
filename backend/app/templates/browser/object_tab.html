@@ -4,6 +4,7 @@
             object_iri, object_label, body_text, mode ("read" or "edit") #}
 
 {% set safe_id = object_iri | urlencode | replace('%', '_') %}
+{% set is_research_paper = (form and form.target_class == 'urn:sempkm:model:research:Paper') %}
 <div class="object-tab" data-object-iri="{{ object_iri }}">
   {# Toolbar: properties badge + mode toggle + save button #}
   <div class="object-toolbar">
@@ -95,6 +96,21 @@
               title="Show or hide object metadata ({{ property_count }} propert{{ 'y' if property_count == 1 else 'ies' }})">
         <span class="props-badge-icon" aria-hidden="true"><i data-lucide="chevron-right"></i></span>
         <span class="props-badge-action">Show</span> {{ property_count }} propert{{ 'y' if property_count == 1 else 'ies' }}
+      </button>
+      {% endif %}
+
+      {% if is_research_paper %}
+      <button type="button"
+              class="btn btn-sm btn-secondary paper-reader-toggle"
+              id="paper-reader-toggle-{{ safe_id }}"
+              data-action="toggle-paper-reader"
+              data-safe-id="{{ safe_id }}"
+              data-iri="{{ object_iri }}"
+              data-testid="paper-reader-toggle"
+              aria-pressed="false"
+              title="Open Split-Pane Paper Reader with Claim &amp; Evidence Extraction">
+        <i data-lucide="book-open"></i>
+        <span class="paper-reader-toggle-label">Paper Reader</span>
       </button>
       {% endif %}
 

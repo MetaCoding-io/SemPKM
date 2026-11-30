@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="{{ 'views.css' | asset_url }}">
 <link rel="stylesheet" href="{{ 'settings.css' | asset_url }}">
 <link rel="stylesheet" href="{{ 'gridstack.css' | asset_url }}">
+<link rel="stylesheet" href="{{ 'research-workflow.css' | asset_url }}">
 {% endblock page_css %}
 
 {% block head %}
@@ -42,6 +43,12 @@
                     data-testid="explorer-daily-note-btn"
                     title="Today's Daily Note (Alt+D)" aria-label="Open Today's Daily Note">
                 <i data-lucide="calendar-days"></i>
+            </button>
+            <button type="button" class="panel-btn explorer-research-btn" id="import-paper-btn"
+                    data-action="open-paper-import"
+                    data-testid="explorer-import-paper-btn"
+                    title="Import Paper (DOI / arXiv / PDF)" aria-label="Import Paper">
+                <i data-lucide="book-plus"></i>
             </button>
             <button type="button" class="panel-btn explorer-capture-btn" id="quick-capture-btn"
                     data-action="open-quick-capture"
@@ -412,6 +419,7 @@ document.addEventListener('sempkm:demo-tour-done', function() {
 <script src="{{ 'explorer-config.js' | asset_url }}"></script>
 <script src="{{ 'quick-capture.js' | asset_url }}"></script>
 <script src="{{ 'daily-notes.js' | asset_url }}"></script>
+<script src="{{ 'research-workflow.js' | asset_url }}"></script>
 <script>
 // Load explorer config list on page init
 if (window.SemPKM && window.SemPKM.loadConfigList) {
