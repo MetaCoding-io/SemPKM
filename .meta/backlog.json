@@ -387,7 +387,7 @@
     {
       "id": "tour-76",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "TOUR.md",
       "ref": "GH #93 · TOUR #76",
       "gh_issue": 93,
