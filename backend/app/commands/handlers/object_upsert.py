@@ -20,8 +20,9 @@ from app.commands.exceptions import InvalidCommandError
 from app.commands.handlers.object_create import (
     DCTERMS_CREATED,
     DCTERMS_MODIFIED,
+    _coerce_for_property,
     _resolve_predicate,
-    _to_rdf_value,
+    _resolve_property_shapes,
 )
 from app.commands.schemas import ObjectUpsertParams
 from app.events.store import Operation
@@ -68,6 +69,9 @@ async def handle_object_upsert(
     client: Any = None,
     target_graph: str | None = None,
     has_created_override: bool = False,
+    *,
+    property_shapes: dict[str, Any] | None = None,
+    shapes_service: Any = None,
 ) -> Operation:
     """Handle ``object.upsert``: idempotently create or update an object.
 
@@ -94,6 +98,9 @@ async def handle_object_upsert(
     else:
         type_iri = URIRef(f"{base_namespace.rstrip('/')}/{params.type}")
 
+    if property_shapes is None and shapes_service is not None:
+        property_shapes = await _resolve_property_shapes(shapes_service, [str(type_iri)])
+
     subject = URIRef(params.iri)
 
     data_triples: list[tuple] = []
@@ -111,10 +118,11 @@ async def handle_object_upsert(
         predicate = _resolve_predicate(predicate_str)
         user_predicates.add(predicate)
         materialize_deletes.append((subject, predicate, Variable(f"old_{idx}")))
+        prop_shape = property_shapes.get(str(predicate)) if property_shapes else None
 
         values = value if isinstance(value, list) else [value]
         for v in values:
-            rdf_value = _to_rdf_value(v)
+            rdf_value = _coerce_for_property(v, prop_shape)
             data_triples.append((subject, predicate, rdf_value))
             materialize_inserts.append((subject, predicate, rdf_value))
 
