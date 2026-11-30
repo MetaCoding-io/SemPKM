@@ -111,13 +111,13 @@ class TestRoutingAndNginxConfig:
         assert upload_idx < object_catchall_idx
         assert serve_idx < object_catchall_idx
 
-    def test_nginx_config_sets_10m_limit_for_attachments(self):
+    def test_nginx_config_sets_11m_limit_for_attachments(self):
         conf = NGINX_CONF.read_text(encoding="utf-8")
         attach_pos = conf.index("location /browser/attachments/")
         browser_pos = conf.index("location /browser/ {")
         assert attach_pos < browser_pos
         block = conf[attach_pos:browser_pos]
-        assert "client_max_body_size 10m;" in block
+        assert "client_max_body_size 11m;" in block
 
 
 # ---------------------------------------------------------------------------
@@ -473,10 +473,15 @@ vm.runInNewContext({json.dumps(commonjs_src)}, sandbox);
   await new Promise((r) => setTimeout(r, 20));
   const docAfterFailedUpload = view.state.doc.toString();
 
+  const compatPlaceholder = sandbox.window.SemPKM.buildUploadingPlaceholder('diagram.png', 'image/png');
+  const taggedPlaceholder = sandbox.window.SemPKM.buildUploadingPlaceholder('', 'image/png', 42);
+
   console.log(JSON.stringify({{
     hasDragover: typeof domHandlersSpec.dragover === 'function',
     hasDrop: typeof domHandlersSpec.drop === 'function',
     hasPaste: typeof domHandlersSpec.paste === 'function',
+    compatPlaceholder,
+    taggedPlaceholder,
     textDropHandled,
     imgDropHandled,
     dropPrevented,
@@ -502,16 +507,18 @@ vm.runInNewContext({json.dumps(commonjs_src)}, sandbox);
         assert out["hasDragover"] is True
         assert out["hasDrop"] is True
         assert out["hasPaste"] is True
+        assert out["compatPlaceholder"] == "![Uploading diagram.png...]()"
+        assert out["taggedPlaceholder"] == "![Uploading pasted-image.png (#42)...]()"
         assert out["textDropHandled"] is False
         assert out["imgDropHandled"] is True
         assert out["dropPrevented"] is True
-        assert out["docImmediateDrop"] == "Intro ![Uploading diagram.png...]()"
+        assert out["docImmediateDrop"] == "Intro ![Uploading diagram.png (#1)...]()"
         assert out["docAfterDropResolve"] == (
             "Intro ![diagram](/browser/attachments/deadbeef12345678deadbeef12345678/diagram.png) trailing"
         )
         assert out["imgPasteHandled"] is True
         assert out["pastePrevented"] is True
-        assert out["docImmediatePaste"].endswith("![Uploading pasted-image.png...]()")
+        assert out["docImmediatePaste"].endswith("![Uploading pasted-image.png (#2)...]()")
         assert out["docAfterPasteResolve"].endswith(
             "![pasted-image](/browser/attachments/cafebabe12345678cafebabe12345678/pasted-image.png)"
         )
@@ -522,3 +529,272 @@ vm.runInNewContext({json.dumps(commonjs_src)}, sandbox);
             "/browser/attachments/upload",
         ]
         assert out["toasts"] == ["SVG and HTML files are not permitted for security reasons"]
+
+    def test_concurrent_unnamed_uploads_with_prefix_edit_and_out_of_order_or_413_resolution(self):
+        editor_src = (JS_DIR / "editor.js").read_text(encoding="utf-8")
+        commonjs_src = (
+            editor_src.replace("export function ", "function ")
+            .replace("export {", "// export {")
+        )
+
+        script = f"""
+const vm = require('vm');
+
+function makeNode(tag) {{
+  return {{
+    tagName: tag.toUpperCase(),
+    isConnected: true,
+    dataset: {{}},
+    className: '',
+    closest() {{ return null; }},
+    querySelector() {{ return null; }},
+    addEventListener() {{}},
+    removeEventListener() {{}},
+    appendChild() {{}},
+  }};
+}}
+
+let domHandlersSpec = null;
+class FakeEditorView {{
+  constructor(cfg) {{
+    this._doc = cfg.state.doc;
+    this._head = 0;
+    this.contentDOM = makeNode('div');
+    this.dom = makeNode('div');
+    this.state = {{
+      doc: {{ toString: () => this._doc }},
+      selection: {{ main: {{ empty: true, head: 0, from: 0, to: 0 }} }},
+    }};
+  }}
+  posAtCoords() {{ return this._head; }}
+  focus() {{}}
+  destroy() {{}}
+  dispatch(tr) {{
+    if (tr.changes) {{
+      this._doc = this._doc.slice(0, tr.changes.from) + tr.changes.insert + this._doc.slice(tr.changes.to);
+    }}
+    if (tr.selection) {{
+      this._head = tr.selection.anchor;
+    }}
+    this.state = {{
+      doc: {{ toString: () => this._doc }},
+      selection: {{ main: {{ empty: true, head: this._head, from: this._head, to: this._head }} }},
+    }};
+  }}
+}}
+FakeEditorView.theme = () => ({{}});
+FakeEditorView.lineWrapping = {{}};
+FakeEditorView.domEventHandlers = (spec) => {{ domHandlersSpec = spec; return {{}}; }};
+FakeEditorView.updateListener = {{ of: () => ({{}}) }};
+
+class FakeFormData {{
+  constructor() {{ this.entries = []; }}
+  append(k, v, name) {{ this.entries.push({{ k, v, name }}); }}
+}}
+
+const toasts = [];
+const resolvers = [];
+
+const sandbox = {{
+  FormData: FakeFormData,
+  window: {{
+    SemPKM: {{
+      showToast: (msg) => toasts.push(msg),
+      apiFetch: () => new Promise((res, rej) => {{
+        resolvers.push({{ res, rej }});
+      }}),
+    }},
+    CM_Markdown: {{
+      EditorView: FakeEditorView,
+      EditorState: {{ create: (c) => c }},
+      keymap: {{ of: () => ({{}}) }},
+      basicSetup: {{}},
+      markdown: () => ({{}}),
+    }},
+  }},
+  document: {{
+    body: makeNode('body'),
+    getElementById: () => makeNode('div'),
+    createElement: (t) => makeNode(t),
+  }},
+  setTimeout,
+  clearTimeout,
+  console,
+}};
+sandbox.globalThis = sandbox;
+vm.runInNewContext({json.dumps(commonjs_src)}, sandbox);
+
+function makeOkResp(hexId) {{
+  return {{
+    ok: true,
+    json: async () => ({{
+      id: hexId,
+      filename: 'pasted-image.png',
+      url: '/browser/attachments/' + hexId + '/pasted-image.png',
+    }}),
+  }};
+}}
+
+function make413Err() {{
+  const err = new Error('Request failed (413)');
+  err.status = 413;
+  err.body = JSON.stringify({{ detail: 'Image exceeds maximum allowed size of 10 MB.' }});
+  return err;
+}}
+
+(async () => {{
+  // Case A: Two unnamed image/png pastes, >=64 chars inserted above #1, upload #2 resolves BEFORE upload #1
+  const viewA = sandbox.window.SemPKM.initEditor('ed-a', '\\nSECOND:', 'urn:test:a');
+  viewA._head = 0;
+  viewA.state.selection.main = {{ empty: true, head: 0, from: 0, to: 0 }};
+  domHandlersSpec.paste({{
+    clipboardData: {{
+      files: [],
+      items: [{{ kind: 'file', type: 'image/png', getAsFile: () => ({{ name: '', type: 'image/png', size: 100 }}) }}],
+    }},
+    preventDefault() {{}},
+    stopPropagation() {{}},
+  }}, viewA);
+
+  const endA = viewA.state.doc.toString().length;
+  viewA._head = endA;
+  viewA.state.selection.main = {{ empty: true, head: endA, from: endA, to: endA }};
+  domHandlersSpec.paste({{
+    clipboardData: {{
+      files: [],
+      items: [{{ kind: 'file', type: 'image/png', getAsFile: () => ({{ name: '', type: 'image/png', size: 200 }}) }}],
+    }},
+    preventDefault() {{}},
+    stopPropagation() {{}},
+  }}, viewA);
+
+  // Insert >=64 chars above placeholder #1 while both uploads are in flight
+  const prefixA = 'PREFIX_' + 'X'.repeat(72) + '\\n';
+  viewA.dispatch({{ changes: {{ from: 0, to: 0, insert: prefixA }} }});
+
+  // Resolve upload #2 first, then upload #1
+  resolvers[1].res(makeOkResp('22222222222222222222222222222222'));
+  await new Promise((r) => setTimeout(r, 15));
+  const docAMid = viewA.state.doc.toString();
+
+  resolvers[0].res(makeOkResp('11111111111111111111111111111111'));
+  await new Promise((r) => setTimeout(r, 15));
+  const docAFinal = viewA.state.doc.toString();
+
+  // Case B: Two unnamed image/png pastes, >=64 chars inserted above #1, upload #2 fails (413) BEFORE upload #1 resolves
+  const viewB = sandbox.window.SemPKM.initEditor('ed-b', '\\nSECOND:', 'urn:test:b');
+  viewB._head = 0;
+  viewB.state.selection.main = {{ empty: true, head: 0, from: 0, to: 0 }};
+  domHandlersSpec.paste({{
+    clipboardData: {{
+      files: [],
+      items: [{{ kind: 'file', type: 'image/png', getAsFile: () => ({{ name: '', type: 'image/png', size: 100 }}) }}],
+    }},
+    preventDefault() {{}},
+    stopPropagation() {{}},
+  }}, viewB);
+
+  const endB = viewB.state.doc.toString().length;
+  viewB._head = endB;
+  viewB.state.selection.main = {{ empty: true, head: endB, from: endB, to: endB }};
+  domHandlersSpec.paste({{
+    clipboardData: {{
+      files: [],
+      items: [{{ kind: 'file', type: 'image/png', getAsFile: () => ({{ name: '', type: 'image/png', size: 11 * 1024 * 1024 }}) }}],
+    }},
+    preventDefault() {{}},
+    stopPropagation() {{}},
+  }}, viewB);
+
+  const prefixB = 'FIRST_SECTION_' + 'A'.repeat(64) + '\\n';
+  viewB.dispatch({{ changes: {{ from: 0, to: 0, insert: prefixB }} }});
+
+  // Upload #2 rejects with 413 before upload #1 resolves
+  resolvers[3].rej(make413Err());
+  await new Promise((r) => setTimeout(r, 15));
+  const docBMid = viewB.state.doc.toString();
+
+  // Now upload #1 resolves
+  resolvers[2].res(makeOkResp('33333333333333333333333333333333'));
+  await new Promise((r) => setTimeout(r, 15));
+  const docBFinal = viewB.state.doc.toString();
+
+  // Case C: Single multi-file drop of two unnamed image/png files, >=64 chars inserted above #1, out-of-order resolution
+  const viewC = sandbox.window.SemPKM.initEditor('ed-c', '', 'urn:test:c');
+  viewC._head = 0;
+  viewC.state.selection.main = {{ empty: true, head: 0, from: 0, to: 0 }};
+  domHandlersSpec.drop({{
+    clientX: 5,
+    clientY: 5,
+    dataTransfer: {{
+      files: [
+        {{ name: '', type: 'image/png', size: 50 }},
+        {{ name: '', type: 'image/png', size: 60 }},
+      ],
+      items: [],
+    }},
+    preventDefault() {{}},
+    stopPropagation() {{}},
+  }}, viewC);
+
+  const prefixC = 'HEADER_' + 'C'.repeat(70) + '\\n';
+  viewC.dispatch({{ changes: {{ from: 0, to: 0, insert: prefixC }} }});
+
+  resolvers[5].res(makeOkResp('55555555555555555555555555555555'));
+  await new Promise((r) => setTimeout(r, 15));
+  resolvers[4].res(makeOkResp('44444444444444444444444444444444'));
+  await new Promise((r) => setTimeout(r, 15));
+  const docCFinal = viewC.state.doc.toString();
+
+  console.log(JSON.stringify({{
+    prefixA,
+    docAMid,
+    docAFinal,
+    prefixB,
+    docBMid,
+    docBFinal,
+    prefixC,
+    docCFinal,
+    toasts,
+  }}));
+}})();
+"""
+        proc = subprocess.run(
+            ["node", "-e", script],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        out = json.loads(proc.stdout)
+
+        # Case A: out-of-order resolution keeps each URL at its own slot
+        assert out["docAMid"] == (
+            out["prefixA"]
+            + "![Uploading pasted-image.png (#1)...]()\nSECOND:"
+            + "![pasted-image](/browser/attachments/22222222222222222222222222222222/pasted-image.png)"
+        )
+        assert out["docAFinal"] == (
+            out["prefixA"]
+            + "![pasted-image](/browser/attachments/11111111111111111111111111111111/pasted-image.png)"
+            + "\nSECOND:"
+            + "![pasted-image](/browser/attachments/22222222222222222222222222222222/pasted-image.png)"
+        )
+
+        # Case B: upload #2 413 deletes ONLY placeholder #2; upload #1 stays intact and resolves in place
+        assert out["docBMid"] == (
+            out["prefixB"]
+            + "![Uploading pasted-image.png (#3)...]()\nSECOND:"
+        )
+        assert out["docBFinal"] == (
+            out["prefixB"]
+            + "![pasted-image](/browser/attachments/33333333333333333333333333333333/pasted-image.png)"
+            + "\nSECOND:"
+        )
+        assert out["toasts"] == ["Image exceeds maximum allowed size of 10 MB."]
+
+        # Case C: single multi-file drop of two unnamed images resolves in exact order despite reverse response
+        assert out["docCFinal"] == (
+            out["prefixC"]
+            + "![pasted-image](/browser/attachments/44444444444444444444444444444444/pasted-image.png)\n"
+            + "![pasted-image](/browser/attachments/55555555555555555555555555555555/pasted-image.png)"
+        )

@@ -278,4 +278,251 @@ test.describe('Markdown Editor Image Drag-and-Drop & Paste (#119)', () => {
       });
     }
   });
+
+  test('concurrent unnamed pastes survive prefix edits, out-of-order completion, and 413 failure without collision', async ({
+    ownerPage,
+    ownerRequest,
+  }) => {
+    const ts = Date.now();
+    const noteTitle = `Concurrent Image Paste ${ts}`;
+    const cleanupIris: string[] = [];
+
+    const createResp = await ownerRequest.post(`${BASE_URL}/api/commands`, {
+      data: {
+        command: 'object.create',
+        params: {
+          type: TYPES.Note,
+          properties: {
+            'http://purl.org/dc/terms/title': noteTitle,
+            'urn:sempkm:model:basic-pkm:body': '\nSECOND:',
+          },
+        },
+      },
+    });
+    expect(createResp.ok()).toBeTruthy();
+    const created = await createResp.json();
+    const noteIri = created.results[0].iri as string;
+    cleanupIris.push(noteIri);
+
+    let reqIndex = 0;
+    let releaseReq1!: () => void;
+    const req1Gate = new Promise<void>((r) => {
+      releaseReq1 = r;
+    });
+    let releaseReq3!: () => void;
+    const req3Gate = new Promise<void>((r) => {
+      releaseReq3 = r;
+    });
+
+    await ownerPage.route('**/browser/attachments/upload', async (route) => {
+      reqIndex += 1;
+      const idx = reqIndex;
+      if (idx === 1) {
+        await req1Gate;
+        await route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            id: '11111111111111111111111111111111',
+            filename: 'pasted-image.png',
+            url: '/browser/attachments/11111111111111111111111111111111/pasted-image.png',
+            content_type: 'image/png',
+            size: 68,
+          }),
+        });
+      } else if (idx === 2) {
+        await route.fulfill({
+          status: 413,
+          contentType: 'application/json',
+          body: JSON.stringify({ detail: 'Image exceeds maximum allowed size of 10 MB.' }),
+        });
+      } else if (idx === 3) {
+        await req3Gate;
+        await route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            id: '33333333333333333333333333333333',
+            filename: 'pasted-image.png',
+            url: '/browser/attachments/33333333333333333333333333333333/pasted-image.png',
+            content_type: 'image/png',
+            size: 68,
+          }),
+        });
+      } else {
+        await route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            id: '44444444444444444444444444444444',
+            filename: 'pasted-image.png',
+            url: '/browser/attachments/44444444444444444444444444444444/pasted-image.png',
+            content_type: 'image/png',
+            size: 68,
+          }),
+        });
+      }
+    });
+
+    try {
+      await ownerPage.goto(`${BASE_URL}/browser/`);
+      await waitForWorkspace(ownerPage);
+
+      await openObjectTab(ownerPage, noteIri, noteTitle);
+      const tab = ownerPage.locator(`.object-tab[data-object-iri="${noteIri}"]`);
+      await expect(tab).toBeVisible({ timeout: 15000 });
+      await waitForIdle(ownerPage);
+
+      await tab.locator('.mode-toggle').click();
+      await ownerPage.waitForFunction(
+        (iri) => !!(window as any).SemPKM?.getEditor?.(iri),
+        noteIri,
+        { timeout: 10000 },
+      );
+
+      // Paste two unnamed PNGs (one at offset 0, one after SECOND:), then insert >=64 chars at offset 0
+      await ownerPage.evaluate(
+        ({ iri, pngB64 }) => {
+          const ed = (window as any).SemPKM.getEditor(iri);
+          const target = ed.contentDOM as HTMLElement;
+          const bin = atob(pngB64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+
+          const pasteUnnamed = () => {
+            const file = new File([bytes], '', { type: 'image/png' });
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            target.dispatchEvent(
+              new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }),
+            );
+          };
+
+          ed.dispatch({ selection: { anchor: 0 } });
+          pasteUnnamed();
+
+          const end = ed.state.doc.length;
+          ed.dispatch({ selection: { anchor: end } });
+          pasteUnnamed();
+
+          ed.dispatch({
+            changes: { from: 0, to: 0, insert: 'FIRST_SECTION_' + 'A'.repeat(64) + '\n' },
+          });
+        },
+        { iri: noteIri, pngB64: VALID_PNG_BASE64 },
+      );
+
+      // Upload #2 (413) should remove ONLY placeholder #2, leaving placeholder #1 intact
+      await ownerPage.waitForFunction(
+        (iri) => {
+          const ed = (window as any).SemPKM.getEditor(iri);
+          const text = ed ? ed.state.doc.toString() : '';
+          return (
+            text.includes('![Uploading pasted-image.png (#') &&
+            text.endsWith('\nSECOND:')
+          );
+        },
+        noteIri,
+        { timeout: 10000 },
+      );
+
+      releaseReq1();
+
+      await ownerPage.waitForFunction(
+        (iri) => {
+          const ed = (window as any).SemPKM.getEditor(iri);
+          const text = ed ? ed.state.doc.toString() : '';
+          return (
+            text ===
+            'FIRST_SECTION_' +
+              'A'.repeat(64) +
+              '\n![pasted-image](/browser/attachments/11111111111111111111111111111111/pasted-image.png)\nSECOND:'
+          );
+        },
+        noteIri,
+        { timeout: 10000 },
+      );
+
+      // Now paste two more unnamed PNGs concurrently, insert >=64 chars above them, and resolve #4 BEFORE #3
+      await ownerPage.evaluate(
+        ({ iri, pngB64 }) => {
+          const ed = (window as any).SemPKM.getEditor(iri);
+          const target = ed.contentDOM as HTMLElement;
+          const bin = atob(pngB64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+
+          const pasteUnnamed = () => {
+            const file = new File([bytes], '', { type: 'image/png' });
+            const dt = new DataTransfer();
+            dt.items.add(file);
+            target.dispatchEvent(
+              new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }),
+            );
+          };
+
+          const end = ed.state.doc.length;
+          ed.dispatch({
+            changes: { from: end, to: end, insert: '\nTHIRD:' },
+            selection: { anchor: end + 7 },
+          });
+          pasteUnnamed();
+
+          const end2 = ed.state.doc.length;
+          ed.dispatch({
+            changes: { from: end2, to: end2, insert: '\nFOURTH:' },
+            selection: { anchor: end2 + 8 },
+          });
+          pasteUnnamed();
+
+          ed.dispatch({
+            changes: { from: 0, to: 0, insert: 'TOP_' + 'B'.repeat(70) + '\n' },
+          });
+        },
+        { iri: noteIri, pngB64: VALID_PNG_BASE64 },
+      );
+
+      // Wait for #4 to settle at FOURTH: while #3 is still uploading at THIRD:
+      await ownerPage.waitForFunction(
+        (iri) => {
+          const ed = (window as any).SemPKM.getEditor(iri);
+          const text = ed ? ed.state.doc.toString() : '';
+          return (
+            text.includes('THIRD:![Uploading pasted-image.png (#') &&
+            text.includes(
+              'FOURTH:![pasted-image](/browser/attachments/44444444444444444444444444444444/pasted-image.png)',
+            )
+          );
+        },
+        noteIri,
+        { timeout: 10000 },
+      );
+
+      releaseReq3();
+
+      await ownerPage.waitForFunction(
+        (iri) => {
+          const ed = (window as any).SemPKM.getEditor(iri);
+          const text = ed ? ed.state.doc.toString() : '';
+          return (
+            text.includes(
+              'THIRD:![pasted-image](/browser/attachments/33333333333333333333333333333333/pasted-image.png)',
+            ) &&
+            text.includes(
+              'FOURTH:![pasted-image](/browser/attachments/44444444444444444444444444444444/pasted-image.png)',
+            )
+          );
+        },
+        noteIri,
+        { timeout: 10000 },
+      );
+    } finally {
+      releaseReq1();
+      releaseReq3();
+      await ownerPage.unroute('**/browser/attachments/upload');
+      await ownerRequest.post(`${BASE_URL}/browser/objects/delete`, {
+        data: { iris: cleanupIris },
+      });
+    }
+  });
 });

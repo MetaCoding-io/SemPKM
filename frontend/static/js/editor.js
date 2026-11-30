@@ -102,6 +102,20 @@ export function formatWordAndCharCount(text) {
 // ---------------------------------------------------------------------------
 
 var _IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp)$/i;
+var _nextUploadId = 0;
+
+function _nextImageUploadId() {
+  _nextUploadId += 1;
+  return _nextUploadId;
+}
+
+function _untrackPendingUpload(view, entry) {
+  if (!view || !view._sempkmPendingUploads) return;
+  var idx = view._sempkmPendingUploads.indexOf(entry);
+  if (idx !== -1) {
+    view._sempkmPendingUploads.splice(idx, 1);
+  }
+}
 
 function _safeImageDisplayName(name, mimeType) {
   var raw = String(name || '').trim();
@@ -159,10 +173,18 @@ export function extractImageFiles(dataTransfer) {
  *
  * @param {string} fileName
  * @param {string} [mimeType]
+ * @param {string|number} [uploadId]
  * @returns {string}
  */
-export function buildUploadingPlaceholder(fileName, mimeType) {
-  return '![Uploading ' + _safeImageDisplayName(fileName, mimeType) + '...]()';
+export function buildUploadingPlaceholder(fileName, mimeType, uploadId) {
+  var name = _safeImageDisplayName(fileName, mimeType);
+  if (uploadId !== undefined && uploadId !== null && String(uploadId) !== '') {
+    var safeId = String(uploadId).replace(/[\r\n\[\]\(\)]/g, '');
+    if (safeId) {
+      return '![Uploading ' + name + ' (#' + safeId + ')...]()';
+    }
+  }
+  return '![Uploading ' + name + '...]()';
 }
 
 /**
@@ -263,12 +285,14 @@ function _handleImageFiles(view, files, fromPos, toPos) {
   var parts = [];
   for (var i = 0; i < files.length; i++) {
     var file = files[i];
-    var placeholder = buildUploadingPlaceholder(file.name, file.type);
+    var uploadId = _nextImageUploadId();
+    var placeholder = buildUploadingPlaceholder(file.name, file.type, uploadId);
     if (i > 0) {
       offset += 1; // newline separator
     }
     entries.push({
       file: file,
+      uploadId: uploadId,
       placeholder: placeholder,
       hintPos: offset
     });
@@ -282,9 +306,17 @@ function _handleImageFiles(view, files, fromPos, toPos) {
     selection: { anchor: fromPos + insertText.length }
   });
 
+  if (!view._sempkmPendingUploads) {
+    view._sempkmPendingUploads = [];
+  }
+  for (var k = 0; k < entries.length; k++) {
+    view._sempkmPendingUploads.push(entries[k]);
+  }
+
   entries.forEach(function (entry) {
     _uploadImageAttachment(entry.file)
       .then(function (data) {
+        _untrackPendingUpload(view, entry);
         if (!view || view._sempkmDestroyed || !view.state) return;
         if (!data || !data.url) {
           throw new Error('Invalid attachment upload response');
@@ -299,6 +331,7 @@ function _handleImageFiles(view, files, fromPos, toPos) {
         });
       })
       .catch(function (err) {
+        _untrackPendingUpload(view, entry);
         var msg = _extractUploadErrorMessage(err);
         console.warn('Image attachment upload failed:', msg);
         if (view && !view._sempkmDestroyed && view.state) {
@@ -1017,6 +1050,21 @@ export function initEditor(containerId, initialContent, objectIri) {
     // Update listener: track dirty state, live word/char count + trigger [[wikilink]] autocomplete
     EditorView.updateListener.of(function (update) {
       if (update.docChanged) {
+        var targetView = (update && update.view) || view;
+        if (
+          targetView &&
+          targetView._sempkmPendingUploads &&
+          targetView._sempkmPendingUploads.length &&
+          update.changes &&
+          typeof update.changes.mapPos === 'function'
+        ) {
+          for (var u = 0; u < targetView._sempkmPendingUploads.length; u++) {
+            targetView._sempkmPendingUploads[u].hintPos = update.changes.mapPos(
+              targetView._sempkmPendingUploads[u].hintPos,
+              1
+            );
+          }
+        }
         var currentContent = update.state.doc.toString();
         _updateWordCount(currentContent);
         if (currentContent !== view._sempkmSavedContent) {
@@ -1236,6 +1284,9 @@ export function getEditor(objectIri) {
 export function destroyEditor(objectIri) {
   if (editors[objectIri]) {
     editors[objectIri]._sempkmDestroyed = true;
+    if (editors[objectIri]._sempkmPendingUploads) {
+      editors[objectIri]._sempkmPendingUploads.length = 0;
+    }
     if (editors[objectIri]._sempkmWikilinkCtrl) {
       editors[objectIri]._sempkmWikilinkCtrl.destroy();
       editors[objectIri]._sempkmWikilinkCtrl = null;
