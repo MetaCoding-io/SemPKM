@@ -411,7 +411,7 @@ Each chapter opens the views, panels and sample objects it talks about — for e
 
 Completed chapters are ticked in the picker. Progress is stored in your browser (`sempkm_walkthrough_progress` in local storage) and can be reset per persona from the picker.
 
-> **Note:** These onboarding personas are unrelated to [Workspace Personas](30-personas.md), which save panel layouts.
+> **Note:** These onboarding personas are unrelated to [Workspace Personas](32-personas.md), which save panel layouts.
 
 You can also start any tour from the command palette (**Help** section) or by linking straight to it:
 
