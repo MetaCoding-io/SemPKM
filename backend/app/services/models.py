@@ -17,7 +17,7 @@ from rdflib import Graph, URIRef, Literal, BNode
 from rdflib.namespace import RDF, XSD
 
 from app.events.store import EventStore, Operation
-from app.models.loader import ModelArchive, load_archive, load_model_docs
+from app.models.loader import ModelArchive, load_archive, load_jsonld_file, load_model_docs
 from app.models.manifest import ManifestSchema, parse_manifest
 from app.models.migrations import (
     MigrationCompiler,
@@ -480,7 +480,11 @@ class ModelService:
         self._workflow_service = workflow_service
 
     async def install(
-        self, model_dir: Path, user_id: uuid.UUID | None = None
+        self,
+        model_dir: Path,
+        user_id: uuid.UUID | None = None,
+        *,
+        skip_seed: bool = False,
     ) -> InstallResult:
         """Install a Mental Model from a directory.
 
@@ -493,6 +497,8 @@ class ModelService:
             model_dir: Path to the model archive directory.
             user_id: Owner UUID for model-sourced dashboards/workflows.
                 If None, TBox surface creation is skipped.
+            skip_seed: If True, install schema/shapes/views/rules and register
+                the model without materializing seed data into urn:sempkm:current.
 
         Returns:
             InstallResult with success status, model_id, and any errors/warnings.
@@ -630,7 +636,12 @@ class ModelService:
                 )
 
         # 8. Materialize seed data via EventStore (outside model transaction)
-        if archive.seed is not None and len(archive.seed) > 0:
+        if skip_seed and archive.seed is not None and len(archive.seed) > 0:
+            logger.info(
+                "Skipping seed data materialization for model '%s' (skip_seed=True)",
+                model_id,
+            )
+        elif archive.seed is not None and len(archive.seed) > 0:
             try:
                 seed_inserts = list(archive.seed)
                 operation = Operation(
@@ -738,6 +749,130 @@ class ModelService:
             dashboards_created=dashboards_created,
             workflows_created=workflows_created,
         )
+
+    async def install_seed(
+        self,
+        model_id: str,
+        model_dir: Path | None = None,
+        user_id: uuid.UUID | None = None,
+    ) -> InstallResult:
+        """Materialize seed data for an already-installed model if not yet seeded.
+
+        Used when seed data installation was deferred during initial startup
+        (``skip_seed=True``) until first-run setup completes. Idempotent: checks
+        whether any seed subjects already exist in ``urn:sempkm:current`` before
+        committing a ``model.install`` event.
+        """
+        from app.models.paths import resolve_model_dir
+
+        try:
+            installed = await is_model_installed(self._client, model_id)
+            if not installed:
+                return InstallResult(
+                    success=False,
+                    model_id=model_id,
+                    errors=[f"Model '{model_id}' is not installed."],
+                )
+        except Exception as e:
+            return InstallResult(
+                success=False,
+                model_id=model_id,
+                errors=[f"Failed to check model status: {e}"],
+            )
+
+        if model_dir is None:
+            model_dir = resolve_model_dir(model_id)
+        if model_dir is None:
+            return InstallResult(
+                success=False,
+                model_id=model_id,
+                errors=[f"Model directory for '{model_id}' not found on disk."],
+            )
+
+        try:
+            manifest = parse_manifest(model_dir)
+        except Exception as e:
+            return InstallResult(
+                success=False,
+                model_id=model_id,
+                errors=[f"Manifest error: {e}"],
+            )
+
+        if manifest.entrypoints.seed is None:
+            return InstallResult(success=True, model_id=model_id)
+
+        seed_path = model_dir / manifest.entrypoints.seed
+        if not seed_path.exists():
+            return InstallResult(success=True, model_id=model_id)
+
+        try:
+            seed_graph = load_jsonld_file(seed_path)
+        except Exception as e:
+            return InstallResult(
+                success=False,
+                model_id=model_id,
+                errors=[f"Seed loading error: {e}"],
+            )
+
+        if len(seed_graph) == 0:
+            return InstallResult(success=True, model_id=model_id)
+
+        # Idempotency check: skip if any seed subjects already exist in CURRENT_GRAPH
+        seed_subjects = [
+            str(s) for s in set(seed_graph.subjects()) if isinstance(s, URIRef)
+        ]
+        if seed_subjects:
+            values_str = " ".join(f"<{iri}>" for iri in seed_subjects[:100])
+            check_sparql = (
+                f"ASK {{ GRAPH <{CURRENT_GRAPH}> {{ "
+                f"VALUES ?s {{ {values_str} }} ?s ?p ?o "
+                f"}} }}"
+            )
+            try:
+                res = await self._client.query(check_sparql)
+                if res.get("boolean", False):
+                    logger.info(
+                        "Seed data for model '%s' already materialized, skipping",
+                        model_id,
+                    )
+                    return InstallResult(success=True, model_id=model_id)
+            except Exception as e:
+                logger.warning(
+                    "Failed to check existing seed data for '%s': %s",
+                    model_id,
+                    e,
+                )
+
+        seed_inserts = list(seed_graph)
+        operation = Operation(
+            operation_type="model.install",
+            affected_iris=[f"urn:sempkm:model:{model_id}"],
+            description=f"Seed data from model '{manifest.name}' install",
+            data_triples=seed_inserts,
+            materialize_inserts=seed_inserts,
+            materialize_deletes=[],
+        )
+        performed_by = URIRef(f"urn:sempkm:user:{user_id}") if user_id else None
+        try:
+            await self._event_store.commit([operation], performed_by=performed_by)
+            logger.info(
+                "Materialized %d deferred seed triples for model '%s'",
+                len(seed_graph),
+                model_id,
+            )
+        except Exception as e:
+            logger.warning(
+                "Deferred seed data materialization failed for model '%s': %s",
+                model_id,
+                e,
+            )
+            return InstallResult(
+                success=False,
+                model_id=model_id,
+                errors=[f"Seed data materialization failed: {e}"],
+            )
+
+        return InstallResult(success=True, model_id=model_id)
 
     async def refresh_artifacts(
         self,
@@ -2248,16 +2383,25 @@ WHERE {{ ?s ?p ?o }}"""
 
 
 async def ensure_starter_model(
-    model_service: ModelService, starter_path: Path
+    model_service: ModelService,
+    starter_path: Path,
+    *,
+    skip_seed: bool = False,
 ) -> None:
     """Auto-install or upgrade the Basic PKM starter model.
 
     Called during application startup. Installs if no models exist,
     or reinstalls if the on-disk version is newer than the installed version.
 
+    When ``skip_seed=True`` (fresh instance before setup wizard completes),
+    schema/shapes/views/rules are installed without materializing seed objects
+    into ``urn:sempkm:current``. Seed data is materialized later when setup
+    completes via :func:`ensure_starter_seed`.
+
     Args:
         model_service: The ModelService instance.
         starter_path: Path to the Basic PKM model directory.
+        skip_seed: Whether to defer seed data materialization.
     """
     if not starter_path.exists():
         logger.error(
@@ -2278,7 +2422,13 @@ async def ensure_starter_model(
         return
 
     if not models:
-        logger.info("No models installed, auto-installing Basic PKM starter model")
+        if skip_seed:
+            logger.info(
+                "No models installed, auto-installing Basic PKM starter schema "
+                "(seed data deferred until setup completes)"
+            )
+        else:
+            logger.info("No models installed, auto-installing Basic PKM starter model")
     else:
         installed = next(
             (m for m in models if m.model_id == disk_manifest.modelId), None
@@ -2330,15 +2480,57 @@ async def ensure_starter_model(
                 len(models),
             )
 
-    result = await model_service.install(starter_path)
+    result = await model_service.install(starter_path, skip_seed=skip_seed)
     if result.success:
         logger.info(
-            "Basic PKM starter model installed successfully (model_id=%s, v%s)",
+            "Basic PKM starter model installed successfully (model_id=%s, v%s, seed=%s)",
             result.model_id,
             disk_manifest.version,
+            "deferred" if skip_seed else "loaded",
         )
     else:
         logger.error(
             "Failed to auto-install Basic PKM starter model: %s",
             result.errors,
         )
+
+
+async def ensure_starter_seed(
+    model_service: ModelService,
+    starter_path: Path,
+    user_id: uuid.UUID | None = None,
+) -> InstallResult | None:
+    """Materialize Basic PKM starter seed data after initial setup completes.
+
+    If the starter model is already installed (schema-only from startup),
+    materializes its seed data via ``install_seed()``. If the starter model
+    is not yet installed at all, performs a full install including seed data.
+    """
+    if not starter_path.exists():
+        logger.error("Starter model path does not exist: %s", starter_path)
+        return None
+
+    try:
+        disk_manifest = parse_manifest(starter_path)
+    except Exception as e:
+        logger.warning("Failed to parse starter model manifest: %s", e)
+        return None
+
+    try:
+        models = await model_service.list_models()
+    except Exception as e:
+        logger.warning("Failed to check installed models for seeding: %s", e)
+        return None
+
+    if any(m.model_id == disk_manifest.modelId for m in models):
+        return await model_service.install_seed(
+            disk_manifest.modelId,
+            model_dir=starter_path,
+            user_id=user_id,
+        )
+
+    return await model_service.install(
+        starter_path,
+        user_id=user_id,
+        skip_seed=False,
+    )

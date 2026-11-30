@@ -11,7 +11,7 @@
 ## Pre-flight
 
 - [ ] Docker stack starts cleanly (all 3 services healthy)
-- [ ] Setup wizard completes (or already done)
+- [ ] Setup wizard completes (Step 1 `configure-instance` + Step 2 `POST /api/auth/setup` with optional `include_seed`, deferred `basic-pkm` seed verified in `01-setup-wizard.spec.ts`)
 - [ ] Login works (magic link flow)
 - [ ] Basic health check (`/api/health` returns OK)
 
@@ -525,6 +525,8 @@ _These need API keys/OAuth to test fully. Test at minimum: settings UI loads, co
 | 74 | ✅ Fixed | workspace | 2 / 3 | Quick Capture recursion bug, Research/CRM model label fallbacks, and rich reference autocomplete fixed. | `8304d624` |
 | 79 | ✅ Fixed | validation | 9 | Right-pane `#lint-content` auto-refreshes immediately on save via `SemPKM.eventBus` (`lint:complete`) without 2s timeout, inline `<script data-lint-sse>` removed from `lint_panel.html`, and `refreshRightPaneSection` guards non-2xx responses. | `agent/workspace-shell` (`lint_panel.html`, `workspace.js`) |
 | 80 | ✅ Fixed | workspace | 3 / 21 | Shell density & accessibility pass: 48px default icon rail with `Alt+Shift+\` toggle & unclipped tooltips, Admin/Developer sidebar groups behind Settings/User Menu toggles, consolidated Import submenu, Explorer hover actions keeping `+` visible, collapsed Inbox by default, and `:focus-visible` + `prefers-reduced-motion` flip crossfade guards. | `agent/workspace-shell` (`_sidebar.html`, `sidebar.js`, `settings.py`, `workspace.css`, `style.css`, `views.css`, `canvas.css`) |
+| GH #68 | ✅ Fixed | infra | Pre-flight | Setup wizard `POST /api/setup/configure-instance` sentinel guard excludes `urn:sempkm:StateGraph` and `urn:sempkm:model:*`, applies `data/.instance-config.json` immediately in-memory without being shadowed by the placeholder `BASE_NAMESPACE=https://example.org/data/`, and verifies against real RDF graphs + E2E. | `agent/setup-infra-w4` (`setup_routes.py`, `config.py`, `test_instance_config.py`, `01-setup-wizard.spec.ts`) |
+| GH #69 | ✅ Fixed | infra | Pre-flight / 1 | Fresh startup installs `basic-pkm` schema/shapes/views/rules with `skip_seed=True` (unless `DEMO_MODE=true`) and defers seed materialization until `POST /api/auth/setup` completes (with optional `include_seed` checkbox in Step 2), keeping `urn:sempkm:current` clean before onboarding. | `agent/setup-infra-w4` (`main.py`, `services/models.py`, `auth/router.py`, `auth/schemas.py`, `setup.html`, `auth.js`, `test_starter_seed.py`, `01-setup-wizard.spec.ts`) |
 
 ### Backend Model-Layer Audit (LinkML Assessment, renumbered & verified 2026-11-29 via #52)
 

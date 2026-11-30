@@ -96,7 +96,9 @@ A failed response (HTTP 400) returns:
 
 ### Auto-Install on Fresh Instances
 
-When SemPKM starts and detects that no Mental Models are installed, it automatically installs the Basic PKM model from the built-in `models/basic-pkm/` directory. This ensures that a fresh instance is immediately usable with the default types, views, and seed data.
+When SemPKM starts and detects that no Mental Models are installed, it automatically installs the Basic PKM model from the built-in `models/basic-pkm/` directory.
+
+On a brand-new instance before the first-run setup wizard completes (and when `DEMO_MODE` is off), SemPKM installs only Basic PKM's schema, SHACL shapes, views, and rules (`skip_seed=True`), leaving `urn:sempkm:current` free of demo objects while you choose your deployment mode and namespace. Once setup completes (`POST /api/auth/setup`), starter seed data is materialized unless you opt out by unchecking **Include starter sample data** (or passing `include_seed: false`).
 
 If you remove the Basic PKM model and restart SemPKM, it will be re-installed automatically. To prevent auto-installation, ensure at least one other model is installed.
 

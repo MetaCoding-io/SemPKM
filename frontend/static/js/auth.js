@@ -194,6 +194,8 @@ function initSetupWizard() {
       }
 
       var email = document.getElementById("setup-email").value.trim() || null;
+      var includeSeedEl = document.getElementById("setup-include-seed");
+      var includeSeed = includeSeedEl ? includeSeedEl.checked : true;
 
       // Disable submit during request
       if (submitBtn) submitBtn.disabled = true;
@@ -202,7 +204,7 @@ function initSetupWizard() {
         var resp = await apiFetch("/api/auth/setup", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: token, email: email }),
+          body: JSON.stringify({ token: token, email: email, include_seed: includeSeed }),
           silent: true,
         });
 

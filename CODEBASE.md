@@ -62,8 +62,8 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 
 | Module | Purpose |
 |--------|---------|
-| `main` | App factory, lifespan startup, router registration |
-| `config` | Pydantic BaseSettings (env vars) |
+| `main` | App factory, lifespan startup, router registration, deferred starter model/seed orchestration |
+| `config` | Pydantic BaseSettings (`env` > `data/.instance-config.json` > defaults) |
 | `dependencies` | FastAPI DI functions (pull from `app.state`) |
 | `db` | SQLAlchemy engine, async session, Base model |
 | `rdf` | IRI minting, JSON-LD parsing, namespace definitions |
@@ -108,7 +108,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 | `admin` | Admin portal (models + marketplace, webhooks, users, teams, API keys, applications, federation SPARQL-endpoint allowlist) |
 | `shell` | Top-level navigation pages, Docs & Tutorials hub (`GUIDE_SECTIONS` chapter registry) |
 | `debug` | SPARQL console, command executor (dev only) |
-| `api` | External API surface: well-known discovery, types/shapes/context-query endpoints |
+| `api` | External API surface: well-known discovery, types/shapes/context-query endpoints, first-run instance setup (`setup_routes.py`) |
 
 ### Features
 
