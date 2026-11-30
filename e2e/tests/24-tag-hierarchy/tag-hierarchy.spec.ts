@@ -2,10 +2,10 @@
  * Tag Hierarchy & Autocomplete E2E Tests
  *
  * Tests that:
- * 1. Hierarchical `/`-delimited tags render as nested folder nodes
- *    in the By Tag explorer, and expanding a folder shows sub-folders
- * 2. Tag folders show `.tree-count-badge` elements with correct counts,
- *    including on sub-folders after expansion
+ * 1. `/`-delimited hierarchical tags appear in the By Tag explorer config
+ *    view (`#explorer-config-btn` / `.explorer-config-dropdown`), and
+ *    expanding a tag folder loads its child objects
+ * 2. Tag folders show `.tree-badge` elements with accurate object counts
  * 3. Tag autocomplete input shows suggestion items when typing slowly
  *
  * Uses `ownerPage` fixture only (no `memberPage`) to stay within
@@ -26,11 +26,12 @@ const TAG_PREFIX = 'e2ehier';
 const TAG_CHILD_A = `${TAG_PREFIX}/alpha`;
 const TAG_CHILD_B = `${TAG_PREFIX}/beta`;
 const TAGS_PREDICATE = 'urn:sempkm:model:basic-pkm:tags';
+const CONFIG_DROPDOWN = '#section-objects .explorer-config-dropdown';
 
 /**
  * Create test objects with hierarchical tags via the API.
  * Uses the ownerPage's request context so we share the auth session.
- * Idempotent: creates on best-effort, silently proceeds if already present.
+ * Idempotent: checks existing objects via SPARQL / best-effort create.
  */
 async function ensureHierarchicalTestData(ownerPage: import('@playwright/test').Page) {
   const cookies = await ownerPage.context().cookies();
@@ -69,108 +70,104 @@ async function ensureHierarchicalTestData(ownerPage: import('@playwright/test').
   }
 }
 
-test.describe('Tag Hierarchy & Autocomplete', () => {
+async function waitForByTagPreset(page: import('@playwright/test').Page) {
+  const configDropdown = page.locator(CONFIG_DROPDOWN);
+  await expect(configDropdown).toBeVisible({ timeout: 10000 });
+  await page.waitForFunction(
+    (selector) => {
+      const dd = document.querySelector(selector) as HTMLSelectElement | null;
+      return !!dd && Array.from(dd.options).some((o) => o.textContent?.trim() === 'By Tag');
+    },
+    CONFIG_DROPDOWN,
+    { timeout: 10000 },
+  );
+  return configDropdown;
+}
 
-  test('hierarchical tag folders expand to show nested sub-folders', async ({ ownerPage }) => {
-    // Create test data with hierarchical tags
+test.describe('Tag Hierarchy & Autocomplete', () => {
+  test('explorer config By Tag shows /-delimited tag folders and expands child objects', async ({ ownerPage }) => {
     await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
     await ensureHierarchicalTestData(ownerPage);
 
-    // Switch explorer to by-tag mode
-    await ownerPage.selectOption(SEL.explorer.modeSelect, 'by-tag');
+    // Open explorer config builder via #explorer-config-btn and group by tag
+    const configBtn = ownerPage.locator(SEL.explorer.configBtn);
+    await expect(configBtn).toBeVisible({ timeout: 10000 });
+    await configBtn.click();
+
+    const configPanel = ownerPage.locator(SEL.explorer.configPanel);
+    await expect(configPanel).toHaveClass(/open/, { timeout: 5000 });
+
+    const groupSelect = ownerPage.locator(SEL.explorer.configGroup);
+    await groupSelect.selectOption('tag');
+    await configPanel.locator('[data-action="config-apply"]').click();
     await waitForIdle(ownerPage);
 
     const treeBody = ownerPage.locator(SEL.explorer.treeBody);
-
-    // Wait for tag folders to appear
-    const tagFolders = treeBody.locator(SEL.tagHierarchy.folder);
+    const tagFolders = treeBody.locator('[data-testid="config-folder"], [data-testid="tag-folder"]');
     await expect(tagFolders.first()).toBeVisible({ timeout: 10000 });
 
-    // Find the "e2ehier" root folder — it should be a folder node
-    // (has_children=true) because it has children alpha and beta.
-    // Folder nodes render without # prefix; leaf nodes render with #.
-    const hierFolder = treeBody.locator(SEL.tagHierarchy.folder, {
-      has: ownerPage.locator(SEL.tagHierarchy.treeLabel, { hasText: TAG_PREFIX }),
-    });
-    await expect(hierFolder).toBeVisible({ timeout: 10000 });
+    // Both e2ehier/alpha and e2ehier/beta folders should appear
+    const alphaFolder = tagFolders.filter({
+      has: ownerPage.locator('.tree-label', { hasText: TAG_CHILD_A }),
+    }).first();
+    const betaFolder = tagFolders.filter({
+      has: ownerPage.locator('.tree-label', { hasText: TAG_CHILD_B }),
+    }).first();
 
-    // Click the folder to expand — htmx lazy-loads sub-folders
-    await hierFolder.click();
-    await ownerPage.waitForTimeout(2000);
+    await expect(alphaFolder).toBeVisible({ timeout: 10000 });
+    await expect(betaFolder).toBeVisible({ timeout: 10000 });
+
+    // Expand e2ehier/alpha folder to load tagged child objects
+    await alphaFolder.click();
     await waitForIdle(ownerPage);
 
-    // After expansion, sub-folder nodes should appear inside the
-    // .tree-children container that follows the folder node.
-    // Look for sub-folders with labels "alpha" and "beta"
-    const subFolders = treeBody.locator(
-      `${SEL.tagHierarchy.treeChildren} ${SEL.tagHierarchy.folder}`,
-    );
-    await expect(subFolders.first()).toBeVisible({ timeout: 10000 });
-
-    const subFolderCount = await subFolders.count();
-    expect(subFolderCount).toBeGreaterThanOrEqual(2);
-
-    // Verify "alpha" and "beta" labels are present in sub-folders
-    const alphaFolder = treeBody.locator(SEL.tagHierarchy.folder, {
-      has: ownerPage.locator(SEL.tagHierarchy.treeLabel, { hasText: 'alpha' }),
-    });
-    const betaFolder = treeBody.locator(SEL.tagHierarchy.folder, {
-      has: ownerPage.locator(SEL.tagHierarchy.treeLabel, { hasText: 'beta' }),
-    });
-    await expect(alphaFolder).toBeVisible();
-    await expect(betaFolder).toBeVisible();
+    const alphaChildren = alphaFolder.locator('+ .tree-children [data-testid="config-child"]');
+    await expect(alphaChildren.first()).toBeVisible({ timeout: 10000 });
+    expect(await alphaChildren.count()).toBeGreaterThanOrEqual(2);
+    await expect(alphaFolder.locator('+ .tree-children')).toContainText('Hierarchy Alpha Note 1');
   });
 
   test('tag folders show count badges with correct totals', async ({ ownerPage }) => {
     await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
 
-    // Switch to by-tag mode
-    await ownerPage.selectOption(SEL.explorer.modeSelect, 'by-tag');
+    // Switch to By Tag preset via explorer config dropdown
+    const configDropdown = await waitForByTagPreset(ownerPage);
+    await configDropdown.selectOption({ label: 'By Tag' });
     await waitForIdle(ownerPage);
 
     const treeBody = ownerPage.locator(SEL.explorer.treeBody);
-    const tagFolders = treeBody.locator(SEL.tagHierarchy.folder);
+    const tagFolders = treeBody.locator('[data-testid="config-folder"], [data-testid="tag-folder"]');
     await expect(tagFolders.first()).toBeVisible({ timeout: 10000 });
 
-    // Find the "e2ehier" root folder
-    const hierFolder = treeBody.locator(SEL.tagHierarchy.folder, {
-      has: ownerPage.locator(SEL.tagHierarchy.treeLabel, { hasText: TAG_PREFIX }),
-    });
-    await expect(hierFolder).toBeVisible({ timeout: 10000 });
+    const alphaFolder = tagFolders.filter({
+      has: ownerPage.locator('.tree-label', { hasText: TAG_CHILD_A }),
+    }).first();
+    const betaFolder = tagFolders.filter({
+      has: ownerPage.locator('.tree-label', { hasText: TAG_CHILD_B }),
+    }).first();
 
-    // Verify root folder badge — total should be >= 3 (2 alpha + 1 beta)
-    const rootBadge = hierFolder.locator(SEL.tagHierarchy.countBadge);
-    await expect(rootBadge).toBeVisible();
-    const rootCount = parseInt(await rootBadge.innerText());
-    expect(rootCount).toBeGreaterThanOrEqual(3);
+    await expect(alphaFolder).toBeVisible({ timeout: 10000 });
+    await expect(betaFolder).toBeVisible({ timeout: 10000 });
 
-    // Expand the folder
-    await hierFolder.click();
-    await ownerPage.waitForTimeout(2000);
+    // Verify count badges: >= 2 for e2ehier/alpha, >= 1 for e2ehier/beta
+    const alphaBadge = alphaFolder.locator('.tree-badge, .tree-count-badge');
+    await expect(alphaBadge).toBeVisible();
+    expect(parseInt(await alphaBadge.innerText(), 10)).toBeGreaterThanOrEqual(2);
+
+    const betaBadge = betaFolder.locator('.tree-badge, .tree-count-badge');
+    await expect(betaBadge).toBeVisible();
+    expect(parseInt(await betaBadge.innerText(), 10)).toBeGreaterThanOrEqual(1);
+
+    // Expand e2ehier/beta and verify its tagged note loads
+    await betaFolder.click();
     await waitForIdle(ownerPage);
 
-    // Verify sub-folder badges
-    const alphaFolder = treeBody.locator(SEL.tagHierarchy.folder, {
-      has: ownerPage.locator(SEL.tagHierarchy.treeLabel, { hasText: 'alpha' }),
-    });
-    await expect(alphaFolder).toBeVisible({ timeout: 10000 });
-
-    const alphaBadge = alphaFolder.locator(SEL.tagHierarchy.countBadge);
-    await expect(alphaBadge).toBeVisible();
-    const alphaCount = parseInt(await alphaBadge.innerText());
-    expect(alphaCount).toBeGreaterThanOrEqual(2);
-
-    const betaFolder = treeBody.locator(SEL.tagHierarchy.folder, {
-      has: ownerPage.locator(SEL.tagHierarchy.treeLabel, { hasText: 'beta' }),
-    });
-    await expect(betaFolder).toBeVisible();
-
-    const betaBadge = betaFolder.locator(SEL.tagHierarchy.countBadge);
-    await expect(betaBadge).toBeVisible();
-    const betaCount = parseInt(await betaBadge.innerText());
-    expect(betaCount).toBeGreaterThanOrEqual(1);
+    const betaChildren = betaFolder.locator('+ .tree-children [data-testid="config-child"]');
+    await expect(betaChildren.first()).toBeVisible({ timeout: 10000 });
+    expect(await betaChildren.count()).toBeGreaterThanOrEqual(1);
+    await expect(betaFolder.locator('+ .tree-children')).toContainText('Hierarchy Beta Note');
   });
 
   test('tag autocomplete shows suggestions when typing in edit form', async ({ ownerPage }) => {
@@ -178,6 +175,13 @@ test.describe('Tag Hierarchy & Autocomplete', () => {
     await waitForWorkspace(ownerPage);
 
     const treeBody = ownerPage.locator(SEL.explorer.treeBody);
+
+    // Reset explorer config to default by-type tree if a prior test persisted By Tag
+    const configDropdown = await waitForByTagPreset(ownerPage);
+    if ((await configDropdown.inputValue()) !== '') {
+      await configDropdown.selectOption('');
+      await waitForIdle(ownerPage);
+    }
 
     // By-type is default — expand a type section to find an object
     const sections = treeBody.locator(SEL.nav.section);
@@ -187,12 +191,13 @@ test.describe('Tag Hierarchy & Autocomplete', () => {
     const sectionCount = await sections.count();
     let objectOpened = false;
 
-    for (let i = 0; i < Math.min(sectionCount, 5) && !objectOpened; i++) {
-      await sections.nth(i).click();
+    for (let i = 0; i < Math.min(sectionCount, 8) && !objectOpened; i++) {
+      const section = sections.nth(i);
+      await section.click();
       await ownerPage.waitForTimeout(1500);
       await waitForIdle(ownerPage);
 
-      const leaves = treeBody.locator('.tree-leaf[data-iri]');
+      const leaves = section.locator('+ .tree-children .tree-leaf[data-iri]');
       const leafCount = await leaves.count();
       if (leafCount === 0) continue;
 
@@ -229,8 +234,6 @@ test.describe('Tag Hierarchy & Autocomplete', () => {
 
     // Wait for the filtered suggestions to appear — the htmx fetch has a
     // 200ms debounce plus network time, so allow generous timeout.
-    // We need to wait for a suggestion matching "arch", not just any suggestion
-    // (because the focus event may have loaded unfiltered results first).
     const matchingSuggestion = ownerPage.locator(
       `${SEL.tagHierarchy.suggestionItem}:has-text("arch")`,
     );
@@ -244,5 +247,4 @@ test.describe('Tag Hierarchy & Autocomplete', () => {
     const firstText = await matchingSuggestion.first().innerText();
     expect(firstText.toLowerCase()).toContain('arch');
   });
-
 });

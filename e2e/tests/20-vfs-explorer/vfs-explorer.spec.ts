@@ -1,8 +1,11 @@
 /**
  * VFS Explorer Mode E2E Tests
  *
- * Tests that VFS mounts appear in the explorer dropdown, folders expand,
- * and object click-through opens workspace tabs.
+ * Tests that VFS mounts appear in the VFS Browser custom mounts section
+ * (opened inside the workspace via `?tab=special:vfs`), type folders expand,
+ * object click-through opens workspace tabs, and the Objects explorer config
+ * panel (`#explorer-config-btn` / `.explorer-config-dropdown`) switches modes
+ * and restores the default by-type tree.
  *
  * Setup: creates a by-type VFS mount via the API. Teardown: deletes it.
  * Limited to ≤5 tests to stay within auth magic-link rate limit.
@@ -19,6 +22,7 @@ let mountId: string;
 const MOUNT_NAME = 'E2E Type Mount';
 // Random suffix to avoid path collisions across test runs
 const MOUNT_PATH = `e2e-mount-${Math.random().toString(36).slice(2, 8)}`;
+const CONFIG_DROPDOWN = '#section-objects .explorer-config-dropdown';
 
 /**
  * Ensure the test mount exists. Creates it if not already created.
@@ -54,191 +58,158 @@ async function ensureMount(ownerRequest: import('@playwright/test').APIRequestCo
 }
 
 /**
- * Select the mount mode in the explorer dropdown and wait for tree content.
- * Common setup for tests that need the mount tree loaded.
+ * Open the workspace with the VFS Browser dockview tab (`?tab=special:vfs`)
+ * and wait for the custom mount row to render in `#vfs-tree-body`.
  */
-async function selectMountMode(ownerPage: import('@playwright/test').Page) {
-  await ownerPage.goto(`${BASE_URL}/browser/`);
+async function openVfsMountInWorkspace(ownerPage: import('@playwright/test').Page) {
+  await ownerPage.goto(`${BASE_URL}/browser/?tab=special:vfs`);
   await waitForWorkspace(ownerPage);
 
-  // Wait for async mount injection
-  const dropdown = ownerPage.locator(SEL.explorer.modeSelect);
-  await expect(dropdown.locator(SEL.explorer.mountOption).first()).toBeAttached({ timeout: 10000 });
+  const vfsContainer = ownerPage.locator('[data-testid="vfs-browser"]');
+  await expect(vfsContainer).toBeVisible({ timeout: 15000 });
 
-  // Select the mount mode
-  await ownerPage.selectOption(SEL.explorer.modeSelect, `mount:${mountId}`);
-  await waitForIdle(ownerPage);
+  const vfsTreeBody = vfsContainer.locator('#vfs-tree-body');
+  await expect(vfsTreeBody.locator('.vfs-tree-node').first()).toBeVisible({ timeout: 15000 });
 
-  const treeBody = ownerPage.locator(SEL.explorer.treeBody);
-  const folders = treeBody.locator(SEL.explorer.mountFolderNode);
-  const emptyState = treeBody.locator('.tree-empty');
+  const mountRow = vfsTreeBody.locator('.vfs-tree-row', { hasText: MOUNT_NAME }).first();
+  await expect(mountRow).toBeVisible({ timeout: 10000 });
 
-  // Wait for content to appear (htmx swap)
-  await expect(folders.first().or(emptyState.first())).toBeVisible({ timeout: 10000 });
-
-  return { treeBody, folders, emptyState };
+  const mountNode = mountRow.locator('..');
+  return { vfsContainer, vfsTreeBody, mountRow, mountNode };
 }
 
 test.describe('VFS Explorer Modes', () => {
-  test('mount option appears in explorer dropdown after page load', async ({ ownerPage, ownerRequest }) => {
+  test('mount appears in VFS browser custom mounts after page load', async ({ ownerPage, ownerRequest }) => {
     await ensureMount(ownerRequest);
 
-    await ownerPage.goto(`${BASE_URL}/browser/`);
-    await waitForWorkspace(ownerPage);
+    const { vfsTreeBody, mountRow } = await openVfsMountInWorkspace(ownerPage);
 
-    // Wait for async mount injection (initExplorerMountOptions fetches /api/vfs/mounts).
-    // <option> elements inside a <select> are never "visible" in Playwright —
-    // they're part of the native dropdown widget. Use toBeAttached() instead.
-    const dropdown = ownerPage.locator(SEL.explorer.modeSelect);
-    const mountOptions = dropdown.locator(SEL.explorer.mountOption);
-    await expect(mountOptions.first()).toBeAttached({ timeout: 10000 });
+    // Custom mounts separator should be visible
+    await expect(
+      vfsTreeBody.locator('.vfs-tree-separator-label', { hasText: 'CUSTOM MOUNTS' }),
+    ).toBeVisible();
 
-    // Verify our test mount appears by value
-    const ourMount = dropdown.locator(`option[value="mount:${mountId}"]`);
-    await expect(ourMount).toHaveCount(1);
-
-    // Option text includes strategy suffix: "E2E Type Mount (by-type)"
-    await expect(ourMount.first()).toHaveText(`${MOUNT_NAME} (by-type)`);
-
-    // Verify mount is inside a VFS Mounts optgroup
-    const optgroup = dropdown.locator('optgroup[label="VFS Mounts"]');
-    await expect(optgroup).toHaveCount(1);
+    // Verify mount row shows expected name and strategy badge
+    await expect(mountRow.locator('.vfs-tree-label')).toHaveText(MOUNT_NAME);
+    await expect(mountRow.locator('.vfs-tree-badge')).toContainText('by-type');
   });
 
-  test('selecting mount mode loads tree with folder nodes', async ({ ownerPage, ownerRequest }) => {
+  test('expanding mount loads tree with folder nodes', async ({ ownerPage, ownerRequest }) => {
     await ensureMount(ownerRequest);
 
-    const { treeBody, folders } = await selectMountMode(ownerPage);
+    const { mountRow, mountNode } = await openVfsMountInWorkspace(ownerPage);
+
+    // Expand the custom mount node (triggers /browser/explorer/tree?mode=mount:<id>)
+    await mountRow.click();
+
+    const folders = mountNode.locator('> .vfs-tree-children > .vfs-tree-node');
+    await expect(folders.first()).toBeVisible({ timeout: 10000 });
+    await waitForIdle(ownerPage);
 
     const folderCount = await folders.count();
-    const emptyState = treeBody.locator('.tree-empty');
-    const emptyCount = await emptyState.count();
-
-    // At least one of the two should be present
-    expect(folderCount + emptyCount).toBeGreaterThanOrEqual(1);
-
-    // If folders exist, they should have the tree-node structure
-    if (folderCount > 0) {
-      await expect(folders.first().locator('.tree-label')).toBeVisible();
-    }
-
-    // Built-in nav sections should NOT be present
-    const navSections = treeBody.locator(SEL.nav.section);
-    await expect(navSections).toHaveCount(0);
+    expect(folderCount).toBeGreaterThanOrEqual(1);
+    await expect(folders.first().locator('> .vfs-tree-row > .vfs-tree-label')).toBeVisible();
   });
 
   test('expanding a folder shows object leaves', async ({ ownerPage, ownerRequest }) => {
     await ensureMount(ownerRequest);
 
-    const { treeBody, folders } = await selectMountMode(ownerPage);
+    const { mountRow, mountNode } = await openVfsMountInWorkspace(ownerPage);
 
-    const folderCount = await folders.count();
-    if (folderCount === 0) {
-      test.skip(true, 'No mount folders available for expansion test');
-      return;
-    }
-
-    // Click the first folder to trigger htmx lazy expansion
-    await folders.first().click();
-    await ownerPage.waitForTimeout(1500);
+    await mountRow.click();
+    const folders = mountNode.locator('> .vfs-tree-children > .vfs-tree-node');
+    await expect(folders.first()).toBeVisible({ timeout: 10000 });
     await waitForIdle(ownerPage);
 
-    // After expansion, look for object leaves or sub-empty state
-    const objects = treeBody.locator(SEL.explorer.mountObjectLeaf);
-    const childEmpty = treeBody.locator('.tree-children .tree-empty');
+    // Click the first type folder to lazy-load its object leaves
+    const firstFolder = folders.first();
+    await firstFolder.locator('> .vfs-tree-row').click();
 
-    // Wait for children to appear
-    await expect(objects.first().or(childEmpty.first())).toBeVisible({ timeout: 10000 });
+    const objects = firstFolder.locator('> .vfs-tree-children > .vfs-tree-node');
+    await expect(objects.first()).toBeVisible({ timeout: 10000 });
+    await waitForIdle(ownerPage);
 
     const objectCount = await objects.count();
-    if (objectCount > 0) {
-      // Object leaves should have data-iri attribute and tree-leaf-label
-      const firstObj = objects.first();
-      await expect(firstObj).toHaveAttribute('data-iri');
-      await expect(firstObj.locator('.tree-leaf-label')).toBeVisible();
-    }
+    expect(objectCount).toBeGreaterThanOrEqual(1);
+    const firstObj = objects.first();
+    await expect(firstObj.locator('.vfs-tree-icon--file')).toBeVisible();
+    await expect(firstObj.locator('.vfs-tree-label')).toBeVisible();
   });
 
   test('clicking an object leaf opens object tab (EXP-05)', async ({ ownerPage, ownerRequest }) => {
     await ensureMount(ownerRequest);
 
-    const { treeBody, folders } = await selectMountMode(ownerPage);
+    const { mountRow, mountNode } = await openVfsMountInWorkspace(ownerPage);
 
-    const folderCount = await folders.count();
-    if (folderCount === 0) {
-      test.skip(true, 'No mount folders — cannot test object click-through');
-      return;
-    }
-
-    // Expand first folder
-    await folders.first().click();
-    await ownerPage.waitForTimeout(1500);
+    await mountRow.click();
+    const folders = mountNode.locator('> .vfs-tree-children > .vfs-tree-node');
+    await expect(folders.first()).toBeVisible({ timeout: 10000 });
     await waitForIdle(ownerPage);
 
-    const objects = treeBody.locator(SEL.explorer.mountObjectLeaf);
-    const childEmpty = treeBody.locator('.tree-children .tree-empty');
-    await expect(objects.first().or(childEmpty.first())).toBeVisible({ timeout: 10000 });
+    // Expand first folder with objects (prefer Note if present, else first folder)
+    const noteFolder = mountNode
+      .locator('> .vfs-tree-children > .vfs-tree-node', { hasText: 'Note' })
+      .first();
+    const targetFolder = (await noteFolder.count()) > 0 ? noteFolder : folders.first();
+    await targetFolder.locator('> .vfs-tree-row').click();
 
-    const objectCount = await objects.count();
-    if (objectCount === 0) {
-      test.skip(true, 'No objects in mount folder — cannot test click-through');
-      return;
-    }
-
-    // Get the object's label before clicking
-    const firstObj = objects.first();
-    const objectLabel = await firstObj.locator('.tree-leaf-label').innerText();
-    const objectIri = await firstObj.getAttribute('data-iri');
-
-    // Click the object leaf — should open a workspace tab
-    await firstObj.click();
-    await ownerPage.waitForTimeout(1500);
+    const objects = targetFolder.locator('> .vfs-tree-children > .vfs-tree-node');
+    await expect(objects.first()).toBeVisible({ timeout: 10000 });
     await waitForIdle(ownerPage);
 
-    // Verify a dockview tab opened — look for the tab by label or IRI.
-    // dockview tabs render in .dv-tab elements with the object label.
+    const firstObjRow = objects.first().locator('> .vfs-tree-row');
+    const objectLabel = (await firstObjRow.locator('.vfs-tree-label').innerText()).trim();
+
+    // Click the object leaf — opens a workspace tab via SemPKM.openTab
+    await firstObjRow.click();
+    await waitForIdle(ownerPage);
+
     const tabs = ownerPage.locator('.dv-tab');
-    const tabCount = await tabs.count();
-    expect(tabCount).toBeGreaterThanOrEqual(1);
+    expect(await tabs.count()).toBeGreaterThanOrEqual(2);
 
-    // Check that a tab with matching text exists
     const matchingTab = ownerPage.locator('.dv-tab', { hasText: objectLabel });
-    const matchCount = await matchingTab.count();
-
-    if (matchCount === 0 && objectIri) {
-      // Fallback: check that the object content area loaded
-      const objectPanel = ownerPage.locator(`[data-iri="${objectIri}"]`);
-      const panelExists = await objectPanel.count();
-      expect(panelExists).toBeGreaterThanOrEqual(1);
-    }
+    await expect(matchingTab.first()).toBeVisible({ timeout: 10000 });
   });
 
-  test('switching back to by-type restores normal tree', async ({ ownerPage, ownerRequest }) => {
+  test('explorer config button and preset reset restore normal by-type tree', async ({ ownerPage, ownerRequest }) => {
     await ensureMount(ownerRequest);
 
-    const { treeBody } = await selectMountMode(ownerPage);
+    await openVfsMountInWorkspace(ownerPage);
 
-    // Nav sections should NOT be present in mount mode
+    // Verify explorer config button opens the config builder panel
+    const configBtn = ownerPage.locator(SEL.explorer.configBtn);
+    await expect(configBtn).toBeVisible({ timeout: 10000 });
+    await configBtn.click();
+    const configPanel = ownerPage.locator(SEL.explorer.configPanel);
+    await expect(configPanel).toHaveClass(/open/, { timeout: 5000 });
+
+    // Switch OBJECTS explorer to By Tag preset via config dropdown
+    const dropdown = ownerPage.locator(CONFIG_DROPDOWN);
+    await ownerPage.waitForFunction(
+      (selector) => {
+        const dd = document.querySelector(selector) as HTMLSelectElement | null;
+        return !!dd && Array.from(dd.options).some((o) => o.textContent?.trim() === 'By Tag');
+      },
+      CONFIG_DROPDOWN,
+      { timeout: 10000 },
+    );
+    await dropdown.selectOption({ label: 'By Tag' });
+    await waitForIdle(ownerPage);
+
+    const treeBody = ownerPage.locator(SEL.explorer.treeBody);
     const navSections = treeBody.locator(SEL.nav.section);
     await expect(navSections).toHaveCount(0);
 
-    // Switch back to by-type
-    await ownerPage.selectOption(SEL.explorer.modeSelect, 'by-type');
+    // Reset back to default by-type tree
+    await dropdown.selectOption('');
     await waitForIdle(ownerPage);
 
-    // Wait for nav sections to reappear
     await expect(navSections.first()).toBeVisible({ timeout: 10000 });
-    const sectionCount = await navSections.count();
-    expect(sectionCount).toBeGreaterThanOrEqual(1);
-
-    // Mount-specific elements should be gone
-    const mountFolders = treeBody.locator(SEL.explorer.mountFolderNode);
-    await expect(mountFolders).toHaveCount(0);
+    expect(await navSections.count()).toBeGreaterThanOrEqual(1);
 
     // Cleanup: delete the test mount after the last test
     if (mountId) {
       const resp = await ownerRequest.delete(`${BASE_URL}/api/vfs/mounts/${mountId}`);
-      // Accept 204 (deleted) or 404 (already gone)
       expect([204, 404]).toContain(resp.status());
     }
   });

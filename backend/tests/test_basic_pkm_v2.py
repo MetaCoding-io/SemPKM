@@ -15,7 +15,7 @@ from pathlib import Path
 import pyshacl
 import pytest
 from rdflib import Graph, Literal, Namespace, URIRef
-from rdflib.namespace import OWL, RDF, XSD
+from rdflib.namespace import DCTERMS, OWL, RDF, XSD
 
 from app.models.loader import load_archive
 from app.models.manifest import parse_manifest
@@ -200,17 +200,21 @@ def test_pyshacl_overdue_task_warning(archive):
         f"{results_text}"
     )
 
-    # Verify warning references the overdue task and contains "overdue"
-    warning_node = warnings[0][0]
-    messages = [
-        str(m) for m in results_graph.objects(warning_node, SH.resultMessage)
-    ]
-    assert any("overdue" in m.lower() for m in messages), (
-        f"Warning message should contain 'overdue', got: {messages}"
+    # Verify overdue warnings include seed-task-fix-validation and mention "overdue"
+    overdue_focus_nodes = set()
+    for warning_node, _, _ in warnings:
+        messages = [
+            str(m) for m in results_graph.objects(warning_node, SH.resultMessage)
+        ]
+        if any("overdue" in m.lower() for m in messages):
+            overdue_focus_nodes.update(
+                results_graph.objects(warning_node, SH.focusNode)
+            )
+    assert overdue_focus_nodes, (
+        f"Expected at least one warning with 'overdue' in message.\n{results_text}"
     )
-    focus_nodes = list(results_graph.objects(warning_node, SH.focusNode))
-    assert BPKM["seed-task-fix-validation"] in focus_nodes, (
-        f"Warning should focus on seed-task-fix-validation, got: {focus_nodes}"
+    assert BPKM["seed-task-fix-validation"] in overdue_focus_nodes, (
+        f"Overdue warnings should focus on seed-task-fix-validation, got: {overdue_focus_nodes}"
     )
 
 
@@ -223,11 +227,13 @@ def test_pyshacl_no_warning_for_done_or_future_tasks():
     """
     data_graph = Graph()
     data_graph.bind("bpkm", BPKM)
+    data_graph.bind("dcterms", DCTERMS)
     data_graph.bind("xsd", XSD)
 
     # Done task with past due date — should NOT trigger
     done_task = BPKM["test-done-task"]
     data_graph.add((done_task, RDF.type, BPKM.Task))
+    data_graph.add((done_task, DCTERMS.title, Literal("Completed past task")))
     data_graph.add(
         (done_task, BPKM.dueDate, Literal("2020-01-01", datatype=XSD.date))
     )
@@ -236,6 +242,7 @@ def test_pyshacl_no_warning_for_done_or_future_tasks():
     # Future todo task — should NOT trigger
     future_task = BPKM["test-future-task"]
     data_graph.add((future_task, RDF.type, BPKM.Task))
+    data_graph.add((future_task, DCTERMS.title, Literal("Upcoming future task")))
     data_graph.add(
         (future_task, BPKM.dueDate, Literal("2099-12-31", datatype=XSD.date))
     )
