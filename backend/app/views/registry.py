@@ -53,6 +53,10 @@ RENDERER_REGISTRY: dict[str, dict] = {
         "type": "decision-matrix",
         "template": "browser/decision_matrix_view.html",
     },
+    "tree": {
+        "type": "tree",
+        "template": "browser/tree_view.html",
+    },
 }
 
 

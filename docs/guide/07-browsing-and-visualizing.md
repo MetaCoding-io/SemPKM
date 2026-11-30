@@ -488,12 +488,30 @@ Open **3D Graph View** from the **VIEWS** section in the Explorer sidebar. Like 
 - **Filter:** Type in the toolbar filter box to show only nodes whose labels match your query and edges connecting matching nodes.
 - **Theme sync:** Switching between light and dark mode automatically updates the 3D canvas background, link colors, and floating sprite labels.
 
+## Zettel Tree View (Trains of Thought)
+
+Zettel Tree View displays Zettelkasten permanent notes (`zk:PermanentNote` or any type declaring `zk:sequenceId`) as a branching Folgezettel tree ordered by Luhmann-style sequence IDs (`4 → 4.1 → 4.1b → 4.1b1 → 4.1b1a1`). The **Zettelkasten+** model ships a default **Trains of Thought** tree view (`zk:view-trains-of-thought`).
+
+### Layout and Section Scoping
+
+- **Pure-CSS branching tree:** On desktop viewports (`>= 768px`), children hang below parents with orthogonal elbow connectors. Below `768px`, the same tree automatically switches to an indented outline layout without horizontal overflow.
+- **Section selector:** Scope the forest to a single integer prefix (`Section 4`), view all sections (collapsed by default at depth 2), or scope to a curated **Structure Note** via its `zk:includes` list.
+- **Orphans & `followsFrom` fallback:** Notes whose derived parent ID has no object appear under a synthetic **Unattached** root in their section with a **no parent** badge. Notes without a `sequenceId` fall back to `zk:followsFrom` links (with cycle detection so loops never drop notes).
+- **Density & branch controls:** Toggle **Excerpt** to preview the first 100 characters of each note body, or use **Expand** / **Collapse** to adjust tree depth.
+
+### Selection, Train Mode & Detail Pane
+
+- **Chain highlighting:** Clicking a card selects it, appends `?selected=<uri>` to the URL for reload persistence, highlights the selected note, its ancestors, and its descendants (`.on-chain`), and dims unrelated branches.
+- **Detail Pane:** Selecting a note opens a right-hand detail pane containing the embedded note preview, **Chain** (nearest ancestor first, with a `previous` badge), **See** (outgoing `zk:*` links grouped by predicate), **Linked from** (backlinks grouped by predicate), plus **Zoom**, **Train**, **Open**, and **Close** actions.
+- **Train focus mode:** Click **Train** (or press `T`) to re-root the canvas on the selected note and its fully expanded descendants, collapsing ancestors into a clickable breadcrumb row (`4 › 4.1 › 4.1b`).
+- **Keyboard navigation:** With focus in the tree, use `↑` (parent), `↓` (first child), `←` / `→` (previous/next sibling), `Enter` (open note as a workspace tab), `T` (toggle Train mode), and `Esc` (clear selection and close the detail pane).
+
 ## View Specifications
 
 Each view you see in SemPKM is backed by a **view specification** stored as part of a Mental Model. A view specification defines:
 
 - **Target class** -- what type of object the view displays (e.g., `bpkm:Project`).
-- **Renderer type** -- how to render the data: `table`, `card`, `graph`, `graph-3d`, or Mental Model custom renderers (`quadrant`, `bmc`, `okr`, `decision-matrix`).
+- **Renderer type** -- how to render the data: `table`, `card`, `graph`, `graph-3d`, `tree`, or Mental Model custom renderers (`quadrant`, `bmc`, `okr`, `decision-matrix`).
 - **SPARQL query** -- the query used to fetch data. Table and card views use SELECT queries; graph views use CONSTRUCT queries.
 - **Columns** -- for table views, the ordered list of SPARQL variables to display as columns.
 - **Sort default** -- for table views, which column to sort by initially.

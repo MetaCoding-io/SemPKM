@@ -133,6 +133,8 @@ def _embed_response(
             resolved_kind = "graph"
         elif "kanban_view" in fragment_template:
             resolved_kind = "kanban"
+        elif "tree_view" in fragment_template:
+            resolved_kind = "tree"
         elif "dashboard" in fragment_template:
             resolved_kind = "dashboard"
     spec = context.get("spec")
@@ -332,7 +334,7 @@ async def views_menu(
     )
 
 
-_VALID_RENDERERS = {"table", "card", "graph", "graph-3d", "kanban", "calendar", "map", "timeline", "quadrant", "bmc", "okr", "decision-matrix"}
+_VALID_RENDERERS = {"table", "card", "graph", "graph-3d", "kanban", "calendar", "map", "timeline", "quadrant", "bmc", "okr", "decision-matrix", "tree"}
 
 
 @router.get("/generic/{renderer}")
@@ -347,6 +349,9 @@ async def generic_view(
     dir: str = Query(default="asc"),
     filter: str = Query(default=""),
     group_by: str = Query(default=""),
+    section: str = Query(default=""),
+    selected: str = Query(default=""),
+    density: str = Query(default="title"),
     embed: int = Query(default=0),
     user: User = Depends(get_current_user),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
@@ -1345,6 +1350,51 @@ async def generic_view(
         if embed:
             return _embed_response(templates, request, "browser/decision_matrix_view.html", context)
         return templates.TemplateResponse(request, "browser/decision_matrix_view.html", context)
+
+    elif renderer == "tree":
+        tree_result = await view_spec_service.execute_tree_query(
+            type_iri=type_iri,
+            section=section,
+            filter_text=filter,
+            scope_filter=scope_filter_text,
+            icon_service=icon_svc,
+        )
+        context = {
+            "request": request,
+            "sections": tree_result["sections"],
+            "available_sections": tree_result["available_sections"],
+            "available_structures": tree_result["available_structures"],
+            "total_notes": tree_result["total_notes"],
+            "has_sequence_or_chain": tree_result["has_sequence_or_chain"],
+            "current_section": section,
+            "selected_uri": selected,
+            "density": density if density in ("title", "excerpt") else "title",
+            "tree_base_url": pagination_base_url,
+            "spec": spec,
+            "spec_iri_encoded": encoded_spec_iri,
+            "type_label": type_label,
+            "type_iri": spec.target_class,
+            "view_type": "tree",
+            "renderer": "tree",
+            "source_model": "system",
+            "dashboard_mode": 0,
+            "is_generic": True,
+            "current_filter": filter,
+            "sort_col": "",
+            "sort_dir": "asc",
+            "page_size": page_size,
+            "pagination_base_url": pagination_base_url,
+            "pag_extra": pag_extra,
+            "selected_type": type_iri or "",
+            "types": types_list,
+            "model_view_specs": model_view_specs,
+            "scope_query": scope_query,
+            "user_saved_queries": user_saved_queries,
+            "model_saved_queries": model_saved_queries,
+        }
+        if embed:
+            return _embed_response(templates, request, "browser/tree_view.html", context, embed_kind="tree")
+        return templates.TemplateResponse(request, "browser/tree_view.html", context)
 
     else:  # kanban
         if not type_iri:
@@ -2722,3 +2772,132 @@ async def decision_matrix_spec_view(
     if embed:
         return _embed_response(templates, request, "browser/decision_matrix_view.html", context, embed_kind="decision-matrix")
     return templates.TemplateResponse(request, "browser/decision_matrix_view.html", context)
+
+
+async def _render_tree_detail(
+    request: Request,
+    node_uri: str,
+    type_iri: str,
+    section: str,
+    view_spec_service: ViewSpecService,
+):
+    templates = request.app.state.templates
+    decoded_uri = unquote(node_uri).strip()
+    try:
+        safe_iri(decoded_uri)
+    except ValueError:
+        return HTMLResponse(
+            content='<div class="zt-detail-error">Invalid note URI</div>',
+            status_code=400,
+        )
+
+    detail = await view_spec_service.get_tree_node_detail(
+        decoded_uri,
+        type_iri=type_iri or None,
+        section=section,
+    )
+    context = {
+        "request": request,
+        "detail": detail,
+        "node_uri": decoded_uri,
+        "node_uri_encoded": quote(decoded_uri, safe=""),
+    }
+    return templates.TemplateResponse(request, "browser/partials/tree_detail.html", context)
+
+
+@router.get("/tree/detail")
+async def tree_detail_query(
+    request: Request,
+    uri: str = Query(...),
+    type: str = Query(default=""),
+    section: str = Query(default=""),
+    user: User = Depends(get_current_user),
+    view_spec_service: ViewSpecService = Depends(get_view_spec_service),
+):
+    """Render the Zettel Tree Viewer right-hand detail pane via ``?uri=...``."""
+    return await _render_tree_detail(request, uri, type, section, view_spec_service)
+
+
+@router.get("/tree/detail/{node_uri:path}")
+async def tree_detail_path(
+    request: Request,
+    node_uri: str,
+    type: str = Query(default=""),
+    section: str = Query(default=""),
+    user: User = Depends(get_current_user),
+    view_spec_service: ViewSpecService = Depends(get_view_spec_service),
+):
+    """Render the Zettel Tree Viewer right-hand detail pane via path parameter."""
+    return await _render_tree_detail(request, node_uri, type, section, view_spec_service)
+
+
+@router.get("/tree/{spec_iri:path}")
+async def tree_spec_view(
+    request: Request,
+    spec_iri: str,
+    filter: str = Query(default=""),
+    section: str = Query(default=""),
+    selected: str = Query(default=""),
+    density: str = Query(default="title"),
+    context_iri: str = Query(default=""),
+    context_var: str = Query(default=""),
+    dashboard_mode: int = Query(default=0),
+    embed: int = Query(default=0),
+    user: User = Depends(get_current_user),
+    view_spec_service: ViewSpecService = Depends(get_view_spec_service),
+    label_service: LabelService = Depends(get_label_service),
+    icon_svc: IconService = Depends(get_icon_service),
+):
+    """Render a model-declared Zettel Tree ViewSpec (e.g. Trains of Thought)."""
+    templates = request.app.state.templates
+    decoded_iri = unquote(spec_iri)
+    spec = await view_spec_service.get_view_spec_by_iri(decoded_iri, user_id=user.id)
+    if not spec:
+        return HTMLResponse(
+            content='<div class="editor-empty"><p>View spec not found.</p></div>',
+            status_code=404,
+        )
+
+    type_iri = spec.target_class
+    type_labels = await label_service.resolve_batch([type_iri]) if type_iri else {}
+    type_label = type_labels.get(type_iri, type_iri or "Permanent Notes")
+    encoded_spec_iri = quote(decoded_iri, safe="")
+
+    scope_filter = _spec_context_scope_filter(spec, context_iri, context_var)
+    tree_result = await view_spec_service.execute_tree_query(
+        type_iri=type_iri or None,
+        section=section,
+        filter_text=filter,
+        scope_filter=scope_filter,
+        icon_service=icon_svc,
+    )
+
+    context = {
+        "request": request,
+        "sections": tree_result["sections"],
+        "available_sections": tree_result["available_sections"],
+        "available_structures": tree_result["available_structures"],
+        "total_notes": tree_result["total_notes"],
+        "has_sequence_or_chain": tree_result["has_sequence_or_chain"],
+        "current_section": section,
+        "selected_uri": selected,
+        "density": density if density in ("title", "excerpt") else "title",
+        "tree_base_url": f"/browser/views/tree/{encoded_spec_iri}",
+        "spec": spec,
+        "spec_iri_encoded": encoded_spec_iri,
+        "type_label": type_label,
+        "type_iri": type_iri,
+        "view_type": "tree",
+        "renderer": "tree",
+        "source_model": spec.source_model,
+        "dashboard_mode": dashboard_mode,
+        "is_generic": False,
+        "current_filter": filter,
+        "sort_col": "",
+        "sort_dir": "asc",
+        "page_size": 25,
+        "pagination_base_url": f"/browser/views/tree/{encoded_spec_iri}",
+    }
+    if embed:
+        return _embed_response(templates, request, "browser/tree_view.html", context, embed_kind="tree")
+    return templates.TemplateResponse(request, "browser/tree_view.html", context)

@@ -1,0 +1,117 @@
+<div class="zt-detail-header">
+    <div class="zt-detail-heading">
+        {% if detail.sequence_id %}
+        <span class="zt-detail-seq">{{ detail.sequence_id }}</span>
+        {% endif %}
+        <h3 class="zt-detail-title">{{ detail.label }}</h3>
+    </div>
+    <div class="zt-detail-actions">
+        <button type="button" class="zt-detail-btn" data-tree-action="zoom-selected" title="Center selected card in tree" aria-label="Zoom to selected note">
+            <i data-lucide="crosshair"></i>
+            <span>Zoom</span>
+        </button>
+        <button type="button" class="zt-detail-btn" data-tree-action="toggle-train" title="Focus on this train of thought (T)" aria-label="Toggle Train focus mode">
+            <i data-lucide="git-branch"></i>
+            <span>Train</span>
+        </button>
+        <button type="button" class="zt-detail-btn zt-detail-btn--primary"
+                data-action="open-tab"
+                data-iri="{{ detail.uri }}"
+                data-label="{{ detail.label }}"
+                data-testid="zt-detail-open-btn"
+                title="Open in workspace tab (Enter)">
+            <i data-lucide="external-link"></i>
+            <span>Open</span>
+        </button>
+        <button type="button" class="zt-detail-close" data-tree-action="close-detail" title="Close detail pane (Esc)" aria-label="Close detail pane">
+            <i data-lucide="x"></i>
+        </button>
+    </div>
+</div>
+
+<div class="zt-detail-scroll">
+    <div class="zt-detail-embed-wrap">
+        <iframe class="zt-detail-embed"
+                src="/browser/object/{{ node_uri_encoded }}?embed=1"
+                title="Note preview: {{ detail.label }}"></iframe>
+    </div>
+
+    <section class="zt-detail-section" data-testid="zt-detail-chain">
+        <h4 class="zt-detail-section-title">Chain</h4>
+        {% if detail.chain %}
+        <ul class="zt-detail-list">
+            {% for item in detail.chain %}
+            <li class="zt-detail-item">
+                <button type="button" class="zt-detail-link" data-tree-select="{{ item.uri }}">
+                    {% if item.sequence_id %}<span class="zt-detail-item-seq">{{ item.sequence_id }}</span>{% endif %}
+                    <span class="zt-detail-item-label">{{ item.label }}</span>
+                    {% if item.is_previous %}<span class="zt-prev-badge">previous</span>{% endif %}
+                </button>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="zt-detail-empty">Root of chain</p>
+        {% endif %}
+    </section>
+
+    <section class="zt-detail-section" data-testid="zt-detail-see">
+        <h4 class="zt-detail-section-title">See</h4>
+        {% if detail.see_groups %}
+            {% for grp in detail.see_groups %}
+            <div class="zt-detail-group">
+                <div class="zt-detail-group-label">{{ grp.predicate_label }}</div>
+                <ul class="zt-detail-list">
+                    {% for item in grp['items'] %}
+                    <li class="zt-detail-item">
+                        {% if item.in_tree %}
+                        <button type="button" class="zt-detail-link" data-tree-select="{{ item.uri }}">
+                            {% if item.sequence_id %}<span class="zt-detail-item-seq">{{ item.sequence_id }}</span>{% endif %}
+                            <span class="zt-detail-item-label">{{ item.label }}</span>
+                        </button>
+                        {% else %}
+                        <button type="button" class="zt-detail-link" data-action="open-tab" data-iri="{{ item.uri }}" data-label="{{ item.label }}">
+                            {% if item.sequence_id %}<span class="zt-detail-item-seq">{{ item.sequence_id }}</span>{% endif %}
+                            <span class="zt-detail-item-label">{{ item.label }}</span>
+                        </button>
+                        {% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endfor %}
+        {% else %}
+        <p class="zt-detail-empty">No outgoing links</p>
+        {% endif %}
+    </section>
+
+    <section class="zt-detail-section" data-testid="zt-detail-linked-from">
+        <h4 class="zt-detail-section-title">Linked from</h4>
+        {% if detail.linked_from_groups %}
+            {% for grp in detail.linked_from_groups %}
+            <div class="zt-detail-group">
+                <div class="zt-detail-group-label">{{ grp.predicate_label }}</div>
+                <ul class="zt-detail-list">
+                    {% for item in grp['items'] %}
+                    <li class="zt-detail-item">
+                        {% if item.in_tree %}
+                        <button type="button" class="zt-detail-link" data-tree-select="{{ item.uri }}">
+                            {% if item.sequence_id %}<span class="zt-detail-item-seq">{{ item.sequence_id }}</span>{% endif %}
+                            <span class="zt-detail-item-label">{{ item.label }}</span>
+                        </button>
+                        {% else %}
+                        <button type="button" class="zt-detail-link" data-action="open-tab" data-iri="{{ item.uri }}" data-label="{{ item.label }}">
+                            {% if item.sequence_id %}<span class="zt-detail-item-seq">{{ item.sequence_id }}</span>{% endif %}
+                            <span class="zt-detail-item-label">{{ item.label }}</span>
+                        </button>
+                        {% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endfor %}
+        {% else %}
+        <p class="zt-detail-empty">Nothing links here yet</p>
+        {% endif %}
+    </section>
+</div>

@@ -13,12 +13,16 @@ Provides:
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import logging
 import os
 import re
+import tempfile
+import threading
 import zlib
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -153,6 +157,29 @@ research_router = APIRouter(prefix="/research", tags=["research"])
 # ---------------------------------------------------------------------------
 
 
+_PDF_INDEX_THREAD_LOCK = threading.Lock()
+
+
+@contextmanager
+def _pdf_index_lock(pdf_dir: Path):
+    """Acquire an in-process thread lock + cross-process flock for PDF index ops."""
+    pdf_dir.mkdir(parents=True, exist_ok=True)
+    lock_path = pdf_dir / ".index.json.lock"
+    with _PDF_INDEX_THREAD_LOCK:
+        with open(lock_path, "a+", encoding="utf-8") as lock_file:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+
+
+def validate_pdf_magic_bytes(pdf_bytes: bytes) -> None:
+    """Validate that raw uploaded bytes start with a ``%PDF-`` magic header."""
+    if not pdf_bytes or not pdf_bytes.lstrip().startswith(b"%PDF-"):
+        raise ValueError("Uploaded file is not a valid PDF (missing %PDF- header)")
+
+
 def get_research_pdf_dir() -> Path:
     """Return directory for storing uploaded research PDFs."""
     configured = os.environ.get("SEMPKM_RESEARCH_PDF_DIR", "").strip()
@@ -172,22 +199,53 @@ def _load_pdf_index(pdf_dir: Path) -> dict[str, str]:
         return {}
 
 
-def _save_pdf_index(pdf_dir: Path, index: dict[str, str]) -> None:
+def _write_pdf_index_atomic(pdf_dir: Path, index: dict[str, str]) -> None:
     pdf_dir.mkdir(parents=True, exist_ok=True)
     index_path = pdf_dir / "index.json"
-    tmp_path = pdf_dir / ".index.json.tmp"
-    tmp_path.write_text(json.dumps(index, indent=2, sort_keys=True), encoding="utf-8")
-    tmp_path.replace(index_path)
+    payload = json.dumps(index, indent=2, sort_keys=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".index.json.", suffix=".tmp", dir=pdf_dir)
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as tmp_file:
+            tmp_file.write(payload)
+            tmp_file.flush()
+            os.fsync(tmp_file.fileno())
+        os.replace(tmp_path, index_path)
+    except BaseException:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
+def _save_pdf_index(pdf_dir: Path, index: dict[str, str]) -> None:
+    with _pdf_index_lock(pdf_dir):
+        _write_pdf_index_atomic(pdf_dir, index)
 
 
 def stage_pdf_bytes(pdf_bytes: bytes, pdf_dir: Path | None = None) -> str:
     """Store uploaded PDF bytes by SHA-256 token and return the hex token."""
+    validate_pdf_magic_bytes(pdf_bytes)
     target_dir = pdf_dir or get_research_pdf_dir()
     target_dir.mkdir(parents=True, exist_ok=True)
     token = hashlib.sha256(pdf_bytes).hexdigest()
     pdf_path = target_dir / f"{token}.pdf"
     if not pdf_path.exists():
-        pdf_path.write_bytes(pdf_bytes)
+        fd, tmp_name = tempfile.mkstemp(prefix=f".{token[:12]}.", suffix=".pdf.tmp", dir=target_dir)
+        tmp_path = Path(tmp_name)
+        try:
+            with os.fdopen(fd, "wb") as tmp_file:
+                tmp_file.write(pdf_bytes)
+                tmp_file.flush()
+                os.fsync(tmp_file.fileno())
+            os.replace(tmp_path, pdf_path)
+        except BaseException:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
     return token
 
 
@@ -200,9 +258,10 @@ def bind_pdf_to_paper(paper_iri: str, pdf_token: str, pdf_dir: Path | None = Non
     pdf_path = target_dir / f"{clean_token}.pdf"
     if not pdf_path.is_file():
         return False
-    index = _load_pdf_index(target_dir)
-    index[paper_iri] = clean_token
-    _save_pdf_index(target_dir, index)
+    with _pdf_index_lock(target_dir):
+        index = _load_pdf_index(target_dir)
+        index[paper_iri] = clean_token
+        _write_pdf_index_atomic(target_dir, index)
     return True
 
 
@@ -725,8 +784,7 @@ def extract_pdf_metadata_and_text(
     filename: str = "",
 ) -> dict[str, Any]:
     """Deterministically extract bibliographic metadata and readable text from PDF bytes."""
-    if not pdf_bytes or not pdf_bytes.lstrip().startswith(b"%PDF-"):
-        raise ValueError("Uploaded file is not a valid PDF (missing %PDF- header)")
+    validate_pdf_magic_bytes(pdf_bytes)
 
     info = _extract_pdf_info_dict(pdf_bytes)
     xmp = _extract_xmp_metadata(pdf_bytes)
@@ -740,11 +798,21 @@ def extract_pdf_metadata_and_text(
         header_window = pdf_bytes[max(0, m.start() - 256) : m.start()]
         raw_stream = m.group(1)
         decoded_stream: bytes | None = None
+        hit_cap = False
         if b"/FlateDecode" in header_window:
+            remaining = MAX_PDF_STREAM_DECOMPRESSED - total_decompressed
+            if remaining <= 0:
+                break
             try:
                 decomp = zlib.decompressobj()
-                chunk = decomp.decompress(raw_stream, MAX_PDF_STREAM_DECOMPRESSED - total_decompressed)
+                chunk = decomp.decompress(raw_stream, remaining)
+                if decomp.unconsumed_tail:
+                    hit_cap = True
+                elif len(chunk) < remaining:
+                    chunk = (chunk + decomp.flush())[:remaining]
                 total_decompressed += len(chunk)
+                if total_decompressed >= MAX_PDF_STREAM_DECOMPRESSED:
+                    hit_cap = True
                 decoded_stream = chunk
             except Exception:
                 decoded_stream = None
@@ -753,6 +821,9 @@ def extract_pdf_metadata_and_text(
 
         if decoded_stream and (b"BT" in decoded_stream or b"Tj" in decoded_stream or b"TJ" in decoded_stream):
             extracted_lines.extend(_extract_text_from_content_stream(decoded_stream))
+
+        if hit_cap:
+            break
 
     # Deduplicate consecutive identical blank lines and join cleanly
     body_text = "\n".join(line for line in extracted_lines if line.strip()).strip()
@@ -1356,6 +1427,10 @@ async def create_paper_from_import(
             if raw_pdf:
                 if len(raw_pdf) > MAX_PDF_BYTES:
                     raise HTTPException(status_code=400, detail="PDF file exceeds 25 MB limit.")
+                try:
+                    validate_pdf_magic_bytes(raw_pdf)
+                except ValueError as exc:
+                    raise HTTPException(status_code=400, detail=str(exc)) from exc
                 pdf_token = stage_pdf_bytes(raw_pdf)
         pdf_token = pdf_token or str(data.get("pdf_token") or "").strip()
     else:

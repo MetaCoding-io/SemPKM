@@ -17,6 +17,7 @@ import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
+from typing import Any
 
 import rdflib
 from dateutil.rrule import rruleset, rrulestr
@@ -31,11 +32,24 @@ from app.sparql.query_service import QueryService
 from app.sparql.utils import escape_sparql_regex
 from app.triplestore.client import TriplestoreClient
 from app.rdf.namespaces import CURRENT_GRAPH
+from app.views.folgezettel import (
+    ZettelNoteInput,
+    build_zettel_forest,
+    folgezettel_sort_key,
+)
 from cachetools import TTLCache
 
 logger = logging.getLogger(__name__)
 
 SEMPKM_VOCAB = "urn:sempkm:vocab:"
+ZK_NS = "urn:sempkm:model:zettelkasten:"
+ZK_PERMANENT_NOTE = f"{ZK_NS}PermanentNote"
+ZK_STRUCTURE_NOTE = f"{ZK_NS}StructureNote"
+ZK_SEQUENCE_ID = f"{ZK_NS}sequenceId"
+ZK_FOLLOWS_FROM = f"{ZK_NS}followsFrom"
+ZK_INCLUDES = f"{ZK_NS}includes"
+ZK_INCLUDED_IN_STRUCTURE = f"{ZK_NS}includedInStructure"
+ZK_BODY = f"{ZK_NS}body"
 
 
 @dataclass
@@ -322,6 +336,10 @@ WHERE {{
                 lat_field, lng_field = await self._detect_geo_fields(t["iri"])
                 if lat_field is not None and lng_field is not None:
                     compatible.append(t)
+        elif renderer == "tree":
+            for t in all_types:
+                if await self._has_sequence_id_field(t["iri"]):
+                    compatible.append(t)
         else:
             # Unknown renderer — return all types as safe fallback
             compatible = all_types
@@ -560,6 +578,15 @@ WHERE {{
             for gs in self._generic_specs:
                 if gs.spec_iri == spec_iri:
                     return gs
+            if spec_iri == "urn:sempkm:view:generic-tree":
+                return ViewSpec(
+                    spec_iri="urn:sempkm:view:generic-tree",
+                    label="Tree View",
+                    target_class="",
+                    renderer_type="tree",
+                    sparql_query="",
+                    source_model="system",
+                )
             return None
 
         all_specs = await self.get_all_view_specs()
@@ -3488,7 +3515,392 @@ WHERE {{
             type_iri, len(tasks), dep_count,
         )
 
-        return {"tasks": tasks, "dependency_count": dep_count}
+        return {
+            "tasks": tasks,
+            "dependency_count": dep_count,
+        }
+
+    # ── Zettel Tree (Folgezettel) renderer ─────────────────────
+
+    async def _has_sequence_id_field(self, type_iri: str) -> bool:
+        """Return True if the SHACL shape for ``type_iri`` declares ``zk:sequenceId``."""
+        if not self._shapes_service:
+            return False
+        try:
+            form: NodeShapeForm | None = await self._shapes_service.get_form_for_type(type_iri)
+        except Exception:
+            logger.warning("_has_sequence_id_field: shapes lookup failed for %s", type_iri, exc_info=True)
+            return False
+        if form is None:
+            return False
+        return any(
+            p.path == ZK_SEQUENCE_ID or _local_name(p.path).lower() == "sequenceid"
+            for p in form.properties
+        )
+
+    @staticmethod
+    def _clean_tree_excerpt(raw_body: str, max_len: int = 100) -> str:
+        """Strip basic markdown markers and truncate body excerpt to ``max_len`` chars."""
+        if not raw_body:
+            return ""
+        text = re.sub(r"[#*_`>\[\]]+", " ", raw_body)
+        text = re.sub(r"\s+", " ", text).strip()
+        if len(text) <= max_len:
+            return text
+        return text[: max_len - 1].rstrip() + "…"
+
+    @staticmethod
+    def _build_tree_notes_query(
+        type_iri: str | None = None,
+        scope_filter: str | None = None,
+    ) -> str:
+        """Build a single SPARQL query fetching notes with sequenceId / followsFrom."""
+        scope_clause = ""
+        if scope_filter:
+            scope_clause = f"  {{ SELECT DISTINCT ?s WHERE {{ {scope_filter} }} }}\n"
+
+        if type_iri:
+            type_clause = f"  ?s rdf:type {safe_iri(type_iri)} .\n  BIND({safe_iri(type_iri)} AS ?type)\n"
+        else:
+            type_clause = (
+                "  {\n"
+                f"    ?s <{ZK_SEQUENCE_ID}> ?_seq_req .\n"
+                "  } UNION {\n"
+                f"    ?s rdf:type <{ZK_PERMANENT_NOTE}> .\n"
+                "  }\n"
+                "  OPTIONAL { ?s rdf:type ?type }\n"
+            )
+
+        return (
+            "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\n"
+            "\n"
+            "SELECT DISTINCT ?s ?type ?sequenceId ?followsFrom ?body\n"
+            f"FROM <{CURRENT_GRAPH}>\n"
+            "WHERE {\n"
+            f"{type_clause}"
+            f"{scope_clause}"
+            "  FILTER(?s != <urn:sempkm:current>)\n"
+            f"  OPTIONAL {{ ?s <{ZK_SEQUENCE_ID}> ?sequenceId }}\n"
+            f"  OPTIONAL {{ ?s <{ZK_FOLLOWS_FROM}> ?followsFrom }}\n"
+            f"  OPTIONAL {{ ?s <{ZK_BODY}> ?body }}\n"
+            "}"
+        )
+
+    async def _fetch_structure_notes(self) -> list[dict]:
+        """Fetch ``zk:StructureNote`` records and their included permanent notes."""
+        sparql = (
+            "SELECT DISTINCT ?struct ?included\n"
+            f"FROM <{CURRENT_GRAPH}>\n"
+            "FROM <urn:sempkm:inferred>\n"
+            "WHERE {\n"
+            f"  ?struct a <{ZK_STRUCTURE_NOTE}> .\n"
+            "  OPTIONAL {\n"
+            f"    {{ ?struct <{ZK_INCLUDES}> ?included }}\n"
+            "    UNION\n"
+            f"    {{ ?included <{ZK_INCLUDED_IN_STRUCTURE}> ?struct }}\n"
+            "  }\n"
+            "}"
+        )
+        try:
+            res = await self._client.query(sparql)
+            bindings = res.get("results", {}).get("bindings", [])
+        except Exception:
+            logger.warning("_fetch_structure_notes: query failed", exc_info=True)
+            return []
+
+        by_struct: dict[str, list[str]] = {}
+        for b in bindings:
+            s_uri = b.get("struct", {}).get("value", "")
+            if not s_uri:
+                continue
+            by_struct.setdefault(s_uri, [])
+            inc_uri = b.get("included", {}).get("value", "")
+            if inc_uri and inc_uri not in by_struct[s_uri]:
+                by_struct[s_uri].append(inc_uri)
+
+        if not by_struct:
+            return []
+
+        labels = await self._label_service.resolve_batch(list(by_struct.keys()))
+        return [
+            {
+                "uri": s_uri,
+                "label": labels.get(s_uri, _local_name(s_uri)),
+                "includes": inc_list,
+            }
+            for s_uri, inc_list in by_struct.items()
+        ]
+
+    async def execute_tree_query(
+        self,
+        *,
+        type_iri: str | None = None,
+        section: str = "",
+        filter_text: str = "",
+        scope_filter: str | None = None,
+        icon_service: Any = None,
+    ) -> dict:
+        """Query permanent/sequenced notes and build a Folgezettel forest."""
+        query = self._build_tree_notes_query(type_iri=type_iri, scope_filter=scope_filter)
+        try:
+            res = await self._client.query(query)
+            bindings = res.get("results", {}).get("bindings", [])
+        except Exception:
+            logger.warning("execute_tree_query: SPARQL query failed", exc_info=True)
+            bindings = []
+
+        notes_by_uri: dict[str, dict] = {}
+        for b in bindings:
+            uri = b.get("s", {}).get("value", "")
+            if not uri:
+                continue
+            rec = notes_by_uri.get(uri)
+            if rec is None:
+                rec = {
+                    "uri": uri,
+                    "type_iri": b.get("type", {}).get("value", "") or type_iri or ZK_PERMANENT_NOTE,
+                    "sequence_id": b.get("sequenceId", {}).get("value", "").strip(),
+                    "follows_from": [],
+                    "body": b.get("body", {}).get("value", ""),
+                }
+                notes_by_uri[uri] = rec
+            ff = b.get("followsFrom", {}).get("value", "")
+            if ff and ff not in rec["follows_from"]:
+                rec["follows_from"].append(ff)
+
+        all_uris = list(notes_by_uri.keys())
+        labels = await self._label_service.resolve_batch(all_uris) if all_uris else {}
+
+        # Resolve per-type gutter colors from manifest IconService
+        type_colors: dict[str, str] = {}
+        if icon_service is not None:
+            for rec in notes_by_uri.values():
+                t_iri = rec["type_iri"]
+                if t_iri and t_iri not in type_colors:
+                    try:
+                        icon_info = icon_service.get_type_icon(t_iri, context="tree")
+                        color = icon_info.get("color", "")
+                        if isinstance(color, str) and color:
+                            type_colors[t_iri] = color
+                    except Exception:
+                        pass
+
+        # Filter by text if requested (match label or sequenceId)
+        clean_filter = (filter_text or "").strip().lower()
+        note_inputs: list[ZettelNoteInput] = []
+        for uri, rec in notes_by_uri.items():
+            label = labels.get(uri, _local_name(uri))
+            seq_id = rec["sequence_id"]
+            if clean_filter and clean_filter not in label.lower() and clean_filter not in seq_id.lower():
+                continue
+            note_inputs.append(
+                ZettelNoteInput(
+                    uri=uri,
+                    label=label,
+                    sequence_id=seq_id,
+                    follows_from=rec["follows_from"],
+                    type_iri=rec["type_iri"],
+                    color=type_colors.get(rec["type_iri"], ""),
+                    excerpt=self._clean_tree_excerpt(rec["body"]),
+                )
+            )
+
+        structure_notes = await self._fetch_structure_notes()
+        forest = build_zettel_forest(
+            note_inputs,
+            section_filter=section,
+            structure_notes=structure_notes,
+            collapse_depth=2,
+        )
+
+        return {
+            "sections": forest.sections,
+            "available_sections": forest.available_sections,
+            "available_structures": forest.available_structures,
+            "total_notes": forest.total_notes,
+            "has_sequence_or_chain": forest.has_sequence_or_chain,
+            "node_ancestors": forest.node_ancestors,
+            "tree_uris": set(notes_by_uri.keys()),
+        }
+
+    async def get_tree_node_detail(
+        self,
+        node_uri: str,
+        *,
+        type_iri: str | None = None,
+        section: str = "",
+    ) -> dict:
+        """Load Chain (ancestors), See (outgoing zk:* links), and Linked from (backlinks)."""
+        safe_target = safe_iri(node_uri)
+
+        # 1. Compute Chain via forest so sequenceId + followsFrom + cycle-safety match tree
+        forest_res = await self.execute_tree_query(type_iri=type_iri, section=section)
+        chain_raw = forest_res["node_ancestors"].get(node_uri, [])
+        chain = [
+            {
+                "uri": item["uri"],
+                "label": item["label"],
+                "sequence_id": item.get("sequence_id", ""),
+                "is_previous": idx == 0,
+            }
+            for idx, item in enumerate(chain_raw)
+        ]
+        tree_uris: set[str] = forest_res["tree_uris"]
+
+        # 2. Outgoing zk:* object properties ("See")
+        out_sparql = (
+            "SELECT DISTINCT ?pred ?target ?targetSeq WHERE {\n"
+            "  {\n"
+            f"    GRAPH <{CURRENT_GRAPH}> {{ {safe_target} ?pred ?target . FILTER(isIRI(?target)) }}\n"
+            "  } UNION {\n"
+            f"    GRAPH <{CURRENT_GRAPH}> {{\n"
+            "      ?edge a <urn:sempkm:Edge> ;\n"
+            f"            <urn:sempkm:source> {safe_target} ;\n"
+            "            <urn:sempkm:predicate> ?pred ;\n"
+            "            <urn:sempkm:target> ?target .\n"
+            "      FILTER(isIRI(?target))\n"
+            "    }\n"
+            "  } UNION {\n"
+            f"    GRAPH <urn:sempkm:inferred> {{ {safe_target} ?pred ?target . FILTER(isIRI(?target)) }}\n"
+            "  }\n"
+            f'  FILTER(STRSTARTS(STR(?pred), "{ZK_NS}"))\n'
+            f"  OPTIONAL {{ GRAPH <{CURRENT_GRAPH}> {{ ?target <{ZK_SEQUENCE_ID}> ?targetSeq }} }}\n"
+            "}"
+        )
+
+        # 3. Inbound backlinks ("Linked from")
+        in_sparql = (
+            "SELECT DISTINCT ?source ?pred ?sourceSeq WHERE {\n"
+            "  {\n"
+            f"    GRAPH <{CURRENT_GRAPH}> {{ ?source ?pred {safe_target} . FILTER(isIRI(?source)) }}\n"
+            "  } UNION {\n"
+            f"    GRAPH <{CURRENT_GRAPH}> {{\n"
+            "      ?edge a <urn:sempkm:Edge> ;\n"
+            "            <urn:sempkm:source> ?source ;\n"
+            "            <urn:sempkm:predicate> ?pred ;\n"
+            f"            <urn:sempkm:target> {safe_target} .\n"
+            "      FILTER(isIRI(?source))\n"
+            "    }\n"
+            "  } UNION {\n"
+            f"    GRAPH <urn:sempkm:inferred> {{ ?source ?pred {safe_target} . FILTER(isIRI(?source)) }}\n"
+            "  }\n"
+            "  FILTER(?pred != <http://www.w3.org/1999/02/22-rdf-syntax-ns#type>)\n"
+            "  FILTER(?pred != <urn:sempkm:source> && ?pred != <urn:sempkm:target> && ?pred != <urn:sempkm:predicate>)\n"
+            "  FILTER(?source != <urn:sempkm:current>)\n"
+            f"  OPTIONAL {{ GRAPH <{CURRENT_GRAPH}> {{ ?source <{ZK_SEQUENCE_ID}> ?sourceSeq }} }}\n"
+            "}"
+        )
+
+        # 4. Node own sequenceId
+        self_seq_sparql = (
+            f"SELECT ?seq FROM <{CURRENT_GRAPH}> WHERE {{ {safe_target} <{ZK_SEQUENCE_ID}> ?seq }} LIMIT 1"
+        )
+
+        out_bindings: list[dict] = []
+        in_bindings: list[dict] = []
+        node_seq = ""
+        try:
+            out_res = await self._client.query(out_sparql)
+            out_bindings = out_res.get("results", {}).get("bindings", [])
+        except Exception:
+            logger.warning("get_tree_node_detail: outbound query failed for %s", node_uri, exc_info=True)
+
+        try:
+            in_res = await self._client.query(in_sparql)
+            in_bindings = in_res.get("results", {}).get("bindings", [])
+        except Exception:
+            logger.warning("get_tree_node_detail: inbound query failed for %s", node_uri, exc_info=True)
+
+        try:
+            seq_res = await self._client.query(self_seq_sparql)
+            seq_b = seq_res.get("results", {}).get("bindings", [])
+            if seq_b:
+                node_seq = seq_b[0].get("seq", {}).get("value", "").strip()
+        except Exception:
+            pass
+
+        iris_to_resolve: set[str] = {node_uri}
+        for b in out_bindings:
+            p = b.get("pred", {}).get("value", "")
+            t = b.get("target", {}).get("value", "")
+            if p:
+                iris_to_resolve.add(p)
+            if t:
+                iris_to_resolve.add(t)
+        for b in in_bindings:
+            p = b.get("pred", {}).get("value", "")
+            s = b.get("source", {}).get("value", "")
+            if p:
+                iris_to_resolve.add(p)
+            if s:
+                iris_to_resolve.add(s)
+
+        labels = await self._label_service.resolve_batch(list(iris_to_resolve)) if iris_to_resolve else {}
+
+        def _pred_display(pred_iri: str) -> str:
+            lbl = labels.get(pred_iri, "")
+            if not lbl or ":" in lbl:
+                return _local_name(pred_iri)
+            return lbl
+
+        # Group outgoing ("See") by predicate label
+        see_by_pred: dict[str, dict] = {}
+        seen_out_pairs: set[tuple[str, str]] = set()
+        for b in out_bindings:
+            p_iri = b.get("pred", {}).get("value", "")
+            t_iri = b.get("target", {}).get("value", "")
+            if not p_iri or not t_iri or (p_iri, t_iri) in seen_out_pairs:
+                continue
+            seen_out_pairs.add((p_iri, t_iri))
+            p_label = _pred_display(p_iri)
+            grp = see_by_pred.setdefault(
+                p_iri,
+                {"predicate_iri": p_iri, "predicate_label": p_label, "items": []},
+            )
+            grp["items"].append({
+                "uri": t_iri,
+                "label": labels.get(t_iri, _local_name(t_iri)),
+                "sequence_id": b.get("targetSeq", {}).get("value", "").strip(),
+                "in_tree": t_iri in tree_uris,
+            })
+
+        see_groups = sorted(see_by_pred.values(), key=lambda g: g["predicate_label"].lower())
+        for grp in see_groups:
+            grp["items"].sort(key=lambda it: (folgezettel_sort_key(it["sequence_id"]), it["label"].lower(), it["uri"]))
+
+        # Group inbound ("Linked from") by predicate label
+        linked_by_pred: dict[str, dict] = {}
+        seen_in_pairs: set[tuple[str, str]] = set()
+        for b in in_bindings:
+            p_iri = b.get("pred", {}).get("value", "")
+            s_iri = b.get("source", {}).get("value", "")
+            if not p_iri or not s_iri or (p_iri, s_iri) in seen_in_pairs:
+                continue
+            seen_in_pairs.add((p_iri, s_iri))
+            p_label = _pred_display(p_iri)
+            grp = linked_by_pred.setdefault(
+                p_iri,
+                {"predicate_iri": p_iri, "predicate_label": p_label, "items": []},
+            )
+            grp["items"].append({
+                "uri": s_iri,
+                "label": labels.get(s_iri, _local_name(s_iri)),
+                "sequence_id": b.get("sourceSeq", {}).get("value", "").strip(),
+                "in_tree": s_iri in tree_uris,
+            })
+
+        linked_groups = sorted(linked_by_pred.values(), key=lambda g: g["predicate_label"].lower())
+        for grp in linked_groups:
+            grp["items"].sort(key=lambda it: (folgezettel_sort_key(it["sequence_id"]), it["label"].lower(), it["uri"]))
+
+        return {
+            "uri": node_uri,
+            "label": labels.get(node_uri, _local_name(node_uri)),
+            "sequence_id": node_seq,
+            "chain": chain,
+            "see_groups": see_groups,
+            "linked_from_groups": linked_groups,
+        }
 
     async def get_model_layouts(self) -> list[dict]:
         """Query installed model view specs for custom layout definitions.

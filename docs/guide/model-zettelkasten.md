@@ -115,8 +115,7 @@ Use the **Contradiction Map** saved query to visualize debates and tensions acro
 
 ## Views and saved queries
 
-Table views for Fleeting Notes, Sources, and Structure Notes; Cards for Literature Notes; and the
-**Zettelkasten Graph** for Permanent Notes. Saved queries:
+Table views for Fleeting Notes, Sources, and Structure Notes; Cards for Literature Notes; **Zettelkasten Graph** for Permanent Notes; and **Trains of Thought** (Zettel Tree View) for visualizing Permanent Notes as a Folgezettel branching tree ordered by `sequenceId` (with `followsFrom` fallback, section/StructureNote scoping, Train focus mode, and a Chain/See/Linked-from detail pane). Saved queries:
 
 | Query | Description |
 |-------|-------------|
