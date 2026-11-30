@@ -8,17 +8,19 @@ batch are executed atomically via a single EventStore.commit() call
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, TypeAdapter, field_validator
 from rdflib import URIRef
+from rdflib.namespace import RDF
 from slowapi.util import get_remote_address
 
-from app.auth.dependencies import require_role_or_api, scope_required
+from app.auth.dependencies import get_current_user_or_api, require_role_or_api, scope_required
 from app.auth.models import User
 from app.auth.rate_limit import limiter
 from app.commands.dispatcher import dispatch
 from app.commands.exceptions import CommandError
+from app.commands.handlers.body_set import compute_body_hash, query_current_body
 from app.commands.schemas import (
     Command,
     CommandResponse,
@@ -27,6 +29,7 @@ from app.commands.schemas import (
 from app.config import settings
 from app.dependencies import get_triplestore_client, get_validation_queue, get_webhook_service
 from app.events.store import EventStore, Operation
+from app.rdf.namespaces import SEMPKM
 from app.services.webhooks import WebhookService
 from app.triplestore.client import TriplestoreClient
 from app.validation.queue import AsyncValidationQueue
@@ -163,10 +166,77 @@ def _command_rate_limit(key: str) -> str:
     return "20/minute"
 
 
+def _prune_deleted_pending_inserts(
+    prior_ops: list[Operation], delete_op: Operation, deleted_iri: str
+) -> None:
+    """Prevent EventStore's post-delete insert pass from re-materializing triples
+    belonging to an object deleted later in the same atomic batch."""
+    if not prior_ops:
+        return
+    deleted_subj = URIRef(deleted_iri)
+    deleted_triples = set(delete_op.data_triples)
+    deleted_edges = {
+        s
+        for s, p, o in delete_op.data_triples
+        if isinstance(s, URIRef) and p == RDF.type and o == SEMPKM.Edge
+    }
+    for op in prior_ops:
+        if not op.materialize_inserts:
+            continue
+        op.materialize_inserts = [
+            t
+            for t in op.materialize_inserts
+            if t not in deleted_triples
+            and t[0] != deleted_subj
+            and t[2] != deleted_subj
+            and t[0] not in deleted_edges
+        ]
+
+
+def _command_error_response(exc: CommandError) -> JSONResponse:
+    """Serialize a CommandError (including optional ConflictError details)."""
+    content: dict[str, Any] = {"error": exc.message}
+    details = getattr(exc, "details", None)
+    if isinstance(details, dict) and details:
+        content.update(details)
+    return JSONResponse(status_code=exc.status_code, content=content)
+
+
+@router.get("/commands/body-hash")
+async def get_body_hash(
+    iri: str = Query(..., min_length=1, description="Object IRI to compute body hash for"),
+    predicate: str | None = Query(default=None, description="Optional body predicate IRI"),
+    target_graph: str | None = Query(default=None, description="Optional named graph IRI"),
+    user: User = Depends(get_current_user_or_api),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+) -> JSONResponse:
+    """Return the SHA-256 hex digest of an object's currently stored Markdown body."""
+    try:
+        current_body = await query_current_body(
+            client, iri, predicate, target_graph=target_graph
+        )
+    except CommandError as exc:
+        return _command_error_response(exc)
+
+    body_hash = compute_body_hash(current_body) if current_body is not None else None
+    headers = {"X-SemPKM-Body-Hash": body_hash} if body_hash is not None else {}
+    return JSONResponse(
+        status_code=200,
+        content={
+            "iri": iri,
+            "predicate": predicate or str(SEMPKM.body),
+            "body_hash": body_hash,
+            "exists": current_body is not None,
+        },
+        headers=headers,
+    )
+
+
 @router.post("/commands", dependencies=[Depends(scope_required("commands:execute"))])
 @limiter.limit(_command_rate_limit, key_func=_command_rate_limit_key)
 async def execute_commands(
     request: Request,
+    response: Response,
     user: User = Depends(require_role_or_api("owner", "member")),
     client: TriplestoreClient = Depends(get_triplestore_client),
     validation_queue: AsyncValidationQueue = Depends(get_validation_queue),
@@ -212,6 +282,7 @@ async def execute_commands(
             # For batch commands, target_graph on the first item applies to all
             target_graph = body[0].get("target_graph") if isinstance(body[0], dict) else None
 
+        body_hashes: list[str] = []
         for cmd in commands:
             # Resolve @slot:name references before dispatching
             _resolve_slot_references(cmd, slot_map)
@@ -228,11 +299,17 @@ async def execute_commands(
                 has_created_override=has_created_override,
                 shapes_service=shapes_service,
                 batch_types=batch_types,
+                pending_operations=operations,
             )
+            primary_iri = operation.affected_iris[0] if operation.affected_iris else ""
+            if cmd.command == "object.delete" and primary_iri:
+                _prune_deleted_pending_inserts(operations, operation, primary_iri)
             operations.append(operation)
             # Track the primary IRI for each command's result
-            primary_iri = operation.affected_iris[0] if operation.affected_iris else ""
             command_iris.append((primary_iri, cmd.command))
+
+            if cmd.command in ("body.set", "body.diff"):
+                body_hashes.append(compute_body_hash(cmd.params.body))
 
             # Record slot mapping after successful dispatch
             if cmd.command in ("object.create", "object.upsert") and getattr(cmd, "slot", None):
@@ -297,6 +374,11 @@ async def execute_commands(
             for iri, cmd_type in command_iris
         ]
 
+        if body_hashes:
+            response.headers["X-SemPKM-Body-Hash"] = body_hashes[-1]
+            if len(commands) == 1:
+                response.headers["ETag"] = f'"{body_hashes[-1]}"'
+
         return CommandResponse(
             results=results,
             event_iri=str(event_result.event_iri),
@@ -304,10 +386,7 @@ async def execute_commands(
         )
 
     except CommandError as e:
-        return JSONResponse(
-            status_code=e.status_code,
-            content={"error": e.message},
-        )
+        return _command_error_response(e)
     except Exception as e:
         logger.exception("Command execution failed")
         return JSONResponse(
@@ -352,6 +431,7 @@ async def execute_bulk_commands(
         seen_created_iris: set[str] = set()
         batch_types: dict[str, list[str] | str] = {}
         shapes_service = getattr(request.app.state, "shapes_service", None)
+        body_hashes: list[str] = []
         for cmd in commands:
             _resolve_slot_references(cmd, slot_map)
             has_created_override = (
@@ -365,9 +445,14 @@ async def execute_bulk_commands(
                 has_created_override=has_created_override,
                 shapes_service=shapes_service,
                 batch_types=batch_types,
+                pending_operations=operations,
             )
-            operations.append(operation)
             primary_iri = operation.affected_iris[0] if operation.affected_iris else ""
+            if cmd.command == "object.delete" and primary_iri:
+                _prune_deleted_pending_inserts(operations, operation, primary_iri)
+            operations.append(operation)
+            if cmd.command in ("body.set", "body.diff"):
+                body_hashes.append(compute_body_hash(cmd.params.body))
             if cmd.command in ("object.create", "object.upsert") and getattr(cmd, "slot", None):
                 slot_map[cmd.slot] = primary_iri
             if cmd.command in ("object.create", "object.upsert") and primary_iri:
@@ -402,6 +487,9 @@ async def execute_bulk_commands(
         except Exception:
             logger.warning("Webhook dispatch failed for bulk command", exc_info=True)
 
+        bulk_headers = (
+            {"X-SemPKM-Body-Hash": body_hashes[-1]} if body_hashes else {}
+        )
         return JSONResponse(
             status_code=200,
             content={
@@ -412,6 +500,7 @@ async def execute_bulk_commands(
                     iri for op in operations for iri in op.affected_iris
                 )),
             },
+            headers=bulk_headers,
         )
 
     except ValueError as e:
@@ -421,10 +510,7 @@ async def execute_bulk_commands(
             content={"error": str(e)},
         )
     except CommandError as e:
-        return JSONResponse(
-            status_code=e.status_code,
-            content={"error": e.message},
-        )
+        return _command_error_response(e)
     except Exception as e:
         logger.exception("Bulk command execution failed")
         return JSONResponse(

@@ -49,6 +49,8 @@ class BodySetParams(BaseModel):
     iri: str  # The object IRI
     body: str  # Markdown content
     predicate: str | None = None  # Optional override; defaults to sempkm:body
+    expected_hash: str | None = None  # Optional SHA-256 hex for optimistic concurrency
+    if_match: str | None = None  # Optional alias (supports ETag-style quoted SHA-256 hex)
 
 
 class BodyDiffParams(BaseModel):
@@ -58,6 +60,8 @@ class BodyDiffParams(BaseModel):
     body: str  # Full new body content (for materialization)
     diff_text: str  # Unified diff string (for event storage)
     predicate: str | None = None  # Optional override; defaults to sempkm:body
+    expected_hash: str | None = None  # Optional SHA-256 hex for optimistic concurrency
+    if_match: str | None = None  # Optional alias (supports ETag-style quoted SHA-256 hex)
 
 
 class EdgeCreateParams(BaseModel):

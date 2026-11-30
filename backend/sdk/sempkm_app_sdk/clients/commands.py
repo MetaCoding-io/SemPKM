@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
@@ -9,6 +10,55 @@ from typing import AsyncIterator
 import httpx
 
 logger = logging.getLogger(__name__)
+
+
+def compute_body_hash(body: str) -> str:
+    """Return the lowercase SHA-256 hex digest of a UTF-8 Markdown body."""
+    return hashlib.sha256((body or "").encode("utf-8")).hexdigest()
+
+
+class BodyConflictError(httpx.HTTPStatusError):
+    """Raised when a conditional ``body.set`` or ``body.diff`` fails with 409 Conflict."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        request: httpx.Request,
+        response: httpx.Response,
+        current_hash: str | None = None,
+        expected_hash: str | None = None,
+    ) -> None:
+        super().__init__(message, request=request, response=response)
+        self.current_hash = current_hash
+        self.expected_hash = expected_hash
+
+
+def _raise_for_command_status(resp: httpx.Response) -> None:
+    """Raise ``BodyConflictError`` on 409 Conflict or delegate to ``raise_for_status``."""
+    try:
+        resp.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 409:
+            detail = f"HTTP 409 Conflict for {exc.request.url}"
+            current_hash: str | None = None
+            expected_hash: str | None = None
+            try:
+                body = exc.response.json()
+                if isinstance(body, dict):
+                    detail = body.get("error") or body.get("detail") or detail
+                    current_hash = body.get("current_hash")
+                    expected_hash = body.get("expected_hash")
+            except Exception:
+                pass
+            raise BodyConflictError(
+                detail,
+                request=exc.request,
+                response=exc.response,
+                current_hash=current_hash,
+                expected_hash=expected_hash,
+            ) from exc
+        raise
 
 # Which params carry IRIs that must be checked against the app prefix.
 # Keys are command types; values are the param names that hold IRIs.
@@ -81,7 +131,7 @@ class BulkAccumulator:
         }
         logger.debug("submitting bulk batch: %d commands", len(self._commands))
         resp = await self._client._client.post("/api/commands/bulk", json=payload)
-        resp.raise_for_status()
+        _raise_for_command_status(resp)
         return resp.json()
 
 
@@ -190,8 +240,50 @@ class CommandClient:
         }
         logger.debug("executing command %s", command_type)
         resp = await self._client.post("/api/commands", json=payload)
-        resp.raise_for_status()
+        _raise_for_command_status(resp)
         return resp.json()
+
+    async def get_body_hash(
+        self,
+        iri: str,
+        *,
+        predicate: str | None = None,
+    ) -> str | None:
+        """Fetch the server-side SHA-256 hex hash of an object's Markdown body.
+
+        Returns ``None`` if the object currently has no stored body.
+        """
+        if self._iri_prefix and not self._check_iri_prefix(iri):
+            raise PermissionError(
+                f"IRI param 'iri'={iri!r} does not start "
+                f"with required prefix {self._iri_prefix!r}"
+            )
+        query_params: dict[str, str] = {"iri": iri}
+        if predicate is not None:
+            query_params["predicate"] = predicate
+        resp = await self._client.get("/api/commands/body-hash", params=query_params)
+        resp.raise_for_status()
+        data = resp.json()
+        return data.get("body_hash")
+
+    async def set_body(
+        self,
+        iri: str,
+        body: str,
+        *,
+        predicate: str | None = None,
+        expected_hash: str | None = None,
+        if_match: str | None = None,
+    ) -> dict:
+        """Execute ``body.set`` with optional optimistic concurrency hash check."""
+        params: dict = {"iri": iri, "body": body}
+        if predicate is not None:
+            params["predicate"] = predicate
+        if expected_hash is not None:
+            params["expected_hash"] = expected_hash
+        if if_match is not None:
+            params["if_match"] = if_match
+        return await self.execute("body.set", params)
 
     @asynccontextmanager
     async def bulk(

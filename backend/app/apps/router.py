@@ -11,12 +11,20 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app.apps.proxy import AppNotReachableError
+from app.apps.settings_service import (
+    coerce_and_validate_settings,
+    notify_settings_changed,
+    resolve_app_settings,
+    save_app_settings,
+)
 from app.apps.tokens import generate_app_token, get_app_secret, validate_app_token
+from app.auth.dependencies import require_role_or_api
+from app.auth.models import User
 from app.sparql.builder import safe_iri, safe_literal
 
 logger = logging.getLogger(__name__)
@@ -217,3 +225,102 @@ async def set_app_state(
 
     logger.debug("state set app=%s key=%s", app_id, body.key)
     return JSONResponse(status_code=200, content={"key": body.key, "value": body.value})
+
+
+@app_proxy_router.get("/api/apps/{app_id}/settings")
+async def get_app_settings_api(
+    app_id: str,
+    request: Request,
+    user: User = Depends(require_role_or_api("owner", "member")),
+):
+    """Return manifest setting definitions and effective/stored values for an app."""
+    app_manager = request.app.state.app_manager
+    manifest = app_manager.registry.get_manifest(app_id)
+    if manifest is None:
+        raise HTTPException(status_code=404, detail=f"App '{app_id}' not found")
+
+    triplestore = request.app.state.triplestore_client
+    values, stored = await resolve_app_settings(
+        triplestore, app_id, manifest.settings
+    )
+    return JSONResponse(
+        status_code=200,
+        content={
+            "app_id": app_id,
+            "definitions": [s.model_dump() for s in manifest.settings],
+            "values": values,
+            "stored": stored,
+        },
+    )
+
+
+@app_proxy_router.api_route(
+    "/api/apps/{app_id}/settings", methods=["PUT", "POST", "PATCH"]
+)
+async def update_app_settings_api(
+    app_id: str,
+    request: Request,
+    user: User = Depends(require_role_or_api("owner")),
+):
+    """Update one or more manifest-declared settings for an app and fire hooks."""
+    app_manager = request.app.state.app_manager
+    manifest = app_manager.registry.get_manifest(app_id)
+    if manifest is None:
+        raise HTTPException(status_code=404, detail=f"App '{app_id}' not found")
+
+    try:
+        body = await request.json()
+    except Exception as exc:
+        return JSONResponse(
+            status_code=400, content={"detail": f"Invalid JSON body: {exc}"}
+        )
+
+    if isinstance(body, dict) and isinstance(body.get("settings"), dict):
+        submitted = body["settings"]
+    elif isinstance(body, dict):
+        submitted = body
+    else:
+        return JSONResponse(
+            status_code=400, content={"detail": "Body must be a JSON object"}
+        )
+
+    try:
+        updates = coerce_and_validate_settings(
+            manifest.settings, submitted, partial=True
+        )
+    except ValueError as exc:
+        return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+    triplestore = request.app.state.triplestore_client
+    old_values, _ = await resolve_app_settings(
+        triplestore, app_id, manifest.settings
+    )
+    if updates:
+        await save_app_settings(triplestore, app_id, updates)
+    new_values, stored = await resolve_app_settings(
+        triplestore, app_id, manifest.settings
+    )
+    changed = {
+        k: v for k, v in updates.items() if old_values.get(k) != v
+    }
+
+    hook_info = await notify_settings_changed(
+        app_id,
+        manifest.settings,
+        changed,
+        new_values,
+        app_manager=app_manager,
+        app_proxy=getattr(request.app.state, "app_proxy", None),
+        webhook_service=getattr(request.app.state, "webhook_service", None),
+    )
+
+    return JSONResponse(
+        status_code=200,
+        content={
+            "app_id": app_id,
+            "values": new_values,
+            "stored": stored,
+            "changed": changed,
+            **hook_info,
+        },
+    )

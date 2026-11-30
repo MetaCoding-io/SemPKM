@@ -283,8 +283,11 @@ SemPKM queries all outbound triples (`<iri> ?p ?o`), inbound references
 `iri`, removes them from the current state graph (or `target_graph`), and stores
 the deleted triple snapshot in the immutable event graph so the deletion can be
 reversed via Event Log Undo (`POST /browser/events/{event_iri}/undo`, which
-records a compensating `object.delete.undo` event). Returns HTTP 404 if no
-triples exist for `iri`.
+records a compensating `object.delete.undo` event and is enabled directly in the
+Event Log UI). Same-batch `@slot:<name>` creation or upsert followed by
+`object.delete` cleanly resolves pending triples and prunes their inserts so
+deleted objects are not re-materialized. Returns HTTP 404 if no triples exist
+for `iri`.
 
 **Parameters:**
 
@@ -313,11 +316,13 @@ predicate if overridden).
 
 **Parameters:**
 
-| Parameter   | Type           | Required | Description                                         |
-|-------------|----------------|----------|-----------------------------------------------------|
-| `iri`       | string         | Yes      | The full IRI of the object (supports `@slot:<name>`) |
-| `body`      | string         | Yes      | The Markdown content                                  |
-| `predicate` | string or null | No       | Override the body predicate (defaults to `sempkm:body`) |
+| Parameter       | Type           | Required | Description                                         |
+|-----------------|----------------|----------|-----------------------------------------------------|
+| `iri`           | string         | Yes      | The full IRI of the object (supports `@slot:<name>`) |
+| `body`          | string         | Yes      | The Markdown content                                  |
+| `predicate`     | string or null | No       | Override the body predicate (defaults to `sempkm:body`) |
+| `expected_hash` | string or null | No       | Optional SHA-256 hex digest for optimistic concurrency; returns `409 Conflict` on mismatch |
+| `if_match`      | string or null | No       | Optional alias for `expected_hash` (accepts quoted ETag-style hex strings) |
 
 **Example:**
 
@@ -326,7 +331,8 @@ predicate if overridden).
   "command": "body.set",
   "params": {
     "iri": "https://example.org/data/Note/standup-notes",
-    "body": "# Standup Notes\n\n## 2026-02-24\n\n- Completed API docs\n- Started testing"
+    "body": "# Standup Notes\n\n## 2026-02-24\n\n- Completed API docs\n- Started testing",
+    "expected_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   }
 }
 ```
@@ -334,6 +340,18 @@ predicate if overridden).
 If the object already has a body, the old body is deleted and replaced. If a
 `predicate` is specified and it differs from the canonical `sempkm:body`, any
 leftover value under `sempkm:body` is also cleaned up to avoid duplication.
+
+**Optimistic Concurrency & Server-Side Body Hash:**
+
+- Call `GET /api/commands/body-hash?iri=<iri>` (optional `predicate` / `target_graph`)
+  to retrieve the current stored body's lowercase SHA-256 hex digest (`body_hash`,
+  `exists`, and `X-SemPKM-Body-Hash` header).
+- Successful `body.set` / `body.diff` responses include `X-SemPKM-Body-Hash` (and
+  `ETag` for single-command writes) with the new SHA-256 hex digest.
+- Passing `expected_hash` or `if_match` is optional — omitting both keeps `body.set`
+  unconditional. When supplied, if the stored body hash differs (or an absent body
+  receives a non-empty expected hash), the entire command or batch fails with
+  **HTTP `409 Conflict`** containing `current_hash` and `expected_hash`.
 
 ---
 
@@ -345,12 +363,14 @@ unified diffs in the audit log.
 
 **Parameters:**
 
-| Parameter   | Type           | Required | Description                                         |
-|-------------|----------------|----------|-----------------------------------------------------|
-| `iri`       | string         | Yes      | The full IRI of the object (supports `@slot:<name>`) |
-| `body`      | string         | Yes      | The full new Markdown body content (materialized)    |
-| `diff_text` | string         | Yes      | Unified diff text stored via `sempkm:bodyDiff` in the event graph |
-| `predicate` | string or null | No       | Override the body predicate (defaults to `sempkm:body`) |
+| Parameter       | Type           | Required | Description                                         |
+|-----------------|----------------|----------|-----------------------------------------------------|
+| `iri`           | string         | Yes      | The full IRI of the object (supports `@slot:<name>`) |
+| `body`          | string         | Yes      | The full new Markdown body content (materialized)    |
+| `diff_text`     | string         | Yes      | Unified diff text stored via `sempkm:bodyDiff` in the event graph |
+| `predicate`     | string or null | No       | Override the body predicate (defaults to `sempkm:body`) |
+| `expected_hash` | string or null | No       | Optional SHA-256 hex digest for optimistic concurrency (`409 Conflict` on mismatch) |
+| `if_match`      | string or null | No       | Optional alias for `expected_hash` (accepts quoted ETag-style hex strings) |
 
 ---
 
@@ -471,6 +491,8 @@ instead of per-operation results:
 | 400         | Invalid request body, empty command batch (`[]`), unresolved `@slot:<name>`, bulk batch exceeding 1,000 operations, malformed JSON, or bad params |
 | 401         | Not authenticated (missing/expired session cookie or invalid/expired Bearer token) |
 | 403         | Insufficient role (requires `owner` or `member`; `guest` is denied) or Bearer token lacking `commands:execute` scope |
+| 404         | Target object not found (e.g., `object.delete` on an IRI with no triples in the target graph) |
+| 409         | Optimistic concurrency conflict (e.g., `expected_hash` / `if_match` mismatch on `body.set` or `body.diff`; body includes `current_hash` and `expected_hash`) |
 | 429         | Rate limit exceeded on `POST /api/commands` (`20/minute` for Bearer callers; `120/minute` for session cookie callers) |
 | 500         | Internal error (transaction rolled back)                    |
 

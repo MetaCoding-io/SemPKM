@@ -25,7 +25,7 @@ SemPKM/
 │   ├── app/                       # Application package (~39 modules, see tables below)
 │   ├── migrations/                # Alembic SQL migrations
 │   ├── ontologies/                # Bundled base ontologies (gist)
-│   ├── sdk/                       # sempkm-app-sdk package (App, AppContext, CommandClient, GraphClient, StateClient via /api/apps/{app_id}/state, SettingsClient, HttpClient)
+│   ├── sdk/                       # sempkm-app-sdk package (App incl. @app.on_settings_changed, AppContext, CommandClient incl. get_body_hash/set_body/BodyConflictError, GraphClient, StateClient via /api/apps/{app_id}/state, SettingsClient, HttpClient)
 │   └── pyproject.toml             # Python dependencies
 ├── frontend/                      # Nginx static server + auth pages
 │   ├── static/css/                # CSS (theme tokens, workspace, per-view styles)
@@ -77,7 +77,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 
 | Module | Purpose |
 |--------|---------|
-| `commands` | Write command API (`POST /api/commands`, `POST /api/commands/bulk`): non-empty batch validation, router, dispatcher with SHACL property-shape coercion (`ShapesService`) and `@slot:` batch type tracking, typed handlers (`object.create` with optional deterministic `iri`, `object.upsert`, `object.patch`, `object.delete` with reversible triple snapshot & edge cascade, `body.set`, `body.diff`, `edge.create`, `edge.patch`), atomic `@slot:` batches |
+| `commands` | Write command API (`POST /api/commands`, `POST /api/commands/bulk`, `GET /api/commands/body-hash`): non-empty batch validation, router, dispatcher with SHACL property-shape coercion (`ShapesService`) and `@slot:` batch type tracking + same-batch `object.delete` pending-insert pruning, typed handlers (`object.create` with optional deterministic `iri`, `object.upsert`, `object.patch`, `object.delete` with reversible triple snapshot & edge cascade, `body.set` & `body.diff` with optional `expected_hash` / `if_match` SHA-256 optimistic concurrency returning `409 Conflict`, `edge.create`, `edge.patch`), atomic `@slot:` batches |
 | `events` | Event store: immutable named graphs + current-state materialization, diff/undo support, unified multiplexed SSE bus (`events/stream.py` → `/api/events/stream`) |
 
 ### Services and Knowledge
@@ -118,7 +118,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 | `canvas` | Spatial Canvas 2.1 workspace (`backend/app/canvas/`): `router.py` (save/load, sessions, enrichment, SSE AI Convo, JSON Canvas, htmx live blocks), `service.py` (user-settings persistence + revision conflict checks), `schemas.py` (Pydantic document/node/edge/frame models), `convo.py` (streaming AI Convo Note turn engine + `<canvas_ops>` parser), `jsoncanvas.py` (lossless Obsidian JSON Canvas 1.0 export/import), `rdf_sync.py` (first-class `sempkm:Canvas` RDF backlink sync) |
 | `dashboard` | DashboardSpec CRUD + GridStack dashboard builder/renderer |
 | `workflow` | WorkflowSpec CRUD + step-by-step workflow runner/builder |
-| `apps` | App platform: manifest validation, subprocess lifecycle manager, scheduler, proxy, tokens, per-app JWT state API (`/api/apps/{app_id}/state`), admin routes |
+| `apps` | App platform: manifest validation (`AppSettingDef`), subprocess lifecycle manager, scheduler, proxy (`invoke_lifecycle`), tokens, per-app JWT state API (`/api/apps/{app_id}/state`), platform-rendered app settings UI & JSON API (`/admin/apps/{app_id}/settings`, `/api/apps/{app_id}/settings`, `settings_service.py` + `settings-changed` lifecycle/webhook hooks), admin routes |
 | `copilot` | AI Copilot chat — natural-language SPARQL generation and execution |
 | `obsidian` | Obsidian vault import (ZIP upload, scan, frontmatter date sanitization, two-pass executor, streaming progress) |
 | `notion` | Notion workspace ZIP import (scanner, models, router) |
@@ -159,6 +159,7 @@ Jinja2 templates under `backend/app/templates/` (rendered full-page or as htmx f
 backend/app/templates/
 ├── base.html / base_embed.html   # Base layouts (htmx, CDN scripts, sidebar)
 ├── admin/        # Admin portal (models, marketplace, webhooks, users, apps, SPARQL remote endpoints)
+├── apps/         # Platform-rendered app settings UI (settings.html, _settings_form.html)
 ├── browser/      # Workspace: nav tree, object tabs, views, lint, canvas, dashboards,
 │                 #   workflows, ontology viewer, federation panels (largest group)
 ├── components/   # Shared partials (_sidebar.html, _tabs.html)
