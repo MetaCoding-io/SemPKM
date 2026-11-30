@@ -98,6 +98,7 @@ The read view is **markdown-first**: the object's Markdown body content is rende
 - Links (rendered as clickable)
 - **`[[wikilinks]]`** — Type `[[` in the Markdown editor for live object suggestions (with a **Create Note** option when no exact match exists). Clicking a resolved link opens the target object; clicking an unresolved link offers a **Create Note** popover to mint the note and link it immediately. Hovering over a resolved wikilink or reference pill displays a preview popover with the object's type, label, ~200-character body/description excerpt, and properties.
 - **`![[embeds]]`** — Inline note transclusion renders the target object's Markdown body inside a sanitized embed card, with built-in cycle detection (`A → A`, `A → B → A`) and a maximum nesting depth of 3.
+- **Heading Outline / Table of Contents** — When a rendered Markdown body contains two or more `h1`–`h4` headings, a collapsible **Outline** card appears above the prose (automatically hidden when fewer than 2 headings exist). Click any outline entry to scroll smoothly to that heading's anchor.
 
 The body section is only displayed when the object has body content. If there is no body, the view leads with the property table instead.
 
@@ -185,7 +186,7 @@ The inline body editor is built on **CodeMirror 6** as a distraction-free writin
 - **Insert link** -- wraps selected text in `[text](url)` syntax
 - **Link to object** (`[[`) -- inserts `[[` (or `[[selected]]`) to trigger wikilink autocomplete for linking internal SemPKM objects
 
-The editor supports both **dark and light themes**, automatically matching the workspace theme, and provides standard CodeMirror keybindings (`Ctrl+S`/`Cmd+S` to save in place, `Escape` to return to read view).
+The editor supports both **dark and light themes**, automatically matching the workspace theme, displays a **live word and character count** indicator in the right side of the editor toolbar (`N words · M chars`), and provides standard CodeMirror keybindings (`Ctrl+S`/`Cmd+S` to save in place, `Escape` to return to read view).
 
 > **Note:** If CodeMirror fails to load (e.g., due to a network issue with the ESM module), the editor falls back to a plain `<textarea>` with a notice. Your content is never lost -- the fallback editor supports the same save workflow.
 

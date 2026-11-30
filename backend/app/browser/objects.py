@@ -1846,14 +1846,17 @@ async def type_picker(
 async def create_form(
     request: Request,
     type: str,
+    prefill: str = Query(default=""),
     user: User = Depends(get_current_user),
     shapes_service: ShapesService = Depends(get_shapes_service),
+    label_service: LabelService = Depends(get_label_service),
 ):
     """Render the SHACL-driven create form for a given object type.
 
     Fetches form metadata from ShapesService for the specified type IRI
-    and renders the object_form.html template in create mode with empty
-    values. Returned as an htmx partial for the editor area.
+    and renders the object_form.html template in create mode. Optional
+    ``prefill`` JSON mapping or property-path query params pre-populate
+    fields (e.g. ``zk:sequenceId`` and ``zk:followsFrom`` for ZT-14).
     """
     templates = request.app.state.templates
     form = await shapes_service.get_form_for_type(type)
@@ -1864,11 +1867,53 @@ async def create_form(
             status_code=200,
         )
 
+    prop_by_path = {prop.path: prop for prop in form.properties}
+    prefill_values: dict[str, list[str]] = {}
+
+    if prefill and prefill.strip():
+        try:
+            parsed_prefill = json.loads(prefill)
+        except (ValueError, TypeError):
+            parsed_prefill = None
+        if isinstance(parsed_prefill, dict):
+            for path, raw_val in parsed_prefill.items():
+                if path not in prop_by_path:
+                    continue
+                raw_list = raw_val if isinstance(raw_val, list) else [raw_val]
+                clean_vals = [
+                    str(item).strip()
+                    for item in raw_list
+                    if item is not None and str(item).strip()
+                ]
+                if clean_vals:
+                    prefill_values[path] = clean_vals
+
+    # Also support direct property-path query parameters (?<prop_path>=...)
+    for key in request.query_params.keys():
+        if key in prop_by_path:
+            clean_vals = [
+                v.strip()
+                for v in request.query_params.getlist(key)
+                if v and v.strip()
+            ]
+            if clean_vals:
+                prefill_values[key] = clean_vals
+
+    ref_iris = {
+        v
+        for path, vals in prefill_values.items()
+        if prop_by_path.get(path) and prop_by_path[path].target_class
+        for v in vals
+        if v.startswith(("http://", "https://", "urn:"))
+    }
+    ref_labels = await label_service.resolve_batch(list(ref_iris)) if ref_iris else {}
+
     form_parts = _partition_form_properties(form)
     context = {
         "request": request,
         "form": form,
-        "values": {},
+        "values": prefill_values,
+        "ref_labels": ref_labels,
         "mode": "create",
         "object_iri": None,
         "success_message": None,

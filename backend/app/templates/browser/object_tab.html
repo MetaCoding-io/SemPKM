@@ -381,8 +381,22 @@
         fallback.parentNode.insertBefore(msg, fallback);
 
         fallback.style.display = 'block';
+        var _updateFallbackCount = function() {
+          var countEl = document.getElementById('editor-word-count-' + safeId);
+          if (!countEl) return;
+          if (window.SemPKM && typeof window.SemPKM.formatWordAndCharCount === 'function') {
+            countEl.textContent = window.SemPKM.formatWordAndCharCount(fallback.value);
+          } else {
+            var trimmed = (fallback.value || '').trim();
+            var words = trimmed ? trimmed.split(/\s+/).length : 0;
+            var chars = (fallback.value || '').length;
+            countEl.textContent = words + (words === 1 ? ' word' : ' words') + ' \u00B7 ' + chars + (chars === 1 ? ' char' : ' chars');
+          }
+        };
+        _updateFallbackCount();
         if (shouldFocus) fallback.focus();
         fallback.addEventListener('input', function () {
+          _updateFallbackCount();
           if (typeof SemPKM.markDirty === 'function') {
             SemPKM.markDirty(fallback.dataset.objectIri || '', 'body');
           }
@@ -416,6 +430,12 @@
               window.SemPKM.editorAction = mod.editorAction;
               window.SemPKM.getEditor = mod.getEditor;
               window.SemPKM.destroyEditor = mod.destroyEditor;
+              if (typeof mod.computeWordAndCharCount === 'function') {
+                window.SemPKM.computeWordAndCharCount = mod.computeWordAndCharCount;
+              }
+              if (typeof mod.formatWordAndCharCount === 'function') {
+                window.SemPKM.formatWordAndCharCount = mod.formatWordAndCharCount;
+              }
             }
             return initBodyEditor();
           });

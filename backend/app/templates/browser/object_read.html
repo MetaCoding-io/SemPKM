@@ -29,6 +29,20 @@
        data-testid="object-body-read"{% if mode == 'edit' %} hidden{% endif %}>
     {% if body_text and body_text.strip() %}
     <script type="text/plain" id="md-source-{{ safe_id }}">{{ body_text }}</script>
+    <details class="object-toc"
+             id="md-toc-{{ safe_id }}"
+             data-testid="object-toc"
+             open
+             hidden>
+      <summary class="object-toc-summary">
+        <i data-lucide="list-tree" aria-hidden="true"></i>
+        <span>Outline</span>
+        <span class="object-toc-count" data-testid="object-toc-count"></span>
+      </summary>
+      <nav class="object-toc-nav" aria-label="Table of contents">
+        <ul class="object-toc-list"></ul>
+      </nav>
+    </details>
     <div class="markdown-body object-body-clickable"
          id="md-rendered-{{ safe_id }}"
          data-testid="object-markdown-body"
@@ -41,6 +55,9 @@
           SemPKM.renderMarkdownBody('md-source-{{ safe_id }}', 'md-rendered-{{ safe_id }}', {
             sourceIri: {{ object_iri | tojson }}
           });
+          if (typeof SemPKM.buildObjectToc === 'function') {
+            SemPKM.buildObjectToc('md-rendered-{{ safe_id }}');
+          }
         } else {
           var src = document.getElementById('md-source-{{ safe_id }}');
           var tgt = document.getElementById('md-rendered-{{ safe_id }}');
@@ -75,7 +92,10 @@
       <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="link-to-object" title="Link to object ([[)" aria-label="Link to object"><i data-lucide="file-symlink"></i></button>
       <span class="editor-toolbar-separator"></span>
       <span class="editor-status" id="editor-status-{{ safe_id }}"></span>
-      <span class="editor-shortcut-hint">Ctrl+S save · Esc done</span>
+      <span class="editor-toolbar-meta">
+        <span class="editor-word-count" id="editor-word-count-{{ safe_id }}" data-testid="editor-word-count" aria-live="polite">0 words · 0 chars</span>
+        <span class="editor-shortcut-hint">Ctrl+S save · Esc done</span>
+      </span>
     </div>
     <div class="editor-skeleton" id="skeleton-{{ safe_id }}">
       <div class="skeleton-line skeleton-line--w80"></div>

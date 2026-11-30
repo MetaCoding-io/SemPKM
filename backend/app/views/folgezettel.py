@@ -14,6 +14,7 @@ Implements the Luhmann-style sequence ID algorithm for the Zettel Tree Viewer:
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 _RUN_RE = re.compile(r"\d+|[a-zA-Z]+")
@@ -100,6 +101,7 @@ class ZettelTreeNode:
     uri: str
     label: str
     sequence_id: str = ""
+    follows_from: list[str] = field(default_factory=list)
     type_iri: str = ""
     color: str = ""
     excerpt: str = ""
@@ -393,6 +395,7 @@ def build_zettel_forest(
             uri=note.uri,
             label=note.label,
             sequence_id=note.sequence_id,
+            follows_from=list(note.follows_from),
             type_iri=note.type_iri,
             color=note.color,
             excerpt=note.excerpt,
@@ -490,3 +493,273 @@ def _filter_notes_by_section(
                 included.add(n.uri)
                 changed = True
     return [n for n in all_notes if n.uri in included]
+
+
+def increment_alpha(run: str) -> str:
+    """Increment a lowercase Folgezettel letter run (``a -> b``, ``z -> aa``, ``az -> ba``)."""
+    chars = list((run or "").strip().lower())
+    if not chars or not all("a" <= c <= "z" for c in chars):
+        return "a"
+    i = len(chars) - 1
+    while i >= 0:
+        if chars[i] != "z":
+            chars[i] = chr(ord(chars[i]) + 1)
+            return "".join(chars)
+        chars[i] = "a"
+        i -= 1
+    return "a" + "".join(chars)
+
+
+def _alpha_sort_key(run: str) -> tuple[int, str]:
+    low = run.lower()
+    return (len(low), low)
+
+
+def next_child_sequence_id(parent_seq_id: str, existing_seq_ids: Iterable[str]) -> str:
+    """Compute the next free child Folgezettel sequence ID under ``parent_seq_id``."""
+    parent_clean = (parent_seq_id or "").strip()
+    if not parent_clean:
+        return ""
+
+    runs = parse_sequence_runs(parent_clean)
+    if not runs:
+        return ""
+
+    existing_clean = [s.strip() for s in existing_seq_ids if s and s.strip()]
+    existing_lower = {s.lower() for s in existing_clean}
+    parent_lower = parent_clean.lower()
+
+    is_section_root = len(runs) == 1 and runs[0].isdigit() and "." not in parent_clean
+    expect_digit = is_section_root or (not runs[-1].isdigit())
+    sep = "." if is_section_root else ""
+
+    child_runs: list[str] = []
+    for s in existing_clean:
+        dp = derive_parent_id(s)
+        if dp and dp.lower() == parent_lower:
+            s_runs = parse_sequence_runs(s)
+            if s_runs:
+                last = s_runs[-1]
+                if expect_digit and last.isdigit():
+                    child_runs.append(last)
+                elif not expect_digit and not last.isdigit():
+                    child_runs.append(last)
+
+    if expect_digit:
+        next_num = (max((int(r) for r in child_runs), default=0)) + 1
+        candidate = f"{parent_clean}{sep}{next_num}"
+        while candidate.lower() in existing_lower:
+            next_num += 1
+            candidate = f"{parent_clean}{sep}{next_num}"
+        return candidate
+
+    if child_runs:
+        max_alpha = max(child_runs, key=_alpha_sort_key)
+        next_alpha = increment_alpha(max_alpha)
+    else:
+        next_alpha = "a"
+
+    candidate = f"{parent_clean}{sep}{next_alpha}"
+    while candidate.lower() in existing_lower:
+        next_alpha = increment_alpha(next_alpha)
+        candidate = f"{parent_clean}{sep}{next_alpha}"
+    return candidate
+
+
+def next_sibling_sequence_id(seq_id: str, existing_seq_ids: Iterable[str]) -> str:
+    """Compute the next free sibling Folgezettel sequence ID after ``seq_id``."""
+    clean = (seq_id or "").strip()
+    if not clean:
+        return ""
+
+    runs = parse_sequence_runs(clean)
+    if not runs:
+        return ""
+
+    existing_clean = [s.strip() for s in existing_seq_ids if s and s.strip()]
+    existing_lower = {s.lower() for s in existing_clean}
+
+    parent_id = derive_parent_id(clean)
+    last_is_digit = runs[-1].isdigit()
+
+    if parent_id is None:
+        root_nums = [int(runs[0])] if last_is_digit else []
+        for s in existing_clean:
+            if derive_parent_id(s) is None:
+                s_runs = parse_sequence_runs(s)
+                if len(s_runs) == 1 and s_runs[0].isdigit():
+                    root_nums.append(int(s_runs[0]))
+        next_num = (max(root_nums, default=0)) + 1
+        candidate = str(next_num)
+        while candidate.lower() in existing_lower:
+            next_num += 1
+            candidate = str(next_num)
+        return candidate
+
+    matches = list(_RUN_RE.finditer(clean))
+    sep = clean[matches[-2].end() : matches[-1].start()] if len(matches) >= 2 else ""
+    parent_lower = parent_id.lower()
+
+    sibling_runs: list[str] = [runs[-1]]
+    for s in existing_clean:
+        dp = derive_parent_id(s)
+        if dp and dp.lower() == parent_lower:
+            s_runs = parse_sequence_runs(s)
+            if s_runs:
+                last = s_runs[-1]
+                if last_is_digit and last.isdigit():
+                    sibling_runs.append(last)
+                elif not last_is_digit and not last.isdigit():
+                    sibling_runs.append(last)
+
+    if last_is_digit:
+        next_num = max(int(r) for r in sibling_runs) + 1
+        candidate = f"{parent_id}{sep}{next_num}"
+        while candidate.lower() in existing_lower:
+            next_num += 1
+            candidate = f"{parent_id}{sep}{next_num}"
+        return candidate
+
+    max_alpha = max(sibling_runs, key=_alpha_sort_key)
+    next_alpha = increment_alpha(max_alpha)
+    candidate = f"{parent_id}{sep}{next_alpha}"
+    while candidate.lower() in existing_lower:
+        next_alpha = increment_alpha(next_alpha)
+        candidate = f"{parent_id}{sep}{next_alpha}"
+    return candidate
+
+
+def compute_reparent_plan(
+    notes: list[ZettelNoteInput],
+    dragged_uri: str,
+    target_uri: str,
+) -> dict:
+    """Compute forward and reverse ``object.patch`` plans for ZT-13 reparenting.
+
+    Moves ``dragged_uri`` to become the last child of ``target_uri``, re-numbering
+    the dragged node and any sequenced descendants in-order while updating
+    ``zk:followsFrom`` only on ``dragged_uri``.
+    """
+    if not dragged_uri or not target_uri or dragged_uri == target_uri:
+        raise ValueError("Invalid dragged or target URI")
+
+    forest = build_zettel_forest(notes, collapse_depth=0)
+    by_uri: dict[str, ZettelTreeNode] = {}
+    note_by_uri: dict[str, ZettelNoteInput] = {n.uri: n for n in notes if n.uri}
+
+    def _index(node: ZettelTreeNode) -> None:
+        if not node.is_synthetic:
+            by_uri[node.uri] = node
+        for ch in node.children:
+            _index(ch)
+
+    for sec in forest.sections:
+        for root in sec.roots:
+            _index(root)
+
+    dragged_node = by_uri.get(dragged_uri)
+    target_node = by_uri.get(target_uri)
+    if dragged_node is None or target_node is None:
+        raise ValueError("Dragged or target note not found in tree")
+    if not target_node.sequence_id:
+        raise ValueError("Target note must have a sequenceId")
+
+    def _is_descendant(ancestor: ZettelTreeNode, candidate_uri: str) -> bool:
+        for ch in ancestor.children:
+            if ch.uri == candidate_uri or _is_descendant(ch, candidate_uri):
+                return True
+        return False
+
+    if _is_descendant(dragged_node, target_uri):
+        raise ValueError("Cannot reparent a note under its own descendant")
+
+    # Collect subtree nodes (pre-order) that belong to the dragged subtree
+    subtree_uris: set[str] = set()
+
+    def _collect_subtree(node: ZettelTreeNode) -> None:
+        if not node.is_synthetic:
+            subtree_uris.add(node.uri)
+        for ch in node.children:
+            _collect_subtree(ch)
+
+    _collect_subtree(dragged_node)
+
+    # All sequence IDs outside the dragged subtree (plus newly assigned ones)
+    used_seq_ids: set[str] = {
+        n.sequence_id.strip()
+        for u, n in note_by_uri.items()
+        if u not in subtree_uris and n.sequence_id and n.sequence_id.strip()
+    }
+
+    new_root_seq = next_child_sequence_id(target_node.sequence_id, used_seq_ids)
+    used_seq_ids.add(new_root_seq)
+
+    forward_patches: list[dict] = []
+    reverse_patches: list[dict] = []
+
+    old_root_follows = list(dragged_node.follows_from)
+    forward_patches.append({
+        "uri": dragged_node.uri,
+        "new_sequence_id": new_root_seq,
+        "old_sequence_id": dragged_node.sequence_id,
+        "new_follows_from": target_uri,
+        "old_follows_from": old_root_follows,
+    })
+    reverse_patches.append({
+        "uri": dragged_node.uri,
+        "sequence_id": dragged_node.sequence_id,
+        "follows_from": old_root_follows,
+    })
+
+    def _assign_children(parent_node: ZettelTreeNode, new_parent_seq: str) -> None:
+        for child in parent_node.children:
+            if child.is_synthetic:
+                continue
+            if not child.sequence_id:
+                # Attached via followsFrom without sequenceId — keep untouched
+                _assign_children(child, new_parent_seq)
+                continue
+
+            # Check if child parity matches parent_node -> new_parent_seq
+            old_p_runs = parse_sequence_runs(parent_node.sequence_id)
+            new_p_runs = parse_sequence_runs(new_parent_seq)
+            old_c_runs = parse_sequence_runs(child.sequence_id)
+
+            same_parity = (
+                bool(old_p_runs)
+                and bool(new_p_runs)
+                and (old_p_runs[-1].isdigit() == new_p_runs[-1].isdigit())
+                and not (len(old_p_runs) == 1 and "." not in parent_node.sequence_id)
+                and not (len(new_p_runs) == 1 and "." not in new_parent_seq)
+            )
+
+            if same_parity and old_c_runs and child.sequence_id.startswith(parent_node.sequence_id):
+                suffix = child.sequence_id[len(parent_node.sequence_id) :]
+                cand = f"{new_parent_seq}{suffix}"
+                if cand.lower() not in {s.lower() for s in used_seq_ids}:
+                    new_child_seq = cand
+                else:
+                    new_child_seq = next_child_sequence_id(new_parent_seq, used_seq_ids)
+            else:
+                new_child_seq = next_child_sequence_id(new_parent_seq, used_seq_ids)
+
+            used_seq_ids.add(new_child_seq)
+            forward_patches.append({
+                "uri": child.uri,
+                "new_sequence_id": new_child_seq,
+                "old_sequence_id": child.sequence_id,
+            })
+            reverse_patches.append({
+                "uri": child.uri,
+                "sequence_id": child.sequence_id,
+            })
+            _assign_children(child, new_child_seq)
+
+    if dragged_node.sequence_id:
+        _assign_children(dragged_node, new_root_seq)
+
+    return {
+        "new_root_seq": new_root_seq,
+        "forward_patches": forward_patches,
+        "reverse_patches": reverse_patches,
+    }

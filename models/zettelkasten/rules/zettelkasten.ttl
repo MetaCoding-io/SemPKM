@@ -8,7 +8,7 @@
 
 # ============================================================
 # Zettelkasten SHACL-AF Rules
-# 3 validation rules, each on a separate NodeShape per D153.
+# 5 validation rules, each on a separate NodeShape per D153.
 # No inference rules — owl:inverseOf entailment handles
 # inverse property materialization automatically.
 # ============================================================
@@ -132,6 +132,42 @@ zk:EmptyBodyValidationShape
                 UNION
                 { $this a zk:StructureNote }
                 FILTER NOT EXISTS { $this <urn:sempkm:vocab:body> ?body }
+            }
+        """ ;
+    ] .
+
+# ============================================================
+# Rule 5 (Validation): Chain / Sequence ID Disagreement Warning (ZT-15)
+# Fires sh:Warning when a PermanentNote has both zk:sequenceId
+# and zk:followsFrom, and zk:followsFrom points at a note whose
+# zk:sequenceId is not the parent ID derived by stripping the last
+# alphanumeric run from $this's zk:sequenceId.
+# ============================================================
+
+zk:ChainSequenceMismatchValidationShape
+    a sh:NodeShape ;
+    sh:targetClass zk:PermanentNote ;
+    sh:severity sh:Warning ;
+    sh:sparql [
+        a sh:SPARQLConstraint ;
+        sh:message "Follows-from link disagrees with the parent derived from Sequence ID." ;
+        sh:prefixes zk:PrefixDeclarations ;
+        sh:select """
+            SELECT $this ?path ?value
+            WHERE {
+                $this a <urn:sempkm:model:zettelkasten:PermanentNote> ;
+                      <urn:sempkm:model:zettelkasten:sequenceId> ?seq ;
+                      <urn:sempkm:model:zettelkasten:followsFrom> ?parent .
+                BIND(REPLACE(STR(?seq), "^\\\\s+|\\\\s+$", "") AS ?cleanSeq)
+                FILTER(STRLEN(?cleanSeq) > 0)
+                BIND(REPLACE(REPLACE(?cleanSeq, "([0-9]+|[a-zA-Z]+)$", ""), "[^0-9a-zA-Z]+$", "") AS ?derivedParentId)
+                OPTIONAL {
+                    ?parent <urn:sempkm:model:zettelkasten:sequenceId> ?rawParentSeq .
+                }
+                BIND(LCASE(REPLACE(STR(COALESCE(?rawParentSeq, "")), "^\\\\s+|\\\\s+$", "")) AS ?parentSeq)
+                FILTER(STRLEN(?derivedParentId) = 0 || ?parentSeq != LCASE(?derivedParentId))
+                BIND(<urn:sempkm:model:zettelkasten:followsFrom> AS ?path)
+                BIND(?parent AS ?value)
             }
         """ ;
     ] .

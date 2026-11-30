@@ -507,6 +507,65 @@
     display: block;
 }
 
+/* ── Quick-Create (+ child / + sibling) & Drag-to-Reparent (Phase 2) ── */
+.zt-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 6px;
+    padding-top: 5px;
+    border-top: 1px solid var(--color-border-subtle);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.zt-card:hover .zt-card-actions,
+.zt-card:focus-within .zt-card-actions,
+.zt-node:focus-visible > .zt-card .zt-card-actions,
+.zt-node.zt-node--selected > .zt-card .zt-card-actions {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.zt-quick-btn {
+    flex: 1 1 0;
+    padding: 2px 6px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-raised);
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    line-height: 1.3;
+    cursor: pointer;
+    text-align: center;
+    transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.zt-quick-btn:hover,
+.zt-quick-btn:focus-visible {
+    background: var(--color-accent-subtle);
+    color: var(--color-accent);
+    border-color: var(--color-accent);
+}
+
+.zt-card.is-dragging {
+    opacity: 0.45;
+    transform: scale(0.98);
+}
+
+.zt-card.is-drop-target {
+    border-color: var(--color-accent);
+    background: var(--color-accent-subtle);
+    box-shadow: 0 0 0 2px var(--color-focus-shadow);
+}
+
+.zt-card.is-drop-invalid {
+    border-color: var(--color-error);
+    background: var(--color-error-bg);
+}
+
 /* ── Train Focus Mode ── */
 .zt-canvas.is-train-mode .zt-section:not(.zt-has-train-root) {
     display: none;
@@ -804,6 +863,11 @@
         width: 100%;
         min-width: 0;
         max-width: none;
+    }
+
+    .zt-card-actions {
+        opacity: 1;
+        pointer-events: auto;
     }
 
     .zt-detail-pane {

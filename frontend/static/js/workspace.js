@@ -1008,6 +1008,9 @@
             var tgt = document.getElementById(renderedId);
             if (src && tgt && typeof window.SemPKM.renderMarkdownBody === 'function') {
               window.SemPKM.renderMarkdownBody(src.id, renderedId, { sourceIri: objectIri });
+              if (typeof window.SemPKM.buildObjectToc === 'function') {
+                window.SemPKM.buildObjectToc(renderedId);
+              }
             } else if (src && tgt) {
               tgt.textContent = src.textContent;
             }
@@ -2961,7 +2964,7 @@
    * Open a create form for a specific type (skipping the type picker),
    * or show the type picker if no typeIri is given.
    */
-  function showCreateFormForType(typeIri, typeLabel) {
+  function showCreateFormForType(typeIri, typeLabel, prefill) {
     var editorArea = null;
     var tabTitle = typeIri ? 'New ' + typeLabel : 'New Object';
 
@@ -2986,9 +2989,13 @@
     if (!editorArea) editorArea = document.getElementById('editor-area-group-1');
 
     if (typeof htmx !== 'undefined' && editorArea) {
-      var url = typeIri
-        ? '/browser/objects/new?type=' + encodeURIComponent(typeIri)
-        : '/browser/types';
+      var url = '/browser/types';
+      if (typeIri) {
+        url = '/browser/objects/new?type=' + encodeURIComponent(typeIri);
+        if (prefill && typeof prefill === 'object' && Object.keys(prefill).length > 0) {
+          url += '&prefill=' + encodeURIComponent(JSON.stringify(prefill));
+        }
+      }
       htmx.ajax('GET', url, {
         target: editorArea,
         swap: 'innerHTML'
@@ -4956,6 +4963,119 @@
   window.SemPKM.openGenericViewTab = openGenericViewTab;
   window.SemPKM.applyScopeQuery = applyScopeQuery;
   window.SemPKM.openViewMenu = openViewMenu;
+  function _slugifyHeading(text, index) {
+    var base = String(text || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+    return base || ('section-' + index);
+  }
+
+  function buildObjectToc(renderedId) {
+    var renderedEl = typeof renderedId === 'string'
+      ? document.getElementById(renderedId)
+      : renderedId;
+    if (!renderedEl) return;
+
+    var safeId = '';
+    if (renderedEl.id && renderedEl.id.indexOf('md-rendered-') === 0) {
+      safeId = renderedEl.id.slice('md-rendered-'.length);
+    } else {
+      var region = renderedEl.closest ? renderedEl.closest('.object-body-region') : null;
+      if (region && region.dataset && region.dataset.safeId) {
+        safeId = region.dataset.safeId;
+      }
+    }
+
+    var tocEl = safeId
+      ? document.getElementById('md-toc-' + safeId)
+      : (renderedEl.parentElement ? renderedEl.parentElement.querySelector('.object-toc') : null);
+    if (!tocEl) return;
+
+    var listEl = tocEl.querySelector('.object-toc-list');
+    var countEl = tocEl.querySelector('.object-toc-count');
+    if (!listEl) return;
+
+    var headings = renderedEl.querySelectorAll('h1, h2, h3, h4');
+    if (!headings || headings.length < 2) {
+      listEl.innerHTML = '';
+      if (countEl) countEl.textContent = '';
+      tocEl.hidden = true;
+      return;
+    }
+
+    listEl.innerHTML = '';
+    var usedSlugs = {};
+    for (var i = 0; i < headings.length; i++) {
+      var h = headings[i];
+      var label = (h.textContent || '').trim();
+      if (!label) continue;
+      var level = parseInt(h.tagName.charAt(1), 10);
+      if (isNaN(level) || level < 1 || level > 4) level = 2;
+
+      var slug = _slugifyHeading(label, i + 1);
+      var count = (usedSlugs[slug] || 0) + 1;
+      usedSlugs[slug] = count;
+      if (count > 1) slug = slug + '-' + count;
+
+      var anchorId = 'toc-' + (safeId || 'doc') + '-' + slug;
+      h.id = anchorId;
+
+      var li = document.createElement('li');
+      li.className = 'object-toc-item object-toc-item--h' + level;
+
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'object-toc-link';
+      btn.setAttribute('data-toc-target', anchorId);
+      btn.setAttribute('data-toc-level', String(level));
+      btn.textContent = label;
+
+      li.appendChild(btn);
+      listEl.appendChild(li);
+    }
+
+    if (listEl.children.length < 2) {
+      listEl.innerHTML = '';
+      if (countEl) countEl.textContent = '';
+      tocEl.hidden = true;
+      return;
+    }
+
+    if (countEl) countEl.textContent = String(listEl.children.length);
+    tocEl.hidden = false;
+    if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+      lucide.createIcons({ root: tocEl });
+    }
+  }
+
+  if (!window.SemPKM._tocClickInit) {
+    window.SemPKM._tocClickInit = true;
+    document.addEventListener('click', function (e) {
+      if (!e.target || typeof e.target.closest !== 'function') return;
+      var tocBtn = e.target.closest('.object-toc-link[data-toc-target]');
+      if (!tocBtn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      var targetId = tocBtn.getAttribute('data-toc-target');
+      if (!targetId) return;
+      var headingEl = document.getElementById(targetId);
+      if (!headingEl) return;
+      var tocEl = tocBtn.closest('.object-toc');
+      if (tocEl) {
+        tocEl.querySelectorAll('.object-toc-link.is-active').forEach(function (el) {
+          el.classList.remove('is-active');
+        });
+      }
+      tocBtn.classList.add('is-active');
+      if (typeof headingEl.scrollIntoView === 'function') {
+        headingEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+  }
+
+  window.SemPKM.buildObjectToc = buildObjectToc;
   window.SemPKM.toggleObjectMode = toggleObjectMode;
   window.SemPKM.enterBodyEdit = enterBodyEdit;
   window.SemPKM.exitBodyEdit = exitBodyEdit;

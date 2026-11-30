@@ -69,6 +69,34 @@ function _getEditorTheme(EditorView) {
 // Track active editor instances by object IRI
 var editors = {};
 
+/**
+ * Compute live word and character counts for Markdown editor content.
+ *
+ * @param {string} text
+ * @returns {{ words: number, chars: number }}
+ */
+export function computeWordAndCharCount(text) {
+  var raw = typeof text === 'string' ? text : '';
+  var trimmed = raw.trim();
+  var words = trimmed ? trimmed.split(/\s+/).length : 0;
+  return { words: words, chars: raw.length };
+}
+
+/**
+ * Format word and character counts for display in the editor status bar.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+export function formatWordAndCharCount(text) {
+  var counts = computeWordAndCharCount(text);
+  return (
+    counts.words + (counts.words === 1 ? ' word' : ' words') +
+    ' \u00B7 ' +
+    counts.chars + (counts.chars === 1 ? ' char' : ' chars')
+  );
+}
+
 // ---------------------------------------------------------------------------
 // [[wikilink]] Autocomplete Helpers & Floating Controller
 // ---------------------------------------------------------------------------
@@ -668,6 +696,19 @@ export function initEditor(containerId, initialContent, objectIri) {
   var savedContent = initialContent || '';
   var wikilinkCtrl = _createWikilinkController();
 
+  var editorSection = container.closest ? container.closest('.object-body-editor') : null;
+  var wordCountEl = editorSection ? editorSection.querySelector('.editor-word-count') : null;
+  function _updateWordCount(text) {
+    if (!wordCountEl) {
+      var sec = container.closest ? container.closest('.object-body-editor') : null;
+      wordCountEl = sec ? sec.querySelector('.editor-word-count') : null;
+    }
+    if (wordCountEl) {
+      wordCountEl.textContent = formatWordAndCharCount(text);
+    }
+  }
+  _updateWordCount(savedContent);
+
   var extensions = [
     basicSetup,
     markdown(),
@@ -717,10 +758,11 @@ export function initEditor(containerId, initialContent, objectIri) {
         }
       }
     ]),
-    // Update listener: track dirty state + trigger [[wikilink]] autocomplete
+    // Update listener: track dirty state, live word/char count + trigger [[wikilink]] autocomplete
     EditorView.updateListener.of(function (update) {
       if (update.docChanged) {
         var currentContent = update.state.doc.toString();
+        _updateWordCount(currentContent);
         if (currentContent !== view._sempkmSavedContent) {
           if (typeof window.SemPKM.markDirty === 'function') {
             window.SemPKM.markDirty(objectIri, 'body');
@@ -956,3 +998,5 @@ window.SemPKM.getEditor = getEditor;
 window.SemPKM.destroyEditor = destroyEditor;
 window.SemPKM.findWikilinkContext = findWikilinkContext;
 window.SemPKM.buildWikilinkInsert = buildWikilinkInsert;
+window.SemPKM.computeWordAndCharCount = computeWordAndCharCount;
+window.SemPKM.formatWordAndCharCount = formatWordAndCharCount;
