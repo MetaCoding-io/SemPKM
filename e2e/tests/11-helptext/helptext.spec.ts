@@ -29,24 +29,12 @@ test.describe('Edit Form Helptext', () => {
     await ownerPage.waitForSelector('.object-tab', { timeout: 10000 });
     await waitForIdle(ownerPage);
 
-    // Switch to edit mode via the mode toggle button
-    const toggleBtn = ownerPage.locator('.mode-toggle').first();
-    await toggleBtn.click();
-    await ownerPage.waitForSelector('.object-face-edit.face-visible', { timeout: 10000 });
+    // Open Edit Properties sheet
+    const editPropsBtn = ownerPage.locator('[data-testid="edit-properties-btn"]').first();
+    await expect(editPropsBtn).toBeVisible({ timeout: 5000 });
+    await editPropsBtn.click();
+    await expect(ownerPage.locator('[data-testid="properties-sheet"].is-open').first()).toBeVisible({ timeout: 10000 });
     await waitForIdle(ownerPage);
-
-    // Expand properties section (collapsed by default when object has body text)
-    const badge = ownerPage.locator('.properties-toggle-badge').first();
-    if (await badge.count() > 0) {
-      const expanded = await ownerPage.locator('.properties-collapsible.expanded').count();
-      if (expanded === 0) {
-        await badge.click();
-        await ownerPage.waitForFunction(
-          () => document.querySelectorAll('.properties-collapsible.expanded').length > 0,
-          { timeout: 5000 },
-        );
-      }
-    }
   });
 
   test('edit form has helptext toggle', async ({ ownerPage }) => {

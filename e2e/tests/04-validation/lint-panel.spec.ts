@@ -173,30 +173,28 @@ test.describe('SHACL Validation & Lint Panel', () => {
       return await r.text();
     }, { timeout: 15000 }).toContain('lint-count-violations');
 
-    // 2. Open workspace and open the Note directly in edit mode
+    // 2. Open workspace and open the Note, then open Edit Properties sheet
     await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
 
     await ownerPage.evaluate((iri) => {
-      (window as any).SemPKM.openTab(iri, 'Untitled Note', 'edit');
+      (window as any).SemPKM.openTab(iri, 'Untitled Note', 'read');
     }, objectIri);
 
-    await expect(ownerPage.locator('.object-face-edit.face-visible')).toBeVisible({ timeout: 15000 });
+    await expect(ownerPage.locator('.object-surface')).toBeVisible({ timeout: 15000 });
     await expect(ownerPage.locator('#lint-content .lint-count-violations')).toBeVisible({ timeout: 15000 });
 
-    // Ensure properties panel inside edit face is expanded if collapsed
-    const propToggle = ownerPage.locator('.object-face-edit .properties-toggle-badge').first();
-    if (await propToggle.isVisible()) {
-      const expanded = await propToggle.getAttribute('aria-expanded');
-      if (expanded === 'false') await propToggle.click();
-    }
+    const editPropsBtn = ownerPage.locator('[data-testid="edit-properties-btn"]').first();
+    await editPropsBtn.click();
+    const sheet = ownerPage.locator('[data-testid="properties-sheet"].is-open').first();
+    await expect(sheet).toBeVisible({ timeout: 10000 });
 
-    // 3. Fill the required Title field and save via UI (no page reload!)
-    const titleInput = ownerPage.locator('.object-face-edit input[name="http://purl.org/dc/terms/title"]').first();
+    // 3. Fill the required Title field and save via Properties Sheet Save button (no page reload!)
+    const titleInput = sheet.locator('input[name="http://purl.org/dc/terms/title"]').first();
     await expect(titleInput).toBeVisible({ timeout: 10000 });
     await titleInput.fill('SSE Auto-Refreshed Note');
 
-    const saveBtn = ownerPage.locator('.object-toolbar .btn-save').first();
+    const saveBtn = sheet.locator('[data-testid="properties-save-btn"]').first();
     await saveBtn.click();
 
     // 4. Without reloading, #lint-content must automatically refresh via lint:complete SSE event

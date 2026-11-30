@@ -73,7 +73,7 @@ test.describe('Object View Redesign – Body-First Layout', () => {
     await waitForIdle(ownerPage);
 
     // Markdown body should be visible immediately
-    const body = ownerPage.locator('.object-face-read .markdown-body').first();
+    const body = ownerPage.locator('.object-surface .markdown-body').first();
     await expect(body).toBeVisible({ timeout: 5000 });
 
     // Properties should be collapsed (no .expanded class)
@@ -196,7 +196,7 @@ test.describe('Object View Redesign – Empty Body & Edit Mode', () => {
     expect(hasPlaceholder || !hasBody).toBe(true);
   });
 
-  test('edit mode: body editor primary, properties collapsible', async ({ ownerPage }) => {
+  test('edit mode: body editor primary, properties collapsible and Edit Properties sheet available', async ({ ownerPage }) => {
     await ownerPage.goto(`${BASE_URL}/browser/`);
     await ownerPage.waitForSelector('[data-testid="workspace"]', { timeout: 15000 });
 
@@ -205,20 +205,24 @@ test.describe('Object View Redesign – Empty Body & Edit Mode', () => {
     await waitForIdle(ownerPage);
 
     // Editor section should be visible (body editor is primary in edit mode)
-    const editorSection = ownerPage.locator('.object-editor-section');
+    const editorSection = ownerPage.locator('[data-testid="object-body-editor"]');
     await expect(editorSection.first()).toBeVisible({ timeout: 5000 });
 
-    // Properties badge should be available in edit mode
+    // Properties badge should be available and expand inline read properties
     const badge = ownerPage.locator('.properties-toggle-badge');
     await expect(badge.first()).toBeVisible({ timeout: 5000 });
-
-    // Expand properties to access form
     await expandProperties(ownerPage);
-    const form = ownerPage.locator('[data-testid="object-form"]');
+    await expect(ownerPage.locator('.object-surface .properties-collapsible.expanded').first()).toBeVisible({ timeout: 5000 });
+
+    // Edit Properties button opens the slide-over SHACL form sheet
+    await ownerPage.locator('[data-testid="edit-properties-btn"]').first().click();
+    const sheet = ownerPage.locator('[data-testid="properties-sheet"]').first();
+    await expect(sheet).toBeVisible({ timeout: 5000 });
+    const form = sheet.locator('[data-testid="object-form"]');
     await expect(form).toBeVisible({ timeout: 5000 });
   });
 
-  test('shared collapse state: expand in read mode carries to edit mode', async ({ ownerPage }) => {
+  test('shared collapse state: expand in read mode stays expanded during inline body edit', async ({ ownerPage }) => {
     await ownerPage.goto(`${BASE_URL}/browser/`);
     await ownerPage.waitForSelector('[data-testid="workspace"]', { timeout: 15000 });
 
@@ -228,24 +232,23 @@ test.describe('Object View Redesign – Empty Body & Edit Mode', () => {
 
     // Expand properties in read mode
     await expandProperties(ownerPage);
-    const readProps = ownerPage.locator('.object-face-read .properties-collapsible.expanded');
-    await expect(readProps.first()).toBeAttached();
+    const readProps = ownerPage.locator('.object-surface .properties-collapsible.expanded');
+    await expect(readProps.first()).toBeVisible();
 
-    // Flip to edit mode
+    // Enter inline body edit mode
     const toggleBtn = ownerPage.locator('.mode-toggle').first();
     await toggleBtn.click();
-    await ownerPage.waitForSelector('.object-face-edit.face-visible', { timeout: 20000 });
+    await expect(ownerPage.locator('[data-testid="object-body-editor"]').first()).toBeVisible({ timeout: 20000 });
     await waitForIdle(ownerPage);
 
-    // Properties should also be expanded on the edit face
-    const editProps = ownerPage.locator('.object-face-edit .properties-collapsible.expanded');
-    await expect(editProps.first()).toBeAttached();
+    // Properties remain expanded above the inline body editor
+    await expect(ownerPage.locator('.object-surface .properties-collapsible.expanded').first()).toBeVisible();
   });
 });
 
 // ---------------------------------------------------------------------------
 
-test.describe('Object View Redesign – Toolbar & Flip Regression', () => {
+test.describe('Object View Redesign – Toolbar & Mode Toggle Regression', () => {
   test('toolbar layout: title left, controls right with type badge', async ({ ownerPage }) => {
     await ownerPage.goto(`${BASE_URL}/browser/`);
     await ownerPage.waitForSelector('[data-testid="workspace"]', { timeout: 15000 });
@@ -262,7 +265,8 @@ test.describe('Object View Redesign – Toolbar & Flip Regression', () => {
     const typeBadge = ownerPage.locator('.object-toolbar-type');
     await expect(typeBadge.first()).toBeVisible({ timeout: 5000 });
 
-    // Mode toggle (Edit button) should be visible
+    // Edit Properties & Mode toggle (Edit button) should be visible
+    await expect(ownerPage.locator('[data-testid="edit-properties-btn"]').first()).toBeVisible({ timeout: 5000 });
     const modeToggle = ownerPage.locator('.mode-toggle');
     await expect(modeToggle.first()).toBeVisible({ timeout: 5000 });
 
@@ -271,7 +275,7 @@ test.describe('Object View Redesign – Toolbar & Flip Regression', () => {
     await expect(propsBadge.first()).toBeVisible({ timeout: 5000 });
   });
 
-  test('3D flip to edit mode still works after redesign', async ({ ownerPage }) => {
+  test('click-to-edit mode toggle switches cleanly without 3D flip card', async ({ ownerPage }) => {
     await ownerPage.goto(`${BASE_URL}/browser/`);
     await ownerPage.waitForSelector('[data-testid="workspace"]', { timeout: 15000 });
 
@@ -279,24 +283,25 @@ test.describe('Object View Redesign – Toolbar & Flip Regression', () => {
     await ownerPage.waitForSelector('.object-tab', { timeout: 20000 });
     await waitForIdle(ownerPage);
 
-    // Click Edit to trigger 3D flip
+    // Zero 3D flip-card elements on object tab
+    expect(await ownerPage.locator('.object-tab .object-flip-container').count()).toBe(0);
+    expect(await ownerPage.locator('.object-tab .object-face').count()).toBe(0);
+
+    // Click Edit to enter inline body edit mode
     const toggleBtn = ownerPage.locator('.mode-toggle').first();
     await expect(toggleBtn).toHaveText('Edit');
     await toggleBtn.click();
 
-    // Edit face should become visible
-    await ownerPage.waitForSelector('.object-face-edit.face-visible', { timeout: 20000 });
+    await expect(ownerPage.locator('[data-testid="object-body-editor"]').first()).toBeVisible({ timeout: 20000 });
+    await expect(ownerPage.locator('[data-testid="object-body-read"]').first()).toBeHidden();
 
     // Toggle should now say "Cancel"
     await expect(toggleBtn).toHaveText('Cancel');
 
-    // Form should exist in DOM
-    const form = ownerPage.locator('[data-testid="object-form"]');
-    await expect(form).toBeAttached({ timeout: 5000 });
-
-    // Click Cancel to flip back
+    // Click Cancel to return to read view
     await toggleBtn.click();
-    await ownerPage.waitForSelector('.object-face-read:not(.face-hidden)', { timeout: 20000 });
+    await expect(ownerPage.locator('[data-testid="object-body-read"]').first()).toBeVisible({ timeout: 20000 });
+    await expect(ownerPage.locator('[data-testid="object-body-editor"]').first()).toBeHidden();
 
     // Should be back in read mode
     await expect(toggleBtn).toHaveText('Edit');

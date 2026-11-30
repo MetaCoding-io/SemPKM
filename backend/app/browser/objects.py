@@ -174,12 +174,12 @@ async def get_object(
     icon_svc: IconService = Depends(get_icon_service),
     db: AsyncSession = Depends(get_db_session),
 ):
-    """Render an object in the editor area with read-only view or edit form.
+    """Render an object in the editor area with click-to-edit body and properties sheet.
 
     Queries the object's current property values and body text from the
     triplestore, resolves its type, fetches SHACL form metadata, resolves
     reference labels and tooltips, and renders the object_tab.html with
-    flip container for read/edit mode switching.
+    in-place click-to-edit Markdown body and slide-over Edit Properties sheet.
     """
     _t0 = time.perf_counter()
 

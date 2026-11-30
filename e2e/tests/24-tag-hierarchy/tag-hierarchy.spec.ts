@@ -205,32 +205,16 @@ test.describe('Tag Hierarchy & Autocomplete', () => {
 
     expect(objectOpened).toBe(true);
 
-    // Switch to edit mode — click the "Edit" button (.mode-toggle)
-    const editBtn = ownerPage.locator('button.mode-toggle').first();
-    await expect(editBtn).toBeVisible({ timeout: 5000 });
-    await editBtn.click();
-    await ownerPage.waitForTimeout(2000);
+    // Open Edit Properties sheet — click the "Edit Properties" button
+    const editPropsBtn = ownerPage.locator('[data-testid="edit-properties-btn"]').first();
+    await expect(editPropsBtn).toBeVisible({ timeout: 5000 });
+    await editPropsBtn.click();
+    const sheet = ownerPage.locator('[data-testid="properties-sheet"].is-open').first();
+    await expect(sheet).toBeVisible({ timeout: 10000 });
     await waitForIdle(ownerPage);
 
-    // The edit face is now visible. Properties may be collapsed.
-    // Look for properties toggle badge and expand if collapsed.
-    const propsToggle = ownerPage.locator('.properties-toggle-badge').first();
-    const propsToggleExists = await propsToggle.count();
-    if (propsToggleExists > 0) {
-      // Check if the edit properties section is expanded
-      const editProps = ownerPage.locator('.object-face-edit .properties-collapsible');
-      const isExpanded = await editProps.evaluate(
-        (el) => el.classList.contains('expanded'),
-      ).catch(() => false);
-
-      if (!isExpanded) {
-        await propsToggle.click();
-        await ownerPage.waitForTimeout(500);
-      }
-    }
-
-    // Find the tag autocomplete input
-    const tagInput = ownerPage.locator(SEL.tagHierarchy.autocompleteInput).first();
+    // Find the tag autocomplete input inside the Properties Sheet
+    const tagInput = sheet.locator(SEL.tagHierarchy.autocompleteInput).first();
     await expect(tagInput).toBeVisible({ timeout: 10000 });
 
     // Clear any existing value first, then type slowly to trigger the

@@ -184,28 +184,27 @@ test.describe('SHACL Form Redesign (GH #91)', () => {
     expect(tabText).not.toContain('◁');
     expect(tabText).not.toContain('▷');
 
-    // Switch to edit mode
-    const toggleBtn = objectTab.locator('.mode-toggle').first();
-    const saveBtn = objectTab.locator('.btn-save').first();
+    // Open Edit Properties slide-over sheet
+    const editPropsBtn = objectTab.locator('[data-testid="edit-properties-btn"]').first();
+    const saveBtn = objectTab.locator('[data-testid="properties-save-btn"]').first();
+    const cancelBtn = objectTab.locator('[data-testid="properties-cancel-btn"]').first();
     const deleteBtn = objectTab.locator('.delete-btn').first();
 
-    await toggleBtn.click();
-    await ownerPage.waitForSelector('.object-face-edit.face-visible', { timeout: 10000 });
+    await editPropsBtn.click();
+    await expect(objectTab.locator('[data-testid="properties-sheet"].is-open')).toBeVisible({ timeout: 10000 });
     await waitForIdle(ownerPage);
 
-    await expandProperties(ownerPage);
-
-    // Edit form responsive width check (TOUR #21): inputs span edit face width without dead right half
+    // Edit form responsive width check (TOUR #21): inputs span Properties Sheet width without dead right half
     const editMetrics = await objectTab.evaluate((tab) => {
-      const editFace = tab.querySelector('.object-face-edit') as HTMLElement | null;
-      const container = tab.querySelector('.object-face-edit .object-form-container') as HTMLElement | null;
+      const sheetBody = tab.querySelector('.properties-sheet-body') as HTMLElement | null;
+      const container = tab.querySelector('.properties-sheet .object-form-container') as HTMLElement | null;
       const titleInput = container?.querySelector('input[type="text"]') as HTMLInputElement | null;
-      if (!editFace || !container || !titleInput) return null;
-      const efRect = editFace.getBoundingClientRect();
+      if (!sheetBody || !container || !titleInput) return null;
+      const sbRect = sheetBody.getBoundingClientRect();
       const cRect = container.getBoundingClientRect();
       const inRect = titleInput.getBoundingClientRect();
       return {
-        editFaceWidth: efRect.width,
+        sheetBodyWidth: sbRect.width,
         containerWidth: cRect.width,
         containerMaxWidth: getComputedStyle(container).maxWidth,
         inputWidth: inRect.width,
@@ -213,8 +212,8 @@ test.describe('SHACL Form Redesign (GH #91)', () => {
     });
     expect(editMetrics).not.toBeNull();
     expect(editMetrics!.containerMaxWidth).toBe('none');
-    expect(editMetrics!.containerWidth / editMetrics!.editFaceWidth).toBeGreaterThan(0.9);
-    expect(editMetrics!.inputWidth / editMetrics!.editFaceWidth).toBeGreaterThan(0.8);
+    expect(editMetrics!.containerWidth / editMetrics!.sheetBodyWidth).toBeGreaterThan(0.9);
+    expect(editMetrics!.inputWidth / editMetrics!.sheetBodyWidth).toBeGreaterThan(0.8);
 
     // Button semantics (C.1):
     // Save = single filled primary button (teal accent, non-transparent)
@@ -230,8 +229,9 @@ test.describe('SHACL Form Redesign (GH #91)', () => {
     expect(saveRgb[1]).toBeGreaterThan(saveRgb[0]); // Teal has G > R
 
     // Cancel = ghost/secondary button (transparent background, bordered)
-    await expect(toggleBtn).toHaveText('Cancel');
-    const cancelStyles = await toggleBtn.evaluate((el) => {
+    await expect(cancelBtn).toBeVisible();
+    await expect(cancelBtn).toHaveText('Cancel');
+    const cancelStyles = await cancelBtn.evaluate((el) => {
       const cs = getComputedStyle(el);
       return { bg: cs.backgroundColor, borderWidth: cs.borderTopWidth };
     });

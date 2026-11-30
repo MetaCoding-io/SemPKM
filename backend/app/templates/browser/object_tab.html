@@ -1,12 +1,13 @@
-{# Object tab: flip container with read-only front face and edit back face.
+{# Object tab: Click-to-Edit object view with in-place Markdown body editing
+   and explicit slide-over Edit Properties sheet (zero 3D flip-card compositing).
    Rendered as htmx partial for the center pane editor area.
    Accepts: form (NodeShapeForm), values (dict[str, list[str]]), ref_labels, ref_tooltips,
             object_iri, object_label, body_text, mode ("read" or "edit") #}
 
 {% set safe_id = object_iri | urlencode | replace('%', '_') %}
 {% set is_research_paper = (form and form.target_class == 'urn:sempkm:model:research:Paper') %}
-<div class="object-tab" data-object-iri="{{ object_iri }}">
-  {# Toolbar: properties badge + mode toggle + save button #}
+<div class="object-tab" data-object-iri="{{ object_iri }}" data-safe-id="{{ safe_id }}">
+  {# Toolbar: title + type badge + integrations + properties + Edit Properties + Edit/Save #}
   <div class="object-toolbar">
     <span class="object-toolbar-title">{{ object_label }}</span>
     {% if object_type_label %}
@@ -99,6 +100,23 @@
       </button>
       {% endif %}
 
+      {% if form %}
+      <button type="button"
+              class="btn btn-sm btn-secondary edit-properties-btn"
+              id="edit-props-btn-{{ safe_id }}"
+              data-action="call"
+              data-fn="togglePropertiesSheet"
+              data-arg0="{{ safe_id }}"
+              data-arg1="{{ object_iri }}"
+              data-testid="edit-properties-btn"
+              aria-expanded="false"
+              aria-controls="props-sheet-{{ safe_id }}"
+              title="Edit structured SHACL properties">
+        <i data-lucide="sliders-horizontal"></i>
+        <span class="edit-properties-label">Edit Properties</span>
+      </button>
+      {% endif %}
+
       {% if is_research_paper %}
       <button type="button"
               class="btn btn-sm btn-secondary paper-reader-toggle"
@@ -118,87 +136,79 @@
               data-action="toggle-object-mode"
               data-safe-id="{{ safe_id }}"
               data-iri="{{ object_iri }}"
-              title="Toggle Edit (Alt+E)">
-        Edit
-      </button>
+              aria-pressed="{{ 'true' if mode == 'edit' else 'false' }}"
+              title="Toggle Body Edit (Alt+E)">{{ 'Cancel' if mode == 'edit' else 'Edit' }}</button>
       <button class="btn btn-sm btn-primary btn-save" id="save-btn-{{ safe_id }}"
-              data-action="save-current-object" title="Save (Alt+S)" style="display: none;">
-        Save
-      </button>
+              data-action="save-current-object"
+              title="Save (Alt+S)"{% if mode != 'edit' %} hidden{% endif %}>Save</button>
     </div>
   </div>
 
-  {# Flip container: read face (front) and edit face (back) #}
-  <div class="object-flip-container" id="flip-{{ safe_id }}" data-mode="{{ mode }}" data-edit-initialized="false">
-    <div class="object-flip-inner" id="flip-inner-{{ safe_id }}">
-      <!-- Read-only face (front) -->
-      <div class="object-face object-face-read{% if mode != 'edit' %} face-visible{% endif %}"{% if mode == 'edit' %} inert{% endif %}>
-        {% include "browser/object_read.html" %}
-      </div>
-      <!-- Edit face (back, inert when hidden so Tab focus never leaks into hidden inputs) -->
-      <div class="object-face object-face-edit{% if mode == 'edit' %} face-visible{% endif %}"{% if mode != 'edit' %} inert{% endif %}>
-        <div class="properties-collapsible" id="edit-props-{{ safe_id }}">
-          <div class="properties-inner">
-            <div class="object-form-section" id="form-section-{{ safe_id }}">
-              {% if form %}
-              {% include "forms/object_form.html" %}
-              {% else %}
-              <div class="form-empty">
-                <p>No form schema available for this object type.</p>
-              </div>
-              {% endif %}
-            </div>
-          </div>
-        </div>
-        <div class="object-editor-section" id="editor-section-{{ safe_id }}">
-          <div class="editor-toolbar" role="toolbar" aria-label="Markdown formatting">
-            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="bold" title="Bold (Ctrl+B)" aria-label="Bold"><i data-lucide="bold"></i></button>
-            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i data-lucide="italic"></i></button>
-            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="heading" title="Heading" aria-label="Heading"><i data-lucide="heading-2"></i></button>
-            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="list" title="Bullet list" aria-label="Bullet list"><i data-lucide="list"></i></button>
-            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="ordered-list" title="Numbered list" aria-label="Numbered list"><i data-lucide="list-ordered"></i></button>
-            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="quote" title="Blockquote" aria-label="Blockquote"><i data-lucide="quote"></i></button>
-            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="code" title="Inline code" aria-label="Inline code"><i data-lucide="code"></i></button>
-            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="link" title="Insert link" aria-label="Insert link"><i data-lucide="link"></i></button>
-            <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="link-to-object" title="Link to object ([[)" aria-label="Link to object"><i data-lucide="file-symlink"></i></button>
-            <span class="editor-toolbar-separator"></span>
-            <span class="editor-status" id="editor-status-{{ safe_id }}"></span>
-          </div>
-          <div class="editor-skeleton" id="skeleton-{{ safe_id }}">
-            <div class="skeleton-line" style="width: 80%"></div>
-            <div class="skeleton-line" style="width: 60%"></div>
-            <div class="skeleton-line" style="width: 90%"></div>
-            <div class="skeleton-line" style="width: 45%"></div>
-            <div class="skeleton-line" style="width: 70%"></div>
-          </div>
-          <div class="codemirror-container" id="body-editor-{{ safe_id }}"
-               data-object-iri="{{ object_iri }}"
-               data-body-predicate="{{ body_predicate | default('urn:sempkm:body') }}"
-               data-initial-content="{{ body_text | e }}"></div>
-          <textarea class="body-fallback" id="body-fallback-{{ safe_id }}"
-                    data-object-iri="{{ object_iri }}"
-                    data-body-predicate="{{ body_predicate | default('urn:sempkm:body') }}">{{ body_text | e }}</textarea>
-        </div>
-      </div>
+  {# Stage below toolbar: flat reading/writing surface + scoped slide-over Edit Properties sheet #}
+  <div class="object-stage">
+    <div class="object-surface" id="object-surface-{{ safe_id }}" data-mode="{{ mode }}" data-edit-initialized="false">
+      {% include "browser/object_read.html" %}
     </div>
+
+    {% if form %}
+    <div class="properties-sheet-backdrop"
+         id="props-sheet-backdrop-{{ safe_id }}"
+         data-action="call"
+         data-fn="closePropertiesSheet"
+         data-arg0="{{ safe_id }}"
+         data-arg1="{{ object_iri }}"
+         hidden></div>
+    <aside class="properties-sheet"
+           id="props-sheet-{{ safe_id }}"
+           role="dialog"
+           aria-modal="false"
+           aria-label="Edit Properties: {{ object_label }}"
+           data-object-iri="{{ object_iri }}"
+           data-safe-id="{{ safe_id }}"
+           data-testid="properties-sheet"
+           hidden
+           inert>
+      <div class="properties-sheet-header">
+        <div class="properties-sheet-title-group">
+          <span class="properties-sheet-eyebrow">Properties</span>
+          <h3 class="properties-sheet-title">{{ object_label }}</h3>
+        </div>
+        <button type="button"
+                class="properties-sheet-close"
+                data-action="call"
+                data-fn="closePropertiesSheet"
+                data-arg0="{{ safe_id }}"
+                data-arg1="{{ object_iri }}"
+                aria-label="Close properties panel"
+                title="Close (Esc)">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="properties-sheet-body">
+        <div class="object-form-section" id="form-section-{{ safe_id }}">
+          {% include "forms/object_form.html" %}
+        </div>
+      </div>
+      <div class="properties-sheet-footer">
+        <button type="button"
+                class="btn btn-ghost properties-sheet-cancel"
+                data-action="call"
+                data-fn="closePropertiesSheet"
+                data-arg0="{{ safe_id }}"
+                data-arg1="{{ object_iri }}"
+                data-testid="properties-cancel-btn">Cancel</button>
+        <button type="button"
+                class="btn btn-primary properties-sheet-save"
+                data-action="call"
+                data-fn="savePropertiesSheet"
+                data-arg0="{{ safe_id }}"
+                data-arg1="{{ object_iri }}"
+                data-testid="properties-save-btn">Save</button>
+      </div>
+    </aside>
+    {% endif %}
   </div>
 </div>
-
-<style>
-  /* Inline critical styles for the edit face layout */
-  .body-fallback {
-    display: none;
-    width: 100%;
-    height: 100%;
-    min-height: 160px;
-    border: 1px solid var(--color-border, #e0e0e0);
-    border-top: none;
-    padding: 10px;
-    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-    font-size: 0.85rem;
-    resize: vertical;
-  }
-</style>
 
 <script>
   (function() {
@@ -249,21 +259,14 @@
 
   window.SemPKM.toggleProperties = function(safeId, objectIri) {
     var readProps = document.getElementById('read-props-' + safeId);
-    var editProps = document.getElementById('edit-props-' + safeId);
     var badge = document.getElementById('props-toggle-' + safeId);
 
-    var isExpanded = (readProps && readProps.classList.contains('expanded')) ||
-                     (editProps && editProps.classList.contains('expanded'));
+    var isExpanded = !!(readProps && readProps.classList.contains('expanded'));
     var newCollapsed = isExpanded;
 
-    [readProps, editProps].forEach(function(el) {
-      if (!el) return;
-      if (newCollapsed) {
-        el.classList.remove('expanded');
-      } else {
-        el.classList.add('expanded');
-      }
-    });
+    if (readProps) {
+      readProps.classList.toggle('expanded', !newCollapsed);
+    }
 
     if (badge) {
       badge.classList.toggle('is-expanded', !newCollapsed);
@@ -286,16 +289,8 @@
     }
 
     var readProps = document.getElementById('read-props-' + safeId);
-    var editProps = document.getElementById('edit-props-' + safeId);
-
-    if (!collapsed) {
-      [readProps, editProps].forEach(function(el) {
-        if (el) el.classList.add('expanded');
-      });
-    } else {
-      [readProps, editProps].forEach(function(el) {
-        if (el) el.classList.remove('expanded');
-      });
+    if (readProps) {
+      readProps.classList.toggle('expanded', !collapsed);
     }
 
     var badge = document.getElementById('props-toggle-' + safeId);
@@ -312,9 +307,8 @@
   (function() {
     var safeId = '{{ safe_id }}';
     var containerId = 'body-editor-' + safeId;
-    var formId = 'form-section-' + safeId;
-    var editorId = 'editor-section-' + safeId;
     var fallbackId = 'body-fallback-' + safeId;
+    var skeletonId = 'skeleton-' + safeId;
 
     var tabEl = document.querySelector('.object-tab[data-object-iri="{{ object_iri }}"]');
     if (tabEl && typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
@@ -337,13 +331,22 @@
         });
       });
     }
-    var skeletonId = 'skeleton-' + safeId;
 
-    // Store deferred initialization function for edit mode
-    window['_initEditMode_' + safeId] = function() {
-      var flipContainer = document.getElementById('flip-' + safeId);
-      if (!flipContainer || flipContainer.dataset.editInitialized === 'true') return;
-      flipContainer.dataset.editInitialized = 'true';
+    // Store deferred initialization function for inline body edit mode
+    window['_initEditMode_' + safeId] = function(shouldFocus) {
+      var surface = document.getElementById('object-surface-' + safeId);
+      if (!surface) return;
+      if (surface.dataset.editInitialized === 'true') {
+        if (shouldFocus && typeof SemPKM.getEditor === 'function') {
+          var existingView = SemPKM.getEditor('{{ object_iri }}');
+          if (existingView) {
+            if (typeof existingView.requestMeasure === 'function') existingView.requestMeasure();
+            existingView.focus();
+          }
+        }
+        return;
+      }
+      surface.dataset.editInitialized = 'true';
 
       function initBodyEditor() {
         var container = document.getElementById(containerId);
@@ -353,7 +356,14 @@
         var objectIri = container.dataset.objectIri || '';
 
         if (typeof SemPKM.initEditor === 'function' && window.CM_Markdown) {
-          return !!SemPKM.initEditor(containerId, initialContent, objectIri);
+          var view = SemPKM.initEditor(containerId, initialContent, objectIri);
+          if (view && shouldFocus) {
+            setTimeout(function() {
+              if (typeof view.requestMeasure === 'function') view.requestMeasure();
+              view.focus();
+            }, 0);
+          }
+          return !!view;
         }
         return false;
       }
@@ -371,9 +381,10 @@
         fallback.parentNode.insertBefore(msg, fallback);
 
         fallback.style.display = 'block';
+        if (shouldFocus) fallback.focus();
         fallback.addEventListener('input', function () {
           if (typeof SemPKM.markDirty === 'function') {
-            SemPKM.markDirty(fallback.dataset.objectIri || '');
+            SemPKM.markDirty(fallback.dataset.objectIri || '', 'body');
           }
         });
       }
@@ -424,15 +435,9 @@
     var hasBody = {{ 'true' if (body_text and body_text.strip()) or bp_inline else 'false' }};
     SemPKM.initPropertiesState(safeId, '{{ object_iri }}', hasBody);
 
-    // If mode is 'edit' (e.g., newly created objects), initialize immediately
+    // If mode is 'edit' (e.g., newly created objects), initialize inline body editor immediately
     {% if mode == 'edit' %}
-    var flipInner = document.getElementById('flip-inner-' + safeId);
-    if (flipInner) flipInner.classList.add('flipped');
-    var toggleBtn = document.getElementById('mode-toggle-' + safeId);
-    if (toggleBtn) { toggleBtn.textContent = 'Cancel'; }
-    var saveBtn = document.getElementById('save-btn-' + safeId);
-    if (saveBtn) saveBtn.style.display = '';
-    window['_initEditMode_' + safeId]();
+    window['_initEditMode_' + safeId](true);
     {% endif %}
   })();
 </script>

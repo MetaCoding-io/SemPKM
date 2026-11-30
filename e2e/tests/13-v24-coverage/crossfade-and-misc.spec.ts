@@ -11,8 +11,8 @@ import { SEED, TYPES } from '../../fixtures/seed-data';
 import { waitForIdle, waitForWorkspace } from '../../helpers/wait-for';
 import { openObjectTab } from '../../helpers/dockview';
 
-test.describe('Read/Edit Crossfade Toggle', () => {
-  test('crossfade toggle switches to edit mode', async ({ ownerPage }) => {
+test.describe('Click-to-Edit Inline Mode Toggle (Zero 3D Flip)', () => {
+  test('mode toggle switches cleanly to inline body editor', async ({ ownerPage }) => {
     await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
 
@@ -24,17 +24,17 @@ test.describe('Read/Edit Crossfade Toggle', () => {
     await expect(toggleBtn).toBeVisible({ timeout: 5000 });
     await toggleBtn.click();
 
-    // Wait for flip-inner to have .flipped class (crossfade: edit face gets opacity:1)
-    await ownerPage.waitForSelector('.object-flip-inner.flipped', { timeout: 10000 });
+    // Wait for inline body editor to become visible
+    await expect(ownerPage.locator('[data-testid="object-body-editor"]').first()).toBeVisible({ timeout: 10000 });
 
     // Toggle text should now be "Cancel"
     await expect(toggleBtn).toHaveText('Cancel');
 
-    // Edit form should be present
+    // Edit form should exist inside the Edit Properties sheet
     await expect(ownerPage.locator('[data-testid="object-form"]')).toBeAttached();
   });
 
-  test('crossfade toggle returns to read mode', async ({ ownerPage }) => {
+  test('mode toggle returns to read mode', async ({ ownerPage }) => {
     await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
 
@@ -45,19 +45,14 @@ test.describe('Read/Edit Crossfade Toggle', () => {
     const toggleBtn = ownerPage.locator('.mode-toggle').first();
     await expect(toggleBtn).toBeVisible({ timeout: 5000 });
     await toggleBtn.click();
-    await ownerPage.waitForSelector('.object-flip-inner.flipped', { timeout: 10000 });
+    await expect(ownerPage.locator('[data-testid="object-body-editor"]').first()).toBeVisible({ timeout: 10000 });
 
     // Click Cancel to return to read mode
     await toggleBtn.click();
 
-    // Wait for flipped class to be removed (read face becomes visible via opacity)
-    await ownerPage.waitForFunction(
-      () => {
-        const inner = document.querySelector('.object-flip-inner');
-        return inner && !inner.classList.contains('flipped');
-      },
-      { timeout: 10000 },
-    );
+    // Wait for body read view to become visible again
+    await expect(ownerPage.locator('[data-testid="object-body-read"]').first()).toBeVisible({ timeout: 10000 });
+    await expect(ownerPage.locator('[data-testid="object-body-editor"]').first()).toBeHidden();
 
     // Toggle text should be "Edit" again
     await expect(toggleBtn).toHaveText('Edit');
@@ -66,31 +61,26 @@ test.describe('Read/Edit Crossfade Toggle', () => {
     await expect(ownerPage.locator('.markdown-body').first()).toBeVisible({ timeout: 5000 });
   });
 
-  test('crossfade uses opacity transition not 3D transform', async ({ ownerPage }) => {
+  test('object tab uses flat click-to-edit surface without 3D transform or flip-card overlay', async ({ ownerPage }) => {
     await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
 
     await openObjectTab(ownerPage, SEED.notes.architecture.iri, SEED.notes.architecture.title);
     await waitForIdle(ownerPage);
 
-    // Check that .object-flip-container does NOT use preserve-3d
-    const transformStyle = await ownerPage.evaluate(() => {
-      const container = document.querySelector('.object-flip-container');
-      if (!container) return 'not-found';
-      return getComputedStyle(container).transformStyle;
+    const layoutCheck = await ownerPage.evaluate(() => {
+      const tab = document.querySelector('.object-tab');
+      const surface = tab?.querySelector('.object-surface');
+      const flipContainers = tab ? tab.querySelectorAll('.object-flip-container, .object-flip-inner, .object-face').length : -1;
+      return {
+        hasSurface: !!surface,
+        transformStyle: surface ? getComputedStyle(surface).transformStyle : '',
+        flipContainers,
+      };
     });
-    expect(transformStyle).not.toBe('preserve-3d');
-
-    // Check that faces use opacity for transitions
-    const usesOpacity = await ownerPage.evaluate(() => {
-      const readFace = document.querySelector('.object-face-read');
-      const editFace = document.querySelector('.object-face-edit');
-      if (!readFace || !editFace) return false;
-      const readTransition = getComputedStyle(readFace).transition;
-      const editTransition = getComputedStyle(editFace).transition;
-      return readTransition.includes('opacity') || editTransition.includes('opacity');
-    });
-    expect(usesOpacity).toBe(true);
+    expect(layoutCheck.hasSurface).toBe(true);
+    expect(layoutCheck.transformStyle).not.toBe('preserve-3d');
+    expect(layoutCheck.flipContainers).toBe(0);
   });
 });
 
