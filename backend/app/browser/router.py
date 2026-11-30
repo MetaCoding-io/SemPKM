@@ -10,6 +10,7 @@ from fastapi import APIRouter
 from app.ontology.router import ontology_router
 
 from .apps import apps_router
+from .attachments import attachments_router
 from .comments import comments_router
 from .daily_notes import daily_notes_router
 from .events import events_router
@@ -25,11 +26,12 @@ from .workspace import workspace_router
 
 _browser_router = APIRouter(prefix="/browser", tags=["browser"])
 
-# Include order: ontology, comments, sparql-result, apps, and quickwins before
-# objects because objects_router has catch-all :path patterns that would consume
-# their URLs.
+# Include order: settings, ontology, attachments, comments, sparql-result, apps,
+# and quickwins before objects because objects_router has catch-all :path
+# patterns that would consume their URLs.
 _browser_router.include_router(settings_router)
 _browser_router.include_router(ontology_router)
+_browser_router.include_router(attachments_router)
 _browser_router.include_router(comments_router)
 _browser_router.include_router(sparql_result_router)
 _browser_router.include_router(apps_router)
