@@ -51,7 +51,7 @@
     {
       "id": "gh-68",
       "priority": "P0",
-      "status": "in_progress",
+      "status": "done",
       "source": "GitHub",
       "ref": "GH #68",
       "gh_issue": 68,
@@ -60,12 +60,12 @@
       "branch": "agent/setup-infra-w4",
       "title": "Setup wizard refuses instance configuration on every fresh install",
       "note": "Sentinel triple guard matches SemPKM's own sentinel, blocking fresh instance configuration.",
-      "next_action": "Fix sentinel guard + add fresh-install E2E test"
+      "next_action": "Done in 527d3567"
     },
     {
       "id": "gh-69",
       "priority": "P0",
-      "status": "in_progress",
+      "status": "done",
       "source": "GitHub",
       "ref": "GH #69",
       "gh_issue": 69,
@@ -74,7 +74,7 @@
       "branch": "agent/setup-infra-w4",
       "title": "Basic PKM starter auto-installs seed data before setup wizard runs",
       "note": "Seed data lands under default namespace before user picks domain/base namespace.",
-      "next_action": "Defer starter seed until setup completes (pair with #68)"
+      "next_action": "Done in 527d3567"
     },
     {
       "id": "gh-71",

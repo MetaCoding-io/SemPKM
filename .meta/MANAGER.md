@@ -9,8 +9,8 @@
 | Metric | Value | Notes |
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
-| **Active Backlog Items** | **42** open · **3** in progress · **15** done | P0: 4, P1: 16, P2: 9, P3: 13 |
-| **Tracked Open GitHub Issues** | **20** | Just-in-time issues opened when dispatching unfiled items |
+| **Active Backlog Items** | **40** open · **1** in progress · **17** done | P0: 2, P1: 16, P2: 9, P3: 13 |
+| **Tracked Open GitHub Issues** | **18** | Just-in-time issues opened when dispatching unfiled items |
 | **TOUR.md Walkthrough** | **58 / 158** (37%) | 100 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
 | **Last Synced** | `2026-11-29` | Integration: `develop` · Prod: `main` |
@@ -21,7 +21,7 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 
 | Lane | State | File Ownership | Active Queue | Top Next Candidates |
 |---|---|---|---|---|
-| `setup-infra` | 🟡 Busy (GH #68, GH #69) | Setup wizard, startup seed hooks, docker-compose, auth bootstrap | 4 | `P1` GH #70: Setup wizard: Custom domain cannot express a namespace pat; `P1` GH #72: Let users skip seed data when installing a Mental Model (U |
+| `setup-infra` | 🟢 Free | Setup wizard, startup seed hooks, docker-compose, auth bootstrap | 2 | `P1` GH #70: Setup wizard: Custom domain cannot express a namespace pat; `P1` GH #72: Let users skip seed data when installing a Mental Model (U |
 | `app-sdk` | 🟢 Free | backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/ | 8 | `P0` GH #14: sempkm_app_sdk: StateClient/SettingsClient post SPARQL UPD; `P0` GH #15: rss-reader: object.create passes iri that server silently  |
 | `backend-rdf` | 🟢 Free | backend/app/services/validation.py, backend/app/models/, models/, importers | 7 | `P1` Wave 3 Audit: Obsidian import_page() omits warning_categories when reloa; `P1` TOUR #75: Dead view->class reference-integrity check in model valida |
 | `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 2 | `P1` WORKSPACE-UI-POLISH + TOUR #18,#21,#22: Create/Edit Object SHACL Form visual redesign; `P3` WORKSPACE-UI-POLISH D.7: Click-to-edit object view (replace 3D flip card Read/Edit  |
@@ -34,12 +34,10 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 
 ## Prioritized Backlog
 
-### P0 — Fix Now (First-Run, App SDK & Validation Trust) (4)
+### P0 — Fix Now (First-Run, App SDK & Validation Trust) (2)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
-| 🟡 In Progress | [GH #68](https://github.com/MetaCoding-io/SemPKM/issues/68) | `setup-infra` | **Setup wizard refuses instance configuration on every fresh install** | Fix sentinel guard + add fresh-install E2E test |
-| 🟡 In Progress | [GH #69](https://github.com/MetaCoding-io/SemPKM/issues/69) | `setup-infra` | **Basic PKM starter auto-installs seed data before setup wizard runs** | Defer starter seed until setup completes (pair with #68) |
 | ⚪ Open | [GH #14](https://github.com/MetaCoding-io/SemPKM/issues/14) | `app-sdk` | **sempkm_app_sdk: StateClient/SettingsClient post SPARQL UPDATE to query-only /api/sparql** | Route app state writes to dedicated state endpoint |
 | ⚪ Open | [GH #15](https://github.com/MetaCoding-io/SemPKM/issues/15) | `app-sdk` | **rss-reader: object.create passes iri that server silently ignores** | Fix alongside #17 deterministic IRI / upsert |
 
@@ -96,8 +94,10 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | ⚪ Open | `QUEUE.md + newms.txt` | `views-graph` | **Block-Based Custom Multi-Object SHACL Forms & Widget Library** | Schedule after SHACL form redesign |
 | ⚪ Open | `docs/research/web-components-for-mental-models.md` | `views-graph` | **Web Components / Custom Renderers packaged inside Mental Models** | Future extensibility epic |
 
-### Completed Since Transition (15)
+### Completed Since Transition (17)
 
+- ✅ [GH #68](https://github.com/MetaCoding-io/SemPKM/issues/68) — Setup wizard refuses instance configuration on every fresh install
+- ✅ [GH #69](https://github.com/MetaCoding-io/SemPKM/issues/69) — Basic PKM starter auto-installs seed data before setup wizard runs
 - ✅ [GH #71](https://github.com/MetaCoding-io/SemPKM/issues/71) — POST /api/commands with empty batch still records an event
 - ✅ [GH #12](https://github.com/MetaCoding-io/SemPKM/issues/12) — sempkm_app_sdk: CommandClient.execute() sends payload rejected by POST /api/commands
 - ✅ [GH #13](https://github.com/MetaCoding-io/SemPKM/issues/13) — sempkm_app_sdk: ctx.graph checks sparql_read permission manifest cannot express
