@@ -429,7 +429,7 @@
     {
       "id": "gh-53",
       "priority": "P2",
-      "status": "in_progress",
+      "status": "done",
       "source": "GitHub",
       "ref": "GH #53 · prof-alignment.md",
       "gh_issue": 53,
@@ -443,7 +443,7 @@
     {
       "id": "gh-29",
       "priority": "P2",
-      "status": "in_progress",
+      "status": "done",
       "source": "GitHub",
       "ref": "GH #29",
       "gh_issue": 29,
@@ -457,7 +457,7 @@
     {
       "id": "gh-16",
       "priority": "P2",
-      "status": "in_progress",
+      "status": "done",
       "source": "GitHub",
       "ref": "GH #16",
       "gh_issue": 16,
