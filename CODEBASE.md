@@ -25,7 +25,7 @@ SemPKM/
 │   ├── app/                       # Application package (~39 modules, see tables below)
 │   ├── migrations/                # Alembic SQL migrations
 │   ├── ontologies/                # Bundled base ontologies (gist)
-│   ├── sdk/                       # sempkm-app-sdk package (App incl. @app.on_settings_changed, AppContext, CommandClient incl. get_body_hash/set_body/BodyConflictError, GraphClient, StateClient via /api/apps/{app_id}/state, SettingsClient, HttpClient)
+│   ├── sdk/                       # sempkm-app-sdk package (App incl. @app.on_settings_changed, AppContext, CommandClient incl. get_body_hash/set_body/BodyConflictError/idempotency_key, GraphClient, StateClient via /api/apps/{app_id}/state, SettingsClient, HttpClient)
 │   └── pyproject.toml             # Python dependencies
 ├── frontend/                      # Nginx static server + auth pages
 │   ├── static/css/                # CSS (theme tokens, workspace, per-view styles)
@@ -77,8 +77,8 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 
 | Module | Purpose |
 |--------|---------|
-| `commands` | Write command API (`POST /api/commands`, `POST /api/commands/bulk`, `GET /api/commands/body-hash`): non-empty batch validation, router, dispatcher with SHACL property-shape coercion (`ShapesService`) and `@slot:` batch type tracking + same-batch `object.delete` pending-insert pruning, typed handlers (`object.create` with optional deterministic `iri`, `object.upsert`, `object.patch`, `object.delete` with reversible triple snapshot & edge cascade, `body.set` & `body.diff` with optional `expected_hash` / `if_match` SHA-256 optimistic concurrency returning `409 Conflict`, `edge.create`, `edge.patch`), atomic `@slot:` batches |
-| `events` | Event store: immutable named graphs + current-state materialization, diff/undo support, unified multiplexed SSE bus (`events/stream.py` → `/api/events/stream`) |
+| `commands` | Write command API (`POST /api/commands`, `POST /api/commands/bulk`, `GET /api/commands/body-hash`): non-empty batch validation, optional per-principal `Idempotency-Key` / `idempotency_key` deduplication (`200` `idempotent_replay`, `409 Conflict` on payload mismatch with RDF4J fallback), router, dispatcher with SHACL property-shape coercion (`ShapesService`) and `@slot:` batch type tracking + same-batch `object.delete` pending-insert pruning, typed handlers (`object.create` with optional deterministic `iri`, `object.upsert`, `object.patch`, `object.delete` with reversible triple snapshot & edge cascade, `body.set` & `body.diff` with optional `expected_hash` / `if_match` SHA-256 optimistic concurrency returning `409 Conflict`, `edge.create`, `edge.patch`), atomic `@slot:` batches |
+| `events` | Event store: immutable named graphs with monotonic `sempkm:sequence` (`xsd:integer`) hydrated on startup + current-state materialization, tie-safe `(sequence, event_iri)` cursor pagination, diff/undo support, rebuildable SQLite outbox (`events/outbox.py`, `events/outbox_router.py` → `/api/events/outbox/*`, `027_event_outbox.py`), unified multiplexed SSE bus (`events/stream.py` → `/api/events/stream`) |
 
 ### Services and Knowledge
 
@@ -219,7 +219,7 @@ Playwright specs under `e2e/tests/`, grouped by numbered directory (55+ director
 | `18`–`23` | Federation (UI + two-instance sync), explorer modes, favorites/tags/VFS explorer, comments, ontology viewer, class creation |
 | `24`–`30` | Tag hierarchy, browser extension, ops log, mental models + marketplace, event log, body diff, personas, API surface, app platform |
 | `31`–`47` | Sync apps (Linear, GitHub, Jira, Monday, Asana, Todoist, Google/Outlook/CalDAV calendars), RSS reader, business planning, dashboard blocks, copilot, PPV |
-| `50`–`99` | Hosted demo, browser history, media scheduler, Notion import, Workspace Home & Quick Capture (`61-workspace-home-capture/`), strict CSP (`62-csp-strict/`), Daily Notes (`63-daily-notes/`), PKM Part 2 (`64-pkm-part2/`), rate limiting |
+| `50`–`99` | Hosted demo, browser history, media scheduler, Notion import, Workspace Home & Quick Capture (`61-workspace-home-capture/`), strict CSP (`62-csp-strict/`), Daily Notes (`63-daily-notes/`), PKM Part 2 (`64-pkm-part2/`), Agents Phase 0 (`68-agents-phase0/`), rate limiting |
 | `screenshots/` | Marketing + guide screenshot capture (`capture.spec.ts`, `canvas-v2-capture.spec.ts`, `walkthrough-capture.spec.ts`) |
 
 **Run:** `cd e2e && npx playwright test --project=chromium` against the test stack (`docker compose -f docker-compose.test.yml up -d --build`, sequential, 1 worker). Federation specs need the federation stack (`--project=federation`).

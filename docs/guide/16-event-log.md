@@ -19,6 +19,7 @@ creation. The event records:
 
 | Metadata field    | Description                                                       | Example                              |
 |-------------------|-------------------------------------------------------------------|--------------------------------------|
+| Sequence          | Monotonic integer (`sempkm:sequence`) assigned at commit time     | `42`                                 |
 | Operation type    | The command that produced this event                              | `object.create`, `body.set`          |
 | Affected objects  | The IRI(s) of every object touched by this operation              | `https://example.org/data/Note/standup-notes` |
 | Timestamp         | UTC ISO 8601 datetime of when the event was committed             | `2026-02-24T14:32:07Z`               |
@@ -65,9 +66,20 @@ Each row in the timeline shows:
 
 The Event Log loads 50 events at a time. When more events are available, a
 **Load more** button appears at the bottom of the timeline. Clicking it
-appends the next page of events below the current list. Pagination uses cursor-based
-navigation (keyed on timestamps) rather than page numbers, so the list remains
-consistent even as new events arrive.
+appends the next page of events below the current list. Pagination orders
+events by `(sempkm:sequence DESC, timestamp DESC, event_iri DESC)` and uses
+tie-safe `(sequence, event_iri)` cursors so rapid bursts of events with
+identical timestamps are never skipped or duplicated.
+
+### Event Outbox (Derived Delivery Layer)
+
+While immutable event graphs in RDF4J remain the single source of truth,
+SemPKM also maintains a rebuildable SQLite event outbox (`event_subscriptions`
+and `event_deliveries`) for durable consumer cursors, delivery leases, retries,
+and dead-letter tracking. Admin/owner API endpoints under `/api/events/outbox/*`
+allow registering subscriptions, polling new events, leasing/acknowledging
+deliveries, and dropping and rebuilding SQLite delivery records from the RDF4J
+ledger (`POST /api/events/outbox/rebuild`) without losing or reordering events.
 
 ---
 

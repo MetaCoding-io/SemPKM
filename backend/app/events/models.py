@@ -33,6 +33,13 @@ EVENT_DESCRIPTION = RDFS.label             # was SEMPKM.description
 EVENT_PERFORMED_BY = PROV.wasAssociatedWith      # was SEMPKM.performedBy
 EVENT_PERFORMED_BY_ROLE = SEMPKM.performedByRole  # no PROV-O equivalent (D090)
 
+# Monotonic sequence & idempotency metadata (Agents Epic Phase 0: GH #112, #113)
+EVENT_SEQUENCE = SEMPKM.sequence
+EVENT_IDEMPOTENCY_KEY = SEMPKM.idempotencyKey
+EVENT_PAYLOAD_HASH = SEMPKM.payloadHash
+EVENT_IDEMPOTENCY_PRINCIPAL = SEMPKM.idempotencyPrincipal
+EVENT_COMMAND_RESULTS = SEMPKM.commandResultsJson
+
 # System actor IRI for system-initiated operations
 SYSTEM_ACTOR_IRI = URIRef("urn:sempkm:system")
 

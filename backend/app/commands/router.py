@@ -5,7 +5,14 @@ batch are executed atomically via a single EventStore.commit() call
 (all-or-nothing transaction semantics per user decision).
 """
 
+import asyncio
+import hashlib
+import json
 import logging
+import weakref
+from collections import OrderedDict
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -28,9 +35,10 @@ from app.commands.schemas import (
 )
 from app.config import settings
 from app.dependencies import get_triplestore_client, get_validation_queue, get_webhook_service
-from app.events.store import EventStore, Operation
+from app.events.store import EventStore, Operation, get_client_repo_key
 from app.rdf.namespaces import SEMPKM
 from app.services.webhooks import WebhookService
+from app.sparql.builder import safe_iri, safe_literal
 from app.triplestore.client import TriplestoreClient
 from app.validation.queue import AsyncValidationQueue
 
@@ -202,6 +210,213 @@ def _command_error_response(exc: CommandError) -> JSONResponse:
     return JSONResponse(status_code=exc.status_code, content=content)
 
 
+# ---------------------------------------------------------------------------
+# Command idempotency (GH #113): per-principal key + payload hash deduplication
+# ---------------------------------------------------------------------------
+
+_IDEMPOTENCY_CACHE_MAX = 4096
+
+
+@dataclass
+class _IdempotencyRecord:
+    payload_hash: str
+    event_iri: str
+    timestamp: str
+    results: list[dict[str, str]]
+
+
+_idempotency_cache: OrderedDict[tuple[Any, str, str], _IdempotencyRecord] = OrderedDict()
+_idempotency_loop_locks: weakref.WeakKeyDictionary[
+    asyncio.AbstractEventLoop,
+    weakref.WeakValueDictionary[tuple[Any, str, str], asyncio.Lock],
+] = weakref.WeakKeyDictionary()
+
+
+def reset_idempotency_cache() -> None:
+    """Clear in-process idempotency cache (intended for unit tests)."""
+    _idempotency_cache.clear()
+
+
+def _get_idempotency_lock(cache_key: tuple[Any, str, str]) -> asyncio.Lock:
+    loop = asyncio.get_running_loop()
+    loop_map = _idempotency_loop_locks.get(loop)
+    if loop_map is None:
+        loop_map = weakref.WeakValueDictionary()
+        _idempotency_loop_locks[loop] = loop_map
+    lock = loop_map.get(cache_key)
+    if lock is None:
+        lock = asyncio.Lock()
+        loop_map[cache_key] = lock
+    return lock
+
+
+@asynccontextmanager
+async def _maybe_idempotency_lock(cache_key: tuple[Any, str, str] | None):
+    if cache_key is None:
+        yield
+        return
+    lock = _get_idempotency_lock(cache_key)
+    async with lock:
+        yield
+
+
+def _extract_idempotency_key(request: Request, body: Any) -> str | None:
+    """Extract and validate optional Idempotency-Key header and/or body field."""
+    header_raw = request.headers.get("Idempotency-Key")
+    header_key: str | None = None
+    if header_raw is not None:
+        if not header_raw.strip():
+            raise CommandError("Idempotency-Key header must not be empty", status_code=400)
+        header_key = header_raw.strip()
+
+    body_key: str | None = None
+    if isinstance(body, dict) and "idempotency_key" in body and body["idempotency_key"] is not None:
+        raw_val = body["idempotency_key"]
+        if not isinstance(raw_val, str) or not raw_val.strip():
+            raise CommandError("idempotency_key must be a non-empty string", status_code=400)
+        body_key = raw_val.strip()
+    elif isinstance(body, list):
+        found_keys: set[str] = set()
+        for item in body:
+            if isinstance(item, dict) and "idempotency_key" in item and item["idempotency_key"] is not None:
+                raw_val = item["idempotency_key"]
+                if not isinstance(raw_val, str) or not raw_val.strip():
+                    raise CommandError("idempotency_key must be a non-empty string", status_code=400)
+                found_keys.add(raw_val.strip())
+        if len(found_keys) > 1:
+            raise CommandError(
+                "Conflicting idempotency_key values within command batch", status_code=400
+            )
+        if len(found_keys) == 1:
+            body_key = next(iter(found_keys))
+
+    if header_key is not None and body_key is not None and header_key != body_key:
+        raise CommandError(
+            "Conflicting Idempotency-Key header and body idempotency_key",
+            status_code=400,
+        )
+
+    key = header_key if header_key is not None else body_key
+    if key is not None and len(key) > 512:
+        raise CommandError("idempotency_key exceeds maximum length of 512", status_code=400)
+    return key
+
+
+def _compute_command_payload_hash(
+    commands: list[Command], target_graph: str | None
+) -> str:
+    """Compute canonical SHA-256 hex digest of normalized commands and target_graph."""
+    canonical_obj = {
+        "target_graph": target_graph,
+        "commands": [cmd.model_dump(mode="json") for cmd in commands],
+    }
+    canonical_json = json.dumps(
+        canonical_obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    return hashlib.sha256(canonical_json.encode("utf-8")).hexdigest()
+
+
+def _cache_put_idempotency(
+    cache_key: tuple[Any, str, str], record: _IdempotencyRecord
+) -> None:
+    if cache_key in _idempotency_cache:
+        _idempotency_cache.move_to_end(cache_key)
+    _idempotency_cache[cache_key] = record
+    while len(_idempotency_cache) > _IDEMPOTENCY_CACHE_MAX:
+        _idempotency_cache.popitem(last=False)
+
+
+async def _lookup_idempotency_record(
+    client: TriplestoreClient,
+    cache_key: tuple[Any, str, str],
+    principal: str,
+    idempotency_key: str,
+) -> _IdempotencyRecord | None:
+    """Check fast in-process cache first, then fall back to RDF4J event metadata."""
+    cached = _idempotency_cache.get(cache_key)
+    if cached is not None:
+        _idempotency_cache.move_to_end(cache_key)
+        return cached
+
+    key_literal = safe_literal(idempotency_key)
+    principal_term = (
+        safe_iri(principal)
+        if principal.startswith(("urn:", "http://", "https://"))
+        else safe_literal(principal)
+    )
+    sparql = f"""PREFIX sempkm: <urn:sempkm:>
+PREFIX prov: <http://www.w3.org/ns/prov#>
+SELECT ?event ?timestamp ?payloadHash ?resultsJson ?opType (GROUP_CONCAT(STR(?affectedIRI); separator=",") AS ?affected)
+WHERE {{
+  GRAPH ?event {{
+    ?event a sempkm:Event ;
+           sempkm:idempotencyKey {key_literal} ;
+           sempkm:idempotencyPrincipal {principal_term} ;
+           sempkm:payloadHash ?payloadHash ;
+           prov:startedAtTime ?timestamp ;
+           sempkm:operationType ?opType .
+    OPTIONAL {{ ?event sempkm:commandResultsJson ?resultsJson }}
+    OPTIONAL {{ ?event sempkm:affectedIRI ?affectedIRI }}
+  }}
+  FILTER(STRSTARTS(STR(?event), "urn:sempkm:event:"))
+}}
+GROUP BY ?event ?timestamp ?payloadHash ?resultsJson ?opType
+LIMIT 1"""
+    try:
+        res = await client.query(sparql)
+    except Exception:
+        logger.warning("Idempotency RDF4J lookup failed", exc_info=True)
+        raise
+
+    if not isinstance(res, dict):
+        return None
+    bindings = res.get("results", {}).get("bindings", [])
+    if not bindings:
+        return None
+
+    row = bindings[0]
+    event_iri = row.get("event", {}).get("value")
+    timestamp = row.get("timestamp", {}).get("value", "")
+    stored_hash = row.get("payloadHash", {}).get("value")
+    if not event_iri or not stored_hash:
+        return None
+
+    results_list: list[dict[str, str]] = []
+    results_json = row.get("resultsJson", {}).get("value")
+    if results_json:
+        try:
+            parsed = json.loads(results_json)
+            if isinstance(parsed, list):
+                for item in parsed:
+                    if isinstance(item, dict):
+                        results_list.append({
+                            "iri": str(item.get("iri", "")),
+                            "event_iri": str(item.get("event_iri") or event_iri),
+                            "command": str(item.get("command", "")),
+                        })
+        except Exception:
+            results_list = []
+
+    if not results_list:
+        affected_raw = row.get("affected", {}).get("value", "")
+        affected_iris = [iri for iri in affected_raw.split(",") if iri.strip()]
+        op_type = row.get("opType", {}).get("value", "")
+        if affected_iris:
+            results_list = [
+                {"iri": iri, "event_iri": event_iri, "command": op_type}
+                for iri in affected_iris
+            ]
+
+    record = _IdempotencyRecord(
+        payload_hash=stored_hash,
+        event_iri=event_iri,
+        timestamp=timestamp,
+        results=results_list,
+    )
+    _cache_put_idempotency(cache_key, record)
+    return record
+
+
 @router.get("/commands/body-hash")
 async def get_body_hash(
     iri: str = Query(..., min_length=1, description="Object IRI to compute body hash for"),
@@ -245,7 +460,8 @@ async def execute_commands(
     """Execute one or more commands atomically.
 
     Accepts a single command object or an array of commands. All commands
-    in a batch share a single event graph and transaction.
+    in a batch share a single event graph and transaction. Supports optional
+    ``idempotency_key`` via ``Idempotency-Key`` header or JSON body field.
 
     Returns:
         CommandResponse with results for each command and the shared event IRI.
@@ -253,6 +469,7 @@ async def execute_commands(
     try:
         body = await request.json()
         commands = _parse_commands(body)
+        idempotency_key = _extract_idempotency_key(request, body)
     except CommandError as e:
         return JSONResponse(
             status_code=e.status_code,
@@ -264,126 +481,184 @@ async def execute_commands(
             content={"error": f"Invalid request body: {str(e)}"},
         )
 
+    # Extract optional target_graph from the request body
+    # Supports creating objects directly in a shared graph
+    target_graph: str | None = None
+    if isinstance(body, dict):
+        target_graph = body.get("target_graph")
+    elif isinstance(body, list) and body:
+        # For batch commands, target_graph on the first item applies to all
+        target_graph = body[0].get("target_graph") if isinstance(body[0], dict) else None
+
+    principal = f"urn:sempkm:user:{user.id}"
+    payload_hash: str | None = None
+    cache_key: tuple[Any, str, str] | None = None
+    if idempotency_key is not None:
+        payload_hash = _compute_command_payload_hash(commands, target_graph)
+        cache_key = (get_client_repo_key(client), principal, idempotency_key)
+
     try:
-        # Dispatch all commands to get Operations
-        operations: list[Operation] = []
-        command_iris: list[tuple[str, str]] = []  # (iri, command_type)
-        slot_map: dict[str, str] = {}  # slot_name -> minted IRI
-        seen_created_iris: set[str] = set()
-        batch_types: dict[str, list[str] | str] = {}
-        shapes_service = getattr(request.app.state, "shapes_service", None)
+        async with _maybe_idempotency_lock(cache_key):
+            if idempotency_key is not None and cache_key is not None:
+                existing = await _lookup_idempotency_record(
+                    client, cache_key, principal, idempotency_key
+                )
+                if existing is not None:
+                    if existing.payload_hash != payload_hash:
+                        return JSONResponse(
+                            status_code=409,
+                            content={
+                                "error": "Idempotency key already used with a different command payload",
+                                "idempotency_key": idempotency_key,
+                                "event_iri": existing.event_iri,
+                            },
+                        )
+                    replay_body_hashes = [
+                        compute_body_hash(cmd.params.body)
+                        for cmd in commands
+                        if cmd.command in ("body.set", "body.diff")
+                    ]
+                    if replay_body_hashes:
+                        response.headers["X-SemPKM-Body-Hash"] = replay_body_hashes[-1]
+                        if len(commands) == 1:
+                            response.headers["ETag"] = f'"{replay_body_hashes[-1]}"'
+                    return CommandResponse(
+                        results=[CommandResult(**r) for r in existing.results],
+                        event_iri=existing.event_iri,
+                        timestamp=existing.timestamp,
+                        idempotent_replay=True,
+                    )
 
-        # Extract optional target_graph from the request body
-        # Supports creating objects directly in a shared graph
-        target_graph: str | None = None
-        if isinstance(body, dict):
-            target_graph = body.get("target_graph")
-        elif isinstance(body, list) and body:
-            # For batch commands, target_graph on the first item applies to all
-            target_graph = body[0].get("target_graph") if isinstance(body[0], dict) else None
+            # Dispatch all commands to get Operations
+            operations: list[Operation] = []
+            command_iris: list[tuple[str, str]] = []  # (iri, command_type)
+            slot_map: dict[str, str] = {}  # slot_name -> minted IRI
+            seen_created_iris: set[str] = set()
+            batch_types: dict[str, list[str] | str] = {}
+            shapes_service = getattr(request.app.state, "shapes_service", None)
 
-        body_hashes: list[str] = []
-        for cmd in commands:
-            # Resolve @slot:name references before dispatching
-            _resolve_slot_references(cmd, slot_map)
-
-            has_created_override = (
-                cmd.command == "object.upsert"
-                and cmd.params.iri in seen_created_iris
-            )
-            operation = await dispatch(
-                cmd,
-                settings.base_namespace,
-                client=client,
-                target_graph=target_graph,
-                has_created_override=has_created_override,
-                shapes_service=shapes_service,
-                batch_types=batch_types,
-                pending_operations=operations,
-            )
-            primary_iri = operation.affected_iris[0] if operation.affected_iris else ""
-            if cmd.command == "object.delete" and primary_iri:
-                _prune_deleted_pending_inserts(operations, operation, primary_iri)
-            operations.append(operation)
-            # Track the primary IRI for each command's result
-            command_iris.append((primary_iri, cmd.command))
-
-            if cmd.command in ("body.set", "body.diff"):
-                body_hashes.append(compute_body_hash(cmd.params.body))
-
-            # Record slot mapping after successful dispatch
-            if cmd.command in ("object.create", "object.upsert") and getattr(cmd, "slot", None):
-                slot_map[cmd.slot] = primary_iri
-            if cmd.command in ("object.create", "object.upsert") and primary_iri:
-                seen_created_iris.add(primary_iri)
-
-        # Commit all operations atomically with user provenance
-        event_store = EventStore(client)
-        user_iri = URIRef(f"urn:sempkm:user:{user.id}")
-        event_result = await event_store.commit(
-            operations,
-            performed_by=user_iri,
-            performed_by_role=user.role,
-            target_graph=target_graph,
-        )
-
-        # Trigger async validation (non-blocking)
-        await validation_queue.enqueue(
-            event_iri=str(event_result.event_iri),
-            timestamp=event_result.timestamp,
-        )
-
-        # Dispatch webhooks (fire-and-forget, after commit)
-        # Webhook failures never break command processing
-        try:
+            body_hashes: list[str] = []
             for cmd in commands:
-                event_type = _command_to_event_type(cmd.command)
-                if event_type:
-                    await webhook_service.dispatch(event_type, {
-                        "event_iri": str(event_result.event_iri),
-                        "command": cmd.command,
-                        "timestamp": event_result.timestamp,
-                    })
-        except Exception:
-            logger.warning("Webhook dispatch failed", exc_info=True)
+                # Resolve @slot:name references before dispatching
+                _resolve_slot_references(cmd, slot_map)
 
-        # Federation: send sync-alert to remote members if targeting a shared graph
-        if target_graph and target_graph.startswith("urn:sempkm:shared:"):
-            try:
-                from app.federation.service import FederationService
-
-                fed_service = FederationService(client, event_store)
-                await fed_service.notify_remote_members_of_change(
-                    shared_graph_iri=target_graph,
-                    local_webid=str(user_iri),
-                    event_count=len(operations),
+                has_created_override = (
+                    cmd.command == "object.upsert"
+                    and cmd.params.iri in seen_created_iris
                 )
-            except Exception:
-                logger.warning(
-                    "Federation sync alert failed for %s", target_graph,
-                    exc_info=True,
+                operation = await dispatch(
+                    cmd,
+                    settings.base_namespace,
+                    client=client,
+                    target_graph=target_graph,
+                    has_created_override=has_created_override,
+                    shapes_service=shapes_service,
+                    batch_types=batch_types,
+                    pending_operations=operations,
+                )
+                primary_iri = operation.affected_iris[0] if operation.affected_iris else ""
+                if cmd.command == "object.delete" and primary_iri:
+                    _prune_deleted_pending_inserts(operations, operation, primary_iri)
+                operations.append(operation)
+                # Track the primary IRI for each command's result
+                command_iris.append((primary_iri, cmd.command))
+
+                if cmd.command in ("body.set", "body.diff"):
+                    body_hashes.append(compute_body_hash(cmd.params.body))
+
+                # Record slot mapping after successful dispatch
+                if cmd.command in ("object.create", "object.upsert") and getattr(cmd, "slot", None):
+                    slot_map[cmd.slot] = primary_iri
+                if cmd.command in ("object.create", "object.upsert") and primary_iri:
+                    seen_created_iris.add(primary_iri)
+
+            # Commit all operations atomically with user provenance
+            event_store = EventStore(client)
+            user_iri = URIRef(principal)
+            commit_kwargs: dict[str, Any] = {
+                "performed_by": user_iri,
+                "performed_by_role": user.role,
+                "target_graph": target_graph,
+            }
+            if idempotency_key is not None:
+                commit_kwargs["idempotency_key"] = idempotency_key
+                commit_kwargs["payload_hash"] = payload_hash
+                commit_kwargs["idempotency_principal"] = principal
+                commit_kwargs["command_results_json"] = json.dumps(
+                    [{"iri": iri, "command": cmd_type} for iri, cmd_type in command_iris],
+                    separators=(",", ":"),
                 )
 
-        # Build response
-        results = [
-            CommandResult(
-                iri=iri,
+            event_result = await event_store.commit(operations, **commit_kwargs)
+
+            results = [
+                CommandResult(
+                    iri=iri,
+                    event_iri=str(event_result.event_iri),
+                    command=cmd_type,
+                )
+                for iri, cmd_type in command_iris
+            ]
+
+            if idempotency_key is not None and cache_key is not None and payload_hash is not None:
+                _cache_put_idempotency(
+                    cache_key,
+                    _IdempotencyRecord(
+                        payload_hash=payload_hash,
+                        event_iri=str(event_result.event_iri),
+                        timestamp=event_result.timestamp,
+                        results=[r.model_dump() for r in results],
+                    ),
+                )
+
+            # Trigger async validation (non-blocking)
+            await validation_queue.enqueue(
                 event_iri=str(event_result.event_iri),
-                command=cmd_type,
+                timestamp=event_result.timestamp,
             )
-            for iri, cmd_type in command_iris
-        ]
 
-        if body_hashes:
-            response.headers["X-SemPKM-Body-Hash"] = body_hashes[-1]
-            if len(commands) == 1:
-                response.headers["ETag"] = f'"{body_hashes[-1]}"'
+            # Dispatch webhooks (fire-and-forget, after commit)
+            # Webhook failures never break command processing
+            try:
+                for cmd in commands:
+                    event_type = _command_to_event_type(cmd.command)
+                    if event_type:
+                        await webhook_service.dispatch(event_type, {
+                            "event_iri": str(event_result.event_iri),
+                            "command": cmd.command,
+                            "timestamp": event_result.timestamp,
+                        })
+            except Exception:
+                logger.warning("Webhook dispatch failed", exc_info=True)
 
-        return CommandResponse(
-            results=results,
-            event_iri=str(event_result.event_iri),
-            timestamp=event_result.timestamp,
-        )
+            # Federation: send sync-alert to remote members if targeting a shared graph
+            if target_graph and target_graph.startswith("urn:sempkm:shared:"):
+                try:
+                    from app.federation.service import FederationService
+
+                    fed_service = FederationService(client, event_store)
+                    await fed_service.notify_remote_members_of_change(
+                        shared_graph_iri=target_graph,
+                        local_webid=str(user_iri),
+                        event_count=len(operations),
+                    )
+                except Exception:
+                    logger.warning(
+                        "Federation sync alert failed for %s", target_graph,
+                        exc_info=True,
+                    )
+
+            if body_hashes:
+                response.headers["X-SemPKM-Body-Hash"] = body_hashes[-1]
+                if len(commands) == 1:
+                    response.headers["ETag"] = f'"{body_hashes[-1]}"'
+
+            return CommandResponse(
+                results=results,
+                event_iri=str(event_result.event_iri),
+                timestamp=event_result.timestamp,
+                idempotent_replay=False,
+            )
 
     except CommandError as e:
         return _command_error_response(e)
