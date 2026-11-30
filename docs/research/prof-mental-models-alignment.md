@@ -1,7 +1,8 @@
 # Research: PROF 1.0 and Mental Models
 
 **Date:** 2026-09-11
-**Status:** Research note (resolves the research questions in [issue #53](https://github.com/MetaCoding-io/SemPKM/issues/53))
+**Status:** Research note — **Resolved (Option 2)** (closes [issue #53](https://github.com/MetaCoding-io/SemPKM/issues/53))
+**Resolution:** Keep the Mental Model `manifest.yaml` contract, loader, validator, and marketplace archive schema unchanged. Any W3C PROF 1.0 (`prof:Profile`, `prof:ResourceDescriptor`) metadata is optional and strictly one-way derived from installed manifests.
 **Goal:** Decide whether the W3C Profiles Vocabulary (PROF) 1.0 should describe, replace, or simply sit alongside the SemPKM Mental Model contract.
 
 ---

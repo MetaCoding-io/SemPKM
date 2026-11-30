@@ -157,3 +157,65 @@ class TestLegacyChapterMap:
         m = re.search(r"var LEGACY_CHAPTERS = (\{.*?\});", html, re.S)
         assert m, "LEGACY_CHAPTERS missing from docs/guide/index.html"
         assert json.loads(m.group(1)) == LEGACY_GUIDE_FILES
+
+
+class TestDocsHygieneInvariants:
+    """Guard against stale docs drift fixed in GH #16, #29, and #53."""
+
+    @pytest.mark.parametrize(
+        "filename",
+        ["18-command-api.md", "appendix-c-command-api-reference.md"],
+    )
+    def test_command_api_and_appendix_document_bearer_bulk_and_slots(self, filename: str):
+        text = (GUIDE_DIR / filename).read_text(encoding="utf-8")
+        for token in (
+            "Authorization: Bearer",
+            "commands:execute",
+            "/api/commands/bulk",
+            "@slot:",
+            "target_graph",
+            "body.diff",
+            "object.upsert",
+        ):
+            assert token in text, f"{filename} missing {token!r}"
+
+    def test_sparql_endpoint_documents_bearer_auth_and_scopes(self):
+        text = (GUIDE_DIR / "19-sparql-endpoint.md").read_text(encoding="utf-8")
+        assert "All three methods require authentication via the `sempkm_session` cookie" not in text
+        for token in ("Authorization: Bearer", "sparql:read", "60/minute", "all_graphs"):
+            assert token in text, f"19-sparql-endpoint.md missing {token!r}"
+
+    def test_vfs_documents_webdav_put_writeback_and_correct_token_ui(self):
+        text = (GUIDE_DIR / "25-vfs.md").read_text(encoding="utf-8")
+        assert "read-only in this version" not in text
+        assert "read-only virtual filesystem" not in text
+        for token in (
+            "Virtual Filesystem",
+            "Generate API Token",
+            "PUT",
+            "If-Match",
+            "412",
+            "403",
+            "object.patch",
+            "body.set",
+        ):
+            assert token in text, f"25-vfs.md missing {token!r}"
+
+    def test_api_surface_documents_valid_scopes_and_token_ui(self):
+        from app.auth.models import VALID_SCOPES
+
+        text = (GUIDE_DIR / "33-api-surface.md").read_text(encoding="utf-8")
+        assert "API Keys" not in text
+        assert "Generate New Key" not in text
+        for token in ("Virtual Filesystem", "Generate API Token", "/api/auth/tokens"):
+            assert token in text, f"33-api-surface.md missing {token!r}"
+        for scope in VALID_SCOPES:
+            assert scope in text, f"33-api-surface.md missing VALID_SCOPES entry {scope!r}"
+
+    def test_prof_alignment_research_note_resolves_issue_53(self):
+        prof_doc = REPO_ROOT / "docs" / "research" / "prof-mental-models-alignment.md"
+        assert prof_doc.is_file()
+        text = prof_doc.read_text(encoding="utf-8")
+        assert "Option 2" in text
+        assert "manifest.yaml" in text
+        assert "#53" in text
