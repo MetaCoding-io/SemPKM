@@ -2290,7 +2290,8 @@ tr:hover .rbox-edit-btn {
     transition: color 0.2s;
 }
 .delete-btn:hover {
-    color: var(--color-error);
+    color: var(--color-danger);
+    background: color-mix(in srgb, var(--color-danger) 10%, transparent);
 }
 .delete-btn svg {
     width: 16px;
@@ -2377,12 +2378,12 @@ tr:hover .rbox-edit-btn {
 }
 
 .object-form-section {
-    padding: 12px;
+    padding: 8px 12px;
     min-height: 0;
 }
 
 .form-section-required {
-    margin-bottom: 8px;
+    margin-bottom: 10px;
 }
 
 .object-editor-section {
@@ -3313,26 +3314,47 @@ tr:hover .rbox-edit-btn {
     text-align: center;
 }
 
-/* --- Form Title Row (with collapse toggle) --- */
+/* --- Form Title Row (with collapse toggle; full styling in forms.css) --- */
 
 .form-title-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 4px;
+    gap: 12px;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--color-border-subtle);
 }
-.form-title-row .form-title { margin-bottom: 0; }
+.form-title-row .form-title {
+    margin-bottom: 0;
+    padding-bottom: 0;
+    border-bottom: none;
+}
 .collapse-toggle {
-    font-size: 0.72rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    font-size: 0.75rem;
     color: var(--color-text-muted);
-    background: none;
-    border: 1px solid var(--color-border);
-    border-radius: 3px;
-    padding: 2px 8px;
+    background: transparent;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-sm);
     cursor: pointer;
+    flex-shrink: 0;
 }
 .collapse-toggle:hover {
     background: var(--color-surface-hover);
+    color: var(--color-text);
+    border-color: var(--color-border);
+}
+.collapse-toggle svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    stroke: currentColor;
 }
 
 /* --- Property Table (inverted PKM hierarchy: muted labels, crisp values, hairline dividers) --- */

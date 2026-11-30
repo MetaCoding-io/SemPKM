@@ -29,7 +29,7 @@ The create form is organized into sections:
 
 1. **Required fields** appear first at the top of the form, outside of any collapsible group. Required fields are marked with a red asterisk (*) next to their label. For example, a Note in the Basic PKM model might require a "Title" field.
 
-2. **Grouped fields** appear in collapsible sections defined by the Mental Model. Click the section header to expand or collapse a group. Use the expand/collapse toggle button in the form title row to open or close all sections at once.
+2. **Grouped fields** appear in collapsible sections defined by the Mental Model, with uppercase section headers and subtle horizontal separators. Click a section header to expand or collapse a group. Use the expand/collapse toggle button in the form title row to open or close all sections at once.
 
 3. **Advanced fields** (optional, ungrouped properties) are collected into a collapsible "Advanced" section at the bottom of the form. These typically include fields like description, tags, or other metadata that are not required for creation.
 
@@ -80,8 +80,9 @@ At the top of every object tab is a toolbar showing:
 - The **object label** (resolved from the object's `rdfs:label` or equivalent property)
 - A **type badge** showing the object type (e.g., "Note"). Click the badge to copy the object's IRI to your clipboard.
 - On **Daily Notes** (`bpkm:noteType = "journal"` with `dcterms:date`), a compact **Daily Note navigation bar** (`< YYYY-MM-DD >`) to jump to or create the previous or next day's note.
-- An **Edit button** to switch to edit mode
-- A **Save button** (hidden in read mode, visible in edit mode)
+- An **Edit button** (secondary/ghost action) to switch to edit mode, toggling to **Cancel** in edit mode
+- A **Save button** (filled primary action, hidden in read mode, visible in edit mode)
+- A **Delete button** (trash icon, destructive action)
 
 ### Markdown Body (Primary Content)
 
@@ -146,7 +147,7 @@ A horizontal gutter between the two sections lets you drag to adjust their relat
 
 Edit forms can display **contextual help text** to guide you through each field:
 
-- **Form-level guide:** If the Mental Model defines a helptext description on the SHACL NodeShape, a collapsible **Form Guide** section appears at the top of the edit form (marked with a help-circle icon). Click it to expand and read guidance about how to fill out the form. The guide content supports Markdown formatting.
+- **Form-level guide:** If the Mental Model defines a helptext description on the SHACL NodeShape, a calm inline **Form Guide** toggle link appears near the top of the form (marked with a help-circle icon). Click it to expand and read guidance about how to fill out the form. The guide content supports Markdown formatting.
 
 - **Field-level help:** Individual properties can also have help text (defined via `sh:description` or a custom helptext predicate in the SHACL shape). When a field has help text, a small help icon button appears next to the field label. Click it to toggle an inline help panel below the field that explains what the field is for, what values are expected, or provides examples.
 
@@ -204,7 +205,7 @@ Both operations create immutable events in the event log. After a successful sav
 
 To return to read mode:
 
-- Click the **Done** button (which replaced "Edit" during edit mode)
+- Click the **Cancel** button (which replaced "Edit" during edit mode)
 - Press `Alt+E` again
 
 If you have unsaved changes, a confirmation dialog asks: "Discard unsaved changes?" Choose OK to discard and return to read mode, or Cancel to stay in edit mode and continue working.
@@ -276,7 +277,7 @@ An important design principle: validation provides **guidance, not enforcement**
 | Open an object | Click in Explorer tree, or `Alt+K` and search by name |
 | Switch to edit mode | `Alt+E` or click Edit button |
 | Save changes | `Alt+S` or click Save button |
-| Return to read mode | `Alt+E` or click Done button |
+| Return to read mode | `Alt+E` or click Cancel button |
 | Close an object tab | `Alt+W` or click the tab close button |
 | Run validation | Save the object (validation runs automatically) |
 | Jump to a lint result | Click the result in the Lint panel |
