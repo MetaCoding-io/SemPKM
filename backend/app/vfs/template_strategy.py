@@ -150,7 +150,8 @@ def sanitize_path_segment(
     Guarantees the returned segment:
     - Contains no null bytes, control chars, slashes, backslashes, or ``..``.
     - Is never ``""``, ``"."``, or ``".."``.
-    - Does not start with a leading dot (prevents hidden files / dot-segments).
+    - Does not start or end with a dot, hyphen, or whitespace (prevents hidden files,
+      dot-segments, and ``..`` when extensions like ``.md`` are appended).
     """
     if not value:
         return fallback
@@ -165,8 +166,9 @@ def sanitize_path_segment(
     cleaned = cleaned.strip()
     while cleaned and (cleaned[0] in (".", "-") or cleaned[0].isspace()):
         cleaned = cleaned[1:]
-    cleaned = cleaned.rstrip("-").strip()
-    if not cleaned or cleaned in (".", ".."):
+    while cleaned and (cleaned[-1] in (".", "-") or cleaned[-1].isspace()):
+        cleaned = cleaned[:-1]
+    if not cleaned or cleaned in (".", "..") or ".." in cleaned:
         return fallback
     return cleaned
 

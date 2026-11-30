@@ -44,6 +44,7 @@ from app.dependencies import get_triplestore_client
 from app.vfs.export import (
     collect_attachments,
     deduplicate_zip_path,
+    export_vault_zip,
     render_objects_markdown_batch,
     sanitize_download_filename,
     sanitize_zip_entry_path,
@@ -953,16 +954,13 @@ def _make_chain_narrowing_mock_triplestore(
                 )
             ]
 
-        # by-property narrowing with IRI / local name / label OPTIONALs
+        # by-property narrowing with IRI / COALESCE label OPTIONALs
         m_prop = re.search(r'\?iri\s+<([^>]+)>\s+\?_chainPval\s*\.', sparql)
         if m_prop:
             prop_iri = m_prop.group(1)
-            m_lit = re.search(r'FILTER\(STR\(\?_chainPval\)\s*=\s*"([^"]+)"', sparql)
+            m_lit = re.search(r'STR\(\?_chainPval\)\s*=\s*"([^"]+)"', sparql)
             target_val = m_lit.group(1) if m_lit else ""
-            checks_title = "?_chainPtitle" in sparql and "BOUND(?_chainPtitle)" in sparql
-            checks_label = "?_chainPlabel" in sparql and "BOUND(?_chainPlabel)" in sparql
-            checks_pref = "?_chainPpref" in sparql and "BOUND(?_chainPpref)" in sparql
-            checks_name = "?_chainPname" in sparql and "BOUND(?_chainPname)" in sparql
+            uses_coalesce = "COALESCE(" in sparql
 
             kept = []
             for o in filtered:
@@ -975,23 +973,15 @@ def _make_chain_narrowing_mock_triplestore(
                         if val == target_val:
                             matched = True
                             break
+                    elif uses_coalesce:
+                        if _resolve_target_label(val) == target_val:
+                            matched = True
+                            break
                     else:
                         local = val.rsplit("/", 1)[-1].rsplit("#", 1)[-1].rsplit(":", 1)[-1]
                         if val == target_val or local == target_val:
                             matched = True
                             break
-                        target_triples = triples_by_iri.get(val, [])
-                        for tp, tnode in target_triples:
-                            if (
-                                (checks_title and tp == "http://purl.org/dc/terms/title" and tnode["value"] == target_val)
-                                or (checks_label and tp == "http://www.w3.org/2000/01/rdf-schema#label" and tnode["value"] == target_val)
-                                or (checks_pref and tp == "http://www.w3.org/2004/02/skos/core#prefLabel" and tnode["value"] == target_val)
-                                or (checks_name and tp == "http://xmlns.com/foaf/0.1/name" and tnode["value"] == target_val)
-                            ):
-                                matched = True
-                                break
-                    if matched:
-                        break
                 if matched:
                     kept.append(o)
             filtered = kept
@@ -1234,3 +1224,178 @@ class TestChallengerRegressions:
         used_dotfile: set[str] = set()
         assert deduplicate_zip_path(".gitignore", "urn:obj:1", used_dotfile) == ".gitignore"
         assert deduplicate_zip_path(".gitignore", "urn:obj:2", used_dotfile) == f".gitignore--{h2}"
+
+    def test_trailing_dot_sanitization_and_zip_entry_paths(self):
+        assert sanitize_path_segment("Acme Inc.") == "Acme Inc"
+        assert sanitize_path_segment("Waiting...") == "Waiting"
+        assert sanitize_path_segment("Dr. J.") == "Dr. J"
+        assert sanitize_path_segment("...") == "_uncategorized"
+        assert sanitize_path_segment("...", fallback="untitled") == "untitled"
+
+        assert sanitize_zip_entry_path("foo...") == "foo.md"
+        assert sanitize_zip_entry_path("Note/v1..md") == "Note/v1.md"
+        assert sanitize_zip_entry_path("Note/...") == "Note/untitled.md"
+        assert (
+            sanitize_zip_entry_path("attachments/report..pdf", allow_non_md=True)
+            == "attachments/report.pdf"
+        )
+
+    async def test_template_export_with_trailing_dot_labels_succeeds(
+        self, db_session, db_session_factory, owner_user, owner_session, tmp_path, monkeypatch,
+    ):
+        note_type = "urn:sempkm:model:basic-pkm:Note"
+        objects = [
+            {"iri": "urn:o:acme", "label": "Acme Inc.", "typeIri": note_type},
+            {"iri": "urn:o:wait", "label": "Waiting...", "typeIri": note_type},
+        ]
+        triples = {
+            "urn:o:acme": [
+                ("urn:sempkm:model:basic-pkm:body", {"type": "literal", "value": "Acme body"}),
+            ],
+            "urn:o:wait": [
+                ("urn:sempkm:model:basic-pkm:body", {"type": "literal", "value": "Waiting body"}),
+            ],
+        }
+        att_dir = tmp_path / "attachments"
+        pdf_dir = tmp_path / "pdfs"
+        att_dir.mkdir(parents=True)
+        pdf_dir.mkdir(parents=True)
+        (att_dir / "report..pdf").write_bytes(b"%PDF-1.4\n")
+        monkeypatch.setenv("SEMPKM_ATTACHMENTS_DIR", str(att_dir))
+        monkeypatch.setenv("SEMPKM_RESEARCH_PDF_DIR", str(pdf_dir))
+
+        triplestore = _make_mock_triplestore(objects=objects, triples_by_iri=triples)
+        zip_bytes, _ = await export_vault_zip(
+            triplestore,
+            strategy="template",
+            path_template="{type}/{label}.md",
+            include_attachments=True,
+        )
+        names = sorted(zipfile.ZipFile(io.BytesIO(zip_bytes)).namelist())
+        assert names == [
+            "Note/Acme Inc.md",
+            "Note/Waiting.md",
+            "attachments/report.pdf",
+        ]
+
+        app = _build_vfs_app(db_session_factory, db_session, triplestore)
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            resp = await client.get(
+                "/api/vfs/export",
+                params={"strategy": "template", "path_template": "{type}/{label}.md"},
+                cookies={"sempkm_session": owner_session.token},
+            )
+        assert resp.status_code == 200
+        http_names = sorted(zipfile.ZipFile(io.BytesIO(resp.content)).namelist())
+        assert http_names == ["Note/Acme Inc.md", "Note/Waiting.md"]
+
+    async def test_chained_by_property_coalesce_prevents_cross_folder_leakage(
+        self, db_session, db_session_factory, owner_user, owner_session,
+    ):
+        import rdflib
+        from app.vfs.strategies import query_objects_by_type, query_property_folders, query_type_folders
+
+        note_type = "urn:sempkm:model:basic-pkm:Note"
+        status_prop = "urn:sempkm:model:basic-pkm:status"
+        mount = MountDefinition(
+            id="m-prop-leak",
+            name="Status by Type",
+            path="status-type",
+            strategy="by-property|by-type",
+            group_by_property=status_prop,
+        )
+
+        # Real SPARQL evaluation via rdflib Dataset to verify emitted query semantics
+        ds = rdflib.Dataset()
+        cg = ds.graph(rdflib.URIRef("urn:sempkm:current"))
+        RDF_TYPE = rdflib.RDF.type
+        DCT_TITLE = rdflib.URIRef("http://purl.org/dc/terms/title")
+
+        # Object 1 references <urn:sempkm:object:Draft> whose title is "Published".
+        # Must appear ONLY under Published/, NEVER under Draft/.
+        cg.add((rdflib.URIRef("urn:o:wait"), RDF_TYPE, rdflib.URIRef(note_type)))
+        cg.add((rdflib.URIRef("urn:o:wait"), DCT_TITLE, rdflib.Literal("Waiting Note")))
+        cg.add((rdflib.URIRef("urn:o:wait"), rdflib.URIRef(status_prop), rdflib.URIRef("urn:sempkm:object:Draft")))
+        cg.add((rdflib.URIRef("urn:sempkm:object:Draft"), DCT_TITLE, rdflib.Literal("Published")))
+
+        # Object 2 references <urn:sempkm:object:real-draft> whose title is "Draft".
+        cg.add((rdflib.URIRef("urn:o:real-draft"), RDF_TYPE, rdflib.URIRef(note_type)))
+        cg.add((rdflib.URIRef("urn:o:real-draft"), DCT_TITLE, rdflib.Literal("Real Draft Note")))
+        cg.add((rdflib.URIRef("urn:o:real-draft"), rdflib.URIRef(status_prop), rdflib.URIRef("urn:sempkm:object:real-draft")))
+        cg.add((rdflib.URIRef("urn:sempkm:object:real-draft"), DCT_TITLE, rdflib.Literal("Draft")))
+
+        # Object 3 references unlabeled IRI <urn:sempkm:object:Unlabeled> -> folder "Unlabeled".
+        cg.add((rdflib.URIRef("urn:o:unlabeled"), RDF_TYPE, rdflib.URIRef(note_type)))
+        cg.add((rdflib.URIRef("urn:o:unlabeled"), DCT_TITLE, rdflib.Literal("Unlabeled Ref")))
+        cg.add((rdflib.URIRef("urn:o:unlabeled"), rdflib.URIRef(status_prop), rdflib.URIRef("urn:sempkm:object:Unlabeled")))
+
+        folders = [str(r.groupLabel) for r in ds.query(query_property_folders(status_prop, ""))]
+        assert sorted(folders) == ["Draft", "Published", "Unlabeled"]
+
+        draft_narrowing = build_chain_narrowing_filter("by-property", "Draft", mount)
+        published_narrowing = build_chain_narrowing_filter("by-property", "Published", mount)
+        unlabeled_narrowing = build_chain_narrowing_filter("by-property", "Unlabeled", mount)
+
+        assert "COALESCE(" in draft_narrowing
+        draft_iris = [str(r.iri) for r in ds.query(query_objects_by_type(note_type, draft_narrowing))]
+        published_iris = [str(r.iri) for r in ds.query(query_objects_by_type(note_type, published_narrowing))]
+        unlabeled_iris = [str(r.iri) for r in ds.query(query_objects_by_type(note_type, unlabeled_narrowing))]
+
+        assert draft_iris == ["urn:o:real-draft"]
+        assert published_iris == ["urn:o:wait"]
+        assert unlabeled_iris == ["urn:o:unlabeled"]
+        assert [str(r.typeLabel) for r in ds.query(query_type_folders(published_narrowing))] == ["Note"]
+
+        # Full ASGI mount ZIP export round-trip
+        objects = [
+            {"iri": "urn:o:wait", "label": "Waiting Note", "typeIri": note_type},
+            {"iri": "urn:o:real-draft", "label": "Real Draft Note", "typeIri": note_type},
+            {"iri": "urn:o:unlabeled", "label": "Unlabeled Ref", "typeIri": note_type},
+        ]
+        triples = {
+            "urn:o:wait": [
+                (status_prop, {"type": "uri", "value": "urn:sempkm:object:Draft"}),
+            ],
+            "urn:sempkm:object:Draft": [
+                ("http://purl.org/dc/terms/title", {"type": "literal", "value": "Published"}),
+            ],
+            "urn:o:real-draft": [
+                (status_prop, {"type": "uri", "value": "urn:sempkm:object:real-draft"}),
+            ],
+            "urn:sempkm:object:real-draft": [
+                ("http://purl.org/dc/terms/title", {"type": "literal", "value": "Draft"}),
+            ],
+            "urn:o:unlabeled": [
+                (status_prop, {"type": "uri", "value": "urn:sempkm:object:Unlabeled"}),
+            ],
+        }
+        mount_id = "77777777-7777-7777-7777-777777777777"
+        mounts = {
+            mount_id: {
+                "name": {"value": "Status by Type"},
+                "path": {"value": "status-type"},
+                "strategy": {"value": "by-property|by-type"},
+                "groupByProp": {"value": status_prop},
+                "createdBy": {"value": f"urn:sempkm:user:{owner_user.id}"},
+                "visibility": {"value": "shared"},
+                "readOnly": {"value": "false"},
+            }
+        }
+        triplestore = _make_chain_narrowing_mock_triplestore(
+            mounts=mounts, objects=objects, triples_by_iri=triples,
+        )
+        app = _build_vfs_app(db_session_factory, db_session, triplestore)
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            resp = await client.get(
+                f"/api/vfs/mounts/{mount_id}/export",
+                cookies={"sempkm_session": owner_session.token},
+            )
+        assert resp.status_code == 200
+        names = sorted(zipfile.ZipFile(io.BytesIO(resp.content)).namelist())
+        assert names == [
+            "Draft/Note/real-draft-note.md",
+            "Published/Note/waiting-note.md",
+            "Unlabeled/Note/unlabeled-ref.md",
+        ]

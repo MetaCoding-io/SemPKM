@@ -129,6 +129,17 @@ def validate_zip_entry_path(entry_path: str) -> str:
     return entry_path
 
 
+def _finalize_zip_stem(segment: str, fallback: str) -> str:
+    """Ensure a sanitized leaf stem has no ``..`` or trailing dots/hyphens."""
+    while ".." in segment:
+        segment = segment.replace("..", "-")
+    while segment and (segment[-1] in (".", "-") or segment[-1].isspace()):
+        segment = segment[:-1]
+    if not segment or segment in (".", "..") or ".." in segment:
+        return fallback
+    return segment
+
+
 def sanitize_zip_entry_path(
     raw_path: str,
     *,
@@ -161,19 +172,32 @@ def sanitize_zip_entry_path(
                 dedup_match = re.match(r"^(.*?)(--[0-9a-f]{6})$", stem)
                 if dedup_match:
                     base_stem, dedup_suffix = dedup_match.groups()
-                    safe_base = sanitize_path_segment(base_stem, fallback=fallback_stem)
+                    safe_base = _finalize_zip_stem(
+                        sanitize_path_segment(base_stem, fallback=fallback_stem),
+                        fallback_stem,
+                    )
                     safe_parts.append(f"{safe_base}{dedup_suffix}.md")
                 else:
-                    safe_stem = sanitize_path_segment(stem, fallback=fallback_stem)
+                    safe_stem = _finalize_zip_stem(
+                        sanitize_path_segment(stem, fallback=fallback_stem),
+                        fallback_stem,
+                    )
                     safe_parts.append(f"{safe_stem}.md")
             else:
                 if "." in part and not part.startswith("."):
                     stem, ext = part.rsplit(".", 1)
-                    safe_stem = sanitize_path_segment(stem, fallback=fallback_stem)
+                    safe_stem = _finalize_zip_stem(
+                        sanitize_path_segment(stem, fallback=fallback_stem),
+                        fallback_stem,
+                    )
                     safe_ext = re.sub(r"[^A-Za-z0-9]+", "", ext)[:16]
                     safe_parts.append(f"{safe_stem}.{safe_ext}" if safe_ext else safe_stem)
                 else:
-                    safe_parts.append(sanitize_path_segment(part, fallback=fallback_stem))
+                    safe_leaf = _finalize_zip_stem(
+                        sanitize_path_segment(part, fallback=fallback_stem),
+                        fallback_stem,
+                    )
+                    safe_parts.append(safe_leaf)
         else:
             safe_parts.append(sanitize_path_segment(part, fallback="_uncategorized"))
 

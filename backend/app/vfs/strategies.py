@@ -451,13 +451,10 @@ def build_chain_narrowing_filter(
             f'  OPTIONAL {{ ?_chainPval <http://www.w3.org/2000/01/rdf-schema#label> ?_chainPlabel }}\n'
             f'  OPTIONAL {{ ?_chainPval <http://www.w3.org/2004/02/skos/core#prefLabel> ?_chainPpref }}\n'
             f'  OPTIONAL {{ ?_chainPval <http://xmlns.com/foaf/0.1/name> ?_chainPname }}\n'
-            f'  FILTER(STR(?_chainPval) = "{escaped}" || (isIRI(?_chainPval) && (\n'
-            f'    REPLACE(STR(?_chainPval), ".*[/:#]", "") = "{escaped}" ||\n'
-            f'    (BOUND(?_chainPtitle) && STR(?_chainPtitle) = "{escaped}") ||\n'
-            f'    (BOUND(?_chainPlabel) && STR(?_chainPlabel) = "{escaped}") ||\n'
-            f'    (BOUND(?_chainPpref) && STR(?_chainPpref) = "{escaped}") ||\n'
-            f'    (BOUND(?_chainPname) && STR(?_chainPname) = "{escaped}")\n'
-            f'  )))'
+            f'  FILTER(\n'
+            f'    (!isIRI(?_chainPval) && STR(?_chainPval) = "{escaped}") ||\n'
+            f'    (isIRI(?_chainPval) && STR(COALESCE(?_chainPtitle, ?_chainPlabel, ?_chainPpref, ?_chainPname, REPLACE(STR(?_chainPval), ".*[/:#]", ""))) = "{escaped}")\n'
+            f'  )'
         )
 
     elif strategy == "by-date":
