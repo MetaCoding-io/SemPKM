@@ -258,6 +258,46 @@ function _createWikilinkController() {
     popup.style.top = Math.round(top) + 'px';
   }
 
+  function _hasExactMatch(list, query) {
+    var clean = String(query || '').trim().toLowerCase();
+    if (!clean) return true;
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i];
+      if (item && String(item.title || '').trim().toLowerCase() === clean) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function _createNoteForWikilink(title, sourceIri) {
+    var fetchFn = (window.SemPKM && window.SemPKM.apiFetch) || window.apiFetch || window.fetch;
+    if (typeof fetchFn !== 'function') return;
+    Promise.resolve(fetchFn('/browser/wikilinks/create-note', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: title, source_iri: sourceIri || '' }),
+      silent: true
+    }))
+      .then(function (resp) { return resp && resp.ok ? resp.json() : null; })
+      .then(function (data) {
+        if (!data || !data.iri) return;
+        if (window.SemPKM && typeof window.SemPKM.refreshNavTree === 'function') {
+          window.SemPKM.refreshNavTree();
+        }
+        if (sourceIri && window.SemPKM && typeof window.SemPKM.refreshRightPaneSection === 'function') {
+          window.SemPKM.refreshRightPaneSection(sourceIri, 'relations');
+        }
+        if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+          window.SemPKM.showToast((data.created ? 'Created Note: ' : 'Linked Note: ') + (data.title || title));
+        }
+      })
+      .catch(function (err) {
+        console.warn('Create note from wikilink autocomplete failed:', err);
+      });
+  }
+
   function _accept(index) {
     if (!currentView || !activeContext || !items.length) return false;
     var chosen = items[index];
@@ -271,6 +311,13 @@ function _createWikilinkController() {
       changes: { from: spec.from, to: spec.to, insert: spec.insert },
       selection: { anchor: spec.anchor }
     });
+    if (chosen.isCreate && chosen.title) {
+      var tabEl = (currentView.dom && typeof currentView.dom.closest === 'function')
+        ? currentView.dom.closest('.object-tab')
+        : null;
+      var sourceIri = tabEl && tabEl.dataset ? (tabEl.dataset.objectIri || '') : '';
+      _createNoteForWikilink(chosen.title, sourceIri);
+    }
     close();
     currentView.focus();
     return true;
@@ -279,6 +326,20 @@ function _createWikilinkController() {
   function _render() {
     var el = _ensurePopup();
     el.innerHTML = '';
+
+    var queryTitle = activeContext && activeContext.query ? activeContext.query.trim() : '';
+    if (queryTitle && !_hasExactMatch(items, queryTitle)) {
+      var alreadyHasCreate = items.some(function (it) { return it && it.isCreate; });
+      if (!alreadyHasCreate) {
+        items = items.concat([{
+          iri: '',
+          title: queryTitle,
+          typeLabel: 'Create Note',
+          typeIcon: 'file-plus',
+          isCreate: true
+        }]);
+      }
+    }
 
     if (!items.length) {
       var empty = document.createElement('div');
@@ -293,9 +354,14 @@ function _createWikilinkController() {
     items.forEach(function (item, idx) {
       var btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'sempkm-wikilink-option' + (idx === activeIndex ? ' is-active' : '');
+      btn.className = 'sempkm-wikilink-option'
+        + (item.isCreate ? ' sempkm-wikilink-create-option' : '')
+        + (idx === activeIndex ? ' is-active' : '');
       btn.setAttribute('role', 'option');
       btn.setAttribute('aria-selected', idx === activeIndex ? 'true' : 'false');
+      if (item.isCreate) {
+        btn.setAttribute('data-testid', 'wikilink-autocomplete-create-note');
+      }
 
       var iconSpan = document.createElement('span');
       iconSpan.className = 'sempkm-wikilink-icon';
@@ -306,7 +372,9 @@ function _createWikilinkController() {
 
       var titleSpan = document.createElement('span');
       titleSpan.className = 'sempkm-wikilink-title';
-      titleSpan.textContent = item.title || item.iri;
+      titleSpan.textContent = item.isCreate
+        ? ('Create Note "' + (item.title || '') + '"')
+        : (item.title || item.iri);
 
       var typeSpan = document.createElement('span');
       typeSpan.className = 'sempkm-wikilink-type';
@@ -715,7 +783,11 @@ async function saveBody(objectIri, view) {
   }
 
   try {
-    var response = await apiFetch('/browser/objects/' + encodeURIComponent(objectIri) + '/body', {
+    var bodyContainer = tabEl ? tabEl.querySelector('.codemirror-container') : null;
+    var bodyPredicate = bodyContainer && bodyContainer.dataset.bodyPredicate ? bodyContainer.dataset.bodyPredicate : '';
+    var bodyUrl = '/browser/objects/' + encodeURIComponent(objectIri) + '/body';
+    if (bodyPredicate) bodyUrl += '?predicate=' + encodeURIComponent(bodyPredicate);
+    var response = await apiFetch(bodyUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain' },
       body: content,
@@ -727,6 +799,12 @@ async function saveBody(objectIri, view) {
 
     if (typeof window.SemPKM.markClean === 'function') {
       window.SemPKM.markClean(objectIri);
+    }
+    if (typeof window.SemPKM.invalidateTooltipCache === 'function') {
+      window.SemPKM.invalidateTooltipCache(objectIri);
+    }
+    if (typeof window.SemPKM.refreshRightPaneSection === 'function') {
+      window.SemPKM.refreshRightPaneSection(objectIri, 'relations');
     }
 
     if (statusEl) {

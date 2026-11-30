@@ -82,10 +82,12 @@
 - [x] **3.13** Sidebar sections collapse/expand
 - [x] **3.14** Bottom panel toggle (Ctrl+J) — SPARQL, Event Log, Copilot tabs
 - [x] **3.15** Daily Notes (`Alt+D`, Command Palette, Workspace Home/Explorer quick access, and `<` / `>` prev/next day navigation on journal notes)
+- [x] **3.16** PKM Part 2 (`[[wikilink]]` "Create Note" + saved body-to-RDF edge sync, `![[embed]]` sanitized inline transclusion with cycle/depth protection, ~200-char tooltip hover excerpts, and Relations "Unlinked Mentions" with one-click link action)
 
 **Notes:**
 ```
 Daily Notes (GH #81): idempotent per-date lookup/create (`bpkm:Note`, `bpkm:noteType = "journal"`, typed `dcterms:date` `^^xsd:date`) via `backend/app/browser/daily_notes.py` and `frontend/static/js/daily-notes.js`.
+PKM Part 2 (GH #83): `backend/app/browser/_wikilinks.py`, `backend/app/browser/objects.py`, `backend/app/templates/browser/ref_tooltip.html`, `properties.html`, `partials/note_transclusion.html`, `frontend/static/js/editor.js`, `markdown-render.js`, `actions.js`, `workspace.js`.
 ```
 
 ---

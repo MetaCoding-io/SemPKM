@@ -92,6 +92,8 @@ The read view is **markdown-first**: the object's Markdown body content is rende
 - Block quotes, tables, images
 - Ordered and unordered lists
 - Links (rendered as clickable)
+- **`[[wikilinks]]`** — Type `[[` in the Markdown editor for live object suggestions (with a **Create Note** option when no exact match exists). Clicking a resolved link opens the target object; clicking an unresolved link offers a **Create Note** popover to mint the note and link it immediately. Hovering over a resolved wikilink or reference pill displays a preview popover with the object's type, label, ~200-character body/description excerpt, and properties.
+- **`![[embeds]]`** — Inline note transclusion renders the target object's Markdown body inside a sanitized embed card, with built-in cycle detection (`A → A`, `A → B → A`) and a maximum nesting depth of 3.
 
 The body section is only displayed when the object has body content. If there is no body, the view leads with the property table instead.
 
@@ -190,7 +192,7 @@ When you save, two operations happen in parallel:
 
 1. **Property save** -- the form data is submitted via htmx to the `/browser/objects/{iri}/save` endpoint, which dispatches an `object.patch` command. Only changed properties are updated. The `dcterms:modified` timestamp is automatically set to the current time.
 
-2. **Body save** -- the Markdown content is sent as `text/plain` to the `/browser/objects/{iri}/body` endpoint, which dispatches a `body.set` command.
+2. **Body save** -- the Markdown content is sent as `text/plain` to the `/browser/objects/{iri}/body` endpoint, which dispatches a `body.set` or `body.diff` command and automatically syncs any resolved `[[wikilinks]]` to deduplicated typed RDF edges (`sh:class`-matched SHACL predicate or `dcterms:references`).
 
 Both operations create immutable events in the event log. After a successful save:
 
@@ -270,6 +272,7 @@ An important design principle: validation provides **guidance, not enforcement**
 | Create an object | `Alt+K` then "New Object", or `Alt+N` |
 | Open Today's Daily Note | `Alt+D`, Explorer calendar button, Workspace Home **Today's Note**, or `Alt+K` |
 | Navigate adjacent Daily Notes | `<` / `>` buttons in the Daily Note toolbar, or `Alt+K` → Previous/Next Day |
+| Link or transclude another note | Type `[[Title]]` (with **Create Note** for missing targets) or `![[Title]]` in the Markdown body |
 | Open an object | Click in Explorer tree, or `Alt+K` and search by name |
 | Switch to edit mode | `Alt+E` or click Edit button |
 | Save changes | `Alt+S` or click Save button |

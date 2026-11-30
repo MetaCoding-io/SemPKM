@@ -1,0 +1,59 @@
+{# Sanitized inline ![[embed]] note transclusion partial.
+   Rendered by GET /browser/embed/note and hydrated by markdown-render.js. #}
+{% if guard_reason %}
+<div class="sempkm-embed sempkm-embed--guarded"
+     data-embed-guard="{{ guard_reason }}"
+     data-embed-iri="{{ target_iri | e }}"
+     data-testid="sempkm-embed-guard">
+  <div class="sempkm-embed-guard-msg">
+    <i data-lucide="shield-alert"></i>
+    <span>{{ guard_message }}</span>
+  </div>
+</div>
+{% elif missing %}
+<div class="sempkm-embed sempkm-embed--missing"
+     data-embed-status="missing"
+     data-embed-title="{{ embed_title | e }}"
+     data-testid="sempkm-embed-missing">
+  <span class="sempkm-embed-missing-label">Embedded note not found: <strong>{{ embed_title }}</strong></span>
+  <button type="button"
+          class="sempkm-embed-create-btn"
+          data-action="create-note-from-wikilink"
+          data-title="{{ embed_title | e }}"
+          data-source-iri="{{ source_iri | e }}">
+    <i data-lucide="file-plus"></i>
+    <span>Create Note</span>
+  </button>
+</div>
+{% else %}
+<div class="sempkm-embed sempkm-embed--resolved"
+     data-embed-iri="{{ target_iri | e }}"
+     data-embed-depth="{{ depth }}"
+     data-testid="sempkm-embed-card">
+  <div class="sempkm-embed-header">
+    <button type="button"
+            class="sempkm-embed-title"
+            data-action="open-tab"
+            data-iri="{{ target_iri | e }}"
+            data-label="{{ object_label | e }}"
+            title="Open {{ object_label | e }}">
+      <i data-lucide="file-text"></i>
+      <span>{{ object_label }}</span>
+    </button>
+    {% if object_type_label %}
+    <span class="sempkm-embed-type">{{ object_type_label }}</span>
+    {% endif %}
+  </div>
+  {% if body_text and body_text.strip() %}
+  <div class="sempkm-embed-md" hidden>{{ body_text }}</div>
+  <div class="sempkm-embed-body markdown-body"
+       data-embed-iri="{{ target_iri | e }}"
+       data-embed-depth="{{ next_depth }}"
+       data-embed-visited="{{ next_visited | e }}"></div>
+  {% elif excerpt %}
+  <div class="sempkm-embed-excerpt">{{ excerpt }}</div>
+  {% else %}
+  <div class="sempkm-embed-empty">No content in embedded note.</div>
+  {% endif %}
+</div>
+{% endif %}
