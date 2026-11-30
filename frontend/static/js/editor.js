@@ -688,6 +688,23 @@ export function initEditor(containerId, initialContent, objectIri) {
         }
       },
       {
+        key: 'Escape',
+        run: function () {
+          var tabEl = (view && view.dom && typeof view.dom.closest === 'function')
+            ? view.dom.closest('.object-tab')
+            : null;
+          if (tabEl && window.SemPKM && typeof window.SemPKM.exitBodyEdit === 'function') {
+            var bodyRegion = tabEl.querySelector('.object-body-region');
+            var safeId = (bodyRegion && bodyRegion.dataset && bodyRegion.dataset.safeId)
+              ? bodyRegion.dataset.safeId
+              : encodeURIComponent(objectIri).replace(/%/g, '_');
+            window.SemPKM.exitBodyEdit(safeId, objectIri);
+            return true;
+          }
+          return false;
+        }
+      },
+      {
         key: 'Mod-b',
         run: function () {
           return _applyFormatting(view, 'bold');
@@ -704,9 +721,13 @@ export function initEditor(containerId, initialContent, objectIri) {
     EditorView.updateListener.of(function (update) {
       if (update.docChanged) {
         var currentContent = update.state.doc.toString();
-        if (currentContent !== savedContent) {
+        if (currentContent !== view._sempkmSavedContent) {
           if (typeof window.SemPKM.markDirty === 'function') {
-            window.SemPKM.markDirty(objectIri);
+            window.SemPKM.markDirty(objectIri, 'body');
+          }
+        } else {
+          if (typeof window.SemPKM.markClean === 'function') {
+            window.SemPKM.markClean(objectIri, 'body');
           }
         }
       }
@@ -726,8 +747,29 @@ export function initEditor(containerId, initialContent, objectIri) {
   // CodeMirror's basicSetup/markdown() bubble-phase keymaps never steal Enter,
   // Tab, ArrowUp, ArrowDown, or Escape while the wikilink popup is open.
   var onCaptureKeydown = function (e) {
-    if (!wikilinkCtrl.isOpen) return;
     var key = e.key;
+    if (!wikilinkCtrl.isOpen) {
+      if (key === 'Escape' && !e.defaultPrevented) {
+        if (view.dom && view.dom.querySelector('.cm-search')) return;
+        if (typeof document !== 'undefined' && document.querySelector('dialog[open]')) return;
+        var tabEl = (view && view.dom && typeof view.dom.closest === 'function')
+          ? view.dom.closest('.object-tab')
+          : null;
+        if (tabEl && window.SemPKM && typeof window.SemPKM.exitBodyEdit === 'function') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (typeof e.stopImmediatePropagation === 'function') {
+            e.stopImmediatePropagation();
+          }
+          var bodyRegion = tabEl.querySelector('.object-body-region');
+          var safeId = (bodyRegion && bodyRegion.dataset && bodyRegion.dataset.safeId)
+            ? bodyRegion.dataset.safeId
+            : encodeURIComponent(objectIri).replace(/%/g, '_');
+          window.SemPKM.exitBodyEdit(safeId, objectIri);
+        }
+      }
+      return;
+    }
     if (
       key === 'ArrowDown' ||
       key === 'ArrowUp' ||
@@ -815,9 +857,16 @@ async function saveBody(objectIri, view) {
 
     // apiFetch only returns on 2xx — success path
     view._sempkmSavedContent = content;
+    if (bodyContainer) {
+      bodyContainer.dataset.initialContent = content;
+    }
+    var mdSrc = tabEl ? tabEl.querySelector('script[id^="md-source-"]') : null;
+    if (mdSrc) {
+      mdSrc.textContent = content;
+    }
 
     if (typeof window.SemPKM.markClean === 'function') {
-      window.SemPKM.markClean(objectIri);
+      window.SemPKM.markClean(objectIri, 'body');
     }
     if (typeof window.SemPKM.invalidateTooltipCache === 'function') {
       window.SemPKM.invalidateTooltipCache(objectIri);

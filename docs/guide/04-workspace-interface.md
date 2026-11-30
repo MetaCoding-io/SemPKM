@@ -267,7 +267,7 @@ Results are categorized into three severity levels:
 - **Warnings** (amber) -- advisory issues that do not block operations
 - **Info** (blue) -- informational notes
 
-Click any violation or warning to jump directly to the offending field in the edit form. The field is scrolled into view, highlighted briefly, and its input is focused.
+Click any violation or warning to jump directly to the offending field — SemPKM automatically opens the **Edit Properties** sheet (if closed), scrolls the field into view, highlights it briefly, and focuses its input.
 
 When all validations pass, a green confirmation message appears: "Object conforms to all constraints."
 
@@ -441,7 +441,7 @@ Here is a quick reference for all workspace-level shortcuts discussed in this ch
 | `Alt+W` | Close active tab |
 | `Ctrl+Shift+T` | Reopen last closed tab |
 | `Alt+S` | Save current object |
-| `Alt+E` | Toggle read/edit mode |
+| `Alt+E` | Toggle inline body edit mode |
 | `Alt+,` | Open Settings tab |
 | `Alt+1` to `Alt+4` | Focus editor group 1-4 |
 

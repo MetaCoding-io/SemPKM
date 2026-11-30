@@ -75,7 +75,7 @@
           hx-indicator="#form-spinner-{{ form_uid }}">
 
         <input type="hidden" name="type_iri" value="{{ form.target_class }}">
-        {% if mode == 'edit' and object_iri %}
+        {% if mode != 'create' and object_iri %}
         <input type="hidden" name="object_iri" value="{{ object_iri }}">
         {% endif %}
 
@@ -298,16 +298,18 @@
         };
     }
 
-    // Mark this specific form instance dirty on input change
+    // Mark this specific form instance dirty on input/change
     var form = document.getElementById('object-form-{{ form_uid }}');
     if (form && !form.dataset.dirtyBound) {
         form.dataset.dirtyBound = '1';
-        form.addEventListener('input', function() {
+        var _markFormDirty = function() {
             var objectIri = form.querySelector('input[name="object_iri"]');
             if (objectIri && objectIri.value && typeof SemPKM.markDirty === 'function') {
-                SemPKM.markDirty(objectIri.value);
+                SemPKM.markDirty(objectIri.value, 'props');
             }
-        });
+        };
+        form.addEventListener('input', _markFormDirty);
+        form.addEventListener('change', _markFormDirty);
         // Backward-compat: expose #object-form when only one form is mounted
         if (!document.getElementById('object-form')) {
             form.id = 'object-form';

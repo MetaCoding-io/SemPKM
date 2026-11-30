@@ -81,9 +81,11 @@ At the top of every object tab is a toolbar showing:
 - A **type badge** showing the object type (e.g., "Note"). Click the badge to copy the object's IRI to your clipboard.
 - On **Daily Notes** (`bpkm:noteType = "journal"` with `dcterms:date`), a compact **Daily Note navigation bar** (`< YYYY-MM-DD >`) to jump to or create the previous or next day's note.
 - On **Research Papers** (`res:Paper` when the `research` Mental Model is installed), a **Paper Reader** toggle button opens the side-by-side **Split-Pane Paper Reader** with inline `res:Claim` and `res:Evidence` extraction (see [Research Workflow](model-research.md)).
-- An **Edit button** (secondary/ghost action) to switch to edit mode, toggling to **Cancel** in edit mode
-- A **Save button** (filled primary action, hidden in read mode, visible in edit mode)
-- A **Delete button** (trash icon, destructive action)
+- A **Show/Hide N properties** badge to expand or collapse the inline read-only property summary above the body.
+- An **Edit Properties** button to open the slide-over **Properties** sheet for structured SHACL metadata editing.
+- An **Edit** button (secondary/ghost action) to switch the Markdown body to inline editing, toggling to **Cancel** while editing.
+- A **Save** button (filled primary action, hidden in read mode, visible while editing the Markdown body).
+- A **Delete** button (trash icon, destructive action).
 
 ### Markdown Body (Primary Content)
 
@@ -121,32 +123,33 @@ Here is another example showing a Person object:
 
 ---
 
-## Editing an Object (Edit Mode)
+## Editing an Object (Click-to-Edit & Properties Sheet)
 
-### Entering Edit Mode
+SemPKM uses a **Click-to-Edit Object View** that separates immediate free-form writing from structured metadata editing, with zero mode-flipping overlays:
 
-Switch from read mode to edit mode using any of these methods:
+### Inline Markdown Body Click-to-Edit
 
+Enter inline body editing using any of these methods:
+
+- **Click normal prose** anywhere in the rendered Markdown body (or click the empty-body placeholder)
 - Click the **Edit** button in the object toolbar
-- Press `Alt+E`
-- Use the command palette (`Alt+K`) and select **Toggle Edit Mode**
+- Press `Alt+E` (or open the Command Palette with `Alt+K` and select **Toggle Edit Mode**)
 
-The transition uses a crossfade animation: the read-only view fades out and the edit form fades in over 0.25 seconds. The toolbar button changes from "Edit" to "Cancel", and the **Save** button becomes visible.
+Clicking interactive elements inside the Markdown body — external links, `[[wikilinks]]`, reference pills, `![[embed]]` transclusion cards, buttons, or dragging to highlight text — preserves normal navigation and selection without entering edit mode.
 
-![Object edit form with SHACL-driven properties and markdown editor](images/03-object-edit-form.png)
+The Markdown body transitions cleanly in place to the **CodeMirror 6** editor right below any expanded property summary or inline Business Planning visual, while the toolbar button changes from **Edit** to **Cancel** and the **Save** button appears.
 
-### The Edit Layout
+### Editing Structured Properties (Properties Sheet)
 
-Edit mode splits the object tab into two vertically resizable sections:
+To edit an object's structured SHACL properties without leaving your reading or writing context:
 
-1. **Form section** (top) -- the SHACL-driven property form, identical in structure to the create form but pre-populated with the object's current values
-2. **Body editor section** (bottom) -- a CodeMirror 6 Markdown editor for the object's free-form content
-
-A horizontal gutter between the two sections lets you drag to adjust their relative heights. The default split is 40% form / 60% editor.
+1. Click **Edit Properties** in the object toolbar.
+2. A slide-over **Properties** sheet opens on the right edge of the tab, rendering the full SHACL-driven property form (identical in structure to the create form and pre-populated with the object's current values).
+3. Edit any fields, then click **Save** (filled primary Teal button) to commit changes and close the sheet, or **Cancel** (ghost button) / `Escape` to close without saving. If you have unsaved property edits, a confirmation dialog protects against accidental discard.
 
 ### SHACL Helptext
 
-Edit forms can display **contextual help text** to guide you through each field:
+The **Properties** sheet displays **contextual help text** to guide you through each field:
 
 - **Form-level guide:** If the Mental Model defines a helptext description on the SHACL NodeShape, a calm inline **Form Guide** toggle link appears near the top of the form (marked with a help-circle icon). Click it to expand and read guidance about how to fill out the form. The guide content supports Markdown formatting.
 
@@ -154,9 +157,9 @@ Edit forms can display **contextual help text** to guide you through each field:
 
 Helptext is automatic -- it appears whenever the Mental Model's SHACL shapes include descriptions. Model authors can add descriptions to any property shape to improve the editing experience for their users.
 
-### Editing Properties
+### Property Form Features
 
-The property form in edit mode works the same as the create form described above. Fields use the same type-aware widgets (text inputs, date pickers, dropdowns, reference search). Changes are tracked: modifying any field marks the tab as **dirty**, indicated by a colored dot on the tab.
+The property form inside the **Properties** sheet works the same as the create form described above. Fields use type-aware widgets (text inputs, date pickers, dropdowns, reference search). Changes are tracked: modifying any field marks the tab as **dirty**, indicated by a colored dot on the tab.
 
 #### Tag Autocomplete
 
@@ -170,7 +173,7 @@ Required fields validate on blur: if you leave a required field empty, a red err
 
 ### The Markdown Editor
 
-The body editor is built on **CodeMirror 6** with Markdown syntax highlighting and a Lucide-icon formatting toolbar. The toolbar provides quick-access buttons for:
+The inline body editor is built on **CodeMirror 6** as a distraction-free writing surface with Markdown syntax highlighting and a Lucide-icon formatting toolbar. The toolbar provides quick-access buttons for:
 
 - **Bold** (`Ctrl+B` within the editor)
 - **Italic** (`Ctrl+I` within the editor)
@@ -182,9 +185,7 @@ The body editor is built on **CodeMirror 6** with Markdown syntax highlighting a
 - **Insert link** -- wraps selected text in `[text](url)` syntax
 - **Link to object** (`[[`) -- inserts `[[` (or `[[selected]]`) to trigger wikilink autocomplete for linking internal SemPKM objects
 
-A **maximize button** in the toolbar expands the editor to fill the entire edit area, collapsing the form section to zero height. Click it again to restore the split layout.
-
-The editor supports both **dark and light themes**, automatically matching the workspace theme. It includes line numbers, active line highlighting, and standard CodeMirror keybindings.
+The editor supports both **dark and light themes**, automatically matching the workspace theme, and provides standard CodeMirror keybindings (`Ctrl+S`/`Cmd+S` to save in place, `Escape` to return to read view).
 
 > **Note:** If CodeMirror fails to load (e.g., due to a network issue with the ESM module), the editor falls back to a plain `<textarea>` with a notice. Your content is never lost -- the fallback editor supports the same save workflow.
 
@@ -192,31 +193,30 @@ The editor supports both **dark and light themes**, automatically matching the w
 
 Save your changes using any of these methods:
 
-- Press `Alt+S` (works from anywhere in the workspace)
-- Click the **Save** button in the object toolbar
+- Press `Ctrl+S` / `Cmd+S` inside the inline Markdown editor to save the body in place without leaving the editor
+- Click **Save** in the **Properties** sheet footer to save structured property changes and update the read view
+- Press `Alt+S` or click the **Save** button in the object toolbar while editing
 
-When you save, two operations happen in parallel:
+The two save paths stay cleanly decoupled:
 
-1. **Property save** -- the form data is submitted via htmx to the `/browser/objects/{iri}/save` endpoint, which dispatches an `object.patch` command. Only changed properties are updated. The `dcterms:modified` timestamp is automatically set to the current time.
-
-2. **Body save** -- the Markdown content is sent as `text/plain` to the `/browser/objects/{iri}/body` endpoint, which dispatches a `body.set` or `body.diff` command and automatically syncs any resolved `[[wikilinks]]` to deduplicated typed RDF edges (`sh:class`-matched SHACL predicate or `dcterms:references`).
+1. **Property save** -- form data is submitted via htmx to `/browser/objects/{iri}/save`, dispatching an `object.patch` command only for changed properties and updating `dcterms:modified`.
+2. **Body save** -- Markdown content is sent as `text/plain` to `/browser/objects/{iri}/body`, dispatching `body.set` or `body.diff` and automatically syncing resolved `[[wikilinks]]` to deduplicated typed RDF edges (`sh:class`-matched SHACL predicate or `dcterms:references`).
 
 Both operations create immutable events in the event log. After a successful save:
 
 - The tab's dirty indicator is cleared
-- A brief "Saved" status appears in the editor toolbar
-- Asynchronous SHACL validation is triggered (results appear in the Lint panel after approximately 2 seconds)
+- A brief "Saved" status appears in the editor toolbar (or a toast notification for Properties)
+- Asynchronous SHACL validation is triggered (results appear in the Lint panel in real time)
 
-### Exiting Edit Mode
+### Exiting Inline Body Edit
 
-To return to read mode:
+To return from inline body editing to the rendered Markdown read view:
 
-- Click the **Cancel** button (which replaced "Edit" during edit mode)
+- Press `Escape` inside the editor (when the `[[wikilink]]` autocomplete popup is closed)
+- Click the **Cancel** button in the object toolbar
 - Press `Alt+E` again
 
-If you have unsaved changes, a confirmation dialog asks: "Discard unsaved changes?" Choose OK to discard and return to read mode, or Cancel to stay in edit mode and continue working.
-
-When you return to read mode, the read view refreshes from the server to show the latest saved data, including any re-rendered Markdown body.
+If you have unsaved body edits, a confirmation dialog asks: "Discard unsaved changes?" Choose **Discard** to revert and return to read view, or **Cancel** to stay in the editor. When exiting after saving, the read view refreshes cleanly with the latest rendered Markdown, `[[wikilinks]]`, and `![[embeds]]`.
 
 ---
 
@@ -255,7 +255,7 @@ The Lint panel displays:
 
 ![Lint panel showing SHACL validation results](images/16-lint-panel.png)
 
-**Clicking a result** in the lint panel jumps you directly to the offending field in the edit form:
+**Clicking a result** in the lint panel automatically opens the **Properties** sheet (if closed), expands any collapsed property group, and jumps directly to the offending field:
 
 1. The field scrolls into view with smooth scrolling
 2. A yellow highlight flashes on the field for 2 seconds
@@ -283,9 +283,10 @@ An important design principle: validation provides **guidance, not enforcement**
 | Navigate adjacent Daily Notes | `<` / `>` buttons in the Daily Note toolbar, or `Alt+K` → Previous/Next Day |
 | Link or transclude another note | Type `[[Title]]` (with **Create Note** for missing targets) or `![[Title]]` in the Markdown body |
 | Open an object | Click in Explorer tree, or `Alt+K` and search by name |
-| Switch to edit mode | `Alt+E` or click Edit button |
-| Save changes | `Alt+S` or click Save button |
-| Return to read mode | `Alt+E` or click Cancel button |
+| Edit Markdown body inline | Click normal Markdown prose (or placeholder), press `Alt+E`, or click **Edit** |
+| Edit structured properties | Click **Edit Properties** in the object toolbar |
+| Save changes | `Ctrl+S` / `Cmd+S` in body editor, **Save** in Properties sheet, or `Alt+S` |
+| Exit inline body edit | `Escape` inside editor, `Alt+E`, or click **Cancel** |
 | Close an object tab | `Alt+W` or click the tab close button |
 | Run validation | Save the object (validation runs automatically) |
 | Jump to a lint result | Click the result in the Lint panel |

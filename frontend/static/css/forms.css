@@ -15,9 +15,10 @@
     box-sizing: border-box;
 }
 
+.properties-sheet .object-form-container,
 .object-face-edit .object-form-container {
     max-width: none;
-    padding: 6px 12px 12px;
+    padding: 8px 14px 16px;
 }
 
 .form-title-row {

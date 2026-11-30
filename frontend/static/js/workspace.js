@@ -350,17 +350,31 @@
     }
   }
 
-  function markDirty(objectIri) {
+  function markDirty(objectIri, part) {
     if (!window.SemPKM._tabMeta) return;
     if (window.SemPKM._tabMeta[objectIri]) {
-      window.SemPKM._tabMeta[objectIri].dirty = true;
+      var meta = window.SemPKM._tabMeta[objectIri];
+      if (part === 'body') meta.bodyDirty = true;
+      else if (part === 'props') meta.propsDirty = true;
+      else {
+        meta.bodyDirty = true;
+        meta.propsDirty = true;
+      }
+      meta.dirty = true;
     }
   }
 
-  function markClean(objectIri) {
+  function markClean(objectIri, part) {
     if (!window.SemPKM._tabMeta) return;
     if (window.SemPKM._tabMeta[objectIri]) {
-      window.SemPKM._tabMeta[objectIri].dirty = false;
+      var meta = window.SemPKM._tabMeta[objectIri];
+      if (part === 'body') meta.bodyDirty = false;
+      else if (part === 'props') meta.propsDirty = false;
+      else {
+        meta.bodyDirty = false;
+        meta.propsDirty = false;
+      }
+      meta.dirty = Boolean(meta.bodyDirty || meta.propsDirty);
     }
   }
 
@@ -956,20 +970,309 @@
     });
   }
 
-  // --- Object Mode Toggle (Read/Edit) ---
-  // Edit button first-touch investigation (phase 19-02):
-  //   safe_id encoding: object_tab.html computes it as
-  //   {{ object_iri | urlencode | replace('%', '_') }} — the button onclick
-  //   passes '{{ safe_id }}' directly (same variable). The window key is set as
-  //   window['_initEditMode_' + safeId] in the IIFE that runs during htmx swap.
-  //   Both use the same safe_id value so no mismatch exists.
-  //   The _initEditMode_ function is defined before any click is possible (script
-  //   runs during htmx afterSwap, user cannot click before that completes).
-  //   The `if (typeof initFn === 'function') initFn()` guard at line 594 is correct.
-  //   First-touch is therefore expected to work. If a regression occurs, verify
-  //   that workspace.js loads before object_tab.html content is inserted into DOM.
+  // --- Click-to-Edit Object View (Inline Body Edit + Edit Properties Sheet) ---
+
+  function _dismissReadPopovers() {
+    var pop = document.getElementById('ref-pill-popover');
+    if (pop) pop.style.display = 'none';
+    if (window.SemPKM && typeof window.SemPKM.dismissWikilinkCreatePopover === 'function') {
+      window.SemPKM.dismissWikilinkCreatePopover();
+    }
+  }
+
+  function _refreshObjectTabSections(safeId, objectIri, sections) {
+    if (!objectIri) return;
+    apiFetch('/browser/object/' + encodeURIComponent(objectIri) + '?mode=read', {
+      headers: { 'HX-Request': 'true' },
+      silent: true
+    }).then(function (resp) { return resp.text(); }).then(function (html) {
+      var tmp = document.createElement('div');
+      tmp.innerHTML = html;
+
+      var tabEl = document.getElementById('object-surface-' + safeId)
+        ? document.getElementById('object-surface-' + safeId).closest('.object-tab')
+        : document.querySelector('.object-tab[data-object-iri="' + CSS.escape(objectIri) + '"]');
+      if (!tabEl) return;
+
+      if (sections.body) {
+        var freshBodyRead = tmp.querySelector('.object-body-read');
+        var curBodyRead = document.getElementById('body-read-' + safeId);
+        if (freshBodyRead && curBodyRead) {
+          curBodyRead.innerHTML = freshBodyRead.innerHTML;
+          if (typeof lucide !== 'undefined' && lucide.createIcons) {
+            lucide.createIcons({ root: curBodyRead });
+          }
+          var mdSources = curBodyRead.querySelectorAll('script[type="text/plain"][id^="md-source-"]');
+          mdSources.forEach(function (src) {
+            var renderedId = src.id.replace('md-source-', 'md-rendered-');
+            var tgt = document.getElementById(renderedId);
+            if (src && tgt && typeof window.SemPKM.renderMarkdownBody === 'function') {
+              window.SemPKM.renderMarkdownBody(src.id, renderedId, { sourceIri: objectIri });
+            } else if (src && tgt) {
+              tgt.textContent = src.textContent;
+            }
+          });
+        }
+        var freshEditorContainer = tmp.querySelector('.codemirror-container');
+        var curEditorContainer = document.getElementById('body-editor-' + safeId);
+        if (freshEditorContainer && curEditorContainer) {
+          curEditorContainer.dataset.initialContent = freshEditorContainer.dataset.initialContent || '';
+        }
+        var freshBadge = tmp.querySelector('.properties-toggle-badge');
+        var curBadge = document.getElementById('props-toggle-' + safeId);
+        if (freshBadge && curBadge) {
+          curBadge.dataset.hasBody = freshBadge.dataset.hasBody || 'false';
+        }
+      }
+
+      if (sections.props) {
+        var freshStd = tmp.querySelector('.object-read-standard');
+        var curStd = document.getElementById('read-standard-' + safeId);
+        if (freshStd && curStd) {
+          var freshProps = freshStd.querySelector('.properties-collapsible');
+          var curProps = document.getElementById('read-props-' + safeId);
+          if (freshProps && curProps) {
+            curProps.innerHTML = freshProps.innerHTML;
+          } else if (freshProps && !curProps) {
+            curStd.insertBefore(freshProps, curStd.firstChild);
+          } else if (!freshProps && curProps) {
+            curProps.remove();
+          }
+          if (typeof lucide !== 'undefined' && lucide.createIcons) {
+            lucide.createIcons({ root: curStd });
+          }
+        }
+        var freshBadgeBtn = tmp.querySelector('.properties-toggle-badge');
+        var curBadgeBtn = document.getElementById('props-toggle-' + safeId);
+        var toolbarActions = tabEl.querySelector('.object-toolbar-actions');
+        if (freshBadgeBtn && curBadgeBtn) {
+          curBadgeBtn.dataset.propertyCount = freshBadgeBtn.dataset.propertyCount || '0';
+          curBadgeBtn.dataset.hasBody = freshBadgeBtn.dataset.hasBody || 'false';
+          curBadgeBtn.innerHTML = freshBadgeBtn.innerHTML;
+          if (typeof lucide !== 'undefined' && lucide.createIcons) {
+            lucide.createIcons({ root: curBadgeBtn });
+          }
+        } else if (freshBadgeBtn && !curBadgeBtn && toolbarActions) {
+          var editPropsBtn = toolbarActions.querySelector('.edit-properties-btn');
+          toolbarActions.insertBefore(freshBadgeBtn, editPropsBtn || null);
+          if (typeof lucide !== 'undefined' && lucide.createIcons) {
+            lucide.createIcons({ root: freshBadgeBtn });
+          }
+        } else if (!freshBadgeBtn && curBadgeBtn) {
+          curBadgeBtn.remove();
+        }
+        if (typeof window.SemPKM.initPropertiesState === 'function') {
+          var badgeNow = document.getElementById('props-toggle-' + safeId);
+          var hasBodyNow = badgeNow ? badgeNow.dataset.hasBody === 'true' : true;
+          window.SemPKM.initPropertiesState(safeId, objectIri, hasBodyNow);
+        }
+      }
+
+      if (sections.form) {
+        var sheetEl = tabEl.querySelector('.properties-sheet');
+        if (sheetEl && sheetEl.classList.contains('is-open')) {
+          return;
+        }
+        var freshFormSection = tmp.querySelector('.object-form-section');
+        var curFormSection = document.getElementById('form-section-' + safeId);
+        if (freshFormSection && curFormSection) {
+          curFormSection.innerHTML = freshFormSection.innerHTML;
+          if (window.htmx) htmx.process(curFormSection);
+          if (typeof lucide !== 'undefined' && lucide.createIcons) {
+            lucide.createIcons({ root: curFormSection });
+          }
+        }
+      }
+    }).catch(function () { /* keep current content on error */ });
+  }
+
+  function enterBodyEdit(safeId, objectIri) {
+    var surface = document.getElementById('object-surface-' + safeId);
+    var bodyRegion = document.getElementById('body-region-' + safeId);
+    var bodyRead = document.getElementById('body-read-' + safeId);
+    var bodyEditor = document.getElementById('editor-section-' + safeId);
+    var toggleBtn = document.getElementById('mode-toggle-' + safeId);
+    var saveBtn = document.getElementById('save-btn-' + safeId);
+    if (!surface || !bodyRegion || !bodyRead || !bodyEditor) return;
+
+    _dismissReadPopovers();
+
+    bodyRead.hidden = true;
+    bodyEditor.hidden = false;
+    surface.dataset.mode = 'edit';
+    bodyRegion.dataset.editing = 'true';
+    if (toggleBtn) {
+      toggleBtn.textContent = 'Cancel';
+      toggleBtn.setAttribute('aria-pressed', 'true');
+    }
+    if (saveBtn) {
+      saveBtn.hidden = false;
+      saveBtn.style.display = '';
+    }
+
+    var initFn = window['_initEditMode_' + safeId];
+    if (typeof initFn === 'function') {
+      initFn(true);
+    }
+  }
+
+  function exitBodyEdit(safeId, objectIri, opts) {
+    var surface = document.getElementById('object-surface-' + safeId);
+    var bodyRegion = document.getElementById('body-region-' + safeId);
+    var bodyRead = document.getElementById('body-read-' + safeId);
+    var bodyEditor = document.getElementById('editor-section-' + safeId);
+    var toggleBtn = document.getElementById('mode-toggle-' + safeId);
+    var saveBtn = document.getElementById('save-btn-' + safeId);
+    if (!surface || !bodyRegion || !bodyRead || !bodyEditor) return;
+
+    function _performExit() {
+      bodyEditor.hidden = true;
+      bodyRead.hidden = false;
+      surface.dataset.mode = 'read';
+      bodyRegion.dataset.editing = 'false';
+      if (toggleBtn) {
+        toggleBtn.textContent = 'Edit';
+        toggleBtn.setAttribute('aria-pressed', 'false');
+      }
+      if (saveBtn) {
+        saveBtn.hidden = true;
+        saveBtn.style.display = 'none';
+      }
+      _refreshObjectTabSections(safeId, objectIri, { body: true });
+    }
+
+    var ed = (typeof window.SemPKM.getEditor === 'function') ? window.SemPKM.getEditor(objectIri) : null;
+    var editorDirty = !!(ed && ed.state && ed._sempkmSavedContent !== undefined && ed.state.doc.toString() !== ed._sempkmSavedContent);
+    var meta = window.SemPKM._tabMeta ? window.SemPKM._tabMeta[objectIri] : null;
+    var isBodyDirty = editorDirty || Boolean(meta && meta.bodyDirty);
+
+    if (isBodyDirty && !(opts && opts.force)) {
+      showConfirmDialog(
+        'Discard unsaved changes?',
+        'You have unsaved edits on this object. Discard them and return to read view?',
+        null,
+        function () {
+          if (ed && ed._sempkmSavedContent !== undefined) {
+            ed.dispatch({
+              changes: { from: 0, to: ed.state.doc.length, insert: ed._sempkmSavedContent }
+            });
+          }
+          var fb = document.getElementById('body-fallback-' + safeId);
+          var container = document.getElementById('body-editor-' + safeId);
+          if (fb && container) fb.value = container.dataset.initialContent || '';
+          markClean(objectIri, 'body');
+          _performExit();
+        },
+        'Discard'
+      );
+      return;
+    }
+
+    markClean(objectIri, 'body');
+    _performExit();
+  }
+
+  function openPropertiesSheet(safeId, objectIri) {
+    var sheet = document.getElementById('props-sheet-' + safeId);
+    var backdrop = document.getElementById('props-sheet-backdrop-' + safeId);
+    var btn = document.getElementById('edit-props-btn-' + safeId);
+    if (!sheet) return;
+
+    _dismissReadPopovers();
+    if (backdrop) backdrop.hidden = false;
+    sheet.hidden = false;
+    sheet.inert = false;
+    if (typeof lucide !== 'undefined' && lucide.createIcons) {
+      lucide.createIcons({ root: sheet });
+    }
+    requestAnimationFrame(function () {
+      sheet.classList.add('is-open');
+      if (!sheet.contains(document.activeElement)) {
+        var focusTarget = sheet.querySelector('input:not([type="hidden"]), select, textarea, .properties-sheet-close');
+        if (focusTarget && typeof focusTarget.focus === 'function') {
+          focusTarget.focus();
+        }
+      }
+    });
+    if (btn) {
+      btn.setAttribute('aria-expanded', 'true');
+      btn.classList.add('is-active');
+    }
+  }
+
+  function closePropertiesSheet(safeId, objectIri, opts) {
+    var sheet = document.getElementById('props-sheet-' + safeId);
+    var backdrop = document.getElementById('props-sheet-backdrop-' + safeId);
+    var btn = document.getElementById('edit-props-btn-' + safeId);
+    if (!sheet) return;
+
+    var meta = window.SemPKM._tabMeta ? window.SemPKM._tabMeta[objectIri] : null;
+    var isPropsDirty = Boolean(meta && meta.propsDirty);
+
+    if (isPropsDirty && !(opts && opts.force)) {
+      showConfirmDialog(
+        'Discard unsaved property changes?',
+        'You have unsaved edits in Properties. Discard them and close the panel?',
+        null,
+        function () {
+          markClean(objectIri, 'props');
+          closePropertiesSheet(safeId, objectIri, { force: true, resetForm: true });
+        },
+        'Discard'
+      );
+      return;
+    }
+
+    sheet.classList.remove('is-open');
+    sheet.inert = true;
+    sheet.hidden = true;
+    if (backdrop) backdrop.hidden = true;
+    if (btn) {
+      btn.setAttribute('aria-expanded', 'false');
+      btn.classList.remove('is-active');
+    }
+    if (opts && opts.resetForm) {
+      var curForm = _findObjectForm(sheet);
+      if (curForm && typeof curForm.reset === 'function') {
+        curForm.reset();
+      }
+      _refreshObjectTabSections(safeId, objectIri, { form: true });
+    }
+  }
+
+  function togglePropertiesSheet(safeId, objectIri) {
+    var sheet = document.getElementById('props-sheet-' + safeId);
+    if (sheet && sheet.classList.contains('is-open')) {
+      closePropertiesSheet(safeId, objectIri);
+    } else {
+      openPropertiesSheet(safeId, objectIri);
+    }
+  }
+
+  function savePropertiesSheet(safeId, objectIri) {
+    var sheet = document.getElementById('props-sheet-' + safeId);
+    if (!sheet) return;
+    var form = _findObjectForm(sheet);
+    if (form && typeof htmx !== 'undefined') {
+      sheet.dataset.closeOnSave = 'true';
+      htmx.trigger(form, 'submit');
+    }
+  }
 
   function toggleObjectMode(safeId, objectIri) {
+    var surface = document.getElementById('object-surface-' + safeId);
+    if (surface) {
+      var bodyRegion = document.getElementById('body-region-' + safeId);
+      var isEditing = bodyRegion && bodyRegion.dataset.editing === 'true';
+      if (isEditing) {
+        exitBodyEdit(safeId, objectIri);
+      } else {
+        enterBodyEdit(safeId, objectIri);
+      }
+      return;
+    }
+
+    // Legacy app-renderer tab fallback (object_tab_app.html)
     var flipInner = document.getElementById('flip-inner-' + safeId);
     var toggleBtn = document.getElementById('mode-toggle-' + safeId);
     var saveBtn = document.getElementById('save-btn-' + safeId);
@@ -991,43 +1294,9 @@
       }
       if (toggleBtn) toggleBtn.textContent = 'Edit';
       if (saveBtn) saveBtn.style.display = 'none';
-      // Refresh read face with fresh data from server
-      if (readFace) {
-        apiFetch('/browser/object/' + encodeURIComponent(objectIri) + '?mode=read', {
-          headers: { 'HX-Request': 'true' },
-          silent: true
-        }).then(function (resp) { return resp.text(); }).then(function (html) {
-          var tmp = document.createElement('div');
-          tmp.innerHTML = html;
-          var freshRead = tmp.querySelector('.object-face-read');
-          if (freshRead) {
-            readFace.innerHTML = freshRead.innerHTML;
-            if (typeof lucide !== 'undefined' && lucide.createIcons) {
-              lucide.createIcons({ root: readFace });
-            }
-            var mdSources = readFace.querySelectorAll('script[type="text/plain"][id^="md-source-"]');
-            mdSources.forEach(function (src) {
-              var renderedId = src.id.replace('md-source-', 'md-rendered-');
-              var tgt = document.getElementById(renderedId);
-              if (src && tgt && typeof window.SemPKM.renderMarkdownBody === 'function') {
-                window.SemPKM.renderMarkdownBody(src.id, renderedId, { sourceIri: objectIri });
-              } else if (src && tgt) {
-                tgt.textContent = src.textContent;
-              }
-            });
-            if (typeof window.SemPKM.initPropertiesState === 'function') {
-              var badge = readFace.closest('.object-tab');
-              var badgeBtn = badge ? badge.querySelector('.properties-toggle-badge') : null;
-              var hasBody = badgeBtn ? badgeBtn.dataset.hasBody === 'true' : true;
-              window.SemPKM.initPropertiesState(safeId, objectIri, hasBody);
-            }
-          }
-        }).catch(function () { /* keep stale content on error */ });
-      }
     }
 
     if (isFlipped) {
-      // Switching from edit to read: check for unsaved changes
       var isDirty = false;
       if (window.SemPKM._tabMeta && window.SemPKM._tabMeta[objectIri]) {
         isDirty = window.SemPKM._tabMeta[objectIri].dirty;
@@ -1048,7 +1317,6 @@
       }
       _switchToRead();
     } else {
-      // Switching from read to edit: initialize edit mode if needed
       var initFn = window['_initEditMode_' + safeId];
       if (typeof initFn === 'function') initFn();
       flipInner.classList.add('flipped');
@@ -1063,6 +1331,102 @@
       if (toggleBtn) toggleBtn.textContent = 'Cancel';
       if (saveBtn) saveBtn.style.display = '';
     }
+  }
+
+  // Delegated Click-to-Edit body handler & Escape key handling (CSP-safe)
+  if (!window.SemPKM._clickToEditInit) {
+    window.SemPKM._clickToEditInit = true;
+
+    document.addEventListener('click', function (e) {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      if (!e.target || typeof e.target.closest !== 'function') return;
+
+      var clickable = e.target.closest('.object-body-clickable');
+      if (!clickable) return;
+
+      // Never hijack interactive elements inside rendered Markdown (links, ref pills, embeds, buttons)
+      var interactive = e.target.closest(
+        'a, button, input, select, textarea, summary, [data-action], .ref-pill, .sempkm-wikilink, .sempkm-embed, .sempkm-embed-slot, .code-copy-btn, [role="button"]'
+      );
+      if (interactive && interactive !== clickable) return;
+
+      // Never hijack text drag selection (user highlighting prose to copy)
+      var sel = window.getSelection ? window.getSelection() : null;
+      if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) return;
+
+      var region = clickable.closest('.object-body-region');
+      if (!region || region.dataset.editing === 'true') return;
+
+      var safeId = region.dataset.safeId || '';
+      var objectIri = region.dataset.objectIri || '';
+      if (safeId && objectIri) {
+        enterBodyEdit(safeId, objectIri);
+      }
+    });
+
+    // Capture-phase hook so Paper Reader exits inline edit / closes sheet cleanly
+    document.addEventListener('click', function (e) {
+      if (!e.target || typeof e.target.closest !== 'function') return;
+      var readerBtn = e.target.closest('[data-action="toggle-paper-reader"]');
+      if (!readerBtn) return;
+      var safeId = readerBtn.dataset.safeId || '';
+      var iri = readerBtn.dataset.iri || '';
+      if (!safeId || !iri) return;
+      var region = document.getElementById('body-region-' + safeId);
+      if (region && region.dataset.editing === 'true') {
+        exitBodyEdit(safeId, iri, { force: true });
+      }
+      var sheet = document.getElementById('props-sheet-' + safeId);
+      if (sheet && sheet.classList.contains('is-open')) {
+        closePropertiesSheet(safeId, iri, { force: true });
+      }
+    }, true);
+
+    document.addEventListener('input', function (e) {
+      if (!e.target || typeof e.target.closest !== 'function') return;
+      var sheet = e.target.closest('.properties-sheet');
+      if (sheet && sheet.dataset.objectIri) {
+        markDirty(sheet.dataset.objectIri, 'props');
+      }
+    });
+
+    document.addEventListener('change', function (e) {
+      if (!e.target || typeof e.target.closest !== 'function') return;
+      var sheet = e.target.closest('.properties-sheet');
+      if (sheet && sheet.dataset.objectIri) {
+        markDirty(sheet.dataset.objectIri, 'props');
+      }
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (document.querySelector('dialog[open]')) return;
+      if (!e.target || typeof e.target.closest !== 'function') return;
+
+      // Escape inside Edit Properties sheet (unless an autocomplete dropdown is open)
+      var openSheet = e.target.closest('.properties-sheet.is-open');
+      if (openSheet) {
+        var openDropdown = openSheet.querySelector('.suggestions-dropdown:not(:empty)');
+        if (openDropdown) {
+          openDropdown.innerHTML = '';
+          e.preventDefault();
+          return;
+        }
+        e.preventDefault();
+        closePropertiesSheet(openSheet.dataset.safeId || '', openSheet.dataset.objectIri || '');
+        return;
+      }
+
+      // Escape inside inline body editor toolbar/fallback (CM6 Escape is handled in editor.js)
+      var bodyEditor = e.target.closest('.object-body-editor');
+      if (bodyEditor && !e.target.closest('.cm-editor')) {
+        var region = bodyEditor.closest('.object-body-region');
+        if (region && region.dataset.editing === 'true') {
+          e.preventDefault();
+          exitBodyEdit(region.dataset.safeId || '', region.dataset.objectIri || '');
+        }
+      }
+    });
   }
 
   // --- Autocomplete dropdown position (phase 19-02 investigation) ---
@@ -1569,14 +1933,19 @@
       : getActiveTabIri();
     if (!activeIri) return;
 
-    // Save form properties via htmx form submission (scoped to active tab/pane)
+    // Save form properties via htmx form submission ONLY if Properties Sheet is open or props are dirty
+    var sheetEl = activeTab ? activeTab.querySelector('.properties-sheet') : null;
+    var meta = (window.SemPKM._tabMeta && window.SemPKM._tabMeta[activeIri]) ? window.SemPKM._tabMeta[activeIri] : null;
+    var shouldSaveForm = (sheetEl && sheetEl.classList.contains('is-open')) ||
+                         Boolean(meta && meta.propsDirty) ||
+                         !!(activeTab && activeTab.querySelector('.object-flip-container'));
     var form = _findObjectForm(activeTab) || _findObjectForm(editorArea);
     if (!form) {
       var allForms = document.querySelectorAll('form.object-form, form[id^="object-form"]');
       if (allForms.length === 1) form = allForms[0];
     }
     var formSubmitted = false;
-    if (form && typeof htmx !== 'undefined') {
+    if (shouldSaveForm && form && typeof htmx !== 'undefined') {
       htmx.trigger(form, 'submit');
       formSubmitted = true;
     }
@@ -1588,7 +1957,7 @@
         var content = editor.state.doc.toString();
         // Short-circuit: skip body POST when content is unchanged
         if (content === editor._sempkmSavedContent) {
-          markClean(activeIri);
+          markClean(activeIri, 'body');
           return;
         }
         var bodyContainer = activeTab ? activeTab.querySelector('.codemirror-container') : null;
@@ -1602,7 +1971,10 @@
           silent: true
         }).then(function (resp) {
             editor._sempkmSavedContent = content;
-            markClean(activeIri);
+            if (bodyContainer) bodyContainer.dataset.initialContent = content;
+            var mdSrc = activeTab ? activeTab.querySelector('script[id^="md-source-"]') : null;
+            if (mdSrc) mdSrc.textContent = content;
+            markClean(activeIri, 'body');
             if (typeof window.SemPKM.invalidateTooltipCache === 'function') {
               window.SemPKM.invalidateTooltipCache(activeIri);
             }
@@ -1628,7 +2000,7 @@
           body: fbContent,
           silent: true
         }).then(function (resp) {
-            markClean(fallback.dataset.objectIri);
+            markClean(fallback.dataset.objectIri, 'body');
             if (typeof window.SemPKM.invalidateTooltipCache === 'function') {
               window.SemPKM.invalidateTooltipCache(fallback.dataset.objectIri);
             }
@@ -1640,7 +2012,7 @@
     }
 
     // Backward-compat fallback submit only if no scoped form was already submitted
-    if (!formSubmitted && typeof htmx !== 'undefined') {
+    if (shouldSaveForm && !formSubmitted && typeof htmx !== 'undefined') {
       var fallbackForm = document.getElementById('object-form');
       if (fallbackForm) {
         htmx.trigger(fallbackForm, 'submit');
@@ -2135,9 +2507,14 @@
               var activeTab = editorArea.querySelector('.object-tab');
               if (activeTab) {
                 var objectIri = activeTab.dataset.objectIri;
-                var flipContainer = activeTab.querySelector('.object-flip-container');
-                if (flipContainer) {
-                  var safeId = flipContainer.id.replace('flip-', '');
+                var safeId = activeTab.dataset.safeId;
+                if (!safeId) {
+                  var container = activeTab.querySelector('.object-surface, .object-flip-container');
+                  if (container) {
+                    safeId = container.id.replace('object-surface-', '').replace('flip-', '');
+                  }
+                }
+                if (safeId && objectIri) {
                   toggleObjectMode(safeId, objectIri);
                 }
               }
@@ -2753,6 +3130,16 @@
     }
 
     if (element) {
+      // If inside a closed Edit Properties sheet, open the sheet first
+      var parentSheet = element.closest('.properties-sheet');
+      if (parentSheet && !parentSheet.classList.contains('is-open')) {
+        openPropertiesSheet(parentSheet.dataset.safeId || '', parentSheet.dataset.objectIri || '');
+      }
+      // Expand any collapsed <details class="form-group"> enclosing this field
+      var parentGroup = element.closest('details.form-group');
+      if (parentGroup && !parentGroup.open) {
+        parentGroup.open = true;
+      }
       // Scroll the field into view
       element.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
@@ -3747,27 +4134,40 @@
     }
   });
 
-  // When an object is saved via the edit form, mark the tab clean and update labels
+  // When an object is saved via the edit form, mark props clean, refresh read properties, and update labels
   document.addEventListener('objectSaved', function (e) {
     var detail = e.detail;
     if (!detail || !detail.iri) return;
-    markClean(detail.iri);
+    var iri = detail.iri;
+    markClean(iri, 'props');
 
     // Reload right pane sections with fresh data after save
     if (typeof loadRightPane === 'function') {
-      loadRightPane(detail.iri);
+      loadRightPane(iri);
     }
+
+    var tabEls = document.querySelectorAll('.object-tab[data-object-iri="' + CSS.escape(iri) + '"]');
+    tabEls.forEach(function (tabEl) {
+      var safeId = tabEl.dataset.safeId || encodeURIComponent(iri).replace(/%/g, '_');
+      if (detail.label) {
+        var titleEl = tabEl.querySelector('.object-toolbar-title');
+        if (titleEl) titleEl.textContent = detail.label;
+        var sheetTitleEl = tabEl.querySelector('.properties-sheet-title');
+        if (sheetTitleEl) sheetTitleEl.textContent = detail.label;
+      }
+      var sheet = tabEl.querySelector('.properties-sheet');
+      if (sheet && sheet.dataset.closeOnSave === 'true') {
+        delete sheet.dataset.closeOnSave;
+        if (!sheet.querySelector('.form-error')) {
+          closePropertiesSheet(safeId, iri, { force: true });
+          showToast('Properties saved');
+        }
+      }
+      _refreshObjectTabSections(safeId, iri, { props: true });
+    });
 
     if (!detail.label) return;
     var newLabel = detail.label;
-    var iri = detail.iri;
-
-    // Update toolbar title in the object tab
-    var tabEl = document.querySelector('.object-tab[data-object-iri="' + iri + '"]');
-    if (tabEl) {
-      var titleEl = tabEl.querySelector('.object-toolbar-title');
-      if (titleEl) titleEl.textContent = newLabel;
-    }
 
     // Update tab label in the _tabMeta sidecar and dockview panel title
     if (window.SemPKM._tabMeta && window.SemPKM._tabMeta[iri]) {
@@ -4557,6 +4957,12 @@
   window.SemPKM.applyScopeQuery = applyScopeQuery;
   window.SemPKM.openViewMenu = openViewMenu;
   window.SemPKM.toggleObjectMode = toggleObjectMode;
+  window.SemPKM.enterBodyEdit = enterBodyEdit;
+  window.SemPKM.exitBodyEdit = exitBodyEdit;
+  window.SemPKM.openPropertiesSheet = openPropertiesSheet;
+  window.SemPKM.closePropertiesSheet = closePropertiesSheet;
+  window.SemPKM.togglePropertiesSheet = togglePropertiesSheet;
+  window.SemPKM.savePropertiesSheet = savePropertiesSheet;
   window.SemPKM.saveCurrentObject = saveCurrentObject;
   window.SemPKM.refreshObjectTab = refreshObjectTab;
   window.SemPKM.toggleBottomPanel = toggleBottomPanel;

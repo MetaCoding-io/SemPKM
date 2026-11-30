@@ -159,23 +159,25 @@ test.describe('Workspace Shell Density & Accessibility Polish', () => {
     expect(focusStyles!.outlineStyle).not.toBe('none');
     expect(parseFloat(focusStyles!.outlineWidth)).toBeGreaterThan(0);
 
-    // 4. prefers-reduced-motion: reduce applies crossfade without 3D transform on .object-face*
+    // 4. prefers-reduced-motion: reduce disables slide transitions on .properties-sheet and uses no 3D flip card
     await ownerPage.evaluate(({ iri, title }) => {
       (window as any).SemPKM.openTab(iri, title);
     }, { iri: SEED.notes.architecture.iri, title: SEED.notes.architecture.title });
 
-    await expect(ownerPage.locator('.object-flip-inner')).toBeVisible({ timeout: 15000 });
+    await expect(ownerPage.locator('.object-surface')).toBeVisible({ timeout: 15000 });
     const motionRule = await ownerPage.evaluate(() => {
-      const inner = document.querySelector('.object-flip-inner') as HTMLElement | null;
-      const face = document.querySelector('.object-face') as HTMLElement | null;
+      const surface = document.querySelector('.object-surface') as HTMLElement | null;
+      const sheet = document.querySelector('.properties-sheet') as HTMLElement | null;
+      const flipCount = document.querySelectorAll('.object-tab .object-flip-inner, .object-tab .object-face').length;
       return {
-        innerTransform: inner ? getComputedStyle(inner).transform : '',
-        faceTransitionDuration: face ? getComputedStyle(face).transitionDuration : '',
+        flipCount,
+        surfaceTransform: surface ? getComputedStyle(surface).transform : '',
+        sheetTransitionDuration: sheet ? getComputedStyle(sheet).transitionDuration : '0s',
       };
     });
-    expect(motionRule.innerTransform).toBe('none');
-    // Under prefers-reduced-motion: reduce, transition duration is reduced to <= 0.01s
-    expect(parseFloat(motionRule.faceTransitionDuration)).toBeLessThanOrEqual(0.02);
+    expect(motionRule.flipCount).toBe(0);
+    expect(motionRule.surfaceTransform).toBe('none');
+    expect(parseFloat(motionRule.sheetTransitionDuration)).toBeLessThanOrEqual(0.02);
 
     // 5. Split-pane active object tab resolves real params.iri (not synthetic -split-<ts> id) for lint
     const lintRespPromise = ownerPage.waitForResponse(

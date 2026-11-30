@@ -1,8 +1,9 @@
-{# Read-only object view: unified property table with type-specific formatting and rendered Markdown body.
+{# Object view: unified property table with type-specific formatting, inline BP visuals,
+   and click-to-edit Markdown body region (read view + in-place CodeMirror 6 editor).
 
-   Rendered via {% include %} inside the read face of the object flip container.
-   Reuses the same form (NodeShapeForm) metadata as the edit form for consistent
-   property ordering and labels.
+   Rendered via {% include %} inside .object-surface in object_tab.html.
+   Reuses the same form (NodeShapeForm) metadata as the Edit Properties sheet
+   for consistent property ordering and labels.
 
    Context (inherited from object_tab.html):
      form: NodeShapeForm dataclass (or None)
@@ -12,8 +13,87 @@
      ref_labels: dict mapping IRIs -> human-readable labels (includes inferred labels)
      ref_tooltips: dict mapping reference IRIs -> tooltip text (type + name)
      body_text: raw Markdown body string
+     body_predicate: predicate IRI for saving the body
+     mode: "read" or "edit"
      safe_id: URL-safe object identifier for element IDs
 #}
+
+{% macro render_body_region(safe_id, object_iri, body_text, body_predicate, mode, bp_inline, has_values) %}
+<div class="object-body-region"
+     id="body-region-{{ safe_id }}"
+     data-object-iri="{{ object_iri }}"
+     data-safe-id="{{ safe_id }}"
+     data-editing="{{ 'true' if mode == 'edit' else 'false' }}">
+  <div class="object-body-read"
+       id="body-read-{{ safe_id }}"
+       data-testid="object-body-read"{% if mode == 'edit' %} hidden{% endif %}>
+    {% if body_text and body_text.strip() %}
+    <script type="text/plain" id="md-source-{{ safe_id }}">{{ body_text }}</script>
+    <div class="markdown-body object-body-clickable"
+         id="md-rendered-{{ safe_id }}"
+         data-testid="object-markdown-body"
+         title="Click prose to edit Markdown">
+      <div class="markdown-loading">Rendering...</div>
+    </div>
+    <script>
+      (function() {
+        if (typeof SemPKM.renderMarkdownBody === 'function') {
+          SemPKM.renderMarkdownBody('md-source-{{ safe_id }}', 'md-rendered-{{ safe_id }}', {
+            sourceIri: {{ object_iri | tojson }}
+          });
+        } else {
+          var src = document.getElementById('md-source-{{ safe_id }}');
+          var tgt = document.getElementById('md-rendered-{{ safe_id }}');
+          if (src && tgt) { tgt.textContent = src.textContent; }
+        }
+      })();
+    </script>
+    {% elif not bp_inline %}
+    <div class="body-placeholder object-body-clickable"
+         id="md-placeholder-{{ safe_id }}"
+         data-testid="object-body-placeholder"
+         role="button"
+         tabindex="0"
+         data-kbd-click="true"
+         aria-label="Click to add Markdown content">
+      {% if not has_values %}This object has no content yet — click to start writing…{% else %}No content — click to start writing…{% endif %}
+    </div>
+    {% endif %}
+  </div>
+  <div class="object-body-editor object-editor-section"
+       id="editor-section-{{ safe_id }}"
+       data-testid="object-body-editor"{% if mode != 'edit' %} hidden{% endif %}>
+    <div class="editor-toolbar" role="toolbar" aria-label="Markdown formatting">
+      <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="bold" title="Bold (Ctrl+B)" aria-label="Bold"><i data-lucide="bold"></i></button>
+      <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i data-lucide="italic"></i></button>
+      <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="heading" title="Heading" aria-label="Heading"><i data-lucide="heading-2"></i></button>
+      <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="list" title="Bullet list" aria-label="Bullet list"><i data-lucide="list"></i></button>
+      <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="ordered-list" title="Numbered list" aria-label="Numbered list"><i data-lucide="list-ordered"></i></button>
+      <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="quote" title="Blockquote" aria-label="Blockquote"><i data-lucide="quote"></i></button>
+      <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="code" title="Inline code" aria-label="Inline code"><i data-lucide="code"></i></button>
+      <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="link" title="Insert link" aria-label="Insert link"><i data-lucide="link"></i></button>
+      <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="link-to-object" title="Link to object ([[)" aria-label="Link to object"><i data-lucide="file-symlink"></i></button>
+      <span class="editor-toolbar-separator"></span>
+      <span class="editor-status" id="editor-status-{{ safe_id }}"></span>
+      <span class="editor-shortcut-hint">Ctrl+S save · Esc done</span>
+    </div>
+    <div class="editor-skeleton" id="skeleton-{{ safe_id }}">
+      <div class="skeleton-line skeleton-line--w80"></div>
+      <div class="skeleton-line skeleton-line--w60"></div>
+      <div class="skeleton-line skeleton-line--w90"></div>
+      <div class="skeleton-line skeleton-line--w45"></div>
+      <div class="skeleton-line skeleton-line--w70"></div>
+    </div>
+    <div class="codemirror-container" id="body-editor-{{ safe_id }}"
+         data-object-iri="{{ object_iri }}"
+         data-body-predicate="{{ body_predicate | default('urn:sempkm:body') }}"
+         data-initial-content="{{ body_text | e }}"></div>
+    <textarea class="body-fallback" id="body-fallback-{{ safe_id }}"
+              data-object-iri="{{ object_iri }}"
+              data-body-predicate="{{ body_predicate | default('urn:sempkm:body') }}">{{ body_text | e }}</textarea>
+  </div>
+</div>
+{% endmacro %}
 
 {% set is_research_paper = (form and form.target_class == 'urn:sempkm:model:research:Paper') %}
 {% if not form %}
@@ -25,25 +105,7 @@
     <p>No form schema available for this object type.</p>
   </div>
   {% endif %}
-  {% if body_text %}
-  <script type="text/plain" id="md-source-{{ safe_id }}">{{ body_text }}</script>
-  <div class="markdown-body" id="md-rendered-{{ safe_id }}">
-    <div class="markdown-loading">Rendering...</div>
-  </div>
-  <script>
-    (function() {
-      if (typeof SemPKM.renderMarkdownBody === 'function') {
-        SemPKM.renderMarkdownBody('md-source-{{ safe_id }}', 'md-rendered-{{ safe_id }}', {
-          sourceIri: {{ object_iri | tojson }}
-        });
-      } else {
-        var src = document.getElementById('md-source-{{ safe_id }}');
-        var tgt = document.getElementById('md-rendered-{{ safe_id }}');
-        if (src && tgt) { tgt.textContent = src.textContent; }
-      }
-    })();
-  </script>
-  {% endif %}
+  {{ render_body_region(safe_id, object_iri, body_text, body_predicate, mode, bp_inline, false) }}
 </div>
 {% else %}
 <div class="object-read-view">
@@ -65,14 +127,7 @@
   <div class="research-reader-host" id="paper-reader-host-{{ safe_id }}" hidden></div>
   {% endif %}
   <div class="object-read-standard" id="read-standard-{{ safe_id }}">
-  {% if not has_values and not body_text and not bp_inline %}
-  <div class="read-empty">
-    <p>This object has no content yet.</p>
-  </div>
-  {% else %}
-
   {# Property table: unified grid with user + inferred properties inline #}
-
   {% if any_prop %}
   <div class="properties-collapsible" id="read-props-{{ safe_id }}">
     <div class="properties-inner">
@@ -165,30 +220,9 @@
   {% include bp_inline.template %}
   {% endif %}
 
-  {# Markdown body (primary content) or placeholder #}
-  {% if body_text and body_text.strip() %}
-  <script type="text/plain" id="md-source-{{ safe_id }}">{{ body_text }}</script>
-  <div class="markdown-body" id="md-rendered-{{ safe_id }}">
-    <div class="markdown-loading">Rendering...</div>
-  </div>
-  <script>
-    (function() {
-      if (typeof SemPKM.renderMarkdownBody === 'function') {
-        SemPKM.renderMarkdownBody('md-source-{{ safe_id }}', 'md-rendered-{{ safe_id }}', {
-          sourceIri: {{ object_iri | tojson }}
-        });
-      } else {
-        var src = document.getElementById('md-source-{{ safe_id }}');
-        var tgt = document.getElementById('md-rendered-{{ safe_id }}');
-        if (src && tgt) { tgt.textContent = src.textContent; }
-      }
-    })();
-  </script>
-  {% elif not bp_inline %}
-  <div class="body-placeholder">No content</div>
-  {% endif %}
+  {# Click-to-edit Markdown body region (read view + inline CodeMirror 6 editor) #}
+  {{ render_body_region(safe_id, object_iri, body_text, body_predicate, mode, bp_inline, has_values) }}
 
-  {% endif %}
   </div>
 </div>
 
