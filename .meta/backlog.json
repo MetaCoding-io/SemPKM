@@ -583,7 +583,7 @@
     {
       "id": "pkm-part2-wave4",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "GSD Design",
       "ref": "GH #83",
       "gh_issue": 83,
@@ -592,7 +592,7 @@
       "branch": "agent/research-pkm-w4",
       "title": "PKM Part 2 (Wave 4 Slice): Unresolved [[wikilink]] create + body edge sync, ![[embed]] transclusion, hover excerpts & unlinked mentions",
       "note": "Builds on existing Stage 2-4 /api/objects/suggest, CM6/Canvas [[ autocomplete, click-to-open & Canvas edge sync: add unresolved [[ create-note + object body wikilink edge sync, ![[embed]] inline note transclusion, ~200-char hover preview excerpts, and Relations unlinked mentions.",
-      "next_action": "Ship in Wave 4 (research-pkm lane, agent/research-pkm-w4)"
+      "next_action": "Done in c158a262"
     },
     {
       "id": "pkm-part2-next",
