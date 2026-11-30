@@ -82,8 +82,9 @@ Creates a new RDF object with a minted IRI, a type triple, and property triples.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `type` | string | Yes | The RDF type local name (e.g., `"Person"`, `"Note"`, `"Project"`). Combined with `BASE_NAMESPACE` to form the full type IRI. |
-| `slug` | string | No | Human-readable slug for the object IRI. If omitted, a UUID is generated. |
+| `type` | string | Yes | The RDF type local name (e.g., `"Person"`, `"Note"`, `"Project"`) or full IRI. |
+| `iri` | string | No | Optional client-supplied deterministic IRI (validated). If omitted, an IRI is minted from `type` and `slug`. |
+| `slug` | string | No | Human-readable slug for the object IRI. If omitted, a UUID is generated (ignored if `iri` is provided). |
 | `properties` | object | No | Key-value pairs of predicate-to-value mappings. Keys can be compact IRIs (e.g., `"dcterms:title"`), full IRIs, or bare local names. |
 
 **Predicate Resolution:**
@@ -132,6 +133,20 @@ Creates a new RDF object with a minted IRI, a type triple, and property triples.
   "timestamp": "2026-01-15T09:00:00.000Z"
 }
 ```
+
+---
+
+### object.upsert
+
+Idempotently creates or updates an object at a deterministic client-supplied IRI. Replaces `rdf:type` and any specified predicates in `properties`, updates `dcterms:modified`, and preserves any existing `dcterms:created` triple without duplicating it.
+
+**Parameters:**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `iri` | string | Yes | Deterministic full IRI of the object to create or update. |
+| `type` | string | Yes | The RDF type local name or full IRI. |
+| `properties` | object | No | Key-value pairs of predicate-to-value mappings. Same resolution rules as `object.create`. |
 
 ---
 
@@ -388,6 +403,7 @@ After successful command execution, SemPKM dispatches webhook events for registe
 | Command | Webhook Event Type |
 |---------|-------------------|
 | `object.create` | `object.changed` |
+| `object.upsert` | `object.changed` |
 | `object.patch` | `object.changed` |
 | `body.set` | `object.changed` |
 | `edge.create` | `edge.changed` |

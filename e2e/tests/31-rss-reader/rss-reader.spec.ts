@@ -85,30 +85,37 @@ test.describe('RSS Reader', () => {
     await ownerPage.waitForTimeout(300);
 
     // Fill app path and submit
-    await ownerPage.locator(SEL.apps.installPathInput).fill('rss-reader');
+    await ownerPage.locator(SEL.apps.installPathInput).fill('/app/apps/rss-reader');
     await ownerPage.locator(`${SEL.apps.installDetails} button[type="submit"]`).click();
 
-    // Wait for install (venv creation + pip install) — redirects to /admin/apps
-    await ownerPage.waitForURL('**/admin/apps', { timeout: 90_000 });
+    // Wait for install (venv creation + pip install) — redirects to /admin/apps?success=...
+    await ownerPage.waitForURL('**/admin/apps*', { timeout: 90_000 });
     await ownerPage.waitForLoadState('domcontentloaded');
 
     // Poll for "running" status (health check takes time)
     let appRunning = false;
-    for (let attempt = 0; attempt < 10; attempt++) {
-      const cardText = await ownerPage.locator('.admin-page').textContent();
-      if (cardText && cardText.includes('RSS Reader') && cardText.includes('running')) {
-        appRunning = true;
-        break;
+    for (let attempt = 0; attempt < 15; attempt++) {
+      const runningCard = ownerPage.locator('.dashboard-cards .card')
+        .filter({ hasText: 'RSS Reader' })
+        .filter({ has: ownerPage.locator('.status-badge') });
+      if (await runningCard.count() > 0) {
+        const badgeText = await runningCard.locator('.status-badge').textContent();
+        if (badgeText && /running/i.test(badgeText)) {
+          appRunning = true;
+          break;
+        }
       }
-      await ownerPage.waitForTimeout(5000);
+      await ownerPage.waitForTimeout(3000);
       await ownerPage.goto(`${BASE_URL}/admin/apps`);
       await ownerPage.waitForLoadState('domcontentloaded');
     }
     expect(appRunning).toBe(true);
 
-    const appCard = ownerPage.locator('.admin-page .card').filter({ hasText: 'RSS Reader' });
+    const appCard = ownerPage.locator('.dashboard-cards .card')
+      .filter({ hasText: 'RSS Reader' })
+      .filter({ has: ownerPage.locator('.status-badge') });
     await expect(appCard).toBeVisible();
-    await expect(appCard.locator('.badge')).toContainText('running');
+    await expect(appCard.locator('.status-badge')).toContainText(/running/i);
 
     // ────────────────────────────────────────────
     // Phase 3: Verify admin detail page
@@ -117,26 +124,29 @@ test.describe('RSS Reader', () => {
     await ownerPage.waitForLoadState('domcontentloaded');
 
     await expect(ownerPage.locator('h1')).toContainText('RSS Reader');
-    await expect(ownerPage.locator('.model-title-row .badge')).toContainText('running');
+    await expect(ownerPage.locator('.model-title-row .status-badge')).toContainText(/running/i);
+
+    // Permissions table should include object.create and object.upsert
+    const permissionsSection = ownerPage.locator('.detail-section').filter({ hasText: 'Permissions' });
+    await expect(permissionsSection).toContainText('object.create');
+    await expect(permissionsSection).toContainText('object.upsert');
+
+    // Expand Operations <details> for PID and Task History
+    await ownerPage.locator('details summary', { hasText: 'Operations' }).click();
 
     // PID should not be "—"
-    const pidStat = ownerPage.locator('.stats-bar .stat-box').first();
-    const pidValue = await pidStat.locator('.stat-value').textContent();
-    expect(pidValue?.trim()).not.toBe('—');
-
-    // Permissions table should include object.create
-    const permissionsTable = ownerPage.locator('h2:has-text("Permissions") + table');
-    await expect(permissionsTable).toContainText('object.create');
+    const pidStat = ownerPage.locator('.stat-box').filter({ hasText: 'PID' });
+    await expect(pidStat.locator('.stat-value')).not.toContainText('—');
 
     // Scheduled tasks should include poll-feeds
-    const tasksSection = ownerPage.locator('h2:has-text("Scheduled Tasks")');
+    const tasksSection = ownerPage.locator('.detail-section').filter({ hasText: 'Task History' });
     await expect(tasksSection).toBeVisible();
-    await expect(ownerPage.locator('.task-section')).toContainText('poll-feeds');
+    await expect(tasksSection).toContainText('poll-feeds');
 
     // ────────────────────────────────────────────
     // Phase 4: Verify workspace integration
     // ────────────────────────────────────────────
-    await ownerPage.goto(`${BASE_URL}/`);
+    await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
     await waitForIdle(ownerPage);
 
@@ -153,7 +163,7 @@ test.describe('RSS Reader', () => {
 
     // Wait for apps tree to populate
     const appsTree = ownerPage.locator(SEL.apps.appsTree);
-    await expect(appsTree.locator('.tree-leaf')).toBeVisible({ timeout: 15_000 });
+    await expect(appsTree.locator('.tree-leaf', { hasText: 'RSS Reader' })).toBeVisible({ timeout: 15_000 });
     await expect(appsTree).toContainText('RSS Reader');
 
     // Click RSS Reader to open it
@@ -332,7 +342,7 @@ test.describe('RSS Reader', () => {
     // ────────────────────────────────────────────
     // Phase 10: Workspace views (Unread/Starred)
     // ────────────────────────────────────────────
-    await ownerPage.goto(`${BASE_URL}/`);
+    await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
     await waitForIdle(ownerPage);
 
@@ -369,7 +379,7 @@ test.describe('RSS Reader', () => {
     // ────────────────────────────────────────────
     // Phase 11: Command palette
     // ────────────────────────────────────────────
-    await ownerPage.goto(`${BASE_URL}/`);
+    await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
     await waitForIdle(ownerPage);
 
@@ -410,7 +420,7 @@ test.describe('RSS Reader', () => {
     // Phase 12: OPML import
     // ────────────────────────────────────────────
     // Navigate back to the RSS Reader
-    await ownerPage.goto(`${BASE_URL}/`);
+    await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
     await waitForIdle(ownerPage);
 
@@ -422,7 +432,7 @@ test.describe('RSS Reader', () => {
       await ownerPage.waitForTimeout(500);
     }
     const appsTree2 = ownerPage.locator(SEL.apps.appsTree);
-    await expect(appsTree2.locator('.tree-leaf')).toBeVisible({ timeout: 15_000 });
+    await expect(appsTree2.locator('.tree-leaf', { hasText: 'RSS Reader' })).toBeVisible({ timeout: 15_000 });
     await appsTree2.locator('.tree-leaf', { hasText: 'RSS Reader' }).click();
     await ownerPage.waitForTimeout(3000);
     await waitForIdle(ownerPage);
@@ -515,10 +525,12 @@ test.describe('RSS Reader', () => {
     await ownerRequest.delete(`${BASE_URL}/admin/models/rss-feeds`);
     await ownerPage.waitForTimeout(1000);
 
-    // Verify app is gone from admin list
+    // Verify app is gone from installed apps list
     await ownerPage.goto(`${BASE_URL}/admin/apps`);
     await ownerPage.waitForLoadState('domcontentloaded');
-    const remainingAppCards = ownerPage.locator('.admin-page .card').filter({ hasText: 'RSS Reader' });
+    const remainingAppCards = ownerPage.locator('.dashboard-cards .card')
+      .filter({ hasText: 'RSS Reader' })
+      .filter({ has: ownerPage.locator('.status-badge') });
     await expect(remainingAppCards).toHaveCount(0, { timeout: 10_000 });
 
     // Verify model is gone
@@ -528,7 +540,7 @@ test.describe('RSS Reader', () => {
     expect(pageText).not.toContain('rss-feeds');
 
     // Verify workspace no longer shows RSS Reader in apps tree
-    await ownerPage.goto(`${BASE_URL}/`);
+    await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
     await waitForIdle(ownerPage);
     await ownerPage.waitForTimeout(3000);

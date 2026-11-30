@@ -117,4 +117,94 @@ test.describe('Right-Pane Sections & Command Batch Validation', () => {
     const afterValidCount = await countEvents();
     expect(afterValidCount).toBe(beforeCount + 1);
   });
+
+  test('object.create accepts client-supplied iri and object.upsert preserves dcterms:created idempotently', async ({
+    ownerRequest,
+  }) => {
+    const suffix = Date.now();
+    const createIri = `urn:sempkm:app:e2e-test:created-${suffix}`;
+
+    // 1. Invalid IRI on object.create is rejected with 400
+    const badCreateResp = await ownerRequest.post(`${BASE_URL}/api/commands`, {
+      data: {
+        command: 'object.create',
+        params: {
+          iri: 'https://example.org/bad> . DROP',
+          type: 'Note',
+          properties: { 'dcterms:title': 'Bad IRI' },
+        },
+      },
+    });
+    expect(badCreateResp.status()).toBe(400);
+
+    // 2. Client-supplied deterministic IRI on object.create is honored
+    const createResp = await ownerRequest.post(`${BASE_URL}/api/commands`, {
+      data: {
+        command: 'object.create',
+        params: {
+          iri: createIri,
+          type: 'Note',
+          properties: { 'dcterms:title': 'Deterministic Create' },
+        },
+      },
+    });
+    expect(createResp.status()).toBe(200);
+    const createJson = await createResp.json();
+    expect(createJson.results[0].iri).toBe(createIri);
+
+    // 3. First object.upsert creates object with dcterms:created & dcterms:modified
+    const upsertIri = `urn:sempkm:app:e2e-test:upsert-${suffix}`;
+    const upsert1 = await ownerRequest.post(`${BASE_URL}/api/commands`, {
+      data: {
+        command: 'object.upsert',
+        params: {
+          iri: upsertIri,
+          type: 'Note',
+          properties: { 'dcterms:title': 'Upsert v1' },
+        },
+      },
+    });
+    expect(upsert1.status()).toBe(200);
+    const upsert1Json = await upsert1.json();
+    expect(upsert1Json.results[0].command).toBe('object.upsert');
+    expect(upsert1Json.results[0].iri).toBe(upsertIri);
+
+    const queryObjectTriples = async (iri: string) => {
+      const sparqlResp = await ownerRequest.post(`${BASE_URL}/api/sparql`, {
+        form: {
+          query: `SELECT ?title ?created ?modified WHERE {
+            <${iri}> <http://purl.org/dc/terms/title> ?title ;
+                     <http://purl.org/dc/terms/created> ?created ;
+                     <http://purl.org/dc/terms/modified> ?modified .
+          }`,
+        },
+      });
+      expect(sparqlResp.status()).toBe(200);
+      const data = await sparqlResp.json();
+      return data.results.bindings;
+    };
+
+    const bindings1 = await queryObjectTriples(upsertIri);
+    expect(bindings1.length).toBe(1);
+    const originalCreated = bindings1[0].created.value;
+    expect(bindings1[0].title.value).toBe('Upsert v1');
+
+    // 4. Second object.upsert updates title & modified, preserves original dcterms:created (no duplicates)
+    const upsert2 = await ownerRequest.post(`${BASE_URL}/api/commands`, {
+      data: {
+        command: 'object.upsert',
+        params: {
+          iri: upsertIri,
+          type: 'Note',
+          properties: { 'dcterms:title': 'Upsert v2' },
+        },
+      },
+    });
+    expect(upsert2.status()).toBe(200);
+
+    const bindings2 = await queryObjectTriples(upsertIri);
+    expect(bindings2.length).toBe(1);
+    expect(bindings2[0].title.value).toBe('Upsert v2');
+    expect(bindings2[0].created.value).toBe(originalCreated);
+  });
 });

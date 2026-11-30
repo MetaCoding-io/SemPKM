@@ -218,10 +218,10 @@ Every handler receives an `AppContext` instance that provides scoped access to p
 
 | Property | Client | Description |
 |----------|--------|-------------|
-| `ctx.commands` | `CommandClient` | Execute platform commands via `execute(command_type, params)` (posts `{"command": ..., "params": ...}` to `POST /api/commands`) or `bulk()` (`POST /api/commands/bulk`). Enforces the `permissions.commands` whitelist and app IRI prefix policy. |
+| `ctx.commands` | `CommandClient` | Execute platform commands via `execute(command_type, params)` (posts `{"command": ..., "params": ...}` to `POST /api/commands`) or `bulk()` (`POST /api/commands/bulk`), including `object.create` (with optional deterministic `iri`) and `object.upsert`. Enforces the `permissions.commands` whitelist and app IRI prefix policy. |
 | `ctx.graph` | `GraphClient` | Run SPARQL SELECT queries against the knowledge graph (`await ctx.graph.query(sparql)`). Gated by `permissions.sparql.read` (`sparql: { read: true }` in `manifest.yaml`). |
-| `ctx.state` | `StateClient` | Key-value storage scoped to the app's named graph. Persists across restarts. |
-| `ctx.settings` | `SettingsClient` | App settings (delegates to state client). |
+| `ctx.state` | `StateClient` | Key-value storage scoped to `urn:sempkm:app:{appId}:state` via the dedicated `/api/apps/{appId}/state` endpoint (authenticated with the app's per-app JWT). Persists across restarts. |
+| `ctx.settings` | `SettingsClient` | App settings (delegates to `StateClient` with a `settings:` key prefix). |
 | `ctx.http` | `HttpClient` | Make external HTTP requests. Restricted to domains listed in `permissions.network`. |
 
 **Template rendering:**
@@ -264,7 +264,7 @@ Contributions add content to existing workspace areas:
 
 - **`rightPane`** — a tab in the right sidebar panel, showing contextual info about the selected object (receives `?iri=...`).
 - **`views`** — a custom view type in the explorer's view list.
-- **`commandPalette`** — entries in the command palette (`Alt+K` / `F1`) that open dialogs or trigger actions.
+- **`commandPalette`** — entries in the command palette (`Alt+K` / `F1`) that open dialogs, trigger actions, or navigate to app pages (`navigate` entries whose `path` matches a declared `ui.pages` entry include `appId`/`pageId` and open directly in a workspace tab).
 
 #### Level 3: Object Renderer Overrides
 

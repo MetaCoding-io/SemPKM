@@ -193,12 +193,25 @@ class AppManager:
         token = generate_app_token(app_id, {}, get_app_secret(app_id))
         self._tokens[app_id] = token
 
+        # App subprocesses run inside the same host/container as the FastAPI
+        # server. When APP_BASE_URL is an external/host-port URL (e.g.
+        # http://localhost:4010 or https://...), inside Docker it won't resolve
+        # back to FastAPI on port 8000 — prefer APP_PLATFORM_URL or loopback.
+        effective_platform_url = os.environ.get("APP_PLATFORM_URL", "").strip()
+        if not effective_platform_url:
+            if Path("/.dockerenv").exists() and not self._platform_url.startswith(
+                ("http://localhost:8000", "http://127.0.0.1:8000")
+            ):
+                effective_platform_url = "http://127.0.0.1:8000"
+            else:
+                effective_platform_url = self._platform_url
+
         cmd = [
             str(venv_python),
             "-m", "sempkm_app_sdk.runner",
             "--app-dir", str(app_dir),
             "--socket", str(socket_path),
-            "--platform-url", self._platform_url,
+            "--platform-url", effective_platform_url,
             "--app-token", token,
         ]
 
@@ -428,11 +441,11 @@ class AppManager:
             try:
                 # Delete triples where subject has app IRI prefix
                 await self._triplestore.update(
-                    f'DELETE WHERE {{ GRAPH <{CURRENT_GRAPH}> {{ ?s ?p ?o . FILTER(STRSTARTS(STR(?s), "urn:sempkm:app:{app_id}:")) }} }}'
+                    f'DELETE {{ GRAPH <{CURRENT_GRAPH}> {{ ?s ?p ?o }} }} WHERE {{ GRAPH <{CURRENT_GRAPH}> {{ ?s ?p ?o . FILTER(STRSTARTS(STR(?s), "urn:sempkm:app:{app_id}:")) }} }}'
                 )
                 # Delete triples where object has app IRI prefix
                 await self._triplestore.update(
-                    f'DELETE WHERE {{ GRAPH <{CURRENT_GRAPH}> {{ ?s ?p ?o . FILTER(STRSTARTS(STR(?o), "urn:sempkm:app:{app_id}:")) }} }}'
+                    f'DELETE {{ GRAPH <{CURRENT_GRAPH}> {{ ?s ?p ?o }} }} WHERE {{ GRAPH <{CURRENT_GRAPH}> {{ ?s ?p ?o . FILTER(STRSTARTS(STR(?o), "urn:sempkm:app:{app_id}:")) }} }}'
                 )
                 # Clear app state graph
                 await self._triplestore.update(
@@ -653,10 +666,16 @@ class AppManager:
 
     async def _run_uv(self, args: list[str]) -> str:
         """Run ``/bin/uv <args>`` and return stdout.  Raises on failure."""
+        uv_cache = self._data_dir / ".uv-cache"
+        uv_cache.mkdir(parents=True, exist_ok=True)
+        env = os.environ.copy()
+        env.setdefault("UV_CACHE_DIR", str(uv_cache))
+        env.setdefault("XDG_CACHE_HOME", str(uv_cache))
         proc = await asyncio.create_subprocess_exec(
             "/bin/uv", *args,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            env=env,
         )
         stdout, stderr = await proc.communicate()
         if proc.returncode != 0:

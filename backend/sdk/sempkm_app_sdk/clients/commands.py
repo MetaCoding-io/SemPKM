@@ -13,7 +13,8 @@ logger = logging.getLogger(__name__)
 # Which params carry IRIs that must be checked against the app prefix.
 # Keys are command types; values are the param names that hold IRIs.
 _IRI_PARAMS: dict[str, list[str]] = {
-    "object.create": [],  # platform assigns the IRI — nothing to validate
+    "object.create": ["iri"],  # optional client-supplied IRI validated if present
+    "object.upsert": ["iri"],
     "object.patch": ["iri"],
     "body.set": ["iri"],
     "body.diff": ["iri"],

@@ -34,9 +34,17 @@ test.describe('App Platform', () => {
       // Uninstall via form submission on the detail page
       await ownerPage.goto(`${BASE_URL}/admin/apps/test-app`);
       await ownerPage.waitForLoadState('domcontentloaded');
+      const opsSummary = ownerPage.locator('details summary', { hasText: 'Operations' });
+      if (await opsSummary.count() > 0) {
+        await opsSummary.click();
+      }
       const uninstallBtn = ownerPage.locator('form[action="/admin/apps/test-app/uninstall"] button[type="submit"]');
       if (await uninstallBtn.count() > 0) {
         await uninstallBtn.click();
+        const confirmBtn = ownerPage.locator('dialog.sempkm-dialog [data-dialog-action="confirm"]');
+        if (await confirmBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
+          await confirmBtn.click();
+        }
         await ownerPage.waitForLoadState('domcontentloaded');
         await ownerPage.waitForTimeout(2000);
       }
@@ -47,6 +55,8 @@ test.describe('App Platform', () => {
     // ──────────────────────────────────────────
     // Phase 1: Install test app via admin form
     // ──────────────────────────────────────────
+    const installDetails = ownerPage.locator(SEL.apps.installDetails);
+    await installDetails.locator('summary').click();
     const installInput = ownerPage.locator(SEL.apps.installInput);
     await expect(installInput).toBeVisible({ timeout: 10000 });
     await installInput.fill('/app/apps/test-app');
@@ -82,15 +92,18 @@ test.describe('App Platform', () => {
     // Status badge shows running
     await expect(ownerPage.locator('.model-title-row .status-badge')).toContainText(/running/i);
 
-    // PID is visible in the stats bar — should be a number, not "—"
-    const pidStat = ownerPage.locator('.stat-box').filter({ hasText: 'PID' });
-    await expect(pidStat).toBeVisible();
-    await expect(pidStat.locator('.stat-value')).not.toContainText('—');
-
     // Permissions section visible with object.create
     const permissionsSection = ownerPage.locator('.detail-section').filter({ hasText: 'Permissions' });
     await expect(permissionsSection).toBeVisible();
     await expect(permissionsSection).toContainText('object.create');
+
+    // Expand Operations <details> to inspect status, PID, and Task History
+    await ownerPage.locator('details summary', { hasText: 'Operations' }).click();
+
+    // PID is visible in the stats bar — should be a number, not "—"
+    const pidStat = ownerPage.locator('.stat-box').filter({ hasText: 'PID' });
+    await expect(pidStat).toBeVisible();
+    await expect(pidStat.locator('.stat-value')).not.toContainText('—');
 
     // Task History section visible with heartbeat
     const taskSection = ownerPage.locator('.detail-section').filter({ hasText: 'Task History' });
@@ -155,10 +168,21 @@ test.describe('App Platform', () => {
     const commands = await commandsResp.json();
     expect(Array.isArray(commands)).toBe(true);
 
-    const testCommand = commands.find((c: any) => c.id === 'test-command');
+    const testCommand = commands.find((c: any) => c.id === 'appcmd:test-app:test-command');
     expect(testCommand).toBeDefined();
-    expect(testCommand.label).toBe('Test App Command');
-    expect(testCommand.appId).toBe('test-app');
+    expect(testCommand.title).toBe('Test App Command');
+    expect(testCommand.section).toBe('Test Application');
+    expect(testCommand.actionType).toBe('dialog');
+    expect(testCommand.actionUrl).toBe('/app/test-app/_fragments/command-dialog');
+
+    const navCommand = commands.find((c: any) => c.id === 'appcmd:test-app:open-test-app');
+    expect(navCommand).toBeDefined();
+    expect(navCommand.title).toBe('Open Test App');
+    expect(navCommand.section).toBe('Test Application');
+    expect(navCommand.actionType).toBe('navigate');
+    expect(navCommand.actionUrl).toBe('/main');
+    expect(navCommand.appId).toBe('test-app');
+    expect(navCommand.pageId).toBe('main');
 
     // ──────────────────────────────────────────
     // Phase 6: Admin actions — stop and restart
@@ -166,6 +190,7 @@ test.describe('App Platform', () => {
     await ownerPage.goto(`${BASE_URL}/admin/apps/test-app`);
     await ownerPage.waitForLoadState('domcontentloaded');
     await expect(ownerPage.locator('.model-title-row .status-badge')).toContainText(/running/i, { timeout: 15000 });
+    await ownerPage.locator('details summary', { hasText: 'Operations' }).click();
 
     // Stop the app
     const stopForm = ownerPage.locator('form[action="/admin/apps/test-app/stop"]');
@@ -175,6 +200,7 @@ test.describe('App Platform', () => {
 
     // Verify status shows stopped
     await expect(ownerPage.locator('.model-title-row .status-badge')).toContainText(/stopped/i, { timeout: 15000 });
+    await ownerPage.locator('details summary', { hasText: 'Operations' }).click();
 
     // Start the app back up
     const startForm = ownerPage.locator('form[action="/admin/apps/test-app/start"]');
@@ -194,25 +220,30 @@ test.describe('App Platform', () => {
     // ──────────────────────────────────────────
     await ownerPage.goto(`${BASE_URL}/admin/apps/test-app`);
     await ownerPage.waitForLoadState('domcontentloaded');
+    await ownerPage.locator('details summary', { hasText: 'Operations' }).click();
 
-    // Click the uninstall button — has hx-confirm so dialog handler will accept
+    // Click the uninstall button — confirms via native <dialog class="sempkm-dialog">
     const uninstallForm = ownerPage.locator('form[action="/admin/apps/test-app/uninstall"]');
     await expect(uninstallForm).toBeVisible();
     await uninstallForm.locator('button[type="submit"]').click();
+    const confirmDialogBtn = ownerPage.locator('dialog.sempkm-dialog [data-dialog-action="confirm"]');
+    await expect(confirmDialogBtn).toBeVisible({ timeout: 5000 });
+    await confirmDialogBtn.click();
 
-    // After confirm dialog accepted and form submitted, server redirects 303 → /admin/apps
-    await ownerPage.waitForLoadState('domcontentloaded');
+    // After confirm dialog accepted and request completes, wait for navigation/reload
     await ownerPage.waitForTimeout(2000);
+    await ownerPage.waitForLoadState('domcontentloaded');
 
-    // Ensure we're on the list page
-    if (!ownerPage.url().includes('/admin/apps')) {
-      await ownerPage.goto(`${BASE_URL}/admin/apps`);
-      await ownerPage.waitForLoadState('domcontentloaded');
-    }
+    // Ensure we're on the list page cleanly (htmx form swap leaves URL at /admin/apps/test-app)
+    await ownerPage.goto(`${BASE_URL}/admin/apps`);
+    await ownerPage.waitForLoadState('domcontentloaded');
 
-    // Verify the test app no longer appears in the list
+    // Verify the test app no longer appears in the installed apps list
     await expect(ownerPage.locator('h1')).toContainText('Applications', { timeout: 15000 });
-    const removedCard = ownerPage.locator(SEL.apps.appCard).filter({ hasText: /Test Application/i });
+    const removedCard = ownerPage
+      .locator(SEL.apps.appCard)
+      .filter({ hasText: /Test Application/i })
+      .filter({ has: ownerPage.locator('.status-badge') });
     await expect(removedCard).toHaveCount(0, { timeout: 10000 });
 
     // Verify workspace APPS section no longer shows the app
@@ -235,11 +266,13 @@ test.describe('App Platform', () => {
       await expect(testLeaf).toHaveCount(0, { timeout: 10000 });
     }
 
-    // Command palette API should no longer return test-command
+    // Command palette API should no longer return test-app commands
     const postUninstallCmds = await ownerRequest.get(`${BASE_URL}/api/apps/commands`);
     expect(postUninstallCmds.status()).toBe(200);
     const postCmds = await postUninstallCmds.json();
-    const removedCmd = postCmds.find((c: any) => c.id === 'test-command');
+    const removedCmd = postCmds.find((c: any) => c.id === 'appcmd:test-app:test-command');
     expect(removedCmd).toBeUndefined();
+    const removedNavCmd = postCmds.find((c: any) => c.id === 'appcmd:test-app:open-test-app');
+    expect(removedNavCmd).toBeUndefined();
   });
 });

@@ -12,8 +12,8 @@ logger = logging.getLogger(__name__)
 class StateClient:
     """Key-value state scoped to an app's named graph.
 
-    State is stored as RDF triples in a per-app named graph using SPARQL
-    queries routed through the platform's graph API.
+    State is stored as RDF triples in a per-app named graph via the
+    platform's dedicated app state API (``/api/apps/{app_id}/state``).
 
     Args:
         client: Shared httpx.AsyncClient with platform base_url and auth.
@@ -36,38 +36,27 @@ class StateClient:
         Returns:
             The value string, or None if the key doesn't exist.
         """
-        sparql = (
-            f"SELECT ?value WHERE {{ "
-            f"GRAPH <{self.graph_iri}> {{ "
-            f'<urn:sempkm:state:{key}> <urn:sempkm:state:value> ?value '
-            f"}} }}"
-        )
         logger.debug("state get key=%s from %s", key, self.graph_iri)
-        resp = await self._client.post("/api/sparql", data={"query": sparql})
+        resp = await self._client.get(
+            f"/api/apps/{self.app_id}/state",
+            params={"key": key},
+        )
+        if resp.status_code == 404:
+            return None
         resp.raise_for_status()
         data = resp.json()
-        bindings = data.get("results", {}).get("bindings", [])
-        if bindings:
-            return bindings[0].get("value", {}).get("value")
-        return None
+        return data.get("value")
 
     async def set(self, key: str, value: str) -> None:
         """Set a key-value pair in the app state graph.
-
-        Uses SPARQL UPDATE (DELETE/INSERT) to upsert the value.
 
         Args:
             key: State key to set.
             value: Value string to store.
         """
-        sparql = (
-            f"DELETE {{ GRAPH <{self.graph_iri}> {{ "
-            f"<urn:sempkm:state:{key}> <urn:sempkm:state:value> ?old }} }} "
-            f"WHERE {{ GRAPH <{self.graph_iri}> {{ "
-            f"<urn:sempkm:state:{key}> <urn:sempkm:state:value> ?old }} }}; "
-            f"INSERT DATA {{ GRAPH <{self.graph_iri}> {{ "
-            f'<urn:sempkm:state:{key}> <urn:sempkm:state:value> "{value}" }} }}'
-        )
         logger.debug("state set key=%s in %s", key, self.graph_iri)
-        resp = await self._client.post("/api/sparql", data={"query": sparql})
+        resp = await self._client.put(
+            f"/api/apps/{self.app_id}/state",
+            json={"key": key, "value": value},
+        )
         resp.raise_for_status()

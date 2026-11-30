@@ -2,21 +2,21 @@
   <h3>Feeds</h3>
   <div class="rss-sidebar-actions">
     <button class="rss-subscribe-btn"
-            hx-get="/_fragments/subscribe-dialog"
+            hx-get="/app/rss-reader/_fragments/subscribe-dialog"
             hx-target="#rss-reading-pane"
             hx-swap="innerHTML"
             title="Subscribe to feed">
       <i data-lucide="plus"></i>
     </button>
     <button class="rss-subscribe-btn"
-            hx-get="/_fragments/opml-import-dialog"
+            hx-get="/app/rss-reader/_fragments/opml-import-dialog"
             hx-target="#rss-reading-pane"
             hx-swap="innerHTML"
             title="Import OPML">
       <i data-lucide="upload"></i>
     </button>
     <button class="rss-subscribe-btn"
-            hx-get="/_fragments/settings"
+            hx-get="/app/rss-reader/_fragments/settings"
             hx-target="#rss-reading-pane"
             hx-swap="innerHTML"
             title="Reader Settings">
@@ -28,7 +28,7 @@
 {% if feeds %}
 <ul class="rss-feed-list">
   <li class="rss-feed-item{% if not active_feed %} active{% endif %}"
-      hx-get="/_fragments/article-list"
+      hx-get="/app/rss-reader/_fragments/article-list"
       hx-target="#rss-article-list-content"
       hx-swap="innerHTML"
       data-feed-iri="all">
@@ -36,7 +36,7 @@
   </li>
   {% for feed in feeds %}
   <li class="rss-feed-item"
-      hx-get="/_fragments/article-list?feed_iri={{ feed.iri | urlencode }}"
+      hx-get="/app/rss-reader/_fragments/article-list?feed_iri={{ feed.iri | urlencode }}"
       hx-target="#rss-article-list-content"
       hx-swap="innerHTML"
       data-feed-iri="{{ feed.iri }}">
@@ -55,13 +55,13 @@
 <div class="rss-empty-state">
   <p>No feeds yet. Subscribe to get started.</p>
   <button class="btn btn-primary btn-sm"
-          hx-get="/_fragments/subscribe-dialog"
+          hx-get="/app/rss-reader/_fragments/subscribe-dialog"
           hx-target="#rss-reading-pane"
           hx-swap="innerHTML">
     Subscribe
   </button>
   <button class="btn btn-secondary btn-sm"
-          hx-get="/_fragments/opml-import-dialog"
+          hx-get="/app/rss-reader/_fragments/opml-import-dialog"
           hx-target="#rss-reading-pane"
           hx-swap="innerHTML">
     <i data-lucide="upload"></i> Import OPML

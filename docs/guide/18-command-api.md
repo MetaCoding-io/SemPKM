@@ -80,11 +80,12 @@ property triples.
 
 | Parameter    | Type              | Required | Description                                         |
 |--------------|-------------------|----------|-----------------------------------------------------|
-| `type`       | string            | Yes      | The type local name (e.g., `"Note"`, `"Person"`)     |
-| `slug`       | string or null    | No       | Human-readable slug for the IRI; UUID if omitted      |
+| `type`       | string            | Yes      | The type local name (e.g., `"Note"`, `"Person"`) or full IRI |
+| `iri`        | string or null    | No       | Optional deterministic IRI (validated); minted if omitted |
+| `slug`       | string or null    | No       | Human-readable slug for the IRI; UUID if omitted (ignored if `iri` is given) |
 | `properties` | object            | No       | Predicate-value pairs (compact IRI or full IRI keys)  |
 
-**IRI minting:** The new object's IRI follows the pattern
+**IRI minting:** If `iri` is omitted, the new object's IRI follows the pattern
 `{base_namespace}/{type}/{slug-or-uuid}`. For example, with the default
 namespace and `type: "Note"`, `slug: "standup-notes"`:
 
@@ -119,6 +120,24 @@ under the base data namespace.
   }
 }
 ```
+
+---
+
+### `object.upsert`
+
+Idempotently creates or updates an object at a caller-supplied deterministic IRI.
+If the object does not exist yet, it is created with `dcterms:created` and
+`dcterms:modified`. If it already exists, `rdf:type` and the specified properties
+are replaced, `dcterms:modified` is updated, and any existing `dcterms:created`
+timestamp is preserved without duplication.
+
+**Parameters:**
+
+| Parameter    | Type   | Required | Description                                              |
+|--------------|--------|----------|----------------------------------------------------------|
+| `iri`        | string | Yes      | Deterministic full IRI of the object                     |
+| `type`       | string | Yes      | The type local name or full IRI                          |
+| `properties` | object | No       | Predicate-value pairs to set (replaces specified predicates) |
 
 ---
 

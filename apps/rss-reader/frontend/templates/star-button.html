@@ -1,5 +1,5 @@
 <button class="rss-star-btn {% if is_starred %}starred{% endif %}"
-        hx-post="/_fragments/toggle-star"
+        hx-post="/app/rss-reader/_fragments/toggle-star"
         hx-vals='{"article_iri": "{{ article_iri }}"}'
         hx-target="closest .rss-star-btn"
         hx-swap="outerHTML"

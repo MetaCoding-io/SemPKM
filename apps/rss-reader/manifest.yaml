@@ -15,6 +15,7 @@ dependencies:
 permissions:
   commands:
     - "object.create"
+    - "object.upsert"
     - "object.patch"
     - "edge.create"
     - "body.set"

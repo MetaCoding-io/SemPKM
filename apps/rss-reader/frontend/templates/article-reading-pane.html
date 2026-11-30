@@ -37,7 +37,7 @@
   {% endif %}
 
   {% if not article.is_read %}
-  <div hx-post="/_fragments/toggle-read"
+  <div hx-post="/app/rss-reader/_fragments/toggle-read"
        hx-vals='{"article_iri": "{{ article.iri }}"}'
        hx-trigger="load"
        hx-swap="none"

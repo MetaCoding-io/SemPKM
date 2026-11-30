@@ -90,10 +90,18 @@ async def check_subscription_exists(graph_client: Any, feed_url: str) -> str | N
     Returns:
         The subscription IRI if it exists, None otherwise.
     """
+    escaped_url = (
+        feed_url
+        .replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+        .replace("\t", "\\t")
+    )
     sparql = f"""
     SELECT ?sub WHERE {{
         ?sub a <{SUBSCRIPTION_TYPE}> .
-        ?sub <{RSS_NS}feedUrl> "{feed_url}" .
+        ?sub <{RSS_NS}feedUrl> "{escaped_url}" .
     }} LIMIT 1
     """
     result = await graph_client.query(sparql)
