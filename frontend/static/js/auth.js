@@ -246,7 +246,7 @@ function initSetupWizard() {
  * Validate and normalize a bare domain or HTTP/HTTPS namespace URI.
  * Returns empty string if invalid.
  */
-var _DOMAIN_HOSTNAME_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}$/;
+var _DOMAIN_HOSTNAME_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,}$/;
 
 function _cleanDomain(raw) {
   if (!raw) return "";
@@ -291,6 +291,13 @@ function _cleanDomain(raw) {
       return "";
     }
 
+    if (parsed.port) {
+      var portNum = Number(parsed.port);
+      if (!Number.isInteger(portNum) || portNum <= 0 || portNum > 65535) {
+        return "";
+      }
+    }
+
     var hostname = (parsed.hostname || "").toLowerCase().replace(/\.$/, "");
     if (!hostname || (hostname !== "localhost" && !_DOMAIN_HOSTNAME_RE.test(hostname))) {
       return "";
@@ -309,6 +316,13 @@ function _cleanDomain(raw) {
   }
   if (d.indexOf("/") !== -1) {
     return "";
+  }
+  if (/[^\x00-\x7f]/.test(d)) {
+    try {
+      d = new URL("https://" + d).hostname;
+    } catch (_) {
+      return "";
+    }
   }
   d = d.toLowerCase();
   if (!_DOMAIN_HOSTNAME_RE.test(d)) {

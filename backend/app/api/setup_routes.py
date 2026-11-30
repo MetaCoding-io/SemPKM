@@ -28,11 +28,25 @@ logger = logging.getLogger(__name__)
 setup_router = APIRouter(prefix="/api/setup", tags=["setup"])
 
 # Hostname regex: RFC-952/RFC-1123 compliant, no protocol prefix, no path.
-# Allows subdomains (e.g. sempkm.example.com) and bare domains (e.g. example.com).
+# Enforces no leading/trailing hyphens on every label, max 63 chars per label.
 _HOSTNAME_RE = re.compile(
-    r"^(?!-)[A-Za-z0-9-]{1,63}(?<!-)(\.[A-Za-z0-9-]{1,63})*\.[A-Za-z]{2,}$"
+    r"^(?!-)[A-Za-z0-9-]{1,63}(?<!-)(\.(?!-)[A-Za-z0-9-]{1,63}(?<!-))*\.[A-Za-z]{2,}$"
 )
 _INVALID_PATH_CHARS_RE = re.compile(r'[<>{}|^`"]')
+
+
+def _normalize_hostname(hostname: str) -> str:
+    """Lowercase hostname and punycode non-ASCII IDN labels."""
+    host = hostname.lower()
+    if host and not host.isascii():
+        try:
+            host = host.encode("idna").decode("ascii").lower()
+        except UnicodeError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid internationalized hostname: '{hostname}'.",
+            ) from exc
+    return host
 
 
 class ConfigureInstanceRequest(BaseModel):
@@ -131,7 +145,16 @@ def _validate_domain(domain: str | None, mode: str) -> str:
                 detail="Invalid URI: empty or malformed port.",
             )
 
-        hostname = (parsed.hostname or "").lower().rstrip(".")
+        if port is not None:
+            if port <= 0 or port > 65535:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Invalid URI port: must be between 1 and 65535.",
+                )
+            if (scheme == "https" and port == 443) or (scheme == "http" and port == 80):
+                port = None
+
+        hostname = _normalize_hostname((parsed.hostname or "").rstrip("."))
         if not hostname or (hostname != "localhost" and not _HOSTNAME_RE.match(hostname)):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -170,7 +193,7 @@ def _validate_domain(domain: str | None, mode: str) -> str:
             detail="Invalid domain: include http:// or https:// when specifying a namespace path (e.g. https://example.org/kb/).",
         )
 
-    host = candidate.lower()
+    host = _normalize_hostname(candidate)
     if not _HOSTNAME_RE.match(host):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

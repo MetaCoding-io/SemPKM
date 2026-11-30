@@ -199,7 +199,13 @@ class TestModelsApiInstallSkipSeed:
         assert mock_service.install.call_args.kwargs["skip_seed"] is True
 
     @pytest.mark.asyncio
-    async def test_api_install_rejects_conflicting_flags(self, tmp_path):
+    @pytest.mark.parametrize(
+        "skip_seed,include_seed",
+        [(True, True), (False, False)],
+    )
+    async def test_api_install_rejects_conflicting_flags(
+        self, tmp_path, skip_seed, include_seed
+    ):
         model_dir = tmp_path / "dummy-model"
         model_dir.mkdir()
         mock_service = MagicMock()
@@ -213,13 +219,40 @@ class TestModelsApiInstallSkipSeed:
                 "/api/models/install",
                 json={
                     "path": str(model_dir),
-                    "skip_seed": True,
-                    "include_seed": True,
+                    "skip_seed": skip_seed,
+                    "include_seed": include_seed,
                 },
             )
 
         assert resp.status_code == 400
         mock_service.install.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_api_install_explicit_non_conflicting_pairs(self, tmp_path):
+        model_dir = tmp_path / "dummy-model"
+        model_dir.mkdir()
+        mock_service = MagicMock()
+        mock_service.install = AsyncMock(
+            return_value=InstallResult(success=True, model_id="dummy-model")
+        )
+        app = _build_api_app(mock_service)
+
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            r_include = await client.post(
+                "/api/models/install",
+                json={"path": str(model_dir), "skip_seed": False, "include_seed": True},
+            )
+            r_skip = await client.post(
+                "/api/models/install",
+                json={"path": str(model_dir), "skip_seed": True, "include_seed": False},
+            )
+
+        assert r_include.status_code == 201
+        assert r_skip.status_code == 201
+        assert mock_service.install.call_args_list[0].kwargs["skip_seed"] is False
+        assert mock_service.install.call_args_list[1].kwargs["skip_seed"] is True
 
     @pytest.mark.asyncio
     async def test_api_install_with_real_model_service_skip_vs_default(self):
@@ -361,6 +394,120 @@ class TestAdminModelsInstallSkipSeed:
         assert mock_registry.download_and_install.call_args_list[0].kwargs["skip_seed"] is False
         assert mock_registry.download_and_install.call_args_list[1].kwargs["skip_seed"] is True
         assert "Seed data skipped" in resp_skip.text
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "skip_seed,include_seed",
+        [("true", "true"), ("false", "false")],
+    )
+    async def test_admin_install_rejects_conflicting_flags(
+        self, skip_seed, include_seed
+    ):
+        mock_service = MagicMock()
+        mock_service.install = AsyncMock()
+        mock_service.list_models = AsyncMock(return_value=[])
+        app = _build_admin_app(mock_service)
+
+        with patch("app.admin.router.scan_available_models", return_value=[]):
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                resp = await client.post(
+                    "/admin/models/install",
+                    data={
+                        "path": "/app/models/ppv",
+                        "skip_seed": skip_seed,
+                        "include_seed": include_seed,
+                    },
+                )
+
+        assert resp.status_code == 400
+        mock_service.install.assert_not_called()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "skip_seed,include_seed",
+        [("true", "true"), ("false", "false")],
+    )
+    async def test_admin_marketplace_install_rejects_conflicting_flags(
+        self, skip_seed, include_seed
+    ):
+        mock_service = MagicMock()
+        mock_service.list_models = AsyncMock(return_value=[])
+        mock_registry = MagicMock()
+        mock_registry.enabled = True
+        mock_registry.download_and_install = AsyncMock()
+        app = _build_admin_app(mock_service, registry_service=mock_registry)
+
+        with patch("app.admin.router.scan_available_models", return_value=[]):
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                resp = await client.post(
+                    "/admin/models/marketplace-install",
+                    data={
+                        "model_id": "crm",
+                        "skip_seed": skip_seed,
+                        "include_seed": include_seed,
+                    },
+                )
+
+        assert resp.status_code == 400
+        mock_registry.download_and_install.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_admin_install_empty_string_form_defaults_to_include_seed(self):
+        mock_service = MagicMock()
+        mock_service.install = AsyncMock(
+            return_value=InstallResult(success=True, model_id="ppv")
+        )
+        mock_service.list_models = AsyncMock(return_value=[])
+        app = _build_admin_app(mock_service)
+
+        with patch("app.admin.router.scan_available_models", return_value=[]):
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                resp = await client.post(
+                    "/admin/models/install",
+                    data={"path": "/app/models/ppv", "skip_seed": "", "include_seed": ""},
+                )
+
+        assert resp.status_code == 200
+        assert mock_service.install.call_args.kwargs["skip_seed"] is False
+
+    @pytest.mark.asyncio
+    async def test_admin_marketplace_install_audits_skip_seed(self):
+        mock_service = MagicMock()
+        mock_service.list_models = AsyncMock(return_value=[])
+        mock_registry = MagicMock()
+        mock_registry.enabled = True
+        mock_registry.download_and_install = AsyncMock(
+            return_value=InstallResult(success=True, model_id="crm")
+        )
+        app = _build_admin_app(mock_service, registry_service=mock_registry)
+
+        with (
+            patch("app.admin.router.scan_available_models", return_value=[]),
+            patch("app.admin.router._security_audit", new_callable=AsyncMock) as mock_audit,
+        ):
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                r_default = await client.post(
+                    "/admin/models/marketplace-install",
+                    data={"model_id": "crm"},
+                )
+                r_skip = await client.post(
+                    "/admin/models/marketplace-install",
+                    data={"model_id": "crm", "skip_seed": "true"},
+                )
+
+        assert r_default.status_code == 200
+        assert r_skip.status_code == 200
+        assert mock_audit.await_count == 2
+        assert mock_audit.call_args_list[0].kwargs["detail"]["skip_seed"] is False
+        assert mock_audit.call_args_list[1].kwargs["detail"]["skip_seed"] is True
 
     def test_admin_templates_include_skip_seed_checkbox(self):
         templates_dir = Path(__file__).resolve().parent.parent / "app" / "templates"

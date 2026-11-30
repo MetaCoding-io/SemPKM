@@ -532,6 +532,14 @@ class TestConfigureInstanceEndpoint:
             "https://example.org/a/../b",
             "https://example.org/kb//sub",
             "https://example.org:/kb/",
+            "https://example.org:0/kb/",
+            "http://localhost:0/kb/",
+            "https://example.org:65536/kb/",
+            "https://a.-bad.org/kb",
+            "https://a.bad-.org/kb",
+            "https://a.b.-c.org/kb",
+            "a.-bad.org",
+            "a.bad-.org",
             "example.org/kb",
         ],
     )
@@ -541,6 +549,58 @@ class TestConfigureInstanceEndpoint:
             json={"mode": "domain", "domain": bad_uri},
         )
         assert resp.status_code == 400, f"Expected 400 for {bad_uri!r}, got {resp.status_code}"
+
+    @pytest.mark.asyncio
+    async def test_domain_normalizes_default_ports_and_keeps_non_default_ports(self, client):
+        resp_https_443 = await client.post(
+            "/api/setup/configure-instance",
+            json={"mode": "domain", "domain": "https://example.org:443/kb/"},
+        )
+        assert resp_https_443.status_code == 200
+        assert resp_https_443.json()["base_namespace"] == "https://example.org/kb/"
+        assert resp_https_443.json()["app_base_url"] == "https://example.org"
+
+        resp_http_80 = await client.post(
+            "/api/setup/configure-instance",
+            json={"mode": "domain", "domain": "http://example.org:0080/kb"},
+        )
+        assert resp_http_80.status_code == 200
+        assert resp_http_80.json()["base_namespace"] == "http://example.org/kb/"
+        assert resp_http_80.json()["app_base_url"] == "http://example.org"
+
+        resp_custom = await client.post(
+            "/api/setup/configure-instance",
+            json={"mode": "domain", "domain": "https://example.org:8443/kb"},
+        )
+        assert resp_custom.status_code == 200
+        assert resp_custom.json()["base_namespace"] == "https://example.org:8443/kb/"
+        assert resp_custom.json()["app_base_url"] == "https://example.org:8443"
+
+    @pytest.mark.asyncio
+    async def test_domain_normalizes_idn_to_punycode(self, client):
+        resp_uri = await client.post(
+            "/api/setup/configure-instance",
+            json={"mode": "domain", "domain": "https://bücher.example/kb"},
+        )
+        assert resp_uri.status_code == 200
+        assert resp_uri.json()["base_namespace"] == "https://xn--bcher-kva.example/kb/"
+        assert resp_uri.json()["app_base_url"] == "https://xn--bcher-kva.example"
+
+        resp_bare = await client.post(
+            "/api/setup/configure-instance",
+            json={"mode": "domain", "domain": "bücher.example"},
+        )
+        assert resp_bare.status_code == 200
+        assert resp_bare.json()["base_namespace"] == "https://xn--bcher-kva.example/data/"
+        assert resp_bare.json()["app_base_url"] == "https://xn--bcher-kva.example"
+
+    @pytest.mark.asyncio
+    async def test_domain_rejects_invalid_idn_hostname(self, client):
+        resp = await client.post(
+            "/api/setup/configure-instance",
+            json={"mode": "domain", "domain": "https://bücher..example/kb"},
+        )
+        assert resp.status_code == 400
 
     @pytest.mark.asyncio
     async def test_domain_rejects_empty_string(self, client):

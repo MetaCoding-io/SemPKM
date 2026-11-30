@@ -24,8 +24,8 @@ class InstallRequest(BaseModel):
         ...,
         description="Absolute path to the model archive directory",
     )
-    skip_seed: bool = Field(
-        default=False,
+    skip_seed: bool | None = Field(
+        default=None,
         description="If true, install model schema/shapes/views without materializing seed data",
     )
     include_seed: bool | None = Field(
@@ -96,13 +96,24 @@ async def install_model(
             detail={"errors": [f"Directory does not exist: {body.path}"]},
         )
 
-    if body.skip_seed and body.include_seed is True:
+    if (
+        body.skip_seed is not None
+        and body.include_seed is not None
+        and body.skip_seed == body.include_seed
+    ):
+        flag_val = "true" if body.skip_seed else "false"
         raise HTTPException(
             status_code=400,
-            detail={"errors": ["Cannot specify both skip_seed=true and include_seed=true"]},
+            detail={
+                "errors": [
+                    f"Cannot specify both skip_seed={flag_val} and include_seed={flag_val}"
+                ]
+            },
         )
 
-    effective_skip_seed = body.skip_seed or (body.include_seed is False)
+    effective_skip_seed = (
+        body.skip_seed if body.skip_seed is not None else (body.include_seed is False)
+    )
     result = await model_service.install(
         model_dir,
         user_id=user.id,
