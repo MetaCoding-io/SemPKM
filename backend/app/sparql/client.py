@@ -481,7 +481,15 @@ def scope_to_current_graph(
         for sg in shared_graphs:
             from_clause += f"FROM <{sg}>\n"
 
-    leading_ws = " " if raw_pos > 0 and not query[raw_pos - 1].isspace() else ""
+    if decoded_pos == len(decoded) and any(
+        m.group().startswith("#") and m.end() == decoded_pos
+        for m in _SPARQL_NON_CODE_RE.finditer(decoded)
+    ):
+        leading_ws = "\n"
+    elif raw_pos > 0 and not query[raw_pos - 1].isspace():
+        leading_ws = " "
+    else:
+        leading_ws = ""
     return query[:raw_pos] + leading_ws + from_clause + query[raw_pos:]
 
 

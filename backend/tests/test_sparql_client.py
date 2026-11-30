@@ -483,6 +483,32 @@ class TestOmittedWhereAndFailClosedScoping:
             assert scoped.startswith(f"{query} FROM <{CURRENT_GRAPH}>")
 
     @pytest.mark.parametrize(
+        "query",
+        [
+            "DESCRIBE <urn:sempkm:current> # trailing comment",
+            "DESCRIBE <urn:sempkm:current> # trailing comment   ",
+            r"DESCRIBE <urn:sempkm:current> # trailing comment \u0020",
+            r"DESCRIBE <urn:sempkm:current> \u0023 trailing comment",
+        ],
+    )
+    def test_describe_eof_trailing_comment_places_from_on_new_line(self, query):
+        """Trailing # comment at EOF must not swallow FROM <urn:sempkm:current>."""
+        for kwargs in (
+            {},
+            {"include_inferred": False, "include_mirrored": False},
+        ):
+            scoped = scope_to_current_graph(query, **kwargs)
+            assert f"\nFROM <{CURRENT_GRAPH}>" in scoped
+            first_line, rest = scoped.split("\n", 1)
+            assert f"FROM <{CURRENT_GRAPH}>" not in first_line
+            assert rest.startswith(f"FROM <{CURRENT_GRAPH}>")
+
+    def test_describe_iri_with_fragment_hash_not_treated_as_comment(self):
+        query = "DESCRIBE <http://example.org/ns#Thing>"
+        scoped = scope_to_current_graph(query)
+        assert scoped.startswith(f"{query} FROM <{CURRENT_GRAPH}>")
+
+    @pytest.mark.parametrize(
         "malformed_query",
         [
             "",
