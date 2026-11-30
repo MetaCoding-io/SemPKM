@@ -515,3 +515,160 @@ class TestBusinessPlanningInlineContainers:
         assert len(seen_queries) == 3
         for q in seen_queries:
             assert "<urn:sempkm:Edge>" in q
+
+
+def _make_rdflib_select_client(dataset):
+    """Wrap an rdflib.Dataset in an async triplestore client for real SPARQL SELECT."""
+    client = MagicMock()
+
+    async def _query(sparql: str) -> dict:
+        res = dataset.query(sparql)
+        bindings = []
+        for row in res:
+            binding = {}
+            for var in res.vars:
+                val = row[var]
+                if val is not None:
+                    binding[str(var)] = {"value": str(val)}
+            bindings.append(binding)
+        return {"results": {"bindings": bindings}}
+
+    client.query = AsyncMock(side_effect=_query)
+    return client
+
+
+class TestObjectiveEdgeProgressRealSparql:
+    """Real rdflib.Dataset SPARQL tests for Objective inline aggregate progress with sempkm:Edge KRs."""
+
+    def _kr_shapes(self) -> ShapesService:
+        xsd_dec = "http://www.w3.org/2001/XMLSchema#decimal"
+        xsd_str = "http://www.w3.org/2001/XMLSchema#string"
+        form = _make_form(
+            f"{BP_NS}KeyResult",
+            [
+                _make_prop(f"{BP_NS}currentValue", "Current Value", datatype=xsd_dec),
+                _make_prop(f"{BP_NS}targetValue", "Target Value", datatype=xsd_dec),
+                _make_prop(f"{BP_NS}unit", "Unit", datatype=xsd_str),
+                _make_prop(
+                    f"{BP_NS}belongsToObjective",
+                    "Objective",
+                    target_class=f"{BP_NS}Objective",
+                ),
+            ],
+            label="Key Result",
+        )
+        shapes = MagicMock(spec=ShapesService)
+        shapes.get_form_for_type = AsyncMock(return_value=form)
+        return shapes
+
+    @pytest.mark.asyncio
+    async def test_objective_with_edge_linked_kr_computes_progress(self, monkeypatch):
+        import rdflib.plugins.sparql
+        from rdflib import Dataset, Literal, URIRef
+        from rdflib.namespace import DCTERMS, RDF, XSD
+        from app.rdf.namespaces import CURRENT_GRAPH, SEMPKM
+
+        monkeypatch.setattr(rdflib.plugins.sparql, "SPARQL_LOAD_GRAPHS", False)
+        ds = Dataset()
+        g = ds.graph(URIRef(CURRENT_GRAPH))
+
+        obj_iri = URIRef(f"{BP_NS}obj-edge-only")
+        kr_iri = URIRef(f"{BP_NS}kr-edge-1")
+        edge_iri = URIRef("urn:sempkm:edge:obj-kr-1")
+
+        g.add((obj_iri, RDF.type, URIRef(f"{BP_NS}Objective")))
+        g.add((obj_iri, DCTERMS.title, Literal("Grow Adoption")))
+
+        g.add((kr_iri, RDF.type, URIRef(f"{BP_NS}KeyResult")))
+        g.add((kr_iri, DCTERMS.title, Literal("50% Active Users")))
+        g.add((kr_iri, URIRef(f"{BP_NS}currentValue"), Literal("50", datatype=XSD.decimal)))
+        g.add((kr_iri, URIRef(f"{BP_NS}targetValue"), Literal("100", datatype=XSD.decimal)))
+        g.add((kr_iri, URIRef(f"{BP_NS}unit"), Literal("%")))
+
+        # Link KR -> Objective solely via reified urn:sempkm:Edge (edge.create)
+        g.add((edge_iri, RDF.type, SEMPKM.Edge))
+        g.add((edge_iri, SEMPKM.source, kr_iri))
+        g.add((edge_iri, SEMPKM.predicate, URIRef(f"{BP_NS}belongsToObjective")))
+        g.add((edge_iri, SEMPKM.target, obj_iri))
+
+        client = _make_rdflib_select_client(ds)
+        ctx = await load_bp_inline_context(
+            container_iri=str(obj_iri),
+            container_type_iri=f"{BP_NS}Objective",
+            container_title="Grow Adoption",
+            container_values={},
+            client=client,
+            label_service=MagicMock(),
+            shapes_service=self._kr_shapes(),
+        )
+        assert ctx is not None
+        assert ctx["total"] >= 1
+        assert len(ctx["key_results"]) == 1
+        assert ctx["progress"] == 50.0
+
+        env = jinja2.Environment(
+            loader=jinja2.FileSystemLoader(str(TEMPLATES_DIR)),
+            autoescape=True,
+        )
+        env.filters["asset_url"] = lambda name: f"/static/{name}"
+        html = env.get_template(ctx["template"]).render(bp_inline=ctx)
+        assert '<span class="okr-objective-progress">50.0%</span>' in html
+
+    @pytest.mark.asyncio
+    async def test_objective_with_mixed_direct_and_edge_krs_computes_average_progress(self, monkeypatch):
+        import rdflib.plugins.sparql
+        from rdflib import Dataset, Literal, URIRef
+        from rdflib.namespace import DCTERMS, RDF, XSD
+        from app.rdf.namespaces import CURRENT_GRAPH, SEMPKM
+
+        monkeypatch.setattr(rdflib.plugins.sparql, "SPARQL_LOAD_GRAPHS", False)
+        ds = Dataset()
+        g = ds.graph(URIRef(CURRENT_GRAPH))
+
+        obj_iri = URIRef(f"{BP_NS}obj-mixed")
+        kr_direct = URIRef(f"{BP_NS}kr-direct-1")
+        kr_edge = URIRef(f"{BP_NS}kr-edge-2")
+        edge_iri = URIRef("urn:sempkm:edge:obj-kr-mixed")
+
+        g.add((obj_iri, RDF.type, URIRef(f"{BP_NS}Objective")))
+        g.add((obj_iri, DCTERMS.title, Literal("Mixed Link Objective")))
+
+        # Direct triple link: 50 / 100 -> 50.0%
+        g.add((kr_direct, RDF.type, URIRef(f"{BP_NS}KeyResult")))
+        g.add((kr_direct, DCTERMS.title, Literal("Direct KR")))
+        g.add((kr_direct, URIRef(f"{BP_NS}currentValue"), Literal("50", datatype=XSD.decimal)))
+        g.add((kr_direct, URIRef(f"{BP_NS}targetValue"), Literal("100", datatype=XSD.decimal)))
+        g.add((kr_direct, URIRef(f"{BP_NS}belongsToObjective"), obj_iri))
+
+        # Reified sempkm:Edge link: 100 / 100 -> 100.0%
+        g.add((kr_edge, RDF.type, URIRef(f"{BP_NS}KeyResult")))
+        g.add((kr_edge, DCTERMS.title, Literal("Edge KR")))
+        g.add((kr_edge, URIRef(f"{BP_NS}currentValue"), Literal("100", datatype=XSD.decimal)))
+        g.add((kr_edge, URIRef(f"{BP_NS}targetValue"), Literal("100", datatype=XSD.decimal)))
+        g.add((edge_iri, RDF.type, SEMPKM.Edge))
+        g.add((edge_iri, SEMPKM.source, kr_edge))
+        g.add((edge_iri, SEMPKM.predicate, URIRef(f"{BP_NS}belongsToObjective")))
+        g.add((edge_iri, SEMPKM.target, obj_iri))
+
+        client = _make_rdflib_select_client(ds)
+        ctx = await load_bp_inline_context(
+            container_iri=str(obj_iri),
+            container_type_iri=f"{BP_NS}Objective",
+            container_title="Mixed Link Objective",
+            container_values={},
+            client=client,
+            label_service=MagicMock(),
+            shapes_service=self._kr_shapes(),
+        )
+        assert ctx is not None
+        assert ctx["total"] == 2
+        assert len(ctx["key_results"]) == 2
+        assert ctx["progress"] == 75.0
+
+        env = jinja2.Environment(
+            loader=jinja2.FileSystemLoader(str(TEMPLATES_DIR)),
+            autoescape=True,
+        )
+        env.filters["asset_url"] = lambda name: f"/static/{name}"
+        html = env.get_template(ctx["template"]).render(bp_inline=ctx)
+        assert '<span class="okr-objective-progress">75.0%</span>' in html

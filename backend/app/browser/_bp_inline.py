@@ -691,7 +691,11 @@ async def load_bp_inline_context(
             )
             key_results = list(matched_obj["key_results"]) if matched_obj else []
             key_results.extend(o_res.get("ungrouped", []))
-            progress = matched_obj["progress"] if matched_obj else 0.0
+            progress = (
+                round(sum(kr["progress"] for kr in key_results) / len(key_results), 1)
+                if key_results
+                else 0.0
+            )
             ctx.update({
                 "template": "browser/partials/bp_okr_inline.html",
                 "key_results": key_results,
