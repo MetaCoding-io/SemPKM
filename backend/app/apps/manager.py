@@ -190,7 +190,9 @@ class AppManager:
             os.unlink(socket_path)
 
         # Build command
-        token = generate_app_token(app_id, {}, get_app_secret(app_id))
+        token = generate_app_token(
+            app_id, manifest.permissions.model_dump(), get_app_secret(app_id)
+        )
         self._tokens[app_id] = token
 
         # App subprocesses run inside the same host/container as the FastAPI

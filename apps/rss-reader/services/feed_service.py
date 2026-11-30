@@ -101,7 +101,8 @@ async def check_subscription_exists(graph_client: Any, feed_url: str) -> str | N
     sparql = f"""
     SELECT ?sub WHERE {{
         ?sub a <{SUBSCRIPTION_TYPE}> .
-        ?sub <{RSS_NS}feedUrl> "{escaped_url}" .
+        ?sub <{RSS_NS}feedUrl> ?feedUrl .
+        FILTER(STR(?feedUrl) = "{escaped_url}")
     }} LIMIT 1
     """
     result = await graph_client.query(sparql)

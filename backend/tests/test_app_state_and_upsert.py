@@ -628,3 +628,28 @@ class TestRssReaderDedupIdempotency:
         for call in mock_batch.add.call_args_list:
             assert call[0][0] == "object.upsert"
             assert call[0][1]["iri"].startswith("urn:sempkm:app:rss-reader:article-")
+
+    async def test_check_subscription_exists_matches_str_for_uriref_and_literal(self):
+        svc_path = (
+            Path(__file__).resolve().parent.parent.parent
+            / "apps"
+            / "rss-reader"
+            / "services"
+            / "feed_service.py"
+        )
+        spec = importlib.util.spec_from_file_location("feed_service_w5_dedup_test", svc_path)
+        svc_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(svc_mod)
+
+        mock_graph = AsyncMock()
+        mock_graph.query.return_value = {
+            "results": {"bindings": [{"sub": {"value": "urn:sempkm:app:rss-reader:sub-1"}}]}
+        }
+
+        sub = await svc_mod.check_subscription_exists(
+            mock_graph, 'https://example.com/feed.xml?q="test"'
+        )
+        assert sub == "urn:sempkm:app:rss-reader:sub-1"
+        sparql = mock_graph.query.call_args[0][0]
+        assert "FILTER(STR(?feedUrl) =" in sparql
+        assert '\\"test\\"' in sparql

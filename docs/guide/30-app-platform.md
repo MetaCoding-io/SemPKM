@@ -230,7 +230,7 @@ Every handler receives an `AppContext` instance that provides scoped access to p
 html = ctx.render_template("my-template.html", title="Hello", items=data)
 ```
 
-Templates are loaded from `{app_dir}/frontend/templates/` using Jinja2 with autoescape enabled.
+Templates are loaded from `{app_dir}/frontend/templates/` using Jinja2 with autoescape enabled. Static CSS and JS assets listed under `frontend.css` / `frontend.js` are copied from `frontend.staticDir` on install and served by nginx at `/app-static/{appId}/...`.
 
 ### Fragment Routes and Templates
 
@@ -272,7 +272,7 @@ Your app replaces the default read and/or edit renderer for specific RDF types. 
 
 ### Permissions
 
-The app sandbox enforces permissions declared in the manifest. An app cannot exceed its declared permissions at runtime.
+The app sandbox enforces permissions declared in the manifest both in the SDK and server-side on platform APIs (`/api/sparql`, `/api/commands`, `/api/commands/bulk`). Running app subprocesses authenticate with a per-app HS256 JWT (`sub: "app:{appId}"`), receive `member`-role SPARQL scoping (`urn:sempkm:current` only; `GRAPH`/`FROM`/`SERVICE` clauses are rejected), and are granted `sparql:read` / `commands:execute` scopes matching `manifest.permissions`. An app cannot exceed its declared permissions at runtime.
 
 | Permission | Manifest Field | What It Controls |
 |------------|---------------|-----------------|
