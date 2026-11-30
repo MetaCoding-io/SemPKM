@@ -33,7 +33,55 @@
 
   // ── Init ───────────────────────────────────────────────────────────
 
+  function _exportVaultZip(btn) {
+    if (btn) btn.disabled = true;
+    apiFetch('/api/vfs/export?strategy=by-type', { credentials: 'include', silent: true })
+      .then(function (resp) {
+        if (!resp) return;
+        var cd = resp.headers ? resp.headers.get('Content-Disposition') : '';
+        var match = cd && cd.match(/filename\*?=(?:UTF-8''|")?([^";\r\n]+)"?/i);
+        var filename = (match && match[1]) ? match[1].trim() : 'sempkm-vault-by-type.zip';
+        return resp.blob().then(function (blob) {
+          var blobUrl = URL.createObjectURL(blob);
+          var link = document.createElement('a');
+          link.href = blobUrl;
+          link.download = filename;
+          link.style.display = 'none';
+          document.body.appendChild(link);
+          link.click();
+          setTimeout(function () {
+            link.remove();
+            URL.revokeObjectURL(blobUrl);
+          }, 1000);
+          showVfsToast('Exported ' + filename, 'success');
+        });
+      })
+      .catch(function (err) {
+        showVfsToast('Export failed: ' + (err && err.message ? err.message : 'error'), 'error');
+      })
+      .finally(function () {
+        if (btn) btn.disabled = false;
+      });
+  }
+
   function init() {
+    // Add Export Vault (.zip) button to header if not yet present
+    var header = document.querySelector('#vfs-container .vfs-tree-header');
+    if (header && !$id('vfs-export-btn')) {
+      var exportBtn = document.createElement('button');
+      exportBtn.type = 'button';
+      exportBtn.className = 'panel-btn';
+      exportBtn.id = 'vfs-export-btn';
+      exportBtn.title = 'Export Vault (.zip)';
+      exportBtn.setAttribute('aria-label', 'Export Vault (.zip)');
+      exportBtn.setAttribute('data-testid', 'vfs-browser-export-btn');
+      exportBtn.innerHTML = '<i data-lucide="download"></i>';
+      exportBtn.addEventListener('click', function () {
+        _exportVaultZip(exportBtn);
+      });
+      header.appendChild(exportBtn);
+    }
+
     // Render Lucide icons in the header (needed when loaded inside dockview
     // panels where the main-page Lucide scan has already completed)
     var container = $id('vfs-container');

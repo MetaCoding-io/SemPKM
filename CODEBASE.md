@@ -124,7 +124,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 | `obsidian` | Obsidian vault import (ZIP upload, scan, frontmatter date sanitization, two-pass executor, streaming progress) |
 | `notion` | Notion workspace ZIP import (scanner, models, router) |
 | `rdf_import` | Generic RDF data import: format detection, parsing, subject extraction |
-| `vfs` | Virtual filesystem / WebDAV (file browser, collections, resources, write auth & read-only guards, pluggable/template mount strategies) |
+| `vfs` | Virtual filesystem / WebDAV (`backend/app/vfs/`: file browser, collections, resources, write auth & read-only guards, pluggable/template mount strategies, Markdown+frontmatter `.zip` vault & mount export via `export.py`) |
 | `context` | Context awareness: user location/activity/time tracking (feeds mobile + overlay) |
 | `persona` | Workspace persona management (named layout/sidebar/explorer configurations) |
 | `favorites` | Starred objects (SQLAlchemy model) |

@@ -525,6 +525,9 @@
         html += '  <div class="mount-list-item-actions">';
         html += '    <span class="mount-list-badge mount-list-badge--readonly">Read-only</span>';
         html += '    <span class="mount-list-badge mount-list-badge--system">System</span>';
+        html += '    <button type="button" class="btn-secondary-sm" data-action="mount-export" data-mount-id="' +
+                escapeAttr(m.id) + '" data-mount-path="' + escapeAttr(m.path) +
+                '" data-testid="mount-export-btn-' + escapeAttr(m.id) + '">Export (.zip)</button>';
         html += '  </div>';
         html += '</div>';
       });
@@ -560,6 +563,9 @@
         if (m.read_only) {
           html += '    <span class="mount-list-badge mount-list-badge--readonly">Read-only</span>';
         }
+        html += '    <button type="button" class="btn-secondary-sm" data-action="mount-export" data-mount-id="' +
+                escapeAttr(m.id) + '" data-mount-path="' + escapeAttr(m.path) +
+                '" data-testid="mount-export-btn-' + escapeAttr(m.id) + '">Export (.zip)</button>';
         html += '    <button type="button" class="btn-secondary-sm" data-action="mount-edit" data-mount-id="' +
                 escapeAttr(m.id) + '">Edit</button>';
         html += '    <button type="button" class="btn-danger-sm" data-action="mount-delete" data-mount-id="' +
@@ -736,6 +742,86 @@
       });
   }
 
+  function _parseContentDispositionFilename(header, fallback) {
+    if (!header) return fallback;
+    var match = header.match(/filename\*?=(?:UTF-8''|")?([^";\r\n]+)"?/i);
+    return (match && match[1]) ? match[1].trim() : fallback;
+  }
+
+  function triggerZipDownload(url, fallbackFilename, triggerBtn, statusEl) {
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+      triggerBtn.setAttribute('aria-busy', 'true');
+    }
+    if (statusEl) {
+      statusEl.textContent = 'Preparing ZIP archive...';
+      statusEl.className = 'vfs-export-status';
+    }
+
+    return apiFetch(url, { credentials: 'include', silent: true })
+      .then(function (resp) {
+        if (!resp) return;
+        var cd = resp.headers ? resp.headers.get('Content-Disposition') : '';
+        var filename = _parseContentDispositionFilename(cd, fallbackFilename || 'sempkm-export.zip');
+        return resp.blob().then(function (blob) {
+          var blobUrl = URL.createObjectURL(blob);
+          var link = document.createElement('a');
+          link.href = blobUrl;
+          link.download = filename;
+          link.style.display = 'none';
+          document.body.appendChild(link);
+          link.click();
+          setTimeout(function () {
+            link.remove();
+            URL.revokeObjectURL(blobUrl);
+          }, 1000);
+          if (statusEl) {
+            statusEl.textContent = 'Downloaded ' + filename;
+            statusEl.className = 'vfs-export-status vfs-export-status--success';
+          }
+          if (typeof SemPKM.showToast === 'function') {
+            SemPKM.showToast('Exported ' + filename, 3000);
+          }
+        });
+      })
+      .catch(function (err) {
+        var msg = extractErrorMessage(err, 'ZIP export failed');
+        if (statusEl) {
+          statusEl.textContent = msg;
+          statusEl.className = 'vfs-export-status vfs-export-status--error';
+        } else {
+          showMountError(msg);
+        }
+      })
+      .finally(function () {
+        if (triggerBtn) {
+          triggerBtn.disabled = false;
+          triggerBtn.removeAttribute('aria-busy');
+        }
+      });
+  }
+
+  function vfsExportVault(triggerBtn) {
+    var stratEl = $id('vfs-export-strategy');
+    var attEl = $id('vfs-export-include-attachments');
+    var statusEl = $id('vfs-export-status');
+    var strategy = stratEl ? stratEl.value : 'by-type';
+    var includeAtt = !!(attEl && attEl.checked);
+    var url = '/api/vfs/export?strategy=' + encodeURIComponent(strategy) +
+      '&include_attachments=' + (includeAtt ? 'true' : 'false');
+    return triggerZipDownload(url, 'sempkm-vault-' + strategy + '.zip', triggerBtn, statusEl);
+  }
+
+  function mountExport(mountId, mountPath, triggerBtn) {
+    if (!mountId) return;
+    var attEl = $id('vfs-export-include-attachments');
+    var includeAtt = !!(attEl && attEl.checked);
+    var url = '/api/vfs/mounts/' + encodeURIComponent(mountId) + '/export' +
+      '?include_attachments=' + (includeAtt ? 'true' : 'false');
+    var fallback = (mountPath || 'sempkm-mount').replace(/[^a-z0-9-]+/gi, '-') + '.zip';
+    return triggerZipDownload(url, fallback, triggerBtn, null);
+  }
+
   SemPKM.initMountForm = initMountForm;
   SemPKM.mountStrategyChanged = mountStrategyChanged;
   SemPKM.mountScopeChanged = mountScopeChanged;
@@ -744,12 +830,23 @@
   SemPKM.mountEdit = mountEdit;
   SemPKM.mountCancelEdit = mountCancelEdit;
   SemPKM.mountDelete = mountDelete;
+  SemPKM.mountExport = mountExport;
+  SemPKM.vfsExportVault = vfsExportVault;
   SemPKM.loadMountList = loadMountList;
   SemPKM.renderMountList = renderMountList;
   SemPKM.addChainLevel = addChainLevel;
   SemPKM.removeChainLevel = removeChainLevel;
   SemPKM.applyChainPreset = applyChainPreset;
   SemPKM.applyTemplatePreset = applyTemplatePreset;
+
+  if (typeof SemPKM.registerAction === 'function') {
+    SemPKM.registerAction('vfs-export-vault', function (el) {
+      vfsExportVault(el);
+    });
+    SemPKM.registerAction('mount-export', function (el) {
+      mountExport(el.dataset.mountId, el.dataset.mountPath, el);
+    });
+  }
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initMountForm);
