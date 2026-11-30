@@ -191,7 +191,7 @@
     {
       "id": "wt-research",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "Walkthrough",
       "ref": "GH #98 · Walkthrough + academic-workspace.md",
       "gh_issue": 98,
@@ -200,7 +200,7 @@
       "branch": "agent/research-pkm-w7",
       "title": "Research Workflow v2: DOI/arXiv/PDF auto-import + split-pane Paper reader with inline Claim extraction",
       "note": "Eliminates manual Paper metadata entry & blind Claim creation without seeing the source paper side-by-side.",
-      "next_action": "Open GH issue & design slice (DOI lookup + split reader)"
+      "next_action": "Done in 5a97ac3b"
     },
     {
       "id": "wt-forms",
@@ -219,7 +219,7 @@
     {
       "id": "wt-graph",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "Walkthrough",
       "ref": "GH #96 · WORKSPACE-UI-POLISH D.2 + TOUR #43",
       "gh_issue": 96,
@@ -228,7 +228,7 @@
       "branch": "agent/views-graph-w7",
       "title": "Graph View legibility & structured Claims/Evidence debate layout",
       "note": "Label halos beside nodes, hover-only edge labels, fit() on load, popover row alignment (#43), plus layered Paper → Claim → Support/Refute Evidence layout.",
-      "next_action": "Open GH issue, update graph.js Cytoscape styles & layouts + E2E"
+      "next_action": "Done in 0c717cd1"
     },
     {
       "id": "polish-shell",
@@ -331,7 +331,7 @@
     {
       "id": "gh-18",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "GitHub",
       "ref": "GH #18",
       "gh_issue": 18,
@@ -340,7 +340,7 @@
       "branch": "agent/app-sdk-w7",
       "title": "First-class object.delete / tombstone command in Command API",
       "note": "UI delete uses bulk endpoint; external clients & SDK need a canonical event-sourced object.delete command.",
-      "next_action": "Add object.delete handler + Command API docs & tests"
+      "next_action": "Done in a48a7b36"
     },
     {
       "id": "br-migrations",
@@ -471,7 +471,7 @@
     {
       "id": "gh-26",
       "priority": "P2",
-      "status": "in_progress",
+      "status": "done",
       "source": "GitHub",
       "ref": "GH #26",
       "gh_issue": 26,
@@ -480,7 +480,7 @@
       "branch": "agent/workspace-shell-w7",
       "title": "Disambiguate \"Federation\" naming collision in UI & codebase",
       "note": "Same word used for two unrelated features (ActivityPub/LDN sync vs. Federated SPARQL endpoints).",
-      "next_action": "Rename UI labels & update docs/guide/50-federation.md"
+      "next_action": "Done in 66733c6b"
     },
     {
       "id": "br-docs7",
@@ -541,7 +541,7 @@
     {
       "id": "tour-56-60",
       "priority": "P2",
-      "status": "in_progress",
+      "status": "done",
       "source": "TOUR.md",
       "ref": "GH #97 · TOUR #56, #60",
       "gh_issue": 97,
@@ -550,12 +550,12 @@
       "branch": "agent/views-graph-w7",
       "title": "Timeline bar detail panel (#56) & Map View geo seed data (#60)",
       "note": "Timeline bar selection lacks detail pane; no bundled model defines wgs84:lat/long seed objects for Map View.",
-      "next_action": "Open GH issue when scheduling Views polish"
+      "next_action": "Done in 0c717cd1"
     },
     {
       "id": "gh-24",
       "priority": "P2",
-      "status": "in_progress",
+      "status": "done",
       "source": "GitHub",
       "ref": "GH #24",
       "gh_issue": 24,
@@ -564,7 +564,7 @@
       "branch": "agent/app-sdk-w7",
       "title": "Relax app settings key pattern (allow underscores) & unify with model-manifest schema",
       "note": "AppSettingDef.key regex currently rejects underscores.",
-      "next_action": "Relax regex + update schema tests"
+      "next_action": "Done in a48a7b36"
     },
     {
       "id": "pkm-part2",
@@ -863,7 +863,7 @@
     {
       "id": "forms-shacl-wiring",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "Audit",
       "ref": "GH #99 · Wave 6 Follow-up",
       "gh_issue": 99,
@@ -872,12 +872,12 @@
       "branch": "agent/workspace-shell-w7",
       "title": "Wire shapes_service into HTML form create_object / save_object in browser/objects.py",
       "note": "backend/app/browser/objects.py:1925,2071 calls handle_object_create/handle_object_patch directly without shapes_service, bypassing Wave 6 (#93) SHACL write typing on HTML forms.",
-      "next_action": "Pass shapes_service (+ type_iris/client on patch) in objects.py + unit & E2E test"
+      "next_action": "Done in 66733c6b"
     },
     {
       "id": "w6-shell-ui-cleanup",
       "priority": "P2",
-      "status": "in_progress",
+      "status": "done",
       "source": "Audit",
       "ref": "GH #100 · Wave 6 Follow-up",
       "gh_issue": 100,
@@ -886,12 +886,12 @@
       "branch": "agent/workspace-shell-w7",
       "title": "Replace legacy B I H emoji toolbar in object_tab_app.html & non-dockview loadViewContent /table/ fallback",
       "note": "backend/app/templates/browser/object_tab_app.html:85-92 still renders 'B I H 🔗' instead of Lucide icons, and frontend/static/js/workspace.js:309-319 loadViewContent falls back to /table/ outside dockview.",
-      "next_action": "Align object_tab_app.html toolbar & workspace.js loadViewContent + test"
+      "next_action": "Done in 66733c6b"
     },
     {
       "id": "w6-api-keys-docs",
       "priority": "P2",
-      "status": "in_progress",
+      "status": "done",
       "source": "Audit",
       "ref": "GH #101 · Wave 6 Follow-up",
       "gh_issue": 101,
@@ -900,26 +900,10 @@
       "branch": "agent/workspace-shell-w7",
       "title": "Align stale 'API Keys' / 'Generate New Key' terminology across 6 guide chapters",
       "note": "docs/guide chapters 04, 14, 34, 35, 46, and appendix-d still refer to 'API Keys' / 'Generate New Key' instead of current API Tokens UI.",
-      "next_action": "Update 6 guide chapters & verify test_guide_structure.py"
+      "next_action": "Done in 66733c6b"
     }
   ],
-  "tour_open_bugs": [
-    {
-      "id": "#43",
-      "severity": "Polish",
-      "summary": "Graph view node hover popover needs label/value alignment & row separators."
-    },
-    {
-      "id": "#56",
-      "severity": "Polish",
-      "summary": "Timeline/Gantt bar click should open object detail panel (like Calendar view)."
-    },
-    {
-      "id": "#60",
-      "severity": "Polish",
-      "summary": "Map View has no geo properties (wgs84:lat/long) or seed data in bundled models."
-    }
-  ],
+  "tour_open_bugs": [],
   "unmerged_branches": [],
   "research_docs": [
     {
