@@ -25,6 +25,7 @@ SemPKM/
 │   ├── app/                       # Application package (~39 modules, see tables below)
 │   ├── migrations/                # Alembic SQL migrations
 │   ├── ontologies/                # Bundled base ontologies (gist)
+│   ├── sdk/                       # sempkm-app-sdk package (App, AppContext, CommandClient, GraphClient, StateClient, HttpClient)
 │   └── pyproject.toml             # Python dependencies
 ├── frontend/                      # Nginx static server + auth pages
 │   ├── static/css/                # CSS (theme tokens, workspace, per-view styles)
@@ -76,7 +77,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 
 | Module | Purpose |
 |--------|---------|
-| `commands` | Write command API (single `POST /api/commands` endpoint): router, dispatcher, typed handlers, atomic `@slot:` batches |
+| `commands` | Write command API (`POST /api/commands`, `POST /api/commands/bulk`): non-empty batch validation, router, dispatcher, typed handlers, atomic `@slot:` batches |
 | `events` | Event store: immutable named graphs + current-state materialization, diff/undo support, unified multiplexed SSE bus (`events/stream.py` → `/api/events/stream`) |
 
 ### Services and Knowledge

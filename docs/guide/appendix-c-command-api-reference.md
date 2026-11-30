@@ -26,6 +26,8 @@ Content-Type: application/json
 
 ### Batch (Array) of Commands
 
+Must contain at least one command (empty arrays `[]` are rejected with HTTP 400):
+
 ```json
 [
   { "command": "object.create", "params": { ... } },
@@ -64,7 +66,7 @@ All successful responses return a `CommandResponse`:
 
 | Status | Body | Cause |
 |--------|------|-------|
-| 400 | `{ "error": "..." }` | Invalid request body, missing required fields, or malformed JSON. |
+| 400 | `{ "error": "..." }` | Invalid request body, empty command batch (`[]`), missing required fields, or malformed JSON. |
 | 403 | `{ "error": "..." }` | Insufficient permissions (not authenticated, or wrong role). |
 | 500 | `{ "error": "..." }` | Internal server error during command execution. |
 

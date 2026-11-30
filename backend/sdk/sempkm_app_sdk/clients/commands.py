@@ -55,9 +55,10 @@ class BulkAccumulator:
         # Delegate permission checks to the parent client
         self._client._check_permissions(command_type, params)
 
-        body: dict = {"command": command_type}
-        if params:
-            body["params"] = params
+        body: dict = {
+            "command": command_type,
+            "params": params if params is not None else {},
+        }
         self._commands.append(body)
 
     async def _submit(self) -> dict:
@@ -161,7 +162,7 @@ class CommandClient:
 
         Args:
             command_type: Command type identifier (e.g. ``"object.create"``).
-            params: Additional command parameters merged into the command body.
+            params: Command parameter dict sent under the ``"params"`` key.
 
         Returns:
             Response JSON as a dict.
@@ -172,10 +173,10 @@ class CommandClient:
         """
         self._check_permissions(command_type, params)
 
-        body: dict = {"type": command_type}
-        if params:
-            body.update(params)
-        payload = {"commands": [body]}
+        payload: dict = {
+            "command": command_type,
+            "params": params if params is not None else {},
+        }
         logger.debug("executing command %s", command_type)
         resp = await self._client.post("/api/commands", json=payload)
         resp.raise_for_status()

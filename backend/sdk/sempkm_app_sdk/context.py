@@ -37,8 +37,8 @@ class AppContext:
 
             {
                 "commands": ["object.create", "body.set"],
-                "sparql_read": True,
-                "network": {"domains": ["*.example.com"]},
+                "sparql": {"read": True},
+                "network": ["*.example.com"],
             }
     """
 
@@ -110,9 +110,15 @@ class AppContext:
         if self._graph_client is None:
             from sempkm_app_sdk.clients.graph import GraphClient
 
+            sparql = self.permissions.get("sparql")
+            if isinstance(sparql, dict):
+                sparql_read = bool(sparql.get("read", False))
+            else:
+                sparql_read = bool(self.permissions.get("sparql_read", False))
+
             self._graph_client = GraphClient(
                 self._get_platform_client(),
-                sparql_read=bool(self.permissions.get("sparql_read", False)),
+                sparql_read=sparql_read,
             )
         return self._graph_client
 

@@ -64,7 +64,8 @@ Send an array of commands to execute them all in a single atomic transaction:
 ```
 
 All commands in a batch share a single event graph. If any command fails,
-the entire batch is rolled back.
+the entire batch is rolled back. Batches must contain at least one command;
+an empty array (`[]`) is rejected with HTTP 400 so no empty event is recorded.
 
 ---
 
@@ -289,7 +290,7 @@ A successful response (HTTP 200) returns a `CommandResponse` with three fields:
 
 | HTTP Status | Meaning                                                    |
 |-------------|-----------------------------------------------------------|
-| 400         | Invalid request body, malformed JSON, or bad command params |
+| 400         | Invalid request body, empty command batch (`[]`), malformed JSON, or bad params |
 | 401         | Not authenticated (missing or expired session)              |
 | 403         | Insufficient role (requires `owner` or `member`)            |
 | 500         | Internal error (transaction rolled back)                    |
