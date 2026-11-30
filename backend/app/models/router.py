@@ -24,6 +24,14 @@ class InstallRequest(BaseModel):
         ...,
         description="Absolute path to the model archive directory",
     )
+    skip_seed: bool = Field(
+        default=False,
+        description="If true, install model schema/shapes/views without materializing seed data",
+    )
+    include_seed: bool | None = Field(
+        default=None,
+        description="Optional inverse of skip_seed (false skips seed data); defaults to true when omitted",
+    )
 
 
 class InstallResponse(BaseModel):
@@ -88,17 +96,30 @@ async def install_model(
             detail={"errors": [f"Directory does not exist: {body.path}"]},
         )
 
-    result = await model_service.install(model_dir, user_id=user.id)
+    if body.skip_seed and body.include_seed is True:
+        raise HTTPException(
+            status_code=400,
+            detail={"errors": ["Cannot specify both skip_seed=true and include_seed=true"]},
+        )
+
+    effective_skip_seed = body.skip_seed or (body.include_seed is False)
+    result = await model_service.install(
+        model_dir,
+        user_id=user.id,
+        skip_seed=effective_skip_seed,
+    )
     if not result.success:
         raise HTTPException(
             status_code=400,
             detail={"errors": result.errors},
         )
 
-    # Invalidate ViewSpec and ValidationService caches after successful model install
+    # Invalidate ViewSpec, ValidationService, and ShapesService caches after successful model install
     request.app.state.view_spec_service.invalidate_cache()
     if getattr(request.app.state, "validation_service", None) is not None:
         request.app.state.validation_service.invalidate_cache()
+    if getattr(request.app.state, "shapes_service", None) is not None:
+        request.app.state.shapes_service.clear_cache()
 
     return InstallResponse(
         model_id=result.model_id,

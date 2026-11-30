@@ -44,10 +44,16 @@
               hx-swap="outerHTML"
               hx-indicator="find .install-indicator">
             <input type="hidden" name="model_id" value="{{ model.id }}">
-            <button type="submit" class="btn btn-primary btn-sm available-model-install">
-                Install
-            </button>
-            <span class="install-indicator htmx-indicator loading">Installing…</span>
+            <label class="model-install-seed-option">
+                <input type="checkbox" name="skip_seed" value="true">
+                <span>Skip sample data</span>
+            </label>
+            <div class="available-model-actions">
+                <button type="submit" class="btn btn-primary btn-sm available-model-install">
+                    Install
+                </button>
+                <span class="install-indicator htmx-indicator loading">Installing…</span>
+            </div>
         </form>
         {% endif %}
     </div>

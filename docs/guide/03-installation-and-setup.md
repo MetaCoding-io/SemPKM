@@ -69,7 +69,7 @@ On first startup, SemPKM detects that no owner account exists and enters **setup
 Navigate to `http://localhost:4000/setup.html` in your browser. Step 1 asks how your instance will be accessed, which sets your `BASE_NAMESPACE` and `APP_BASE_URL` in `data/.instance-config.json` (and updates the running server immediately unless overridden by a custom `BASE_NAMESPACE` in `.env`):
 
 - **Local only** — Generates a unique private `urn:sempkm:{instance-id}/` namespace and derives `APP_BASE_URL` from the current request origin.
-- **Custom domain** — Uses `https://{domain}/data/` as `BASE_NAMESPACE` and `https://{domain}` as `APP_BASE_URL` for stable, shareable IRIs.
+- **Custom domain** — Accepts either a bare hostname (e.g., `sempkm.example.com`, which sets `BASE_NAMESPACE` to `https://sempkm.example.com/data/` and `APP_BASE_URL` to `https://sempkm.example.com`) or a full HTTP/HTTPS namespace URI with an optional path (e.g., `https://example.org/kb/` or `http://pkm.example.com/sempkm`, normalizing non-empty paths to a trailing `/` and deriving `APP_BASE_URL` from the origin). Non-HTTP(S) schemes, missing/invalid hostnames, whitespace, query strings (`?`), fragments (`#`), and userinfo (`user:pass@`) are rejected.
 - **Configure later** — Uses a temporary private `urn:sempkm:{instance-id}/` namespace so you can set `BASE_NAMESPACE` in `.env` before creating objects.
 
 Clicking **Next** calls `POST /api/setup/configure-instance`. SemPKM verifies that no user-created objects exist in `urn:sempkm:current` (ignoring the internal `urn:sempkm:StateGraph` sentinel and any built-in model seed IRIs) and advances to Step 2.

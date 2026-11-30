@@ -11,7 +11,7 @@
 ## Pre-flight
 
 - [ ] Docker stack starts cleanly (all 3 services healthy)
-- [ ] Setup wizard completes (Step 1 `configure-instance` + Step 2 `POST /api/auth/setup` with optional `include_seed`, deferred `basic-pkm` seed verified in `01-setup-wizard.spec.ts`)
+- [ ] Setup wizard completes (Step 1 `configure-instance` accepting bare domains and HTTP/HTTPS namespace path URIs + Step 2 `POST /api/auth/setup` with optional `include_seed`, deferred `basic-pkm` seed verified in `01-setup-wizard.spec.ts`)
 - [ ] Login works (magic link flow)
 - [ ] Basic health check (`/api/health` returns OK)
 
@@ -34,6 +34,7 @@
 
 **Notes:**
 ```
+Wave 6 (GH #72): Admin UI (Available Models, Marketplace, Install from path) and `POST /api/models/install` support optional `skip_seed` / `include_seed` (defaulting to include seed data).
 ```
 
 ---
@@ -530,6 +531,13 @@ _These need API keys/OAuth to test fully. Test at minimum: settings UI loads, co
 | GH #68 | ✅ Fixed | infra | Pre-flight | Setup wizard `POST /api/setup/configure-instance` sentinel guard excludes `urn:sempkm:StateGraph` and `urn:sempkm:model:*`, applies `data/.instance-config.json` immediately in-memory without being shadowed by the placeholder `BASE_NAMESPACE=https://example.org/data/`, and verifies against real RDF graphs + E2E. | `agent/setup-infra-w4` (`setup_routes.py`, `config.py`, `test_instance_config.py`, `01-setup-wizard.spec.ts`) |
 | GH #69 | ✅ Fixed | infra | Pre-flight / 1 | Fresh startup installs `basic-pkm` schema/shapes/views/rules with `skip_seed=True` (unless `DEMO_MODE=true`) and defers seed materialization until `POST /api/auth/setup` completes (with optional `include_seed` checkbox in Step 2), keeping `urn:sempkm:current` clean before onboarding. | `agent/setup-infra-w4` (`main.py`, `services/models.py`, `auth/router.py`, `auth/schemas.py`, `setup.html`, `auth.js`, `test_starter_seed.py`, `01-setup-wizard.spec.ts`) |
 | 18, 21, 22 | ✅ Fixed | object-crud | 2 | SHACL Create/Edit form visual polish (`wt-forms`): responsive full-width input layout on `.object-form-container` / `.object-face-edit`, tighter `.form-field`/`.field-help`/`.form-group-content` spacing, clean uppercase collapsible section headers with hairline separators, calm inline `.form-helptext-top` Form Guide link, Lucide collapse toggle (zero stray `◁▷`), and primary `Save` / ghost `Cancel` / `--color-danger` `Delete` semantics. | `agent/shacl-forms` (`forms.css`, `workspace.css`, `object_form.html`, `_group.html`, `object_tab.html`, `shacl-form-redesign.spec.ts`) |
+
+### Round 4 (2026-11-30) — Wave 6 Fixes
+
+| # | Severity | Category | Section | Description | Resolution |
+|---|----------|----------|---------|-------------|------------|
+| GH #70 | ✅ Fixed | infra | Pre-flight | Setup wizard custom domain (`POST /api/setup/configure-instance` + `setup.html` + `auth.js`) now accepts valid `http://`/`https://` namespace URIs with optional paths (e.g. `https://example.org/kb/` -> `base_namespace="https://example.org/kb/"`, `app_base_url="https://example.org"`) while preserving bare-hostname back-compat (`https://<host>/data/`) and rejecting invalid URI syntax (`?`, `#`, `user:pass@`, non-HTTP(S) schemes, whitespace). | `agent/setup-infra` (`setup_routes.py`, `setup.html`, `auth.js`, `test_instance_config.py`, `01-setup-wizard.spec.ts`) |
+| GH #72 | ✅ Fixed | model-mgmt | 1 | Mental Model install supports `skip_seed` / `include_seed` (defaulting to include seed data) across `POST /api/models/install`, `POST /admin/models/install` (also passes `user_id=user.id`), `POST /admin/models/marketplace-install` + `MarketplaceRegistryService.download_and_install()`, and all Admin UI install forms (`models.html`, `_marketplace.html`). | `agent/setup-infra` (`models/router.py`, `admin/router.py`, `marketplace.py`, `models.html`, `_marketplace.html`, `test_model_install_skip_seed.py`, `test_marketplace_service.py`, `admin-model-lifecycle.spec.ts`) |
 
 ### Backend Model-Layer Audit (LinkML Assessment, renumbered & verified 2026-11-29 via #52)
 

@@ -119,7 +119,7 @@ test.describe('Setup Wizard', () => {
     await expect(page.locator('#step-indicator')).toContainText('Step 1 of 2');
   });
 
-  test('Step 1 configures custom domain without sentinel 409 error and advances to Step 2 (GH #68)', async ({ page, request }) => {
+  test('Step 1 configures custom domain and HTTP/HTTPS namespace paths (GH #68, GH #70)', async ({ page, request }) => {
     test.skip(await isSetupComplete(request), 'Setup already completed — requires fresh stack');
 
     await page.goto(`${BASE_URL}/setup.html`);
@@ -127,8 +127,54 @@ test.describe('Setup Wizard', () => {
 
     await page.click('label[for="mode-domain"]');
     await expect(page.locator('#domain-input')).toBeVisible();
-    await page.fill('#domain-input', 'kb.example.test');
+
+    // 1. Invalid URI scheme is rejected in UI without advancing
+    await page.fill('#domain-input', 'ftp://example.org/kb/');
     await page.click('#setup-next-btn');
+    await expect(page.locator('#setup-message')).toContainText(/valid domain|namespace URI/i);
+    await expect(page.locator('#setup-step-1')).toBeVisible();
+
+    // 2. Bare hostname preserves legacy https://<host>/data/ behavior
+    await page.fill('#domain-input', 'kb.example.test');
+    const [bareResp] = await Promise.all([
+      page.waitForResponse(r => r.url().includes('/api/setup/configure-instance')),
+      page.click('#setup-next-btn'),
+    ]);
+    expect(bareResp.status()).toBe(200);
+    const bareData = await bareResp.json();
+    expect(bareData.base_namespace).toBe('https://kb.example.test/data/');
+    expect(bareData.app_base_url).toBe('https://kb.example.test');
+    await expect(page.locator('#setup-step-2')).toBeVisible({ timeout: 5000 });
+
+    // 3. Go back and test HTTP URI with path via API & HTTPS URI with path in UI
+    await page.click('#setup-back-btn');
+    await expect(page.locator('#setup-step-1')).toBeVisible();
+
+    const httpResp = await request.post(`${BASE_URL}/api/setup/configure-instance`, {
+      data: { mode: 'domain', domain: 'http://example.org/kb/' },
+    });
+    expect(httpResp.status()).toBe(200);
+    const httpData = await httpResp.json();
+    expect(httpData.base_namespace).toBe('http://example.org/kb/');
+    expect(httpData.app_base_url).toBe('http://example.org');
+
+    // Invalid query/fragment rejected by backend API with 400
+    const badApiResp = await request.post(`${BASE_URL}/api/setup/configure-instance`, {
+      data: { mode: 'domain', domain: 'https://example.org/kb/?q=1' },
+    });
+    expect(badApiResp.status()).toBe(400);
+
+    // 4. Enter HTTPS URI without trailing slash -> normalized to https://example.org/kb/ and advances to Step 2
+    await page.fill('#domain-input', 'https://example.org/kb');
+    const [httpsResp] = await Promise.all([
+      page.waitForResponse(r => r.url().includes('/api/setup/configure-instance')),
+      page.click('#setup-next-btn'),
+    ]);
+    expect(httpsResp.status()).toBe(200);
+    const httpsData = await httpsResp.json();
+    expect(httpsData.base_namespace).toBe('https://example.org/kb/');
+    expect(httpsData.app_base_url).toBe('https://example.org');
+    await expect(page.locator('#domain-input')).toHaveValue('https://example.org/kb/');
 
     // Should advance to Step 2 (no sentinel 409 error)
     await expect(page.locator('#setup-step-2')).toBeVisible({ timeout: 5000 });
@@ -197,7 +243,7 @@ test.describe('Setup Wizard', () => {
     });
     expect(cmdResp.ok()).toBeTruthy();
     const cmdData = await cmdResp.json();
-    expect(cmdData.results[0].iri).toMatch(/^https:\/\/kb\.example\.test\/data\/Note\//);
+    expect(cmdData.results[0].iri).toMatch(/^https:\/\/example\.org\/kb\/Note\//);
   });
 
   test('after setup, auth status reports setup_complete=true', async ({ request }) => {

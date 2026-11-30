@@ -130,6 +130,7 @@ class MarketplaceRegistryService:
         model_id: str,
         model_service,
         user_id,
+        skip_seed: bool = False,
     ) -> dict:
         """Download, verify, extract, and install a marketplace model.
 
@@ -137,6 +138,7 @@ class MarketplaceRegistryService:
             model_id: The model identifier from the catalog.
             model_service: A ``ModelService`` instance (with ``.install()``).
             user_id: User ID for install attribution.
+            skip_seed: If True, install schema/shapes/views without materializing seed data.
 
         Returns:
             Install result dict from ``model_service.install()``.
@@ -219,7 +221,9 @@ class MarketplaceRegistryService:
             model_dir = manifest_candidates[0].parent
 
             # --- Install via ModelService ---
-            result = await model_service.install(model_dir, user_id)
+            result = await model_service.install(
+                model_dir, user_id, skip_seed=skip_seed
+            )
 
             # --- Persist to models_data_dir ---
             dest = self._models_data_dir / model_id

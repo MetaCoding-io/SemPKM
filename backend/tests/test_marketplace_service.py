@@ -289,8 +289,35 @@ class TestDownloadAndInstall:
 
         assert result["status"] == "installed"
         mock_install.assert_called_once()
+        assert mock_install.call_args.kwargs.get("skip_seed", False) is False
         # Model should be persisted to models_data_dir
         assert (tmp_models_dir / "test-model" / "manifest.yaml").exists()
+
+    @pytest.mark.asyncio
+    async def test_skip_seed_forwarded_to_model_service(self, service, tmp_models_dir):
+        """download_and_install(..., skip_seed=True) forwards skip_seed=True."""
+        archive_bytes = _make_model_archive("test-model")
+        sha = hashlib.sha256(archive_bytes).hexdigest()
+        entry = _sample_model_entry(sha256=sha)
+
+        service._cached_catalog = [entry]
+        service._cache_timestamp = time.monotonic()
+
+        mock_resp = _mock_response(200, archive_bytes)
+        mock_install = AsyncMock(return_value={"status": "installed", "model_id": "test-model"})
+        mock_model_svc = MagicMock()
+        mock_model_svc.install = mock_install
+
+        with (
+            patch("app.services.marketplace.validate_outbound_url"),
+            patch("httpx.AsyncClient.get", new_callable=AsyncMock, return_value=mock_resp),
+        ):
+            await service.download_and_install(
+                "test-model", mock_model_svc, None, skip_seed=True
+            )
+
+        mock_install.assert_called_once()
+        assert mock_install.call_args.kwargs["skip_seed"] is True
 
     @pytest.mark.asyncio
     async def test_sha256_mismatch_raises(self, service):
