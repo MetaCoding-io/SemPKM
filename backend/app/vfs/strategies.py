@@ -36,6 +36,7 @@ class DirectoryStrategy(Enum):
     BY_DATE = "by-date"
     BY_TAG = "by-tag"
     BY_PROPERTY = "by-property"
+    TEMPLATE = "template"
 
 
 # ── Label resolution COALESCE pattern ────────────────────────────────

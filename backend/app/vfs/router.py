@@ -190,7 +190,11 @@ async def vfs_file_content(
     client: TriplestoreClient = Depends(get_triplestore_client),
 ):
     """Return rendered file content (markdown+frontmatter) as JSON."""
+    from app.vfs.template_strategy import validate_request_path_segments
+
     parts = [p for p in path.strip("/").split("/") if p]
+    if not validate_request_path_segments(parts):
+        raise HTTPException(400, "Invalid path")
     if len(parts) != 3 or not parts[2].endswith(".md"):
         raise HTTPException(400, "Invalid path — expected model/type/file.md")
 
@@ -302,7 +306,14 @@ async def vfs_file_save(
     event_store: EventStore = Depends(get_event_store),
 ):
     """Save file content back. Strips frontmatter and commits body.set."""
+    from app.vfs.template_strategy import validate_request_path_segments
+
+    if user.role not in ("owner", "member"):
+        raise HTTPException(403, f"Write access denied for role '{user.role}'")
+
     parts = [p for p in path.strip("/").split("/") if p]
+    if not validate_request_path_segments(parts):
+        raise HTTPException(400, "Invalid path")
     if len(parts) != 3 or not parts[2].endswith(".md"):
         raise HTTPException(400, "Invalid path")
 
@@ -322,14 +333,14 @@ async def vfs_file_save(
         raise HTTPException(400, "Missing object_iri in frontmatter")
 
     user_iri = f"urn:sempkm:user:{user.id}" if user else None
-    user_role = "member"
+    user_role = user.role
 
-    from app.vfs.write import write_body_via_event_store
-    write_body_via_event_store(
+    from app.vfs.write import _commit_body_set
+    await _commit_body_set(
         object_iri=object_iri,
         body=body,
         event_store=event_store,
-        user_iri=user_iri,
+        user_iri_str=user_iri,
         user_role=user_role,
     )
 

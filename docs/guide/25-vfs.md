@@ -165,9 +165,14 @@ SemPKM provides `ETag` headers on `GET` and `HEAD` responses for all WebDAV file
 - If a WebDAV client sends an `If-Match` header with a stale ETag (because the object changed since it was read), the server rejects the `PUT` with **HTTP `412 Precondition Failed`**.
 - On custom mounts, the ETag is derived from `object_iri`, so multiple folder paths pointing to the same object share the same ETag.
 
-### Blocked Operations (`HTTP 403 Forbidden`)
+### Write Authorization & Read-Only Guards (`HTTP 403 Forbidden`)
 
-File deletion, moving/renaming, and server-side copying (`DELETE`, `MOVE`, `COPY`) are blocked on all WebDAV mounts and return **HTTP `403 Forbidden`**. Create, rename, or delete objects from the SemPKM web interface or the [Command API](18-command-api.md).
+WebDAV writes (`PUT`) enforce role, token-scope, and mount-level authorization:
+
+- **Role check:** Only `owner` and `member` accounts can write via WebDAV. `guest` accounts receive **HTTP `403 Forbidden`** on all mutating WebDAV methods (`PUT`, `DELETE`, `MKCOL`, `MOVE`, `COPY`), and cannot create, update, or delete custom mounts.
+- **API token scopes:** Tokens created with read-only scopes (such as `objects:read`) cannot write via WebDAV (`403 Forbidden`). Tokens with `*`, `objects:write`, `webdav:write`, or `vfs:write` permit `PUT` write-back (`object.patch` / `body.set`).
+- **Read-only mounts & system projections:** Custom mounts marked **Read-only** (`read_only: true`), model-derived mounts (`source: "model"`), and system/schema directories reject mutating WebDAV operations with **HTTP `403 Forbidden`**.
+- **Blocked structural operations:** File deletion, directory creation, moving/renaming, and server-side copying (`DELETE`, `MKCOL`, `MOVE`, `COPY`) return **HTTP `403 Forbidden`** across WebDAV mounts. Create, rename, or delete objects from the SemPKM web interface or the [Command API](18-command-api.md).
 
 ## Troubleshooting
 
@@ -191,9 +196,11 @@ In addition to the default model-based mount (which projects your Mental Model t
 2. Under "Custom Mounts," click **Add Mount**
 3. Configure the mount:
    - **Name** — a display label for the mount
-   - **Strategy** — how objects are organized into folders (e.g., by type, by property value)
+   - **Strategy** — built-in organization strategy (`flat`, `by-type`, `by-date`, `by-tag`, `by-property`), a chained strategy, or **`template` (Custom Path Template)**
+   - **Path Template** (when `strategy` is `template`) — a relative path template such as `{type}/{year}/{slug}.md` or `{property:status}/{label}.md`. Supported placeholders include `{type}`, `{year}`, `{month}`, `{day}`, `{date}`, `{slug}`, `{label}`, `{title}`, `{id}`, `{tag}`, and `{property:<name>}`. Path traversal (`..`), absolute paths, backslashes, and null bytes are rejected; every rendered segment is sanitized cleanly.
+   - **Read-only** — optional guard that marks the mount read-only (`403 Forbidden` on WebDAV writes) and displays a **Read-only** badge in Settings and the VFS Explorer
    - **Filters** — optional type or query restrictions
-4. Click **Save**
+4. Click **Preview** to inspect the resolved directory tree or **Save** to create the mount. Both WebDAV write-back (`PUT`) and the VFS browser resolve template-projected files back to their underlying object IRIs.
 
 ### Viewing Mounts in the Explorer
 
