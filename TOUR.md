@@ -57,6 +57,8 @@ Wave 6 (GH #72): Admin UI (Available Models, Marketplace, Install from path) and
 - [x] **2.12** Edge deletion
 - [x] **2.13** Markdown rendering in body (headings, code, lists, links)
 - [x] **2.14** Form advanced section (collapse/expand)
+- [x] **2.15** Per-object History slide-over sheet showing event diffs & one-click Restore (`GH #117`)
+- [x] **2.16** Per-shape & per-type starter Markdown body templates with placeholder expansion (`GH #120`)
 
 **Notes:**
 ```

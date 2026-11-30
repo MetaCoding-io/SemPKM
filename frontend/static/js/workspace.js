@@ -981,8 +981,8 @@
   }
 
   function _refreshObjectTabSections(safeId, objectIri, sections) {
-    if (!objectIri) return;
-    apiFetch('/browser/object/' + encodeURIComponent(objectIri) + '?mode=read', {
+    if (!objectIri) return Promise.resolve();
+    return apiFetch('/browser/object/' + encodeURIComponent(objectIri) + '?mode=read', {
       headers: { 'HX-Request': 'true' },
       silent: true
     }).then(function (resp) { return resp.text(); }).then(function (html) {
@@ -1018,8 +1018,25 @@
         }
         var freshEditorContainer = tmp.querySelector('.codemirror-container');
         var curEditorContainer = document.getElementById('body-editor-' + safeId);
+        var freshContent = freshEditorContainer ? (freshEditorContainer.dataset.initialContent || '') : '';
         if (freshEditorContainer && curEditorContainer) {
-          curEditorContainer.dataset.initialContent = freshEditorContainer.dataset.initialContent || '';
+          curEditorContainer.dataset.initialContent = freshContent;
+        }
+        var curFallback = document.getElementById('body-fallback-' + safeId);
+        if (curFallback && sections.syncEditor) {
+          curFallback.value = freshContent;
+        }
+        if (sections.syncEditor && typeof window.SemPKM.getEditor === 'function') {
+          var liveEd = window.SemPKM.getEditor(objectIri);
+          if (liveEd && liveEd.state) {
+            liveEd._sempkmSavedContent = freshContent;
+            if (liveEd.state.doc.toString() !== freshContent) {
+              liveEd.dispatch({
+                changes: { from: 0, to: liveEd.state.doc.length, insert: freshContent }
+              });
+            }
+            markClean(objectIri, 'body');
+          }
         }
         var freshBadge = tmp.querySelector('.properties-toggle-badge');
         var curBadge = document.getElementById('props-toggle-' + safeId);
@@ -1181,6 +1198,7 @@
     var btn = document.getElementById('edit-props-btn-' + safeId);
     if (!sheet) return;
 
+    closeHistorySheet(safeId, objectIri);
     _dismissReadPopovers();
     if (backdrop) backdrop.hidden = false;
     sheet.hidden = false;
@@ -1260,6 +1278,272 @@
       sheet.dataset.closeOnSave = 'true';
       htmx.trigger(form, 'submit');
     }
+  }
+
+  // --- Per-Object History Sheet & Restore (GH #117) ---
+
+  function loadObjectHistory(safeId, objectIri) {
+    var bodyEl = document.getElementById('history-sheet-body-' + safeId);
+    if (!bodyEl || !objectIri) return Promise.resolve();
+    bodyEl.innerHTML = '<div class="object-history-loading">Loading history\u2026</div>';
+    var url = '/browser/objects/' + encodeURIComponent(objectIri) + '/history?safe_id=' + encodeURIComponent(safeId || '');
+    return apiFetch(url, {
+      headers: { 'HX-Request': 'true' },
+      silent: true
+    })
+      .then(function (resp) { return resp.text(); })
+      .then(function (html) {
+        bodyEl.innerHTML = html;
+        if (window.htmx) htmx.process(bodyEl);
+        if (typeof lucide !== 'undefined' && lucide.createIcons) {
+          lucide.createIcons({ root: bodyEl });
+        }
+      })
+      .catch(function () {
+        bodyEl.innerHTML = '<div class="object-history-error">Failed to load object history.</div>';
+      });
+  }
+
+  function openHistorySheet(safeId, objectIri) {
+    var sheet = document.getElementById('history-sheet-' + safeId);
+    var backdrop = document.getElementById('history-sheet-backdrop-' + safeId);
+    var btn = document.getElementById('history-btn-' + safeId);
+    if (!sheet) return;
+
+    var propsSheet = document.getElementById('props-sheet-' + safeId);
+    if (propsSheet && propsSheet.classList.contains('is-open')) {
+      closePropertiesSheet(safeId, objectIri);
+    }
+
+    _dismissReadPopovers();
+    if (backdrop) backdrop.hidden = false;
+    sheet.hidden = false;
+    sheet.inert = false;
+    if (typeof lucide !== 'undefined' && lucide.createIcons) {
+      lucide.createIcons({ root: sheet });
+    }
+    requestAnimationFrame(function () {
+      sheet.classList.add('is-open');
+      if (!sheet.contains(document.activeElement)) {
+        var focusTarget = sheet.querySelector('.history-sheet-close, button');
+        if (focusTarget && typeof focusTarget.focus === 'function') {
+          focusTarget.focus();
+        }
+      }
+    });
+    if (btn) {
+      btn.setAttribute('aria-expanded', 'true');
+      btn.classList.add('is-active');
+    }
+    loadObjectHistory(safeId, objectIri);
+  }
+
+  function closeHistorySheet(safeId, objectIri) {
+    var sheet = document.getElementById('history-sheet-' + safeId);
+    var backdrop = document.getElementById('history-sheet-backdrop-' + safeId);
+    var btn = document.getElementById('history-btn-' + safeId);
+    if (!sheet) return;
+
+    sheet.classList.remove('is-open');
+    sheet.inert = true;
+    sheet.hidden = true;
+    if (backdrop) backdrop.hidden = true;
+    if (btn) {
+      btn.setAttribute('aria-expanded', 'false');
+      btn.classList.remove('is-active');
+    }
+  }
+
+  function toggleHistorySheet(safeId, objectIri) {
+    var sheet = document.getElementById('history-sheet-' + safeId);
+    if (sheet && sheet.classList.contains('is-open')) {
+      closeHistorySheet(safeId, objectIri);
+    } else {
+      openHistorySheet(safeId, objectIri);
+    }
+  }
+
+  function restoreObjectHistoryEvent(btnEl) {
+    if (!btnEl || btnEl.disabled) return;
+    var eventIri = btnEl.dataset.eventIri || '';
+    var objectIri = btnEl.dataset.objectIri || '';
+    var safeId = btnEl.dataset.safeId || '';
+    if (!eventIri || !objectIri) return;
+
+    var origHtml = btnEl.innerHTML;
+    btnEl.disabled = true;
+    btnEl.textContent = 'Restoring\u2026';
+
+    apiFetch('/browser/objects/' + encodeURIComponent(objectIri) + '/history/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event_iri: eventIri }),
+      silent: true
+    })
+      .then(function (resp) { return resp.json(); })
+      .then(function (data) {
+        showToast((data && data.message) || 'Restored previous state');
+        if (typeof window.SemPKM.invalidateTooltipCache === 'function') {
+          window.SemPKM.invalidateTooltipCache(objectIri);
+        }
+        var newLabel = data && data.object_label ? data.object_label : null;
+        if (newLabel) {
+          var tabEls = document.querySelectorAll('.object-tab[data-object-iri="' + CSS.escape(objectIri) + '"]');
+          tabEls.forEach(function (tabEl) {
+            var titleEl = tabEl.querySelector('.object-toolbar-title');
+            if (titleEl) titleEl.textContent = newLabel;
+            var propsTitleEl = tabEl.querySelector('.properties-sheet-title');
+            if (propsTitleEl) propsTitleEl.textContent = newLabel;
+            var histTitleEl = tabEl.querySelector('.history-sheet-title');
+            if (histTitleEl) histTitleEl.textContent = newLabel;
+          });
+          if (window.SemPKM._tabMeta && window.SemPKM._tabMeta[objectIri]) {
+            window.SemPKM._tabMeta[objectIri].label = newLabel;
+          }
+          var dv = window.SemPKM._dockview;
+          if (dv) {
+            var panel = dv.panels.find(function (p) { return p.id === objectIri; });
+            if (panel) panel.api.setTitle(newLabel);
+          }
+        }
+        markClean(objectIri);
+        if (safeId) {
+          _refreshObjectTabSections(safeId, objectIri, {
+            body: true,
+            props: true,
+            form: true,
+            syncEditor: true
+          });
+          loadObjectHistory(safeId, objectIri);
+        } else {
+          refreshObjectTab(objectIri);
+        }
+        refreshRightPane(objectIri);
+        refreshNavTree();
+      })
+      .catch(function (err) {
+        var detail = 'Failed to restore state';
+        if (err && err.body) {
+          try { detail = JSON.parse(err.body).detail || detail; } catch (_) {}
+        }
+        showToast(detail, { type: 'error', duration: 4000 });
+        btnEl.disabled = false;
+        btnEl.innerHTML = origHtml;
+      });
+  }
+
+  // --- Per-Shape Body Template Overrides (GH #120) ---
+
+  function _updateCreateFormBodyFromTemplate(formEl, bodyPath, data) {
+    if (!formEl || !data) return;
+    var expanded = data.expanded || '';
+    var targetPath = bodyPath || 'urn:sempkm:body';
+    var textarea = formEl.querySelector('textarea[name="' + CSS.escape(targetPath) + '"]') ||
+                   formEl.querySelector('textarea[name="urn:sempkm:body"]');
+    if (textarea) {
+      textarea.value = expanded;
+      var wrapper = textarea.closest('.form-body-template-preview');
+      if (wrapper) {
+        wrapper.hidden = !expanded;
+      }
+    }
+    var hiddenFlag = formEl.querySelector('input[name="_template_applied"]');
+    if (expanded) {
+      if (!hiddenFlag) {
+        hiddenFlag = document.createElement('input');
+        hiddenFlag.type = 'hidden';
+        hiddenFlag.name = '_template_applied';
+        hiddenFlag.value = '1';
+        formEl.appendChild(hiddenFlag);
+      } else {
+        hiddenFlag.value = '1';
+      }
+    } else if (hiddenFlag) {
+      hiddenFlag.remove();
+    }
+
+    var configEl = formEl.querySelector('.form-body-template-config');
+    if (configEl) {
+      var summary = configEl.querySelector('.form-group-summary');
+      var badge = configEl.querySelector('[data-testid="body-template-badge"]');
+      if (data.source === 'user' || data.source === 'shape') {
+        if (!badge && summary) {
+          badge = document.createElement('span');
+          badge.setAttribute('data-testid', 'body-template-badge');
+          summary.appendChild(badge);
+        }
+        if (badge) {
+          badge.className = 'template-source-badge ' + (data.source === 'user' ? 'template-source-user' : 'template-source-shape');
+          badge.textContent = data.source === 'user' ? 'Custom' : 'Shape Default';
+        }
+      } else if (badge) {
+        badge.remove();
+      }
+      var resetBtn = configEl.querySelector('[data-testid="reset-body-template-btn"]');
+      if (resetBtn) {
+        resetBtn.hidden = (data.source !== 'user');
+      }
+    }
+  }
+
+  function saveBodyTemplateOverride(btnEl) {
+    if (!btnEl) return;
+    var configEl = btnEl.closest('.form-body-template-config');
+    var formEl = btnEl.closest('form.object-form');
+    if (!configEl || !formEl) return;
+    var typeIri = btnEl.dataset.typeIri || '';
+    var bodyPath = btnEl.dataset.bodyPath || 'urn:sempkm:body';
+    var input = configEl.querySelector('.body-template-override-input');
+    var templateVal = input ? input.value : '';
+    if (!typeIri) return;
+
+    btnEl.disabled = true;
+    apiFetch('/browser/objects/body-template', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type_iri: typeIri, template: templateVal }),
+      silent: true
+    })
+      .then(function (resp) { return resp.json(); })
+      .then(function (data) {
+        _updateCreateFormBodyFromTemplate(formEl, bodyPath, data);
+        showToast(data.source === 'user' ? 'Default body template saved' : 'Custom body template cleared');
+      })
+      .catch(function () {
+        showToast('Failed to save body template', { type: 'error', duration: 4000 });
+      })
+      .finally(function () {
+        btnEl.disabled = false;
+      });
+  }
+
+  function resetBodyTemplateOverride(btnEl) {
+    if (!btnEl) return;
+    var configEl = btnEl.closest('.form-body-template-config');
+    var formEl = btnEl.closest('form.object-form');
+    if (!configEl || !formEl) return;
+    var typeIri = btnEl.dataset.typeIri || '';
+    var bodyPath = btnEl.dataset.bodyPath || 'urn:sempkm:body';
+    if (!typeIri) return;
+
+    btnEl.disabled = true;
+    apiFetch('/browser/objects/body-template?type=' + encodeURIComponent(typeIri), {
+      method: 'DELETE',
+      silent: true
+    })
+      .then(function (resp) { return resp.json(); })
+      .then(function (data) {
+        var input = configEl.querySelector('.body-template-override-input');
+        if (input) input.value = data.template || '';
+        _updateCreateFormBodyFromTemplate(formEl, bodyPath, data);
+        showToast('Body template reset to default');
+      })
+      .catch(function () {
+        showToast('Failed to reset body template', { type: 'error', duration: 4000 });
+      })
+      .finally(function () {
+        btnEl.disabled = false;
+      });
   }
 
   function toggleObjectMode(safeId, objectIri) {
@@ -1417,6 +1701,14 @@
         }
         e.preventDefault();
         closePropertiesSheet(openSheet.dataset.safeId || '', openSheet.dataset.objectIri || '');
+        return;
+      }
+
+      // Escape inside History sheet
+      var openHistorySheet = e.target.closest('.history-sheet.is-open');
+      if (openHistorySheet) {
+        e.preventDefault();
+        closeHistorySheet(openHistorySheet.dataset.safeId || '', openHistorySheet.dataset.objectIri || '');
         return;
       }
 
@@ -5083,6 +5375,13 @@
   window.SemPKM.closePropertiesSheet = closePropertiesSheet;
   window.SemPKM.togglePropertiesSheet = togglePropertiesSheet;
   window.SemPKM.savePropertiesSheet = savePropertiesSheet;
+  window.SemPKM.openHistorySheet = openHistorySheet;
+  window.SemPKM.closeHistorySheet = closeHistorySheet;
+  window.SemPKM.toggleHistorySheet = toggleHistorySheet;
+  window.SemPKM.loadObjectHistory = loadObjectHistory;
+  window.SemPKM.restoreObjectHistoryEvent = restoreObjectHistoryEvent;
+  window.SemPKM.saveBodyTemplateOverride = saveBodyTemplateOverride;
+  window.SemPKM.resetBodyTemplateOverride = resetBodyTemplateOverride;
   window.SemPKM.saveCurrentObject = saveCurrentObject;
   window.SemPKM.refreshObjectTab = refreshObjectTab;
   window.SemPKM.toggleBottomPanel = toggleBottomPanel;

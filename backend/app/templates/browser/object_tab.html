@@ -117,6 +117,21 @@
       </button>
       {% endif %}
 
+      <button type="button"
+              class="btn btn-sm btn-secondary object-history-btn"
+              id="history-btn-{{ safe_id }}"
+              data-action="call"
+              data-fn="toggleHistorySheet"
+              data-arg0="{{ safe_id }}"
+              data-arg1="{{ object_iri }}"
+              data-testid="object-history-btn"
+              aria-expanded="false"
+              aria-controls="history-sheet-{{ safe_id }}"
+              title="View object change history and restore previous states">
+        <i data-lucide="history"></i>
+        <span class="object-history-label">History</span>
+      </button>
+
       {% if is_research_paper %}
       <button type="button"
               class="btn btn-sm btn-secondary paper-reader-toggle"
@@ -207,6 +222,45 @@
       </div>
     </aside>
     {% endif %}
+
+    <div class="history-sheet-backdrop"
+         id="history-sheet-backdrop-{{ safe_id }}"
+         data-action="call"
+         data-fn="closeHistorySheet"
+         data-arg0="{{ safe_id }}"
+         data-arg1="{{ object_iri }}"
+         hidden></div>
+    <aside class="history-sheet"
+           id="history-sheet-{{ safe_id }}"
+           role="dialog"
+           aria-modal="false"
+           aria-label="History: {{ object_label }}"
+           data-object-iri="{{ object_iri }}"
+           data-safe-id="{{ safe_id }}"
+           data-testid="history-sheet"
+           hidden
+           inert>
+      <div class="history-sheet-header">
+        <div class="history-sheet-title-group">
+          <span class="history-sheet-eyebrow">History</span>
+          <h3 class="history-sheet-title">{{ object_label }}</h3>
+        </div>
+        <button type="button"
+                class="history-sheet-close"
+                data-action="call"
+                data-fn="closeHistorySheet"
+                data-arg0="{{ safe_id }}"
+                data-arg1="{{ object_iri }}"
+                data-testid="history-close-btn"
+                aria-label="Close history panel"
+                title="Close (Esc)">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="history-sheet-body" id="history-sheet-body-{{ safe_id }}" data-testid="history-sheet-body">
+        <div class="object-history-loading">Loading history&hellip;</div>
+      </div>
+    </aside>
   </div>
 </div>
 

@@ -65,6 +65,18 @@ Click the **Create** button at the bottom of the form. SemPKM dispatches an `obj
 
 After successful creation, the form reloads in **edit mode** with a success message, and the new object opens in its own editor tab. The tab shows the object's resolved label.
 
+### Starter Markdown Body Templates
+
+When creating an object whose Mental Model shape defines a `sempkm:bodyTemplate` (or a `sh:defaultValue` on its body `PropertyShape`), or when you have saved a personal **Default Body Template** override for that type, SemPKM pre-populates the Markdown body field in the **Create** form and expands safe placeholders automatically:
+
+- `{{date}}` — today's UTC date (`YYYY-MM-DD`)
+- `{{datetime}}` — current UTC date and time (`YYYY-MM-DD HH:MM`)
+- `{{iso_datetime}}` — full UTC ISO-8601 timestamp
+- `{{title}}` — the object's initial title/label (or an empty string if omitted)
+- `{{type}}` — the selected type's human-readable label
+
+Expand the **Default Body Template** panel in the Create form (`GET /browser/objects/new`) to view whether the active starter comes from a **Model** shape or a **Custom** personal override, edit the template for that type, **Save Default**, or **Reset to Model Default**. Even if you leave the body untouched on submit (or if the shape has no inline body field), SemPKM applies the effective template on creation whenever no explicit body text is supplied.
+
 ---
 
 ## Reading an Object (Read Mode)
@@ -83,6 +95,7 @@ At the top of every object tab is a toolbar showing:
 - On **Research Papers** (`res:Paper` when the `research` Mental Model is installed), a **Paper Reader** toggle button opens the side-by-side **Split-Pane Paper Reader** with inline `res:Claim` and `res:Evidence` extraction (see [Research Workflow](model-research.md)).
 - A **Show/Hide N properties** badge to expand or collapse the inline read-only property summary above the body.
 - An **Edit Properties** button to open the slide-over **Properties** sheet for structured SHACL metadata editing.
+- A **History** button to open the slide-over **History** sheet showing every event affecting this object, property/body diffs, and one-click **Restore** actions.
 - An **Edit** button (secondary/ghost action) to switch the Markdown body to inline editing, toggling to **Cancel** while editing.
 - A **Save** button (filled primary action, hidden in read mode, visible while editing the Markdown body).
 - A **Delete** button (trash icon, destructive action).
@@ -277,11 +290,25 @@ An important design principle: validation provides **guidance, not enforcement**
 
 ---
 
+## Per-Object History & Restore
+
+Every edit to an object's properties or Markdown body is recorded in SemPKM's immutable event log. To inspect or revert past changes on a specific object:
+
+1. Click the **History** button in the object toolbar.
+2. A slide-over **History** sheet opens on the right edge of the tab, listing events filtered to that object IRI in reverse chronological order with humanized operation verbs (e.g., *Created object*, *Updated properties*, *Edited body*), author/actor, and timestamp.
+3. Expandable diff blocks show:
+   - **Property changes**: before/after values per predicate.
+   - **Body diffs**: line-by-line Markdown `body_diff` (`+` added / `-` removed lines) for incremental body saves.
+4. Click **Restore** on any reversible event to commit a compensating `Operation` through the Event Store and refresh the object's read view, inline editor, and properties sheet.
+
+---
+
 ## Quick Reference
 
 | Task | How |
 |------|-----|
 | Create an object | `Alt+K` then "New Object", or `Alt+N` |
+| Configure per-type body template | Expand **Default Body Template** in the Create form |
 | Open Today's Daily Note | `Alt+D`, Explorer calendar button, Workspace Home **Today's Note**, or `Alt+K` |
 | Import a Research Paper | `Alt+K` → **Import Paper (DOI / arXiv / PDF)**, or Explorer **Import Paper** button |
 | Open Split-Pane Paper Reader | Open a `res:Paper` tab and click **Paper Reader** in the toolbar |
@@ -290,6 +317,7 @@ An important design principle: validation provides **guidance, not enforcement**
 | Open an object | Click in Explorer tree, or `Alt+K` and search by name |
 | Edit Markdown body inline | Click normal Markdown prose (or placeholder), press `Alt+E`, or click **Edit** |
 | Edit structured properties | Click **Edit Properties** in the object toolbar |
+| Inspect object history or restore | Click **History** in the object toolbar, then **Restore** on a reversible event |
 | Save changes | `Ctrl+S` / `Cmd+S` in body editor, **Save** in Properties sheet, or `Alt+S` |
 | Exit inline body edit | `Escape` inside editor, `Alt+E`, or click **Cancel** |
 | Close an object tab | `Alt+W` or click the tab close button |

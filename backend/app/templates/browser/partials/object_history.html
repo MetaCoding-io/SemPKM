@@ -1,0 +1,133 @@
+{# Per-object chronological history partial (GH #117).
+   Rendered inside #history-sheet-body-{{ safe_id }} via GET /browser/objects/{iri}/history.
+   Strict CSP: zero inline event handlers; actions routed via delegated data-action="call". #}
+
+<div class="object-history-list" data-testid="object-history-list" data-object-iri="{{ object_iri }}">
+  {% if not history_entries %}
+  <div class="object-history-empty" data-testid="object-history-empty">
+    <i data-lucide="history" aria-hidden="true"></i>
+    <p>No history recorded for this object yet.</p>
+  </div>
+  {% else %}
+  <div class="object-history-entries">
+    {% for entry in history_entries %}
+    <article class="object-history-entry"
+             data-event-iri="{{ entry.event_iri }}"
+             data-op-type="{{ entry.operation_type }}"
+             data-testid="history-entry">
+      <header class="object-history-entry-header">
+        <div class="object-history-entry-meta">
+          <span class="object-history-op-badge" title="{{ entry.operation_type }}">{{ entry.op_label }}</span>
+          <span class="object-history-actor">{{ entry.actor_name }}</span>
+          <time class="object-history-time" datetime="{{ entry.timestamp }}" title="{{ entry.timestamp }}">{{ entry.timestamp_display }}</time>
+        </div>
+        {% if entry.can_restore %}
+        <button type="button"
+                class="btn btn-sm btn-secondary object-history-restore-btn"
+                data-action="call"
+                data-fn="restoreObjectHistoryEvent"
+                data-pass-el="true"
+                data-event-iri="{{ entry.event_iri }}"
+                data-object-iri="{{ object_iri }}"
+                data-safe-id="{{ safe_id }}"
+                data-testid="history-restore-btn"
+                title="Restore object state from before this change">
+          <i data-lucide="rotate-ccw" aria-hidden="true"></i>
+          <span>Restore</span>
+        </button>
+        {% endif %}
+      </header>
+
+      {% if entry.body_diff %}
+      <div class="diff-body object-history-body-diff" data-testid="history-body-diff">
+        <div class="diff-header">Body changes</div>
+        <div class="diff-lines">
+          {% for line in entry.body_diff %}
+          <div class="diff-line diff-line-{{ line.type }}">
+            <span class="diff-line-marker">{% if line.type == 'add' %}+{% elif line.type == 'remove' %}-{% else %}&nbsp;{% endif %}</span>
+            <span class="diff-line-text">{{ line.text | e }}</span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
+      {% if entry.property_changes %}
+      <table class="diff-table object-history-diff-table" data-testid="history-property-diff">
+        <thead>
+          <tr>
+            <th class="diff-col-pred">Property</th>
+            <th class="diff-col-before">Before</th>
+            <th class="diff-col-arrow"></th>
+            <th class="diff-col-after">After</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for chg in entry.property_changes %}
+          <tr class="diff-row-changed">
+            <td class="diff-col-pred">
+              <span class="diff-pred-label{% if chg.helptext %} has-helptext{% endif %}"
+                    title="{{ chg.helptext if chg.helptext else chg.pred_iri }}">
+                {{- chg.pred_label -}}
+              </span>
+            </td>
+            <td class="diff-col-before">
+              {% if chg.before_display %}
+              <span class="diff-val diff-val-old" title="{{ chg.before_raw }}">{{ chg.before_display[:200] }}{% if chg.before_display | length > 200 %}&hellip;{% endif %}</span>
+              {% else %}
+              <span class="diff-val-empty">(none)</span>
+              {% endif %}
+            </td>
+            <td class="diff-col-arrow">&#8594;</td>
+            <td class="diff-col-after">
+              {% if chg.after_display %}
+              <span class="diff-val diff-val-new" title="{{ chg.after_raw }}">{{ chg.after_display[:200] }}{% if chg.after_display | length > 200 %}&hellip;{% endif %}</span>
+              {% else %}
+              <span class="diff-val-empty">(cleared)</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+
+      {% if entry.created_triples %}
+      <div class="diff-create-info object-history-triples" data-testid="history-triples">
+        {% for item in entry.created_triples %}
+        <div class="diff-create-triple">
+          <span class="diff-pred-label{% if item.helptext %} has-helptext{% endif %}"
+                title="{{ item.helptext if item.helptext else item.pred_iri }}">
+            {{- item.pred_label -}}
+          </span>
+          <span class="diff-val diff-val-new" title="{{ item.value_raw }}">{{ item.value_display[:160] }}{% if item.value_display | length > 160 %}&hellip;{% endif %}</span>
+        </div>
+        {% endfor %}
+        {% if entry.extra_triple_count > 0 %}
+        <div class="diff-create-more">&hellip;and {{ entry.extra_triple_count }} more triple{{ 's' if entry.extra_triple_count != 1 else '' }}</div>
+        {% endif %}
+      </div>
+      {% elif not entry.body_diff and not entry.property_changes %}
+      <div class="diff-no-data">
+        {{ entry.description if entry.description else 'No detailed diff available for this event.' }}
+      </div>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+
+  {% if next_cursor %}
+  <div class="object-history-load-more">
+    <button type="button"
+            class="btn btn-sm btn-secondary"
+            hx-get="/browser/objects/{{ object_iri | urlencode }}/history?cursor={{ next_cursor | urlencode }}&safe_id={{ safe_id | urlencode }}"
+            hx-target="closest .object-history-load-more"
+            hx-swap="outerHTML"
+            hx-select=".object-history-entries > *, .object-history-load-more"
+            data-htmx-lucide="true">
+      Load older events
+    </button>
+  </div>
+  {% endif %}
+  {% endif %}
+</div>
