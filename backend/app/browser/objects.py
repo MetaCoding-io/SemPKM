@@ -414,6 +414,7 @@ async def _build_object_history_compensation(
     edge_subjects = _identify_edge_subjects(detail.data_triples)
     ops: list[Operation] = []
 
+    first_time_body: tuple[str, str] | None = None
     if has_body:
         # Locate the body (s, p, o) triple directly from detail.data_triples
         # matching is_body_predicate(p) — never fall back to another object.
@@ -464,6 +465,8 @@ async def _build_object_history_compensation(
                         ],
                     )
                 )
+            else:
+                first_time_body = (body_subject_iri, body_pred)
 
     if has_patch:
         patch_subject_iri: str | None = target_object_iri
@@ -593,6 +596,25 @@ async def _build_object_history_compensation(
                             materialize_deletes=patch_deletes,
                         )
                     )
+
+    if first_time_body is not None and ops:
+        body_subject_iri, body_pred = first_time_body
+        ops.append(
+            Operation(
+                operation_type="body.set",
+                affected_iris=[body_subject_iri],
+                description=f"Remove body added in {detail.summary.event_iri}",
+                data_triples=[],
+                materialize_inserts=[],
+                materialize_deletes=[
+                    (
+                        URIRef(body_subject_iri),
+                        URIRef(body_pred),
+                        Variable("old_body"),
+                    )
+                ],
+            )
+        )
 
     if not ops:
         return None
@@ -3037,7 +3059,12 @@ async def get_object_history(
 
     # Pre-extract per-subject new/before values and body_diff for decoded_iri
     # so compound events whose affected_iris[0] is Edge/... still render accurately.
-    detail_states: list[tuple[dict[str, str], dict[str, str], list[dict] | None]] = []
+    detail_states: list[tuple[dict[str, list[str]], dict[str, list[str]], list[dict] | None]] = []
+    client = getattr(query_svc, "_client", None)
+    has_async_client = (
+        client is not None
+        and inspect.iscoroutinefunction(getattr(client, "query", None))
+    )
     for d in details:
         op_type = d.summary.operation_type or ""
         op_parts = {p.strip() for p in op_type.split(",") if p.strip()}
@@ -3046,42 +3073,63 @@ async def get_object_history(
         is_delete_event = "object.delete" in op_parts and "undo" not in op_type
         is_create_event = "object.create" in op_parts and "undo" not in op_type
 
-        subj_new: dict[str, str] = {}
+        subj_new_terms: dict[str, list[str]] = {}
         if not is_delete_event:
             for s, p, o in d.data_triples:
                 if s == decoded_iri and p != _BODY_DIFF_PRED:
-                    subj_new[p] = o
+                    bucket = subj_new_terms.setdefault(p, [])
+                    if o not in bucket:
+                        bucket.append(o)
             if (
-                not subj_new
+                not subj_new_terms
                 and not d.data_triples
                 and primary_affected == decoded_iri
             ):
-                subj_new = {
-                    p: v for p, v in d.new_values.items() if p != _BODY_DIFF_PRED
-                }
+                for p, v in d.new_values.items():
+                    if p != _BODY_DIFF_PRED:
+                        subj_new_terms[p] = [v]
 
-        subj_before: dict[str, str] = {}
+        subj_before_terms: dict[str, list[str]] = {}
         if primary_affected == decoded_iri and d.before_values:
-            subj_before = dict(d.before_values)
+            for p, v in d.before_values.items():
+                if v is not None:
+                    subj_before_terms[p] = [v]
 
         if (
-            subj_new
+            subj_new_terms
             and not is_delete_event
             and not is_create_event
             and "undo" not in op_type
-            and (primary_affected != decoded_iri or "edge.create" in op_parts)
             and d.summary.timestamp
-            and hasattr(query_svc, "_query_before_value")
         ):
-            for pred_iri in subj_new:
-                if pred_iri not in subj_before:
-                    old_val = await query_svc._query_before_value(
-                        decoded_iri, pred_iri, d.summary.timestamp
+            if "object.patch" in op_parts and has_async_client:
+                for pred_iri in subj_new_terms:
+                    if is_body_predicate(pred_iri):
+                        continue
+                    before_terms = await _query_all_before_terms(
+                        query_svc, decoded_iri, pred_iri, d.summary.timestamp
                     )
-                    if old_val is not None:
-                        subj_before[pred_iri] = old_val
+                    if before_terms:
+                        vals: list[str] = []
+                        for t in before_terms:
+                            s_val = str(t)
+                            if s_val not in vals:
+                                vals.append(s_val)
+                        if vals:
+                            subj_before_terms[pred_iri] = vals
+            if (
+                (primary_affected != decoded_iri or "edge.create" in op_parts)
+                and hasattr(query_svc, "_query_before_value")
+            ):
+                for pred_iri in subj_new_terms:
+                    if pred_iri not in subj_before_terms:
+                        old_val = await query_svc._query_before_value(
+                            decoded_iri, pred_iri, d.summary.timestamp
+                        )
+                        if old_val is not None:
+                            subj_before_terms[pred_iri] = [old_val]
 
-        has_subject_body = any(is_body_predicate(p) for p in subj_new) or any(
+        has_subject_body = any(is_body_predicate(p) for p in subj_new_terms) or any(
             s == decoded_iri and p == _BODY_DIFF_PRED
             for s, p, _ in d.data_triples
         )
@@ -3089,24 +3137,24 @@ async def get_object_history(
             "body.diff" in op_parts
             or (
                 "object.patch" not in op_parts
-                and len(subj_new) == 1
-                and is_body_predicate(next(iter(subj_new), ""))
+                and len(subj_new_terms) == 1
+                and is_body_predicate(next(iter(subj_new_terms), ""))
             )
         )
         subj_body_diff = d.body_diff if can_reuse_event_body_diff else None
-        if is_body_event and not subj_body_diff and subj_new:
+        if is_body_event and not subj_body_diff and subj_new_terms:
             body_pred = next(
-                (p for p in subj_new if is_body_predicate(p)),
+                (p for p in subj_new_terms if is_body_predicate(p)),
                 None,
             )
             if body_pred:
-                new_body_txt = subj_new.get(body_pred, "")
-                old_body_txt = subj_before.get(body_pred, "")
+                new_body_txt = (subj_new_terms.get(body_pred) or [""])[0]
+                old_body_txt = (subj_before_terms.get(body_pred) or [""])[0]
                 subj_body_diff = query_svc._compute_body_diff(
                     old_body_txt, new_body_txt
                 )
 
-        detail_states.append((subj_new, subj_before, subj_body_diff))
+        detail_states.append((subj_new_terms, subj_before_terms, subj_body_diff))
 
     # Collect predicates, value IRIs, and user IRIs for batch resolution
     pred_iris: list[str] = []
@@ -3114,10 +3162,10 @@ async def get_object_history(
     val_iris: set[str] = {decoded_iri}
     user_iris: list[str] = []
 
-    for d, (subj_new, subj_before, _subj_body_diff) in zip(details, detail_states):
+    for d, (subj_new_terms, subj_before_terms, _subj_body_diff) in zip(details, detail_states):
         if d.summary.performed_by and d.summary.performed_by not in user_iris:
             user_iris.append(d.summary.performed_by)
-        for p in list(subj_new.keys()) + list(subj_before.keys()):
+        for p in list(subj_new_terms.keys()) + list(subj_before_terms.keys()):
             if p != _BODY_DIFF_PRED and p not in pred_seen:
                 pred_seen.add(p)
                 pred_iris.append(p)
@@ -3127,9 +3175,10 @@ async def get_object_history(
                 pred_iris.append(p)
             if o.startswith(("http://", "https://", "urn:")):
                 val_iris.add(o)
-        for v in list(subj_before.values()) + list(subj_new.values()):
-            if v.startswith(("http://", "https://", "urn:")):
-                val_iris.add(v)
+        for vals in list(subj_before_terms.values()) + list(subj_new_terms.values()):
+            for v in vals:
+                if v.startswith(("http://", "https://", "urn:")):
+                    val_iris.add(v)
 
     pred_labels = (
         await shapes_service.get_labels_for_predicates(pred_iris)
@@ -3164,7 +3213,7 @@ async def get_object_history(
         return pred_labels.get(pred_iri) or ShapesService._local_name(pred_iri)
 
     history_entries: list[dict] = []
-    for detail, comp, (subj_new, subj_before, body_diff) in zip(
+    for detail, comp, (subj_new_terms, subj_before_terms, body_diff) in zip(
         details, compensations, detail_states
     ):
         op_type = detail.summary.operation_type or ""
@@ -3173,23 +3222,27 @@ async def get_object_history(
 
         # Build property before/after changes (excluding raw bodyDiff and redundant body predicate)
         raw_changes: list[dict] = []
-        for pred_iri, new_val in subj_new.items():
+        for pred_iri, new_vals in subj_new_terms.items():
             if pred_iri == _BODY_DIFF_PRED:
                 continue
             if is_body_event and body_diff and is_body_predicate(pred_iri):
                 continue
-            old_val = subj_before.get(pred_iri, "")
-            if old_val == new_val:
+            old_vals = subj_before_terms.get(pred_iri, [])
+            if sorted(old_vals) == sorted(new_vals):
                 continue
+            old_ordered = sorted(old_vals) if len(old_vals) > 1 else old_vals
+            new_ordered = sorted(new_vals) if len(new_vals) > 1 else new_vals
+            old_raw = ", ".join(old_ordered)
+            new_raw = ", ".join(new_ordered)
             raw_changes.append(
                 {
                     "pred_iri": pred_iri,
                     "pred_label": _pred_display(pred_iri),
                     "helptext": pred_helptext.get(pred_iri, ""),
-                    "before_raw": old_val,
-                    "before_display": _format_val(old_val),
-                    "after_raw": new_val,
-                    "after_display": _format_val(new_val),
+                    "before_raw": old_raw,
+                    "before_display": ", ".join(_format_val(v) for v in old_ordered),
+                    "after_raw": new_raw,
+                    "after_display": ", ".join(_format_val(v) for v in new_ordered),
                 }
             )
         # Hide noisy dcterms:modified row when real user property changes exist

@@ -2312,3 +2312,322 @@ class TestIteration4EdgeCaseFixesRealSparql:
             mock_qsvc, obj_iri, tags_pred, "2026-11-30T15:00:00Z"
         )
         assert [str(t) for t in fallback_terms] == ["fallback-tag"]
+
+
+# ---------------------------------------------------------------------------
+# Iteration 5: Challenger R4 Residual Edge-Case Fixes (Real-SPARQL Regression Suite)
+# ---------------------------------------------------------------------------
+
+
+class TestIteration5EdgeCaseFixesRealSparql:
+    async def test_real_sparql_compound_first_time_body_set_with_title_patch_removes_added_body_on_restore(
+        self,
+    ):
+        import asyncio
+        import re
+
+        from app.commands.handlers.body_set import handle_body_set
+        from app.commands.handlers.object_create import handle_object_create
+        from app.commands.handlers.object_patch import handle_object_patch
+        from app.commands.schemas import (
+            BodySetParams,
+            ObjectCreateParams,
+            ObjectPatchParams,
+        )
+        from app.events.store import EventStore
+
+        client = _InMemoryDatasetTriplestoreClient()
+        event_store = EventStore(client)
+        body_pred = "urn:sempkm:model:basic-pkm:body"
+        user = _make_user()
+        user_iri = URIRef(f"urn:sempkm:user:{user.id}")
+
+        # 1. Object A (Probe 1d): no prior body, title modified + first-time body added
+        op_create_a = await handle_object_create(
+            ObjectCreateParams(
+                type="urn:sempkm:model:basic-pkm:Note",
+                properties={str(DCTERMS.title): "Title1d V1"},
+            ),
+            "https://example.org/data/",
+        )
+        obj_a = op_create_a.affected_iris[0]
+        await event_store.commit([op_create_a], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        op_patch_a = await handle_object_patch(
+            ObjectPatchParams(
+                iri=obj_a,
+                properties={str(DCTERMS.title): "Title1d V2"},
+            ),
+            "https://example.org/data/",
+        )
+        op_body_a = await handle_body_set(
+            BodySetParams(iri=obj_a, body="Brand New Body 1d", predicate=body_pred),
+            "https://example.org/data/",
+        )
+        res_a = await event_store.commit(
+            [op_patch_a, op_body_a], performed_by=user_iri
+        )
+        ev_a = str(res_a.event_iri)
+        await asyncio.sleep(0.002)
+
+        # 2. Object B (Probe 1c): standalone first-time body.set (must still return 400)
+        op_create_b = await handle_object_create(
+            ObjectCreateParams(
+                type="urn:sempkm:model:basic-pkm:Note",
+                properties={str(DCTERMS.title): "Title1c"},
+            ),
+            "https://example.org/data/",
+        )
+        obj_b = op_create_b.affected_iris[0]
+        await event_store.commit([op_create_b], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        op_body_b = await handle_body_set(
+            BodySetParams(iri=obj_b, body="Standalone First Body", predicate=body_pred),
+            "https://example.org/data/",
+        )
+        res_b = await event_store.commit([op_body_b], performed_by=user_iri)
+        ev_b = str(res_b.event_iri)
+        await asyncio.sleep(0.002)
+
+        # 3. Object C (Edge Case Y): first-time body.set + brand-new description (must still return 400)
+        op_create_c = await handle_object_create(
+            ObjectCreateParams(
+                type="urn:sempkm:model:basic-pkm:Note",
+                properties={str(DCTERMS.title): "TitleY"},
+            ),
+            "https://example.org/data/",
+        )
+        obj_c = op_create_c.affected_iris[0]
+        await event_store.commit([op_create_c], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        op_patch_c = await handle_object_patch(
+            ObjectPatchParams(
+                iri=obj_c,
+                properties={str(DCTERMS.description): "Brand New Desc Y"},
+            ),
+            "https://example.org/data/",
+        )
+        op_body_c = await handle_body_set(
+            BodySetParams(iri=obj_c, body="Brand New Body Y", predicate=body_pred),
+            "https://example.org/data/",
+        )
+        res_c = await event_store.commit(
+            [op_patch_c, op_body_c], performed_by=user_iri
+        )
+        ev_c = str(res_c.event_iri)
+
+        shapes_svc = MagicMock()
+        shapes_svc.get_labels_for_predicates = AsyncMock(
+            return_value={str(DCTERMS.title): "Title"}
+        )
+        shapes_svc.get_helptext_for_predicates = AsyncMock(return_value={})
+        label_svc = MagicMock()
+        label_svc.invalidate = MagicMock()
+        label_svc.resolve_batch = AsyncMock(
+            return_value={obj_a: "Title1d V2", obj_b: "Title1c", obj_c: "TitleY"}
+        )
+        vq = MagicMock()
+        vq.enqueue = AsyncMock()
+
+        app, engine, _ = await _make_test_app(
+            user=user,
+            triplestore_client=client,
+            shapes_service=shapes_svc,
+            event_store=event_store,
+            label_service=label_svc,
+            validation_queue=vq,
+        )
+        try:
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://t"
+            ) as http:
+                # Probe 1d history shows Restore button, title diff, and added body diff
+                h_a = await http.get(f"/browser/objects/{obj_a}/history")
+                assert h_a.status_code == 200
+                ev_a_block = re.search(
+                    rf'data-event-iri="{re.escape(ev_a)}".*?</article>',
+                    h_a.text,
+                    re.DOTALL,
+                )
+                assert ev_a_block is not None
+                assert 'data-testid="history-restore-btn"' in ev_a_block.group(0)
+                assert "Title1d V1" in ev_a_block.group(0)
+                assert "Title1d V2" in ev_a_block.group(0)
+                assert "Brand New Body 1d" in ev_a_block.group(0)
+
+                # Probe 1d restore -> 200 OK, restores title AND removes brand-new body
+                r_a = await http.post(
+                    f"/browser/objects/{obj_a}/history/restore",
+                    json={"event_iri": ev_a},
+                )
+                assert r_a.status_code == 200
+                assert _current_graph_values(
+                    client.dataset, obj_a, str(DCTERMS.title)
+                ) == ["Title1d V1"]
+                assert _current_graph_values(
+                    client.dataset, obj_a, body_pred
+                ) == []
+
+                h_a_after = await http.get(f"/browser/objects/{obj_a}/history")
+                assert h_a_after.status_code == 200
+
+                # Standalone first-time body.set -> still 400
+                r_b = await http.post(
+                    f"/browser/objects/{obj_b}/history/restore",
+                    json={"event_iri": ev_b},
+                )
+                assert r_b.status_code == 400
+                assert _current_graph_values(
+                    client.dataset, obj_b, body_pred
+                ) == ["Standalone First Body"]
+
+                # Edge Case Y (first-time body + brand-new description) -> still 400
+                r_c = await http.post(
+                    f"/browser/objects/{obj_c}/history/restore",
+                    json={"event_iri": ev_c},
+                )
+                assert r_c.status_code == 400
+                assert _current_graph_values(
+                    client.dataset, obj_c, body_pred
+                ) == ["Brand New Body Y"]
+                assert _current_graph_values(
+                    client.dataset, obj_c, str(DCTERMS.description)
+                ) == ["Brand New Desc Y"]
+        finally:
+            await engine.dispose()
+
+    async def test_real_sparql_multivalued_tags_history_diff_renders_shrinking_and_disjoint_values(
+        self,
+    ):
+        import asyncio
+        import re
+
+        from app.commands.handlers.object_create import handle_object_create
+        from app.commands.handlers.object_patch import handle_object_patch
+        from app.commands.schemas import ObjectCreateParams, ObjectPatchParams
+        from app.events.store import EventStore
+
+        client = _InMemoryDatasetTriplestoreClient()
+        event_store = EventStore(client)
+        tags_pred = "urn:sempkm:model:basic-pkm:tags"
+        user = _make_user()
+        user_iri = URIRef(f"urn:sempkm:user:{user.id}")
+
+        # Object 1: shrinking ["tag-alpha", "tag-beta"] -> ["tag-alpha"]
+        op_create_1 = await handle_object_create(
+            ObjectCreateParams(
+                type="urn:sempkm:model:basic-pkm:Note",
+                properties={
+                    str(DCTERMS.title): "Shrink Note",
+                    tags_pred: ["tag-alpha", "tag-beta"],
+                },
+            ),
+            "https://example.org/data/",
+        )
+        obj_1 = op_create_1.affected_iris[0]
+        await event_store.commit([op_create_1], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        op_shrink = await handle_object_patch(
+            ObjectPatchParams(
+                iri=obj_1,
+                properties={tags_pred: ["tag-alpha"]},
+            ),
+            "https://example.org/data/",
+        )
+        res_shrink = await event_store.commit([op_shrink], performed_by=user_iri)
+        ev_shrink = str(res_shrink.event_iri)
+        await asyncio.sleep(0.002)
+
+        # Object 2: disjoint ["tag-alpha", "tag-beta"] -> ["tag-gamma", "tag-delta"]
+        op_create_2 = await handle_object_create(
+            ObjectCreateParams(
+                type="urn:sempkm:model:basic-pkm:Note",
+                properties={
+                    str(DCTERMS.title): "Disjoint Note",
+                    tags_pred: ["tag-alpha", "tag-beta"],
+                },
+            ),
+            "https://example.org/data/",
+        )
+        obj_2 = op_create_2.affected_iris[0]
+        await event_store.commit([op_create_2], performed_by=user_iri)
+        await asyncio.sleep(0.002)
+
+        op_disjoint = await handle_object_patch(
+            ObjectPatchParams(
+                iri=obj_2,
+                properties={tags_pred: ["tag-gamma", "tag-delta"]},
+            ),
+            "https://example.org/data/",
+        )
+        res_disjoint = await event_store.commit([op_disjoint], performed_by=user_iri)
+        ev_disjoint = str(res_disjoint.event_iri)
+
+        shapes_svc = MagicMock()
+        shapes_svc.get_labels_for_predicates = AsyncMock(
+            return_value={tags_pred: "Tags", str(DCTERMS.title): "Title"}
+        )
+        shapes_svc.get_helptext_for_predicates = AsyncMock(return_value={})
+        label_svc = MagicMock()
+        label_svc.invalidate = MagicMock()
+        label_svc.resolve_batch = AsyncMock(
+            return_value={obj_1: "Shrink Note", obj_2: "Disjoint Note"}
+        )
+
+        app, engine, _ = await _make_test_app(
+            user=user,
+            triplestore_client=client,
+            shapes_service=shapes_svc,
+            event_store=event_store,
+            label_service=label_svc,
+        )
+        try:
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://t"
+            ) as http:
+                h_shrink = await http.get(f"/browser/objects/{obj_1}/history")
+                assert h_shrink.status_code == 200
+                shrink_diff = re.search(
+                    rf'data-event-iri="{re.escape(ev_shrink)}".*?'
+                    r'data-testid="history-property-diff"(.*?)</table>',
+                    h_shrink.text,
+                    re.DOTALL,
+                )
+                assert shrink_diff is not None
+                shrink_html = shrink_diff.group(1)
+                before_cell = re.search(
+                    r'<td class="diff-col-before">(.*?)</td>', shrink_html, re.DOTALL
+                )
+                after_cell = re.search(
+                    r'<td class="diff-col-after">(.*?)</td>', shrink_html, re.DOTALL
+                )
+                assert before_cell is not None and after_cell is not None
+                assert "tag-alpha, tag-beta" in before_cell.group(1)
+                assert "tag-alpha" in after_cell.group(1)
+                assert "tag-beta" not in after_cell.group(1)
+
+                h_disjoint = await http.get(f"/browser/objects/{obj_2}/history")
+                assert h_disjoint.status_code == 200
+                disjoint_diff = re.search(
+                    rf'data-event-iri="{re.escape(ev_disjoint)}".*?'
+                    r'data-testid="history-property-diff"(.*?)</table>',
+                    h_disjoint.text,
+                    re.DOTALL,
+                )
+                assert disjoint_diff is not None
+                disjoint_html = disjoint_diff.group(1)
+                disjoint_before = re.search(
+                    r'<td class="diff-col-before">(.*?)</td>', disjoint_html, re.DOTALL
+                )
+                disjoint_after = re.search(
+                    r'<td class="diff-col-after">(.*?)</td>', disjoint_html, re.DOTALL
+                )
+                assert disjoint_before is not None and disjoint_after is not None
+                assert "tag-alpha, tag-beta" in disjoint_before.group(1)
+                assert "tag-delta, tag-gamma" in disjoint_after.group(1)
+        finally:
+            await engine.dispose()
