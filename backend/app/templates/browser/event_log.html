@@ -131,7 +131,7 @@
           {% else %}
           <button type="button" class="event-btn-diff" disabled>Diff</button>
           {% endif %}
-          {% if event.operation_type in ['object.patch', 'body.set', 'body.diff', 'edge.create', 'edge.patch', 'object.create'] or ',' in event.operation_type %}
+          {% if event.operation_type in ['object.patch', 'body.set', 'body.diff', 'edge.create', 'edge.patch', 'object.create', 'object.delete'] or (',' in event.operation_type and 'undo' not in event.operation_type) %}
           <button type="button" class="event-btn-undo" data-action="undo-event" data-event-iri="{{ event.event_iri }}">Undo</button>
           {% else %}
           <button type="button" class="event-btn-undo" disabled>Undo</button>

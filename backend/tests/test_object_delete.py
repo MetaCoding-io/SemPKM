@@ -984,3 +984,162 @@ class TestSDKCommandClientObjectDelete:
                 "source": "test-app",
             },
         )
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 5. GH #103: Same-batch @slot: create->delete pruning & event_log.html undo
+# ═══════════════════════════════════════════════════════════════════════════
+
+
+class TestSameBatchSlotOrderingAndEventLogUndo:
+    """GH #103: same-batch @slot:<name> create/upsert->delete & event_log.html undo."""
+
+    @pytest.mark.parametrize("endpoint", ["/api/commands", "/api/commands/bulk"])
+    async def test_same_batch_create_edge_and_delete_via_slot_prunes_pending_inserts(
+        self, live_commands_app, owner_api_token, endpoint
+    ):
+        """object.create(@slot:temp) + edge.create + object.delete(@slot:temp) in one batch
+        resolves @slot:temp without 404 and prunes deleted inserts while keeping other objects."""
+        live_commands_app.state.triplestore_client.query = AsyncMock(
+            return_value={"results": {"bindings": []}}
+        )
+        committed_ops = []
+
+        async def fake_commit(operations, **kwargs):
+            committed_ops.extend(operations)
+            return _FakeEventResult(affected_iris=[])
+
+        cmds = [
+            {
+                "command": "object.create",
+                "slot": "keep",
+                "params": {"type": "Note", "slug": "keep-note", "properties": {"dcterms:title": "Keep"}},
+            },
+            {
+                "command": "object.create",
+                "slot": "temp",
+                "params": {"type": "Note", "slug": "temp-note", "properties": {"dcterms:title": "Temp"}},
+            },
+            {
+                "command": "edge.create",
+                "params": {
+                    "source": "@slot:keep",
+                    "target": "@slot:temp",
+                    "predicate": "dcterms:references",
+                },
+            },
+            {
+                "command": "object.delete",
+                "params": {"iri": "@slot:temp"},
+            },
+        ]
+        payload = cmds if endpoint == "/api/commands" else {
+            "commands": cmds,
+            "summary": "create and delete in batch",
+            "source": "test",
+        }
+
+        with patch("app.commands.router.EventStore") as MockEventStore:
+            mock_store = AsyncMock()
+            mock_store.commit = AsyncMock(side_effect=fake_commit)
+            mock_store.commit_bulk = AsyncMock(side_effect=fake_commit)
+            MockEventStore.return_value = mock_store
+
+            async with AsyncClient(
+                transport=ASGITransport(app=live_commands_app),
+                base_url="http://test",
+                headers={"Authorization": f"Bearer {owner_api_token}"},
+            ) as client:
+                resp = await client.post(endpoint, json=payload)
+
+        assert resp.status_code == 200, resp.text
+        assert len(committed_ops) == 4
+        keep_iri = committed_ops[0].affected_iris[0]
+        temp_iri = committed_ops[1].affected_iris[0]
+        edge_iri = committed_ops[2].affected_iris[0]
+
+        # Kept object inserts remain intact
+        assert any(t[0] == URIRef(keep_iri) for t in committed_ops[0].materialize_inserts)
+        # Deleted object and cascaded edge inserts were pruned so Step 3 doesn't resurrect them
+        assert committed_ops[1].materialize_inserts == []
+        assert committed_ops[2].materialize_inserts == []
+        # object.delete captured both temp_iri and cascaded edge_iri
+        delete_op = committed_ops[3]
+        assert temp_iri in delete_op.affected_iris
+        assert edge_iri in delete_op.affected_iris
+
+    async def test_double_delete_in_same_batch_returns_404_on_second_delete(
+        self, live_commands_app, owner_api_token
+    ):
+        obj_iri = "https://example.org/data/Note/double-del"
+
+        async def mock_query(sparql: str) -> dict:
+            if f"<{obj_iri}> ?p ?o" in sparql:
+                return {
+                    "results": {
+                        "bindings": [
+                            {
+                                "p": {"type": "uri", "value": str(RDF.type)},
+                                "o": {"type": "uri", "value": "urn:sempkm:model:basic-pkm:Note"},
+                            }
+                        ]
+                    }
+                }
+            return {"results": {"bindings": []}}
+
+        live_commands_app.state.triplestore_client.query = AsyncMock(side_effect=mock_query)
+
+        with patch("app.commands.router.EventStore") as MockEventStore:
+            mock_store = AsyncMock()
+            mock_store.commit = AsyncMock()
+            MockEventStore.return_value = mock_store
+
+            async with AsyncClient(
+                transport=ASGITransport(app=live_commands_app),
+                base_url="http://test",
+                headers={"Authorization": f"Bearer {owner_api_token}"},
+            ) as client:
+                resp = await client.post(
+                    "/api/commands",
+                    json=[
+                        {"command": "object.delete", "params": {"iri": obj_iri}},
+                        {"command": "object.delete", "params": {"iri": obj_iri}},
+                    ],
+                )
+
+        assert resp.status_code == 404
+        mock_store.commit.assert_not_called()
+
+    def test_event_log_template_enables_undo_for_object_delete_and_disables_for_undo(self):
+        from pathlib import Path
+        from jinja2 import Environment, FileSystemLoader
+
+        templates_dir = Path(__file__).resolve().parents[1] / "app" / "templates"
+        env = Environment(loader=FileSystemLoader(str(templates_dir)), autoescape=True)
+        env.filters["dict_without"] = lambda d, k: {kk: vv for kk, vv in d.items() if kk != k}
+        tmpl = env.get_template("browser/event_log.html")
+
+        events = [
+            EventSummary(
+                event_iri="urn:sempkm:event:del-1",
+                timestamp="2026-11-30T10:00:00+00:00",
+                operation_type="object.delete",
+                affected_iris=["https://example.org/data/Note/1"],
+            ),
+            EventSummary(
+                event_iri="urn:sempkm:event:del-undo-1",
+                timestamp="2026-11-30T10:05:00+00:00",
+                operation_type="object.delete.undo",
+                affected_iris=["https://example.org/data/Note/1"],
+            ),
+        ]
+        html = tmpl.render(
+            events=events,
+            labels={},
+            user_names={},
+            next_cursor=None,
+            active_filters=[],
+            current_params={},
+        )
+        assert 'data-action="undo-event" data-event-iri="urn:sempkm:event:del-1"' in html
+        assert 'data-action="undo-event" data-event-iri="urn:sempkm:event:del-undo-1"' not in html

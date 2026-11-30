@@ -63,6 +63,7 @@ async def dispatch(
     has_created_override: bool = False,
     shapes_service: Any = None,
     batch_types: dict[str, list[str] | str] | None = None,
+    pending_operations: list[Operation] | None = None,
 ) -> Operation:
     """Dispatch a command to its handler and return the resulting Operation.
 
@@ -156,6 +157,16 @@ async def dispatch(
             base_namespace,
             client=client,
             target_graph=target_graph,
+            pending_operations=pending_operations,
+        )
+
+    if command.command in ("body.set", "body.diff"):
+        return await handler(
+            command.params,
+            base_namespace,
+            client=client,
+            target_graph=target_graph,
+            pending_operations=pending_operations,
         )
 
     if command.command in ("edge.create", "edge.patch"):

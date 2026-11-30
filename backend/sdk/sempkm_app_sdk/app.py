@@ -8,6 +8,7 @@ system endpoints (health, lifecycle, tasks) and user routes.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -76,6 +77,18 @@ class App:
             return fn
         return decorator
 
+    @property
+    def on_settings_changed(self) -> Callable:
+        """Register a settings-changed lifecycle handler.
+
+        The decorated function may accept ``(ctx)`` or ``(ctx, changed)``,
+        where ``changed`` is a dict of updated setting keys and values.
+        """
+        def decorator(fn: Callable) -> Callable:
+            self._lifecycle_handlers["settings-changed"] = fn
+            return fn
+        return decorator
+
     # ── Task decorator ──
 
     def task(self, task_id: str) -> Callable:
@@ -134,7 +147,36 @@ class App:
                     status_code=404,
                 )
             logger.debug("dispatching lifecycle hook %s for %s", hook, self.app_id)
-            result = handler(ctx)
+            payload: dict[str, Any] = {}
+            try:
+                raw_body = await request.body()
+                if raw_body:
+                    import json
+                    parsed = json.loads(raw_body)
+                    if isinstance(parsed, dict):
+                        payload = parsed
+            except Exception:
+                payload = {}
+
+            sig = inspect.signature(handler)
+            positional_params = [
+                p for p in sig.parameters.values()
+                if p.kind in (
+                    inspect.Parameter.POSITIONAL_ONLY,
+                    inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                    inspect.Parameter.VAR_POSITIONAL,
+                )
+            ]
+            has_var_pos = any(
+                p.kind == inspect.Parameter.VAR_POSITIONAL
+                for p in sig.parameters.values()
+            )
+            if has_var_pos or len(positional_params) >= 2:
+                arg2 = payload.get("changed", payload) if hook == "settings-changed" else payload
+                result = handler(ctx, arg2)
+            else:
+                result = handler(ctx)
+
             if asyncio.iscoroutine(result):
                 result = await result
             return JSONResponse({"status": "ok", "hook": hook})

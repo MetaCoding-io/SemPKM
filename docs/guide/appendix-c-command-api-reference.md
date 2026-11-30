@@ -7,6 +7,7 @@ This appendix provides a complete reference for the SemPKM Command API. Write op
 ```
 POST /api/commands
 POST /api/commands/bulk
+GET  /api/commands/body-hash?iri=<iri>[&predicate=<pred>][&target_graph=<graph>]
 Content-Type: application/json
 ```
 
@@ -128,6 +129,7 @@ Commits up to **1,000** commands atomically using `EventStore.commit_bulk()`, wr
 | 401 | `{ "detail": "..." }` | Not authenticated (missing/expired session cookie or invalid/expired Bearer token). |
 | 403 | `{ "detail": "..." }` | Insufficient role (requires `owner` or `member`) or Bearer token lacking `commands:execute` scope. |
 | 404 | `{ "error": "..." }` | Target object not found (e.g., `object.delete` on an IRI with no triples in the target graph). |
+| 409 | `{ "error": "...", "current_hash": "...", "expected_hash": "..." }` | Optimistic concurrency conflict on conditional `body.set` / `body.diff` when the stored body SHA-256 hex differs. |
 | 429 | `{ "error": "..." }` | Rate limit exceeded (`20/min` Bearer vs `120/min` session on `/api/commands`). |
 | 500 | `{ "error": "..." }` | Internal server error during command execution. |
 
@@ -307,6 +309,10 @@ Sets or replaces the Markdown body content of an object. Uses the `sempkm:body` 
 | `iri` | string | Yes | The full IRI of the object (supports `@slot:<name>`). |
 | `body` | string | Yes | The Markdown content to set as the body. |
 | `predicate` | string | No | Override the body predicate. Defaults to `urn:sempkm:body`. If a model-specific predicate is provided, any leftover value under the canonical `sempkm:body` predicate is also cleaned up. |
+| `expected_hash` | string | No | Optional SHA-256 hex digest of the expected current body (`409 Conflict` on mismatch; empty string `""` matches an absent body). |
+| `if_match` | string | No | Optional alias for `expected_hash` (accepts HTTP ETag-style quoted hex strings). |
+
+Successful `body.set` responses also set the `X-SemPKM-Body-Hash` header (and `ETag` on single-command requests). Use `GET /api/commands/body-hash?iri=...` to read the current server-side SHA-256 body hash before writing.
 
 **Example Request:**
 
@@ -350,6 +356,8 @@ Records an incremental body diff (`sempkm:bodyDiff`) in the event graph while ma
 | `body` | string | Yes | The full new Markdown content (materialized to the target body predicate). |
 | `diff_text` | string | Yes | Unified diff string stored in the event graph under `sempkm:bodyDiff`. |
 | `predicate` | string | No | Override the body predicate. Defaults to `urn:sempkm:body`. |
+| `expected_hash` | string | No | Optional SHA-256 hex digest of the expected current body (`409 Conflict` on mismatch). |
+| `if_match` | string | No | Optional alias for `expected_hash` (accepts HTTP ETag-style quoted hex strings). |
 
 ---
 

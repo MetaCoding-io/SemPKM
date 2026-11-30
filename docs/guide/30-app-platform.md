@@ -72,6 +72,15 @@ Uninstalling stops the running process, calls the `on_uninstall` lifecycle hook 
 
 The app detail page shows a **Permissions** section listing commands, network domains, SPARQL access, and background task status.
 
+### Platform-Rendered App Settings
+
+Apps that declare a `settings` list in `manifest.yaml` (and `permissions.settings: true`) automatically receive a platform-rendered configuration UI and JSON API — no bespoke settings HTML routes are needed:
+
+- **Settings UI:** Navigate to `/admin/apps/{app_id}/settings` to view and edit every declared `AppSettingDef` (`text`, `password`, `toggle`, `select`, and `number` inputs, pre-filled with saved values or manifest `default`s, plus a **Reset to Defaults** button).
+- **JSON API:** `GET /api/apps/{app_id}/settings` returns the setting definitions, effective values, and stored overrides; `PUT` / `POST` / `PATCH /api/apps/{app_id}/settings` validates and updates one or more settings.
+- **State Storage Alignment:** Settings are persisted to the app's state graph (`urn:sempkm:app:{app_id}:state` under `urn:sempkm:state:settings:{key}`), so values saved in the platform UI are immediately visible via `ctx.settings.get(key)`.
+- **Change Hooks:** Updating or resetting settings invokes the app's `settings-changed` lifecycle hook (`@app.on_settings_changed`, if registered and the app is running) and dispatches an `app.settings.changed` webhook event (with `password` fields redacted).
+
 ## Building Apps with the SDK
 
 The SemPKM App SDK (`sempkm_app_sdk`) provides the framework for building apps. Apps are Python packages with a manifest file, an entry point that defines handlers, and optional frontend assets.
@@ -208,6 +217,7 @@ Available decorators:
 | `@app.on_startup` | `fn(ctx: AppContext)` | Each time the app process starts |
 | `@app.on_shutdown` | `fn(ctx: AppContext)` | Each time the app process stops |
 | `@app.on_uninstall` | `fn(ctx: AppContext)` | Once, when the app is removed |
+| `@app.on_settings_changed` | `fn(ctx: AppContext[, changed: dict])` | Whenever platform-managed app settings are updated or reset |
 | `@app.route(path)` | `async fn(request: Request)` | On each HTTP request to the path |
 | `@app.task(task_id)` | `fn(ctx: AppContext)` | On schedule, per manifest interval |
 
@@ -219,7 +229,7 @@ Every handler receives an `AppContext` instance that provides scoped access to p
 
 | Property | Client | Description |
 |----------|--------|-------------|
-| `ctx.commands` | `CommandClient` | Execute platform commands via `execute(command_type, params)` (posts `{"command": ..., "params": ...}` to `POST /api/commands`) or `bulk()` (`POST /api/commands/bulk`), including `object.create` (with optional deterministic `iri`), `object.upsert`, `object.patch`, `object.delete`, `body.set`, `body.diff`, `edge.create`, and `edge.patch`. Enforces the `permissions.commands` whitelist and app IRI prefix policy. |
+| `ctx.commands` | `CommandClient` | Execute platform commands via `execute(command_type, params)` (posts `{"command": ..., "params": ...}` to `POST /api/commands`) or `bulk()` (`POST /api/commands/bulk`), including `object.create` (with optional deterministic `iri`), `object.upsert`, `object.patch`, `object.delete`, `body.set`, `body.diff`, `edge.create`, and `edge.patch`. Also provides `get_body_hash(iri)` (`GET /api/commands/body-hash`), `set_body(iri, body, expected_hash=..., if_match=...)`, `compute_body_hash(body)`, and raises `BodyConflictError` (`409 Conflict`) on stale-hash optimistic concurrency failures. Enforces the `permissions.commands` whitelist and app IRI prefix policy. |
 | `ctx.graph` | `GraphClient` | Run SPARQL SELECT queries against the knowledge graph (`await ctx.graph.query(sparql)`). Gated by `permissions.sparql.read` (`sparql: { read: true }` in `manifest.yaml`). |
 | `ctx.state` | `StateClient` | Key-value storage scoped to `urn:sempkm:app:{appId}:state` via the dedicated `/api/apps/{appId}/state` endpoint (authenticated with the app's per-app JWT). Persists across restarts. |
 | `ctx.settings` | `SettingsClient` | App settings (delegates to `StateClient` with a `settings:` key prefix). |

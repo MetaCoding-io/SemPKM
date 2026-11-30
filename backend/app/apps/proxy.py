@@ -154,6 +154,46 @@ class AppProxy:
                 f"Connection failed for app {app_id}: {exc}"
             ) from exc
 
+    async def invoke_lifecycle(
+        self,
+        app_id: str,
+        hook: str,
+        payload: dict | None = None,
+    ) -> tuple[int, str]:
+        """Invoke a lifecycle hook (e.g. ``settings-changed``) on an app subprocess via UDS.
+
+        Posts to ``/_lifecycle/{hook}`` on the app's socket with the current
+        ``X-SemPKM-App-Token`` header and optional JSON payload.
+        Returns ``(status_code, response_body)``.
+        """
+        socket_path = Path(f"/tmp/sempkm-app-{app_id}.sock")
+
+        if not socket_path.exists():
+            raise AppNotReachableError(
+                f"Socket not found for app {app_id}"
+            )
+
+        client = self._get_or_create_client(app_id, socket_path)
+        target_url = f"http://localhost/_lifecycle/{hook}"
+
+        headers: dict[str, str] = {}
+        token = self._manager.get_token(app_id)
+        if token:
+            headers["x-sempkm-app-token"] = token
+
+        try:
+            resp = await client.post(
+                target_url,
+                headers=headers,
+                json=payload if payload is not None else {},
+                timeout=10.0,
+            )
+            return resp.status_code, resp.text
+        except (httpx.ConnectError, httpx.RemoteProtocolError) as exc:
+            raise AppNotReachableError(
+                f"Connection failed for app {app_id}: {exc}"
+            ) from exc
+
     async def close_client(self, app_id: str) -> None:
         """Close and remove the pooled client for *app_id*."""
         client = self._clients.pop(app_id, None)
