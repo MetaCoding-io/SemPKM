@@ -624,7 +624,7 @@
     },
     {
       "id": "pkm-object-history",
-      "priority": "P3",
+      "priority": "P1",
       "status": "open",
       "source": "GSD Design",
       "ref": "GH #117 · WORKSPACE-UI-POLISH Part 2",
@@ -634,11 +634,11 @@
       "branch": null,
       "title": "PKM Part 2 (Object History): Per-object History tab with readable diffs & restore",
       "note": "Filter EventQueryService history to a single object IRI with readable property/body diffs and one-click restore/undo on the object view.",
-      "next_action": "Queue for Wave 10"
+      "next_action": "Execute in Wave 10 shacl-forms lane"
     },
     {
       "id": "pkm-vfs-zip-export",
-      "priority": "P3",
+      "priority": "P1",
       "status": "open",
       "source": "GSD Design",
       "ref": "GH #118 · WORKSPACE-UI-POLISH Part 2",
@@ -648,11 +648,11 @@
       "branch": null,
       "title": "PKM Part 2 (Vault Export): One-click VFS Markdown folder ZIP export from Settings",
       "note": "Stream a VFS mount or full knowledge graph Markdown+frontmatter projection as a downloadable .zip archive.",
-      "next_action": "Queue for Wave 10"
+      "next_action": "Execute in Wave 10 vfs-sync lane"
     },
     {
       "id": "pkm-editor-image-drop",
-      "priority": "P3",
+      "priority": "P1",
       "status": "open",
       "source": "GSD Design",
       "ref": "GH #119 · WORKSPACE-UI-POLISH Part 2",
@@ -662,11 +662,11 @@
       "branch": null,
       "title": "PKM Part 2 (Editor Attachments): Drag-and-drop / paste image upload into Markdown body editor",
       "note": "Drop or paste image into CM6 body editor -> store attachment resource and insert Markdown image link.",
-      "next_action": "Queue for Wave 10"
+      "next_action": "Execute in Wave 10 research-pkm lane"
     },
     {
       "id": "pkm-shape-templates",
-      "priority": "P3",
+      "priority": "P1",
       "status": "open",
       "source": "GSD Design",
       "ref": "GH #120 · WORKSPACE-UI-POLISH Part 2",
@@ -676,7 +676,7 @@
       "branch": null,
       "title": "PKM Part 2 (Note Templates): Per-shape default Markdown body templates applied on object create",
       "note": "Allow SHACL NodeShapes or user settings to declare a starter Markdown body template pre-populated on object creation.",
-      "next_action": "Queue for Wave 10"
+      "next_action": "Execute in Wave 10 shacl-forms lane"
     },
     {
       "id": "gh-64",
@@ -708,7 +708,7 @@
     },
     {
       "id": "agents-p0-event-sequence-outbox",
-      "priority": "P3",
+      "priority": "P1",
       "status": "open",
       "source": "GSD Design",
       "ref": "GH #112 · SEMANTIC-AGENTS-EPIC-REVIEW",
@@ -718,11 +718,11 @@
       "branch": null,
       "title": "Semantic Agents Phase 0.1: Monotonic sempkm:sequence ledger cursor & rebuildable SQLite event subscription outbox",
       "note": "Mint monotonic sempkm:sequence in RDF4J EventStore.commit(), fix timestamp-tie cursor bug in EventQueryService.list_events(), and index rebuildable per-consumer at-least-once delivery cursors in SQLite (§9.2).",
-      "next_action": "Open tracked GH issue in Wave 9 prep for Wave 10+"
+      "next_action": "Execute in Wave 10 agents-ai lane"
     },
     {
       "id": "agents-p0-command-idempotency",
-      "priority": "P3",
+      "priority": "P1",
       "status": "open",
       "source": "GSD Design",
       "ref": "GH #113 · SEMANTIC-AGENTS-EPIC-REVIEW",
@@ -732,7 +732,7 @@
       "branch": null,
       "title": "Semantic Agents Phase 0.2: Optional idempotency_key deduplication on POST /api/commands & EventStore",
       "note": "Support optional idempotency_key on command envelopes stored in event metadata so repeated keys return the existing committed event without duplicate mutations (§2.2).",
-      "next_action": "Open tracked GH issue in Wave 9 prep for Wave 10+"
+      "next_action": "Execute in Wave 10 agents-ai lane"
     },
     {
       "id": "agents-p0-constrained-grants",
@@ -746,7 +746,7 @@
       "branch": null,
       "title": "Semantic Agents Phase 0.3: Agent principals, server-side SHACL-constrained command grants & dedicated rate-limit class",
       "note": "Move capability enforcement server-side in command router with SHACL-validated command grants (type, target graph, predicates, budget, expiry) and service-principal rate-limit tier (§9.3).",
-      "next_action": "Open tracked GH issue in Wave 9 prep for Wave 10+"
+      "next_action": "Queue for Wave 11 (after Phase 0.1 & 0.2 land)"
     },
     {
       "id": "agents-p0-provo-delegation",
@@ -760,7 +760,7 @@
       "branch": null,
       "title": "Semantic Agents Phase 0.4: PROV-O delegated-actor provenance (prov:Agent, prov:actedOnBehalfOf, prov:wasAssociatedWith)",
       "note": "Dual-write PROV-O delegation triples in EventStore metadata and ops-log per PROV-O-ALIGNMENT.md and SEMANTIC-AGENTS-EPIC-REVIEW §9.4.",
-      "next_action": "Open tracked GH issue in Wave 9 prep for Wave 10+"
+      "next_action": "Queue for Wave 11 (after Phase 0.1 & 0.2 land)"
     },
     {
       "id": "agents-p0-approvals-and-llm-activity",
@@ -774,7 +774,7 @@
       "branch": null,
       "title": "Semantic Agents Phase 0.5: Immutable payload + precondition-hash approval substrate & recorded LLMActivity layer",
       "note": "Durable approval objects binding canonical command batch hash + ledger precondition hash (§9.7) plus schema-constrained, redacted, token-metered LLMActivity adapter (§2.5).",
-      "next_action": "Open tracked GH issue in Wave 9 prep for Wave 10+"
+      "next_action": "Queue for Wave 11 (after Phase 0.1 & 0.2 land)"
     },
     {
       "id": "click-edit",

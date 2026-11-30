@@ -9,7 +9,7 @@
 | Metric | Value | Notes |
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
-| **Active Backlog Items** | **14** open · **0** in progress · **62** done | P0: 0, P1: 0, P2: 1, P3: 13 |
+| **Active Backlog Items** | **14** open · **0** in progress · **62** done | P0: 0, P1: 6, P2: 1, P3: 7 |
 | **Tracked Open GitHub Issues** | **10** | Just-in-time issues opened when dispatching unfiled items |
 | **TOUR.md Walkthrough** | **64 / 160** (40%) | 96 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
@@ -24,12 +24,12 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | `setup-infra` | 🟢 Free | Setup wizard, startup seed hooks, docker-compose, auth bootstrap | 0 | — |
 | `app-sdk` | 🟢 Free | backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/ | 0 | — |
 | `backend-rdf` | 🟢 Free | backend/app/services/validation.py, backend/app/models/, models/, importers | 1 | `P3` GH #38: Experimental SPARQL-RL inference support |
-| `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 2 | `P3` GH #117 · WORKSPACE-UI-POLISH Part 2: PKM Part 2 (Object History): Per-object History tab with r; `P3` GH #120 · WORKSPACE-UI-POLISH Part 2: PKM Part 2 (Note Templates): Per-shape default Markdown bo |
+| `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 2 | `P1` GH #117 · WORKSPACE-UI-POLISH Part 2: PKM Part 2 (Object History): Per-object History tab with r; `P1` GH #120 · WORKSPACE-UI-POLISH Part 2: PKM Part 2 (Note Templates): Per-shape default Markdown bo |
 | `workspace-shell` | 🟢 Free | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 0 | — |
 | `views-graph` | 🟢 Free | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 2 | `P3` QUEUE.md + newms.txt: Block-Based Custom Multi-Object SHACL Forms & Widget Libra; `P3` docs/research/web-components-for-mental-models.md: Web Components / Custom Renderers packaged inside Mental M |
-| `research-pkm` | 🟢 Free | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 2 | `P3` GH #119 · WORKSPACE-UI-POLISH Part 2: PKM Part 2 (Editor Attachments): Drag-and-drop / paste ima; `P3` docs/research/rss-reader-hypothesis-integration.md: Hypothes.is Web/PDF Annotation Integration |
-| `vfs-sync` | 🟢 Free | backend/app/vfs/ | 1 | `P3` GH #118 · WORKSPACE-UI-POLISH Part 2: PKM Part 2 (Vault Export): One-click VFS Markdown folder Z |
-| `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 5 | `P3` GH #116 · SEMANTIC-AGENTS-EPIC-REVIEW: Semantic Agents Phase 0.5: Immutable payload + preconditio; `P3` GH #113 · SEMANTIC-AGENTS-EPIC-REVIEW: Semantic Agents Phase 0.2: Optional idempotency_key dedupl |
+| `research-pkm` | 🟢 Free | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 2 | `P1` GH #119 · WORKSPACE-UI-POLISH Part 2: PKM Part 2 (Editor Attachments): Drag-and-drop / paste ima; `P3` docs/research/rss-reader-hypothesis-integration.md: Hypothes.is Web/PDF Annotation Integration |
+| `vfs-sync` | 🟢 Free | backend/app/vfs/ | 1 | `P1` GH #118 · WORKSPACE-UI-POLISH Part 2: PKM Part 2 (Vault Export): One-click VFS Markdown folder Z |
+| `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 5 | `P1` GH #113 · SEMANTIC-AGENTS-EPIC-REVIEW: Semantic Agents Phase 0.2: Optional idempotency_key dedupl; `P1` GH #112 · SEMANTIC-AGENTS-EPIC-REVIEW: Semantic Agents Phase 0.1: Monotonic sempkm:sequence ledge |
 | `docs-hygiene` | 🟢 Free | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 1 | `P2` TOUR Sec 5, 7–21: Complete remaining 96 checks across untested TOUR.md secti |
 
 ## Prioritized Backlog
@@ -38,9 +38,16 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 
 _No active items._
 
-### P1 — High-ROI UX, Research Workflow & QA Pass (0)
+### P1 — High-ROI UX, Research Workflow & QA Pass (6)
 
-_No active items._
+| Status | Ref | Lane | Item | Next Action |
+|---|---|---|---|---|
+| ⚪ Open | [GH #113 · SEMANTIC-AGENTS-EPIC-REVIEW](https://github.com/MetaCoding-io/SemPKM/issues/113) | `agents-ai` | **Semantic Agents Phase 0.2: Optional idempotency_key deduplication on POST /api/commands & EventStore** | Execute in Wave 10 agents-ai lane |
+| ⚪ Open | [GH #112 · SEMANTIC-AGENTS-EPIC-REVIEW](https://github.com/MetaCoding-io/SemPKM/issues/112) | `agents-ai` | **Semantic Agents Phase 0.1: Monotonic sempkm:sequence ledger cursor & rebuildable SQLite event subscription outbox** | Execute in Wave 10 agents-ai lane |
+| ⚪ Open | [GH #119 · WORKSPACE-UI-POLISH Part 2](https://github.com/MetaCoding-io/SemPKM/issues/119) | `research-pkm` | **PKM Part 2 (Editor Attachments): Drag-and-drop / paste image upload into Markdown body editor** | Execute in Wave 10 research-pkm lane |
+| ⚪ Open | [GH #117 · WORKSPACE-UI-POLISH Part 2](https://github.com/MetaCoding-io/SemPKM/issues/117) | `shacl-forms` | **PKM Part 2 (Object History): Per-object History tab with readable diffs & restore** | Execute in Wave 10 shacl-forms lane |
+| ⚪ Open | [GH #120 · WORKSPACE-UI-POLISH Part 2](https://github.com/MetaCoding-io/SemPKM/issues/120) | `shacl-forms` | **PKM Part 2 (Note Templates): Per-shape default Markdown body templates applied on object create** | Execute in Wave 10 shacl-forms lane |
+| ⚪ Open | [GH #118 · WORKSPACE-UI-POLISH Part 2](https://github.com/MetaCoding-io/SemPKM/issues/118) | `vfs-sync` | **PKM Part 2 (Vault Export): One-click VFS Markdown folder ZIP export from Settings** | Execute in Wave 10 vfs-sync lane |
 
 ### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (1)
 
@@ -48,21 +55,15 @@ _No active items._
 |---|---|---|---|---|
 | ⚪ Open | `TOUR Sec 5, 7–21` | `docs-hygiene` | **Complete remaining 96 checks across untested TOUR.md sections** | Run interactive QA session when user is ready |
 
-### P3 — Next Scheduled Milestones & Strategic Bets (13)
+### P3 — Next Scheduled Milestones & Strategic Bets (7)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
-| ⚪ Open | [GH #116 · SEMANTIC-AGENTS-EPIC-REVIEW](https://github.com/MetaCoding-io/SemPKM/issues/116) | `agents-ai` | **Semantic Agents Phase 0.5: Immutable payload + precondition-hash approval substrate & recorded LLMActivity layer** | Open tracked GH issue in Wave 9 prep for Wave 10+ |
-| ⚪ Open | [GH #113 · SEMANTIC-AGENTS-EPIC-REVIEW](https://github.com/MetaCoding-io/SemPKM/issues/113) | `agents-ai` | **Semantic Agents Phase 0.2: Optional idempotency_key deduplication on POST /api/commands & EventStore** | Open tracked GH issue in Wave 9 prep for Wave 10+ |
-| ⚪ Open | [GH #114 · SEMANTIC-AGENTS-EPIC-REVIEW](https://github.com/MetaCoding-io/SemPKM/issues/114) | `agents-ai` | **Semantic Agents Phase 0.3: Agent principals, server-side SHACL-constrained command grants & dedicated rate-limit class** | Open tracked GH issue in Wave 9 prep for Wave 10+ |
-| ⚪ Open | [GH #112 · SEMANTIC-AGENTS-EPIC-REVIEW](https://github.com/MetaCoding-io/SemPKM/issues/112) | `agents-ai` | **Semantic Agents Phase 0.1: Monotonic sempkm:sequence ledger cursor & rebuildable SQLite event subscription outbox** | Open tracked GH issue in Wave 9 prep for Wave 10+ |
-| ⚪ Open | [GH #115 · SEMANTIC-AGENTS-EPIC-REVIEW](https://github.com/MetaCoding-io/SemPKM/issues/115) | `agents-ai` | **Semantic Agents Phase 0.4: PROV-O delegated-actor provenance (prov:Agent, prov:actedOnBehalfOf, prov:wasAssociatedWith)** | Open tracked GH issue in Wave 9 prep for Wave 10+ |
+| ⚪ Open | [GH #116 · SEMANTIC-AGENTS-EPIC-REVIEW](https://github.com/MetaCoding-io/SemPKM/issues/116) | `agents-ai` | **Semantic Agents Phase 0.5: Immutable payload + precondition-hash approval substrate & recorded LLMActivity layer** | Queue for Wave 11 (after Phase 0.1 & 0.2 land) |
+| ⚪ Open | [GH #114 · SEMANTIC-AGENTS-EPIC-REVIEW](https://github.com/MetaCoding-io/SemPKM/issues/114) | `agents-ai` | **Semantic Agents Phase 0.3: Agent principals, server-side SHACL-constrained command grants & dedicated rate-limit class** | Queue for Wave 11 (after Phase 0.1 & 0.2 land) |
+| ⚪ Open | [GH #115 · SEMANTIC-AGENTS-EPIC-REVIEW](https://github.com/MetaCoding-io/SemPKM/issues/115) | `agents-ai` | **Semantic Agents Phase 0.4: PROV-O delegated-actor provenance (prov:Agent, prov:actedOnBehalfOf, prov:wasAssociatedWith)** | Queue for Wave 11 (after Phase 0.1 & 0.2 land) |
 | ⚪ Open | [GH #38](https://github.com/MetaCoding-io/SemPKM/issues/38) | `backend-rdf` | **Experimental SPARQL-RL inference support** | Spike when revisiting inference perf |
-| ⚪ Open | [GH #119 · WORKSPACE-UI-POLISH Part 2](https://github.com/MetaCoding-io/SemPKM/issues/119) | `research-pkm` | **PKM Part 2 (Editor Attachments): Drag-and-drop / paste image upload into Markdown body editor** | Queue for Wave 10 |
 | ⚪ Open | `docs/research/rss-reader-hypothesis-integration.md` | `research-pkm` | **Hypothes.is Web/PDF Annotation Integration** | Evaluate alongside Research Workflow v2 |
-| ⚪ Open | [GH #117 · WORKSPACE-UI-POLISH Part 2](https://github.com/MetaCoding-io/SemPKM/issues/117) | `shacl-forms` | **PKM Part 2 (Object History): Per-object History tab with readable diffs & restore** | Queue for Wave 10 |
-| ⚪ Open | [GH #120 · WORKSPACE-UI-POLISH Part 2](https://github.com/MetaCoding-io/SemPKM/issues/120) | `shacl-forms` | **PKM Part 2 (Note Templates): Per-shape default Markdown body templates applied on object create** | Queue for Wave 10 |
-| ⚪ Open | [GH #118 · WORKSPACE-UI-POLISH Part 2](https://github.com/MetaCoding-io/SemPKM/issues/118) | `vfs-sync` | **PKM Part 2 (Vault Export): One-click VFS Markdown folder ZIP export from Settings** | Queue for Wave 10 |
 | ⚪ Open | `QUEUE.md + newms.txt` | `views-graph` | **Block-Based Custom Multi-Object SHACL Forms & Widget Library** | Schedule after SHACL form redesign |
 | ⚪ Open | `docs/research/web-components-for-mental-models.md` | `views-graph` | **Web Components / Custom Renderers packaged inside Mental Models** | Future extensibility epic |
 
