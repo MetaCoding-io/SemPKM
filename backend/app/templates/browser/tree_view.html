@@ -74,6 +74,15 @@
                 <i data-lucide="align-left"></i>
                 <span>Excerpt</span>
             </button>
+            <button type="button"
+                    class="zt-ctrl-btn"
+                    data-tree-action="undo-reparent"
+                    data-testid="zt-undo-btn"
+                    disabled
+                    title="Undo last reparent">
+                <i data-lucide="undo-2"></i>
+                <span>Undo</span>
+            </button>
             <span class="zt-total-badge" data-testid="zt-total-count">{{ total_notes }} {{ 'note' if total_notes == 1 else 'notes' }}</span>
         </div>
     </div>

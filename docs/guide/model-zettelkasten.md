@@ -115,7 +115,7 @@ Use the **Contradiction Map** saved query to visualize debates and tensions acro
 
 ## Views and saved queries
 
-Table views for Fleeting Notes, Sources, and Structure Notes; Cards for Literature Notes; **Zettelkasten Graph** for Permanent Notes; and **Trains of Thought** (Zettel Tree View) for visualizing Permanent Notes as a Folgezettel branching tree ordered by `sequenceId` (with `followsFrom` fallback, section/StructureNote scoping, Train focus mode, and a Chain/See/Linked-from detail pane). Saved queries:
+Table views for Fleeting Notes, Sources, and Structure Notes; Cards for Literature Notes; **Zettelkasten Graph** for Permanent Notes; and **Trains of Thought** (Zettel Tree View) for visualizing Permanent Notes as a Folgezettel branching tree ordered by `sequenceId` (with `followsFrom` fallback, section/StructureNote scoping, Train focus mode, Chain/See/Linked-from detail pane, drag-to-reparent subtree renumbering, and `+ child` / `+ sibling` quick-create). Saved queries:
 
 | Query | Description |
 |-------|-------------|
@@ -130,6 +130,7 @@ Table views for Fleeting Notes, Sources, and Structure Notes; Cards for Literatu
 |------|----------|---------|
 | Unprocessed fleeting note | Warning | "This fleeting note hasn't been processed. Develop it into a literature or permanent note, or delete it." |
 | Isolated permanent note | Warning | "This permanent note is isolated. Connect it to other ideas or include it in a structure note." |
+| Chain / Sequence ID disagreement | Warning | "Follows-from link disagrees with the parent derived from Sequence ID." |
 | Unsourced idea | Info | "This idea has no literature source. Consider linking it to supporting evidence." |
 | Empty note | Info | "Note has no body content. Consider adding your thoughts." |
 

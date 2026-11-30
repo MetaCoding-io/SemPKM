@@ -506,6 +506,12 @@ Zettel Tree View displays Zettelkasten permanent notes (`zk:PermanentNote` or an
 - **Train focus mode:** Click **Train** (or press `T`) to re-root the canvas on the selected note and its fully expanded descendants, collapsing ancestors into a clickable breadcrumb row (`4 › 4.1 › 4.1b`).
 - **Keyboard navigation:** With focus in the tree, use `↑` (parent), `↓` (first child), `←` / `→` (previous/next sibling), `Enter` (open note as a workspace tab), `T` (toggle Train mode), and `Esc` (clear selection and close the detail pane).
 
+### Structural Editing & Chain Validation
+
+- **Reparent by drag:** Drag any tree card onto another sequenced card to move it (and its entire subtree) to become the last child of the target. SemPKM re-numbers the dragged subtree's `zk:sequenceId` values (`4.1b2*` → `4.1a1*`) in a single atomic `POST /api/commands` batch of `object.patch` commands, updates `zk:followsFrom` on the moved root while leaving descendants' `followsFrom` untouched, and lets you undo the move via the **Undo** button in the tree toolbar or toast notification.
+- **Quick-create (`+ child` / `+ sibling`):** Hovering or focusing any card reveals **+ child** and **+ sibling** buttons. Clicking either opens the `PermanentNote` create form pre-filled with the next free `zk:sequenceId` (for example, on `4.1b` with children `4.1b1` and `4.1b2`, `+ child` pre-fills `4.1b3` and `+ sibling` pre-fills `4.1c`) and `zk:followsFrom` set to the parent note.
+- **Chain/ID disagreement lint warning:** A SHACL-AF warning rule (`zk:ChainSequenceMismatchValidationShape`) flags any `PermanentNote` whose `zk:followsFrom` points at a note that is not the parent derived from its `zk:sequenceId`.
+
 ## View Specifications
 
 Each view you see in SemPKM is backed by a **view specification** stored as part of a Mental Model. A view specification defines:

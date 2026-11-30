@@ -6,6 +6,7 @@
     {% if node.children %}aria-expanded="{{ 'false' if node.collapsed_by_default else 'true' }}"{% endif %}
     data-node-iri="{{ node.uri }}"
     data-seq-id="{{ node.sequence_id }}"
+    data-follows-from="{{ node.follows_from | join(' ') }}"
     data-label="{{ node.label }}"
     data-synthetic="{{ 'true' if node.is_synthetic else 'false' }}"
     tabindex="{{ '0' if is_first_root else '-1' }}">
@@ -13,6 +14,7 @@
          data-testid="tree-card"
          data-iri="{{ node.uri }}"
          data-seq-id="{{ node.sequence_id }}"
+         draggable="{{ 'false' if node.is_synthetic else 'true' }}"
          {% if node.color %}style="--tree-card-gutter: {{ node.color }};"{% endif %}>
         <div class="zt-card-top">
             <span class="zt-seq-id">{% if node.sequence_id %}{{ node.sequence_id }}{% elif node.is_synthetic %}UNATTACHED{% else %}no ID{% endif %}</span>
@@ -31,6 +33,22 @@
         <div class="zt-card-title">{{ node.label }}</div>
         {% if node.excerpt %}
         <div class="zt-card-excerpt">{{ node.excerpt }}</div>
+        {% endif %}
+        {% if not node.is_synthetic %}
+        <div class="zt-card-actions" aria-label="Quick create actions">
+            <button type="button"
+                    class="zt-quick-btn"
+                    data-tree-action="quick-create-child"
+                    data-testid="zt-quick-child"
+                    title="Create child note"
+                    aria-label="Create child note of {{ node.sequence_id or node.label }}">+ child</button>
+            <button type="button"
+                    class="zt-quick-btn"
+                    data-tree-action="quick-create-sibling"
+                    data-testid="zt-quick-sibling"
+                    title="Create sibling note"
+                    aria-label="Create sibling note after {{ node.sequence_id or node.label }}">+ sibling</button>
+        </div>
         {% endif %}
     </div>
     {% if node.children %}
