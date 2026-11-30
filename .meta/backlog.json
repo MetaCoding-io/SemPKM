@@ -597,7 +597,7 @@
     {
       "id": "zettel-tree-phase2",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "GSD Design",
       "ref": "GH #108 · ZETTEL-TREE-PRD Phase 2",
       "gh_issue": 108,
@@ -606,12 +606,12 @@
       "branch": "agent/research-pkm-w9",
       "title": "Zettel Tree Viewer Phase 2: Drag-to-reparent with subtree renumbering, +child/+sibling quick-create & followsFrom lint rule",
       "note": "ZT-13 drag card onto card to reparent + batch renumber zk:sequenceId (undoable), ZT-14 +child/+sibling pre-filled PermanentNote create form, ZT-15 SHACL-AF warning when zk:followsFrom disagrees with derived sequenceId parent.",
-      "next_action": "Open GH issue & execute in Wave 9 research-pkm lane"
+      "next_action": "Done in ff2c2284"
     },
     {
       "id": "pkm-toc-wordcount",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "GSD Design",
       "ref": "GH #109 · WORKSPACE-UI-POLISH Part 2",
       "gh_issue": 109,
@@ -620,7 +620,7 @@
       "branch": "agent/research-pkm-w9",
       "title": "PKM Part 2 (Outline & Word Count): Rendered heading Table of Contents & live Markdown editor word/character count",
       "note": "Auto-derived interactive heading outline (h1–h4) on object read view + live word/char count in CodeMirror 6 Markdown body editor status.",
-      "next_action": "Open GH issue & execute in Wave 9 research-pkm lane"
+      "next_action": "Done in ff2c2284"
     },
     {
       "id": "pkm-object-history",
@@ -695,7 +695,7 @@
     {
       "id": "mcp-srv",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "Research",
       "ref": "GH #110 · docs/research/mcp-server-proposal.md",
       "gh_issue": 110,
@@ -704,7 +704,7 @@
       "branch": "agent/agents-ai-w9",
       "title": "Build MCP Server for AI Agent access to SemPKM (stdio + SSE)",
       "note": "Expose browse/search, read/write SHACL-validated properties, read-only SPARQL, graph traversal, and lint triggers to Claude/Codex/GPT.",
-      "next_action": "Open GH issue & execute in Wave 9 agents-ai lane"
+      "next_action": "Done in c1f1a317"
     },
     {
       "id": "agents-p0-event-sequence-outbox",
@@ -1073,7 +1073,7 @@
     {
       "id": "w7-timeline-and-test-drift",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "Audit",
       "ref": "GH #106 · Wave 7 Follow-up",
       "gh_issue": 106,
@@ -1082,12 +1082,12 @@
       "branch": "agent/views-graph-w9",
       "title": "Scope timeline.js event listeners per-panel & align legacy test_basic_pkm / test_model_refresh assertions",
       "note": "Wave 7 reviewer/auditor follow-ups: replace module-global listener state in timeline.js for multi-panel dockview safety, and update stale version/is_dir expectations in test_basic_pkm_{v2,event}.py & test_model_refresh.py.",
-      "next_action": "Open GH issue & execute in Wave 9 views-graph lane"
+      "next_action": "Done in 11cee4ae"
     },
     {
       "id": "e2e-explorer-selector-drift",
       "priority": "P2",
-      "status": "in_progress",
+      "status": "done",
       "source": "Audit",
       "ref": "GH #107 · Wave 8 Audit",
       "gh_issue": 107,
@@ -1096,12 +1096,12 @@
       "branch": "agent/views-graph-w9",
       "title": "Migrate 20-vfs-explorer & 24-tag-hierarchy E2E specs off deprecated #explorer-mode-select",
       "note": "e2e/tests/20-vfs-explorer/vfs-explorer.spec.ts and e2e/tests/24-tag-hierarchy/tag-hierarchy.spec.ts still call selectOption(SEL.explorer.modeSelect); update to current explorer config / VFS browser UI.",
-      "next_action": "Open GH issue & execute in Wave 9 views-graph lane"
+      "next_action": "Done in 11cee4ae"
     },
     {
       "id": "website-gui-screenshots-refresh",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "Audit",
       "ref": "GH #111 · Website & Guide GUI Refresh",
       "gh_issue": 111,
@@ -1110,7 +1110,7 @@
       "branch": "agent/docs-hygiene-w9",
       "title": "Refresh User Guide & Website (docs/index.html) screenshots to showcase Waves 3–8 GUIs",
       "note": "Recapture stale Nov 29 pre-Wave-3 PNGs, capture new Zettel Tree Viewer, Click-to-Edit & Properties Sheet, Redesigned SHACL Forms, Split-Pane PDF Paper Reader, Business Planning BMC/OKR, CRM, PPV, Dashboards, Copilot & Search shots, and replace 'Screenshot coming soon' placeholders on docs/index.html.",
-      "next_action": "Open GH issue & execute in Wave 9 docs-hygiene lane"
+      "next_action": "Done in daccf1c7"
     }
   ],
   "tour_open_bugs": [],
