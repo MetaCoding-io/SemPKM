@@ -101,90 +101,204 @@
     }
   }
 
-  var _commandHandler = null;
-  var _scopeHandler = null;
+  // Per-container instance registry keyed by containerId so side-by-side
+  // Timeline dockview panels manage independent listeners without stomping
+  // each other.
+  var _instances = {};
+  var _nextToken = 0;
+  var _disconnectObserver = null;
+
+  function _isAttached(containerId, el) {
+    if (!el) return false;
+    if (typeof el.isConnected === 'boolean' && !el.isConnected) return false;
+    if (typeof document !== 'undefined' && typeof document.getElementById === 'function') {
+      if (document.getElementById(containerId) !== el) return false;
+    }
+    return true;
+  }
+
+  function _cleanupContainer(containerId) {
+    var entry = _instances[containerId];
+    if (!entry) return;
+    delete _instances[containerId];
+    entry.destroyed = true;
+
+    if (entry.docClickHandler) {
+      document.removeEventListener('click', entry.docClickHandler);
+      entry.docClickHandler = null;
+    }
+    if (entry.docKeydownHandler) {
+      document.removeEventListener('keydown', entry.docKeydownHandler);
+      entry.docKeydownHandler = null;
+    }
+    if (entry.commandHandler) {
+      document.removeEventListener('sempkm:command-executed', entry.commandHandler);
+      entry.commandHandler = null;
+    }
+    if (entry.scopeHandler) {
+      document.removeEventListener('sempkm:scope-changed', entry.scopeHandler);
+      entry.scopeHandler = null;
+    }
+    if (entry.gantt && SemPKM._sempkmTimeline === entry.gantt) {
+      SemPKM._sempkmTimeline = null;
+    }
+    entry.gantt = null;
+
+    if (_disconnectObserver && Object.keys(_instances).length === 0) {
+      try { _disconnectObserver.disconnect(); } catch (_) {}
+      _disconnectObserver = null;
+    }
+  }
+
+  function _pruneDetachedContainers() {
+    var ids = Object.keys(_instances);
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i];
+      var entry = _instances[id];
+      if (entry && !_isAttached(id, entry.el)) {
+        _cleanupContainer(id);
+      }
+    }
+  }
+
+  function _ensureDisconnectObserver(el) {
+    if (_disconnectObserver) return;
+    if (typeof MutationObserver !== 'function') return;
+    var root = (typeof document !== 'undefined' && (document.body || document.documentElement)) || (el && el.parentNode);
+    if (!root || typeof root !== 'object') return;
+    try {
+      _disconnectObserver = new MutationObserver(function () {
+        _pruneDetachedContainers();
+      });
+      _disconnectObserver.observe(root, { childList: true, subtree: true });
+    } catch (_) {
+      _disconnectObserver = null;
+    }
+  }
 
   function _initGantt(containerId, dataUrl) {
-    if (_commandHandler) {
-      document.removeEventListener('sempkm:command-executed', _commandHandler);
-      _commandHandler = null;
-    }
-    if (_scopeHandler) {
-      document.removeEventListener('sempkm:scope-changed', _scopeHandler);
-      _scopeHandler = null;
-    }
+    // Tear down any prior instance bound to this specific containerId only.
+    _cleanupContainer(containerId);
+
+    var token = ++_nextToken;
+    var initialEl = document.getElementById(containerId);
+    var entry = {
+      token: token,
+      containerId: containerId,
+      el: initialEl,
+      gantt: null,
+      docClickHandler: null,
+      docKeydownHandler: null,
+      commandHandler: null,
+      scopeHandler: null,
+      destroyed: false
+    };
+    _instances[containerId] = entry;
 
     var currentDataUrl = dataUrl;
 
     apiFetch(currentDataUrl, { credentials: 'include', silent: true })
       .then(function (r) { return r.json(); })
       .then(function (data) {
+        if (_instances[containerId] !== entry || entry.destroyed) return;
+
         var el = document.getElementById(containerId);
-        if (!el) return;
+        if (!el) {
+          _cleanupContainer(containerId);
+          return;
+        }
+        entry.el = el;
 
         var tasks = data.tasks || [];
+        var gantt = null;
+
         if (tasks.length === 0) {
           el.innerHTML = '<div class="view-empty-state"><p>No tasks with dates found</p></div>';
           if (typeof SemPKM.debug === 'function') SemPKM.debug('timeline', 'no tasks to render');
-          return;
-        }
+        } else {
+          var ganttTasks = _mapTasks(tasks);
+          var availableHeight = el.clientHeight > 120 ? el.clientHeight : 'auto';
+          var lastDateChangeAt = 0;
 
-        var ganttTasks = _mapTasks(tasks);
-        var availableHeight = el.clientHeight > 120 ? el.clientHeight : 'auto';
-        var lastDateChangeAt = 0;
+          gantt = new Gantt('#' + containerId, ganttTasks, {
+            view_mode: 'Week',
+            view_mode_select: true,
+            bar_height: 30,
+            readonly_progress: true,
+            scroll_to: 'today',
+            today_button: true,
+            popup_on: 'hover',
+            container_height: availableHeight,
+            on_date_change: function (task, start, end) {
+              lastDateChangeAt = Date.now();
+              _patchTimelineTask(task, start, end);
+            },
+            on_click: function (task) {
+              // Suppress synthetic click immediately after drag/resize
+              if (Date.now() - lastDateChangeAt < 250) return;
+              _openTaskDetail(task, gantt);
+            }
+          });
 
-        var gantt = new Gantt('#' + containerId, ganttTasks, {
-          view_mode: 'Week',
-          view_mode_select: true,
-          bar_height: 30,
-          readonly_progress: true,
-          scroll_to: 'today',
-          today_button: true,
-          popup_on: 'hover',
-          container_height: availableHeight,
-          on_date_change: function (task, start, end) {
-            lastDateChangeAt = Date.now();
-            _patchTimelineTask(task, start, end);
-          },
-          on_click: function (task) {
-            // Suppress synthetic click immediately after drag/resize
-            if (Date.now() - lastDateChangeAt < 250) return;
-            _openTaskDetail(task, gantt);
+          entry.gantt = gantt;
+          SemPKM._sempkmTimeline = gantt;
+
+          if (typeof SemPKM.debug === 'function') {
+            SemPKM.debug('timeline', 'rendered with', ganttTasks.length,
+              'tasks,', (data.dependency_count || 0), 'dependencies');
           }
-        });
 
-        SemPKM._sempkmTimeline = gantt;
-
-        if (typeof SemPKM.debug === 'function') {
-          SemPKM.debug('timeline', 'rendered with', ganttTasks.length,
-            'tasks,', (data.dependency_count || 0), 'dependencies');
-        }
-
-        function onDocClick(e) {
-          var pw = el.querySelector('.popup-wrapper');
-          if (pw && !pw.classList.contains('hide') && !pw.contains(e.target) && !e.target.closest('.bar-wrapper')) {
-            gantt.hide_popup();
-          }
-        }
-        function onDocKeydown(e) {
-          if (e.key === 'Escape') {
-            var pw = el.querySelector('.popup-wrapper');
-            if (pw && !pw.classList.contains('hide')) {
+          function onDocClick(e) {
+            if (entry.destroyed || !_isAttached(containerId, el)) {
+              _cleanupContainer(containerId);
+              return;
+            }
+            var pw = el.querySelector ? el.querySelector('.popup-wrapper') : null;
+            var target = e && e.target;
+            var insideBar = target && typeof target.closest === 'function' ? target.closest('.bar-wrapper') : null;
+            if (pw && !pw.classList.contains('hide') && !pw.contains(target) && !insideBar) {
               gantt.hide_popup();
             }
           }
+          function onDocKeydown(e) {
+            if (entry.destroyed || !_isAttached(containerId, el)) {
+              _cleanupContainer(containerId);
+              return;
+            }
+            if (e && e.key === 'Escape') {
+              var pw = el.querySelector ? el.querySelector('.popup-wrapper') : null;
+              if (pw && !pw.classList.contains('hide')) {
+                gantt.hide_popup();
+              }
+            }
+          }
+          entry.docClickHandler = onDocClick;
+          entry.docKeydownHandler = onDocKeydown;
+          document.addEventListener('click', onDocClick);
+          document.addEventListener('keydown', onDocKeydown);
         }
-        document.addEventListener('click', onDocClick);
-        document.addEventListener('keydown', onDocKeydown);
 
         function _reloadTasks(url) {
+          if (entry.destroyed || !_isAttached(containerId, el)) {
+            _cleanupContainer(containerId);
+            return;
+          }
           apiFetch(url, { credentials: 'include', silent: true })
             .then(function (r) { return r.json(); })
             .then(function (nextData) {
-              if (!document.getElementById(containerId)) return;
+              if (entry.destroyed || _instances[containerId] !== entry || !_isAttached(containerId, el)) {
+                _cleanupContainer(containerId);
+                return;
+              }
               var nextTasks = _mapTasks(nextData.tasks || []);
-              if (nextTasks.length > 0 && typeof gantt.refresh === 'function') {
-                gantt.refresh(nextTasks);
+              if (entry.gantt) {
+                if (nextTasks.length > 0 && typeof entry.gantt.refresh === 'function') {
+                  entry.gantt.refresh(nextTasks);
+                } else if (nextTasks.length === 0) {
+                  _initGantt(containerId, url);
+                }
+              } else if (nextTasks.length > 0) {
+                _initGantt(containerId, url);
               }
             })
             .catch(function (err) {
@@ -192,14 +306,23 @@
             });
         }
 
-        _commandHandler = function () {
+        var commandHandler = function () {
+          if (entry.destroyed || !_isAttached(containerId, el)) {
+            _cleanupContainer(containerId);
+            return;
+          }
           _reloadTasks(currentDataUrl);
         };
-        document.addEventListener('sempkm:command-executed', _commandHandler);
+        entry.commandHandler = commandHandler;
+        document.addEventListener('sempkm:command-executed', commandHandler);
 
-        _scopeHandler = function (e) {
-          var detail = e.detail || {};
-          var ownPanel = el.closest('.dv-panel');
+        var scopeHandler = function (e) {
+          if (entry.destroyed || !_isAttached(containerId, el)) {
+            _cleanupContainer(containerId);
+            return;
+          }
+          var detail = (e && e.detail) || {};
+          var ownPanel = typeof el.closest === 'function' ? el.closest('.dv-panel') : null;
           var ownPanelId = ownPanel ? (ownPanel.id || '') : '';
           if (detail.sourcePanel && detail.sourcePanel === ownPanelId) return;
 
@@ -209,32 +332,28 @@
             ? baseUrl + sep + 'scope_query=' + encodeURIComponent(detail.scopeQuery)
             : baseUrl;
 
-          el.classList.add('scope-syncing');
-          setTimeout(function () { el.classList.remove('scope-syncing'); }, 300);
+          if (el.classList) {
+            el.classList.add('scope-syncing');
+            setTimeout(function () { el.classList.remove('scope-syncing'); }, 300);
+          }
           _reloadTasks(currentDataUrl);
         };
-        document.addEventListener('sempkm:scope-changed', _scopeHandler);
+        entry.scopeHandler = scopeHandler;
+        document.addEventListener('sempkm:scope-changed', scopeHandler);
+
+        _ensureDisconnectObserver(el);
 
         if (typeof SemPKM.registerCleanup === 'function') {
           SemPKM.registerCleanup(containerId, function () {
-            document.removeEventListener('click', onDocClick);
-            document.removeEventListener('keydown', onDocKeydown);
-            if (_commandHandler) {
-              document.removeEventListener('sempkm:command-executed', _commandHandler);
-              _commandHandler = null;
-            }
-            if (_scopeHandler) {
-              document.removeEventListener('sempkm:scope-changed', _scopeHandler);
-              _scopeHandler = null;
-            }
-            if (SemPKM._sempkmTimeline === gantt) {
-              SemPKM._sempkmTimeline = null;
-            }
+            _cleanupContainer(containerId);
           });
         }
       })
       .catch(function (err) {
         console.error('[timeline] data fetch failed:', err);
+        if (_instances[containerId] === entry) {
+          _cleanupContainer(containerId);
+        }
         var el = document.getElementById(containerId);
         if (el) {
           el.innerHTML = '<div class="view-empty-state"><p>Failed to load timeline data.</p></div>';
