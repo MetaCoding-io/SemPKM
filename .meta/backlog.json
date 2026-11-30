@@ -289,7 +289,7 @@
     {
       "id": "gh-72",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "GitHub",
       "ref": "GH #72",
       "gh_issue": 72,
@@ -303,7 +303,7 @@
     {
       "id": "gh-70",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "GitHub",
       "ref": "GH #70",
       "gh_issue": 70,
