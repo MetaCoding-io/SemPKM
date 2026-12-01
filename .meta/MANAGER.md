@@ -9,8 +9,8 @@
 | Metric | Value | Notes |
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
-| **Active Backlog Items** | **8** open · **5** in progress · **68** done | P0: 0, P1: 5, P2: 1, P3: 2 |
-| **Tracked Open GitHub Issues** | **6** | Just-in-time issues opened when dispatching unfiled items |
+| **Active Backlog Items** | **3** open · **0** in progress · **73** done | P0: 0, P1: 0, P2: 1, P3: 2 |
+| **Tracked Open GitHub Issues** | **1** | Just-in-time issues opened when dispatching unfiled items |
 | **TOUR.md Walkthrough** | **67 / 163** (41%) | 96 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
 | **Last Synced** | `2026-11-30` | Integration: `develop` · Prod: `main` |
@@ -23,13 +23,13 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 |---|---|---|---|---|
 | `setup-infra` | 🟢 Free | Setup wizard, startup seed hooks, docker-compose, auth bootstrap | 0 | — |
 | `app-sdk` | 🟢 Free | backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/ | 0 | — |
-| `backend-rdf` | 🟡 Busy (GH #38) | backend/app/services/validation.py, backend/app/models/, models/, importers | 1 | — |
+| `backend-rdf` | 🟢 Free | backend/app/services/validation.py, backend/app/models/, models/, importers | 0 | — |
 | `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 0 | — |
 | `workspace-shell` | 🟢 Free | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 0 | — |
-| `views-graph` | 🟡 Busy (GH #122) | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 2 | `P3` docs/research/web-components-for-mental-models.md: Web Components / Custom Renderers packaged inside Mental M |
-| `research-pkm` | 🟡 Busy (GH #121) | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 1 | — |
+| `views-graph` | 🟢 Free | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 1 | `P3` docs/research/web-components-for-mental-models.md: Web Components / Custom Renderers packaged inside Mental M |
+| `research-pkm` | 🟢 Free | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 0 | — |
 | `vfs-sync` | 🟢 Free | backend/app/vfs/ | 0 | — |
-| `agents-ai` | 🟡 Busy (GH #114 · SEMANTIC-AGENTS-EPIC-REVIEW, GH #115 · SEMANTIC-AGENTS-EPIC-REVIEW) | MCP server, PROV-O alignment, agent runtime, AI Copilot | 3 | `P3` GH #116 · SEMANTIC-AGENTS-EPIC-REVIEW: Semantic Agents Phase 0.5: Immutable payload + preconditio |
+| `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 1 | `P3` GH #116 · SEMANTIC-AGENTS-EPIC-REVIEW: Semantic Agents Phase 0.5: Immutable payload + preconditio |
 | `docs-hygiene` | 🟢 Free | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 1 | `P2` TOUR Sec 5, 7–21: Complete remaining 96 checks across untested TOUR.md secti |
 
 ## Prioritized Backlog
@@ -38,15 +38,9 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 
 _No active items._
 
-### P1 — High-ROI UX, Research Workflow & QA Pass (5)
+### P1 — High-ROI UX, Research Workflow & QA Pass (0)
 
-| Status | Ref | Lane | Item | Next Action |
-|---|---|---|---|---|
-| 🟡 In Progress | [GH #114 · SEMANTIC-AGENTS-EPIC-REVIEW](https://github.com/MetaCoding-io/SemPKM/issues/114) | `agents-ai` | **Semantic Agents Phase 0.3: Agent principals, server-side SHACL-constrained command grants & dedicated rate-limit class** | Execute in Wave 11 agents-ai lane |
-| 🟡 In Progress | [GH #115 · SEMANTIC-AGENTS-EPIC-REVIEW](https://github.com/MetaCoding-io/SemPKM/issues/115) | `agents-ai` | **Semantic Agents Phase 0.4: PROV-O delegated-actor provenance (prov:Agent, prov:actedOnBehalfOf, prov:wasAssociatedWith)** | Execute in Wave 11 agents-ai lane |
-| 🟡 In Progress | [GH #38](https://github.com/MetaCoding-io/SemPKM/issues/38) | `backend-rdf` | **Experimental SPARQL-RL inference support** | Execute in Wave 11 backend-rdf lane |
-| 🟡 In Progress | [GH #121](https://github.com/MetaCoding-io/SemPKM/issues/121) | `research-pkm` | **Hypothes.is Web/PDF Annotation Integration** | Execute in Wave 11 research-pkm lane |
-| 🟡 In Progress | [GH #122](https://github.com/MetaCoding-io/SemPKM/issues/122) | `views-graph` | **Block-Based Custom Multi-Object SHACL Forms & Widget Library** | Execute in Wave 11 views-graph lane |
+_No active items._
 
 ### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (1)
 
@@ -61,7 +55,7 @@ _No active items._
 | ⚪ Open | [GH #116 · SEMANTIC-AGENTS-EPIC-REVIEW](https://github.com/MetaCoding-io/SemPKM/issues/116) | `agents-ai` | **Semantic Agents Phase 0.5: Immutable payload + precondition-hash approval substrate & recorded LLMActivity layer** | Queue for Wave 12 (after Phase 0.3 & 0.4 land) |
 | ⚪ Open | `docs/research/web-components-for-mental-models.md` | `views-graph` | **Web Components / Custom Renderers packaged inside Mental Models** | Future extensibility epic |
 
-### Completed Since Transition (68)
+### Completed Since Transition (73)
 
 - ✅ [GH #68](https://github.com/MetaCoding-io/SemPKM/issues/68) — Setup wizard refuses instance configuration on every fresh install
 - ✅ [GH #69](https://github.com/MetaCoding-io/SemPKM/issues/69) — Basic PKM starter auto-installs seed data before setup wizard runs
@@ -111,11 +105,16 @@ _No active items._
 - ✅ [GH #110 · docs/research/mcp-server-proposal.md](https://github.com/MetaCoding-io/SemPKM/issues/110) — Build MCP Server for AI Agent access to SemPKM (stdio + SSE)
 - ✅ [GH #112 · SEMANTIC-AGENTS-EPIC-REVIEW](https://github.com/MetaCoding-io/SemPKM/issues/112) — Semantic Agents Phase 0.1: Monotonic sempkm:sequence ledger cursor & rebuildable SQLite event subscription outbox
 - ✅ [GH #113 · SEMANTIC-AGENTS-EPIC-REVIEW](https://github.com/MetaCoding-io/SemPKM/issues/113) — Semantic Agents Phase 0.2: Optional idempotency_key deduplication on POST /api/commands & EventStore
+- ✅ [GH #114 · SEMANTIC-AGENTS-EPIC-REVIEW](https://github.com/MetaCoding-io/SemPKM/issues/114) — Semantic Agents Phase 0.3: Agent principals, server-side SHACL-constrained command grants & dedicated rate-limit class
+- ✅ [GH #115 · SEMANTIC-AGENTS-EPIC-REVIEW](https://github.com/MetaCoding-io/SemPKM/issues/115) — Semantic Agents Phase 0.4: PROV-O delegated-actor provenance (prov:Agent, prov:actedOnBehalfOf, prov:wasAssociatedWith)
 - ✅ [GH #105 · WORKSPACE-UI-POLISH D.7](https://github.com/MetaCoding-io/SemPKM/issues/105) — Click-to-edit object view (replace 3D flip card Read/Edit mode)
 - ✅ [GH #21](https://github.com/MetaCoding-io/SemPKM/issues/21) — Platform-rendered app settings UI + settings-changed lifecycle hook
 - ✅ [GH #20](https://github.com/MetaCoding-io/SemPKM/issues/20) — Server-side body content hash + conditional body.set (optimistic concurrency)
 - ✅ [GH #23](https://github.com/MetaCoding-io/SemPKM/issues/23) — Read-only marking and write authorization for VFS WebDAV PUT
 - ✅ [GH #19](https://github.com/MetaCoding-io/SemPKM/issues/19) — Pluggable or template-driven VFS mount strategies
+- ✅ [GH #38](https://github.com/MetaCoding-io/SemPKM/issues/38) — Experimental SPARQL-RL inference support
+- ✅ [GH #122](https://github.com/MetaCoding-io/SemPKM/issues/122) — Block-Based Custom Multi-Object SHACL Forms & Widget Library
+- ✅ [GH #121](https://github.com/MetaCoding-io/SemPKM/issues/121) — Hypothes.is Web/PDF Annotation Integration
 - ✅ [GH #82](https://github.com/MetaCoding-io/SemPKM/issues/82) — Missing browser/right_pane_sections.html template in GET /browser/apps/right-pane-sections
 - ✅ [GH #86](https://github.com/MetaCoding-io/SemPKM/issues/86) — Obsidian import_page() omits warning_categories when reloading existing scan_result.json
 - ✅ [GH #92](https://github.com/MetaCoding-io/SemPKM/issues/92) — Broken internal guide link 04-workspace-interface.md -> 30-personas.md fails test_guide_structure.py
