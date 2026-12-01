@@ -6,30 +6,34 @@ window.WALKTHROUGH_CAPTIONS = {
       "text": "Press Alt+D from Workspace Home to open today’s Daily Note"
     },
     {
-      "t": 5.25,
-      "text": "Press Alt+N anywhere to open Quick Capture over your current work"
+      "t": 8.29,
+      "text": "Press Alt+N anywhere to open Quick Capture right over your workspace"
     },
     {
-      "t": 7.71,
-      "text": "Type a title and Markdown body with [[wikilinks]] that sync to RDF edges"
+      "t": 11.51,
+      "text": "Type a title and Markdown body with [[wikilinks]] that sync as RDF edges"
     },
     {
-      "t": 12.6,
-      "text": "Hit Create & Open — saved immediately and opened in your workspace"
+      "t": 19.37,
+      "text": "Click Create & Open — saved immediately and opened with live wikilink chips"
     }
   ],
   "alice-2": [
     {
       "t": 0,
-      "text": "Open the redesigned full-width SHACL form for a structured Event"
+      "text": "Press Alt+K and launch Create new object from the Command Palette"
     },
     {
-      "t": 1.66,
-      "text": "Fill Description and Start Date — typed xsd:dateTime and validation built in"
+      "t": 3.35,
+      "text": "Choose Event from the Type Picker — generated automatically from your Mental Models"
     },
     {
-      "t": 4.75,
-      "text": "Click Create Event — saved cleanly as a typed bpkm:Event with zero lint drift"
+      "t": 6.09,
+      "text": "Fill Title, Description, and Start Date — typed xsd:dateTime and validation built in"
+    },
+    {
+      "t": 11.55,
+      "text": "Scroll to Create Event and save — stored as a typed bpkm:Event in the graph"
     }
   ],
   "alice-3": [
@@ -38,19 +42,19 @@ window.WALKTHROUGH_CAPTIONS = {
       "text": "Click Edit Properties to open the slide-over SHACL Properties sheet"
     },
     {
-      "t": 1.23,
+      "t": 1.9,
       "text": "Link \"About Concepts\" to Event Sourcing via type-filtered autocomplete"
     },
     {
-      "t": 4.47,
+      "t": 6.17,
       "text": "Link \"Related Project\" to SemPKM Development"
     },
     {
-      "t": 7.49,
+      "t": 10.19,
       "text": "Click Save — the right-pane Relations panel updates immediately"
     },
     {
-      "t": 11.58,
+      "t": 16.59,
       "text": "Click Event Sourcing in Relations to jump straight across the graph"
     }
   ],
@@ -60,15 +64,15 @@ window.WALKTHROUGH_CAPTIONS = {
       "text": "Click Table View under VIEWS to scan tasks as structured rows"
     },
     {
-      "t": 2.91,
+      "t": 3.97,
       "text": "Switch to Kanban View — the exact same tasks in drag-and-drop columns"
     },
     {
-      "t": 5.69,
+      "t": 7.67,
       "text": "Open Calendar View — events and due dates synced live in dark mode"
     },
     {
-      "t": 8.47,
+      "t": 10.54,
       "text": "Open Graph View — crisp halo labels, Explorer colors, and Force-Directed layout"
     }
   ],
@@ -78,19 +82,19 @@ window.WALKTHROUGH_CAPTIONS = {
       "text": "The right-pane Lint panel flags an overdue task — assistive, never blocking"
     },
     {
-      "t": 2.09,
+      "t": 2.79,
       "text": "Click Edit Properties to open the slide-over Properties sheet"
     },
     {
-      "t": 3.07,
+      "t": 4.36,
       "text": "Change Task Status from \"todo\" to \"done\""
     },
     {
-      "t": 4.06,
+      "t": 5.85,
       "text": "Click Save — SHACL re-validates automatically in the background"
     },
     {
-      "t": 10.8,
+      "t": 12.85,
       "text": "All validations pass — the overdue warning clears automatically"
     }
   ],
@@ -100,11 +104,11 @@ window.WALKTHROUGH_CAPTIONS = {
       "text": "Click History on any object to inspect its chronological change timeline"
     },
     {
-      "t": 2.51,
+      "t": 2.3,
       "text": "Every property and body diff is attributed and reversible with one-click Restore"
     },
     {
-      "t": 4.73,
+      "t": 7.11,
       "text": "Or open the global Event Log to audit and diff every change across the graph"
     }
   ],
@@ -114,44 +118,48 @@ window.WALKTHROUGH_CAPTIONS = {
       "text": "Press Alt+K and launch Import Paper (DOI / arXiv / PDF)"
     },
     {
-      "t": 2.79,
+      "t": 4,
       "text": "Drop a PDF (or paste a DOI / arXiv ID) — SemPKM extracts metadata and full text"
     },
     {
-      "t": 6.49,
+      "t": 11.02,
       "text": "Click Import Paper — saved as a typed res:Paper with its PDF attached"
     }
   ],
   "maya-2": [
     {
       "t": 0,
-      "text": "Click Paper Reader to read the paper side-by-side with structured extraction"
+      "text": "Click Paper Reader to open the paper alongside structured Claim & Evidence extraction"
     },
     {
-      "t": 5.68,
-      "text": "Switch between extracted full text and the embedded PDF inside the left pane"
+      "t": 2.14,
+      "text": "Toggle PDF to read the original embedded paper right inside your workspace"
     },
     {
-      "t": 8.32,
-      "text": "Open Annotations — synced Hypothes.is highlights auto-link by DOI"
+      "t": 6.51,
+      "text": "On Extract Claim, write the claim statement, set confidence, and attach a supporting quote"
     },
     {
-      "t": 9.75,
-      "text": "One-click Promote to Claim and Evidence — full verbatim quote provenance preserved"
+      "t": 18.59,
+      "text": "Click Extract Claim — creates a typed Claim and linked Supporting Evidence in one step"
     },
     {
-      "t": 23.52,
-      "text": "Record Refuting Evidence with polarity and section citation right beside the prose"
+      "t": 21.99,
+      "text": "Switch to Add Evidence to log Refuting Evidence with polarity and section citation"
+    },
+    {
+      "t": 31.24,
+      "text": "Or open Annotations to promote synced Hypothes.is web highlights in one click"
     }
   ],
   "maya-3": [
     {
       "t": 0,
-      "text": "Evidence Map uses Argument Debate layout: Papers → Claims → Support (green) vs Refute (red)"
+      "text": "Evidence Map organizes Papers → Claims → Support (emerald) vs Refute (crimson)"
     },
     {
-      "t": 4.25,
-      "text": "Hover any node or zoom in to inspect supporting vs refuting evidence branches"
+      "t": 3.77,
+      "text": "Zoom in on Cepeda (2008) to inspect supporting and refuting evidence side-by-side"
     }
   ],
   "maya-4": [
@@ -160,12 +168,12 @@ window.WALKTHROUGH_CAPTIONS = {
       "text": "Arrange papers, claims, and evidence on Spatial Canvas 2.1 with live RDF edges"
     },
     {
-      "t": 1.52,
+      "t": 3.48,
       "text": "Drop a 1-click yellow Sticky Note to capture a synthesis insight before promoting to RDF"
     },
     {
-      "t": 5.04,
-      "text": "Switch Macro / Meso / Micro semantic zoom — cards adapt from overview pills to full prose"
+      "t": 12.38,
+      "text": "Switch Macro / Micro / Meso semantic zoom — cards adapt from overview pills to full prose"
     }
   ],
   "maya-5": [
@@ -174,13 +182,17 @@ window.WALKTHROUGH_CAPTIONS = {
       "text": "Query every contested claim alongside its source Paper and refuting Evidence"
     },
     {
-      "t": 2.77,
+      "t": 4.04,
       "text": "Click Run — results arrive as clickable Claim, Paper, and Evidence chips"
     }
   ],
   "maya-6": [
     {
       "t": 0,
+      "text": "Click + in the Collaboration panel to create a federated Shared Graph"
+    },
+    {
+      "t": 6.91,
       "text": "Invite a labmate by handle or WebID to sync signed RDF patches"
     }
   ]
