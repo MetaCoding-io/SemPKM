@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>
+</head>
+<body>
+<title>Adaptive Workspace Storyboards</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: six storyboards stacked; each is a mock window beside a notes column. Dashed amber always means "proposed by the AI, not yet yours". */
+:root{
+  --bg:#f3f5f8;--surface:#ffffff;--sunk:#e9edf2;--ink:#15202b;--muted:#5b6878;--line:#d5dbe3;
+  --accent:#0f6e74;--on-accent:#ffffff;
+  --ai:#9a5a00;--ai-line:#d2921f;--ai-bg:#fff4dc;
+  --ok:#1d7a46;--ok-bg:#e2f4e9;--bad:#b3261e;--bad-bg:#fde7e5;
+  --display:"Space Grotesk","Inter",system-ui,sans-serif;
+  --body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f151b;--surface:#18212a;--sunk:#121a22;--ink:#e6ecf2;--muted:#93a1b1;--line:#2b3743;
+  --accent:#5cc8cf;--on-accent:#0b1418;
+  --ai:#f0b040;--ai-line:#b98524;--ai-bg:#33270f;
+  --ok:#6fd09a;--ok-bg:#12301f;--bad:#ff8a80;--bad-bg:#3a1614;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f151b;--surface:#18212a;--sunk:#121a22;--ink:#e6ecf2;--muted:#93a1b1;--line:#2b3743;
+  --accent:#5cc8cf;--on-accent:#0b1418;
+  --ai:#f0b040;--ai-line:#b98524;--ai-bg:#33270f;
+  --ok:#6fd09a;--ok-bg:#12301f;--bad:#ff8a80;--bad-bg:#3a1614;color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--body);
+  padding-block:32px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:40px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.15}
+h1{font-size:clamp(28px,4vw,40px);font-weight:600;letter-spacing:-.01em}
+h2{font-size:22px;font-weight:600}
+h3{font-size:12px;font-family:var(--body);font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+p{margin:0}
+.lede{max-width:65ch;color:var(--muted);font-size:16px;margin-top:12px}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:20px 28px;border-top:1px solid var(--line);padding-top:20px}
+.rules b{display:block;font-family:var(--display);font-size:16px}
+.rules span{color:var(--muted);font-size:14px}
+.legend{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;font-size:13px;color:var(--muted)}
+.sw{display:inline-block;width:26px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.sw.p{border:1.5px dashed var(--ai-line);background:var(--ai-bg)}
+.sw.k{border:1.5px solid var(--line);background:var(--surface)}
+nav.toc{display:flex;flex-wrap:wrap;gap:8px}
+nav.toc a{font-size:13px;color:var(--ink);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:5px 12px;background:var(--surface)}
+nav.toc a:hover{border-color:var(--accent);color:var(--accent)}
+
+.demo{display:flex;flex-direction:column;gap:16px;border-top:1px solid var(--line);padding-top:28px;scroll-margin-top:12px}
+.demo>header{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;align-items:flex-end}
+.demo>header p{color:var(--muted);max-width:60ch;margin-top:4px}
+.where{font:500 12px var(--mono);color:var(--accent)}
+.stage{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:24px;align-items:start}
+@media (max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}}
+
+/* stepper */
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ctl button{font:500 13px var(--body);border-radius:6px;padding:7px 14px;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.ctl button.go{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.ctl button:disabled{opacity:.45;cursor:default}
+.ctl .n{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;margin-left:4px}
+button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* mock window */
+.win{border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:hidden;min-width:0}
+.bar{display:flex;gap:10px;align-items:center;padding:8px 12px;background:var(--sunk);border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+.bar i{width:9px;height:9px;border-radius:50%;background:var(--line);display:inline-block}
+.bar b{font-weight:500;color:var(--ink);margin-left:6px}
+.pane{display:flex;min-height:360px}
+.side{flex:0 0 150px;border-right:1px solid var(--line);padding:12px;font-size:13px;display:flex;flex-direction:column;gap:4px}
+.side h3{margin:8px 0 2px;font-size:10.5px}
+.side div{padding:3px 6px;border-radius:4px;color:var(--muted)}
+.side div.on{background:var(--sunk);color:var(--ink)}
+.main{flex:1;min-width:0;padding:14px;display:flex;flex-direction:column;gap:12px}
+.strip{flex:0 0 190px;border-left:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:10px;font-size:13px;background:var(--sunk)}
+@media (max-width:640px){.pane{flex-direction:column}.side,.strip{flex:none;border:0;border-bottom:1px solid var(--line)}.strip{border-top:1px solid var(--line);border-bottom:0}}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;font-size:13px}
+.tab{padding:4px 10px;border:1px solid var(--line);border-radius:6px 6px 0 0;color:var(--muted)}
+.tab.on{color:var(--ink);border-bottom-color:var(--surface);font-weight:500}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th{text-align:left;font-weight:500;color:var(--muted);font-size:12px;border-bottom:1px solid var(--line);padding:5px 8px;white-space:nowrap}
+td{padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.ai{border:1.5px dashed var(--ai-line)!important;background:var(--ai-bg);border-radius:8px}
+.box{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--surface)}
+.ai.box,.box.ai{background:var(--ai-bg)}
+.tag{display:inline-block;font:500 11px var(--body);padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.tag.a{color:var(--ai);border-color:var(--ai-line);background:var(--ai-bg)}
+.tag.g{color:var(--ok);border-color:var(--ok);background:var(--ok-bg)}
+.tag.r{color:var(--bad);border-color:var(--bad);background:var(--bad-bg)}
+.mb{font:500 12px var(--body);border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:6px;padding:4px 10px;cursor:pointer}
+.mb.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.small{font-size:12px;color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.cards .box b{display:block;font-size:13px}
+.msg{max-width:88%;padding:8px 11px;border-radius:10px;font-size:13px}
+.msg.u{align-self:flex-end;background:var(--accent);color:var(--on-accent)}
+.msg.b{align-self:flex-start;background:var(--sunk)}
+.chat{flex:0 0 42%;min-width:0;border-right:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:8px}
+@media (max-width:640px){.chat{flex:none;border-right:0;border-bottom:1px solid var(--line)}}
+pre{margin:0;font:12px/1.5 var(--mono);background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:10px 12px;overflow-x:auto;color:var(--ink)}
+pre .add{color:var(--ok)} pre .del{color:var(--bad)} pre .c{color:var(--muted)}
+.cols3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:640px){.cols3{grid-template-columns:minmax(0,1fr)}}
+.col{display:flex;flex-direction:column;gap:6px;min-width:0}
+.kan .box{font-size:13px;padding:6px 9px}
+.empty{flex:1;display:grid;place-items:center;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:8px;padding:24px;font-size:13px}
+.search{border:1px solid var(--line);border-radius:6px;padding:6px 10px;color:var(--muted);font-size:13px;background:var(--surface)}
+
+/* notes column */
+.notes{display:flex;flex-direction:column;gap:16px;min-width:0}
+.notes section{display:flex;flex-direction:column;gap:6px}
+.cap{font-size:15px;min-height:4.6em}
+.notes .q{font-size:14px;color:var(--muted)}
+footer{border-top:1px solid var(--line);padding-top:20px;color:var(--muted);font-size:13px;max-width:75ch}
+svg text{font:11px var(--body);fill:var(--ink)}
+</style>
+
+<div class="wrap">
+<header>
+  <h1>Six storyboards for an interface that adapts without surprising you</h1>
+  <p class="lede">Concept mockups for SemPKM and SemanticSeams, drawn from the research report. Nothing here is built. Step through each one with Next, or press the buttons inside the mock window. All names, counts and triples are invented examples.</p>
+</header>
+
+<div class="rules">
+  <div><b>Add, never move</b><span>Self-rearranging menus slowed people down in controlled studies. Designs that copied items into a separate area held up.</span></div>
+  <div><b>The person accepts</b><span>People prefer control but rarely customise unprompted. A proposal they can accept is the middle path.</span></div>
+  <div><b>Change rarely</b><span>How often an interface changes is a cost of its own, separate from how accurate the change is.</span></div>
+  <div><b>Model, not markup</b><span>The AI writes a view spec or a model patch. A validator checks it, and it stays put until you ask again.</span></div>
+</div>
+
+<div class="legend">
+  <span><span class="sw p"></span>Proposed by the AI, not yet yours</span>
+  <span><span class="sw k"></span>Yours, stable until you change it</span>
+</div>
+
+<p class="lede" style="margin:0;font-size:14px">How these differ from the Telepath demo that started this: there, the agent writes a fresh interface each time you ask. Here it writes a small spec against your typed data, a validator checks it, and each result says where it came from. Storyboard 6 replays the moment in that demo where a timeline showed dates the speaker said were not true.</p>
+
+<nav class="toc" aria-label="Storyboards">
+  <a href="#strip">1 Suggestion strip</a><a href="#ask">2 Ask, approve, keep</a><a href="#screen">3 Screen by conversation</a>
+  <a href="#digest">4 Sunday digest</a><a href="#routine">5 Routine to workflow</a><a href="#fallback">6 Honest fallback</a>
+</nav>
+
+<!-- ============ 1 ============ -->
+<section class="demo" id="strip" data-steps="4">
+  <header><div><span class="where">SemPKM workspace</span><h2>1. The suggestion strip</h2>
+  <p>A proposed view sits at the edge. Your layout does not move.</p></div>
+  <div class="ctl"></div></header>
+  <div class="stage">
+    <div class="win"><div class="bar"><i></i><i></i><i></i><b>SemPKM</b> Workspace</div>
+      <div class="pane">
+        <div class="side"><h3>Types</h3><div class="on">Projects</div><div>People</div><div>Notes</div><div>Action items</div>
+          <h3>My views</h3><div>Inbox</div>
+          <div data-s="3" class="on">Active by priority <span class="tag a">AI</span></div></div>
+        <div class="main">
+          <div class="tabs"><span class="tab" data-s="0-1" style="font-weight:500;color:var(--ink)">Projects</span><span class="tab" data-s="2-3">Projects</span>
+            <span class="tab on ai" data-s="2">Active by priority · preview</span><span class="tab on" data-s="3">Active by priority</span></div>
+          <div class="scroll" data-s="0-1"><table><tr><th>Project</th><th>Status</th><th>Updated</th></tr>
+            <tr><td>Garden shed</td><td>active</td><td>Mon</td></tr><tr><td>Tax return</td><td>waiting</td><td>Mon</td></tr>
+            <tr><td>Kitchen repaint</td><td>active</td><td>Tue</td></tr><tr><td>Reading list app</td><td>someday</td><td>Wed</td></tr>
+            <tr><td>Conference talk</td><td>active</td><td>Thu</td></tr></table></div>
+          <div class="scroll ai" data-s="2" style="padding:6px"><table><tr><th>Project</th><th>Priority</th><th>Next action</th></tr>
+            <tr><td>Conference talk</td><td>1</td><td>Draft outline</td></tr><tr><td>Garden shed</td><td>2</td><td>Order timber</td></tr>
+            <tr><td>Kitchen repaint</td><td>3</td><td>Pick colour</td></tr></table>
+            <div class="row" style="padding:8px"><button class="mb pri" data-next>Keep</button><span class="small">Not saved. Closing the tab discards it.</span></div></div>
+          <div data-s="3"><div class="scroll"><table><tr><th>Project</th><th>Priority</th><th>Next action</th></tr>
+            <tr><td>Conference talk</td><td>1</td><td>Draft outline</td></tr><tr><td>Garden shed</td><td>2</td><td>Order timber</td></tr>
+            <tr><td>Kitchen repaint</td><td>3</td><td>Pick colour</td></tr></table></div>
+            <p class="small" style="margin-top:8px">Made by the assistant on 25 Nov from 14 status edits. <u>Why</u> · <u>Remove</u></p></div>
+        </div>
+        <div class="strip"><h3>Suggestions</h3>
+          <div class="box ai" data-s="0-2"><p>You changed the status of 14 projects this week.</p><p style="margin-top:4px"><b>Table of active projects by priority?</b></p>
+            <div class="row" style="margin-top:8px"><button class="mb" data-next data-s="0">Why?</button><button class="mb pri" data-next data-s="1">Preview</button><span class="small" data-s="0-1">Dismiss</span></div>
+            <div data-s="1" class="small" style="margin-top:8px">Based on:<br>Mon 09:12 Garden shed → active<br>Mon 09:14 Tax return → waiting<br>Tue 08:50 Kitchen repaint → active<br>and 11 more edits</div></div>
+          <p class="small" data-s="3">Nothing to suggest right now.</p></div>
+      </div></div>
+    <div class="notes">
+      <section><h3>What happens</h3>
+        <p class="cap" data-s="0">Your usual Projects table is where you left it. One card waits in the strip on the right.</p>
+        <p class="cap" data-s="1">Asking why shows the edits behind the suggestion, so you can judge whether it read you correctly.</p>
+        <p class="cap" data-s="2">The preview opens as an extra tab with a dashed outline. The Projects tab and the sidebar have not moved.</p>
+        <p class="cap" data-s="3">Kept. It is now an ordinary view under My views, marked as machine-made, with a way to remove it.</p></section>
+      <section><h3>What the AI emits</h3><pre>{ "@type": "sempkm:ViewSpec",
+  "targetClass": "…Project",
+  "rendererType": "table",
+  "sparqlQuery": "SELECT ?p ?priority ?next …",
+  "columns": ["p","priority","next"] }
+<span class="c">+ provenance: the 14 events it drew on</span></pre></section>
+      <section><h3>Principle</h3><p class="q">Split interface: copy into a side area, leave the original in place.</p></section>
+      <section><h3>Risk it tests</h3><p class="q">In past studies people ignored helpful suggestions 7 to 19% of the time when they sat away from where they were looking. The strip may go unread. It also relies on edit history alone, since SemPKM records no view opens.</p></section>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 2 ============ -->
+<section class="demo" id="ask" data-steps="5">
+  <header><div><span class="where">SemPKM copilot</span><h2>2. Ask, approve, keep</h2>
+  <p>Design a view in conversation, check what it really asks, then freeze it.</p></div>
+  <div class="ctl"></div></header>
+  <div class="stage">
+    <div class="win"><div class="bar"><i></i><i></i><i></i><b>SemPKM</b> Copilot</div>
+      <div class="pane">
+        <div class="chat">
+          <div class="msg u">Show me people I haven't contacted in 60 days, as cards</div>
+          <div class="msg b" data-s="1-">Here is a preview. It finds <b>people whose latest linked interaction is older than 60 days</b>. 7 match.</div>
+          <div class="msg u" data-s="2-">Group by company instead</div>
+          <div class="msg b" data-s="2-">Grouped by company.</div>
+          <div class="msg b ai" data-s="3">Check: this leaves out 5 people with no interactions at all. <button class="mb" data-next style="margin-top:6px">Include them</button></div>
+          <div class="msg b" data-s="4">Now includes people never contacted. 12 match.</div>
+        </div>
+        <div class="main">
+          <div class="empty" data-s="0">The preview appears here</div>
+          <div class="ai" data-s="1" style="padding:10px"><div class="cards">
+            <div class="box"><b>Ana Ruiz</b><span class="small">71 days</span></div><div class="box"><b>Ben Okafor</b><span class="small">88 days</span></div>
+            <div class="box"><b>Chloe Tan</b><span class="small">64 days</span></div><div class="box"><b>Dev Patel</b><span class="small">120 days</span></div>
+            <div class="box"><b>Eli Novak</b><span class="small">93 days</span></div><div class="box"><b>Fay Lind</b><span class="small">67 days</span></div>
+            <div class="box"><b>Gus Maier</b><span class="small">150 days</span></div></div></div>
+          <div data-s="2-" class="box" data-ai="2-3" style="display:flex;flex-direction:column;gap:10px">
+            <div class="row"><b style="font-size:14px" data-s="4">Stale contacts</b><span class="tag a" data-s="2-3">Preview</span><span class="tag g" data-s="4">Kept · yours</span><span class="small" data-s="2-3">7 people</span><span class="small" data-s="4">12 people</span></div>
+            <div class="cols3">
+              <div class="col"><h3>Northwind</h3><div class="box"><b>Ana Ruiz</b> <span class="small">71 d</span></div><div class="box"><b>Dev Patel</b> <span class="small">120 d</span></div><div class="box" data-s="4"><b>Hana Ito</b> <span class="small">never</span></div></div>
+              <div class="col"><h3>Lumen Co</h3><div class="box"><b>Ben Okafor</b> <span class="small">88 d</span></div><div class="box"><b>Eli Novak</b> <span class="small">93 d</span></div><div class="box"><b>Gus Maier</b> <span class="small">150 d</span></div></div>
+              <div class="col"><h3>No company</h3><div class="box"><b>Chloe Tan</b> <span class="small">64 d</span></div><div class="box"><b>Fay Lind</b> <span class="small">67 d</span></div><div class="box" data-s="4"><b>+ 4 never contacted</b></div></div>
+            </div>
+            <div class="row" data-s="2-3"><button class="mb pri" data-next>Keep as view</button><span class="small">Nothing is saved yet</span></div>
+            <p class="small" data-s="4">Saved to My views. It will not change unless you ask.</p>
+          </div>
+        </div>
+      </div></div>
+    <div class="notes">
+      <section><h3>What happens</h3>
+        <p class="cap" data-s="0">You ask in your own words.</p>
+        <p class="cap" data-s="1">The copilot answers with a preview and a plain-language reading of the query it wrote.</p>
+        <p class="cap" data-s="2">A follow-up changes the preview. Still nothing saved.</p>
+        <p class="cap" data-s="3">The reading exposes a gap: the query is valid and runs, but it skips people you have never contacted. A validator would not catch this.</p>
+        <p class="cap" data-s="4">You fix it, keep it and name it. From here it behaves like any view you made by hand.</p></section>
+      <section><h3>What the AI emits</h3><pre>{ "action": "create_view",   <span class="c">// proposed</span>
+  "view": { "@type": "sempkm:ViewSpec",
+    "rendererType": "card",
+    "sparqlQuery": "SELECT ?person ?last …" },
+  "reading": "People whose latest …" }</pre>
+        <p class="small">A sibling of the copilot's existing <code>create_object</code> action, which a person already approves.</p></section>
+      <section><h3>Principle</h3><p class="q">Adaptable over adaptive. Chat lowers the effort that kept people from customising.</p></section>
+      <section><h3>Risk it tests</h3><p class="q">A query can parse, run and still answer a different question. The plain-language reading is the only check on meaning.</p></section>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 3 ============ -->
+<section class="demo" id="screen" data-steps="4">
+  <header><div><span class="where">SemanticSeams viewer</span><h2>3. Screen by conversation</h2>
+  <p>A model patch with a diff, a shapes report, a preview and an undo.</p></div>
+  <div class="ctl"></div></header>
+  <div class="stage">
+    <div class="win"><div class="bar"><i></i><i></i><i></i><b>SemanticSeams</b> chat-app model</div>
+      <div class="main" style="min-height:360px">
+        <div class="msg u" style="align-self:flex-start">Add a search box above the conversation list</div>
+        <div class="empty" data-s="0">Waiting for a proposal</div>
+        <div class="cols3" data-s="1-">
+          <div class="col"><h3>Patch</h3>
+<pre data-s="1"><span class="c"># ifml graph</span>
+<span class="add">+ :SearchForm a ifml:Form
++ :SearchForm :hasParam :q
++ :q :bindsTo :title
++ :OnSearch a ifml:Event
++ :OnSearch :flowsTo :ConvList</span>
+<span class="c"># seams graph</span>
+<span class="add">+ :SearchForm seam:reads :Conv</span></pre>
+<pre data-s="2-"><span class="c"># ifml graph</span>
+<span class="add">+ :SearchForm a ifml:Form
++ :SearchForm :hasParam :q
++ :q :bindsTo :title
++ :OnSearch a ifml:Event
++ :OnSearch :flowsTo :ConvList</span>
+<span class="c"># seams graph</span>
+<span class="add">+ :SearchForm seam:reads :Conv
++ :SearchForm seam:submitsTo :findConv</span></pre></div>
+          <div class="col"><h3>Shapes report</h3>
+            <div class="box" data-s="1"><span class="tag r">1 violation</span><p class="small" style="margin-top:6px">SearchForm has no operation to submit to.</p><button class="mb" data-next style="margin-top:8px">Let it repair</button></div>
+            <div class="box" data-s="2-"><span class="tag g">Conforms</span><p class="small" style="margin-top:6px">Repaired in 1 round from the report. Generation will succeed.</p></div></div>
+          <div class="col"><h3>Preview</h3>
+            <div class="box" data-s="1"><p class="small">Held until the shapes pass.</p></div>
+            <div class="box" data-s="2-" data-ai="2" style="display:flex;flex-direction:column;gap:6px"><div class="search">Search conversations</div>
+              <div class="box">Weekend plans</div><div class="box">Project kickoff</div><div class="box">Book club</div></div></div>
+        </div>
+        <div class="row" data-s="2"><button class="mb pri" data-next>Accept patch</button><span class="small">7 statements across 2 graphs</span></div>
+        <div class="row" data-s="3"><span class="tag g">Applied</span><button class="mb">Undo</button><span class="small">Undo applies the inverse patch. The rest of the file is byte-identical.</span></div>
+      </div></div>
+    <div class="notes">
+      <section><h3>What happens</h3>
+        <p class="cap" data-s="0">You ask the model for a screen change in plain words.</p>
+        <p class="cap" data-s="1">The proposal arrives as a short diff. The shapes find a problem, so the preview is held back.</p>
+        <p class="cap" data-s="2">The assistant reads the report and adds the missing statement. The report turns clean and the preview renders.</p>
+        <p class="cap" data-s="3">Accepted. One click undoes it. The same model always produces the same screen.</p></section>
+      <section><h3>What the AI emits</h3><pre>{ "kind": "add-form",   <span class="c">// new suggest kind</span>
+  "above": "ConvList",
+  "param": { "name": "q", "bindsTo": "title" },
+  "submitsTo": "findConv" }</pre>
+        <p class="small">One small JSON object. Deterministic code turns it into the patch, as <code>seams suggest</code> does today for other kinds. Predicate names here are illustrative.</p></section>
+      <section><h3>Principle</h3><p class="q">Predictable mapping from model to result, the thing earlier model-based UI tools lacked.</p></section>
+      <section><h3>Risk it tests</h3><p class="q">No published study measures an LLM writing IFML. Recording the real number of repair rounds here would be the first data point.</p></section>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 4 ============ -->
+<section class="demo" id="digest" data-steps="4">
+  <header><div><span class="where">SemPKM workspace</span><h2>4. The Sunday digest</h2>
+  <p>Layout changes arrive once a week, as a list you approve.</p></div>
+  <div class="ctl"></div></header>
+  <div class="stage">
+    <div class="win"><div class="bar"><i></i><i></i><i></i><b>SemPKM</b> <span data-s="0-1">Proposed changes · week of 23 Nov</span><span data-s="2">Workspace history</span><span data-s="3">Everything</span></div>
+      <div class="main" style="min-height:360px">
+        <div data-s="0-1" style="display:flex;flex-direction:column;gap:10px">
+          <div class="box ai"><div class="row" style="justify-content:space-between"><b>Add Action Kanban to your Morning layout</b><span class="tag" data-s="0">Off</span><span class="tag g" data-s="1">Accept</span></div><p class="small">You opened it before 10:00 on 9 of the last 10 weekdays.</p></div>
+          <div class="box ai"><div class="row" style="justify-content:space-between"><b>Hide the Quotes block on Home</b><span class="tag" data-s="0">Off</span><span class="tag" data-s="1">Off</span></div><p class="small">Not opened in 31 days. It stays reachable under Everything.</p></div>
+          <div class="box ai"><div class="row" style="justify-content:space-between"><b>Add a count of overdue items to Home</b><span class="tag" data-s="0">Off</span><span class="tag g" data-s="1">Accept</span></div><p class="small">You ran the overdue query by hand 6 times this week.</p></div>
+          <div class="row"><button class="mb" data-next data-s="0">Choose two</button><button class="mb pri" data-next data-s="1">Apply 2 changes</button><span class="small">Nothing changes until you apply.</span></div>
+        </div>
+        <div data-s="2" class="scroll"><table><tr><th>When</th><th>Change</th><th>Why</th><th></th></tr>
+          <tr><td>Sun 29 Nov</td><td>Kanban added to Morning</td><td>9 of 10 mornings</td><td><button class="mb">Revert</button></td></tr>
+          <tr><td>Sun 29 Nov</td><td>Overdue count added to Home</td><td>6 manual runs</td><td><button class="mb">Revert</button></td></tr>
+          <tr><td>Sun 22 Nov</td><td>Notes moved below Projects</td><td>You asked</td><td><button class="mb">Revert</button></td></tr></table>
+          <div class="row" style="margin-top:12px"><button class="mb" data-next>Open Everything</button></div></div>
+        <div data-s="3"><p class="small" style="margin-bottom:10px">Every view and block you have, whatever the layouts show.</p>
+          <div class="cards"><div class="box"><b>Inbox</b><span class="small">view</span></div><div class="box"><b>Action Kanban</b><span class="small">view</span></div>
+            <div class="box"><b>Quotes</b><span class="small">block</span></div><div class="box"><b>Overdue count</b><span class="small">block</span></div>
+            <div class="box"><b>Stale contacts</b><span class="small">view</span></div><div class="box"><b>Projects</b><span class="small">view</span></div></div></div>
+      </div></div>
+    <div class="notes">
+      <section><h3>What happens</h3>
+        <p class="cap" data-s="0">Three proposals, each with its reason. All are off by default.</p>
+        <p class="cap" data-s="1">You accept two and leave one. The workspace changes only when you press Apply.</p>
+        <p class="cap" data-s="2">Every change is listed with its reason and a revert button, including ones you made yourself.</p>
+        <p class="cap" data-s="3">A fixed page lists everything, so nothing a layout hides is ever lost.</p></section>
+      <section><h3>What the AI emits</h3><pre>[ { "op": "add-block", "layout": "Morning",
+    "block": { "type": "view-embed", … },
+    "x": 0, "y": 2, "w": 6, "h": 4 },
+  { "op": "add-block", "layout": "Home",
+    "block": { "type": "stat", … } } ]</pre>
+        <p class="small">Edits to the per-user dashboard JSON SemPKM already stores. The usage counts shown need view-open telemetry that does not exist yet.</p></section>
+      <section><h3>Principle</h3><p class="q">Frequency of change is its own cost, so changes land rarely and at a natural boundary.</p></section>
+      <section><h3>Risk it tests</h3><p class="q">Pruning unused items made people worse at finding features when their task changed. Test it by asking people what they think their workspace contains.</p></section>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 5 ============ -->
+<section class="demo" id="routine" data-steps="4">
+  <header><div><span class="where">SemPKM → SemanticSeams</span><h2>5. From routine to workflow</h2>
+  <p>A repeated habit is offered as a flow, then exported as a process model.</p></div>
+  <div class="ctl"></div></header>
+  <div class="stage">
+    <div class="win"><div class="bar"><i></i><i></i><i></i><b data-s="0-2">SemPKM</b><b data-s="3">SemanticSeams</b> <span data-s="0-2">Workflows</span><span data-s="3">morning-routine.bpmn</span></div>
+      <div class="main" style="min-height:360px">
+        <div class="box ai" data-s="0"><p>On 8 of the last 10 weekday mornings you did the same three things in order.</p>
+          <p style="margin-top:6px"><b>Make this a workflow?</b></p><div class="row" style="margin-top:8px"><button class="mb pri" data-next>Show me</button><span class="small">Dismiss</span></div></div>
+        <div data-s="1-2" class="box" data-ai="1" style="display:flex;flex-direction:column;gap:10px">
+          <div class="row"><b>Morning routine</b><span class="tag a" data-s="1">Preview</span><span class="tag g" data-s="2">In your workflows</span></div>
+          <div class="cols3"><div class="box"><span class="small">Step 1 · form</span><br><b>New action item</b></div>
+            <div class="box"><span class="small">Step 2 · view</span><br><b>Update active projects</b></div>
+            <div class="box"><span class="small">Step 3 · form</span><br><b>Add a note</b></div></div>
+          <div class="row" data-s="1"><button class="mb pri" data-next>Add workflow</button><span class="small">Steps run in a fixed order. SemPKM workflows cannot branch.</span></div>
+          <div class="row" data-s="2"><button class="mb" data-next>Export as process model</button></div></div>
+        <div data-s="3" style="display:flex;flex-direction:column;gap:10px">
+          <div class="scroll"><svg viewBox="0 0 560 120" width="560" height="120" role="img" aria-label="Process: start, three user tasks, end">
+            <circle cx="24" cy="50" r="12" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+            <g fill="var(--sunk)" stroke="var(--ink)" stroke-width="1.5"><rect x="70" y="26" width="120" height="48" rx="8"/><rect x="220" y="26" width="120" height="48" rx="8"/><rect x="370" y="26" width="120" height="48" rx="8"/></g>
+            <circle cx="530" cy="50" r="12" fill="none" stroke="var(--ink)" stroke-width="3"/>
+            <g stroke="var(--ink)" stroke-width="1.5" fill="none"><path d="M36 50H70M190 50H220M340 50H370M490 50H518"/></g>
+            <text x="130" y="54" text-anchor="middle">New action item</text><text x="280" y="54" text-anchor="middle">Update projects</text><text x="430" y="54" text-anchor="middle">Add a note</text>
+            <g fill="var(--muted)"><text x="130" y="98" text-anchor="middle" fill="var(--muted)">completedOn: ActionForm</text><text x="280" y="98" text-anchor="middle" fill="var(--muted)">completedOn: ProjectList</text><text x="430" y="98" text-anchor="middle" fill="var(--muted)">completedOn: NoteForm</text></g>
+          </svg></div>
+          <div class="row"><span class="tag g">Shapes conform</span><span class="small">Three user tasks, each tied to a form by a seam edge.</span></div></div>
+      </div></div>
+    <div class="notes">
+      <section><h3>What happens</h3>
+        <p class="cap" data-s="0">The system noticed a pattern in your edit history and offers it back to you.</p>
+        <p class="cap" data-s="1">The preview shows the routine as three steps you can run in order.</p>
+        <p class="cap" data-s="2">Accepted. It joins your workflows and can be run each morning.</p>
+        <p class="cap" data-s="3">The same routine as a process model in SemanticSeams, where it could later gain branches and rules.</p></section>
+      <section><h3>What the AI emits</h3><pre>{ "name": "Morning routine",
+  "steps": [
+    { "type": "form", "shape": "ActionItem" },
+    { "type": "view", "view": "active-projects" },
+    { "type": "form", "shape": "Note" } ] }
+<span class="c">then: BPMN user tasks + seam:completedOn edges</span></pre></section>
+      <section><h3>Principle</h3><p class="q">Mixed initiative: the system proposes a pattern, the person decides. Classical process mining finds the pattern; the language model only names it.</p></section>
+      <section><h3>Risk it tests</h3><p class="q">Whether edit events alone have enough structure to mine. Today nothing marks which edits belong to one sitting, and workflow runs are not stored.</p></section>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 6 ============ -->
+<section class="demo" id="fallback" data-steps="5">
+  <header><div><span class="where">SemPKM copilot</span><h2>6. The honest fallback</h2>
+  <p>When the request is vague it asks. When the data cannot support it, it says so.</p></div>
+  <div class="ctl"></div></header>
+  <div class="stage">
+    <div class="win"><div class="bar"><i></i><i></i><i></i><b>SemPKM</b> Copilot</div>
+      <div class="pane">
+        <div class="chat">
+          <div class="msg u">A board for my reading</div>
+          <div class="msg b" data-s="0-">Here are your books as a plain table. How should the board be grouped?
+            <div class="row" style="margin-top:6px" data-s="0"><button class="mb" data-next>By status</button><button class="mb" data-next>By topic</button></div></div>
+          <div class="msg u" data-s="1-">By status</div>
+          <div class="msg u" data-s="2-">Now a timeline by date finished</div>
+          <div class="msg b" data-s="2-">I can't draw that. <b>Book has no "date finished" property</b>, so there is nothing to place on a timeline.</div>
+          <div class="msg b ai" data-s="2">I can propose adding it to your model. <button class="mb" data-next style="margin-top:6px">Show the change</button></div>
+        </div>
+        <div class="main">
+          <div class="scroll" data-s="0"><table><tr><th>Book</th><th>Author</th><th>Status</th></tr>
+            <tr><td>The Dispossessed</td><td>Le Guin</td><td>reading</td></tr><tr><td>Seeing Like a State</td><td>Scott</td><td>to read</td></tr>
+            <tr><td>Piranesi</td><td>Clarke</td><td>finished</td></tr><tr><td>The Overstory</td><td>Powers</td><td>finished</td></tr></table></div>
+          <div class="cols3 kan" data-s="1-2">
+            <div class="col"><h3>To read</h3><div class="box">Seeing Like a State</div></div>
+            <div class="col"><h3>Reading</h3><div class="box">The Dispossessed</div></div>
+            <div class="col"><h3>Finished</h3><div class="box">Piranesi</div><div class="box">The Overstory</div></div></div>
+          <div class="empty" data-s="2" style="flex:none">No timeline drawn. The board above is unchanged.</div>
+          <div class="box ai" data-s="3"><h3>Proposed model change</h3>
+<pre style="margin-top:8px"><span class="add">+ :dateFinished a owl:DatatypeProperty ;
++     rdfs:domain :Book ; rdfs:range xsd:date .
++ :BookShape sh:property [
++     sh:path :dateFinished ; sh:maxCount 1 ] .</span></pre>
+            <div class="row" style="margin-top:10px"><button class="mb pri" data-next>Approve</button><span class="small">Adds one optional field to the Book form.</span></div></div>
+          <div data-s="4" style="display:flex;flex-direction:column;gap:10px">
+            <div class="row"><b>Reading timeline</b><span class="tag g">Field added</span></div>
+            <div class="empty" style="flex:none">No books have a finish date yet.<br>Piranesi and The Overstory are marked finished. Add their dates to see them here.</div></div>
+        </div>
+      </div></div>
+    <div class="notes">
+      <section><h3>What happens</h3>
+        <p class="cap" data-s="0">The request is vague, so the copilot shows the plainest correct thing and asks one question with two answers.</p>
+        <p class="cap" data-s="1">One choice turns the table into a board.</p>
+        <p class="cap" data-s="2">The next request needs a fact the model does not hold. The copilot refuses to draw it and leaves the board alone.</p>
+        <p class="cap" data-s="3">It offers the change that would make the request possible, as a diff you approve.</p>
+        <p class="cap" data-s="4">Approved. The timeline exists but is empty, and says exactly what would fill it. No dates were made up.</p></section>
+      <section><h3>What the AI emits</h3>
+        <pre data-s="0">{ "use": "existing-view", "view": "books-table" }
+{ "ask": "group-by", "options": ["status","topic"] }</pre>
+        <pre data-s="1">{ "@type": "sempkm:ViewSpec",
+  "rendererType": "kanban", "groupBy": "status" }</pre>
+        <pre data-s="2-4">{ "refuse": "missing-property",
+  "class": "Book", "wanted": "date finished",
+  "propose": { "ontology": "+1 property",
+               "shape": "+1 sh:property" } }</pre></section>
+      <section><h3>Principle</h3><p class="q">Scale the action to the uncertainty: do less, ask, or decline. A missing fact is raised, never invented.</p></section>
+      <section><h3>Risk it tests</h3><p class="q">The hallucinated control. One 2026 benchmark found over a quarter of the design rationales AI tools stated were never implemented. Here the system declines to draw what the data cannot back.</p></section>
+    </div>
+  </div>
+</section>
+
+<footer>Sources and caveats are in the research report, “Stable models should outlive generated interfaces”. The evidence behind the four rules comes mostly from small studies of menus and toolbars; applying it to whole generated views is an analogy, and these storyboards are a cheap way to test it.</footer>
+</div>
+
+<script>
+document.querySelectorAll('.demo').forEach(function(d){
+  var n=+d.dataset.steps, s=0, timer=null, ctl=d.querySelector('.ctl');
+  ctl.innerHTML='<button type="button" class="back">Back</button><button type="button" class="go">Next</button><button type="button" class="play">Play</button><span class="n" aria-live="polite"></span>';
+  var back=ctl.querySelector('.back'), go=ctl.querySelector('.go'), play=ctl.querySelector('.play'), num=ctl.querySelector('.n');
+  function hit(spec){return spec.split(',').some(function(p){
+    if(p.slice(-1)==='-')return s>=+p.slice(0,-1);
+    var r=p.split('-');return r.length===1?s===+r[0]:s>=+r[0]&&s<=+r[1];});}
+  function render(){
+    d.querySelectorAll('[data-s]').forEach(function(e){e.hidden=!hit(e.dataset.s);});
+    d.querySelectorAll('[data-ai]').forEach(function(e){var k=s;e.classList.toggle('ai',hit(e.dataset.ai));});
+    back.disabled=s===0; go.textContent=s===n-1?'Restart':'Next';
+    num.textContent='Step '+(s+1)+' of '+n;
+  }
+  function stop(){if(timer){clearInterval(timer);timer=null;play.textContent='Play';}}
+  function step(){s=s===n-1?0:s+1;render();}
+  go.onclick=function(){stop();step();};
+  back.onclick=function(){stop();if(s>0){s--;render();}};
+  play.onclick=function(){
+    if(timer){stop();return;}
+    if(s===n-1){s=0;render();}
+    play.textContent='Pause';
+    timer=setInterval(function(){if(s===n-1){stop();}else{s++;render();}},2800);
+  };
+  d.querySelectorAll('[data-next]').forEach(function(b){b.onclick=function(){stop();if(s<n-1){s++;render();}};});
+  render();
+});
+</script>
+</body>
+</html>
