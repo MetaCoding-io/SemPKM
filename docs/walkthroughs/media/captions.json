@@ -2,65 +2,73 @@
   "alice-1": [
     {
       "t": 0,
-      "text": "Press Alt+N anywhere in SemPKM to open Quick Capture over your current work"
+      "text": "Press Alt+D from Workspace Home to open today’s Daily Note"
     },
     {
-      "t": 1.08,
-      "text": "Type a title and optional Markdown body with [[wikilinks]]"
+      "t": 5.25,
+      "text": "Press Alt+N anywhere to open Quick Capture over your current work"
     },
     {
-      "t": 6.28,
+      "t": 7.71,
+      "text": "Type a title and Markdown body with [[wikilinks]] that sync to RDF edges"
+    },
+    {
+      "t": 12.6,
       "text": "Hit Create & Open — saved immediately and opened in your workspace"
     }
   ],
   "alice-2": [
     {
       "t": 0,
-      "text": "When an item needs structure, open the full SHACL form for an Event"
+      "text": "Open the redesigned full-width SHACL form for a structured Event"
     },
     {
-      "t": 1.69,
-      "text": "Fill Description, Status, and Start Date — all generated directly from the model"
+      "t": 1.66,
+      "text": "Fill Description and Start Date — typed xsd:dateTime and validation built in"
     },
     {
-      "t": 4.84,
-      "text": "Click Create Event — saved as a typed bpkm:Event in the graph"
+      "t": 4.75,
+      "text": "Click Create Event — saved cleanly as a typed bpkm:Event with zero lint drift"
     }
   ],
   "alice-3": [
     {
       "t": 0,
-      "text": "Click Edit on the captured Note to attach typed relations"
+      "text": "Click Edit Properties to open the slide-over SHACL Properties sheet"
     },
     {
-      "t": 2.08,
+      "t": 1.23,
       "text": "Link \"About Concepts\" to Event Sourcing via type-filtered autocomplete"
     },
     {
-      "t": 5.49,
+      "t": 4.47,
       "text": "Link \"Related Project\" to SemPKM Development"
     },
     {
-      "t": 8.64,
-      "text": "Click Save — the right-pane Relations panel updates with your new typed edges"
+      "t": 7.49,
+      "text": "Click Save — the right-pane Relations panel updates immediately"
     },
     {
-      "t": 11.48,
+      "t": 11.58,
       "text": "Click Event Sourcing in Relations to jump straight across the graph"
     }
   ],
   "alice-4": [
     {
       "t": 0,
-      "text": "In the Explorer under VIEWS, click Table View to scan tasks as structured rows"
+      "text": "Click Table View under VIEWS to scan tasks as structured rows"
     },
     {
-      "t": 3.24,
-      "text": "Click Kanban View — the exact same tasks organized into status columns"
+      "t": 2.91,
+      "text": "Switch to Kanban View — the exact same tasks in drag-and-drop columns"
     },
     {
-      "t": 5.87,
-      "text": "Click Graph View, filter to Tasks, and switch to Hierarchical layout with Icons"
+      "t": 5.69,
+      "text": "Open Calendar View — events and due dates synced live in dark mode"
+    },
+    {
+      "t": 8.47,
+      "text": "Open Graph View — crisp halo labels, Explorer colors, and Force-Directed layout"
     }
   ],
   "alice-5": [
@@ -69,91 +77,109 @@
       "text": "The right-pane Lint panel flags an overdue task — assistive, never blocking"
     },
     {
-      "t": 2.18,
-      "text": "Click Edit to flip into the SHACL edit form"
+      "t": 2.09,
+      "text": "Click Edit Properties to open the slide-over Properties sheet"
     },
     {
-      "t": 3.7,
+      "t": 3.07,
       "text": "Change Task Status from \"todo\" to \"done\""
     },
     {
-      "t": 4.73,
-      "text": "Click Save in the toolbar — SHACL re-validates in the background"
+      "t": 4.06,
+      "text": "Click Save — SHACL re-validates automatically in the background"
     },
     {
-      "t": 8.99,
+      "t": 10.8,
       "text": "All validations pass — the overdue warning clears automatically"
     }
   ],
   "alice-6": [
     {
       "t": 0,
-      "text": "Open the Event Log to audit every change recorded today"
+      "text": "Click History on any object to inspect its chronological change timeline"
     },
     {
-      "t": 3.14,
-      "text": "Click Diff on any event to inspect exact before/after property triples"
+      "t": 2.51,
+      "text": "Every property and body diff is attributed and reversible with one-click Restore"
     },
     {
-      "t": 4.81,
-      "text": "Immutable, attributed, and reversible with one-click Undo"
+      "t": 4.73,
+      "text": "Or open the global Event Log to audit and diff every change across the graph"
     }
   ],
   "maya-1": [
     {
       "t": 0,
-      "text": "Create a Paper object — Authors, Year, Venue, DOI, and Abstract are first-class fields"
+      "text": "Press Alt+K and launch Import Paper (DOI / arXiv / PDF)"
     },
     {
-      "t": 6.3,
-      "text": "Include the paper Abstract so the findings stay readable inside your graph"
+      "t": 2.79,
+      "text": "Drop a PDF (or paste a DOI / arXiv ID) — SemPKM extracts metadata and full text"
     },
     {
-      "t": 9.54,
-      "text": "Click Create Paper — now saved as a readable, structured Paper in your graph"
+      "t": 6.49,
+      "text": "Click Import Paper — saved as a typed res:Paper with its PDF attached"
     }
   ],
   "maya-2": [
     {
       "t": 0,
-      "text": "Create a Claim object directly from the Research Workflow schema"
+      "text": "Click Paper Reader to read the paper side-by-side with structured extraction"
     },
     {
-      "t": 5.34,
-      "text": "Link \"Extracted From\" to the source Paper and \"Contradicts\" to the opposing claim"
+      "t": 5.68,
+      "text": "Switch between extracted full text and the embedded PDF inside the left pane"
     },
     {
-      "t": 12.41,
-      "text": "Save the Claim — disagreement in the literature is now typed graph structure"
+      "t": 8.32,
+      "text": "Open Annotations — synced Hypothes.is highlights auto-link by DOI"
+    },
+    {
+      "t": 9.75,
+      "text": "One-click Promote to Claim and Evidence — full verbatim quote provenance preserved"
+    },
+    {
+      "t": 23.52,
+      "text": "Record Refuting Evidence with polarity and section citation right beside the prose"
     }
   ],
   "maya-3": [
     {
       "t": 0,
-      "text": "Graph View maps every Claim alongside its source Papers and contradicting positions"
+      "text": "Evidence Map uses Argument Debate layout: Papers → Claims → Support (green) vs Refute (red)"
     },
     {
-      "t": 4.27,
-      "text": "Zoom in to inspect where evidence piles up and which claims conflict"
+      "t": 4.25,
+      "text": "Hover any node or zoom in to inspect supporting vs refuting evidence branches"
     }
   ],
   "maya-4": [
     {
       "t": 0,
-      "text": "Query every claim that contradicts another, returning its statement and source paper"
+      "text": "Arrange papers, claims, and evidence on Spatial Canvas 2.1 with live RDF edges"
     },
     {
-      "t": 2.66,
-      "text": "Click Run — results arrive as clickable Claim and Paper chips"
+      "t": 1.52,
+      "text": "Drop a 1-click yellow Sticky Note to capture a synthesis insight before promoting to RDF"
+    },
+    {
+      "t": 5.04,
+      "text": "Switch Macro / Meso / Micro semantic zoom — cards adapt from overview pills to full prose"
     }
   ],
   "maya-5": [
     {
       "t": 0,
-      "text": "Click + in the Collaboration panel to create a federated Shared Graph"
+      "text": "Query every contested claim alongside its source Paper and refuting Evidence"
     },
     {
-      "t": 4.84,
+      "t": 2.77,
+      "text": "Click Run — results arrive as clickable Claim, Paper, and Evidence chips"
+    }
+  ],
+  "maya-6": [
+    {
+      "t": 0,
       "text": "Invite a labmate by handle or WebID to sync signed RDF patches"
     }
   ]
