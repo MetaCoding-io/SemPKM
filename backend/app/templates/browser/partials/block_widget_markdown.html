@@ -1,0 +1,32 @@
+{# Markdown editor widget partial with Write/Preview tabs #}
+<div class="bw-markdown-editor" data-bw-markdown>
+  <div class="bw-markdown-toolbar">
+    <div class="bw-markdown-tabs" role="tablist">
+      <button type="button"
+              class="bw-md-tab active"
+              role="tab"
+              aria-selected="true"
+              data-action="bw-markdown-tab"
+              data-mode="write">Write</button>
+      <button type="button"
+              class="bw-md-tab"
+              role="tab"
+              aria-selected="false"
+              data-action="bw-markdown-tab"
+              data-mode="preview">Preview</button>
+    </div>
+    <div class="bw-markdown-actions">
+      <button type="button" class="bw-md-fmt-btn" title="Bold" aria-label="Bold" data-action="bw-markdown-format" data-fmt="bold"><strong>B</strong></button>
+      <button type="button" class="bw-md-fmt-btn" title="Italic" aria-label="Italic" data-action="bw-markdown-format" data-fmt="italic"><em>I</em></button>
+      <button type="button" class="bw-md-fmt-btn" title="Code" aria-label="Inline code" data-action="bw-markdown-format" data-fmt="code"><code>&lt;/&gt;</code></button>
+      <button type="button" class="bw-md-fmt-btn" title="List" aria-label="Bulleted list" data-action="bw-markdown-format" data-fmt="list">&#8226;</button>
+    </div>
+  </div>
+  <textarea id="{{ field_id }}"
+            name="{{ input_name }}"
+            class="form-input form-textarea bw-markdown-textarea"
+            rows="{{ widget_options.get('rows', 5) }}"
+            placeholder="{{ widget_options.get('placeholder', 'Write Markdown...') }}"
+            {{ 'required' if is_required else '' }}>{{ value | default('', true) }}</textarea>
+  <div class="bw-markdown-preview markdown-body" hidden></div>
+</div>

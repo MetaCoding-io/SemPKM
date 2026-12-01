@@ -9,6 +9,12 @@
 <div class="dashboard-page" style="display:flex; flex-direction:column; height:100%; overflow:hidden;">
     <div class="dashboard-header" style="display:flex; align-items:center; gap:8px; padding:8px 16px; border-bottom:1px solid var(--color-border, #333); flex-shrink:0;">
         <span class="dashboard-title" style="font-weight:600; font-size:14px; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ dashboard.name }}</span>
+        <button class="panel-btn" data-action="export-dashboard-rdf" data-dashboard-id="{{ dashboard_id }}" data-format="turtle" title="Export Turtle RDF" aria-label="Export Turtle RDF">
+            <i data-lucide="file-code"></i>
+        </button>
+        <button class="panel-btn" data-action="export-dashboard-rdf" data-dashboard-id="{{ dashboard_id }}" data-format="json-ld" title="Export JSON-LD" aria-label="Export JSON-LD">
+            <i data-lucide="braces"></i>
+        </button>
         <button class="panel-btn" data-action="open-dashboard-builder" data-dashboard-id="{{ dashboard_id }}" title="Edit dashboard" aria-label="Edit dashboard">
             <i data-lucide="pencil"></i>
         </button>

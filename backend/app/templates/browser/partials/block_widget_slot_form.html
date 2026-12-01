@@ -1,0 +1,51 @@
+{# Curated SHACL slot form partial for enhanced form-group blocks.
+
+   Context:
+     slot_name: str
+     target_class: str
+     form_label: str
+     form_uid: str
+     fields: list[dict] — each item:
+       {prop, widget, widget_options, field_id, input_name, value, values, is_required}
+     ref_labels: dict[str, str]
+#}
+
+<form class="block-slot-form"
+      id="block-slot-form-{{ form_uid }}"
+      data-slot="{{ slot_name }}"
+      data-target-class="{{ target_class }}"
+      data-form-uid="{{ form_uid }}">
+  <input type="hidden" name="type_iri" value="{{ target_class }}">
+
+  {% if fields %}
+    <div class="bw-fields-grid">
+      {% for item in fields %}
+        {% set prop = item['prop'] %}
+        {% set widget = item['widget'] %}
+        {% set widget_options = item['widget_options'] %}
+        {% set field_id = item['field_id'] %}
+        {% set input_name = item['input_name'] %}
+        {% set value = item['value'] %}
+        {% set values = item['values'] %}
+        {% set is_required = item['is_required'] %}
+        <div class="form-field bw-field{{ ' required' if is_required else '' }}"
+             data-prop-path="{{ prop.path }}"
+             data-bw-widget="{{ widget.name }}">
+          <div class="form-label-row">
+            <label for="{{ field_id }}">{{ prop.name }}{% if is_required %}<span class="required-marker" aria-hidden="true">*</span>{% endif %}</label>
+          </div>
+          {% if prop.description %}
+          <small class="field-help">{{ prop.description }}</small>
+          {% endif %}
+          <div class="bw-control">
+            {% include widget.partial_template %}
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="form-empty">
+      <p>No fields matched for {{ form_label or target_class }}.</p>
+    </div>
+  {% endif %}
+</form>

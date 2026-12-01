@@ -301,6 +301,11 @@
       _call('selectReference', el.dataset.fieldId, el.dataset.iri, el.dataset.label, idx);
     },
     'select-tag-suggestion': function (el) {
+      var chipWidget = el.closest('.bw-tag-chips-widget');
+      if (chipWidget) {
+        _call('_bwSelectTagSuggestion', el);
+        return;
+      }
       var field = el.closest('.tag-autocomplete-field');
       if (field) {
         var input = field.querySelector('input[type="text"]');
@@ -328,6 +333,23 @@
     'remove-property-row': function (el) { _call('removePropertyRow', el.dataset.rowId); },
     'toggle-all-sections': function (el) { _call('toggleAllSections', el); },
     'submit-form-group': function (el) { _call('_submitFormGroup', el.closest('.form-group-block')); },
+    'fg-add-row': function (el) { _call('_fgAddRow', el); },
+    'fg-remove-row': function (el) { _call('_fgRemoveRow', el); },
+    'bw-step-number': function (el) { _call('_bwStepNumber', el); },
+    'bw-select-pill': function (el) { _call('_bwSelectPill', el); },
+    'bw-select-rating': function (el) { _call('_bwSelectRating', el); },
+    'bw-select-swatch': function (el) { _call('_bwSelectSwatch', el); },
+    'bw-date-today': function (el) { _call('_bwDateToday', el); },
+    'bw-clear-reference': function (el) { _call('_bwClearReference', el); },
+    'bw-add-chip': function (el, evt) {
+      if (evt && typeof evt.preventDefault === 'function') evt.preventDefault();
+      _call('_bwAddChip', el);
+    },
+    'bw-remove-chip': function (el) { _call('_bwRemoveChip', el); },
+    'bw-markdown-tab': function (el) { _call('_bwMarkdownTab', el); },
+    'bw-markdown-format': function (el) { _call('_bwMarkdownFormat', el); },
+    'action-bar-trigger': function (el) { _call('_actionBarTrigger', el); },
+    'export-dashboard-rdf': function (el) { _call('_exportDashboardRdf', el.dataset.dashboardId, el.dataset.format); },
     'reload-page': function () { window.location.reload(); },
     'history-back': function () { window.history.back(); },
     'navigate-url': function (el) { if (el.dataset.url) window.location.href = el.dataset.url; },
@@ -422,6 +444,8 @@
       var target = el.dataset.targetId ? document.getElementById(el.dataset.targetId) : null;
       if (target) target.textContent = (el.files && el.files[0]) ? el.files[0].name : '';
     },
+    'bw-toggle-sync': function (el) { _call('_bwToggleSync', el); },
+    'bw-color-native': function (el) { _call('_bwColorNative', el); },
     'call': function (el, evt) { _invokeDeclarative(el, evt, el.dataset.changeFn || el.dataset.fn); }
   };
 
@@ -439,6 +463,7 @@
     'sanitize-slug': function (el) {
       el.value = el.value.toLowerCase().replace(/[^a-z0-9-]/g, '');
     },
+    'bw-slider-sync': function (el) { _call('_bwSliderSync', el); },
     'call': function (el, evt) { _invokeDeclarative(el, evt, el.dataset.inputFn || el.dataset.fn); }
   };
 
@@ -507,6 +532,11 @@
   document.addEventListener('keydown', function (evt) {
     var el = evt.target;
     if (!el || !el.getAttribute) return;
+    if (evt.key === ',' && el.classList && el.classList.contains('bw-chip-input')) {
+      evt.preventDefault();
+      _call('_bwAddChip', el);
+      return;
+    }
     if (evt.key === 'Enter' && el.dataset && el.dataset.enterAction) {
       var enterHandler = actions[el.dataset.enterAction];
       if (typeof enterHandler === 'function') enterHandler(el, evt);
@@ -620,7 +650,13 @@
       });
       document.body.addEventListener('htmx:configRequest', function (evt) {
         var el = evt.detail && evt.detail.elt;
-        if (!el || !el.dataset) return;
+        if (!el) return;
+        if (evt.detail.path && evt.detail.path.indexOf('/browser/tag-suggestions') !== -1) {
+          if (el.classList && el.classList.contains('bw-chip-input')) {
+            evt.detail.parameters = { q: el.value || '' };
+          }
+        }
+        if (!el.dataset) return;
         if (el.dataset.htmxSerializeProps === 'create') {
           _call('serializeProperties');
           var inp = document.getElementById('ccf-properties');

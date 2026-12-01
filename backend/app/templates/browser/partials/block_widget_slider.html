@@ -1,0 +1,17 @@
+{# Range slider widget partial #}
+{% set min_val = widget_options.get('min', 0) %}
+{% set max_val = widget_options.get('max', 100) %}
+{% set step_val = widget_options.get('step', 1) %}
+{% set cur_val = value if (value is not none and value != '') else min_val %}
+<div class="bw-slider-wrap">
+  <input type="range"
+         id="{{ field_id }}"
+         name="{{ input_name }}"
+         class="bw-slider-input"
+         data-input-action="bw-slider-sync"
+         min="{{ min_val }}"
+         max="{{ max_val }}"
+         step="{{ step_val }}"
+         value="{{ cur_val }}">
+  <output class="bw-slider-value" for="{{ field_id }}">{{ cur_val }}</output>
+</div>

@@ -1,0 +1,24 @@
+{# Number stepper widget partial #}
+{% set is_decimal = prop.datatype in ['http://www.w3.org/2001/XMLSchema#decimal', 'http://www.w3.org/2001/XMLSchema#float', 'http://www.w3.org/2001/XMLSchema#double'] %}
+{% set step_val = widget_options.get('step', 0.1 if is_decimal else 1) %}
+<div class="bw-stepper-wrap">
+  <button type="button"
+          class="bw-stepper-btn"
+          data-action="bw-step-number"
+          data-delta="-1"
+          aria-label="Decrease {{ prop.name }}">&minus;</button>
+  <input type="number"
+         id="{{ field_id }}"
+         name="{{ input_name }}"
+         class="form-input bw-stepper-input"
+         step="{{ step_val }}"
+         {% if widget_options.get('min') is not none %}min="{{ widget_options.get('min') }}"{% endif %}
+         {% if widget_options.get('max') is not none %}max="{{ widget_options.get('max') }}"{% endif %}
+         value="{{ value | default('', true) }}"
+         {{ 'required' if is_required else '' }}>
+  <button type="button"
+          class="bw-stepper-btn"
+          data-action="bw-step-number"
+          data-delta="1"
+          aria-label="Increase {{ prop.name }}">+</button>
+</div>

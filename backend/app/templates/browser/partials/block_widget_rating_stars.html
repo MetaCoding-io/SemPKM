@@ -1,0 +1,25 @@
+{# Rating stars widget partial #}
+{% set max_stars = widget_options.get('max_stars', 5) | int %}
+{% set cur_rating = (value | int) if (value is not none and value != '') else 0 %}
+<div class="bw-stars-wrap" data-max-stars="{{ max_stars }}">
+  <input type="hidden"
+         id="{{ field_id }}"
+         name="{{ input_name }}"
+         value="{{ value | default('', true) }}"
+         class="bw-value-input"
+         {{ 'required' if is_required else '' }}>
+  <div class="bw-stars-group" role="radiogroup" aria-label="{{ prop.name }}">
+    {% for star in range(1, max_stars + 1) %}
+    <button type="button"
+            class="bw-star-btn{{ ' active' if cur_rating >= star else '' }}"
+            role="radio"
+            aria-checked="{{ 'true' if cur_rating == star else 'false' }}"
+            aria-label="{{ star }} star{{ 's' if star > 1 else '' }}"
+            data-action="bw-select-rating"
+            data-value="{{ star }}">
+      <i data-lucide="star" aria-hidden="true"></i>
+    </button>
+    {% endfor %}
+  </div>
+  <span class="bw-rating-readout">{{ cur_rating }}/{{ max_stars }}</span>
+</div>

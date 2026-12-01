@@ -1,0 +1,8 @@
+{# Text input widget partial #}
+<input type="text"
+       id="{{ field_id }}"
+       name="{{ input_name }}"
+       class="form-input bw-input bw-text-input"
+       value="{{ value | default('', true) }}"
+       placeholder="{{ widget_options.get('placeholder', 'Enter ' ~ prop.name ~ '...') }}"
+       {{ 'required' if is_required else '' }}>

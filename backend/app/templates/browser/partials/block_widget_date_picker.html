@@ -1,0 +1,20 @@
+{# Date / datetime picker widget partial #}
+{% set is_datetime = prop.datatype == 'http://www.w3.org/2001/XMLSchema#dateTime' %}
+{% set dt_val = value | default('', true) | string %}
+{% if is_datetime %}
+  {% if '+' in dt_val %}{% set dt_val = dt_val.split('+')[0] %}{% endif %}
+  {% if dt_val.endswith('Z') %}{% set dt_val = dt_val[:-1] %}{% endif %}
+  {% if dt_val and dt_val | length > 16 %}{% set dt_val = dt_val[:16] %}{% endif %}
+{% endif %}
+<div class="bw-date-wrap">
+  <input type="{{ 'datetime-local' if is_datetime else 'date' }}"
+         id="{{ field_id }}"
+         name="{{ input_name }}"
+         class="form-input bw-date-input"
+         value="{{ dt_val }}"
+         {{ 'required' if is_required else '' }}>
+  <button type="button"
+          class="btn btn-sm btn-secondary bw-date-today-btn"
+          data-action="bw-date-today"
+          data-datetime="{{ 'true' if is_datetime else 'false' }}">Today</button>
+</div>

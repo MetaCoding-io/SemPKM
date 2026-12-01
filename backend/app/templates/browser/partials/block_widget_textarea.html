@@ -1,0 +1,7 @@
+{# Multi-line textarea widget partial #}
+<textarea id="{{ field_id }}"
+          name="{{ input_name }}"
+          class="form-input form-textarea bw-textarea"
+          rows="{{ widget_options.get('rows', 4) }}"
+          placeholder="{{ widget_options.get('placeholder', 'Enter ' ~ prop.name ~ '...') }}"
+          {{ 'required' if is_required else '' }}>{{ value | default('', true) }}</textarea>

@@ -1,0 +1,41 @@
+{# Reference autocomplete widget partial for sh:class links #}
+{% set cur_val = value | default('', true) | string %}
+{% set ref_display = (ref_labels.get(cur_val) if ref_labels and cur_val else none) or cur_val %}
+<div class="reference-field bw-ref-wrap">
+  <div class="bw-ref-input-row">
+    <input type="text"
+           name="q"
+           id="input-{{ field_id }}-search"
+           class="form-input reference-search bw-ref-search"
+           role="combobox"
+           aria-autocomplete="list"
+           aria-expanded="false"
+           aria-controls="suggestions-{{ field_id }}"
+           placeholder="Search {{ prop.name }}..."
+           value="{{ ref_display }}"
+           autocomplete="off"
+           data-widget-ignore="true"
+           data-field-id="{{ field_id }}"
+           data-index=""
+           hx-get="/browser/search?type={{ (prop.target_class or '') | urlencode }}"
+           hx-trigger="input changed delay:300ms"
+           hx-target="#suggestions-{{ field_id }}"
+           hx-swap="innerHTML"
+           hx-vals='{"field_id": "{{ field_id }}", "index": null}'>
+    <button type="button"
+            class="btn-icon bw-ref-clear-btn"
+            title="Clear reference"
+            aria-label="Clear {{ prop.name }}"
+            data-action="bw-clear-reference"
+            data-field-id="{{ field_id }}">
+      <i data-lucide="x" aria-hidden="true"></i>
+    </button>
+  </div>
+  <input type="hidden"
+         id="input-{{ field_id }}-hidden"
+         name="{{ input_name }}"
+         value="{{ cur_val }}">
+  <div id="suggestions-{{ field_id }}"
+       class="suggestions-dropdown"
+       role="listbox"></div>
+</div>

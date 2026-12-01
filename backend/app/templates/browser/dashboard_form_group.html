@@ -1,15 +1,18 @@
 {# Dashboard form-group block template.
 
    Renders multiple SHACL sub-forms (one per slot) and a combined submit
-   button. Each slot's form is loaded via htmx from /browser/objects/new.
-   The "Create All" button invokes window._submitFormGroup() which collects
-   all sub-form data and POSTs a batch command payload to /api/commands.
+   button. Curated slots (with fields, widgets, widget_options, or defaults)
+   load from /browser/dashboard/{id}/block/{idx}/slot/{name}; plain slots
+   load from /browser/objects/new. Repeatable slots support adding/removing
+   child rows dynamically before atomic batch submission.
 
    Context:
      dashboard_id: str — UUID of the parent dashboard
      block_index: int — block index within the dashboard
-     slots: list[dict] — [{name, target_class}, ...]
+     slots: list[dict] — [{name, target_class, label?, col_span?, repeatable?, min_rows?, max_rows?, fields?, widgets?, widget_options?, defaults?}, ...]
      edges: list[dict] — [{source_slot, target_slot, predicate}, ...]
+     submit_label: str? — optional submit button label (default "Create All")
+     columns: int? — optional grid columns (default 2)
 #}
 
 <div class="form-group-block"
@@ -17,27 +20,82 @@
      data-block-index="{{ block_index }}"
      data-edges='{{ edges | tojson }}'>
 
-  {% for slot in slots %}
-  <div class="form-group-slot"
-       data-slot="{{ slot.name }}"
-       data-slot-index="{{ loop.index0 }}"
-       data-target-class="{{ slot.target_class }}"
-       hx-get="/browser/objects/new?type={{ slot.target_class | urlencode }}"
-       hx-trigger="load"
-       hx-swap="innerHTML">
-    <div class="form-group-slot-header">
-      <span class="form-group-slot-label">{{ slot.name | capitalize }}</span>
+  {% if slots %}
+  <div class="fg-grid" data-columns="{{ columns | default(2) }}">
+    {% for slot in slots %}
+    {% set is_curated = (slot.get('fields') is not none) or (slot.get('widgets')) or (slot.get('defaults')) or (slot.get('widget_options')) %}
+    {% set is_repeatable = slot.get('repeatable', false) %}
+    {% set col_span = slot.get('col_span', 1) %}
+    {% set slot_url = ('/browser/dashboard/' ~ dashboard_id ~ '/block/' ~ block_index ~ '/slot/' ~ (slot.name | urlencode)) if is_curated else ('/browser/objects/new?type=' ~ (slot.target_class | urlencode)) %}
+    {% set min_rows = slot.get('min_rows', 1) %}
+    {% set max_rows = slot.get('max_rows', 20) %}
+
+    <div class="form-group-slot{{ ' form-group-slot--span-2' if col_span == 2 else '' }}"
+         data-slot="{{ slot.name }}"
+         data-slot-index="{{ loop.index0 }}"
+         data-target-class="{{ slot.target_class }}"
+         data-col-span="{{ col_span }}"
+         data-repeatable="{{ 'true' if is_repeatable else 'false' }}"
+         data-min-rows="{{ min_rows }}"
+         data-max-rows="{{ max_rows }}"
+         data-slot-url="{{ slot_url }}"
+         {% if not is_repeatable %}
+         hx-get="{{ slot_url }}"
+         hx-trigger="load"
+         hx-swap="innerHTML"
+         {% endif %}>
+      <div class="form-group-slot-header">
+        <span class="form-group-slot-label">{{ slot.label if slot.get('label') else (slot.name | capitalize) }}</span>
+        {% if is_repeatable %}
+        <span class="form-group-slot-badge">Repeatable</span>
+        <button type="button"
+                class="btn btn-sm btn-secondary form-group-add-row-btn"
+                data-action="fg-add-row"
+                data-slot="{{ slot.name }}">
+          <i data-lucide="plus" aria-hidden="true"></i>
+          Add Row
+        </button>
+        {% endif %}
+      </div>
+
+      {% if is_repeatable %}
+      <div class="form-group-repeatable-rows">
+        {% set initial_rows = min_rows if min_rows > 0 else 1 %}
+        {% for row_idx in range(initial_rows) %}
+        <div class="form-group-slot-row" data-row-index="{{ row_idx }}">
+          <div class="form-group-row-header">
+            <span class="form-group-row-label">Row {{ row_idx + 1 }}</span>
+            <button type="button"
+                    class="btn-icon form-group-remove-row-btn"
+                    title="Remove row"
+                    aria-label="Remove row {{ row_idx + 1 }}"
+                    data-action="fg-remove-row">
+              <i data-lucide="trash-2" aria-hidden="true"></i>
+            </button>
+          </div>
+          <div class="form-group-row-body"
+               hx-get="{{ slot_url }}{{ '&' if '?' in slot_url else '?' }}row_index={{ row_idx }}"
+               hx-trigger="load"
+               hx-swap="innerHTML">
+            <div class="dashboard-block-loading">Loading form…</div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="dashboard-block-loading">Loading form…</div>
+      {% endif %}
     </div>
-    <div class="dashboard-block-loading">Loading form…</div>
+    {% endfor %}
   </div>
-  {% endfor %}
+  {% endif %}
 
   <div class="form-group-actions">
     <button type="button"
             class="btn btn-primary form-group-submit"
             data-action="submit-form-group">
-      <i data-lucide="plus-circle"></i>
-      Create All
+      <i data-lucide="plus-circle" aria-hidden="true"></i>
+      {{ submit_label if submit_label else 'Create All' }}
     </button>
   </div>
 

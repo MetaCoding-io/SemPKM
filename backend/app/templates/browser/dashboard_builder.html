@@ -40,10 +40,30 @@
       <button type="button" class="btn-primary" id="builder-save-btn" data-action="call" data-fn="_builderSave">
         <i data-lucide="save"></i> Save Dashboard
       </button>
+      <button type="button" class="btn-secondary" data-action="call" data-fn="_builderToggleImportRdf">
+        <i data-lucide="file-up"></i> Import RDF
+      </button>
       <button type="button" class="btn-secondary" data-action="call" data-fn="_builderCancel">
         Cancel
       </button>
       <span class="builder-saving-indicator" id="builder-saving" style="display:none;">Saving...</span>
+    </div>
+
+    <div id="builder-import-rdf-panel" class="builder-import-rdf-panel" style="display:none;">
+      <div class="form-field">
+        <label for="builder-rdf-input">Paste Turtle or JSON-LD Dashboard RDF</label>
+        <textarea id="builder-rdf-input" rows="5" placeholder="@prefix sempkm: <urn:sempkm:> .&#10;@prefix dcterms: <http://purl.org/dc/terms/> ."></textarea>
+      </div>
+      <div class="form-actions">
+        <select id="builder-rdf-format" class="block-config-select">
+          <option value="auto">Auto-detect</option>
+          <option value="turtle">Turtle</option>
+          <option value="json-ld">JSON-LD</option>
+        </select>
+        <button type="button" class="btn-primary" id="builder-import-rdf-submit" data-action="call" data-fn="_builderImportRdf">
+          Import &amp; Open
+        </button>
+      </div>
     </div>
   </div>
 
@@ -83,6 +103,7 @@
 
   var blockTypes = {{ block_types | tojson }};
   var validBlockTypes = {{ valid_block_types | tojson }};
+  var widgetCatalog = {{ (widget_catalog if widget_catalog is defined else []) | tojson }};
   var existingBlocks = {{ (dashboard.blocks if dashboard else []) | tojson }};
   var widgetCounter = 0;
 
@@ -209,25 +230,143 @@
           '<option value="right"' + (config.align === 'right' ? ' selected' : '') + '>Right</option>' +
           '</select></div>' +
           '</div>';
+      case 'kpi-progress':
+        var th = config.thresholds || {};
+        return '<div class="block-config-fields">' +
+          '<div class="form-field"><label>SPARQL Query</label>' +
+          '<textarea class="block-config-textarea" data-key="query" rows="3" placeholder="SELECT (COUNT(*) AS ?count) WHERE { ?s a ?type }">' +
+          escapeHtml(config.query || '') + '</textarea>' +
+          '<small class="field-help">Query should return a single numeric value.</small></div>' +
+          '<div class="form-field"><label>Label</label>' +
+          '<input type="text" class="block-config-input" data-key="label" placeholder="e.g. Sprint Completion" value="' +
+          escapeAttr(config.label || '') + '"></div>' +
+          '<div class="form-field"><label>Target</label>' +
+          '<input type="number" class="block-config-input" data-key="target" step="any" min="1" placeholder="100" value="' +
+          escapeAttr(config.target !== undefined ? String(config.target) : '100') + '"></div>' +
+          '<div class="form-field"><label>Unit</label>' +
+          '<input type="text" class="block-config-input" data-key="unit" placeholder="e.g. tasks, pts, %" value="' +
+          escapeAttr(config.unit || '') + '"></div>' +
+          '<div class="form-field"><label>Icon</label>' +
+          '<input type="text" class="block-config-input" data-key="icon" placeholder="e.g. gauge, target, check-circle" value="' +
+          escapeAttr(config.icon || 'gauge') + '"></div>' +
+          '<div class="form-field"><label>Thresholds (% Warn / % OK)</label>' +
+          '<div class="kpi-threshold-inputs">' +
+          '<input type="number" class="block-config-input" data-kpi-warn min="0" max="100" placeholder="Warn %" value="' +
+          escapeAttr(th.warn !== undefined ? String(th.warn) : '40') + '">' +
+          '<input type="number" class="block-config-input" data-kpi-ok min="0" max="100" placeholder="OK %" value="' +
+          escapeAttr(th.ok !== undefined ? String(th.ok) : '80') + '">' +
+          '</div></div>' +
+          '</div>';
+      case 'action-bar':
+        return _getActionBarConfigHTML(config);
       default:
         return '';
     }
   }
 
+  // ------ action-bar config builder ------
+
+  function _abButtonRowHTML(btn) {
+    btn = btn || {};
+    var act = btn.action || 'open-create-form';
+    var variant = btn.variant || 'secondary';
+    return '<div class="ab-btn-row">' +
+      '<input type="text" class="ab-btn-label" data-ab-label placeholder="Label (e.g. New Task)" value="' + escapeAttr(btn.label || '') + '">' +
+      '<select class="ab-btn-action" data-ab-action>' +
+        '<option value="open-create-form"' + (act === 'open-create-form' ? ' selected' : '') + '>Create Form</option>' +
+        '<option value="open-dashboard"' + (act === 'open-dashboard' ? ' selected' : '') + '>Open Dashboard</option>' +
+        '<option value="open-view"' + (act === 'open-view' ? ' selected' : '') + '>Open View</option>' +
+        '<option value="open-workflow"' + (act === 'open-workflow' ? ' selected' : '') + '>Open Workflow</option>' +
+        '<option value="open-quick-capture"' + (act === 'open-quick-capture' ? ' selected' : '') + '>Quick Capture</option>' +
+        '<option value="open-url"' + (act === 'open-url' ? ' selected' : '') + '>Open URL</option>' +
+      '</select>' +
+      '<input type="text" class="ab-btn-target" data-ab-target placeholder="Target IRI / ID / URL" value="' + escapeAttr(btn.target || '') + '">' +
+      '<input type="text" class="ab-btn-icon" data-ab-icon placeholder="Icon" value="' + escapeAttr(btn.icon || '') + '">' +
+      '<select class="ab-btn-variant" data-ab-variant>' +
+        '<option value="primary"' + (variant === 'primary' ? ' selected' : '') + '>Primary</option>' +
+        '<option value="secondary"' + (variant === 'secondary' ? ' selected' : '') + '>Secondary</option>' +
+        '<option value="ghost"' + (variant === 'ghost' ? ' selected' : '') + '>Ghost</option>' +
+      '</select>' +
+      '<button type="button" class="btn-icon fg-remove-btn" title="Remove button" data-action="remove-parent" data-target=".ab-btn-row">' +
+        '<i data-lucide="x"></i></button>' +
+    '</div>';
+  }
+
+  function _getActionBarConfigHTML(config) {
+    config = config || {};
+    var buttons = config.buttons || [];
+    var rowsHTML = '';
+    buttons.forEach(function(b) { rowsHTML += _abButtonRowHTML(b); });
+    return '<div class="block-config-fields ab-config">' +
+      '<div class="form-field"><label>Title (optional)</label>' +
+      '<input type="text" class="block-config-input" data-key="title" placeholder="Quick Actions" value="' +
+      escapeAttr(config.title || '') + '"></div>' +
+      '<div class="form-field"><label>Alignment</label>' +
+      '<select class="block-config-select" data-key="align">' +
+        '<option value="left"' + (config.align === 'left' || !config.align ? ' selected' : '') + '>Left</option>' +
+        '<option value="center"' + (config.align === 'center' ? ' selected' : '') + '>Center</option>' +
+        '<option value="right"' + (config.align === 'right' ? ' selected' : '') + '>Right</option>' +
+      '</select></div>' +
+      '<div class="form-field"><label>Buttons</label>' +
+      '<div class="ab-buttons-list">' + rowsHTML + '</div>' +
+      '<button type="button" class="fg-add-btn" data-action="call" data-fn="_abAddButton" data-pass-el="true"><i data-lucide="plus"></i> Add Button</button>' +
+      '</div></div>';
+  }
+
+  window.SemPKM._abAddButton = function(btnEl) {
+    var cfg = btnEl ? btnEl.closest('.ab-config') : null;
+    var list = cfg ? cfg.querySelector('.ab-buttons-list') : null;
+    if (!list) return;
+    var tmp = document.createElement('div');
+    tmp.innerHTML = _abButtonRowHTML({});
+    var row = tmp.firstChild;
+    list.appendChild(row);
+    if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: [row] });
+  };
+
   // ------ form-group config builder ------
+
+  function _fgSlotStateJSON(slot) {
+    return JSON.stringify({
+      fields: slot.fields || null,
+      widgets: slot.widgets || {},
+      defaults: slot.defaults || {},
+      widget_options: slot.widget_options || {}
+    });
+  }
 
   function _fgSlotRowHTML(slot) {
     slot = slot || {};
+    var colSpan = slot.col_span === 2 ? 2 : 1;
+    var repeatable = !!slot.repeatable;
+    var stateJson = _fgSlotStateJSON(slot);
     return '<div class="fg-slot-row">' +
-      '<input type="text" class="fg-slot-name" data-fg-slot-name placeholder="Slot name (e.g. note)" value="' + escapeAttr(slot.name || '') + '">' +
-      '<div class="reference-field fg-slot-class-field">' +
-        '<input type="text" class="reference-search builder-class-search fg-slot-class-search" placeholder="Search classes..." autocomplete="off" data-input-action="call" data-input-fn="_builderClassSearch" data-pass-el="true"' +
-        (slot.target_class ? ' value="' + escapeAttr(slot.target_class) + '"' : '') + '>' +
-        '<input type="hidden" data-fg-slot-class value="' + escapeAttr(slot.target_class || '') + '">' +
-        '<div class="suggestions-dropdown builder-suggestions"></div>' +
+      '<div class="fg-slot-main-line">' +
+        '<input type="text" class="fg-slot-name" data-fg-slot-name placeholder="Slot name (e.g. project)" value="' + escapeAttr(slot.name || '') + '">' +
+        '<div class="reference-field fg-slot-class-field">' +
+          '<input type="text" class="reference-search builder-class-search fg-slot-class-search" placeholder="Search classes..." autocomplete="off" data-input-action="call" data-input-fn="_builderClassSearch" data-pass-el="true"' +
+          (slot.target_class ? ' value="' + escapeAttr(slot.target_class) + '"' : '') + '>' +
+          '<input type="hidden" data-fg-slot-class value="' + escapeAttr(slot.target_class || '') + '">' +
+          '<div class="suggestions-dropdown builder-suggestions"></div>' +
+        '</div>' +
+        '<button type="button" class="btn-icon fg-remove-btn" title="Remove slot" data-action="remove-parent" data-target=".fg-slot-row" data-after-fn="_fgSyncEdgeDropdowns">' +
+          '<i data-lucide="x"></i></button>' +
       '</div>' +
-      '<button type="button" class="btn-icon fg-remove-btn" title="Remove slot" data-action="remove-parent" data-target=".fg-slot-row" data-after-fn="_fgSyncEdgeDropdowns">' +
-        '<i data-lucide="x"></i></button>' +
+      '<div class="fg-slot-options-line">' +
+        '<input type="text" class="fg-slot-label-input" data-fg-slot-label placeholder="Display label (optional)" value="' + escapeAttr(slot.label || '') + '">' +
+        '<select class="fg-slot-col-span" data-fg-slot-col-span title="Column span">' +
+          '<option value="1"' + (colSpan === 1 ? ' selected' : '') + '>1 col</option>' +
+          '<option value="2"' + (colSpan === 2 ? ' selected' : '') + '>2 cols</option>' +
+        '</select>' +
+        '<label class="checkbox-label fg-slot-repeatable-label">' +
+          '<input type="checkbox" data-fg-slot-repeatable' + (repeatable ? ' checked' : '') + '> Repeatable' +
+        '</label>' +
+        '<button type="button" class="fg-add-btn fg-configure-fields-btn" data-action="call" data-fn="_fgLoadSlotFields" data-pass-el="true">' +
+          '<i data-lucide="sliders-horizontal"></i> Fields &amp; Widgets' +
+        '</button>' +
+      '</div>' +
+      '<input type="hidden" data-fg-slot-state value="' + escapeAttr(stateJson) + '">' +
+      '<div class="fg-slot-fields-panel" style="display:none;"></div>' +
     '</div>';
   }
 
@@ -236,9 +375,11 @@
     slotNames = slotNames || [];
     var srcOpts = '<option value="">— source —</option>';
     var tgtOpts = '<option value="">— target —</option>';
+    var eSrc = edge.source_slot || edge.source || '';
+    var eTgt = edge.target_slot || edge.target || '';
     slotNames.forEach(function(n) {
-      srcOpts += '<option value="' + escapeAttr(n) + '"' + (edge.source_slot === n ? ' selected' : '') + '>' + escapeHtml(n) + '</option>';
-      tgtOpts += '<option value="' + escapeAttr(n) + '"' + (edge.target_slot === n ? ' selected' : '') + '>' + escapeHtml(n) + '</option>';
+      srcOpts += '<option value="' + escapeAttr(n) + '"' + (eSrc === n ? ' selected' : '') + '>' + escapeHtml(n) + '</option>';
+      tgtOpts += '<option value="' + escapeAttr(n) + '"' + (eTgt === n ? ' selected' : '') + '>' + escapeHtml(n) + '</option>';
     });
     return '<div class="fg-edge-row">' +
       '<select class="fg-edge-source" data-fg-edge-source>' + srcOpts + '</select>' +
@@ -263,35 +404,166 @@
 
     return '<div class="block-config-fields fg-config">' +
       '<div class="form-field">' +
+        '<label>Submit Button Label</label>' +
+        '<input type="text" class="block-config-input" data-fg-submit-label placeholder="Create All" value="' + escapeAttr(config.submit_label || '') + '">' +
+      '</div>' +
+      '<div class="form-field">' +
         '<label>Slots</label>' +
-        '<div id="fg-slots-list">' + slotsHTML + '</div>' +
-        '<button type="button" class="fg-add-btn" data-action="call" data-fn="_fgAddSlot"><i data-lucide="plus"></i> Add Slot</button>' +
+        '<div id="fg-slots-list" class="fg-slots-list">' + slotsHTML + '</div>' +
+        '<button type="button" class="fg-add-btn" data-action="call" data-fn="_fgAddSlot" data-pass-el="true"><i data-lucide="plus"></i> Add Slot</button>' +
       '</div>' +
       '<div class="form-field">' +
         '<label>Edges</label>' +
-        '<div id="fg-edges-list">' + edgesHTML + '</div>' +
-        '<button type="button" class="fg-add-btn" data-action="call" data-fn="_fgAddEdge"><i data-lucide="plus"></i> Add Edge</button>' +
+        '<div id="fg-edges-list" class="fg-edges-list">' + edgesHTML + '</div>' +
+        '<button type="button" class="fg-add-btn" data-action="call" data-fn="_fgAddEdge" data-pass-el="true"><i data-lucide="plus"></i> Add Edge</button>' +
       '</div>' +
     '</div>';
   }
 
-  window.SemPKM._fgAddSlot = function() {
-    var list = document.getElementById('fg-slots-list');
+  function _fgRenderFieldsPanel(slotRow, shaclFields) {
+    var panel = slotRow.querySelector('.fg-slot-fields-panel');
+    var stateInput = slotRow.querySelector('[data-fg-slot-state]');
+    if (!panel || !stateInput) return;
+    var state = { fields: null, widgets: {}, defaults: {}, widget_options: {} };
+    try { state = JSON.parse(stateInput.value || '{}'); } catch (_) {}
+
+    if (!shaclFields || !shaclFields.length) {
+      panel.innerHTML = '<small class="field-help">No SHACL fields found for this class.</small>';
+      panel.style.display = 'block';
+      return;
+    }
+
+    var selectedSet = Array.isArray(state.fields) ? state.fields : null;
+    // Order: curated fields first, then remaining SHACL fields
+    var byPath = {};
+    shaclFields.forEach(function(f) { byPath[f.path] = f; });
+    var ordered = [];
+    if (selectedSet) {
+      selectedSet.forEach(function(p) { if (byPath[p]) ordered.push(byPath[p]); });
+      shaclFields.forEach(function(f) {
+        if (selectedSet.indexOf(f.path) === -1) ordered.push(f);
+      });
+    } else {
+      ordered = shaclFields.slice();
+    }
+
+    var html = '<div class="fg-fields-list">';
+    ordered.forEach(function(f) {
+      var included = selectedSet ? (selectedSet.indexOf(f.path) !== -1) : true;
+      var curWidget = (state.widgets && state.widgets[f.path]) || '';
+      var curDefault = (state.defaults && state.defaults[f.path] !== undefined) ? String(state.defaults[f.path]) : '';
+      var widgetOpts = '<option value="">Auto (' + escapeHtml(f.default_widget) + ')</option>';
+      (f.compatible_widgets || []).forEach(function(wName) {
+        widgetOpts += '<option value="' + escapeAttr(wName) + '"' + (curWidget === wName ? ' selected' : '') + '>' + escapeHtml(wName) + '</option>';
+      });
+
+      html += '<div class="fg-field-config-row" data-field-path="' + escapeAttr(f.path) + '">' +
+        '<label class="checkbox-label fg-field-include-label">' +
+          '<input type="checkbox" class="fg-field-include"' + (included ? ' checked' : '') + '> ' +
+          escapeHtml(f.name) +
+        '</label>' +
+        '<select class="fg-field-widget" title="Widget override">' + widgetOpts + '</select>' +
+        '<input type="text" class="fg-field-default" placeholder="Default" value="' + escapeAttr(curDefault) + '">' +
+        '<button type="button" class="btn-icon fg-field-move-btn" title="Move up" data-action="call" data-fn="_fgMoveField" data-pass-el="true" data-arg0="up"><i data-lucide="arrow-up"></i></button>' +
+        '<button type="button" class="btn-icon fg-field-move-btn" title="Move down" data-action="call" data-fn="_fgMoveField" data-pass-el="true" data-arg0="down"><i data-lucide="arrow-down"></i></button>' +
+      '</div>';
+    });
+    html += '</div>';
+    panel.innerHTML = html;
+    panel.style.display = 'block';
+    if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: [panel] });
+  }
+
+  function _fgSyncSlotStateFromPanel(slotRow) {
+    var panel = slotRow.querySelector('.fg-slot-fields-panel');
+    var stateInput = slotRow.querySelector('[data-fg-slot-state]');
+    if (!panel || !stateInput || panel.style.display === 'none') return;
+    var rows = panel.querySelectorAll('.fg-field-config-row');
+    if (!rows.length) return;
+    var prevState = {};
+    try { prevState = JSON.parse(stateInput.value || '{}'); } catch (_) {}
+    var fields = [];
+    var widgets = {};
+    var defaults = {};
+    rows.forEach(function(r) {
+      var path = r.dataset.fieldPath;
+      if (!path) return;
+      var chk = r.querySelector('.fg-field-include');
+      if (chk && chk.checked) fields.push(path);
+      var wSel = r.querySelector('.fg-field-widget');
+      if (wSel && wSel.value) widgets[path] = wSel.value;
+      var dInp = r.querySelector('.fg-field-default');
+      if (dInp && dInp.value !== '') defaults[path] = dInp.value;
+    });
+    stateInput.value = JSON.stringify({
+      fields: fields,
+      widgets: widgets,
+      defaults: defaults,
+      widget_options: prevState.widget_options || {}
+    });
+  }
+
+  window.SemPKM._fgLoadSlotFields = function(btnEl) {
+    var slotRow = btnEl ? btnEl.closest('.fg-slot-row') : null;
+    if (!slotRow) return;
+    var panel = slotRow.querySelector('.fg-slot-fields-panel');
+    if (panel && panel.style.display === 'block' && panel.querySelector('.fg-fields-list')) {
+      _fgSyncSlotStateFromPanel(slotRow);
+      panel.style.display = 'none';
+      return;
+    }
+    var hiddenClass = slotRow.querySelector('[data-fg-slot-class]');
+    var searchInput = slotRow.querySelector('.fg-slot-class-search');
+    var typeIri = (hiddenClass && hiddenClass.value.trim()) || (searchInput && searchInput.value.trim()) || '';
+    if (hiddenClass && !hiddenClass.value && typeIri) hiddenClass.value = typeIri;
+    if (!typeIri) {
+      if (panel) {
+        panel.innerHTML = '<small class="field-help">Select a target class IRI first.</small>';
+        panel.style.display = 'block';
+      }
+      return;
+    }
+    apiFetch('/browser/dashboard/shapes/fields?type=' + encodeURIComponent(typeIri), { silent: true })
+      .then(function(r) { return r.json(); })
+      .then(function(data) { _fgRenderFieldsPanel(slotRow, data.fields || []); })
+      .catch(function() {
+        if (panel) {
+          panel.innerHTML = '<small class="field-help">Failed to load SHACL fields.</small>';
+          panel.style.display = 'block';
+        }
+      });
+  };
+
+  window.SemPKM._fgMoveField = function(btnEl, dir) {
+    var row = btnEl ? btnEl.closest('.fg-field-config-row') : null;
+    var slotRow = btnEl ? btnEl.closest('.fg-slot-row') : null;
+    if (!row || !row.parentElement) return;
+    if (dir === 'up' && row.previousElementSibling) {
+      row.parentElement.insertBefore(row, row.previousElementSibling);
+    } else if (dir === 'down' && row.nextElementSibling) {
+      row.parentElement.insertBefore(row.nextElementSibling, row);
+    }
+    if (slotRow) _fgSyncSlotStateFromPanel(slotRow);
+  };
+
+  window.SemPKM._fgAddSlot = function(btnEl) {
+    var cfg = btnEl && btnEl.closest ? btnEl.closest('.fg-config') : null;
+    var list = (cfg && cfg.querySelector('.fg-slots-list')) || document.getElementById('fg-slots-list');
     if (!list) return;
     var tmp = document.createElement('div');
     tmp.innerHTML = _fgSlotRowHTML({});
     var row = tmp.firstChild;
     list.appendChild(row);
     if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: [row] });
-    // Bind name change → sync edge dropdowns
     var nameInput = row.querySelector('.fg-slot-name');
     if (nameInput) nameInput.addEventListener('input', SemPKM._fgSyncEdgeDropdowns);
   };
 
-  window.SemPKM._fgAddEdge = function() {
-    var list = document.getElementById('fg-edges-list');
+  window.SemPKM._fgAddEdge = function(btnEl) {
+    var cfg = btnEl && btnEl.closest ? btnEl.closest('.fg-config') : null;
+    var list = (cfg && cfg.querySelector('.fg-edges-list')) || document.getElementById('fg-edges-list');
     if (!list) return;
-    var slotNames = _fgCurrentSlotNames();
+    var slotNames = _fgCurrentSlotNames(cfg);
     var tmp = document.createElement('div');
     tmp.innerHTML = _fgEdgeRowHTML({}, slotNames);
     var row = tmp.firstChild;
@@ -299,9 +571,10 @@
     if (typeof lucide !== 'undefined') lucide.createIcons({ nodes: [row] });
   };
 
-  function _fgCurrentSlotNames() {
+  function _fgCurrentSlotNames(scopeEl) {
+    var root = scopeEl || document;
     var names = [];
-    document.querySelectorAll('#fg-slots-list .fg-slot-name').forEach(function(el) {
+    root.querySelectorAll('.fg-slots-list .fg-slot-name').forEach(function(el) {
       var n = el.value.trim();
       if (n) names.push(n);
     });
@@ -309,20 +582,22 @@
   }
 
   window.SemPKM._fgSyncEdgeDropdowns = function() {
-    var slotNames = _fgCurrentSlotNames();
-    document.querySelectorAll('#fg-edges-list .fg-edge-row').forEach(function(row) {
-      ['fg-edge-source', 'fg-edge-target'].forEach(function(cls) {
-        var sel = row.querySelector('.' + cls);
-        if (!sel) return;
-        var cur = sel.value;
-        var placeholder = cls === 'fg-edge-source' ? '— source —' : '— target —';
-        sel.innerHTML = '<option value="">' + placeholder + '</option>';
-        slotNames.forEach(function(n) {
-          var opt = document.createElement('option');
-          opt.value = n;
-          opt.textContent = n;
-          if (n === cur) opt.selected = true;
-          sel.appendChild(opt);
+    document.querySelectorAll('.fg-config').forEach(function(cfg) {
+      var slotNames = _fgCurrentSlotNames(cfg);
+      cfg.querySelectorAll('.fg-edges-list .fg-edge-row').forEach(function(row) {
+        ['fg-edge-source', 'fg-edge-target'].forEach(function(cls) {
+          var sel = row.querySelector('.' + cls);
+          if (!sel) return;
+          var cur = sel.value;
+          var placeholder = cls === 'fg-edge-source' ? '— source —' : '— target —';
+          sel.innerHTML = '<option value="">' + placeholder + '</option>';
+          slotNames.forEach(function(n) {
+            var opt = document.createElement('option');
+            opt.value = n;
+            opt.textContent = n;
+            if (n === cur) opt.selected = true;
+            sel.appendChild(opt);
+          });
         });
       });
     });
@@ -601,26 +876,90 @@
           if (configEl.checked) block.config[key] = true;
         } else {
           var val = configEl.value || '';
-          if (val) block.config[key] = val;
+          if (val) {
+            if (configEl.type === 'number') {
+              var num = Number(val);
+              if (!isNaN(num)) block.config[key] = num;
+            } else {
+              block.config[key] = val;
+            }
+          }
         }
       });
 
-      // Special collection for form-group: slots + edges arrays
+      // Special collection for kpi-progress thresholds
+      if (typeName === 'kpi-progress') {
+        var warnEl = el.querySelector('[data-kpi-warn]');
+        var okEl = el.querySelector('[data-kpi-ok]');
+        var thresholds = {};
+        if (warnEl && warnEl.value !== '' && !isNaN(Number(warnEl.value))) {
+          thresholds.warn = Number(warnEl.value);
+        }
+        if (okEl && okEl.value !== '' && !isNaN(Number(okEl.value))) {
+          thresholds.ok = Number(okEl.value);
+        }
+        if (Object.keys(thresholds).length > 0) {
+          block.config.thresholds = thresholds;
+        }
+      }
+
+      // Special collection for action-bar buttons
+      if (typeName === 'action-bar') {
+        var abButtons = [];
+        el.querySelectorAll('.ab-btn-row').forEach(function(row) {
+          var bLabel = ((row.querySelector('[data-ab-label]') || {}).value || '').trim();
+          var bAction = ((row.querySelector('[data-ab-action]') || {}).value || '').trim();
+          var bTarget = ((row.querySelector('[data-ab-target]') || {}).value || '').trim();
+          var bIcon = ((row.querySelector('[data-ab-icon]') || {}).value || '').trim();
+          var bVariant = ((row.querySelector('[data-ab-variant]') || {}).value || 'secondary').trim();
+          if (bLabel && bAction) {
+            var btnObj = { label: bLabel, action: bAction, variant: bVariant };
+            if (bTarget) btnObj.target = bTarget;
+            if (bIcon) btnObj.icon = bIcon;
+            abButtons.push(btnObj);
+          }
+        });
+        block.config.buttons = abButtons;
+      }
+
+      // Special collection for form-group: enhanced slots + edges arrays
       if (typeName === 'form-group') {
         var fgSlots = [];
-        el.querySelectorAll('#fg-slots-list .fg-slot-row').forEach(function(row) {
-          var name = (row.querySelector('[data-fg-slot-name]') || {}).value || '';
-          var targetClass = (row.querySelector('[data-fg-slot-class]') || {}).value || '';
-          if (name) fgSlots.push({ name: name, target_class: targetClass });
+        el.querySelectorAll('.fg-slots-list .fg-slot-row').forEach(function(row) {
+          _fgSyncSlotStateFromPanel(row);
+          var sName = ((row.querySelector('[data-fg-slot-name]') || {}).value || '').trim();
+          var hiddenCls = ((row.querySelector('[data-fg-slot-class]') || {}).value || '').trim();
+          var searchCls = ((row.querySelector('.fg-slot-class-search') || {}).value || '').trim();
+          var targetClass = hiddenCls || searchCls;
+          if (!sName) return;
+          var slotObj = { name: sName, target_class: targetClass };
+          var sLabel = ((row.querySelector('[data-fg-slot-label]') || {}).value || '').trim();
+          if (sLabel) slotObj.label = sLabel;
+          var colSpanVal = parseInt(((row.querySelector('[data-fg-slot-col-span]') || {}).value || '1'), 10);
+          if (colSpanVal === 2) slotObj.col_span = 2;
+          var repChk = row.querySelector('[data-fg-slot-repeatable]');
+          if (repChk && repChk.checked) slotObj.repeatable = true;
+
+          var stateRaw = (row.querySelector('[data-fg-slot-state]') || {}).value || '{}';
+          try {
+            var parsedState = JSON.parse(stateRaw);
+            if (Array.isArray(parsedState.fields)) slotObj.fields = parsedState.fields;
+            if (parsedState.widgets && Object.keys(parsedState.widgets).length) slotObj.widgets = parsedState.widgets;
+            if (parsedState.defaults && Object.keys(parsedState.defaults).length) slotObj.defaults = parsedState.defaults;
+            if (parsedState.widget_options && Object.keys(parsedState.widget_options).length) slotObj.widget_options = parsedState.widget_options;
+          } catch (_) {}
+          fgSlots.push(slotObj);
         });
         var fgEdges = [];
-        el.querySelectorAll('#fg-edges-list .fg-edge-row').forEach(function(row) {
+        el.querySelectorAll('.fg-edges-list .fg-edge-row').forEach(function(row) {
           var src = (row.querySelector('[data-fg-edge-source]') || {}).value || '';
           var tgt = (row.querySelector('[data-fg-edge-target]') || {}).value || '';
           var pred = (row.querySelector('[data-fg-edge-pred]') || {}).value || '';
           if (src && tgt && pred) fgEdges.push({ source_slot: src, target_slot: tgt, predicate: pred });
         });
         block.config = { slots: fgSlots, edges: fgEdges };
+        var submitLbl = ((el.querySelector('[data-fg-submit-label]') || {}).value || '').trim();
+        if (submitLbl) block.config.submit_label = submitLbl;
       }
 
       blocks.push(block);
@@ -681,6 +1020,51 @@
     .finally(function() {
       saveBtn.disabled = false;
       if (savingIndicator) savingIndicator.style.display = 'none';
+    });
+  };
+
+  window.SemPKM._builderToggleImportRdf = function() {
+    var panel = document.getElementById('builder-import-rdf-panel');
+    if (!panel) return;
+    panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+  };
+
+  window.SemPKM._builderImportRdf = function() {
+    var input = document.getElementById('builder-rdf-input');
+    var fmtSel = document.getElementById('builder-rdf-format');
+    var rdfText = input ? input.value.trim() : '';
+    if (!rdfText) {
+      showError('Paste Turtle or JSON-LD RDF to import.');
+      return;
+    }
+    hideError();
+    apiFetch('/api/dashboards/import-rdf', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        data: rdfText,
+        format: fmtSel ? fmtSel.value : 'auto'
+      }),
+      silent: true
+    })
+    .then(function(resp) {
+      if (!resp.ok) {
+        return resp.json().then(function(e) {
+          throw new Error(e.detail || 'RDF import failed');
+        });
+      }
+      return resp.json();
+    })
+    .then(function(data) {
+      if (window.openDashboardTab) {
+        window.openDashboardTab(data.id, data.name);
+      }
+      if (typeof htmx !== 'undefined') {
+        htmx.trigger(document.body, 'dashboardsRefreshed');
+      }
+    })
+    .catch(function(err) {
+      showError(err.message || 'RDF import failed.');
     });
   };
 
