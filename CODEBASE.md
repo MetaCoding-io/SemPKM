@@ -128,6 +128,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 | `context` | Context awareness: user location/activity/time tracking (feeds mobile + overlay) |
 | `persona` | Workspace persona management (named layout/sidebar/explorer configurations) |
 | `favorites` | Starred objects (SQLAlchemy model) |
+| `hypothesis` | Hypothes.is Web & PDF annotation integration (`backend/app/hypothesis/`: async `httpx` client with incremental pagination + SSRF guard, encrypted per-user config in `UserSetting`, offline fixture sync, W3C `oa:Annotation` / `oa:TextQuoteSelector` / `oa:TextPositionSelector` RDF mapping via `object.upsert` + `sempkm:hypothesisId` dedup, URL/DOI/arXiv auto-linking to `res:Paper`/`zk:Source`/`schema:Article`, one-click Promote to Claim/Evidence) |
 | `task_templates` | RDF-backed reusable task template CRUD |
 | `monitoring` | PostHog error middleware (captures 5xx exceptions) |
 | `health` | Health check endpoint (`GET /api/health`) |

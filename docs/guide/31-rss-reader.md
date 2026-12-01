@@ -295,10 +295,22 @@ The RSS Reader declares these permissions in its manifest:
 
 ---
 
+## Hypothes.is Web & PDF Annotation Integration
+
+SemPKM also includes native **Hypothes.is** annotation sync (`backend/app/hypothesis/`) that brings your web and PDF highlights directly into the knowledge graph and connects them to **RSS Articles**, **Zettelkasten Sources**, and **Research Papers**:
+
+1. **Configure Hypothes.is:** Open **Settings → Hypothes.is** and enter your Hypothes.is personal API token (stored encrypted per-user), username, optional group ID, and API base URL (defaulting to `https://hypothes.is/api`, validated by the outbound SSRF guard).
+2. **Sync Annotations:** Click **Sync Annotations Now** (or call `POST /api/hypothesis/sync`, which also supports an offline fixture JSON payload for air-gapped testing). SemPKM incrementally paginates `/api/search?sort=updated&order=desc` and deduplicates annotations idempotently via `sempkm:hypothesisId`.
+3. **W3C Web Annotation RDF & Auto-Linking:** Each synced highlight is stored through the event-sourced command pipeline as an `oa:Annotation` with `oa:SpecificResource`, `oa:TextQuoteSelector` (`oa:exact`, `oa:prefix`, `oa:suffix`), `oa:TextPositionSelector` (`oa:start`, `oa:end`), `bpkm:tags`, and `res:targetUri`. Annotations whose URL, DOI, or arXiv identifier matches an existing `res:Paper`, `zk:Source`, `schema:Article`, or `rss:Article` are automatically linked via `res:annotatedResource`.
+4. **Promote to Claim / Evidence:** Open any linked `res:Paper` in the **Split-Pane Paper Reader**, switch to the **Annotations** tab in the right pane, and click **Promote to Claim** or **Promote to Evidence** to create event-sourced `res:Claim` / `res:Evidence` objects in one click. See [Research Workflow Model Reference](model-research.md) for the full RDF schema.
+
+---
+
 ## See Also
 
 - [Chapter 30: App Platform](30-app-platform.md) — how the app platform manages apps, lifecycle, and permissions
 - [Chapter 10: Managing Mental Models](10-managing-mental-models.md) — installing and managing the `rss-feeds` model
+- [Research Workflow Model Reference](model-research.md) — `oa:Annotation` schema, Paper Reader, and Claim/Evidence promotion
 
 ---
 

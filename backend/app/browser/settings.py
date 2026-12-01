@@ -49,6 +49,9 @@ async def settings_page(
     api_tokens = await auth_service.list_api_tokens(user.id)
     webdav_endpoint = str(request.base_url).rstrip("/") + "/dav/"
 
+    from app.hypothesis.service import get_hypothesis_config
+    hypothesis_config = await get_hypothesis_config(user.id, db)
+
     context = {
         "request": request,
         "categories": dict(categories),
@@ -56,6 +59,7 @@ async def settings_page(
         "resolved": resolved,
         "all_settings": all_settings,
         "llm_config": llm_config,
+        "hypothesis_config": hypothesis_config,
         "user": user,
         "api_tokens": api_tokens,
         "webdav_endpoint": webdav_endpoint,

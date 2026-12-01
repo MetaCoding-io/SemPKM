@@ -504,8 +504,10 @@
     });
     var claimForm = document.getElementById('reader-claim-form-' + safeId);
     var evForm = document.getElementById('reader-evidence-form-' + safeId);
+    var annPanel = document.getElementById('reader-annotations-panel-' + safeId);
     if (claimForm) claimForm.hidden = mode !== 'claim';
     if (evForm) evForm.hidden = mode !== 'evidence';
+    if (annPanel) annPanel.hidden = mode !== 'annotations';
   }
 
   function useSelectionAsQuote(safeId) {
@@ -744,6 +746,148 @@
   }
 
   // -------------------------------------------------------------------------
+  // 2b. Hypothes.is Annotation Sidebar & One-Click Claim/Evidence Promotion
+  // -------------------------------------------------------------------------
+
+  async function _refreshAnnotationsPanel(safeId, paperIri) {
+    var host = document.getElementById('reader-annotations-panel-' + safeId);
+    if (!host) return;
+    var fetchFn = _getApiFetch();
+    var url =
+      '/browser/hypothesis/paper-annotations?iri=' +
+      encodeURIComponent(paperIri) +
+      '&safe_id=' +
+      encodeURIComponent(safeId);
+    var resp = await fetchFn(url, {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: { Accept: 'text/html' },
+      silent: true
+    });
+    if (!resp || !resp.ok) return;
+    host.innerHTML = await resp.text();
+    _refreshIcons(host);
+
+    var listEl = host.querySelector('.hypothesis-annotations-list');
+    var tabCount = document.getElementById('reader-ann-tab-count-' + safeId);
+    if (listEl && tabCount) {
+      tabCount.textContent = String(Number(listEl.dataset.totalAnnotations || 0));
+    }
+  }
+
+  async function syncPaperAnnotations(el) {
+    if (!el) return;
+    var paperIri = el.dataset.paperIri || '';
+    var safeId = el.dataset.safeId || '';
+    if (!safeId) {
+      var split = el.closest('.research-reader-split');
+      if (split) safeId = split.dataset.safeId || '';
+    }
+    if (!paperIri && safeId) {
+      var splitEl = document.getElementById('paper-reader-split-' + safeId);
+      if (splitEl) paperIri = splitEl.dataset.paperIri || '';
+    }
+
+    el.disabled = true;
+    _setReaderFeedback(safeId, '', false);
+    try {
+      var fetchFn = _getApiFetch();
+      var resp = await fetchFn('/browser/hypothesis/sync', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ paper_iri: paperIri || null }),
+        silent: true
+      });
+      var data = await resp.json().catch(function () { return null; });
+      if (!resp.ok) {
+        throw new Error((data && (data.detail || data.error)) || 'Failed to sync annotations');
+      }
+      await _refreshAnnotationsPanel(safeId, paperIri);
+      _setReaderFeedback(
+        safeId,
+        'Synced ' + (data.fetched || 0) + ' annotation(s) (' + (data.linked || 0) + ' linked).',
+        false
+      );
+      _showToast('Hypothes.is sync complete', 'success');
+    } catch (err) {
+      _setReaderFeedback(safeId, (err && err.message) || 'Failed to sync annotations.', true);
+    } finally {
+      el.disabled = false;
+    }
+  }
+
+  async function promoteAnnotation(el, targetType) {
+    if (!el) return;
+    var annotationIri = el.dataset.annotationIri || '';
+    var paperIri = el.dataset.paperIri || '';
+    var safeId = el.dataset.safeId || '';
+    if (!safeId) {
+      var split = el.closest('.research-reader-split');
+      if (split) safeId = split.dataset.safeId || '';
+    }
+    if (!paperIri && safeId) {
+      var splitEl = document.getElementById('paper-reader-split-' + safeId);
+      if (splitEl) paperIri = splitEl.dataset.paperIri || '';
+    }
+    if (!annotationIri) return;
+
+    var payload = {
+      annotation_iri: annotationIri,
+      target_type: targetType,
+      paper_iri: paperIri || null
+    };
+    if (targetType === 'evidence') {
+      var claimSelect = document.getElementById('hyp-target-claim-' + safeId);
+      if (claimSelect && claimSelect.value) {
+        payload.claim_iri = claimSelect.value;
+      }
+    }
+
+    el.disabled = true;
+    _setReaderFeedback(safeId, '', false);
+    try {
+      var fetchFn = _getApiFetch();
+      var resp = await fetchFn('/browser/hypothesis/promote', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(payload),
+        silent: true
+      });
+      var data = await resp.json().catch(function () { return null; });
+      if (!resp.ok) {
+        throw new Error((data && (data.detail || data.error)) || 'Failed to promote annotation');
+      }
+
+      var label = targetType === 'claim' ? 'Claim' : 'Evidence';
+      _setReaderFeedback(safeId, 'Annotation promoted to ' + label + '.', false);
+      _showToast('Promoted to ' + label, 'success');
+
+      await _refreshClaimsPanel(safeId, paperIri, data.claim_iri || undefined);
+      await _refreshAnnotationsPanel(safeId, paperIri);
+      if (typeof SemPKM.refreshNavTree === 'function') SemPKM.refreshNavTree();
+      document.dispatchEvent(new CustomEvent('sempkm:command-executed', { detail: data }));
+    } catch (err) {
+      _setReaderFeedback(safeId, (err && err.message) || 'Failed to promote annotation.', true);
+    } finally {
+      el.disabled = false;
+    }
+  }
+
+  if (typeof SemPKM.registerAction === 'function') {
+    SemPKM.registerAction('hypothesis-promote-claim', function (el) {
+      promoteAnnotation(el, 'claim');
+    });
+    SemPKM.registerAction('hypothesis-promote-evidence', function (el) {
+      promoteAnnotation(el, 'evidence');
+    });
+    SemPKM.registerAction('hypothesis-sync-paper', function (el) {
+      syncPaperAnnotations(el);
+    });
+  }
+
+  // -------------------------------------------------------------------------
   // 3. Command Palette Registration
   // -------------------------------------------------------------------------
 
@@ -808,5 +952,7 @@
   SemPKM.prefillEvidenceForClaim = prefillEvidenceForClaim;
   SemPKM.submitReaderClaim = submitReaderClaim;
   SemPKM.submitReaderEvidence = submitReaderEvidence;
+  SemPKM.syncPaperAnnotations = syncPaperAnnotations;
+  SemPKM.promoteAnnotation = promoteAnnotation;
   SemPKM.registerResearchPalette = registerResearchPalette;
 })();
