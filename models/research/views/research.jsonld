@@ -4,6 +4,7 @@
     "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
     "xsd": "http://www.w3.org/2001/XMLSchema#",
     "dcterms": "http://purl.org/dc/terms/",
+    "oa": "http://www.w3.org/ns/oa#",
     "res": "urn:sempkm:model:research:",
     "sempkm": "urn:sempkm:vocab:"
   },
@@ -127,6 +128,25 @@
       "rdfs:label": "Citation Network",
       "dcterms:description": "Papers and their citation relationships — shows how publications reference each other",
       "sempkm:queryText": "CONSTRUCT { ?paper a <urn:sempkm:model:research:Paper> ; <urn:sempkm:model:research:title> ?title ; <urn:sempkm:model:research:cites> ?cited . ?cited a <urn:sempkm:model:research:Paper> ; <urn:sempkm:model:research:title> ?citedTitle } WHERE { ?paper a <urn:sempkm:model:research:Paper> ; <urn:sempkm:model:research:title> ?title ; <urn:sempkm:model:research:cites> ?cited . ?cited <urn:sempkm:model:research:title> ?citedTitle }",
+      "sempkm:source": "model:research"
+    },
+    {
+      "@id": "res:AnnotationTableView",
+      "@type": "sempkm:ViewSpec",
+      "rdfs:label": "Annotations Table",
+      "dcterms:description": "Table view of all synced Hypothes.is Web and PDF annotations",
+      "sempkm:targetClass": { "@id": "oa:Annotation" },
+      "sempkm:rendererType": "table",
+      "sempkm:sparqlQuery": "SELECT ?s ?title ?targetUri ?bodyValue ?creator WHERE { ?s a <http://www.w3.org/ns/oa#Annotation> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:research:targetUri> ?targetUri } . OPTIONAL { ?s <http://www.w3.org/ns/oa#bodyValue> ?bodyValue } . OPTIONAL { ?s <http://purl.org/dc/terms/creator> ?creator } }",
+      "sempkm:columns": "title,targetUri,bodyValue,creator",
+      "sempkm:sortDefault": "title"
+    },
+    {
+      "@id": "urn:sempkm:model:research:query:synced-annotations",
+      "@type": "sempkm:SavedQuery",
+      "rdfs:label": "Synced Hypothes.is Annotations",
+      "dcterms:description": "All Web and PDF annotations synced from Hypothes.is with linked resources and promotion status",
+      "sempkm:queryText": "SELECT ?s ?title ?targetUri ?bodyValue ?resource ?promotedClaim ?promotedEvidence WHERE { ?s a <http://www.w3.org/ns/oa#Annotation> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:research:targetUri> ?targetUri } . OPTIONAL { ?s <http://www.w3.org/ns/oa#bodyValue> ?bodyValue } . OPTIONAL { ?s <urn:sempkm:model:research:annotatedResource> ?resource } . OPTIONAL { ?s <urn:sempkm:model:research:promotedClaim> ?promotedClaim } . OPTIONAL { ?s <urn:sempkm:model:research:promotedEvidence> ?promotedEvidence } } ORDER BY ?title",
       "sempkm:source": "model:research"
     }
   ]

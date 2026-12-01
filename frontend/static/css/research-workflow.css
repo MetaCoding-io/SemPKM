@@ -808,3 +808,187 @@ dialog.sempkm-dialog.sempkm-research-import {
 .research-empty-claims p {
   margin: 0;
 }
+
+/* ==========================================================================
+   Hypothes.is Annotation Integration (GH #121)
+   ========================================================================== */
+
+.hypothesis-settings-container {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hypothesis-banner {
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+}
+
+.hypothesis-banner--success {
+  border: 1px solid var(--color-success-border);
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.hypothesis-banner--error {
+  border: 1px solid var(--color-error-border);
+  background: var(--color-error-bg);
+  color: var(--color-error-text);
+}
+
+.hypothesis-clear-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.hypothesis-inline-status {
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.hypothesis-status--ok {
+  color: var(--color-success-text);
+}
+
+.hypothesis-status--error {
+  color: var(--color-error-text);
+}
+
+.hypothesis-fixture-details {
+  margin-top: 6px;
+}
+
+.hypothesis-annotations-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hypothesis-panel-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hypothesis-panel-toolbar .research-panel-subheading {
+  margin: 0;
+}
+
+.hypothesis-evidence-target-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface);
+}
+
+.hypothesis-ann-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.hypothesis-ann-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.hypothesis-ann-meta .research-inline-action {
+  margin-left: auto;
+}
+
+.hypothesis-ann-quote {
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--color-accent);
+  background: var(--color-surface-raised);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--color-text);
+}
+
+.hypothesis-ann-context {
+  color: var(--color-text-faint);
+}
+
+.hypothesis-ann-exact {
+  background: var(--color-warning-bg);
+  color: var(--color-text);
+  padding: 1px 2px;
+  border-radius: var(--radius-sm);
+}
+
+.hypothesis-ann-comment {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--color-text);
+}
+
+.hypothesis-ann-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.hypothesis-tag-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-recessed);
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
+  font-weight: 500;
+}
+
+.hypothesis-promoted-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hypothesis-promoted-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-success-border);
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+  font-family: var(--font-sans);
+  font-size: 0.71rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hypothesis-promoted-badge svg,
+.hypothesis-ann-actions .btn svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+
+.hypothesis-ann-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

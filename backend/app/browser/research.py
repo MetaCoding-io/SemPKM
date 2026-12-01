@@ -1206,12 +1206,37 @@ async def load_paper_reader_context(
     claims = list(claims_map.values())
     total_evidence = sum(len(c["supports"]) + len(c["refutes"]) for c in claims) + len(orphan_evidence)
 
+    annotations: list[dict[str, Any]] = []
+    try:
+        from app.hypothesis.service import HypothesisSyncService, normalize_match_keys
+
+        hyp_svc = HypothesisSyncService(
+            client=client,
+            label_service=label_service,
+            shapes_service=None,  # type: ignore[arg-type]
+            validation_queue=None,  # type: ignore[arg-type]
+        )
+        all_anns = await hyp_svc.list_annotations()
+        paper_keys = {f"iri:{paper_iri}"}
+        if paper.get("doi"):
+            paper_keys.update(normalize_match_keys(paper["doi"]))
+        for ann in all_anns:
+            if paper_iri in (ann.get("linked_resources") or []):
+                annotations.append(ann)
+                continue
+            if paper_keys & normalize_match_keys(ann.get("target_uri")):
+                annotations.append(ann)
+    except Exception:
+        logger.debug("Could not load Hypothes.is annotations for paper %s", paper_iri, exc_info=True)
+
     return {
         "paper": paper,
         "claims": claims,
         "orphan_evidence": orphan_evidence,
         "total_claims": len(claims),
         "total_evidence": total_evidence,
+        "annotations": annotations,
+        "total_annotations": len(annotations),
     }
 
 

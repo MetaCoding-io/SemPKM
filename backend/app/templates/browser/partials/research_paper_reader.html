@@ -136,6 +136,17 @@
           <i data-lucide="flask-conical"></i>
           <span>Add Evidence</span>
         </button>
+        <button type="button"
+                role="tab"
+                aria-selected="false"
+                class="research-extract-tab"
+                data-action="research-extract-mode"
+                data-mode="annotations"
+                data-safe-id="{{ safe_id }}"
+                data-testid="extract-tab-annotations">
+          <i data-lucide="highlighter"></i>
+          <span>Annotations (<span id="reader-ann-tab-count-{{ safe_id }}">{{ total_annotations | default(0) }}</span>)</span>
+        </button>
       </div>
     </header>
 
@@ -335,6 +346,12 @@
           </button>
         </div>
       </form>
+
+      <div class="hypothesis-annotations-panel-host"
+           id="reader-annotations-panel-{{ safe_id }}"
+           hidden>
+        {% include "browser/partials/hypothesis_annotations_panel.html" %}
+      </div>
 
       <div class="research-claims-panel-host" id="research-claims-panel-{{ safe_id }}">
         {% include "browser/partials/research_claims_panel.html" %}

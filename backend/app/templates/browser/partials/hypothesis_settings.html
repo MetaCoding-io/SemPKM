@@ -1,0 +1,155 @@
+{# Hypothes.is integration settings partial — per-user config & sync.
+   Rendered inside settings_page.html (#category-hypothesis) and via /browser/hypothesis/*.
+   Strictly CSP-compliant: zero inline handlers. #}
+<div id="hypothesis-settings-container" class="hypothesis-settings-container" data-testid="hypothesis-settings-container">
+  {% if hypothesis_status %}
+  <div class="hypothesis-banner hypothesis-banner--success" role="status" data-testid="hypothesis-settings-status">
+    {{ hypothesis_status }}
+  </div>
+  {% endif %}
+  {% if hypothesis_error %}
+  <div class="hypothesis-banner hypothesis-banner--error" role="alert" data-testid="hypothesis-settings-error">
+    {{ hypothesis_error }}
+  </div>
+  {% endif %}
+
+  <form class="hypothesis-settings-form"
+        hx-post="/browser/hypothesis/settings"
+        hx-target="#hypothesis-settings-container"
+        hx-swap="outerHTML"
+        data-testid="hypothesis-settings-form">
+    <div class="settings-row" data-key="hypothesis.api_token" data-search="hypothesis annotation api token bearer secret">
+      <div class="settings-row-info">
+        <span class="settings-label">API Token</span>
+        <span class="settings-description">Personal developer token from hypothes.is/account/developer. Stored encrypted per-user.</span>
+      </div>
+      <div class="settings-row-control">
+        {% if hypothesis_config and hypothesis_config.token_set %}
+        <span class="settings-modified-badge" data-testid="hypothesis-token-set-badge">Set</span>
+        {% endif %}
+        <input type="password"
+               name="api_token"
+               id="hypothesis-api-token"
+               class="settings-text-input"
+               data-testid="hypothesis-token-input"
+               placeholder="{{ '•••••••• (leave blank to keep)' if hypothesis_config and hypothesis_config.token_set else 'Enter Hypothes.is API token' }}"
+               autocomplete="new-password">
+        {% if hypothesis_config and hypothesis_config.token_set %}
+        <label class="hypothesis-clear-label">
+          <input type="checkbox" name="clear_token" value="true">
+          <span>Clear</span>
+        </label>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="settings-row" data-key="hypothesis.username" data-search="hypothesis annotation username account user">
+      <div class="settings-row-info">
+        <span class="settings-label">Username</span>
+        <span class="settings-description">Your Hypothes.is username (e.g. alice or acct:alice@hypothes.is).</span>
+      </div>
+      <div class="settings-row-control">
+        <input type="text"
+               name="username"
+               id="hypothesis-username"
+               class="settings-text-input"
+               data-testid="hypothesis-username-input"
+               value="{{ hypothesis_config.username if hypothesis_config else '' }}"
+               placeholder="e.g. alice"
+               autocomplete="off">
+      </div>
+    </div>
+
+    <div class="settings-row" data-key="hypothesis.group" data-search="hypothesis annotation group world private">
+      <div class="settings-row-info">
+        <span class="settings-label">Group (optional)</span>
+        <span class="settings-description">Restrict sync to a Hypothes.is group ID (leave blank for all accessible annotations).</span>
+      </div>
+      <div class="settings-row-control">
+        <input type="text"
+               name="group"
+               id="hypothesis-group"
+               class="settings-text-input"
+               data-testid="hypothesis-group-input"
+               value="{{ hypothesis_config.group if hypothesis_config else '' }}"
+               placeholder="__world__ or group ID"
+               autocomplete="off">
+      </div>
+    </div>
+
+    <div class="settings-row" data-key="hypothesis.api_base_url" data-search="hypothesis api base url endpoint ssrf">
+      <div class="settings-row-info">
+        <span class="settings-label">API Base URL</span>
+        <span class="settings-description">Hypothes.is REST API endpoint (default https://hypothes.is/api). Validated against SSRF.</span>
+      </div>
+      <div class="settings-row-control">
+        <input type="url"
+               name="api_base_url"
+               id="hypothesis-api-base-url"
+               class="settings-text-input"
+               data-testid="hypothesis-base-url-input"
+               value="{{ hypothesis_config.api_base_url if hypothesis_config else 'https://hypothes.is/api' }}"
+               placeholder="https://hypothes.is/api"
+               autocomplete="off">
+      </div>
+    </div>
+
+    <div class="settings-action-row">
+      <button type="submit"
+              class="settings-action-btn settings-action-btn--primary"
+              data-testid="hypothesis-save-btn">
+        <i data-lucide="save"></i>
+        <span>Save Hypothes.is Settings</span>
+      </button>
+      <button type="button"
+              class="settings-action-btn"
+              hx-post="/browser/hypothesis/test"
+              hx-target="#hypothesis-test-status"
+              hx-swap="innerHTML"
+              data-testid="hypothesis-test-btn">
+        <i data-lucide="plug"></i>
+        <span>Test Connection</span>
+      </button>
+      <span id="hypothesis-test-status"></span>
+    </div>
+  </form>
+
+  <hr class="res-divider">
+
+  <form class="hypothesis-sync-form"
+        hx-post="/browser/hypothesis/sync"
+        hx-target="#hypothesis-settings-container"
+        hx-swap="outerHTML"
+        data-testid="hypothesis-sync-form">
+    <div class="settings-row" data-key="hypothesis.sync" data-search="hypothesis sync import annotations highlights fixture">
+      <div class="settings-row-info">
+        <span class="settings-label">Annotation Sync</span>
+        <span class="settings-description">
+          {% if hypothesis_config and hypothesis_config.last_synced_at %}
+          Last synced: {{ hypothesis_config.last_synced_at }} ({{ hypothesis_config.last_sync_count }} fetched).
+          {% else %}
+          Sync highlights and notes as native W3C Web Annotations (<code>oa:Annotation</code>) and auto-link to Papers, Sources, and Articles.
+          {% endif %}
+        </span>
+      </div>
+      <div class="settings-row-control">
+        <button type="submit"
+                class="settings-action-btn settings-action-btn--primary"
+                data-testid="hypothesis-sync-now-btn">
+          <i data-lucide="refresh-cw"></i>
+          <span>Sync Annotations Now</span>
+        </button>
+      </div>
+    </div>
+
+    <details class="res-fixture-details hypothesis-fixture-details">
+      <summary class="res-fixture-summary">Offline / Fixture JSON Payload (optional for air-gapped sync or testing)</summary>
+      <textarea name="fixture_payload"
+                id="hypothesis-fixture-payload"
+                class="sempkm-dialog-input res-textarea-sm"
+                data-testid="hypothesis-fixture-input"
+                rows="4"
+                placeholder='{"rows": [{"id": "ann-1", "uri": "https://doi.org/...", "text": "...", "tags": ["tag1"], "target": [{"source": "...", "selector": [{"type": "TextQuoteSelector", "exact": "..."}]}]}]}'></textarea>
+    </details>
+  </form>
+</div>

@@ -1,0 +1,136 @@
+{# Synced Hypothes.is annotations sidebar panel inside Split-Pane Paper Reader.
+   Strictly CSP-compliant: zero inline handlers, routed via research-workflow.js. #}
+<div class="hypothesis-annotations-list"
+     data-testid="hypothesis-annotations-list"
+     data-total-annotations="{{ total_annotations | default(0) }}">
+  <div class="hypothesis-panel-toolbar">
+    <h4 class="research-panel-subheading">
+      Synced Annotations (<span class="hypothesis-ann-count" data-testid="hypothesis-ann-count">{{ total_annotations | default(0) }}</span>)
+    </h4>
+    <button type="button"
+            class="research-inline-action"
+            data-action="hypothesis-sync-paper"
+            data-paper-iri="{{ paper.iri }}"
+            data-safe-id="{{ safe_id | default('') }}"
+            data-testid="reader-sync-annotations-btn"
+            title="Sync Hypothes.is annotations and match against this paper">
+      <i data-lucide="refresh-cw"></i>
+      <span>Sync</span>
+    </button>
+  </div>
+
+  <div class="hypothesis-evidence-target-row">
+    <label for="hyp-target-claim-{{ safe_id }}" class="res-field-label">Target Claim (for Evidence promotion)</label>
+    <select id="hyp-target-claim-{{ safe_id }}"
+            class="sempkm-dialog-input"
+            data-testid="hyp-evidence-claim-select">
+      {% if claims %}
+        {% for c in claims %}
+        <option value="{{ c.iri }}">{{ c.statement | truncate(80, true, '…') }}</option>
+        {% endfor %}
+      {% endif %}
+      <option value="">Standalone Evidence (link later)</option>
+    </select>
+  </div>
+
+  {% if annotations %}
+    {% for ann in annotations %}
+    <article class="hypothesis-ann-card"
+             data-annotation-iri="{{ ann.iri }}"
+             data-testid="hypothesis-annotation-card">
+      <div class="hypothesis-ann-meta">
+        {% if ann.creator %}
+        <span class="research-meta-tag">{{ ann.creator }}</span>
+        {% endif %}
+        {% if ann.start is not none and ann.end is not none %}
+        <span class="research-meta-tag">chars {{ ann.start }}–{{ ann.end }}</span>
+        {% endif %}
+        {% if ann.created %}
+        <span class="research-meta-tag">{{ ann.created[:10] }}</span>
+        {% endif %}
+        <button type="button"
+                class="research-inline-action"
+                data-action="open-tab"
+                data-iri="{{ ann.iri }}"
+                data-label="{{ ann.title }}"
+                title="Open annotation object">
+          <i data-lucide="external-link"></i>
+          <span>Inspect</span>
+        </button>
+      </div>
+
+      {% if ann.exact %}
+      <blockquote class="hypothesis-ann-quote" data-testid="hypothesis-ann-quote">
+        {% if ann.prefix %}<span class="hypothesis-ann-context">{{ ann.prefix }}</span>{% endif %}
+        <mark class="hypothesis-ann-exact">{{ ann.exact }}</mark>
+        {% if ann.suffix %}<span class="hypothesis-ann-context">{{ ann.suffix }}</span>{% endif %}
+      </blockquote>
+      {% endif %}
+
+      {% if ann.comment %}
+      <p class="hypothesis-ann-comment" data-testid="hypothesis-ann-comment">{{ ann.comment }}</p>
+      {% endif %}
+
+      {% if ann.tags %}
+      <div class="hypothesis-ann-tags">
+        {% for tag in ann.tags %}
+        <span class="hypothesis-tag-pill">{{ tag }}</span>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% if ann.promoted_claims or ann.promoted_evidence %}
+      <div class="hypothesis-promoted-row" data-testid="hypothesis-promoted-badges">
+        {% for c_iri in ann.promoted_claims %}
+        <button type="button"
+                class="hypothesis-promoted-badge hypothesis-promoted-badge--claim"
+                data-action="open-tab"
+                data-iri="{{ c_iri }}"
+                data-label="Promoted Claim">
+          <i data-lucide="message-square-quote"></i>
+          <span>Claim</span>
+        </button>
+        {% endfor %}
+        {% for e_iri in ann.promoted_evidence %}
+        <button type="button"
+                class="hypothesis-promoted-badge hypothesis-promoted-badge--evidence"
+                data-action="open-tab"
+                data-iri="{{ e_iri }}"
+                data-label="Promoted Evidence">
+          <i data-lucide="flask-conical"></i>
+          <span>Evidence</span>
+        </button>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <div class="hypothesis-ann-actions">
+        <button type="button"
+                class="btn btn-sm btn-primary"
+                data-action="hypothesis-promote-claim"
+                data-annotation-iri="{{ ann.iri }}"
+                data-paper-iri="{{ paper.iri }}"
+                data-safe-id="{{ safe_id | default('') }}"
+                data-testid="promote-to-claim-btn">
+          <i data-lucide="message-square-quote"></i>
+          <span>Promote to Claim</span>
+        </button>
+        <button type="button"
+                class="btn btn-sm btn-secondary"
+                data-action="hypothesis-promote-evidence"
+                data-annotation-iri="{{ ann.iri }}"
+                data-paper-iri="{{ paper.iri }}"
+                data-safe-id="{{ safe_id | default('') }}"
+                data-testid="promote-to-evidence-btn">
+          <i data-lucide="flask-conical"></i>
+          <span>Promote to Evidence</span>
+        </button>
+      </div>
+    </article>
+    {% endfor %}
+  {% else %}
+    <div class="research-empty-claims" data-testid="hypothesis-empty-annotations">
+      <p>No synced Hypothes.is annotations linked to this paper yet. Configure Hypothes.is in Settings or click Sync above.</p>
+    </div>
+  {% endif %}
+</div>

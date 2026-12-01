@@ -32,6 +32,7 @@ from app.lint.broadcast import LintBroadcast, SSEEvent
 from app.lint.router import router as lint_router
 from app.lint.service import LintService
 from app.canvas.router import router as canvas_router
+from app.hypothesis import hypothesis_api_router, hypothesis_browser_router
 from app.obsidian.router import router as obsidian_router
 from app.notion.router import router as notion_router
 from app.rdf_import.router import router as rdf_import_router
@@ -890,6 +891,8 @@ app.include_router(webid_router)
 app.include_router(webid_public_router)
 app.include_router(app_admin_router)
 app.include_router(app_proxy_router)
+app.include_router(hypothesis_api_router)
+app.include_router(hypothesis_browser_router)
 app.include_router(browser_router)
 app.include_router(obsidian_router)
 app.include_router(notion_router)

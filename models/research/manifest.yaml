@@ -5,6 +5,7 @@ description: "Academic research tracking with Paper, Claim, Evidence, ResearchQu
 namespace: "urn:sempkm:model:research:"
 prefixes:
   res: "urn:sempkm:model:research:"
+  oa: "http://www.w3.org/ns/oa#"
 entrypoints:
   ontology: "ontology/research.jsonld"
   shapes: "shapes/research.jsonld"
@@ -90,3 +91,17 @@ icons:
     graph:
       icon: "scale"
       color: "#8b5cf6"
+  - type: "oa:Annotation"
+    icon: "highlighter"
+    color: "#0ea5e9"
+    tree:
+      icon: "highlighter"
+      color: "#0ea5e9"
+      size: 16
+    tab:
+      icon: "highlighter"
+      color: "#0ea5e9"
+      size: 14
+    graph:
+      icon: "highlighter"
+      color: "#0ea5e9"

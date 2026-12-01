@@ -6,6 +6,8 @@
     "xsd": "http://www.w3.org/2001/XMLSchema#",
     "dcterms": "http://purl.org/dc/terms/",
     "gist": "https://w3id.org/semanticarts/ns/ontology/gist/",
+    "oa": "http://www.w3.org/ns/oa#",
+    "sempkm": "urn:sempkm:",
     "bpkm": "urn:sempkm:model:basic-pkm:",
     "res": "urn:sempkm:model:research:"
   },
@@ -52,6 +54,31 @@
       "rdfs:label": "Argument",
       "rdfs:comment": "A structured reasoning construct that synthesizes claims and evidence to address a research question",
       "rdfs:subClassOf": { "@id": "gist:FormattedContent" }
+    },
+    {
+      "@id": "oa:Annotation",
+      "@type": "owl:Class",
+      "rdfs:label": "Annotation",
+      "rdfs:comment": "A W3C Web Annotation (highlight, note, or comment) synced from Hypothes.is or external reading tools",
+      "rdfs:subClassOf": { "@id": "gist:FormattedContent" }
+    },
+    {
+      "@id": "oa:SpecificResource",
+      "@type": "owl:Class",
+      "rdfs:label": "Specific Resource",
+      "rdfs:comment": "A W3C Web Annotation target resource anchoring an annotation to a document URI and selectors"
+    },
+    {
+      "@id": "oa:TextQuoteSelector",
+      "@type": "owl:Class",
+      "rdfs:label": "Text Quote Selector",
+      "rdfs:comment": "W3C Web Annotation selector matching an exact text quote with surrounding prefix/suffix context"
+    },
+    {
+      "@id": "oa:TextPositionSelector",
+      "@type": "owl:Class",
+      "rdfs:label": "Text Position Selector",
+      "rdfs:comment": "W3C Web Annotation selector specifying character start and end offsets within a document"
     },
 
 
@@ -386,6 +413,45 @@
       "rdfs:label": "Uses Evidence",
       "rdfs:comment": "Links an argument to evidence it incorporates",
       "rdfs:domain": { "@id": "res:Argument" },
+      "rdfs:range": { "@id": "res:Evidence" }
+    },
+    {
+      "@id": "res:targetUri",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Target URI",
+      "rdfs:comment": "Canonical URL or DOI URI of the annotated web page or PDF",
+      "rdfs:domain": { "@id": "oa:Annotation" },
+      "rdfs:range": { "@id": "xsd:anyURI" }
+    },
+    {
+      "@id": "res:hypothesisGroup",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Hypothes.is Group",
+      "rdfs:comment": "Hypothes.is group identifier where the annotation was created",
+      "rdfs:domain": { "@id": "oa:Annotation" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "res:annotatedResource",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Annotated Resource",
+      "rdfs:comment": "Links a synced Web Annotation to a matching Paper, Source, or Article object in SemPKM",
+      "rdfs:domain": { "@id": "oa:Annotation" }
+    },
+    {
+      "@id": "res:promotedClaim",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Promoted Claim",
+      "rdfs:comment": "Links an annotation to a Claim created from it",
+      "rdfs:domain": { "@id": "oa:Annotation" },
+      "rdfs:range": { "@id": "res:Claim" }
+    },
+    {
+      "@id": "res:promotedEvidence",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Promoted Evidence",
+      "rdfs:comment": "Links an annotation to Evidence created from it",
+      "rdfs:domain": { "@id": "oa:Annotation" },
       "rdfs:range": { "@id": "res:Evidence" }
     }
   ]
