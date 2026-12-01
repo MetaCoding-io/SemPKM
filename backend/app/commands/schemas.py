@@ -175,3 +175,116 @@ class CommandResponse(BaseModel):
     event_iri: str  # The shared event graph IRI
     timestamp: str  # ISO 8601 timestamp
     idempotent_replay: bool = False
+
+
+# --- Agent principals & SHACL-constrained command grants (GH #114) ---
+
+
+class AgentPrincipalCreate(BaseModel):
+    """Request to register a new agent/service principal."""
+
+    agent_iri: str = Field(min_length=1, max_length=512)
+    name: str = Field(min_length=1, max_length=255)
+    principal_type: Literal["agent", "app", "service"] = "agent"
+    delegator_user_id: str | None = None
+    delegator_user_iri: str | None = None
+    rate_limit: str | None = Field(default=None, max_length=64)
+    issue_token: bool = True
+
+
+class AgentPrincipalResponse(BaseModel):
+    """Public metadata for a registered agent principal (never exposes token_hash)."""
+
+    id: str
+    agent_iri: str
+    name: str
+    principal_type: str
+    delegator_user_id: str | None = None
+    delegator_user_iri: str | None = None
+    rate_limit: str | None = None
+    enabled: bool
+    revoked_at: str | None = None
+    created_at: str | None = None
+
+
+class AgentPrincipalCreateResponse(AgentPrincipalResponse):
+    """Response when creating or rotating a principal token (plaintext shown once)."""
+
+    token: str | None = None
+
+
+class CommandGrantCreate(BaseModel):
+    """Request to create a server-side SHACL-constrained command grant."""
+
+    principal_id: str | None = None
+    agent_iri: str | None = None
+    name: str = ""
+    description: str | None = None
+    plan_iri: str | None = None
+    delegator_user_id: str | None = None
+    delegator_user_iri: str | None = None
+    allowed_commands: list[str] = Field(default_factory=list)
+    target_graph: str | None = None
+    allowed_target_classes: list[str] = Field(default_factory=list)
+    permitted_predicates: list[str] = Field(default_factory=list)
+    effect_class: Literal["reversible", "non-destructive", "any", "observe", "propose"] = "reversible"
+    max_budget: int | None = Field(default=None, ge=0)
+    expires_at: str | None = None
+    shacl_shape_turtle: str | None = None
+    enabled: bool = True
+
+
+class CommandGrantUpdate(BaseModel):
+    """Request to update/top-up/toggle an existing command grant."""
+
+    name: str | None = None
+    description: str | None = None
+    plan_iri: str | None = None
+    allowed_commands: list[str] | None = None
+    target_graph: str | None = None
+    allowed_target_classes: list[str] | None = None
+    permitted_predicates: list[str] | None = None
+    effect_class: Literal["reversible", "non-destructive", "any", "observe", "propose"] | None = None
+    max_budget: int | None = Field(default=None, ge=0)
+    remaining_budget: int | None = Field(default=None, ge=0)
+    expires_at: str | None = None
+    shacl_shape_turtle: str | None = None
+    enabled: bool | None = None
+
+
+class CommandGrantResponse(BaseModel):
+    """Serialized view of a command grant and its remaining budget."""
+
+    id: str
+    grant_iri: str
+    principal_id: str
+    agent_iri: str
+    delegator_user_id: str | None = None
+    delegator_user_iri: str
+    name: str
+    description: str | None = None
+    plan_iri: str | None = None
+    allowed_commands: list[str]
+    target_graph: str | None = None
+    allowed_target_classes: list[str]
+    permitted_predicates: list[str]
+    effect_class: str
+    max_budget: int | None = None
+    remaining_budget: int | None = None
+    expires_at: str | None = None
+    shacl_shape_turtle: str | None = None
+    enabled: bool
+    revoked_at: str | None = None
+    created_at: str | None = None
+
+
+class GrantViolation(BaseModel):
+    """Structured detail for a single failed grant constraint check."""
+
+    constraint: str
+    message: str
+    command_index: int | None = None
+    command: str | None = None
+    subject_iri: str | None = None
+    actual: Any = None
+    allowed: Any = None

@@ -328,8 +328,9 @@ values are unavailable), you will see an error message explaining why.
 
 ## Provenance: Who Did What
 
-Every event records the **performer** (user IRI) and their **role** at the time
-of the action. This is useful in multi-user workspaces:
+Every event records the **performer** (user or agent IRI) and their **role** at
+the time of the action. This is useful in multi-user workspaces and when
+delegated agents act on a user's behalf:
 
 - Click a user name in the timeline to filter by that person.
 - The role is recorded as it was at the time of the event. If a user's role
@@ -338,8 +339,23 @@ of the action. This is useful in multi-user workspaces:
 - System-initiated operations (e.g., automatic Mental Model installation) show
   "system" as the performer.
 
-Provenance data is stored using the `sempkm:performedBy` and
-`sempkm:performedByRole` predicates in the event named graph.
+### W3C PROV-O Delegated-Actor Provenance
+
+New immutable event named graphs dual-write W3C PROV-O provenance alongside the
+existing `sempkm:*` metadata (historical event graphs remain immutable and are
+never rewritten):
+
+- `rdf:type prov:Activity` (alongside `sempkm:Event` / `sempkm:BulkEvent`)
+- `prov:wasAssociatedWith` — the acting user, app, or agent IRI (e.g., `urn:sempkm:agent:...`)
+- `prov:actedOnBehalfOf` — the delegating user IRI (`urn:sempkm:user:...`) when an agent or app principal acts on behalf of a user
+- `prov:hadPlan` — optional governing grant or behavior plan IRI (e.g., `urn:sempkm:grant:...`)
+
+The same delegated-actor metadata (`prov:actedOnBehalfOf`, `sempkm:delegatedBy`,
+and `prov:hadPlan`) is recorded in `urn:sempkm:ops-log` by
+`OperationsLogService`. `EventQueryService` (`EventSummary` / `EventDetail`)
+and `GET /api/commands/grants/provenance` surface `performed_by`,
+`acted_on_behalf_of`, and `had_plan` so callers can inspect *"agent X acting on
+behalf of user Y under grant/plan Z"*.
 
 ---
 

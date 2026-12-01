@@ -768,4 +768,37 @@ curl -X POST http://localhost:8000/api/commands \
 
 ---
 
+## Agent Principals, SHACL-Constrained Grants & Rate Tiers
+
+SemPKM separates **human session / personal API token writes** (which remain
+backward-compatible without requiring a grant) from **agent / service / app
+principal writes**, which are governed server-side before command dispatch:
+
+1. **Register an Agent Principal (`POST /api/commands/grants/principals`, owner-only):**
+   Creates a persistent `agent_principals` record (e.g., `urn:sempkm:agent:triage`)
+   with a delegating user IRI (`delegator_user_iri`) and mints a dedicated
+   Bearer token (stored as a SHA-256 hash).
+2. **Create a SHACL-Constrained Grant (`POST /api/commands/grants`, owner-only):**
+   Constrains every command invoked by the principal across:
+   - **Allowed command types** (`allowed_commands` / `sempkm:allowedCommand`)
+   - **Target graph** (`target_graph` / `sempkm:targetGraph`, defaulting to `urn:sempkm:current`)
+   - **RDF target class** (`allowed_target_classes` / `sh:targetClass` — checked via live SPARQL `rdf:type` lookup on existing subjects for `object.patch`, `object.delete`, `body.set`, `body.diff`)
+   - **Permitted predicates** (`permitted_predicates` / `sh:property [ sh:path ... ]`, plus optional `sh:in` and `sh:datatype` constraints in `shacl_shape_turtle`)
+   - **Effect class** (`effect_class`: `"reversible"` permits only commands supported by `EventQueryService.build_compensation()`, rejecting `object.upsert`, `body.diff`, and `/api/commands/bulk`)
+   - **Delegator user IRI** & **expiry** (`expires_at`)
+   - **Atomic SQLite execution budget** (`max_budget` / `remaining_budget`, surviving restarts)
+3. **Structured `403 Forbidden` Rejections & Privilege Guard:**
+   Any violated constraint returns HTTP `403` with a `violations` array naming
+   each failed `constraint`, and never decrements the budget. Agent principals are
+   also blocked (`403`) from managing or widening grants under `/api/commands/grants/*`.
+4. **Dedicated Service Rate-Limit Tier:**
+   Authenticated agent/service/app principals receive an isolated `service:`
+   rate-limit bucket on `POST /api/commands` and `POST /api/commands/bulk`
+   defaulting to `120/minute` (configurable via `SEMPKM_SERVICE_RATE_LIMIT` or
+   per-principal `rate_limit`), distinct from the `20/minute` human personal
+   Bearer API token tier (`api:<ip>`) and `120/minute` browser session tier
+   (`session:<ip>`).
+
+---
+
 **Previous:** [Chapter 17: The Data Model](17-data-model.md) | **Next:** [Chapter 19: The SPARQL Endpoint](19-sparql-endpoint.md)

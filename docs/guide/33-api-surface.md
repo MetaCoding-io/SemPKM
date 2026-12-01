@@ -80,7 +80,7 @@ role permissions still apply alongside token scopes.
 | Scope | Grants Access To |
 |---|---|
 | `*` | Full access (wildcard; satisfies all scope checks) |
-| `commands:execute` | `POST /api/commands` and `POST /api/commands/bulk` (`owner`/`member` role required; `20/min` Bearer vs `120/min` session on `/api/commands`) |
+| `commands:execute` | `POST /api/commands` and `POST /api/commands/bulk` (`owner`/`member` role required; `20/min` personal Bearer vs `120/min` session vs `120/min` configurable service principal tier on `/api/commands`; agent/service principals additionally enforce server-side SHACL-constrained grants under `/api/commands/grants`) |
 | `sparql:read` | `GET /api/sparql`, `POST /api/sparql` (`60/min` rate limit; `guest` denied; `member` restricted from `all_graphs`/`FROM`/`GRAPH`/`SERVICE`), and `GET /api/search` |
 | `copilot:use` | AI copilot endpoints (`/api/copilot/*`) |
 | `sparql:write` | Reserved scope for future SPARQL update operations |
@@ -573,6 +573,9 @@ Content-Type: application/json
 | `/api/context-query` | POST | *(any valid token)* | Find related objects by URL/keywords |
 | `/api/commands` | POST | `commands:execute` | Execute atomic command(s) ([Ch. 18](18-command-api.md)) |
 | `/api/commands/bulk` | POST | `commands:execute` | Bulk command batch up to 1,000 ops ([Ch. 18](18-command-api.md)) |
+| `/api/commands/grants/principals` | GET/POST | *(human owner only)* | Register or list agent/service principals ([Ch. 18](18-command-api.md)) |
+| `/api/commands/grants` | GET/POST | *(human owner only)* | Create or list SHACL-constrained command grants ([Ch. 18](18-command-api.md)) |
+| `/api/commands/grants/provenance` | GET | `commands:execute` / *(session)* | Query W3C PROV-O delegated-actor event provenance ([Ch. 16](16-event-log.md)) |
 | `/api/sparql` | GET/POST | `sparql:read` | Execute read-only SPARQL queries ([Ch. 19](19-sparql-endpoint.md)) |
 | `/api/search` | GET | `sparql:read` | Full-text keyword search |
 | `/api/mcp` | POST | *(per-tool scope)* | MCP Streamable HTTP JSON-RPC 2.0 endpoint ([Ch. 51](51-mcp-server.md)) |
