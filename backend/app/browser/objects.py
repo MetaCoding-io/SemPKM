@@ -149,18 +149,63 @@ _HISTORY_USER_IRI_RE = re.compile(r"^urn:sempkm:user:(.+)$")
 _ISO_CURSOR_RE = re.compile(
     r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?$"
 )
+_POS_INT_RE = re.compile(r"^[1-9]\d*$")
+_EVENT_IRI_RE = re.compile(r"^urn:sempkm:event:[A-Za-z0-9._:-]+$")
+
+
+def _is_valid_iso_timestamp(value: str) -> bool:
+    if not value or not _ISO_CURSOR_RE.match(value):
+        return False
+    try:
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return True
+
+
+def _is_valid_history_event_iri(iri: str) -> bool:
+    return bool(iri and _EVENT_IRI_RE.match(iri) and _validate_iri(iri))
 
 
 def _validate_history_cursor(cursor: str | None) -> str | None:
-    """Validate an ISO-8601 datetime pagination cursor before SPARQL filtering."""
+    """Validate pagination cursors produced/accepted by EventQueryService.list_events().
+
+    Accepted formats:
+    - ``seq:<positive_int>:<iso>|<event_iri>`` (current sequenced cursor)
+    - ``seq:<positive_int>:<event_iri>`` (legacy sequenced cursor)
+    - ``ts:<iso>|<event_iri>`` (unsequenced tie-safe cursor)
+    - legacy bare ISO-8601 datetime string
+    """
     if cursor is None or cursor == "":
         return None
-    if not isinstance(cursor, str) or not _ISO_CURSOR_RE.match(cursor):
+    if not isinstance(cursor, str):
         raise HTTPException(status_code=400, detail="Invalid cursor timestamp")
-    try:
-        datetime.fromisoformat(cursor.replace("Z", "+00:00"))
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail="Invalid cursor timestamp") from exc
+
+    if cursor.startswith("seq:"):
+        parts = cursor.split(":", 2)
+        if len(parts) != 3 or not _POS_INT_RE.match(parts[1]) or not parts[2]:
+            raise HTTPException(status_code=400, detail="Invalid cursor timestamp")
+        rest = parts[2]
+        if "|" in rest:
+            ts_part, ev_iri = rest.split("|", 1)
+            if not _is_valid_iso_timestamp(ts_part) or not _is_valid_history_event_iri(ev_iri):
+                raise HTTPException(status_code=400, detail="Invalid cursor timestamp")
+            return cursor
+        if not _is_valid_history_event_iri(rest):
+            raise HTTPException(status_code=400, detail="Invalid cursor timestamp")
+        return cursor
+
+    if cursor.startswith("ts:"):
+        rest = cursor[3:]
+        if "|" not in rest:
+            raise HTTPException(status_code=400, detail="Invalid cursor timestamp")
+        ts_part, ev_iri = rest.split("|", 1)
+        if not _is_valid_iso_timestamp(ts_part) or not _is_valid_history_event_iri(ev_iri):
+            raise HTTPException(status_code=400, detail="Invalid cursor timestamp")
+        return cursor
+
+    if not _is_valid_iso_timestamp(cursor):
+        raise HTTPException(status_code=400, detail="Invalid cursor timestamp")
     return cursor
 
 _OP_VERB_LABELS = {
@@ -286,9 +331,11 @@ async def _query_all_before_terms(
     subject_iri: str,
     pred_iri: str,
     before_timestamp: str,
+    *,
+    before_sequence: int | None = None,
 ) -> list[URIRef | Literal]:
     """Fetch all prior RDF terms for ``(subject_iri, pred_iri)`` from the latest
-    event graph before ``before_timestamp``.
+    event graph before ``(before_sequence, before_timestamp)``.
 
     Preserves exact ``URIRef``, ``Literal(datatype=...)``, and
     ``Literal(lang=...)`` from SPARQL JSON bindings. Falls back to
@@ -307,7 +354,17 @@ async def _query_all_before_terms(
         if not _ISO_CURSOR_RE.match(str(before_timestamp)):
             return []
         safe_ts = str(before_timestamp)
+        if before_sequence is not None and int(before_sequence) > 0:
+            seq_int = int(before_sequence)
+            before_filter = (
+                f'  FILTER(?prev_sort_seq < {seq_int} || '
+                f'(?prev_sort_seq = {seq_int} && ?prev_ts < "{safe_ts}"^^xsd:dateTime))\n'
+            )
+        else:
+            before_filter = f'  FILTER(?prev_ts < "{safe_ts}"^^xsd:dateTime)\n'
+
         prev_event_sparql = (
+            "PREFIX sempkm: <urn:sempkm:>\n"
             "PREFIX prov: <http://www.w3.org/ns/prov#>\n"
             "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\n"
             "SELECT ?prev_event\n"
@@ -315,11 +372,13 @@ async def _query_all_before_terms(
             "  GRAPH ?prev_event {\n"
             "    ?prev_event prov:startedAtTime ?prev_ts .\n"
             f"    <{subject_iri}> <{pred_iri}> ?any_val .\n"
+            "    OPTIONAL { ?prev_event sempkm:sequence ?raw_seq }\n"
+            "    BIND(COALESCE(?raw_seq, 0) AS ?prev_sort_seq)\n"
             "  }\n"
             '  FILTER(STRSTARTS(STR(?prev_event), "urn:sempkm:event:"))\n'
-            f'  FILTER(?prev_ts < "{safe_ts}"^^xsd:dateTime)\n'
+            f"{before_filter}"
             "}\n"
-            "ORDER BY DESC(?prev_ts)\n"
+            "ORDER BY DESC(?prev_sort_seq) DESC(?prev_ts) DESC(STR(?prev_event))\n"
             "LIMIT 1"
         )
         try:
@@ -544,6 +603,7 @@ async def _build_object_history_compensation(
                         patch_subject_iri,
                         pred_iri,
                         detail.summary.timestamp,
+                        before_sequence=detail.summary.sequence,
                     )
 
                 if not old_terms:
@@ -3107,7 +3167,11 @@ async def get_object_history(
                     if is_body_predicate(pred_iri):
                         continue
                     before_terms = await _query_all_before_terms(
-                        query_svc, decoded_iri, pred_iri, d.summary.timestamp
+                        query_svc,
+                        decoded_iri,
+                        pred_iri,
+                        d.summary.timestamp,
+                        before_sequence=d.summary.sequence,
                     )
                     if before_terms:
                         vals: list[str] = []

@@ -2631,3 +2631,284 @@ class TestIteration5EdgeCaseFixesRealSparql:
                 assert "tag-delta, tag-gamma" in disjoint_after.group(1)
         finally:
             await engine.dispose()
+
+
+# ---------------------------------------------------------------------------
+# Iteration 6: Post-Merge Cursor Round-Trip & Tie-Safe Before-Terms Tests
+# ---------------------------------------------------------------------------
+
+
+class TestIteration6PaginationAndTieBreakRealSparql:
+    async def test_real_sparql_object_history_pagination_over_50_events(self):
+        import html as html_mod
+        import re
+        from urllib.parse import parse_qs, urlsplit
+
+        from app.commands.handlers.object_create import handle_object_create
+        from app.commands.handlers.object_patch import handle_object_patch
+        from app.commands.schemas import ObjectCreateParams, ObjectPatchParams
+        from app.events.store import EventStore, reset_sequence_counters
+
+        reset_sequence_counters()
+        client = _InMemoryDatasetTriplestoreClient()
+        event_store = EventStore(client)
+        user = _make_user()
+        user_iri = URIRef(f"urn:sempkm:user:{user.id}")
+
+        committed_iris: list[str] = []
+        try:
+            op_create = await handle_object_create(
+                ObjectCreateParams(
+                    type="urn:sempkm:model:basic-pkm:Note",
+                    properties={str(DCTERMS.title): "Paginated Note 1"},
+                ),
+                "https://example.org/data/",
+            )
+            obj_iri = op_create.affected_iris[0]
+            res_create = await event_store.commit([op_create], performed_by=user_iri)
+            assert res_create.sequence == 1
+            committed_iris.append(str(res_create.event_iri))
+
+            for idx in range(2, 53):
+                op_patch = await handle_object_patch(
+                    ObjectPatchParams(
+                        iri=obj_iri,
+                        properties={str(DCTERMS.title): f"Paginated Note {idx}"},
+                    ),
+                    "https://example.org/data/",
+                )
+                res_patch = await event_store.commit([op_patch], performed_by=user_iri)
+                assert res_patch.sequence == idx
+                committed_iris.append(str(res_patch.event_iri))
+
+            assert len(committed_iris) == 52
+
+            shapes_svc = MagicMock()
+            shapes_svc.get_labels_for_predicates = AsyncMock(
+                return_value={str(DCTERMS.title): "Title"}
+            )
+            shapes_svc.get_helptext_for_predicates = AsyncMock(return_value={})
+            label_svc = MagicMock()
+            label_svc.resolve_batch = AsyncMock(
+                return_value={obj_iri: "Paginated Note 52"}
+            )
+
+            app, engine, _ = await _make_test_app(
+                user=user,
+                triplestore_client=client,
+                shapes_service=shapes_svc,
+                event_store=event_store,
+                label_service=label_svc,
+            )
+            try:
+                async with AsyncClient(
+                    transport=ASGITransport(app=app), base_url="http://t"
+                ) as http:
+                    p1_resp = await http.get(
+                        f"/browser/objects/{obj_iri}/history",
+                        params={"safe_id": "pag_safe"},
+                    )
+                    assert p1_resp.status_code == 200
+                    p1_events = re.findall(
+                        r'<article[^>]*data-event-iri="([^"]+)"', p1_resp.text
+                    )
+                    assert len(p1_events) == 50
+                    assert p1_events[0] == committed_iris[51]
+                    assert p1_events[-1] == committed_iris[2]
+
+                    load_more_match = re.search(
+                        r'<div class="object-history-load-more">.*?hx-get="([^"]+)"',
+                        p1_resp.text,
+                        re.DOTALL,
+                    )
+                    assert load_more_match is not None
+                    load_more_url = html_mod.unescape(load_more_match.group(1))
+                    qs = parse_qs(urlsplit(load_more_url).query)
+                    assert "cursor" in qs
+                    decoded_cursor = qs["cursor"][0]
+                    assert decoded_cursor.startswith("seq:3:")
+                    assert "|urn:sempkm:event:" in decoded_cursor
+
+                    p2_resp = await http.get(load_more_url)
+                    assert p2_resp.status_code == 200
+                    p2_events = re.findall(
+                        r'<article[^>]*data-event-iri="([^"]+)"', p2_resp.text
+                    )
+                    assert len(p2_events) == 2
+                    assert p2_events == [committed_iris[1], committed_iris[0]]
+                    assert set(p1_events).isdisjoint(set(p2_events))
+                    assert set(p1_events) | set(p2_events) == set(committed_iris)
+                    assert "object-history-load-more" not in p2_resp.text
+            finally:
+                await engine.dispose()
+        finally:
+            reset_sequence_counters()
+
+    async def test_get_object_history_cursor_round_trip_and_injection_rejection(self):
+        from app.events.query import encode_event_cursor
+
+        obj_iri = "https://example.org/data/Note/cursor-roundtrip"
+        triplestore = MagicMock()
+        shapes_svc = MagicMock()
+        shapes_svc.get_labels_for_predicates = AsyncMock(return_value={})
+        shapes_svc.get_helptext_for_predicates = AsyncMock(return_value={})
+        label_svc = MagicMock()
+        label_svc.resolve_batch = AsyncMock(return_value={obj_iri: "Note"})
+
+        seq_cursor = encode_event_cursor(
+            EventSummary(
+                event_iri="urn:sempkm:event:abc-123",
+                timestamp="2026-11-30T18:00:00.123456+00:00",
+                operation_type="body.set",
+                sequence=5,
+            )
+        )
+        ts_cursor = encode_event_cursor(
+            EventSummary(
+                event_iri="urn:sempkm:event:def-456",
+                timestamp="2026-11-30T18:00:00+00:00",
+                operation_type="body.set",
+                sequence=None,
+            )
+        )
+        valid_cursors = [
+            seq_cursor,
+            ts_cursor,
+            "seq:5:urn:sempkm:event:abc",
+            "2026-11-30T15:00:00Z",
+        ]
+        invalid_cursors = [
+            '2026-01-01T00:00:00Z"^^xsd:dateTime) || true || ("',
+            "not-a-timestamp",
+            "seq:0:2026-11-30T15:00:00Z|urn:sempkm:event:a",
+            "seq:-1:2026-11-30T15:00:00Z|urn:sempkm:event:a",
+            "seq:+1:2026-11-30T15:00:00Z|urn:sempkm:event:a",
+            "seq:abc:2026-11-30T15:00:00Z|urn:sempkm:event:a",
+            "seq:1",
+            "seq:1:",
+            "seq:1:2026-11-30T15:00:00Z|",
+            "seq:1:|urn:sempkm:event:a",
+            "seq:1:2026-13-45T00:00:00Z|urn:sempkm:event:a",
+            "seq:1:2026-11-30T15:00:00Z|https://evil.example/ev",
+            'seq:1:2026-11-30T15:00:00Z|urn:sempkm:event:a" || true',
+            "seq:1:urn:sempkm:event:a> ?x",
+            "ts:2026-11-30T15:00:00Z",
+            "ts:not-a-date|urn:sempkm:event:a",
+            'ts:2026-11-30T15:00:00Z|urn:sempkm:event:a" || true',
+            "ts:2026-11-30T15:00:00Z|https://evil.example/ev",
+        ]
+
+        app, engine, _ = await _make_test_app(
+            triplestore_client=triplestore,
+            shapes_service=shapes_svc,
+            label_service=label_svc,
+        )
+        try:
+            with patch.object(
+                EventQueryService,
+                "list_events",
+                new=AsyncMock(return_value=([], None)),
+            ) as mock_list:
+                async with AsyncClient(
+                    transport=ASGITransport(app=app), base_url="http://t"
+                ) as http:
+                    for bad in invalid_cursors:
+                        bad_resp = await http.get(
+                            f"/browser/objects/{obj_iri}/history",
+                            params={"cursor": bad},
+                        )
+                        assert bad_resp.status_code == 400, (
+                            f"Expected 400 for cursor {bad!r}, got {bad_resp.status_code}"
+                        )
+                    mock_list.assert_not_called()
+
+                    for cur in valid_cursors:
+                        ok_resp = await http.get(
+                            f"/browser/objects/{obj_iri}/history",
+                            params={"cursor": cur},
+                        )
+                        assert ok_resp.status_code == 200, (
+                            f"Expected 200 for cursor {cur!r}, got {ok_resp.status_code}"
+                        )
+                    assert mock_list.await_count == len(valid_cursors)
+                    for call_args, cur in zip(mock_list.await_args_list, valid_cursors):
+                        assert call_args.kwargs == {
+                            "cursor_timestamp": cur,
+                            "object_iri": obj_iri,
+                        }
+        finally:
+            await engine.dispose()
+
+    async def test_real_sparql_query_all_before_terms_breaks_timestamp_tie_by_sequence(
+        self,
+    ):
+        from rdflib.namespace import PROV
+
+        from app.browser.objects import _query_all_before_terms
+        from app.events.models import EVENT_SEQUENCE, EVENT_TIMESTAMP, EVENT_TYPE
+        from app.rdf.namespaces import SEMPKM
+
+        client = _InMemoryDatasetTriplestoreClient()
+        query_svc = EventQueryService(client)
+
+        subj_iri = "https://example.org/data/Note/tie-note"
+        pred_iri = str(DCTERMS.title)
+        subj_ref = URIRef(subj_iri)
+        pred_ref = URIRef(pred_iri)
+        tie_ts = "2026-11-30T10:00:00+00:00"
+        later_ts = "2026-11-30T10:00:05+00:00"
+
+        # Intentionally pick IRIs where lexicographic descending order (zzz > mmm > aaa)
+        # disagrees with sempkm:sequence (1 < 2 < 3) so only sequence ordering passes.
+        events = [
+            ("urn:sempkm:event:zzz-seq1", 1, tie_ts, "v1"),
+            ("urn:sempkm:event:aaa-seq2", 2, tie_ts, "v2"),
+            ("urn:sempkm:event:mmm-seq3", 3, tie_ts, "v3"),
+            ("urn:sempkm:event:bbb-seq4", 4, later_ts, "v4"),
+        ]
+        for ev_iri, seq, ts, val in events:
+            g = client.dataset.graph(URIRef(ev_iri))
+            ev_ref = URIRef(ev_iri)
+            g.add((ev_ref, RDF.type, SEMPKM.Event if hasattr(SEMPKM, "Event") else EVENT_TYPE))
+            g.add((ev_ref, EVENT_TIMESTAMP, Literal(ts, datatype=XSD.dateTime)))
+            g.add((ev_ref, EVENT_SEQUENCE, Literal(seq, datatype=XSD.integer)))
+            g.add((subj_ref, pred_ref, Literal(val)))
+
+        # Prior to seq=3 at the identical timestamp: must select seq=2 ("v2"), not seq=1 ("v1")
+        before_seq3_same_ts = await _query_all_before_terms(
+            query_svc,
+            subj_iri,
+            pred_iri,
+            tie_ts,
+            before_sequence=3,
+        )
+        assert before_seq3_same_ts == [Literal("v2")]
+
+        # Prior to seq=4 at later_ts (without before_sequence): picks highest sequence (seq=3 -> "v3")
+        before_later_ts = await _query_all_before_terms(
+            query_svc,
+            subj_iri,
+            pred_iri,
+            later_ts,
+        )
+        assert before_later_ts == [Literal("v3")]
+
+        # Prior to seq=4 at later_ts with before_sequence=4: excludes seq=4, selects seq=3 ("v3")
+        before_seq4_later_ts = await _query_all_before_terms(
+            query_svc,
+            subj_iri,
+            pred_iri,
+            later_ts,
+            before_sequence=4,
+        )
+        assert before_seq4_later_ts == [Literal("v3")]
+
+        # Prior to seq=2 at tie_ts with before_sequence=2: excludes seq=2..4 -> "v1"
+        before_seq2_same_ts = await _query_all_before_terms(
+            query_svc,
+            subj_iri,
+            pred_iri,
+            tie_ts,
+            before_sequence=2,
+        )
+        assert before_seq2_same_ts == [Literal("v1")]
