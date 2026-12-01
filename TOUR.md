@@ -62,6 +62,7 @@ Wave 6 (GH #72): Admin UI (Available Models, Marketplace, Install from path) and
 
 **Notes:**
 ```
+Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
 ```
 
 ---
@@ -136,6 +137,7 @@ Research PDF Hardening (GH #104): `backend/app/browser/research.py` enforces `%P
 
 **Notes:**
 ```
+Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
 ```
 
 ---
@@ -174,6 +176,7 @@ Verified 22/22 E2E specs passing in Stage 5 (1eb26f91) across e2e/tests/17-spati
 
 **Notes:**
 ```
+Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
 ```
 
 ---
@@ -189,6 +192,7 @@ Verified 22/22 E2E specs passing in Stage 5 (1eb26f91) across e2e/tests/17-spati
 
 **Notes:**
 ```
+Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
 ```
 
 ---
@@ -208,6 +212,7 @@ Verified 22/22 E2E specs passing in Stage 5 (1eb26f91) across e2e/tests/17-spati
 
 **Notes:**
 ```
+Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
 ```
 
 ---
@@ -225,6 +230,7 @@ Verified 22/22 E2E specs passing in Stage 5 (1eb26f91) across e2e/tests/17-spati
 
 **Notes:**
 ```
+Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
 ```
 
 ---
@@ -239,6 +245,7 @@ Verified 22/22 E2E specs passing in Stage 5 (1eb26f91) across e2e/tests/17-spati
 
 **Notes:**
 ```
+Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
 ```
 
 ---
@@ -258,6 +265,7 @@ Verified 22/22 E2E specs passing in Stage 5 (1eb26f91) across e2e/tests/17-spati
 
 **Notes:**
 ```
+Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
 ```
 
 ---
@@ -280,6 +288,7 @@ _These need API keys/OAuth to test fully. Test at minimum: settings UI loads, co
 
 **Notes:**
 ```
+Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
 ```
 
 ---
@@ -299,6 +308,7 @@ _These need API keys/OAuth to test fully. Test at minimum: settings UI loads, co
 
 **Notes:**
 ```
+Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
 ```
 
 ---
@@ -316,6 +326,7 @@ _These need API keys/OAuth to test fully. Test at minimum: settings UI loads, co
 
 **Notes:**
 ```
+Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
 ```
 
 ---
@@ -331,6 +342,7 @@ _These need API keys/OAuth to test fully. Test at minimum: settings UI loads, co
 
 **Notes:**
 ```
+Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
 ```
 
 ---
@@ -349,6 +361,7 @@ _These need API keys/OAuth to test fully. Test at minimum: settings UI loads, co
 
 **Notes:**
 ```
+Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
 ```
 
 ---
@@ -365,6 +378,7 @@ _These need API keys/OAuth to test fully. Test at minimum: settings UI loads, co
 
 **Notes:**
 ```
+Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
 ```
 
 ---
@@ -380,6 +394,7 @@ _These need API keys/OAuth to test fully. Test at minimum: settings UI loads, co
 
 **Notes:**
 ```
+Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
 ```
 
 ---
@@ -394,6 +409,7 @@ _These need API keys/OAuth to test fully. Test at minimum: settings UI loads, co
 
 **Notes:**
 ```
+Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
 ```
 
 ---
@@ -412,6 +428,7 @@ _These need API keys/OAuth to test fully. Test at minimum: settings UI loads, co
 
 **Notes:**
 ```
+Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
 ```
 
 ---

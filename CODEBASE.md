@@ -88,7 +88,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 | `models` | Mental Model loader, registry, manifest validation, bundled-model discovery, versioned data migrations (`migrations.py`) |
 | `views` | ViewSpec service + paginated SPARQL query execution for all view renderers (including compact Cards metadata, Folgezettel parser/forest builder in `views/folgezettel.py` for the `tree` Zettel Tree Viewer + `/browser/views/tree/{spec_iri,detail}`, and custom model renderer routes `/browser/views/{quadrant,bmc,okr,decision-matrix}/{spec_iri}` with `LeanCanvasSection` support) |
 | `validation` | Background SHACL validation queue (asyncio worker) |
-| `inference` | OWL 2 RL forward-chaining inference engine |
+| `inference` | OWL 2 RL forward-chaining inference engine (`owlrl` default + experimental SPARQL-RL compiler/fixpoint engine in `sparql_rl.py` + `POST /api/inference/benchmark` parity/latency dry-run) |
 | `lint` | Structured SHACL lint results (paginated API, SSE stream) |
 | `ontology` | Ontology viewer endpoints: TBox class graph/tree, ABox, RBox, user-created classes |
 

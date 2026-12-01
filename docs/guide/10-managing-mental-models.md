@@ -237,7 +237,7 @@ Clicking a model's name in the installed models table opens its detail page with
 - **Documentation** -- the Markdown documentation bundled inside the model archive (its `README.md` or `entrypoints.docs` file), rendered as HTML. This is the authoritative guide to what the model's types mean and how to use them, and it always matches the installed version.
 - **Relationships** -- an interactive diagram of object properties and class hierarchy.
 - **Migrations** -- every data migration applied to this model, with a rollback action on the most recent one. See [Rolling a Migration Back](#rolling-a-migration-back).
-- **Inference Settings** -- per-model entailment toggles.
+- **Inference Settings** -- per-model entailment toggles (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain/rdfs:range`, and `sh:rule`), shared across both the default `owlrl` engine and the experimental `sparql-rl` engine. See [Chapter 17: The Data Model](17-data-model.md#owl-inference) for engine selection and dry-run benchmarking.
 
 Documentation is read from disk each time the tab is opened, so a **Refresh** (or a marketplace update) shows the new text immediately. Models that ship no documentation show an empty state on the tab and produce a `missing-docs` warning at install time.
 

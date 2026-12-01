@@ -30,9 +30,9 @@ The ontology defines the **types** (classes) and **properties** that the model i
 - A human-readable label (e.g., "Project")
 - A description of what the type represents
 - Datatype properties (string, date, URI values)
-- Object properties (relationships to other types), including domain, range, and inverse declarations
+- Object properties (relationships to other types), including domain, range, symmetric, transitive, and inverse declarations
 
-The ontology is what makes SemPKM understand that a "Project" exists as a concept, that it can have a "status" property, and that it can be linked to "Person" objects via a "hasParticipant" relationship.
+The ontology is what makes SemPKM understand that a "Project" exists as a concept, that it can have a "status" property, and that it can be linked to "Person" objects via a "hasParticipant" relationship. Installed model ontologies also drive SemPKM's OWL 2 RL inference pipelines (both the default `owlrl` engine and the experimental `sparql-rl` SPARQL 1.1 fixpoint compiler; see [Chapter 17: The Data Model](17-data-model.md#owl-inference)).
 
 ### Shapes (`shapes/*.jsonld`)
 
