@@ -300,7 +300,22 @@ Inference is configured per Mental Model from the Admin area:
    - **Subproperty Reasoning** (`rdfs:subPropertyOf`) -- Treat subproperties as instances of their parent
    - **Domain/Range** (`rdfs:domain`, `rdfs:range`) -- Infer types from property usage
    - **Transitive Properties** (`owl:TransitiveProperty`) -- Follow transitive chains
+   - **Symmetric Properties** (`owl:SymmetricProperty`) -- Derive symmetric reverse relationships
 5. Click **Save** -- changes take effect on the next inference run
+
+### Inference Engines: `owlrl` vs. `sparql-rl` (Experimental)
+
+SemPKM supports two OWL 2 RL inference engines controlled from the **Engine** selector in the workspace **Inference** panel or via `POST /api/inference/run`:
+
+| Engine | How It Runs | Best For |
+|--------|-------------|----------|
+| `owlrl` (default) | Loads `urn:sempkm:current` and model ontologies into `rdflib`, runs `owlrl` forward-chaining closure in Python, diffs and stores results in `urn:sempkm:inferred` | Default production inference with full `owlrl` semantics |
+| `sparql-rl` (experimental) | Compiles enabled OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into concrete SPARQL 1.1 `INSERT/WHERE` rules executed iteratively inside RDF4J until fixpoint (bounded by `max_iterations`, default `20`), with blank-node filtering and per-step timing/triple telemetry | Triplestore-native evaluation without pulling all current triples into Python for OWL closure |
+
+Both engines preserve your per-triple `dismissed` and `promoted` state in SQLite and execute SHACL-AF `sh:rule` derivations when enabled.
+
+- **API selection:** Pass `?engine=sparql-rl` or `{"engine": "sparql-rl"}` (with optional `max_iterations` in `1..100`) to `POST /api/inference/run`. Omitting `engine` defaults to `"owlrl"`.
+- **Dry-run benchmark (`POST /api/inference/benchmark`):** Click **Benchmark** in the Inference panel (or POST to `/api/inference/benchmark`) to run both engines in dry-run mode against current data and compare latency, per-iteration SPARQL-RL telemetry, and triple parity (`exact_match`, overlap, Jaccard similarity) without modifying `urn:sempkm:inferred` or SQLite state.
 
 ### Where Inferred Triples Live
 

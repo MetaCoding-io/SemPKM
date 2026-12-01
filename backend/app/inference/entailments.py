@@ -16,6 +16,7 @@ ENTAILMENT_TYPES = [
     "rdfs:subClassOf",
     "rdfs:subPropertyOf",
     "owl:TransitiveProperty",
+    "owl:SymmetricProperty",
     "rdfs:domain/rdfs:range",
     "sh:rule",
 ]
@@ -26,6 +27,7 @@ MANIFEST_KEY_TO_TYPE = {
     "rdfs_subClassOf": "rdfs:subClassOf",
     "rdfs_subPropertyOf": "rdfs:subPropertyOf",
     "owl_TransitiveProperty": "owl:TransitiveProperty",
+    "owl_SymmetricProperty": "owl:SymmetricProperty",
     "rdfs_domain_range": "rdfs:domain/rdfs:range",
     "shacl_rules": "sh:rule",
 }
@@ -34,7 +36,11 @@ TYPE_TO_MANIFEST_KEY = {v: k for k, v in MANIFEST_KEY_TO_TYPE.items()}
 
 
 def classify_entailment(
-    s: Node, p: Node, o: Node, ontology: Graph
+    s: Node,
+    p: Node,
+    o: Node,
+    ontology: Graph,
+    enabled_types: set[str] | None = None,
 ) -> str | None:
     """Classify an inferred triple by which entailment type produced it.
 
@@ -49,34 +55,43 @@ def classify_entailment(
         p: Predicate of the inferred triple.
         o: Object of the inferred triple.
         ontology: The ontology graph containing axiom declarations.
+        enabled_types: Optional set of enabled entailment types to restrict
+            matching when a resource participates in multiple axioms.
 
     Returns:
         Entailment type string (e.g., "owl:inverseOf") or None.
     """
+    def _allowed(etype: str) -> bool:
+        return enabled_types is None or etype in enabled_types
+
     # Check owl:inverseOf: triple ?x ?q ?y where ontology declares
     # ?q owl:inverseOf ?p_other (or ?p_other owl:inverseOf ?q)
     # This means the predicate in the inferred triple is an inverse property.
-    if _is_inverse_entailment(p, ontology):
+    if _allowed("owl:inverseOf") and _is_inverse_entailment(p, ontology):
         return "owl:inverseOf"
+
+    # Check owl:SymmetricProperty: predicate is declared symmetric
+    if _allowed("owl:SymmetricProperty") and _is_symmetric_entailment(p, ontology):
+        return "owl:SymmetricProperty"
 
     # Check rdf:type assertions (could be subClassOf or domain/range)
     if p == RDF.type and isinstance(o, URIRef):
         # Check rdfs:subClassOf: ?x rdf:type ?C where ontology has
         # ?D rdfs:subClassOf ?C for some ?D
-        if _is_subclass_entailment(o, ontology):
+        if _allowed("rdfs:subClassOf") and _is_subclass_entailment(o, ontology):
             return "rdfs:subClassOf"
 
         # Check rdfs:domain/rdfs:range: ?x rdf:type ?C where ontology has
         # some ?prop with rdfs:domain ?C or rdfs:range ?C
-        if _is_domain_range_entailment(o, ontology):
+        if _allowed("rdfs:domain/rdfs:range") and _is_domain_range_entailment(o, ontology):
             return "rdfs:domain/rdfs:range"
 
     # Check rdfs:subPropertyOf: triple uses a super-property
-    if _is_subproperty_entailment(p, ontology):
+    if _allowed("rdfs:subPropertyOf") and _is_subproperty_entailment(p, ontology):
         return "rdfs:subPropertyOf"
 
     # Check owl:TransitiveProperty: predicate is declared transitive
-    if _is_transitive_entailment(p, ontology):
+    if _allowed("owl:TransitiveProperty") and _is_transitive_entailment(p, ontology):
         return "owl:TransitiveProperty"
 
     return None
@@ -121,6 +136,11 @@ def _is_subproperty_entailment(predicate: Node, ontology: Graph) -> bool:
 def _is_transitive_entailment(predicate: Node, ontology: Graph) -> bool:
     """Check if the predicate is declared as owl:TransitiveProperty."""
     return (predicate, RDF.type, OWL.TransitiveProperty) in ontology
+
+
+def _is_symmetric_entailment(predicate: Node, ontology: Graph) -> bool:
+    """Check if the predicate is declared as owl:SymmetricProperty."""
+    return (predicate, RDF.type, OWL.SymmetricProperty) in ontology
 
 
 def filter_by_enabled(
