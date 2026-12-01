@@ -736,7 +736,7 @@
     },
     {
       "id": "agents-p0-constrained-grants",
-      "priority": "P3",
+      "priority": "P1",
       "status": "open",
       "source": "GSD Design",
       "ref": "GH #114 · SEMANTIC-AGENTS-EPIC-REVIEW",
@@ -746,11 +746,11 @@
       "branch": null,
       "title": "Semantic Agents Phase 0.3: Agent principals, server-side SHACL-constrained command grants & dedicated rate-limit class",
       "note": "Move capability enforcement server-side in command router with SHACL-validated command grants (type, target graph, predicates, budget, expiry) and service-principal rate-limit tier (§9.3).",
-      "next_action": "Queue for Wave 11 (after Phase 0.1 & 0.2 land)"
+      "next_action": "Execute in Wave 11 agents-ai lane"
     },
     {
       "id": "agents-p0-provo-delegation",
-      "priority": "P3",
+      "priority": "P1",
       "status": "open",
       "source": "GSD Design",
       "ref": "GH #115 · SEMANTIC-AGENTS-EPIC-REVIEW",
@@ -760,7 +760,7 @@
       "branch": null,
       "title": "Semantic Agents Phase 0.4: PROV-O delegated-actor provenance (prov:Agent, prov:actedOnBehalfOf, prov:wasAssociatedWith)",
       "note": "Dual-write PROV-O delegation triples in EventStore metadata and ops-log per PROV-O-ALIGNMENT.md and SEMANTIC-AGENTS-EPIC-REVIEW §9.4.",
-      "next_action": "Queue for Wave 11 (after Phase 0.1 & 0.2 land)"
+      "next_action": "Execute in Wave 11 agents-ai lane"
     },
     {
       "id": "agents-p0-approvals-and-llm-activity",
@@ -774,7 +774,7 @@
       "branch": null,
       "title": "Semantic Agents Phase 0.5: Immutable payload + precondition-hash approval substrate & recorded LLMActivity layer",
       "note": "Durable approval objects binding canonical command batch hash + ledger precondition hash (§9.7) plus schema-constrained, redacted, token-metered LLMActivity adapter (§2.5).",
-      "next_action": "Queue for Wave 11 (after Phase 0.1 & 0.2 land)"
+      "next_action": "Queue for Wave 12 (after Phase 0.3 & 0.4 land)"
     },
     {
       "id": "click-edit",
@@ -848,7 +848,7 @@
     },
     {
       "id": "gh-38",
-      "priority": "P3",
+      "priority": "P1",
       "status": "open",
       "source": "GitHub",
       "ref": "GH #38",
@@ -858,11 +858,11 @@
       "branch": null,
       "title": "Experimental SPARQL-RL inference support",
       "note": "Alternative/complement to owlrl Python reasoner running inside RDF4J via SPARQL rules.",
-      "next_action": "Spike when revisiting inference perf"
+      "next_action": "Execute in Wave 11 backend-rdf lane"
     },
     {
       "id": "block-forms",
-      "priority": "P3",
+      "priority": "P1",
       "status": "open",
       "source": "GSD Design",
       "ref": "QUEUE.md + newms.txt",
@@ -872,11 +872,11 @@
       "branch": null,
       "title": "Block-Based Custom Multi-Object SHACL Forms & Widget Library",
       "note": "Extend M032 POC so users compose custom multi-object capture screens and Notion/Zabbix-style layouts in RDF.",
-      "next_action": "Schedule after SHACL form redesign"
+      "next_action": "Open GH issue & execute in Wave 11 views-graph lane"
     },
     {
       "id": "res-hyp",
-      "priority": "P3",
+      "priority": "P1",
       "status": "open",
       "source": "Research",
       "ref": "docs/research/rss-reader-hypothesis-integration.md",
@@ -886,7 +886,7 @@
       "branch": null,
       "title": "Hypothes.is Web/PDF Annotation Integration",
       "note": "RSS reader shipped in M010; Hypothes.is highlight ingestion into Research/Zettelkasten objects remains unbuilt.",
-      "next_action": "Evaluate alongside Research Workflow v2"
+      "next_action": "Open GH issue & execute in Wave 11 research-pkm lane"
     },
     {
       "id": "res-wc",
