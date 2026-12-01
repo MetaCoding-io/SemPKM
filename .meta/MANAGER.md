@@ -11,7 +11,7 @@
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
 | **Active Backlog Items** | **3** open · **0** in progress · **73** done | P0: 0, P1: 0, P2: 1, P3: 2 |
 | **Tracked Open GitHub Issues** | **1** | Just-in-time issues opened when dispatching unfiled items |
-| **TOUR.md Walkthrough** | **67 / 163** (41%) | 96 unchecked across remaining sections |
+| **TOUR.md Walkthrough** | **60 / 203** (30%) | 143 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
 | **Last Synced** | `2026-11-30` | Integration: `develop` · Prod: `main` |
 
@@ -30,7 +30,7 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | `research-pkm` | 🟢 Free | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 0 | — |
 | `vfs-sync` | 🟢 Free | backend/app/vfs/ | 0 | — |
 | `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 1 | `P3` GH #116 · SEMANTIC-AGENTS-EPIC-REVIEW: Semantic Agents Phase 0.5: Immutable payload + preconditio |
-| `docs-hygiene` | 🟢 Free | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 1 | `P2` TOUR Sec 5, 7–21: Complete remaining 96 checks across untested TOUR.md secti |
+| `docs-hygiene` | 🟢 Free | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 1 | `P2` TOUR Pre-flight, Sec 1–23: Complete interactive walkthrough checks across TOUR.md (in |
 
 ## Prioritized Backlog
 
@@ -46,7 +46,7 @@ _No active items._
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
-| ⚪ Open | `TOUR Sec 5, 7–21` | `docs-hygiene` | **Complete remaining 96 checks across untested TOUR.md sections** | Run interactive QA session when user is ready |
+| ⚪ Open | `TOUR Pre-flight, Sec 1–23` | `docs-hygiene` | **Complete interactive walkthrough checks across TOUR.md (including Waves 3–11 features)** | Run interactive QA session when user is ready |
 
 ### P3 — Next Scheduled Milestones & Strategic Bets (2)
 
@@ -136,27 +136,29 @@ _No active items._
 | Section | Done | Open | Progress |
 |---|---:|---:|---:|
 | Pre-flight | 0 | 4 | 0% |
-| 1. Mental Model Management | 8 | 2 | 80% |
-| 2. Object CRUD | 16 | 0 | 100% |
-| 3. Workspace & Navigation | 17 | 0 | 100% |
-| 4. Views & Data Browsing | 12 | 0 | 100% |
-| 5. Business Planning Renderers | 5 | 2 | 71% |
-| 6. Spatial Canvas | 9 | 0 | 100% |
-| 7. SPARQL Console | 0 | 6 | 0% |
+| 1. Mental Model Management | 8 | 5 | 62% |
+| 2. Object CRUD | 13 | 5 | 72% |
+| 3. Workspace & Navigation | 14 | 7 | 67% |
+| 4. Views & Data Browsing | 11 | 6 | 65% |
+| 5. Business Planning Renderers | 5 | 3 | 62% |
+| 6. Spatial Canvas | 9 | 5 | 64% |
+| 7. SPARQL Console | 0 | 7 | 0% |
 | 8. Search | 0 | 4 | 0% |
-| 9. Validation & Lint | 0 | 8 | 0% |
-| 10. VFS / WebDAV | 0 | 6 | 0% |
+| 9. Validation & Lint | 0 | 9 | 0% |
+| 10. VFS / WebDAV | 0 | 8 | 0% |
 | 11. Importers | 0 | 3 | 0% |
-| 12. Apps Platform | 0 | 8 | 0% |
+| 12. Apps Platform | 0 | 9 | 0% |
 | 13. Sync Apps | 0 | 9 | 0% |
 | 14. AI Copilot | 0 | 8 | 0% |
 | 15. Auth & Multi-User | 0 | 6 | 0% |
-| 16. Identity & Federation | 0 | 4 | 0% |
-| 17. Dashboards & Workflows | 0 | 7 | 0% |
-| 18. Inference & Ontology | 0 | 5 | 0% |
-| 19. Event Log | 0 | 4 | 0% |
-| 20. Docs & Guided Tours | 0 | 3 | 0% |
+| 16. Identity & Federation | 0 | 5 | 0% |
+| 17. Dashboards & Workflows | 0 | 10 | 0% |
+| 18. Inference & Ontology | 0 | 7 | 0% |
+| 19. Event Log | 0 | 5 | 0% |
+| 20. Docs & Guided Tours | 0 | 4 | 0% |
 | 21. General UI Quality | 0 | 7 | 0% |
+| 22. Research Workflow & Academic Reading | 0 | 4 | 0% |
+| 23. MCP Server & Semantic Agents Governance | 0 | 3 | 0% |
 
 ## Unmerged Remote Branches
 

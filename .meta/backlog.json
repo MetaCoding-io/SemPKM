@@ -263,13 +263,13 @@
       "priority": "P2",
       "status": "open",
       "source": "TOUR.md",
-      "ref": "TOUR Sec 5, 7–21",
+      "ref": "TOUR Pre-flight, Sec 1–23",
       "gh_issue": null,
       "area": "Setup / Infra",
       "lane": "docs-hygiene",
       "branch": null,
-      "title": "Complete remaining 96 checks across untested TOUR.md sections",
-      "note": "Sections 7–21 (SPARQL, Search, Lint, VFS, Importers, Apps, Sync, Copilot, Auth, Federation, Dashboards, Inference, Event Log, Docs, UI Quality) plus Pre-flight/Sec 1/Sec 5 remainders. Deferred for a dedicated interactive QA session with user.",
+      "title": "Complete interactive walkthrough checks across TOUR.md (including Waves 3–11 features)",
+      "note": "Expanded 24-section TOUR.md walkthrough covering remaining core sections (SPARQL, Search, Lint, VFS, Importers, Apps, Sync, Copilot, Auth, Federation, Dashboards, Inference, Event Log, Docs, UI Quality) plus newly added Waves 3–11 checks (Click-to-Edit, PKM Part 2, Zettel Tree Ph1–2, Spatial Canvas 2.1, Research Workflow & Hypothes.is, Block Forms, SPARQL-RL, MCP & Agents Phase 0). Deferred for interactive QA session with user.",
       "next_action": "Run interactive QA session when user is ready"
     },
     {
@@ -1128,7 +1128,7 @@
     },
     {
       "path": ".gsd/design/ZETTEL-TREE-VIEWER-PRD.md",
-      "status": "Draft PRD",
+      "status": "Shipped (GH #64, #108)",
       "takeaway": "Complete Folgezettel branching tree renderer spec (GH #64)."
     },
     {
@@ -1158,8 +1158,8 @@
     },
     {
       "path": "docs/research/rss-reader-hypothesis-integration.md",
-      "status": "Research",
-      "takeaway": "Hypothes.is annotation sync + RSS reading bridge (RSS shipped in M010; Hypothes.is unbuilt)."
+      "status": "Shipped (M010 + GH #121)",
+      "takeaway": "RSS Reader shipped in M010; Hypothes.is W3C Web Annotation sync & Paper Reader promotion shipped in GH #121 (two-way/WS sync & OPML export remain optional follow-ups)."
     },
     {
       "path": "docs/research/web-components-for-mental-models.md",
@@ -1168,7 +1168,7 @@
     },
     {
       "path": "docs/research/mcp-server-proposal.md",
-      "status": "Proposal",
+      "status": "Shipped (GH #110)",
       "takeaway": "MCP server (stdio + SSE) exposing browse/search, SHACL-validated writes, read-only SPARQL, and lint to AI agents."
     }
   ],

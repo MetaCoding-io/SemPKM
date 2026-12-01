@@ -31,6 +31,9 @@
 - [x] **1.8** Model detail page shows real stats + charts
 - [ ] **1.9** Schema refresh works (POST without uninstall)
 - [ ] **1.10** Uninstall a model (verify clean removal)
+- [ ] **1.11** Install a model with **"Include starter seed data"** unchecked (`skip_seed`, `GH #72`)
+- [ ] **1.12** Browse & install from **Admin → Mental Models → Marketplace** tab (`M053`)
+- [ ] **1.13** Inspect Model Detail **Shapes**, **Documentation**, and **Migrations** tabs (dry-run preview, upgrade, rollback, `GH #61`, `#4b–#9`)
 
 **Notes:**
 ```
@@ -49,7 +52,7 @@ Wave 6 (GH #72): Admin UI (Available Models, Marketplace, Install from path) and
 - [x] **2.4** Create a Person — contact fields
 - [x] **2.5** Create a Task — status, priority, due date, scheduled times
 - [x] **2.6** Object read view renders (markdown body, properties)
-- [x] **2.7** Flip to edit mode (CSS 3D card flip, no flicker)
+- [ ] **2.7** Click-to-edit Markdown body in place (`Alt+E` / click prose, `Ctrl+S` save, `Escape` cancel) + slide-over **Edit Properties** sheet (`Save` primary / `Cancel` ghost, replaces legacy 3D flip card, `GH #105`)
 - [x] **2.8** Edit properties — save persists
 - [x] **2.9** Edit markdown body — save persists
 - [x] **2.10** Delete object — confirmation, clean removal
@@ -57,12 +60,14 @@ Wave 6 (GH #72): Admin UI (Available Models, Marketplace, Install from path) and
 - [x] **2.12** Edge deletion
 - [x] **2.13** Markdown rendering in body (headings, code, lists, links)
 - [x] **2.14** Form advanced section (collapse/expand)
-- [x] **2.15** Per-object History slide-over sheet showing event diffs & one-click Restore (`GH #117`)
-- [x] **2.16** Per-shape & per-type starter Markdown body templates with placeholder expansion (`GH #120`)
+- [ ] **2.15** Per-object **History** header button → slide-over sheet showing event diffs & one-click **Restore** (`GH #117`)
+- [ ] **2.16** Per-shape & per-type starter Markdown body templates with placeholder expansion (`GH #120`)
+- [ ] **2.17** Rendered **Heading Outline (TOC)** (`<details>` above read body for `h1–h4` jump links) & live editor **words · chars** status counter (`GH #109`)
+- [ ] **2.18** Redesigned SHACL Create/Edit form layout (full-width inputs, hairline uppercase group headers, inline Form Guide disclosure, typed `xsd:boolean`/`xsd:integer`/`xsd:dateTime`/`sh:class` coercion with zero false lint warnings, `GH #91`, `GH #93`, `GH #99`)
 
 **Notes:**
 ```
-Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
+
 ```
 
 ---
@@ -85,9 +90,13 @@ Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` 
 - [x] **3.12** Dark mode toggle (system/light/dark)
 - [x] **3.13** Sidebar sections collapse/expand
 - [x] **3.14** Bottom panel toggle (Ctrl+J) — SPARQL, Event Log, Copilot tabs
-- [x] **3.15** Daily Notes (`Alt+D`, Command Palette, Workspace Home/Explorer quick access, and `<` / `>` prev/next day navigation on journal notes)
-- [x] **3.16** PKM Part 2 (`[[wikilink]]` "Create Note" + saved body-to-RDF edge sync, `![[embed]]` sanitized inline transclusion with cycle/depth protection, ~200-char tooltip hover excerpts, and Relations "Unlinked Mentions" with one-click link action)
-- [x] **3.17** Markdown editor image drag-and-drop & clipboard paste upload (`POST /browser/attachments/upload`, magic-byte validation rejecting SVG/HTML, 10 MB cap, in-place `![Uploading ...]` placeholder replacement, authenticated `GET /browser/attachments/{id}/{filename}` rendering in read view)
+- [ ] **3.15** **Workspace Home** (empty Dockview watermark with Recents, Favorites, Canvases, Onboarding) & **Quick Capture** modal (`Alt+N` / `+ Capture`)
+- [ ] **3.16** **48px Collapsed App Rail** (`Alt+Shift+\` toggle, hover tooltips), consolidated `Import` submenu, and `Admin` / `Developer` visibility toggles in User Menu / Settings (`GH #80`)
+- [ ] **3.17** **Browser URL History & Tab Recovery** (`?tab=...` URL sync, Back/Forward tab navigation, `Ctrl+Shift+T` / Command Palette reopen closed tab, `M055`)
+- [ ] **3.18** **Explorer Composable Filter / Group / Sort** (`#explorer-config-btn` stackable layers & saved explorer configs, `M054`, `GH #107`)
+- [ ] **3.19** **Daily Notes** (`Alt+D`, Workspace Home / Explorer button, and `<` / `>` prev/next day header arrows on journal notes, `GH #81`)
+- [ ] **3.20** **PKM Linking, Transclusion & Unlinked Mentions** (type `[[` in editor for autocomplete + inline **"Create Note"** + body-to-RDF edge sync on save; `![[Note Title]]` inline transclusion; ~200-char hover preview on `.ref-pill`; right-pane **RELATIONS → Unlinked Mentions** one-click **Link**, `GH #83`)
+- [ ] **3.21** **Markdown Editor Image Drag-and-Drop & Clipboard Paste** (drop/paste PNG/JPEG/GIF/WebP into editor → `![Uploading ...]()` → authenticated `/browser/attachments/...` inline image, `GH #119`)
 
 **Notes:**
 ```
@@ -113,7 +122,12 @@ Editor Image Drop/Paste (GH #119): `backend/app/browser/attachments.py`, `backen
 - [x] **4.9** View filtering / scope select
 - [x] **4.10** Column preferences (table) persist
 - [x] **4.11** Save view / promoted views folder
-- [x] **4.12** Zettel Tree View ("Trains of Thought" Folgezettel branching tree, chain highlight, detail pane, Train focus mode, keyboard nav)
+- [ ] **4.12** **Compact Cards View & Wrapping Read Pills** (~92px cards with type chip, 2-line excerpt, tags, modified date, relation count; unclipped `.inferred-badge` / `.mirrored-badge`, `GH #94`)
+- [ ] **4.13** **Graph View Legibility & Argument Debate Layout** (side halo labels, hover-only horizontal edge labels, auto-fit, aligned hover popover `#43`, and layered `Paper → Claim → Support (emerald) / Refute (dashed crimson)` layout on `research` objects, `GH #96`)
+- [ ] **4.14** **3D WebGL Force Graph & Isometric 2.5D Layout** (toggle **3D** mode in Graph View via lazy `vendor-graph-3d` bundle with zero CSP errors, plus **Isometric** 2.5D layer view, `GH #74`, `M033`)
+- [ ] **4.15** **Timeline Bar Detail Panel, Multi-Panel Isolation & Map Seed Pins** (click Gantt bar → opens object + right Details pane `#56`; open two Timeline panels side-by-side `GH #106`; open **Map View** to inspect seeded `basic-pkm` event pins `#60`, `GH #97`)
+- [ ] **4.16** **Zettel Tree Viewer Phase 1 ("Trains of Thought")** (open `zettelkasten` **Trains of Thought** `tree` view → section selector, Folgezettel chain highlight, right-hand **Chain / See / Linked from** detail pane, **Train** focus toggle `T`, arrow-key nav, `GH #64`)
+- [ ] **4.17** **Zettel Tree Viewer Phase 2 (Structural Editing)** (drag a Zettel card onto another card to reparent + batch-renumber subtree `zk:sequenceId` with Undo; test `+ child` / `+ sibling` quick-create; verify `followsFrom` mismatch lint warning, `GH #108`)
 
 **Notes:**
 ```
@@ -134,10 +148,11 @@ Research PDF Hardening (GH #104): `backend/app/browser/research.py` enforces `%P
 - [x] **5.5** OKR progress bars
 - [x] **5.6** Decision Matrix weighted scoring
 - [x] **5.7** Extended frameworks (Porter, PESTLE, BSC, etc.)
+- [ ] **5.8** **Inline Container Read Renderers & Empty-State Guidance (All 15 Frameworks)** (open Eisenhower, SWOT, BMC, **Lean Canvas**, OKR, Decision Matrix, Porter, PESTLE, BSC, RACI, Value Chain objects in Read view → inline visual grid + empty-state quick-create buttons, `GH #95`)
 
 **Notes:**
 ```
-Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
+
 ```
 
 ---
@@ -155,6 +170,11 @@ Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` 
 - [x] **6.7** Edge creation on canvas (wiki-link style & port Connect & Create)
 - [x] **6.8** Snap-to-grid, keyboard nav
 - [x] **6.9** Save/load canvas sessions
+- [ ] **6.10** **Semantic Zoom (3-Tier LOD) & Minimap** (zoom across Macro cluster badges → Meso title + SHACL chips → Micro full markdown/properties; toggle Minimap)
+- [ ] **6.11** **Smart Frames (`group`, `pull`, `push`)** (visual `group` frame, SPARQL `pull` frame auto-populating matching nodes, and semantic `push` frame asserting RDF property/edge values on drop)
+- [ ] **6.12** **Ephemeral Stickies, Mind-Map (`Tab`/`Enter`) & Promote to RDF** (create color stickies + mind-map branches, run **Auto-Tidy**, and **Promote** drafts/edges to real event-sourced RDF objects)
+- [ ] **6.13** **Spatial AI Conversation Branches** (add an **AI Convo Note**, prompt it, and watch streaming replies + `<canvas_ops>` spawn child cards on the canvas)
+- [ ] **6.14** **Nested Canvas Portals, Slash Palette (`/`) & JSON Canvas 1.0 Interop** (place a Portal to another canvas session, open `/` slash palette, and export/import Obsidian `.canvas` files)
 
 **Notes:**
 ```
@@ -173,10 +193,11 @@ Verified 22/22 E2E specs passing in Stage 5 (1eb26f91) across e2e/tests/17-spati
 - [ ] **7.4** Query history persists
 - [ ] **7.5** Saved queries — save, load, share
 - [ ] **7.6** Named queries as views (pin to explorer)
+- [ ] **7.7** **SPARQL Remote Endpoints Allowlist & Mirrored Triples** (`Admin → SPARQL Remote Endpoints` at `/admin/federation` disambiguated from Shared Graphs `GH #26`, `SERVICE` query execution & `urn:sempkm:mirrored` badges)
 
 **Notes:**
 ```
-Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
+
 ```
 
 ---
@@ -192,7 +213,7 @@ Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` 
 
 **Notes:**
 ```
-Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
+
 ```
 
 ---
@@ -209,10 +230,11 @@ Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` 
 - [ ] **9.6** Suppress rule type
 - [ ] **9.7** Named lint presets
 - [ ] **9.8** Data quality rules fire (empty body, comma-in-tags, etc.)
+- [ ] **9.9** **Instant SSE Right-Pane Lint Refresh & Ontology-Aware Validation** (save an object edit → right-pane `#lint-content` updates immediately over `/api/events/stream` `GH #79`; subclass references conform against superclass `sh:class` `GH #89`)
 
 **Notes:**
 ```
-Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
+
 ```
 
 ---
@@ -227,10 +249,12 @@ Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` 
 - [ ] **10.4** Custom MountSpec (VFS scope dropdown, strategies)
 - [ ] **10.5** VFS Settings page (API token, mount config)
 - [ ] **10.6** WebDAV mount from OS file manager (if feasible to test)
+- [ ] **10.7** **Template-Driven Mount Strategies & WebDAV Write/Read-Only Guards** (configure `template` path pattern e.g. `{type}/{year}/{title}.md` in Settings / VFS Browser and verify `read_only` & guest `403` write protection, `GH #19`, `GH #23`)
+- [ ] **10.8** **One-Click VFS Markdown Vault `.zip` Export** (download full vault or single mount `.zip` with YAML frontmatter + optional attachments from `Settings → Virtual Filesystem` or VFS Browser, `GH #118`)
 
 **Notes:**
 ```
-Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
+
 ```
 
 ---
@@ -245,7 +269,7 @@ Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` 
 
 **Notes:**
 ```
-Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
+
 ```
 
 ---
@@ -262,10 +286,11 @@ Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` 
 - [ ] **12.6** OPML import
 - [ ] **12.7** Star/unread toggle
 - [ ] **12.8** Media Scheduler app (if applicable)
+- [ ] **12.9** **Platform-Rendered App Settings UI & Lifecycle Hook** (`Admin → Applications → [App] → Settings` at `/admin/apps/{app_id}/settings`: auto-generated manifest form, save + `settings-changed` hook, Reset to Defaults, `GH #21`, `GH #24`)
 
 **Notes:**
 ```
-Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
+
 ```
 
 ---
@@ -288,7 +313,7 @@ _These need API keys/OAuth to test fully. Test at minimum: settings UI loads, co
 
 **Notes:**
 ```
-Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
+
 ```
 
 ---
@@ -308,7 +333,7 @@ Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` 
 
 **Notes:**
 ```
-Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
+
 ```
 
 ---
@@ -326,7 +351,7 @@ Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` 
 
 **Notes:**
 ```
-Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
+
 ```
 
 ---
@@ -339,10 +364,11 @@ Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` 
 - [ ] **16.2** Content negotiation (Turtle, JSON-LD, HTML)
 - [ ] **16.3** IndieAuth metadata endpoint
 - [ ] **16.4** Federation UI partials load
+- [ ] **16.5** **Disambiguated Shared Graphs, Collaboration & LDN Inbox Labels** (Explorer **SHARED GRAPHS** and right-pane **COLLABORATION** / **INBOX** vs Admin **SPARQL Remote Endpoints**, `GH #26`)
 
 **Notes:**
 ```
-Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
+
 ```
 
 ---
@@ -358,10 +384,13 @@ Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` 
 - [ ] **17.5** Workflow builder UI loads
 - [ ] **17.6** Create a workflow (steps, actions)
 - [ ] **17.7** Workflow stepper runs
+- [ ] **17.8** **Block-Based Custom Multi-Object `form-group` & 12-Widget SHACL Library** (compose a dashboard `form-group` with curated `fields`, 2-column `col_span`, widget overrides like `slider`/`rating-stars`/`toggle-switch`/`segmented-pills`/`color-swatch`/`tag-chips`/`reference-autocomplete`, and `repeatable` child rows creating `1 Project + N Tasks` via `@slot:` in one atomic batch, `GH #122`)
+- [ ] **17.9** **Zabbix/Notion `kpi-progress` & `action-bar` Dashboard Blocks** (add threshold progress bars and quick-command action buttons in Dashboard Builder, `GH #122`)
+- [ ] **17.10** **Dashboard RDF Export & Import (`JSON-LD` / `Turtle`)** (round-trip a dashboard via `GET /api/dashboards/{id}/rdf` and `POST /api/dashboards/import-rdf`, `GH #122`)
 
 **Notes:**
 ```
-Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
+Wave 11 (GH #122): Block Forms & Widget Library (`backend/app/dashboard/{widgets.py,rdf_codec.py,registry.py,models.py,service.py,router.py}`, `dashboard_{builder,form_group,page,explorer}.html`, `partials/block_widget_*.html`, `workspace.js`, `actions.js`, `workspace.css`). Supports 12 typed SHACL widgets, repeatable multi-object `@slot:` child batches, `kpi-progress`/`action-bar` blocks, and JSON-LD/Turtle RDF round-trip.
 ```
 
 ---
@@ -375,6 +404,8 @@ Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` 
 - [ ] **18.3** User-created property
 - [ ] **18.4** OWL inference fires (inverse properties materialized)
 - [ ] **18.5** SHACL-AF rules fire (e.g. overdue task warning)
+- [ ] **18.6** **Ontology Visualization Overhaul** (layered `gist` → Mental Models TBox graph, multi-model filter pills, bottom node detail inspector, persistence across TBox/ABox/RBox switches, `M056`)
+- [ ] **18.7** **Experimental `sparql-rl` Engine Selector & Parity/Latency Benchmark** (in the **Inference** panel, switch engine between `owlrl` default and `sparql-rl`, run **Benchmark** `POST /api/inference/benchmark`, and verify dismiss/promote triple state persists, `GH #38`)
 
 **Notes:**
 ```
@@ -391,10 +422,11 @@ Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` 
 - [ ] **19.2** Event detail (inline diff)
 - [ ] **19.3** Filter by type/user
 - [ ] **19.4** Undo via compensating event
+- [ ] **19.5** **Undo on `object.delete`, Monotonic `sempkm:sequence` & PROV-O Delegated Provenance** (delete an object via `object.delete`, inspect `sempkm:sequence` & diff in Event Log, click **Undo** to restore `GH #18`/`#103`, and inspect `prov:actedOnBehalfOf` / `prov:hadPlan` metadata on delegated agent/app events, `GH #112`, `GH #115`)
 
 **Notes:**
 ```
-Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
+
 ```
 
 ---
@@ -406,10 +438,11 @@ Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` 
 - [ ] **20.1** Docs page loads (`/guide`)
 - [ ] **20.2** Driver.js welcome tour starts
 - [ ] **20.3** User guide chapters render correctly
+- [ ] **20.4** **Refreshed Website (`docs/index.html`) & Web Guide Reader Polish** (verify Waves 3–9 light/dark GUI screenshots `GH #111`, solid readable `#reader-content` background, scroll-to-top on chapter click, and full-width homepage `<p>` copy)
 
 **Notes:**
 ```
-Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
+
 ```
 
 ---
@@ -428,7 +461,40 @@ Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` 
 
 **Notes:**
 ```
-Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` compiles OWL 2 RL ontology axioms (`owl:inverseOf`, `rdfs:subClassOf`, `rdfs:subPropertyOf`, `owl:TransitiveProperty`, `owl:SymmetricProperty`, `rdfs:domain`, `rdfs:range`) into iterative fixpoint SPARQL 1.1 rules executed directly against RDF4J (with `RdflibDatasetRunner` for unit tests), bounded by `max_iterations` with blank-node filtering, `classify_entailment` tagging, and per-step telemetry. `InferenceService` + `POST /api/inference/run` support opt-in `engine="owlrl" | "sparql-rl"` (preserving SQLite dismiss/promote state and `sh:rule`), and `POST /api/inference/benchmark` + `inference_panel.html` provide dry-run parity/latency comparison.
+
+```
+
+---
+
+## 22. Research Workflow & Academic Reading
+
+> Install `research` model — DOI/arXiv/PDF paper import, Split-Pane Paper Reader, inline Claims/Evidence, and Hypothes.is Web/PDF annotation sync.
+
+- [ ] **22.1** **DOI / arXiv / PDF Paper Auto-Import Modal** (trigger Paper Import from Explorer/Command Palette, test DOI/arXiv metadata lookup or offline fixture, and upload a `%PDF-` file, `GH #98`, `GH #104`)
+- [ ] **22.2** **Split-Pane PDF Paper Reader & Inline Claim / Evidence Extraction** (open a `res:Paper` tab → Split-Pane Reader → extract inline `res:Claim` and supporting/refuting `res:Evidence`, `GH #98`)
+- [ ] **22.3** **Hypothes.is Settings & W3C Web Annotation Sync** (open `Settings → Hypothes.is`, configure credentials or run offline fixture sync, and verify idempotent `oa:Annotation` + `oa:TextQuoteSelector` objects auto-link to matching `res:Paper` / `zk:Source` / `schema:Article` by URL/DOI/arXiv, `GH #121`)
+- [ ] **22.4** **Paper Reader Annotations Sidebar & One-Click Promotion** (open the **Annotations** tab in Split-Pane Paper Reader and promote a synced highlight to a `res:Claim` or `res:Evidence`, `GH #121`)
+
+**Notes:**
+```
+Research Workflow v2 (GH #98, #104): `backend/app/browser/research.py`, `templates/browser/partials/research_*.html`, `frontend/static/js/research-workflow.js`.
+Hypothes.is Web/PDF Sync (GH #121): `backend/app/hypothesis/{client.py,service.py,router.py,schemas.py}`, `templates/browser/partials/{hypothesis_*.html,research_paper_reader.html}`, `models/research/`.
+```
+
+---
+
+## 23. MCP Server & Semantic Agents Governance
+
+> Model Context Protocol server (`stdio` + HTTP/SSE), constrained agent command grants, budgets, idempotency, and durable event outbox.
+
+- [ ] **23.1** **MCP Server Discovery, Resources & Tools** (test `POST /api/mcp` `initialize`, `tools/list` → 12 tools, `resources/list` → 4 `sempkm://` resources, or connect an MCP client via `stdio`/`/api/mcp/sse`; see Guide Ch. 51, `GH #110`)
+- [ ] **23.2** **Agent Principals, SHACL-Constrained Grants, Budgets & Rate Tier** (create an `AgentPrincipal` + `CommandGrant` via `/api/commands/grants`, verify permitted commands decrement SQLite budget while disallowed command types/classes/predicates return structured `403` violations, `GH #114`)
+- [ ] **23.3** **Idempotent Commands, Conditional `body.set` & Durable Outbox** (verify `Idempotency-Key` replay returns `200` `idempotent_replay: true` and payload mismatch returns `409` `GH #113`; `expected_hash` optimistic concurrency on `body.set` `GH #20`; `/api/events/outbox/*` cursor subscriptions `GH #112`)
+
+**Notes:**
+```
+MCP Server (GH #110): `backend/app/mcp/{server.py,router.py,stdio.py,tools.py}`, `docs/guide/51-mcp-server.md`.
+Agents Phase 0.1–0.4 (GH #112, #113, #114, #115): `backend/app/events/{models.py,store.py,query.py,outbox.py,outbox_router.py}`, `backend/app/commands/{grants.py,router.py,schemas.py}`, `backend/app/auth/{models.py,rate_limit.py}`, `027_event_outbox.py`, `028_agent_grants_and_budgets.py`.
 ```
 
 ---
@@ -558,7 +624,7 @@ Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` 
 | 23 | ✅ Fixed | ui-quality | 21 | Systemic separators & Object Read/Editor Polish (`GH #94`): compact Cards view (`~92px` `.flip-card` with type chip, 2-line excerpt, tags, modified date, relation count), read-view `.property-table`/`.tag-pill`/`.ref-pill` wrapping without clipping inline `.inferred-badge`/`.mirrored-badge`, Lucide editor toolbar + Link-to-Object (`[[`) & ordered-list commands, and hairline `--color-border-subtle` dividers across tree nodes, relations, view menu items, and property rows. | `agent/views-graph` (`views/service.py`, `views/router.py`, `cards_view.html`, `object_tab.html`, `editor.js`, `views.css`, `workspace.css`, `wave6-polish.spec.ts`) |
 | 61, 62, 64 | ✅ Fixed | views | 5 | Business Planning ViewSpec routes, LeanCanvas fix, & all 15 inline container read renderers (`GH #95`): added `/browser/views/{quadrant,bmc,okr,decision-matrix}/{spec_iri}` + `/data` routes, `LeanCanvasSection` (`leanSectionContent` + 9 blocks + ViewSpec), and container-scoped inline visual renderers + empty-state workflow guidance across all 15 BP frameworks (including 0-score `DecisionMatrix`). | `agent/views-graph` (`views/router.py`, `views/service.py`, `browser/objects.py`, `browser/_bp_inline.py`, `object_read.html`, `partials/bp_*_inline.html`, `bmc.js`, `bmc.css`, `business-planning.jsonld`, `bp-inline-and-views.spec.ts`) |
 
-### Round 4 (2026-11-30) — Wave 6 & Wave 7 Fixes
+### Round 4 (2026-11-30) — Waves 6–11 Shipped Features & Fixes
 
 | # | Severity | Category | Section | Description | Resolution |
 |---|----------|----------|---------|-------------|------------|
@@ -585,7 +651,16 @@ Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` 
 | GH #113 | ✅ Fixed | api | 18 | Command `idempotency_key` deduplication (`GH #113`): added optional per-principal `Idempotency-Key` header / `idempotency_key` JSON field on `POST /api/commands` (and `CommandClient.execute(..., idempotency_key=...)`) persisted via `sempkm:idempotencyKey` + `sempkm:payloadHash` + `sempkm:idempotencyPrincipal` in event graphs with per-key `asyncio.Lock`, bounded cache, and cross-restart RDF4J fallback (`200` `idempotent_replay: true` on matching payload, `409 Conflict` on mismatch). | `agent/agents-ai-w10` (`commands/{schemas,router}.py`, `events/{models,store}.py`, `sdk/sempkm_app_sdk/clients/commands.py`, `test_command_idempotency.py`, `sequence-outbox-and-idempotency.spec.ts`) |
 | GH #118 | ✅ Fixed | vfs-sync | 10 | One-click VFS Markdown vault ZIP export (`GH #118`): added `GET /api/vfs/export` (selectable strategy `by-type`/`by-model`/`flat`/`by-date`/`by-tag`/`by-property`/`template` + optional `include_attachments`) and `GET /api/vfs/mounts/{mount_id}/export` (supports saved custom, chained, `template`, and `model:<id>` mounts) with session/Bearer `sparql:read` auth, zip-slip sanitization, deterministic `--{hash}` deduplication, and CSP-safe Settings + VFS Browser UI controls. | `agent/vfs-sync-w10` (`backend/app/vfs/export.py`, `router.py`, `mount_router.py`, `_vfs_settings.html`, `vfs-mounts.js`, `vfs-mounts.css`, `vfs-browser.js`, `test_vfs_zip_export.py`, `vfs-zip-export.spec.ts`, `25-vfs.md`, `CODEBASE.md`, `TOUR.md`) |
 | GH #119 | ✅ Fixed | research-pkm | 3 | Markdown editor image drag-and-drop & paste upload (`GH #119`): added `POST /browser/attachments/upload` (`owner`/`member`) and `GET /browser/attachments/{id}/{filename}` (authenticated read) in `backend/app/browser/attachments.py` (mounted before `objects_router`) with PNG/JPEG/GIF/WebP magic-byte validation blocking SVG/HTML vectors, 10 MB cap + matching `/browser/attachments/` `client_max_body_size` in `frontend/nginx.conf`, sanitized filenames, atomic `data/attachments/` storage, `X-Content-Type-Options: nosniff` + `Cache-Control`, and CM6 `EditorView.domEventHandlers({ drop, paste })` in `frontend/static/js/editor.js` inserting `![Uploading ...]()` placeholders and replacing them in place. | `agent/research-pkm-w10` (`attachments.py`, `browser/router.py`, `nginx.conf`, `editor.js`, `test_editor_attachments.py`, `editor-image-drop.spec.ts`) |
-| GH #121 | ✅ Fixed | research-pkm | 1 / 2 | Hypothes.is Web & PDF Annotation Integration (`res-hyp`, `GH #121`): added `backend/app/hypothesis/` (async `httpx` client with incremental pagination + SSRF-validated base URL, encrypted per-user token/username/group config, offline fixture import, idempotent W3C `oa:Annotation` + `oa:TextQuoteSelector` + `oa:TextPositionSelector` + `bpkm:tags` RDF sync via `object.upsert` and `sempkm:hypothesisId`, auto-linking to `res:Paper`/`zk:Source`/`schema:Article` by URL/DOI/arXiv, and one-click Promote to Claim/Evidence), Settings → Hypothes.is UI, and Paper Reader Annotations sidebar tab under strict CSP. | `agent/research-pkm-w11` (`backend/app/hypothesis/*`, `main.py`, `browser/{research,settings}.py`, `settings_page.html`, `partials/{hypothesis_*.html,research_paper_reader.html}`, `research-workflow.{js,css}`, `models/research/*`, `docs/guide/{model-research,31-rss-reader}.md`, `test_hypothesis_integration.py`, `hypothesis-sync.spec.ts`) |
+| GH #121 | ✅ Fixed | research-pkm | 1 / 2 / 22 | Hypothes.is Web & PDF Annotation Integration (`res-hyp`, `GH #121`): added `backend/app/hypothesis/` (async `httpx` client with incremental pagination + SSRF-validated base URL, encrypted per-user token/username/group config, offline fixture import, idempotent W3C `oa:Annotation` + `oa:TextQuoteSelector` + `oa:TextPositionSelector` + `bpkm:tags` RDF sync via `object.upsert` and `sempkm:hypothesisId`, auto-linking to `res:Paper`/`zk:Source`/`schema:Article` by URL/DOI/arXiv, and one-click Promote to Claim/Evidence), Settings → Hypothes.is UI, and Paper Reader Annotations sidebar tab under strict CSP. | `agent/research-pkm-w11` (`backend/app/hypothesis/*`, `main.py`, `browser/{research,settings}.py`, `settings_page.html`, `partials/{hypothesis_*.html,research_paper_reader.html}`, `research-workflow.{js,css}`, `models/research/*`, `docs/guide/{model-research,31-rss-reader}.md`, `test_hypothesis_integration.py`, `hypothesis-sync.spec.ts`) |
+| GH #64 | ✅ Fixed | research-pkm | 4 | Zettel Tree Viewer Phase 1 (`GH #64`): Folgezettel branching tree renderer (`tree`), chain highlighting, right-hand Chain/See/Linked-from detail pane, Train focus mode (`T`), and WAI-ARIA keyboard nav over `zettelkasten` `zk:PermanentNote`. | `agent/research-pkm-w8` (`25f2b03b`: `views/folgezettel.py`, `tree_view.html`, `tree-view.{js,css}`) |
+| GH #108 | ✅ Fixed | research-pkm | 4 | Zettel Tree Viewer Phase 2 (`GH #108`): drag-to-reparent cards with atomic subtree `zk:sequenceId` renumbering & Undo, `+ child` / `+ sibling` pre-filled PermanentNote quick-create, and SHACL-AF `followsFrom` disagreement lint rule. | `agent/research-pkm-w9` (`ff2c2284`: `tree-view.js`, `models/zettelkasten/rules/*`) |
+| GH #109 | ✅ Fixed | research-pkm | 2 | PKM Outline & Word Count (`GH #109`): interactive heading Table of Contents (`h1–h4`) above read view and live `words · chars` counter in CodeMirror 6 editor toolbar. | `agent/research-pkm-w9` (`ff2c2284`: `object_read.html`, `editor.js`) |
+| GH #110 | ✅ Fixed | agents-ai | 23 | SemPKM MCP Server (`GH #110`): JSON-RPC 2.0 Model Context Protocol (`stdio` + `/api/mcp` HTTP & SSE) exposing 12 typed tools & 4 `sempkm://` resources with scope enforcement and read-only SPARQL guard. | `agent/agents-ai-w9` (`c1f1a317`: `backend/app/mcp/*`, `51-mcp-server.md`) |
+| GH #111 | ✅ Fixed | docs | 20 | Website & User Guide GUI Screenshots Refresh (`GH #111`): replaced stale PNGs with fresh Waves 3–9 light/dark captures across `docs/index.html` & User Guide. | `agent/docs-hygiene-w9` (`daccf1c7`: `docs/index.html`, `docs/guide/*`) |
+| GH #117, GH #120 | ✅ Fixed | shacl-forms | 2 | Per-Object History & Shape Templates (`GH #117`, `GH #120`): per-object `History` slide-over diffs & one-click Restore plus per-shape/per-type starter Markdown body templates (`{{date}}`, `{{datetime}}`, `{{title}}`). | `agent/shacl-forms-w10` (`bd18e886`: `objects.py`, `object_tab.html`, `partials/object_history.html`, `object_form.html`) |
+| GH #114, GH #115 | ✅ Fixed | agents-ai | 19 / 23 | Agent Constrained Grants & PROV-O Delegation (`GH #114`, `GH #115`): Alembic `028`, `AgentPrincipal` & `CommandGrant` enforcement with atomic budgets & service rate-limit tier plus `prov:actedOnBehalfOf` / `prov:hadPlan` provenance in EventStore & ops-log. | `agent/agents-ai-w11` (`acff75e3`: `commands/grants.py`, `events/*`, `028_agent_grants_and_budgets.py`) |
+| GH #38 | ✅ Fixed | backend-rdf | 18 | Experimental SPARQL-RL Inference (`GH #38`): iterative fixpoint SPARQL 1.1 OWL 2 RL rule compiler, opt-in `engine="owlrl" \| "sparql-rl"` selector, and `POST /api/inference/benchmark`. | `agent/backend-rdf-w11` (`b40b8932`: `inference/sparql_rl.py`, `inference/{service,router}.py`, `inference_panel.html`) |
+| GH #122 | ✅ Fixed | views-graph | 17 | Block-Based Custom Multi-Object SHACL Forms & Widget Library (`block-forms`, `GH #122`): 12 typed SHACL widgets, repeatable `@slot:` child slots in `form-group`, `kpi-progress`/`action-bar` blocks, and lossless JSON-LD/Turtle RDF codec. | `agent/views-graph-w11` (`4f0a797e`: `dashboard/{widgets,rdf_codec,registry,router}.py`, `partials/block_widget_*.html`) |
 
 ### Backend Model-Layer Audit (LinkML Assessment, renumbered & verified 2026-11-29 via #52)
 
@@ -594,7 +669,7 @@ Experimental SPARQL-RL Inference (GH #38): `backend/app/inference/sparql_rl.py` 
 | # | Severity | Category | Section | Description | Repro Steps |
 |---|----------|----------|---------|-------------|-------------|
 | 75 | ✅ Fixed | model-mgmt | 1 | **Fixed (`agent/backend-rdf`, GH #87):** Archive validator's view→class reference-integrity check now uses `SEMPKM_VOCAB.targetClass` (`urn:sempkm:vocab:targetClass`, shared via `backend/app/rdf/namespaces.py`) matching all 8 shipped views files and runtime (`views/service.py`). Verified across all 8 bundled models plus negative tests in `test_model_validator.py`. | Install a model with a views file targeting a bogus class → `ref-integrity-view-class` error |
-| 76 | 🟡 Bug | object-crud | 2 | **Confirmed open (`develop` `90e971c5`):** Write path ignores declared SHACL datatypes — `_to_rdf_value()` (`backend/app/commands/handlers/object_create.py:49-76`) guesses `xsd:date`/`xsd:dateTime`/IRI-ness by string sniffing instead of consulting the property's `sh:datatype`/`sh:class`. Mis-typed literals cause SHACL lint violations and wrong sort/filter behavior in views. Affects all 4 write handlers (`object_create.py:116,119`, `object_patch.py:84`, `edge_create.py:56`, `edge_patch.py:38`). Detailed fix notes below. | Create object with a `sh:datatype xsd:boolean` field → value stored as plain string literal → lint flags datatype mismatch |
+| 76 | ✅ Fixed | object-crud | 2 | **Fixed (`agent/backend-rdf-w6`, GH #93 & `agent/workspace-shell-w7`, GH #99):** Write path now consults SHACL `PropertyShape` (`sh:datatype` / `sh:class` / `sh:nodeKind`) via `_to_rdf_value()`, `ShapesService`, `commands/dispatcher.py`, and HTML form callers in `browser/objects.py` (`create_object`, `save_object`), preserving sniffing fallback for untyped properties. | Create object with a `sh:datatype xsd:boolean` field → typed literal emitted accurately |
 | 77 | ✅ Fixed | inference | 18 | **Fixed (`agent/backend-rdf`, GH #88):** `ManifestSchema` (`backend/app/models/manifest.py`) now declares `entailment_defaults: dict[str, bool] = Field(default_factory=dict)` (warning on unknown keys), and both `InferenceService.get_entailment_config()` and `admin/router.py` `_load_entailment_defaults()` now consolidate on `parse_manifest(resolve_model_dir(model_id))`. Verified in `test_entailment_defaults.py` and `test_ppv_ontology.py`. | Add a non-bool `entailment_defaults` value → Pydantic `ValidationError` |
 | 78 | ✅ Fixed | validation | 9 | **Fixed (`agent/backend-rdf`, GH #89):** `ValidationService.validate()` (`backend/app/services/validation.py`) now CONSTRUCTs from both `CURRENT_GRAPH` (`urn:sempkm:current`) and `INFERRED_GRAPH` (`urn:sempkm:inferred`) and passes a TTL-cached merged ontology graph (`model_ontology_loader`: `gist` + installed model ontologies + `user-types`) as `ont_graph=` without `inference=` (Option A) so `sh:class` superclass constraints and inferred triples validate accurately. Cache invalidated on model install/remove/upgrade/refresh. | Reference a subclass-typed object from a property whose `sh:class` names the parent class → conforms |
 

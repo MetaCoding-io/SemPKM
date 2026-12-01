@@ -44,7 +44,7 @@ def test_backlog_json_schema_and_lane_references():
 def test_parse_tour_sections_live():
     mod = _load_renderer()
     sections = mod.parse_tour_sections(TOUR_MD)
-    assert len(sections) == 22
+    assert len(sections) == 24
     total_checks = sum(done + opn for _, done, opn in sections)
     assert total_checks >= 150
 
