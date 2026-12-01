@@ -4970,6 +4970,37 @@
             }
           }
 
+          // KPI Progress mode: compute percentage against target and update bar/thresholds
+          if (el.hasAttribute('data-kpi-progress')) {
+            var rawVal = (bindings.length > 0 && vars.length > 0 && bindings[0][vars[0]])
+              ? Number(bindings[0][vars[0]].value)
+              : 0;
+            if (isNaN(rawVal)) rawVal = 0;
+            var kpiTarget = Number(el.dataset.kpiTarget || '100');
+            if (isNaN(kpiTarget) || kpiTarget <= 0) kpiTarget = 100;
+            var pct = Math.max(0, Math.min(100, Math.round((rawVal / kpiTarget) * 100)));
+            var unitStr = el.dataset.kpiUnit ? (' ' + el.dataset.kpiUnit) : '';
+            var valEl = el.querySelector('[data-kpi-value]');
+            var pctEl = el.querySelector('[data-kpi-pct]');
+            var fillEl = el.querySelector('[data-kpi-fill]');
+            var trackEl = el.querySelector('.kpi-progress-track');
+            if (valEl) valEl.textContent = String(rawVal) + unitStr;
+            if (pctEl) pctEl.textContent = pct + '%';
+            if (fillEl) {
+              fillEl.style.width = pct + '%';
+              if (el.dataset.kpiColor) fillEl.style.backgroundColor = el.dataset.kpiColor;
+            }
+            if (trackEl) trackEl.setAttribute('aria-valuenow', String(pct));
+            var thresholds = {};
+            try { thresholds = JSON.parse(el.dataset.kpiThresholds || '{}'); } catch (_) {}
+            var okTh = (typeof thresholds.ok === 'number') ? thresholds.ok : 80;
+            var warnTh = (typeof thresholds.warn === 'number') ? thresholds.warn : 40;
+            el.classList.remove('kpi-status-ok', 'kpi-status-warn', 'kpi-status-crit');
+            if (pct >= okTh) el.classList.add('kpi-status-ok');
+            else if (pct >= warnTh) el.classList.add('kpi-status-warn');
+            else el.classList.add('kpi-status-crit');
+          }
+
           // SPARQL table mode: build <table> in .sparql-table-container
           if (el.hasAttribute('data-sparql-table')) {
             var container = el.querySelector('.sparql-table-container');
@@ -5003,6 +5034,10 @@
           if (statTarget) {
             statTarget.textContent = 'Error';
             statTarget.style.color = 'var(--color-warning, #e5c07b)';
+          }
+          if (el.hasAttribute('data-kpi-progress')) {
+            var kpiValEl = el.querySelector('[data-kpi-value]');
+            if (kpiValEl) kpiValEl.textContent = 'Error';
           }
           var container = el.querySelector('.sparql-table-container');
           if (container) {
@@ -6833,34 +6868,39 @@
 })();
 
 // =========================================================================
-// Form-Group Block Submission — M032/S01
+// Form-Group Block Submission & Block Widget Library — M032/S01 + GH #122
 // =========================================================================
 (function() {
   'use strict';
 
-  /**
-   * Hidden fields and meta inputs to skip when collecting SHACL form data.
-   * These are managed by the form infrastructure, not user-editable content.
-   */
-  var SKIP_FIELDS = ['type_iri', 'object_iri'];
+  var SKIP_FIELDS = ['type_iri', 'object_iri', '_template_applied', 'q'];
+
+  function _flushChipInputs(formEl) {
+    var chipInputs = formEl.querySelectorAll('.bw-chip-input');
+    for (var i = 0; i < chipInputs.length; i++) {
+      if (chipInputs[i].value && chipInputs[i].value.trim()) {
+        _bwAddChip(chipInputs[i]);
+      }
+    }
+  }
 
   /**
    * Collect form field values from a single SHACL sub-form inside a slot container.
-   * Iterates all elements with a [name] attribute inside the form, skipping
-   * hidden meta fields. Multi-value fields (same name appearing multiple times)
-   * are collected as arrays.
-   *
-   * @param {HTMLFormElement} formEl - The <form> element inside the slot container
-   * @returns {Object} - Map of property path → value (string or string[])
+   * Collects both standard form controls and widget hidden value inputs (unless
+   * marked data-widget-ignore="true" or listed in SKIP_FIELDS).
    */
   function _collectFormFields(formEl) {
+    _flushChipInputs(formEl);
     var properties = {};
     var inputs = formEl.querySelectorAll('[name]');
     for (var i = 0; i < inputs.length; i++) {
       var input = inputs[i];
       var name = input.name;
       if (!name || SKIP_FIELDS.indexOf(name) !== -1) continue;
-      if (input.type === 'hidden') continue;
+      if (input.getAttribute('data-widget-ignore') === 'true') continue;
+      if (input.type === 'hidden' && !input.closest('.bw-control') && !input.closest('.reference-field')) {
+        continue;
+      }
 
       var value = input.value;
       if (input.type === 'checkbox') {
@@ -6868,7 +6908,6 @@
       }
       if (!value) continue;
 
-      // Multi-value: same property path can appear multiple times
       if (properties[name] !== undefined) {
         if (!Array.isArray(properties[name])) {
           properties[name] = [properties[name]];
@@ -6881,16 +6920,47 @@
     return properties;
   }
 
+  function _resetFormWidgets(blockEl) {
+    var forms = blockEl.querySelectorAll('.form-group-slot form');
+    for (var k = 0; k < forms.length; k++) {
+      forms[k].reset();
+    }
+    blockEl.querySelectorAll('.bw-chips-list').forEach(function(list) { list.innerHTML = ''; });
+    blockEl.querySelectorAll('.bw-pill-btn.active').forEach(function(btn) {
+      btn.classList.remove('active');
+      btn.setAttribute('aria-checked', 'false');
+    });
+    blockEl.querySelectorAll('.bw-star-btn.active').forEach(function(btn) {
+      btn.classList.remove('active');
+      btn.setAttribute('aria-checked', 'false');
+    });
+    blockEl.querySelectorAll('.bw-rating-readout').forEach(function(r) {
+      var wrap = r.closest('.bw-stars-wrap');
+      var maxS = wrap ? (wrap.dataset.maxStars || '5') : '5';
+      r.textContent = '0/' + maxS;
+    });
+    blockEl.querySelectorAll('.bw-swatch-btn.active').forEach(function(btn) {
+      btn.classList.remove('active');
+      btn.setAttribute('aria-checked', 'false');
+    });
+    blockEl.querySelectorAll('.bw-swatch-hex').forEach(function(el) { el.textContent = 'None'; });
+    blockEl.querySelectorAll('.bw-toggle-hidden').forEach(function(hid) {
+      var wrap = hid.closest('.bw-toggle-wrap');
+      var chk = wrap ? wrap.querySelector('.bw-toggle-checkbox') : null;
+      var st = wrap ? wrap.querySelector('.bw-toggle-state') : null;
+      if (chk) chk.checked = false;
+      hid.value = hid.dataset.falseVal || 'false';
+      if (st) st.textContent = 'No';
+    });
+  }
+
   /**
-   * Submit all sub-forms in a form-group block as a single batch command.
-   *
-   * Collects form data from each .form-group-slot, builds a batch payload
-   * with one object.create per slot (using slot name for @slot: resolution)
-   * and one edge.create per configured edge, then POSTs to /api/commands.
-   *
-   * @param {HTMLElement} blockEl - The .form-group-block container
+   * Submit all sub-forms in a form-group block as a single atomic batch command.
+   * Supports both single-instance slots and repeatable multi-row child slots,
+   * expanding edges across all created slot instances via @slot: references.
    */
   function _submitFormGroup(blockEl) {
+    if (!blockEl) return;
     var resultArea = blockEl.querySelector('.form-group-result');
     var submitBtn = blockEl.querySelector('.form-group-submit');
     var slots = blockEl.querySelectorAll('.form-group-slot');
@@ -6910,32 +6980,66 @@
       return;
     }
 
-    // Build batch command payload
     var commands = [];
+    var slotInstanceMap = {}; // logical slotName -> [cmdSlotId, ...]
     var hasEmptySlot = false;
 
     for (var i = 0; i < slots.length; i++) {
       var slotEl = slots[i];
       var slotName = slotEl.getAttribute('data-slot');
       var targetClass = slotEl.getAttribute('data-target-class');
-      var formEl = slotEl.querySelector('form');
+      var isRepeatable = slotEl.getAttribute('data-repeatable') === 'true';
 
-      if (!formEl) {
-        console.warn('[form-group] Slot "' + slotName + '" has no form element — skipping');
-        hasEmptySlot = true;
-        continue;
-      }
-
-      var properties = _collectFormFields(formEl);
-
-      commands.push({
-        command: 'object.create',
-        slot: slotName,
-        params: {
-          type: targetClass,
-          properties: properties
+      if (isRepeatable) {
+        var rows = slotEl.querySelectorAll('.form-group-slot-row');
+        var rowForms = [];
+        for (var r = 0; r < rows.length; r++) {
+          var rowForm = rows[r].querySelector('form');
+          if (rowForm) rowForms.push(rowForm);
         }
-      });
+        if (!rowForms.length) {
+          hasEmptySlot = true;
+          continue;
+        }
+        var instanceIds = [];
+        for (var rf = 0; rf < rowForms.length; rf++) {
+          var rowProps = _collectFormFields(rowForms[rf]);
+          // If user left extra blank rows in a repeatable slot, skip completely empty ones (keep at least 1 if all empty)
+          if (Object.keys(rowProps).length === 0 && rowForms.length > 1 && (rf > 0 || instanceIds.length > 0)) {
+            continue;
+          }
+          var cmdSlot = slotName + '__' + rf;
+          instanceIds.push(cmdSlot);
+          commands.push({
+            command: 'object.create',
+            slot: cmdSlot,
+            params: {
+              type: targetClass,
+              properties: rowProps
+            }
+          });
+        }
+        if (instanceIds.length) {
+          slotInstanceMap[slotName] = instanceIds;
+        }
+      } else {
+        var formEl = slotEl.querySelector('form');
+        if (!formEl) {
+          console.warn('[form-group] Slot "' + slotName + '" has no form element — skipping');
+          hasEmptySlot = true;
+          continue;
+        }
+        var properties = _collectFormFields(formEl);
+        slotInstanceMap[slotName] = [slotName];
+        commands.push({
+          command: 'object.create',
+          slot: slotName,
+          params: {
+            type: targetClass,
+            properties: properties
+          }
+        });
+      }
     }
 
     if (hasEmptySlot && commands.length === 0) {
@@ -6945,20 +7049,26 @@
       return;
     }
 
-    // Add edge.create commands using @slot: references
     for (var j = 0; j < edges.length; j++) {
       var edge = edges[j];
-      commands.push({
-        command: 'edge.create',
-        params: {
-          source: '@slot:' + edge.source_slot,
-          target: '@slot:' + edge.target_slot,
-          predicate: edge.predicate
+      var srcKey = edge.source_slot || edge.source;
+      var tgtKey = edge.target_slot || edge.target;
+      var srcInstances = slotInstanceMap[srcKey] || [];
+      var tgtInstances = slotInstanceMap[tgtKey] || [];
+      for (var s = 0; s < srcInstances.length; s++) {
+        for (var t = 0; t < tgtInstances.length; t++) {
+          commands.push({
+            command: 'edge.create',
+            params: {
+              source: '@slot:' + srcInstances[s],
+              target: '@slot:' + tgtInstances[t],
+              predicate: edge.predicate
+            }
+          });
         }
-      });
+      }
     }
 
-    // Disable submit button during request
     if (submitBtn) submitBtn.disabled = true;
     if (resultArea) {
       resultArea.innerHTML = '<div class="form-group-loading">Creating objects…</div>';
@@ -6971,6 +7081,11 @@
       silent: true
     })
     .then(function(res) {
+      if (!res.ok) {
+        return res.json().then(function(errBody) {
+          throw new Error(errBody.error || errBody.detail || 'Batch command failed');
+        });
+      }
       return res.json();
     })
     .then(function(data) {
@@ -6981,11 +7096,7 @@
           '✓ Created ' + count + ' item(s) successfully.' +
           '</div>';
       }
-      // Clear form fields after successful creation
-      var allForms = blockEl.querySelectorAll('.form-group-slot form');
-      for (var k = 0; k < allForms.length; k++) {
-        allForms[k].reset();
-      }
+      _resetFormWidgets(blockEl);
     })
     .catch(function(err) {
       console.error('[form-group] Batch submission error:', err);
@@ -7001,9 +7112,386 @@
     });
   }
 
-  // Expose to global scope for onclick handler in template
-  window.SemPKM._submitFormGroup = _submitFormGroup;
+  function _renumberSlotRows(rowsContainer) {
+    var rows = rowsContainer.querySelectorAll('.form-group-slot-row');
+    for (var i = 0; i < rows.length; i++) {
+      rows[i].setAttribute('data-row-index', String(i));
+      var lbl = rows[i].querySelector('.form-group-row-label');
+      if (lbl) lbl.textContent = 'Row ' + (i + 1);
+    }
+  }
 
+  function _fgAddRow(btnEl) {
+    var slotEl = btnEl ? btnEl.closest('.form-group-slot') : null;
+    if (!slotEl) return;
+    var rowsContainer = slotEl.querySelector('.form-group-repeatable-rows');
+    if (!rowsContainer) return;
+    var maxRows = parseInt(slotEl.getAttribute('data-max-rows') || '20', 10);
+    var existingRows = rowsContainer.querySelectorAll('.form-group-slot-row');
+    if (existingRows.length >= maxRows) return;
+
+    var nextIdx = existingRows.length;
+    var slotUrl = slotEl.getAttribute('data-slot-url') || '';
+    var rowEl = document.createElement('div');
+    rowEl.className = 'form-group-slot-row';
+    rowEl.setAttribute('data-row-index', String(nextIdx));
+
+    var hdr = document.createElement('div');
+    hdr.className = 'form-group-row-header';
+    var lbl = document.createElement('span');
+    lbl.className = 'form-group-row-label';
+    lbl.textContent = 'Row ' + (nextIdx + 1);
+    var rmBtn = document.createElement('button');
+    rmBtn.type = 'button';
+    rmBtn.className = 'btn-icon form-group-remove-row-btn';
+    rmBtn.title = 'Remove row';
+    rmBtn.setAttribute('aria-label', 'Remove row ' + (nextIdx + 1));
+    rmBtn.setAttribute('data-action', 'fg-remove-row');
+    rmBtn.innerHTML = '<i data-lucide="trash-2" aria-hidden="true"></i>';
+    hdr.appendChild(lbl);
+    hdr.appendChild(rmBtn);
+
+    var bodyEl = document.createElement('div');
+    bodyEl.className = 'form-group-row-body';
+    bodyEl.innerHTML = '<div class="dashboard-block-loading">Loading form…</div>';
+    rowEl.appendChild(hdr);
+    rowEl.appendChild(bodyEl);
+    rowsContainer.appendChild(rowEl);
+    if (typeof lucide !== 'undefined') lucide.createIcons({ root: rowEl });
+
+    if (slotUrl && typeof window.htmx !== 'undefined') {
+      var sep = slotUrl.indexOf('?') !== -1 ? '&' : '?';
+      window.htmx.ajax('GET', slotUrl + sep + 'row_index=' + nextIdx, {
+        target: bodyEl,
+        swap: 'innerHTML'
+      });
+    }
+  }
+
+  function _fgRemoveRow(btnEl) {
+    var rowEl = btnEl ? btnEl.closest('.form-group-slot-row') : null;
+    var slotEl = btnEl ? btnEl.closest('.form-group-slot') : null;
+    if (!rowEl || !slotEl) return;
+    var rowsContainer = slotEl.querySelector('.form-group-repeatable-rows');
+    if (!rowsContainer) return;
+    var minRows = parseInt(slotEl.getAttribute('data-min-rows') || '1', 10);
+    if (minRows < 1) minRows = 1;
+    if (rowsContainer.querySelectorAll('.form-group-slot-row').length <= minRows) {
+      return;
+    }
+    rowEl.remove();
+    _renumberSlotRows(rowsContainer);
+  }
+
+  // ------ Block Widget Library Delegated Handlers ------
+
+  function _bwStepNumber(btnEl) {
+    var wrap = btnEl.closest('.bw-stepper-wrap');
+    if (!wrap) return;
+    var input = wrap.querySelector('.bw-stepper-input');
+    if (!input) return;
+    var delta = parseFloat(btnEl.dataset.delta || '1');
+    var step = parseFloat(input.step || '1');
+    if (isNaN(step) || step <= 0) step = 1;
+    var cur = parseFloat(input.value);
+    if (isNaN(cur)) cur = 0;
+    var next = cur + (delta * step);
+    if (input.min !== '' && !isNaN(parseFloat(input.min))) next = Math.max(parseFloat(input.min), next);
+    if (input.max !== '' && !isNaN(parseFloat(input.max))) next = Math.min(parseFloat(input.max), next);
+    // Avoid floating point noise like 0.30000000000000004
+    next = Math.round(next * 1000000) / 1000000;
+    input.value = String(next);
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  function _bwSliderSync(inputEl) {
+    var wrap = inputEl.closest('.bw-slider-wrap');
+    var out = wrap ? wrap.querySelector('.bw-slider-value') : null;
+    if (out) out.textContent = inputEl.value;
+  }
+
+  function _bwToggleSync(chkEl) {
+    var wrap = chkEl.closest('.bw-toggle-wrap');
+    if (!wrap) return;
+    var hid = wrap.querySelector('.bw-toggle-hidden');
+    var stateEl = wrap.querySelector('.bw-toggle-state');
+    if (hid) {
+      hid.value = chkEl.checked ? (hid.dataset.trueVal || 'true') : (hid.dataset.falseVal || 'false');
+    }
+    if (stateEl) stateEl.textContent = chkEl.checked ? 'Yes' : 'No';
+  }
+
+  function _bwSelectPill(btnEl) {
+    var wrap = btnEl.closest('.bw-pills-wrap');
+    if (!wrap) return;
+    var hid = wrap.querySelector('.bw-value-input');
+    var val = btnEl.dataset.value || '';
+    if (hid) hid.value = val;
+    wrap.querySelectorAll('.bw-pill-btn').forEach(function(b) {
+      var active = b === btnEl;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+  }
+
+  function _bwSelectRating(btnEl) {
+    var wrap = btnEl.closest('.bw-stars-wrap');
+    if (!wrap) return;
+    var hid = wrap.querySelector('.bw-value-input');
+    var readout = wrap.querySelector('.bw-rating-readout');
+    var maxStars = parseInt(wrap.dataset.maxStars || '5', 10);
+    var selected = parseInt(btnEl.dataset.value || '0', 10);
+    if (hid) hid.value = String(selected);
+    wrap.querySelectorAll('.bw-star-btn').forEach(function(b) {
+      var v = parseInt(b.dataset.value || '0', 10);
+      b.classList.toggle('active', v <= selected);
+      b.setAttribute('aria-checked', v === selected ? 'true' : 'false');
+    });
+    if (readout) readout.textContent = selected + '/' + maxStars;
+  }
+
+  function _bwSelectSwatch(btnEl) {
+    var wrap = btnEl.closest('.bw-swatch-wrap');
+    if (!wrap) return;
+    var hid = wrap.querySelector('.bw-value-input');
+    var hexEl = wrap.querySelector('.bw-swatch-hex');
+    var nativeEl = wrap.querySelector('.bw-swatch-native');
+    var color = btnEl.dataset.value || '';
+    if (hid) hid.value = color;
+    if (hexEl) hexEl.textContent = color || 'None';
+    if (nativeEl && /^#[0-9a-fA-F]{6}$/.test(color)) nativeEl.value = color;
+    wrap.querySelectorAll('.bw-swatch-btn').forEach(function(b) {
+      var active = b === btnEl;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+  }
+
+  function _bwColorNative(inputEl) {
+    var wrap = inputEl.closest('.bw-swatch-wrap');
+    if (!wrap) return;
+    var hid = wrap.querySelector('.bw-value-input');
+    var hexEl = wrap.querySelector('.bw-swatch-hex');
+    var color = inputEl.value || '';
+    if (hid) hid.value = color;
+    if (hexEl) hexEl.textContent = color;
+    wrap.querySelectorAll('.bw-swatch-btn').forEach(function(b) {
+      var active = (b.dataset.value || '').toLowerCase() === color.toLowerCase();
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+  }
+
+  function _bwDateToday(btnEl) {
+    var wrap = btnEl.closest('.bw-date-wrap');
+    if (!wrap) return;
+    var input = wrap.querySelector('.bw-date-input');
+    if (!input) return;
+    var now = new Date();
+    var pad = function(n) { return n < 10 ? '0' + n : String(n); };
+    var datePart = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+    if (btnEl.dataset.datetime === 'true') {
+      input.value = datePart + 'T' + pad(now.getHours()) + ':' + pad(now.getMinutes());
+    } else {
+      input.value = datePart;
+    }
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  function _bwClearReference(btnEl) {
+    var fieldId = btnEl.dataset.fieldId;
+    var wrap = btnEl.closest('.bw-ref-wrap');
+    var searchEl = (fieldId && document.getElementById('input-' + fieldId + '-search')) || (wrap && wrap.querySelector('.bw-ref-search'));
+    var hiddenEl = (fieldId && document.getElementById('input-' + fieldId + '-hidden')) || (wrap && wrap.querySelector('input[type="hidden"]'));
+    var dropEl = (fieldId && document.getElementById('suggestions-' + fieldId)) || (wrap && wrap.querySelector('.suggestions-dropdown'));
+    if (searchEl) searchEl.value = '';
+    if (hiddenEl) hiddenEl.value = '';
+    if (dropEl) dropEl.innerHTML = '';
+  }
+
+  function _appendTagChip(widgetEl, tagValue) {
+    var clean = (tagValue || '').trim();
+    if (!clean || !widgetEl) return;
+    var list = widgetEl.querySelector('.bw-chips-list');
+    var propName = widgetEl.dataset.propName || '';
+    if (!list || !propName) return;
+
+    // Deduplicate case-sensitively within the widget
+    var existing = list.querySelectorAll('input[type="hidden"]');
+    for (var i = 0; i < existing.length; i++) {
+      if (existing[i].value === clean) return;
+    }
+
+    var chip = document.createElement('span');
+    chip.className = 'bw-chip';
+    var txt = document.createElement('span');
+    txt.className = 'bw-chip-text';
+    txt.textContent = clean;
+    var rm = document.createElement('button');
+    rm.type = 'button';
+    rm.className = 'bw-chip-remove';
+    rm.setAttribute('data-action', 'bw-remove-chip');
+    rm.setAttribute('aria-label', 'Remove tag ' + clean);
+    rm.textContent = '\u00D7';
+    var hid = document.createElement('input');
+    hid.type = 'hidden';
+    hid.name = propName;
+    hid.value = clean;
+    chip.appendChild(txt);
+    chip.appendChild(rm);
+    chip.appendChild(hid);
+    list.appendChild(chip);
+  }
+
+  function _bwAddChip(inputEl) {
+    var widget = inputEl ? inputEl.closest('.bw-tag-chips-widget') : null;
+    if (!widget) return;
+    var raw = (inputEl.value || '').split(',');
+    for (var i = 0; i < raw.length; i++) {
+      _appendTagChip(widget, raw[i]);
+    }
+    inputEl.value = '';
+    var drop = widget.querySelector('.suggestions-dropdown');
+    if (drop) drop.innerHTML = '';
+  }
+
+  function _bwRemoveChip(btnEl) {
+    var chip = btnEl ? btnEl.closest('.bw-chip') : null;
+    if (chip) chip.remove();
+  }
+
+  function _bwSelectTagSuggestion(suggestionEl) {
+    var widget = suggestionEl ? suggestionEl.closest('.bw-tag-chips-widget') : null;
+    if (!widget) return;
+    _appendTagChip(widget, suggestionEl.dataset.tagValue || '');
+    var input = widget.querySelector('.bw-chip-input');
+    if (input) input.value = '';
+    var drop = widget.querySelector('.suggestions-dropdown');
+    if (drop) drop.innerHTML = '';
+  }
+
+  function _bwMarkdownTab(btnEl) {
+    var editor = btnEl.closest('[data-bw-markdown]');
+    if (!editor) return;
+    var mode = btnEl.dataset.mode || 'write';
+    var ta = editor.querySelector('.bw-markdown-textarea');
+    var preview = editor.querySelector('.bw-markdown-preview');
+    editor.querySelectorAll('.bw-md-tab').forEach(function(t) {
+      var active = t === btnEl;
+      t.classList.toggle('active', active);
+      t.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    if (mode === 'preview') {
+      if (preview && ta) {
+        var raw = ta.value || '';
+        if (typeof globalThis.marked !== 'undefined') {
+          var html = globalThis.marked.parse(raw);
+          if (typeof globalThis.DOMPurify !== 'undefined') html = globalThis.DOMPurify.sanitize(html);
+          preview.innerHTML = html;
+        } else {
+          preview.textContent = raw;
+        }
+        preview.hidden = false;
+        ta.hidden = true;
+      }
+    } else {
+      if (ta) ta.hidden = false;
+      if (preview) preview.hidden = true;
+    }
+  }
+
+  function _bwMarkdownFormat(btnEl) {
+    var editor = btnEl.closest('[data-bw-markdown]');
+    var ta = editor ? editor.querySelector('.bw-markdown-textarea') : null;
+    if (!ta) return;
+    var fmt = btnEl.dataset.fmt;
+    var start = ta.selectionStart || 0;
+    var end = ta.selectionEnd || 0;
+    var selected = ta.value.substring(start, end) || 'text';
+    var replacement = selected;
+    if (fmt === 'bold') replacement = '**' + selected + '**';
+    else if (fmt === 'italic') replacement = '_' + selected + '_';
+    else if (fmt === 'code') replacement = '`' + selected + '`';
+    else if (fmt === 'list') replacement = '\n- ' + selected;
+    ta.value = ta.value.substring(0, start) + replacement + ta.value.substring(end);
+    ta.focus();
+  }
+
+  function _actionBarTrigger(btnEl) {
+    var action = btnEl.dataset.barAction || '';
+    var target = btnEl.dataset.barTarget || '';
+    var label = btnEl.dataset.barLabel || '';
+    if (action === 'open-create-form') {
+      if (target && typeof window.SemPKM.showCreateFormForType === 'function') {
+        window.SemPKM.showCreateFormForType(target, label || undefined);
+      } else if (typeof window.SemPKM.openQuickCapture === 'function') {
+        window.SemPKM.openQuickCapture();
+      }
+    } else if (action === 'open-dashboard' && target && typeof window.SemPKM.openDashboardTab === 'function') {
+      window.SemPKM.openDashboardTab(target, label || 'Dashboard');
+    } else if (action === 'open-view' && target && typeof window.SemPKM.openGenericViewTab === 'function') {
+      window.SemPKM.openGenericViewTab(target);
+    } else if (action === 'open-workflow' && target && typeof window.SemPKM.openWorkflowTab === 'function') {
+      window.SemPKM.openWorkflowTab(target, label || 'Workflow');
+    } else if (action === 'open-quick-capture' && typeof window.SemPKM.openQuickCapture === 'function') {
+      window.SemPKM.openQuickCapture();
+    } else if (action === 'open-url' && /^(\/|https?:\/\/)/.test(target)) {
+      window.open(target, '_blank', 'noopener');
+    }
+  }
+
+  function _exportDashboardRdf(dashboardId, format) {
+    if (!dashboardId) return;
+    var fmt = format || 'turtle';
+    apiFetch('/api/dashboards/' + encodeURIComponent(dashboardId) + '/rdf?format=' + encodeURIComponent(fmt), {
+      silent: true
+    })
+    .then(function(resp) {
+      if (!resp.ok) throw new Error('Export failed (' + resp.status + ')');
+      return resp.text();
+    })
+    .then(function(text) {
+      var ext = (fmt === 'json-ld' || fmt === 'jsonld') ? 'jsonld' : 'ttl';
+      var mime = ext === 'jsonld' ? 'application/ld+json' : 'text/turtle';
+      var blob = new Blob([text], { type: mime });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'dashboard-' + dashboardId + '.' + ext;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      if (typeof window.SemPKM.showToast === 'function') {
+        window.SemPKM.showToast('Exported dashboard as ' + ext.toUpperCase(), 'success');
+      }
+    })
+    .catch(function(err) {
+      if (typeof window.SemPKM.showToast === 'function') {
+        window.SemPKM.showToast(err.message || 'Failed to export RDF', 'error');
+      }
+    });
+  }
+
+  window.SemPKM._submitFormGroup = _submitFormGroup;
+  window.SemPKM._fgAddRow = _fgAddRow;
+  window.SemPKM._fgRemoveRow = _fgRemoveRow;
+  window.SemPKM._bwStepNumber = _bwStepNumber;
+  window.SemPKM._bwSliderSync = _bwSliderSync;
+  window.SemPKM._bwToggleSync = _bwToggleSync;
+  window.SemPKM._bwSelectPill = _bwSelectPill;
+  window.SemPKM._bwSelectRating = _bwSelectRating;
+  window.SemPKM._bwSelectSwatch = _bwSelectSwatch;
+  window.SemPKM._bwColorNative = _bwColorNative;
+  window.SemPKM._bwDateToday = _bwDateToday;
+  window.SemPKM._bwClearReference = _bwClearReference;
+  window.SemPKM._bwAddChip = _bwAddChip;
+  window.SemPKM._bwRemoveChip = _bwRemoveChip;
+  window.SemPKM._bwSelectTagSuggestion = _bwSelectTagSuggestion;
+  window.SemPKM._bwMarkdownTab = _bwMarkdownTab;
+  window.SemPKM._bwMarkdownFormat = _bwMarkdownFormat;
+  window.SemPKM._actionBarTrigger = _actionBarTrigger;
+  window.SemPKM._exportDashboardRdf = _exportDashboardRdf;
 
 })();
 

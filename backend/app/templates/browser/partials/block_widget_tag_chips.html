@@ -1,0 +1,37 @@
+{# Tag chips widget partial with interactive pills and tag autocomplete #}
+{% set initial_tags = values if (values and values | length > 0) else ([value] if (value is not none and value != '') else []) %}
+<div class="bw-tag-chips-widget" data-prop-name="{{ input_name }}">
+  <div class="bw-chips-list">
+    {% for tag in initial_tags %}
+    <span class="bw-chip">
+      <span class="bw-chip-text">{{ tag }}</span>
+      <button type="button"
+              class="bw-chip-remove"
+              data-action="bw-remove-chip"
+              aria-label="Remove tag {{ tag }}">&times;</button>
+      <input type="hidden" name="{{ input_name }}" value="{{ tag }}">
+    </span>
+    {% endfor %}
+  </div>
+  <div class="tag-autocomplete-field bw-chip-input-wrap">
+    <input type="text"
+           id="{{ field_id }}"
+           class="form-input bw-chip-input"
+           role="combobox"
+           aria-autocomplete="list"
+           aria-expanded="false"
+           aria-controls="bw-tag-suggestions-{{ field_id }}"
+           placeholder="{{ widget_options.get('placeholder', 'Add tag and press Enter...') }}"
+           autocomplete="off"
+           data-prop-name="{{ input_name }}"
+           data-widget-ignore="true"
+           data-enter-action="bw-add-chip"
+           hx-get="/browser/tag-suggestions"
+           hx-trigger="input changed delay:200ms"
+           hx-target="#bw-tag-suggestions-{{ field_id }}"
+           hx-swap="innerHTML">
+    <div id="bw-tag-suggestions-{{ field_id }}"
+         class="suggestions-dropdown"
+         role="listbox"></div>
+  </div>
+</div>

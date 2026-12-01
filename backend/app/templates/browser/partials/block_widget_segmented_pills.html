@@ -1,0 +1,21 @@
+{# Segmented pills selector widget partial for sh:in or explicit options #}
+{% set options = prop.in_values if prop.in_values else widget_options.get('options', []) %}
+{% set cur_val = value | default('', true) | string %}
+<div class="bw-pills-wrap">
+  <input type="hidden"
+         id="{{ field_id }}"
+         name="{{ input_name }}"
+         value="{{ cur_val }}"
+         class="bw-value-input"
+         {{ 'required' if is_required else '' }}>
+  <div class="bw-pills-group" role="radiogroup" aria-label="{{ prop.name }}">
+    {% for opt in options %}
+    <button type="button"
+            class="bw-pill-btn{{ ' active' if (opt | string) == cur_val else '' }}"
+            role="radio"
+            aria-checked="{{ 'true' if (opt | string) == cur_val else 'false' }}"
+            data-action="bw-select-pill"
+            data-value="{{ opt }}">{{ opt }}</button>
+    {% endfor %}
+  </div>
+</div>

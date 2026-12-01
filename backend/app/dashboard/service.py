@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dashboard.models import DashboardSpec, VALID_LAYOUTS, VALID_BLOCK_TYPES
 from app.dashboard.registry import BLOCK_REGISTRY
+from app.dashboard.widgets import validate_slot_config
 
 logger = logging.getLogger(__name__)
 
@@ -203,6 +204,37 @@ class DashboardService:
             )
             specs = result.scalars().all()
             return [self._to_data(s) for s in specs]
+
+    @staticmethod
+    async def validate_blocks_with_shapes(
+        blocks: list[dict], shapes_service
+    ) -> None:
+        """Validate form-group widget overrides against live SHACL shapes.
+
+        Skips target classes with no registered NodeShape (e.g. synthetic test
+        classes) and raises ``ValueError`` when a known property's widget
+        override is incompatible with its SHACL datatype/class/in constraints.
+        """
+        if shapes_service is None:
+            return
+        for block in blocks:
+            if block.get("type") != "form-group":
+                continue
+            config = block.get("config") or {}
+            for slot in config.get("slots", []):
+                target_class = slot.get("target_class", "")
+                if not target_class:
+                    continue
+                widgets = slot.get("widgets")
+                if not widgets:
+                    continue
+                form = await shapes_service.get_form_for_type(target_class)
+                if not form:
+                    continue
+                prop_map = {p.path: p for p in form.properties}
+                errors = validate_slot_config(slot, prop_map=prop_map)
+                if errors:
+                    raise ValueError(errors[0])
 
     @staticmethod
     def _to_data(spec: DashboardSpec) -> DashboardData:

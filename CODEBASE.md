@@ -116,7 +116,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 | Module | Purpose |
 |--------|---------|
 | `canvas` | Spatial Canvas 2.1 workspace (`backend/app/canvas/`): `router.py` (save/load, sessions, enrichment, SSE AI Convo, JSON Canvas, htmx live blocks), `service.py` (user-settings persistence + revision conflict checks), `schemas.py` (Pydantic document/node/edge/frame models), `convo.py` (streaming AI Convo Note turn engine + `<canvas_ops>` parser), `jsoncanvas.py` (lossless Obsidian JSON Canvas 1.0 export/import), `rdf_sync.py` (first-class `sempkm:Canvas` RDF backlink sync) |
-| `dashboard` | DashboardSpec CRUD + GridStack dashboard builder/renderer |
+| `dashboard` | DashboardSpec CRUD + GridStack dashboard builder/renderer, 12-widget SHACL block-form library (`widgets.py`), `kpi-progress` / `action-bar` / repeatable `form-group` blocks, and lossless Turtle/JSON-LD RDF codec (`rdf_codec.py`) |
 | `workflow` | WorkflowSpec CRUD + step-by-step workflow runner/builder |
 | `apps` | App platform: manifest validation (`AppSettingDef`), subprocess lifecycle manager, scheduler, proxy (`invoke_lifecycle`), tokens, per-app JWT state API (`/api/apps/{app_id}/state`), platform-rendered app settings UI & JSON API (`/admin/apps/{app_id}/settings`, `/api/apps/{app_id}/settings`, `settings_service.py` + `settings-changed` lifecycle/webhook hooks), admin routes |
 | `copilot` | AI Copilot chat — natural-language SPARQL generation and execution |
@@ -219,7 +219,7 @@ Playwright specs under `e2e/tests/`, grouped by numbered directory (55+ director
 | `18`–`23` | Federation (UI + two-instance sync), explorer modes, favorites/tags/VFS explorer, comments, ontology viewer, class creation |
 | `24`–`30` | Tag hierarchy, browser extension, ops log, mental models + marketplace, event log, body diff, personas, API surface, app platform |
 | `31`–`47` | Sync apps (Linear, GitHub, Jira, Monday, Asana, Todoist, Google/Outlook/CalDAV calendars), RSS reader, business planning, dashboard blocks, copilot, PPV |
-| `50`–`99` | Hosted demo, browser history, media scheduler, Notion import, Workspace Home & Quick Capture (`61-workspace-home-capture/`), strict CSP (`62-csp-strict/`), Daily Notes (`63-daily-notes/`), PKM Part 2 (`64-pkm-part2/`), Agents Phase 0 (`68-agents-phase0/`), rate limiting |
+| `50`–`99` | Hosted demo, browser history, media scheduler, Notion import, Workspace Home & Quick Capture (`61-workspace-home-capture/`), strict CSP (`62-csp-strict/`), Daily Notes (`63-daily-notes/`), PKM Part 2 (`64-pkm-part2/`), Agents Phase 0 (`68-agents-phase0/`), Block Forms & Widgets (`71-block-forms/`), rate limiting |
 | `screenshots/` | Marketing + guide screenshot capture (`capture.spec.ts`, `canvas-v2-capture.spec.ts`, `walkthrough-capture.spec.ts`) |
 
 **Run:** `cd e2e && npx playwright test --project=chromium` against the test stack (`docker compose -f docker-compose.test.yml up -d --build`, sequential, 1 worker). Federation specs need the federation stack (`--project=federation`).

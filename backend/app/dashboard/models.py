@@ -45,6 +45,12 @@ class DashboardSpec(Base):
             - object-embed: {"object_iri": str, "mode": "read"|"edit"}
             - create-form: {"target_class": str, "defaults": dict?}
             - sparql-result: {"query": str, "label": str?}
+            - stat-card: {"query": str, "label": str?, "icon": str?, "color": str?}
+            - chart: {"query": str, "chart_type": str?, "label": str?}
+            - heading: {"text": str, "level": str?, "subtitle": str?, "align": str?}
+            - kpi-progress: {"query": str, "label": str?, "target": float?, "unit": str?, "icon": str?, "thresholds": dict?, "color": str?}
+            - action-bar: {"buttons": list, "title": str?, "align": str?}
+            - form-group: {"slots": list, "edges": list, "submit_label": str?, "columns": int?}
             - divider: {}
         created_at: Creation timestamp.
         updated_at: Last modification timestamp.
