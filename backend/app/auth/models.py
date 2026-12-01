@@ -6,11 +6,12 @@ dialect differences (Research Pitfall 1). Roles are validated at the
 application layer.
 """
 
+import json
 import uuid
 from datetime import datetime
 
 import sqlalchemy as sa
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -192,3 +193,115 @@ class SecurityAuditLog(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True
     )
+
+
+class AgentPrincipal(Base):
+    """Registered agent/service/app principal for delegated command execution (GH #114).
+
+    Each principal has a canonical ``agent_iri`` (e.g. ``urn:sempkm:agent:{slug}``
+    or ``urn:sempkm:app:{app_id}``), an optional default delegating user, an
+    optional SHA-256 hashed Bearer token, and an optional custom rate-limit tier.
+    """
+
+    __tablename__ = "agent_principals"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    agent_iri: Mapped[str] = mapped_column(String(512), unique=True, index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    principal_type: Mapped[str] = mapped_column(String(32), default="agent", nullable=False)
+    delegator_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    delegator_user_iri: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    token_hash: Mapped[str | None] = mapped_column(
+        String(64), unique=True, index=True, nullable=True
+    )
+    rate_limit: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    enabled: Mapped[bool] = mapped_column(Boolean(), default=True, nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+    grants: Mapped[list["CommandGrant"]] = relationship(
+        back_populates="principal", cascade="all, delete-orphan"
+    )
+
+
+class CommandGrant(Base):
+    """Server-side SHACL-constrained command grant & atomic execution budget (GH #114).
+
+    Constrains every command invoked by an ``AgentPrincipal`` across:
+    allowed command types, target named graph, RDF target classes (``sh:targetClass``),
+    permitted predicates (``sh:path``), reversible-only effect class, delegator user IRI,
+    expiry timestamp, and an atomic SQLite remaining-budget counter.
+    """
+
+    __tablename__ = "command_grants"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    grant_iri: Mapped[str] = mapped_column(String(512), unique=True, index=True, nullable=False)
+    principal_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("agent_principals.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    delegator_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    delegator_user_iri: Mapped[str] = mapped_column(String(512), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    description: Mapped[str | None] = mapped_column(Text(), nullable=True)
+    plan_iri: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    shacl_shape_turtle: Mapped[str | None] = mapped_column(Text(), nullable=True)
+    allowed_commands_json: Mapped[str] = mapped_column(Text(), default="[]", nullable=False)
+    target_graph: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    allowed_target_classes_json: Mapped[str] = mapped_column(
+        Text(), default="[]", nullable=False
+    )
+    permitted_predicates_json: Mapped[str] = mapped_column(
+        Text(), default="[]", nullable=False
+    )
+    effect_class: Mapped[str] = mapped_column(
+        String(32), default="reversible", nullable=False
+    )
+    max_budget: Mapped[int | None] = mapped_column(Integer(), nullable=True)
+    remaining_budget: Mapped[int | None] = mapped_column(Integer(), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean(), default=True, nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+    principal: Mapped["AgentPrincipal"] = relationship(back_populates="grants")
+
+    @staticmethod
+    def _parse_json_list(raw: str | None) -> list[str]:
+        try:
+            parsed = json.loads(raw or "[]")
+            return [str(x) for x in parsed if str(x).strip()] if isinstance(parsed, list) else []
+        except Exception:
+            return []
+
+    @property
+    def allowed_commands(self) -> list[str]:
+        return self._parse_json_list(self.allowed_commands_json)
+
+    @property
+    def allowed_target_classes(self) -> list[str]:
+        return self._parse_json_list(self.allowed_target_classes_json)
+
+    @property
+    def permitted_predicates(self) -> list[str]:
+        return self._parse_json_list(self.permitted_predicates_json)

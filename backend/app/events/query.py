@@ -61,9 +61,11 @@ class EventSummary:
     timestamp: str           # ISO datetime string from SPARQL
     operation_type: str
     affected_iris: list[str] = field(default_factory=list)  # CSV-split from GROUP_CONCAT result
-    performed_by: str | None = None   # user IRI, None if absent
+    performed_by: str | None = None   # user or agent IRI (prov:wasAssociatedWith), None if absent
     description: str | None = None
     sequence: int | None = None
+    acted_on_behalf_of: str | None = None  # delegating user IRI (prov:actedOnBehalfOf)
+    had_plan: str | None = None            # behavior/grant IRI (prov:hadPlan)
 
 
 def encode_event_cursor(event: EventSummary) -> str:
@@ -119,6 +121,14 @@ class EventDetail:
     data_triple_terms: list[tuple[URIRef, URIRef, URIRef | Literal | BNode]] = field(
         default_factory=list
     )
+    acted_on_behalf_of: str | None = None
+    had_plan: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.acted_on_behalf_of is None:
+            self.acted_on_behalf_of = self.summary.acted_on_behalf_of
+        if self.had_plan is None:
+            self.had_plan = self.summary.had_plan
 
 
 def _sparql_binding_to_term(cell: dict) -> URIRef | Literal | BNode:
@@ -213,6 +223,8 @@ class EventQueryService:
         cursor_sequence: int | None = None,
         cursor_event_iri: str | None = None,
         limit: int | None = None,
+        delegator_iri: str | None = None,
+        plan_iri: str | None = None,
     ) -> tuple[list[EventSummary], str | None]:
         """Return a cursor-paginated page of events in reverse chronological order.
 
@@ -278,6 +290,10 @@ class EventQueryService:
             filters.append(f'FILTER(STR(?opType) = "{sparql_escape_string(op_type)}")')
         if user_iri:
             filters.append(f'FILTER(?performedBy = <{user_iri}>)')
+        if delegator_iri:
+            filters.append(f'FILTER(?actedOnBehalfOf = <{delegator_iri}>)')
+        if plan_iri:
+            filters.append(f'FILTER(?hadPlan = <{plan_iri}>)')
         if object_iri:
             filters.append(f'FILTER(?affectedIRI = <{object_iri}>)')
         if date_from:
@@ -297,7 +313,7 @@ PREFIX prov: <http://www.w3.org/ns/prov#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
-SELECT ?event ?sortSeq ?timestamp ?opType (GROUP_CONCAT(STR(?affectedIRI); separator=",") AS ?affected) ?performedBy ?description
+SELECT ?event ?sortSeq ?timestamp ?opType (GROUP_CONCAT(STR(?affectedIRI); separator=",") AS ?affected) ?performedBy ?description ?actedOnBehalfOf ?hadPlan
 WHERE {{
   GRAPH ?event {{
     ?event a sempkm:Event ;
@@ -307,12 +323,14 @@ WHERE {{
     OPTIONAL {{ ?event sempkm:sequence ?rawSeq }}
     BIND(COALESCE(?rawSeq, 0) AS ?sortSeq)
     OPTIONAL {{ ?event prov:wasAssociatedWith ?performedBy }}
+    OPTIONAL {{ ?performedBy prov:actedOnBehalfOf ?actedOnBehalfOf }}
+    OPTIONAL {{ ?event prov:hadPlan ?hadPlan }}
     OPTIONAL {{ ?event rdfs:label ?description }}
   }}
   FILTER(STRSTARTS(STR(?event), "urn:sempkm:event:"))
   {filter_block}
 }}
-GROUP BY ?event ?sortSeq ?timestamp ?opType ?performedBy ?description
+GROUP BY ?event ?sortSeq ?timestamp ?opType ?performedBy ?description ?actedOnBehalfOf ?hadPlan
 ORDER BY DESC(?sortSeq) DESC(?timestamp) DESC(STR(?event))
 LIMIT {page_size + 1}
 """
@@ -348,13 +366,15 @@ LIMIT {page_size + 1}
         meta_sparql = f"""PREFIX sempkm: <urn:sempkm:>
 PREFIX prov: <http://www.w3.org/ns/prov#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-SELECT ?timestamp ?opType ?affectedIRI ?performedBy ?description ?seq
+SELECT ?timestamp ?opType ?affectedIRI ?performedBy ?description ?seq ?actedOnBehalfOf ?hadPlan
 WHERE {{
   GRAPH <{event_iri}> {{
     <{event_iri}> prov:startedAtTime ?timestamp ;
                   sempkm:operationType ?opType .
     OPTIONAL {{ <{event_iri}> sempkm:affectedIRI ?affectedIRI }}
     OPTIONAL {{ <{event_iri}> prov:wasAssociatedWith ?performedBy }}
+    OPTIONAL {{ ?performedBy prov:actedOnBehalfOf ?actedOnBehalfOf }}
+    OPTIONAL {{ <{event_iri}> prov:hadPlan ?hadPlan }}
     OPTIONAL {{ <{event_iri}> rdfs:label ?description }}
     OPTIONAL {{ <{event_iri}> sempkm:sequence ?seq }}
   }}
@@ -383,6 +403,16 @@ WHERE {{
         description = first_row.get("description", {}).get("value") if "description" in first_row else None
         raw_seq = first_row.get("seq", {}).get("value") if "seq" in first_row else None
         sequence = int(raw_seq) if raw_seq is not None and int(raw_seq) > 0 else None
+        acted_on_behalf_of = (
+            first_row.get("actedOnBehalfOf", {}).get("value")
+            if "actedOnBehalfOf" in first_row
+            else None
+        )
+        had_plan = (
+            first_row.get("hadPlan", {}).get("value")
+            if "hadPlan" in first_row
+            else None
+        )
 
         summary = EventSummary(
             event_iri=event_iri,
@@ -392,9 +422,11 @@ WHERE {{
             performed_by=performed_by,
             description=description,
             sequence=sequence,
+            acted_on_behalf_of=acted_on_behalf_of,
+            had_plan=had_plan,
         )
 
-        # Query data triples (exclude event metadata triples)
+        # Query data triples (exclude event metadata & PROV-O delegation triples)
         data_sparql = f"""PREFIX sempkm: <urn:sempkm:>
 PREFIX prov: <http://www.w3.org/ns/prov#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
@@ -403,14 +435,18 @@ WHERE {{
   GRAPH <{event_iri}> {{
     ?s ?p ?o .
     FILTER(
-      ?s != <{event_iri}> ||
-      ?p NOT IN (
-        prov:startedAtTime, sempkm:operationType, sempkm:affectedIRI,
-        prov:wasAssociatedWith, sempkm:performedByRole, rdfs:label,
-        sempkm:sequence, sempkm:idempotencyKey, sempkm:payloadHash,
-        sempkm:idempotencyPrincipal, sempkm:commandResultsJson,
-        sempkm:syncSource, sempkm:graphTarget,
-        <http://www.w3.org/1999/02/22-rdf-syntax-ns#type>
+      (?s != <{event_iri}> && ?p != prov:actedOnBehalfOf) ||
+      (
+        ?s = <{event_iri}> &&
+        ?p NOT IN (
+          prov:startedAtTime, sempkm:operationType, sempkm:affectedIRI,
+          prov:wasAssociatedWith, sempkm:performedByRole, rdfs:label,
+          sempkm:sequence, sempkm:idempotencyKey, sempkm:payloadHash,
+          sempkm:idempotencyPrincipal, sempkm:commandResultsJson,
+          sempkm:syncSource, sempkm:graphTarget,
+          prov:actedOnBehalfOf, prov:hadPlan,
+          <http://www.w3.org/1999/02/22-rdf-syntax-ns#type>
+        )
       )
     )
   }}
@@ -733,6 +769,12 @@ LIMIT 1"""
             description = row.get("description", {}).get("value") if "description" in row else None
             raw_seq = row.get("sortSeq", {}).get("value") if "sortSeq" in row else None
             sequence = int(raw_seq) if raw_seq is not None and int(raw_seq) > 0 else None
+            acted_on_behalf_of = (
+                row.get("actedOnBehalfOf", {}).get("value")
+                if "actedOnBehalfOf" in row
+                else None
+            )
+            had_plan = row.get("hadPlan", {}).get("value") if "hadPlan" in row else None
 
             events.append(EventSummary(
                 event_iri=event_iri,
@@ -742,6 +784,8 @@ LIMIT 1"""
                 performed_by=performed_by,
                 description=description,
                 sequence=sequence,
+                acted_on_behalf_of=acted_on_behalf_of,
+                had_plan=had_plan,
             ))
         return events
 
@@ -761,7 +805,7 @@ PREFIX prov: <http://www.w3.org/ns/prov#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
-SELECT DISTINCT ?event ?sortSeq ?timestamp ?opType ?performedBy ?description
+SELECT DISTINCT ?event ?sortSeq ?timestamp ?opType ?performedBy ?description ?actedOnBehalfOf ?hadPlan
 WHERE {{
   GRAPH ?event {{
     ?event a sempkm:Event ;
@@ -771,6 +815,8 @@ WHERE {{
     OPTIONAL {{ ?event sempkm:sequence ?rawSeq }}
     BIND(COALESCE(?rawSeq, 0) AS ?sortSeq)
     OPTIONAL {{ ?event prov:wasAssociatedWith ?performedBy }}
+    OPTIONAL {{ ?performedBy prov:actedOnBehalfOf ?actedOnBehalfOf }}
+    OPTIONAL {{ ?event prov:hadPlan ?hadPlan }}
     OPTIONAL {{ ?event rdfs:label ?description }}
   }}
   FILTER(STRSTARTS(STR(?event), "urn:sempkm:event:"))
@@ -797,6 +843,8 @@ LIMIT {limit}
                     performed_by=row.get("performedBy", {}).get("value") if "performedBy" in row else None,
                     description=row.get("description", {}).get("value") if "description" in row else None,
                     sequence=sequence,
+                    acted_on_behalf_of=row.get("actedOnBehalfOf", {}).get("value") if "actedOnBehalfOf" in row else None,
+                    had_plan=row.get("hadPlan", {}).get("value") if "hadPlan" in row else None,
                 )
 
         if grouped:

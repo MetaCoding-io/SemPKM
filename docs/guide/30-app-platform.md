@@ -283,7 +283,7 @@ Your app replaces the default read and/or edit renderer for specific RDF types. 
 
 ### Permissions
 
-The app sandbox enforces permissions declared in the manifest both in the SDK and server-side on platform APIs (`/api/sparql`, `/api/commands`, `/api/commands/bulk`). Running app subprocesses authenticate with a per-app HS256 JWT (`sub: "app:{appId}"`), receive `member`-role SPARQL scoping (`urn:sempkm:current` only; `GRAPH`/`FROM`/`SERVICE` clauses are rejected), and are granted `sparql:read` / `commands:execute` scopes matching `manifest.permissions`. An app cannot exceed its declared permissions at runtime.
+The app sandbox enforces permissions declared in the manifest both in the SDK and server-side on platform APIs (`/api/sparql`, `/api/commands`, `/api/commands/bulk`). Running app subprocesses authenticate with a per-app HS256 JWT (`sub: "app:{appId}"`), receive `member`-role SPARQL scoping (`urn:sempkm:current` only; `GRAPH`/`FROM`/`SERVICE` clauses are rejected), and are granted `sparql:read` / `commands:execute` scopes matching `manifest.permissions` alongside the service rate-limit tier (`120/minute` default). `POST /api/commands` and `POST /api/commands/bulk` also enforce `permissions.commands` server-side — and when an app is registered as an `AgentPrincipal` with a `CommandGrant` under `/api/commands/grants`, full SHACL target-class/predicate/budget constraints and `prov:actedOnBehalfOf` / `prov:hadPlan` provenance apply automatically. An app cannot exceed its declared permissions or grant at runtime.
 
 | Permission | Manifest Field | What It Controls |
 |------------|---------------|-----------------|

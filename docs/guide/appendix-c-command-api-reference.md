@@ -8,15 +8,24 @@ This appendix provides a complete reference for the SemPKM Command API. Write op
 POST /api/commands
 POST /api/commands/bulk
 GET  /api/commands/body-hash?iri=<iri>[&predicate=<pred>][&target_graph=<graph>]
+POST /api/commands/grants/principals
+GET  /api/commands/grants/principals
+POST /api/commands/grants
+GET  /api/commands/grants
+GET  /api/commands/grants/{grant_id}
+PATCH /api/commands/grants/{grant_id}
+DELETE /api/commands/grants/{grant_id}
+GET  /api/commands/grants/provenance[?actor=<iri>&delegator=<iri>&plan=<iri>]
 Content-Type: application/json
 ```
 
 **Authentication:** Requires `owner` or `member` role (`guest` receives `403`) via either:
 
-- **Session cookie (`sempkm_session`):** Checked first if present; bypasses API token scope checks.
-- **Bearer API token (`Authorization: Bearer <token>`):** Must carry the `commands:execute` scope or wildcard `*` (otherwise returns `403`). See [Chapter 33: API Surface](33-api-surface.md) for token creation (`POST /api/auth/tokens` or **Settings > Virtual Filesystem > Generate API Token**).
+- **Session cookie (`sempkm_session`):** Checked first if present; bypasses API token scope checks and grant evaluation.
+- **Bearer API token (`Authorization: Bearer <token>`):** Supports personal user API tokens (`commands:execute` or `*` scope), per-app HS256 JWTs, agent HS256 JWTs, and registered `AgentPrincipal` Bearer tokens. See [Chapter 33: API Surface](33-api-surface.md) for token creation (`POST /api/auth/tokens` or **Settings > Virtual Filesystem > Generate API Token**).
+- **Agent / Service Grant Enforcement:** Authenticated agent/service principals (and registered app principals) are evaluated against SQLite/SHACL `command_grants` before dispatch (command type, `target_graph`, `sh:targetClass`, permitted predicates, `effect_class`, `delegator_user_iri`, `expires_at`, and atomic `remaining_budget`). Any failure returns `403 Forbidden` with structured `violations`. Supply optional `X-SemPKM-Grant-Id` to target a specific grant; authorized responses include `X-SemPKM-Grant-IRI` and `X-SemPKM-Remaining-Budget` headers.
 
-**Rate limits (`POST /api/commands`):** `20/minute` for Bearer/API callers (`api:<ip>`) and `120/minute` for browser session callers (`session:<ip>`).
+**Rate limits (`POST /api/commands` & `POST /api/commands/bulk`):** `20/minute` for personal Bearer/API callers (`api:<ip>`), `120/minute` for browser session callers (`session:<ip>`), and a dedicated `120/minute` default service tier (`service:<agent_iri>:<ip>`, configurable via `SEMPKM_SERVICE_RATE_LIMIT` or per-principal `rate_limit`) for authenticated agent/app/service principals.
 
 **Batch semantics:** When an array of commands is submitted, all commands are committed atomically as a single event. If any command fails, none are applied.
 

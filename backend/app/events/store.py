@@ -24,12 +24,15 @@ from rdflib.namespace import RDF, XSD
 
 from app.events.models import (
     EVENT_TYPE,
+    EVENT_ACTIVITY_TYPE,
     EVENT_TIMESTAMP,
     EVENT_OPERATION,
     EVENT_AFFECTED,
     EVENT_DESCRIPTION,
     EVENT_PERFORMED_BY,
     EVENT_PERFORMED_BY_ROLE,
+    EVENT_ACTED_ON_BEHALF_OF,
+    EVENT_HAD_PLAN,
     EVENT_SEQUENCE,
     EVENT_IDEMPOTENCY_KEY,
     EVENT_PAYLOAD_HASH,
@@ -266,6 +269,8 @@ WHERE {
         payload_hash: str | None = None,
         idempotency_principal: str | None = None,
         command_results_json: str | None = None,
+        acted_on_behalf_of: URIRef | str | None = None,
+        had_plan: URIRef | str | None = None,
     ) -> EventResult:
         """Commit one or more operations as a single atomic event.
 
@@ -323,8 +328,9 @@ WHERE {
                 # Step 1: Build and write the event named graph
                 event_triples: list[tuple] = []
 
-                # Event metadata
+                # Event metadata (dual-write sempkm:Event + prov:Activity)
                 event_triples.append((event_iri, RDF.type, EVENT_TYPE))
+                event_triples.append((event_iri, RDF.type, EVENT_ACTIVITY_TYPE))
                 event_triples.append(
                     (event_iri, EVENT_TIMESTAMP, Literal(timestamp, datatype=XSD.dateTime))
                 )
@@ -359,6 +365,27 @@ WHERE {
                 if performed_by_role is not None:
                     event_triples.append(
                         (event_iri, EVENT_PERFORMED_BY_ROLE, Literal(performed_by_role))
+                    )
+
+                # W3C PROV-O delegated-actor provenance (GH #115)
+                if acted_on_behalf_of is not None:
+                    delegator_term = (
+                        acted_on_behalf_of
+                        if isinstance(acted_on_behalf_of, URIRef)
+                        else URIRef(str(acted_on_behalf_of))
+                    )
+                    agent_subj = performed_by if performed_by is not None else event_iri
+                    event_triples.append(
+                        (agent_subj, EVENT_ACTED_ON_BEHALF_OF, delegator_term)
+                    )
+                if had_plan is not None:
+                    plan_term = (
+                        had_plan
+                        if isinstance(had_plan, URIRef)
+                        else URIRef(str(had_plan))
+                    )
+                    event_triples.append(
+                        (event_iri, EVENT_HAD_PLAN, plan_term)
                     )
 
                 # Federation: sync source provenance (loop prevention)
@@ -466,6 +493,8 @@ WHERE {
         performed_by: URIRef | None = None,
         summary: str = "",
         source: str = "",
+        acted_on_behalf_of: URIRef | str | None = None,
+        had_plan: URIRef | str | None = None,
     ) -> EventResult:
         """Commit a batch of operations with compact summary metadata.
 
@@ -514,6 +543,7 @@ WHERE {
                 # -- Build summary-only event metadata --
                 event_triples: list[tuple] = [
                     (event_iri, RDF.type, BULK_EVENT_TYPE),
+                    (event_iri, RDF.type, EVENT_ACTIVITY_TYPE),
                     (event_iri, EVENT_TIMESTAMP, Literal(timestamp, datatype=XSD.dateTime)),
                     (event_iri, EVENT_SEQUENCE, Literal(sequence, datatype=XSD.integer)),
                     (event_iri, EVENT_SUMMARY, Literal(summary)),
@@ -523,6 +553,21 @@ WHERE {
                 ]
                 if performed_by is not None:
                     event_triples.append((event_iri, EVENT_PERFORMED_BY, performed_by))
+                if acted_on_behalf_of is not None:
+                    delegator_term = (
+                        acted_on_behalf_of
+                        if isinstance(acted_on_behalf_of, URIRef)
+                        else URIRef(str(acted_on_behalf_of))
+                    )
+                    agent_subj = performed_by if performed_by is not None else event_iri
+                    event_triples.append((agent_subj, EVENT_ACTED_ON_BEHALF_OF, delegator_term))
+                if had_plan is not None:
+                    plan_term = (
+                        had_plan
+                        if isinstance(had_plan, URIRef)
+                        else URIRef(str(had_plan))
+                    )
+                    event_triples.append((event_iri, EVENT_HAD_PLAN, plan_term))
 
                 # Write event metadata graph (no per-operation data triples in metadata)
                 event_sparql = _build_insert_data_sparql(event_iri, event_triples)

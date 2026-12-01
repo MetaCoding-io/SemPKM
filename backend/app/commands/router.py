@@ -24,9 +24,21 @@ from slowapi.util import get_remote_address
 
 from app.auth.dependencies import get_current_user_or_api, require_role_or_api, scope_required
 from app.auth.models import User
-from app.auth.rate_limit import limiter
+from app.auth.rate_limit import (
+    get_api_rate_limit,
+    get_service_rate_limit,
+    get_session_rate_limit,
+    limiter,
+)
 from app.commands.dispatcher import dispatch
 from app.commands.exceptions import CommandError
+from app.commands.grants import (
+    GrantDeniedError,
+    _get_session_factory,
+    evaluate_and_consume_grant,
+    grants_router,
+    refund_grant_budget,
+)
 from app.commands.handlers.body_set import compute_body_hash, query_current_body
 from app.commands.schemas import (
     Command,
@@ -148,15 +160,24 @@ def _resolve_slot_references(cmd: Command, slot_map: dict[str, str]) -> None:
 
 
 def _command_rate_limit_key(request: Request) -> str:
-    """Rate-limit bucket key distinguishing browser sessions from API callers.
+    """Rate-limit bucket key distinguishing browser sessions, service principals, and API callers.
 
-    Authenticated browser sessions (``request.state.auth_method == "session"``
-    or a ``sempkm_session`` cookie without an ``Authorization`` header) receive
-    a ``session:<ip>`` key; Bearer API keys and unauthenticated callers receive
-    an ``api:<ip>`` key. Keeping separate prefixes gives each tier its own
-    bucket and lets ``_command_rate_limit`` select the matching quota.
+    - Authenticated agent/service/app principals receive ``service:<agent_iri>:<ip>``
+      (with optional ``@<custom_limit>`` suffix).
+    - Authenticated browser sessions receive ``session:<ip>``.
+    - Human personal Bearer API keys and unauthenticated callers receive ``api:<ip>``.
     """
     ip = get_remote_address(request)
+    if getattr(request.state, "is_service_principal", False):
+        agent_id = (
+            getattr(request.state, "agent_iri", None)
+            or getattr(request.state, "api_token_id", None)
+            or "service"
+        )
+        custom_limit = getattr(request.state, "agent_rate_limit", None)
+        if isinstance(custom_limit, str) and custom_limit.strip():
+            return f"service:{agent_id}:{ip}@{custom_limit.strip()}"
+        return f"service:{agent_id}:{ip}"
     auth_method = getattr(request.state, "auth_method", None)
     if auth_method == "session":
         return f"session:{ip}"
@@ -169,9 +190,15 @@ def _command_rate_limit_key(request: Request) -> str:
 
 def _command_rate_limit(key: str) -> str:
     """Dynamic rate limit for POST /api/commands based on caller tier."""
+    if key.startswith("service:"):
+        if "@" in key:
+            _, custom = key.rsplit("@", 1)
+            if custom:
+                return custom
+        return get_service_rate_limit()
     if key.startswith("session:"):
-        return "120/minute"
-    return "20/minute"
+        return get_session_rate_limit()
+    return get_api_rate_limit()
 
 
 def _prune_deleted_pending_inserts(
@@ -490,13 +517,22 @@ async def execute_commands(
         # For batch commands, target_graph on the first item applies to all
         target_graph = body[0].get("target_graph") if isinstance(body[0], dict) else None
 
-    principal = f"urn:sempkm:user:{user.id}"
+    is_service = bool(getattr(request.state, "is_service_principal", False))
+    principal = (
+        getattr(request.state, "agent_iri", None)
+        if is_service and getattr(request.state, "principal_type", None) != "app"
+        else f"urn:sempkm:user:{user.id}"
+    )
+    if is_service and getattr(request.state, "has_registered_agent_principal", False):
+        principal = getattr(request.state, "agent_iri", None) or principal
+
     payload_hash: str | None = None
     cache_key: tuple[Any, str, str] | None = None
     if idempotency_key is not None:
         payload_hash = _compute_command_payload_hash(commands, target_graph)
         cache_key = (get_client_repo_key(client), principal, idempotency_key)
 
+    grant_decision = None
     try:
         async with _maybe_idempotency_lock(cache_key):
             if idempotency_key is not None and cache_key is not None:
@@ -528,6 +564,15 @@ async def execute_commands(
                         timestamp=existing.timestamp,
                         idempotent_replay=True,
                     )
+
+            # Evaluate server-side SHACL-constrained grants for agent/app principals
+            grant_decision = await evaluate_and_consume_grant(
+                request,
+                commands,
+                client=client,
+                target_graph=target_graph,
+                is_bulk=False,
+            )
 
             # Dispatch all commands to get Operations
             operations: list[Operation] = []
@@ -572,7 +617,7 @@ async def execute_commands(
                 if cmd.command in ("object.create", "object.upsert") and primary_iri:
                     seen_created_iris.add(primary_iri)
 
-            # Commit all operations atomically with user provenance
+            # Commit all operations atomically with user / delegated-agent provenance
             event_store = EventStore(client)
             user_iri = URIRef(principal)
             commit_kwargs: dict[str, Any] = {
@@ -580,6 +625,12 @@ async def execute_commands(
                 "performed_by_role": user.role,
                 "target_graph": target_graph,
             }
+            if grant_decision.delegator_user_iri:
+                commit_kwargs["acted_on_behalf_of"] = URIRef(
+                    grant_decision.delegator_user_iri
+                )
+            if grant_decision.plan_iri:
+                commit_kwargs["had_plan"] = URIRef(grant_decision.plan_iri)
             if idempotency_key is not None:
                 commit_kwargs["idempotency_key"] = idempotency_key
                 commit_kwargs["payload_hash"] = payload_hash
@@ -617,6 +668,27 @@ async def execute_commands(
                 timestamp=event_result.timestamp,
             )
 
+            # Log delegated agent command execution to PROV-O ops log (fire-and-forget)
+            if grant_decision.is_service_principal:
+                ops_log = getattr(request.app.state, "ops_log_service", None)
+                if ops_log is not None:
+                    try:
+                        cmd_summary = ",".join(sorted({cmd.command for cmd in commands}))
+                        await ops_log.log_activity(
+                            activity_type="agent.command",
+                            label=f"Agent {principal} executed {cmd_summary}",
+                            actor=str(user_iri),
+                            acted_on_behalf_of=grant_decision.delegator_user_iri,
+                            had_plan=grant_decision.plan_iri,
+                            used_iris=[
+                                str(event_result.event_iri),
+                                *[iri for iri, _ in command_iris[:10] if iri],
+                            ],
+                            status="success",
+                        )
+                    except Exception:
+                        logger.warning("Failed to log agent command to ops log", exc_info=True)
+
             # Dispatch webhooks (fire-and-forget, after commit)
             # Webhook failures never break command processing
             try:
@@ -652,6 +724,12 @@ async def execute_commands(
                 response.headers["X-SemPKM-Body-Hash"] = body_hashes[-1]
                 if len(commands) == 1:
                     response.headers["ETag"] = f'"{body_hashes[-1]}"'
+            if grant_decision.grant_iri:
+                response.headers["X-SemPKM-Grant-IRI"] = grant_decision.grant_iri
+            if grant_decision.remaining_budget is not None:
+                response.headers["X-SemPKM-Remaining-Budget"] = str(
+                    grant_decision.remaining_budget
+                )
 
             return CommandResponse(
                 results=results,
@@ -660,9 +738,23 @@ async def execute_commands(
                 idempotent_replay=False,
             )
 
+    except GrantDeniedError as e:
+        return JSONResponse(status_code=403, content=e.to_payload())
     except CommandError as e:
+        if grant_decision is not None and grant_decision.budget_cost > 0:
+            await refund_grant_budget(
+                grant_decision.grant_id,
+                grant_decision.budget_cost,
+                session_factory=_get_session_factory(request),
+            )
         return _command_error_response(e)
     except Exception as e:
+        if grant_decision is not None and grant_decision.budget_cost > 0:
+            await refund_grant_budget(
+                grant_decision.grant_id,
+                grant_decision.budget_cost,
+                session_factory=_get_session_factory(request),
+            )
         logger.exception("Command execution failed")
         return JSONResponse(
             status_code=500,
@@ -671,6 +763,7 @@ async def execute_commands(
 
 
 @router.post("/commands/bulk", dependencies=[Depends(scope_required("commands:execute"))])
+@limiter.limit(_command_rate_limit, key_func=_command_rate_limit_key)
 async def execute_bulk_commands(
     request: Request,
     request_body: BulkCommandRequest,
@@ -688,6 +781,7 @@ async def execute_bulk_commands(
     Returns:
         JSON with event_iri and timestamp on success.
     """
+    grant_decision = None
     try:
         # Parse each command dict through the existing Command schema
         commands: list[Command] = []
@@ -699,6 +793,14 @@ async def execute_bulk_commands(
                     status_code=400,
                     content={"error": f"Invalid command in batch: {e}"},
                 )
+
+        # Evaluate server-side SHACL-constrained grants for agent/app principals
+        grant_decision = await evaluate_and_consume_grant(
+            request,
+            commands,
+            client=client,
+            is_bulk=True,
+        )
 
         # Dispatch all commands to get Operations
         operations: list[Operation] = []
@@ -735,19 +837,48 @@ async def execute_bulk_commands(
 
         # Commit with bulk metadata
         event_store = EventStore(client)
-        user_iri = URIRef(f"urn:sempkm:user:{user.id}")
-        event_result = await event_store.commit_bulk(
-            operations,
-            performed_by=user_iri,
-            summary=request_body.summary,
-            source=request_body.source,
-        )
+        is_service = bool(getattr(request.state, "is_service_principal", False))
+        actor_iri_str = f"urn:sempkm:user:{user.id}"
+        if is_service and (
+            getattr(request.state, "principal_type", None) != "app"
+            or getattr(request.state, "has_registered_agent_principal", False)
+        ):
+            actor_iri_str = getattr(request.state, "agent_iri", None) or actor_iri_str
+        user_iri = URIRef(actor_iri_str)
+
+        bulk_kwargs: dict[str, Any] = {
+            "performed_by": user_iri,
+            "summary": request_body.summary,
+            "source": request_body.source,
+        }
+        if grant_decision.delegator_user_iri:
+            bulk_kwargs["acted_on_behalf_of"] = URIRef(grant_decision.delegator_user_iri)
+        if grant_decision.plan_iri:
+            bulk_kwargs["had_plan"] = URIRef(grant_decision.plan_iri)
+
+        event_result = await event_store.commit_bulk(operations, **bulk_kwargs)
 
         # Trigger async validation (non-blocking)
         await validation_queue.enqueue(
             event_iri=str(event_result.event_iri),
             timestamp=event_result.timestamp,
         )
+
+        if grant_decision.is_service_principal:
+            ops_log = getattr(request.app.state, "ops_log_service", None)
+            if ops_log is not None:
+                try:
+                    await ops_log.log_activity(
+                        activity_type="agent.command.bulk",
+                        label=f"Agent {actor_iri_str} executed bulk ({len(commands)} commands)",
+                        actor=str(user_iri),
+                        acted_on_behalf_of=grant_decision.delegator_user_iri,
+                        had_plan=grant_decision.plan_iri,
+                        used_iris=[str(event_result.event_iri)],
+                        status="success",
+                    )
+                except Exception:
+                    logger.warning("Failed to log bulk agent command to ops log", exc_info=True)
 
         # Dispatch webhooks (fire-and-forget)
         try:
@@ -762,9 +893,15 @@ async def execute_bulk_commands(
         except Exception:
             logger.warning("Webhook dispatch failed for bulk command", exc_info=True)
 
-        bulk_headers = (
-            {"X-SemPKM-Body-Hash": body_hashes[-1]} if body_hashes else {}
-        )
+        bulk_headers: dict[str, str] = {}
+        if body_hashes:
+            bulk_headers["X-SemPKM-Body-Hash"] = body_hashes[-1]
+        if grant_decision.grant_iri:
+            bulk_headers["X-SemPKM-Grant-IRI"] = grant_decision.grant_iri
+        if grant_decision.remaining_budget is not None:
+            bulk_headers["X-SemPKM-Remaining-Budget"] = str(
+                grant_decision.remaining_budget
+            )
         return JSONResponse(
             status_code=200,
             content={
@@ -778,17 +915,40 @@ async def execute_bulk_commands(
             headers=bulk_headers,
         )
 
+    except GrantDeniedError as e:
+        return JSONResponse(status_code=403, content=e.to_payload())
     except ValueError as e:
+        if grant_decision is not None and grant_decision.budget_cost > 0:
+            await refund_grant_budget(
+                grant_decision.grant_id,
+                grant_decision.budget_cost,
+                session_factory=_get_session_factory(request),
+            )
         # Batch size exceeded
         return JSONResponse(
             status_code=400,
             content={"error": str(e)},
         )
     except CommandError as e:
+        if grant_decision is not None and grant_decision.budget_cost > 0:
+            await refund_grant_budget(
+                grant_decision.grant_id,
+                grant_decision.budget_cost,
+                session_factory=_get_session_factory(request),
+            )
         return _command_error_response(e)
     except Exception as e:
+        if grant_decision is not None and grant_decision.budget_cost > 0:
+            await refund_grant_budget(
+                grant_decision.grant_id,
+                grant_decision.budget_cost,
+                session_factory=_get_session_factory(request),
+            )
         logger.exception("Bulk command execution failed")
         return JSONResponse(
             status_code=500,
             content={"error": f"Internal error: {str(e)}"},
         )
+
+
+router.include_router(grants_router)
