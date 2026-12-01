@@ -13,6 +13,7 @@ These shortcuts work from anywhere in the workspace.
 | `Alt+W` | Close current tab | Closes the active tab in the active editor group. |
 | `Ctrl+Shift+T` | Reopen closed tab | Reopens the most recently closed workspace tab. |
 | `Alt+N` (or `Ctrl+Shift+N`) | Quick Capture | Opens the Global Quick Capture modal anywhere outside a text input (`Ctrl+Enter` / `Cmd+Enter` captures; `Shift+Ctrl+Enter` / `Shift+Cmd+Enter` creates & opens). |
+| `Alt+D` | Open Today's Daily Note | Opens or creates today's Daily Note (`bpkm:noteType = "journal"`, `dcterms:date`) idempotently outside text inputs. |
 | `Alt+Shift+V` | Run validation | Runs SHACL validation on the knowledge graph. |
 | `Alt+E` | Toggle edit mode | Switches the active object between read mode and edit mode. |
 | `Alt+,` | Open Settings | Opens the Settings tab in the active editor group. |
@@ -68,6 +69,9 @@ The following actions are available through the command palette (`Alt+K`) and ma
 
 | Action | Palette Section | Shortcut |
 |--------|----------------|----------|
+| Open Today's Daily Note | Objects | `Alt+D` |
+| Daily Note: Previous Day | Objects | -- |
+| Daily Note: Next Day | Objects | -- |
 | Quick Capture | Objects | `Alt+N` |
 | Create new object | Objects | -- |
 | Toggle Edit Mode | Objects | `Alt+E` |

@@ -1,0 +1,132 @@
+{# Platform-rendered settings form auto-generated from manifest AppSettingDef list.
+   Context: app_id, manifest, setting_defs, values, stored, saved (optional), error (optional) #}
+
+<div id="app-settings-form-container" class="app-settings-form-container">
+  {% if saved %}
+  <div class="app-settings-banner app-settings-banner-success"
+       role="status"
+       data-testid="app-settings-saved"
+       style="padding: 10px 14px; margin-bottom: 16px; border-radius: 6px; background: var(--color-success-bg); border: 1px solid var(--color-success-border); color: var(--color-success-text);">
+    Settings saved.
+  </div>
+  {% endif %}
+
+  {% if error %}
+  <div class="error-box" role="alert" data-testid="app-settings-error" style="margin-bottom: 16px;">
+    {{ error }}
+  </div>
+  {% endif %}
+
+  {% if not setting_defs %}
+  <p class="app-settings-empty" style="color: var(--color-text-muted);">
+    This app does not declare any configurable settings.
+  </p>
+  {% else %}
+  <form method="post"
+        action="/admin/apps/{{ app_id }}/settings"
+        hx-post="/admin/apps/{{ app_id }}/settings"
+        hx-target="#app-settings-form-container"
+        hx-swap="outerHTML"
+        data-testid="app-settings-form">
+    <div class="app-settings-fields" style="display: flex; flex-direction: column; gap: 14px;">
+      {% for s in setting_defs %}
+      {% set current = values.get(s.key, '') %}
+      {% set input_id = 'app-setting-' ~ app_id ~ '-' ~ s.key %}
+      <div class="settings-row app-setting-row"
+           data-setting-key="{{ s.key }}"
+           data-input-type="{{ s.inputType }}"
+           style="display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 14px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 6px;">
+        <div class="settings-row-info" style="flex: 1 1 auto; min-width: 0;">
+          <label for="{{ input_id }}" class="settings-label" style="display: block; font-weight: 600; color: var(--color-text);">
+            {{ s.label }}
+            {% if s.key in stored %}
+            <span class="settings-modified-badge" style="margin-left: 6px; font-size: 0.75em; font-weight: 500; color: var(--color-primary);">Saved</span>
+            {% endif %}
+          </label>
+          {% if s.description %}
+          <span class="settings-description" style="display: block; margin-top: 2px; font-size: 0.85em; color: var(--color-text-muted);">
+            {{ s.description }}
+          </span>
+          {% endif %}
+        </div>
+
+        <div class="settings-row-control" style="flex: 0 0 auto;">
+          {% if s.inputType == 'toggle' %}
+          <label class="settings-toggle" for="{{ input_id }}">
+            <input type="checkbox"
+                   id="{{ input_id }}"
+                   name="{{ s.key }}"
+                   value="true"
+                   class="settings-toggle-input"
+                   data-testid="app-setting-input-{{ s.key }}"
+                   {% if current == 'true' %}checked{% endif %}>
+            <span class="settings-toggle-slider"></span>
+          </label>
+
+          {% elif s.inputType == 'select' %}
+          <select id="{{ input_id }}"
+                  name="{{ s.key }}"
+                  class="settings-select"
+                  data-testid="app-setting-input-{{ s.key }}"
+                  style="min-width: 180px; padding: 6px 10px; border: 1px solid var(--color-border); border-radius: 4px; background: var(--color-bg); color: var(--color-text);">
+            {% for opt in s.options or [] %}
+            <option value="{{ opt }}" {% if opt == current %}selected{% endif %}>{{ opt }}</option>
+            {% endfor %}
+          </select>
+
+          {% elif s.inputType == 'password' %}
+          <input type="password"
+                 id="{{ input_id }}"
+                 name="{{ s.key }}"
+                 value="{{ current }}"
+                 autocomplete="new-password"
+                 class="settings-text-input"
+                 data-testid="app-setting-input-{{ s.key }}"
+                 style="min-width: 220px; padding: 6px 10px; border: 1px solid var(--color-border); border-radius: 4px; background: var(--color-bg); color: var(--color-text);">
+
+          {% elif s.inputType == 'number' %}
+          <input type="number"
+                 id="{{ input_id }}"
+                 name="{{ s.key }}"
+                 value="{{ current }}"
+                 step="any"
+                 class="settings-text-input"
+                 data-testid="app-setting-input-{{ s.key }}"
+                 style="min-width: 140px; padding: 6px 10px; border: 1px solid var(--color-border); border-radius: 4px; background: var(--color-bg); color: var(--color-text);">
+
+          {% else %}
+          <input type="text"
+                 id="{{ input_id }}"
+                 name="{{ s.key }}"
+                 value="{{ current }}"
+                 class="settings-text-input"
+                 data-testid="app-setting-input-{{ s.key }}"
+                 style="min-width: 220px; padding: 6px 10px; border: 1px solid var(--color-border); border-radius: 4px; background: var(--color-bg); color: var(--color-text);">
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="app-settings-actions" style="display: flex; gap: 10px; align-items: center; margin-top: 16px;">
+      <button type="submit" class="btn btn-primary" data-testid="app-settings-save">
+        Save Settings
+      </button>
+    </div>
+  </form>
+
+  <form method="post"
+        action="/admin/apps/{{ app_id }}/settings/reset"
+        hx-post="/admin/apps/{{ app_id }}/settings/reset"
+        hx-target="#app-settings-form-container"
+        hx-swap="outerHTML"
+        style="margin-top: 10px;">
+    <button type="submit"
+            class="btn"
+            data-testid="app-settings-reset"
+            style="background: var(--color-surface-elevated); border: 1px solid var(--color-border); color: var(--color-text);">
+      Reset to Defaults
+    </button>
+  </form>
+  {% endif %}
+</div>

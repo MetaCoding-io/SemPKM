@@ -4,21 +4,49 @@ Defines a Pydantic model for manifest.yaml files and a parser
 that reads and validates manifest files from model directories.
 """
 
+import logging
 from pathlib import Path
 
 import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.inference.entailments import MANIFEST_KEY_TO_TYPE
+
+logger = logging.getLogger(__name__)
+
+# Unified setting key pattern shared across Mental Model and App manifests.
+# Allows camelCase (defaultNoteType) and snake_case (poll_interval) identifiers.
+SETTING_KEY_PATTERN = r"^[a-zA-Z][a-zA-Z0-9_]*$"
+
+MODEL_SETTING_INPUT_TYPES = frozenset({"toggle", "select", "text", "color"})
+
 
 class ManifestSettingDef(BaseModel):
     """Setting definition contributed by a Mental Model manifest."""
 
-    key: str               # short key, e.g. "defaultNoteType" -- prefixed by modelId at service layer
-    label: str
+    key: str = Field(
+        pattern=SETTING_KEY_PATTERN, min_length=1, max_length=64
+    )  # short key, e.g. "defaultNoteType" or "default_note_type" -- prefixed by modelId at service layer
+    label: str = Field(min_length=1, max_length=200)
     description: str = ""
     input_type: str = "text"   # "toggle" | "select" | "text" | "color"
     options: list[str] | None = None
     default: str = ""
+
+    @field_validator("input_type")
+    @classmethod
+    def validate_input_type(cls, v: str) -> str:
+        if v not in MODEL_SETTING_INPUT_TYPES:
+            raise ValueError(
+                f"Invalid input_type: {v!r}. Must be one of {sorted(MODEL_SETTING_INPUT_TYPES)}"
+            )
+        return v
+
+    @model_validator(mode="after")
+    def validate_options(self) -> "ManifestSettingDef":
+        if self.input_type == "select" and not self.options:
+            raise ValueError("select input_type requires options list")
+        return self
 
 
 class ManifestIconContextDef(BaseModel):
@@ -56,6 +84,7 @@ class ManifestEntrypoints(BaseModel):
     dashboards: str | None = None
     workflows: str | None = None
     docs: str | None = None   # Markdown documentation (e.g. "README.md")
+    migrations: str | None = None   # Directory of versioned data migrations
 
 
 class ManifestSchema(BaseModel):
@@ -94,6 +123,19 @@ class ManifestSchema(BaseModel):
     entrypoints: ManifestEntrypoints = Field(default_factory=ManifestEntrypoints)
     settings: list[ManifestSettingDef] = Field(default_factory=list)
     icons: list[ManifestIconDef] = Field(default_factory=list)
+    entailment_defaults: dict[str, bool] = Field(default_factory=dict)
+
+    @field_validator("entailment_defaults")
+    @classmethod
+    def warn_unknown_entailment_keys(cls, v: dict[str, bool]) -> dict[str, bool]:
+        """Warn on unrecognized entailment_defaults keys without failing install."""
+        unknown = [k for k in v if k not in MANIFEST_KEY_TO_TYPE]
+        if unknown:
+            logger.warning(
+                "Manifest declares unrecognized entailment_defaults keys: %s",
+                ", ".join(sorted(unknown)),
+            )
+        return v
 
     @field_validator("namespace")
     @classmethod
@@ -122,7 +164,31 @@ class ManifestSchema(BaseModel):
             ep.workflows = ep.workflows.replace("{modelId}", self.modelId)
         if ep.docs is not None:
             ep.docs = ep.docs.replace("{modelId}", self.modelId)
+        if ep.migrations is not None:
+            ep.migrations = ep.migrations.replace("{modelId}", self.modelId)
         return self
+
+    @field_validator("entrypoints")
+    @classmethod
+    def validate_migrations_entrypoint(
+        cls, ep: ManifestEntrypoints
+    ) -> ManifestEntrypoints:
+        """The migrations entrypoint must be a relative directory in the archive."""
+        if ep.migrations is None:
+            return ep
+        path = ep.migrations.strip()
+        if not path:
+            raise ValueError(
+                "entrypoints.migrations must not be empty when declared"
+            )
+        normalized = path.replace("\\", "/")
+        if normalized.startswith("/") or ".." in normalized.split("/"):
+            raise ValueError(
+                "entrypoints.migrations must be a relative path inside the "
+                f"archive, got '{path}'"
+            )
+        ep.migrations = normalized.rstrip("/")
+        return ep
 
     @field_validator("entrypoints")
     @classmethod

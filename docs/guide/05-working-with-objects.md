@@ -29,7 +29,7 @@ The create form is organized into sections:
 
 1. **Required fields** appear first at the top of the form, outside of any collapsible group. Required fields are marked with a red asterisk (*) next to their label. For example, a Note in the Basic PKM model might require a "Title" field.
 
-2. **Grouped fields** appear in collapsible sections defined by the Mental Model. Click the section header to expand or collapse a group. Use the expand/collapse toggle button in the form title row to open or close all sections at once.
+2. **Grouped fields** appear in collapsible sections defined by the Mental Model, with uppercase section headers and subtle horizontal separators. Click a section header to expand or collapse a group. Use the expand/collapse toggle button in the form title row to open or close all sections at once.
 
 3. **Advanced fields** (optional, ungrouped properties) are collected into a collapsible "Advanced" section at the bottom of the form. These typically include fields like description, tags, or other metadata that are not required for creation.
 
@@ -65,6 +65,18 @@ Click the **Create** button at the bottom of the form. SemPKM dispatches an `obj
 
 After successful creation, the form reloads in **edit mode** with a success message, and the new object opens in its own editor tab. The tab shows the object's resolved label.
 
+### Starter Markdown Body Templates
+
+When creating an object whose Mental Model shape defines a `sempkm:bodyTemplate` (or a `sh:defaultValue` on its body `PropertyShape`), or when you have saved a personal **Default Body Template** override for that type, SemPKM pre-populates the Markdown body field in the **Create** form and expands safe placeholders automatically:
+
+- `{{date}}` — today's UTC date (`YYYY-MM-DD`)
+- `{{datetime}}` — current UTC date and time (`YYYY-MM-DD HH:MM`)
+- `{{iso_datetime}}` — full UTC ISO-8601 timestamp
+- `{{title}}` — the object's initial title/label (or an empty string if omitted)
+- `{{type}}` — the selected type's human-readable label
+
+Expand the **Default Body Template** panel in the Create form (`GET /browser/objects/new`) to view whether the active starter comes from a **Model** shape or a **Custom** personal override, edit the template for that type, **Save Default**, or **Reset to Model Default**. Even if you leave the body untouched on submit (or if the shape has no inline body field), SemPKM applies the effective template on creation whenever no explicit body text is supplied.
+
 ---
 
 ## Reading an Object (Read Mode)
@@ -79,8 +91,16 @@ At the top of every object tab is a toolbar showing:
 
 - The **object label** (resolved from the object's `rdfs:label` or equivalent property)
 - A **type badge** showing the object type (e.g., "Note"). Click the badge to copy the object's IRI to your clipboard.
-- An **Edit button** to switch to edit mode
-- A **Save button** (hidden in read mode, visible in edit mode)
+- On **Daily Notes** (`bpkm:noteType = "journal"` with `dcterms:date`), a compact **Daily Note navigation bar** (`< YYYY-MM-DD >`) to jump to or create the previous or next day's note.
+- On **Research Papers** (`res:Paper` when the `research` Mental Model is installed), a **Paper Reader** toggle button opens the side-by-side **Split-Pane Paper Reader** with inline `res:Claim` and `res:Evidence` extraction (see [Research Workflow](model-research.md)).
+- A **Show/Hide N properties** badge to expand or collapse the inline read-only property summary above the body.
+- An **Edit Properties** button to open the slide-over **Properties** sheet for structured SHACL metadata editing.
+- A **History** button to open the slide-over **History** sheet showing every event affecting this object, property/body diffs, and one-click **Restore** actions.
+- An **Edit** button (secondary/ghost action) to switch the Markdown body to inline editing, toggling to **Cancel** while editing.
+- A **Save** button (filled primary action, hidden in read mode, visible while editing the Markdown body).
+- A **Delete** button (trash icon, destructive action).
+
+![Split-pane PDF Paper Reader with inline Claim extraction](images/31-research-paper-reader.png)
 
 ### Markdown Body (Primary Content)
 
@@ -91,6 +111,9 @@ The read view is **markdown-first**: the object's Markdown body content is rende
 - Block quotes, tables, images
 - Ordered and unordered lists
 - Links (rendered as clickable)
+- **`[[wikilinks]]`** — Type `[[` in the Markdown editor for live object suggestions (with a **Create Note** option when no exact match exists). Clicking a resolved link opens the target object; clicking an unresolved link offers a **Create Note** popover to mint the note and link it immediately. Hovering over a resolved wikilink or reference pill displays a preview popover with the object's type, label, ~200-character body/description excerpt, and properties.
+- **`![[embeds]]`** — Inline note transclusion renders the target object's Markdown body inside a sanitized embed card, with built-in cycle detection (`A → A`, `A → B → A`) and a maximum nesting depth of 3.
+- **Heading Outline / Table of Contents** — When a rendered Markdown body contains two or more `h1`–`h4` headings, a collapsible **Outline** card appears above the prose (automatically hidden when fewer than 2 headings exist). Click any outline entry to scroll smoothly to that heading's anchor.
 
 The body section is only displayed when the object has body content. If there is no body, the view leads with the property table instead.
 
@@ -98,7 +121,7 @@ The body section is only displayed when the object has body content. If there is
 
 ### Property Table
 
-Below the body (or at the top if there is no body), a collapsible **Properties** section displays the object's structured data in a two-column grid layout (property name on the left, value on the right). The property table uses type-aware formatting:
+Below the body (or at the top if there is no body), a collapsible **Properties** section displays the object's structured data in a two-column grid layout with hairline row separators (property name on the left, value on the right). Long property values, tags, and reference pills wrap cleanly inside the grid without clipping inline **inferred** or **mirrored** badges. The property table uses type-aware formatting:
 
 - **Text values** are displayed as plain text
 - **Dates** are formatted as human-readable strings (e.g., "Feb 23, 2026")
@@ -116,42 +139,45 @@ Here is another example showing a Person object:
 
 ---
 
-## Editing an Object (Edit Mode)
+## Editing an Object (Click-to-Edit & Properties Sheet)
 
-### Entering Edit Mode
+SemPKM uses a **Click-to-Edit Object View** that separates immediate free-form writing from structured metadata editing, with zero mode-flipping overlays:
 
-Switch from read mode to edit mode using any of these methods:
+### Inline Markdown Body Click-to-Edit
 
+Enter inline body editing using any of these methods:
+
+- **Click normal prose** anywhere in the rendered Markdown body (or click the empty-body placeholder)
 - Click the **Edit** button in the object toolbar
-- Press `Alt+E`
-- Use the command palette (`Alt+K`) and select **Toggle Edit Mode**
+- Press `Alt+E` (or open the Command Palette with `Alt+K` and select **Toggle Edit Mode**)
 
-The transition uses a crossfade animation: the read-only view fades out and the edit form fades in over 0.25 seconds. The toolbar button changes from "Edit" to "Cancel", and the **Save** button becomes visible.
+Clicking interactive elements inside the Markdown body — external links, `[[wikilinks]]`, reference pills, `![[embed]]` transclusion cards, buttons, or dragging to highlight text — preserves normal navigation and selection without entering edit mode.
 
-![Object edit form with SHACL-driven properties and markdown editor](images/03-object-edit-form.png)
+The Markdown body transitions cleanly in place to the **CodeMirror 6** editor right below any expanded property summary or inline Business Planning visual, while the toolbar button changes from **Edit** to **Cancel** and the **Save** button appears.
 
-### The Edit Layout
+### Editing Structured Properties (Properties Sheet)
 
-Edit mode splits the object tab into two vertically resizable sections:
+To edit an object's structured SHACL properties without leaving your reading or writing context:
 
-1. **Form section** (top) -- the SHACL-driven property form, identical in structure to the create form but pre-populated with the object's current values
-2. **Body editor section** (bottom) -- a CodeMirror 6 Markdown editor for the object's free-form content
+1. Click **Edit Properties** in the object toolbar.
+2. A slide-over **Properties** sheet opens on the right edge of the tab, rendering the full SHACL-driven property form (identical in structure to the create form and pre-populated with the object's current values).
+3. Edit any fields, then click **Save** (filled primary Teal button) to commit changes and close the sheet, or **Cancel** (ghost button) / `Escape` to close without saving. If you have unsaved property edits, a confirmation dialog protects against accidental discard.
 
-A horizontal gutter between the two sections lets you drag to adjust their relative heights. The default split is 40% form / 60% editor.
+![Slide-over Properties sheet](images/29-properties-sheet.png)
 
 ### SHACL Helptext
 
-Edit forms can display **contextual help text** to guide you through each field:
+The **Properties** sheet displays **contextual help text** to guide you through each field:
 
-- **Form-level guide:** If the Mental Model defines a helptext description on the SHACL NodeShape, a collapsible **Form Guide** section appears at the top of the edit form (marked with a help-circle icon). Click it to expand and read guidance about how to fill out the form. The guide content supports Markdown formatting.
+- **Form-level guide:** If the Mental Model defines a helptext description on the SHACL NodeShape, a calm inline **Form Guide** toggle link appears near the top of the form (marked with a help-circle icon). Click it to expand and read guidance about how to fill out the form. The guide content supports Markdown formatting.
 
 - **Field-level help:** Individual properties can also have help text (defined via `sh:description` or a custom helptext predicate in the SHACL shape). When a field has help text, a small help icon button appears next to the field label. Click it to toggle an inline help panel below the field that explains what the field is for, what values are expected, or provides examples.
 
 Helptext is automatic -- it appears whenever the Mental Model's SHACL shapes include descriptions. Model authors can add descriptions to any property shape to improve the editing experience for their users.
 
-### Editing Properties
+### Property Form Features
 
-The property form in edit mode works the same as the create form described above. Fields use the same type-aware widgets (text inputs, date pickers, dropdowns, reference search). Changes are tracked: modifying any field marks the tab as **dirty**, indicated by a colored dot on the tab.
+The property form inside the **Properties** sheet works the same as the create form described above. Fields use type-aware widgets (text inputs, date pickers, dropdowns, reference search). Changes are tracked: modifying any field marks the tab as **dirty**, indicated by a colored dot on the tab.
 
 #### Tag Autocomplete
 
@@ -165,16 +191,21 @@ Required fields validate on blur: if you leave a required field empty, a red err
 
 ### The Markdown Editor
 
-The body editor is built on **CodeMirror 6** with Markdown syntax highlighting and a formatting toolbar. The toolbar provides quick-access buttons for:
+The inline body editor is built on **CodeMirror 6** as a distraction-free writing surface with Markdown syntax highlighting and a Lucide-icon formatting toolbar. The toolbar provides quick-access buttons for:
 
 - **Bold** (`Ctrl+B` within the editor)
 - **Italic** (`Ctrl+I` within the editor)
 - **Heading** -- wraps selected text in `## ` prefix
-- **Link** -- wraps selected text in `[text](url)` syntax
+- **Bullet list** -- inserts a `- ` list item
+- **Numbered list** -- inserts a `1. ` ordered list item
+- **Blockquote** -- prefixes selected lines with `> `
+- **Inline code** -- wraps selected text in backticks
+- **Insert link** -- wraps selected text in `[text](url)` syntax
+- **Link to object** (`[[`) -- inserts `[[` (or `[[selected]]`) to trigger wikilink autocomplete for linking internal SemPKM objects
 
-A **maximize button** in the toolbar expands the editor to fill the entire edit area, collapsing the form section to zero height. Click it again to restore the split layout.
+The editor supports both **dark and light themes**, automatically matching the workspace theme, displays a **live word and character count** indicator in the right side of the editor toolbar (`N words · M chars`), and provides standard CodeMirror keybindings (`Ctrl+S`/`Cmd+S` to save in place, `Escape` to return to read view).
 
-The editor supports both **dark and light themes**, automatically matching the workspace theme. It includes line numbers, active line highlighting, and standard CodeMirror keybindings.
+You can also **drag and drop** or **paste** `PNG`, `JPEG`, `GIF`, or `WebP` images (up to `10 MB`) directly into the Markdown editor to upload and embed them inline — see [Chapter 4: The Workspace Interface](04-workspace-interface.md#inline-markdown-editing--image-attachments) and [Chapter 26: Obsidian Import](26-obsidian-onboarding.md).
 
 > **Note:** If CodeMirror fails to load (e.g., due to a network issue with the ESM module), the editor falls back to a plain `<textarea>` with a notice. Your content is never lost -- the fallback editor supports the same save workflow.
 
@@ -182,31 +213,30 @@ The editor supports both **dark and light themes**, automatically matching the w
 
 Save your changes using any of these methods:
 
-- Press `Alt+S` (works from anywhere in the workspace)
-- Click the **Save** button in the object toolbar
+- Press `Ctrl+S` / `Cmd+S` inside the inline Markdown editor to save the body in place without leaving the editor
+- Click **Save** in the **Properties** sheet footer to save structured property changes and update the read view
+- Press `Alt+S` or click the **Save** button in the object toolbar while editing
 
-When you save, two operations happen in parallel:
+The two save paths stay cleanly decoupled:
 
-1. **Property save** -- the form data is submitted via htmx to the `/browser/objects/{iri}/save` endpoint, which dispatches an `object.patch` command. Only changed properties are updated. The `dcterms:modified` timestamp is automatically set to the current time.
-
-2. **Body save** -- the Markdown content is sent as `text/plain` to the `/browser/objects/{iri}/body` endpoint, which dispatches a `body.set` command.
+1. **Property save** -- form data is submitted via htmx to `/browser/objects/{iri}/save`, dispatching an `object.patch` command only for changed properties and updating `dcterms:modified`.
+2. **Body save** -- Markdown content is sent as `text/plain` to `/browser/objects/{iri}/body`, dispatching `body.set` or `body.diff` and automatically syncing resolved `[[wikilinks]]` to deduplicated typed RDF edges (`sh:class`-matched SHACL predicate or `dcterms:references`).
 
 Both operations create immutable events in the event log. After a successful save:
 
 - The tab's dirty indicator is cleared
-- A brief "Saved" status appears in the editor toolbar
-- Asynchronous SHACL validation is triggered (results appear in the Lint panel after approximately 2 seconds)
+- A brief "Saved" status appears in the editor toolbar (or a toast notification for Properties)
+- Asynchronous SHACL validation is triggered (results appear in the Lint panel in real time)
 
-### Exiting Edit Mode
+### Exiting Inline Body Edit
 
-To return to read mode:
+To return from inline body editing to the rendered Markdown read view:
 
-- Click the **Done** button (which replaced "Edit" during edit mode)
+- Press `Escape` inside the editor (when the `[[wikilink]]` autocomplete popup is closed)
+- Click the **Cancel** button in the object toolbar
 - Press `Alt+E` again
 
-If you have unsaved changes, a confirmation dialog asks: "Discard unsaved changes?" Choose OK to discard and return to read mode, or Cancel to stay in edit mode and continue working.
-
-When you return to read mode, the read view refreshes from the server to show the latest saved data, including any re-rendered Markdown body.
+If you have unsaved body edits, a confirmation dialog asks: "Discard unsaved changes?" Choose **Discard** to revert and return to read view, or **Cancel** to stay in the editor. When exiting after saving, the read view refreshes cleanly with the latest rendered Markdown, `[[wikilinks]]`, and `![[embeds]]`.
 
 ---
 
@@ -245,7 +275,7 @@ The Lint panel displays:
 
 ![Lint panel showing SHACL validation results](images/16-lint-panel.png)
 
-**Clicking a result** in the lint panel jumps you directly to the offending field in the edit form:
+**Clicking a result** in the lint panel automatically opens the **Properties** sheet (if closed), expands any collapsed property group, and jumps directly to the offending field:
 
 1. The field scrolls into view with smooth scrolling
 2. A yellow highlight flashes on the field for 2 seconds
@@ -262,15 +292,37 @@ An important design principle: validation provides **guidance, not enforcement**
 
 ---
 
+## Per-Object History & Restore
+
+Every edit to an object's properties or Markdown body is recorded in SemPKM's immutable event log. To inspect or revert past changes on a specific object:
+
+1. Click the **History** button in the object toolbar.
+2. A slide-over **History** sheet opens on the right edge of the tab, listing events filtered to that object IRI in reverse chronological order with humanized operation verbs (e.g., *Created object*, *Updated properties*, *Edited body*), author/actor, and timestamp.
+3. Expandable diff blocks show:
+   - **Property changes**: before/after values per predicate.
+   - **Body diffs**: line-by-line Markdown `body_diff` (`+` added / `-` removed lines) for incremental body saves.
+4. Click **Restore** on any reversible event to commit a compensating `Operation` through the Event Store and refresh the object's read view, inline editor, and properties sheet.
+
+---
+
 ## Quick Reference
 
 | Task | How |
 |------|-----|
 | Create an object | `Alt+K` then "New Object", or `Alt+N` |
+| Configure per-type body template | Expand **Default Body Template** in the Create form |
+| Open Today's Daily Note | `Alt+D`, Explorer calendar button, Workspace Home **Today's Note**, or `Alt+K` |
+| Import a Research Paper | `Alt+K` → **Import Paper (DOI / arXiv / PDF)**, or Explorer **Import Paper** button |
+| Open Split-Pane Paper Reader | Open a `res:Paper` tab and click **Paper Reader** in the toolbar |
+| Navigate adjacent Daily Notes | `<` / `>` buttons in the Daily Note toolbar, or `Alt+K` → Previous/Next Day |
+| Link or transclude another note | Type `[[Title]]` (with **Create Note** for missing targets) or `![[Title]]` in the Markdown body |
+| Embed an image in Markdown | Drag and drop or paste a `PNG`/`JPEG`/`GIF`/`WebP` image into the body editor (see [Chapter 4: The Workspace Interface](04-workspace-interface.md#inline-markdown-editing--image-attachments)) |
 | Open an object | Click in Explorer tree, or `Alt+K` and search by name |
-| Switch to edit mode | `Alt+E` or click Edit button |
-| Save changes | `Alt+S` or click Save button |
-| Return to read mode | `Alt+E` or click Done button |
+| Edit Markdown body inline | Click normal Markdown prose (or placeholder), press `Alt+E`, or click **Edit** |
+| Edit structured properties | Click **Edit Properties** in the object toolbar |
+| Inspect object history or restore | Click **History** in the object toolbar, then **Restore** on a reversible event |
+| Save changes | `Ctrl+S` / `Cmd+S` in body editor, **Save** in Properties sheet, or `Alt+S` |
+| Exit inline body edit | `Escape` inside editor, `Alt+E`, or click **Cancel** |
 | Close an object tab | `Alt+W` or click the tab close button |
 | Run validation | Save the object (validation runs automatically) |
 | Jump to a lint result | Click the result in the Lint panel |

@@ -16,7 +16,8 @@ from app.db.session import get_db_session
 from app.dependencies import get_event_store, get_ops_log_service, get_triplestore_client, get_validation_queue
 from app.events.store import EventStore
 from app.inference.entailments import ENTAILMENT_TYPES, MANIFEST_KEY_TO_TYPE, TYPE_TO_MANIFEST_KEY
-from app.inference.service import InferenceService
+from app.inference.service import VALID_ENGINES, InferenceService
+from app.inference.sparql_rl import DEFAULT_MAX_ITERATIONS
 from app.services.ops_log import OperationsLogService
 from app.triplestore.client import TriplestoreClient
 from app.validation.queue import AsyncValidationQueue
@@ -35,9 +36,72 @@ def _get_inference_service(
     return InferenceService(client=client, db_session=db, event_store=event_store)
 
 
+async def _parse_run_params(
+    request: Request,
+    engine: str | None,
+    max_iterations: int | None,
+) -> tuple[str, int]:
+    """Extract and validate engine + max_iterations from query, JSON, or form data."""
+    selected_engine = engine
+    selected_max_iter = max_iterations
+
+    if selected_engine is None or selected_max_iter is None:
+        content_type = request.headers.get("content-type", "").lower()
+        if "application/json" in content_type:
+            try:
+                raw_body = await request.body()
+                if raw_body.strip():
+                    data = await request.json()
+                    if isinstance(data, dict):
+                        if selected_engine is None and "engine" in data:
+                            selected_engine = str(data["engine"])
+                        if selected_max_iter is None and "max_iterations" in data:
+                            selected_max_iter = int(data["max_iterations"])
+            except (ValueError, TypeError):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Invalid JSON body for inference options",
+                )
+        elif (
+            "application/x-www-form-urlencoded" in content_type
+            or "multipart/form-data" in content_type
+        ):
+            form_data = await request.form()
+            if selected_engine is None and "engine" in form_data:
+                selected_engine = str(form_data["engine"])
+            if selected_max_iter is None and "max_iterations" in form_data:
+                try:
+                    selected_max_iter = int(str(form_data["max_iterations"]))
+                except ValueError:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Invalid max_iterations value",
+                    )
+
+    final_engine = (selected_engine or "owlrl").strip()
+    if final_engine not in VALID_ENGINES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unsupported inference engine: {final_engine!r}. Must be one of {list(VALID_ENGINES)}",
+        )
+
+    final_max_iter = (
+        DEFAULT_MAX_ITERATIONS if selected_max_iter is None else selected_max_iter
+    )
+    if final_max_iter < 1 or final_max_iter > 100:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"max_iterations must be between 1 and 100, got {final_max_iter}",
+        )
+
+    return final_engine, final_max_iter
+
+
 @router.post("/run")
 async def run_inference(
     request: Request,
+    engine: str | None = None,
+    max_iterations: int | None = None,
     client: TriplestoreClient = Depends(get_triplestore_client),
     db: AsyncSession = Depends(get_db_session),
     event_store: EventStore = Depends(get_event_store),
@@ -46,25 +110,32 @@ async def run_inference(
 ):
     """Trigger a full inference run.
 
-    Runs OWL 2 RL forward-chaining closure expansion on current data
+    Runs forward-chaining closure expansion using the selected engine
+    (``"owlrl"`` default or experimental ``"sparql-rl"``) on current data
     merged with ontology graphs. Materializes inferred triples into
     urn:sempkm:inferred and logs the run as an event.
 
     Returns InferenceResult as JSON, or an HTML fragment if HX-Request
     header is present (for htmx integration).
     """
+    selected_engine, selected_max_iter = await _parse_run_params(
+        request, engine, max_iterations
+    )
+
     service = _get_inference_service(client, db, event_store)
 
     # Get entailment config (manifest defaults + user overrides)
     config = await service.get_entailment_config(user_id=current_user.id)
 
     # Run inference
-    result = await service.run_inference(config)
+    result = await service.run_inference(
+        config, engine=selected_engine, max_iterations=selected_max_iter
+    )
 
     # Log inference run to ops log (fire-and-forget)
     try:
         label = (
-            f"Inference run: {result.total_inferred} inferred, "
+            f"Inference run ({selected_engine}): {result.total_inferred} inferred, "
             f"{result.new_count} new"
         )
         await ops_log.log_activity(
@@ -83,13 +154,44 @@ async def run_inference(
         return _render_inference_panel_html(result, triples)
 
     return {
+        "engine": result.engine,
         "total_inferred": result.total_inferred,
         "by_entailment_type": result.by_entailment_type,
         "new_count": result.new_count,
         "preserved_dismissed": result.preserved_dismissed,
         "preserved_promoted": result.preserved_promoted,
         "run_timestamp": result.run_timestamp,
+        "duration_ms": result.duration_ms,
+        "iterations": result.iterations,
+        "hit_max_iterations": result.hit_max_iterations,
+        "step_telemetry": result.step_telemetry,
     }
+
+
+@router.post("/benchmark")
+async def benchmark_inference(
+    request: Request,
+    max_iterations: int | None = None,
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    db: AsyncSession = Depends(get_db_session),
+    event_store: EventStore = Depends(get_event_store),
+    current_user: User = Depends(get_current_user),
+):
+    """Run a dry-run parity and latency comparison of owlrl vs sparql-rl.
+
+    Does not modify urn:sempkm:inferred, SQLite state, or the EventStore.
+    Returns JSON telemetry or an HTML fragment for htmx requests.
+    """
+    _, selected_max_iter = await _parse_run_params(request, "owlrl", max_iterations)
+
+    service = _get_inference_service(client, db, event_store)
+    config = await service.get_entailment_config(user_id=current_user.id)
+    report = await service.benchmark_engines(config, max_iterations=selected_max_iter)
+
+    if request.headers.get("HX-Request") == "true":
+        return _render_benchmark_html(report)
+
+    return report
 
 
 @router.get("/triples")
@@ -314,14 +416,27 @@ def _compact_iri(iri: str) -> str:
 
 def _render_inference_panel_html(result, triples):
     """Render the full inference panel HTML fragment."""
+    from html import escape
+
     from fastapi.responses import HTMLResponse
+
+    engine_name = escape(getattr(result, "engine", "owlrl"))
+    duration_ms = getattr(result, "duration_ms", 0.0)
+    iterations = getattr(result, "iterations", 0)
+
+    engine_meta = f'<span class="inference-card-type-badge">{engine_name}</span> '
+    if duration_ms:
+        engine_meta += f"<span>{duration_ms:.1f} ms</span> | "
+    if engine_name == "sparql-rl" and iterations:
+        engine_meta += f"<span>{iterations} iter</span> | "
 
     summary = (
         f'<div class="inference-summary">'
+        f"{engine_meta}"
         f"<strong>{result.total_inferred}</strong> inferred triples"
     )
     if result.by_entailment_type:
-        parts = [f"{v} {k}" for k, v in result.by_entailment_type.items()]
+        parts = [f"{v} {escape(str(k))}" for k, v in result.by_entailment_type.items()]
         summary += f' ({", ".join(parts)})'
     summary += f" | {result.new_count} new"
     if result.preserved_dismissed:
@@ -334,7 +449,7 @@ def _render_inference_panel_html(result, triples):
     timestamp_display = result.run_timestamp[:19].replace("T", " ")
     oob_timestamp = (
         f'<span id="inference-last-run" class="inference-last-run" '
-        f'hx-swap-oob="true">Last run: {timestamp_display}</span>'
+        f'hx-swap-oob="true">Last run ({engine_name}): {timestamp_display}</span>'
     )
 
     html = f"""{summary}
@@ -343,6 +458,105 @@ def _render_inference_panel_html(result, triples):
 </div>
 {oob_timestamp}"""
     return HTMLResponse(content=html)
+
+
+def _render_benchmark_html(report: dict):
+    """Render dry-run engine comparison benchmark results as an HTML fragment."""
+    from html import escape
+
+    from fastapi.responses import HTMLResponse
+
+    owl = report["owlrl"]
+    srl = report["sparql_rl"]
+    parity = report["parity"]
+
+    if parity["exact_match"]:
+        parity_badge = '<span class="badge badge-success">Exact Match</span>'
+    else:
+        parity_badge = (
+            f'<span class="badge badge-warning">'
+            f'Diff ({parity["owlrl_only_count"]} owlrl-only / {parity["sparql_rl_only_count"]} sparql-rl-only)'
+            f"</span>"
+        )
+
+    summary = (
+        '<div class="inference-summary" id="inference-benchmark-summary">'
+        f"<strong>Engine Benchmark (Dry Run)</strong> {parity_badge} "
+        f'| Overlap: <strong>{parity["overlap_count"]}</strong> '
+        f'| Jaccard: <strong>{parity["jaccard_similarity"]:.2f}</strong> '
+        '<span class="text-muted">(stored triples unchanged)</span>'
+        "</div>"
+    )
+
+    owl_types = ", ".join(
+        f"{v} {escape(str(k))}" for k, v in owl.get("by_entailment_type", {}).items()
+    ) or "none"
+    srl_types = ", ".join(
+        f"{v} {escape(str(k))}" for k, v in srl.get("by_entailment_type", {}).items()
+    ) or "none"
+
+    converged_label = (
+        "converged"
+        if srl.get("converged")
+        else ("max-iterations reached" if srl.get("hit_max_iterations") else "stopped")
+    )
+
+    rows_html = (
+        '<div class="inference-group">'
+        '<h4 class="inference-group-header">Engine Comparison</h4>'
+        '<div class="inference-cards">'
+        '<div class="inference-card">'
+        '<div class="inference-card-triple">'
+        "<strong>owlrl</strong>"
+        f'<span class="inference-card-predicate">{owl["total_triples"]} triples</span>'
+        f'<span class="text-muted">({escape(owl_types)})</span>'
+        "</div>"
+        '<div class="inference-card-meta">'
+        f'<span class="inference-card-type-badge">{owl["duration_ms"]:.2f} ms</span>'
+        "</div>"
+        "</div>"
+        '<div class="inference-card">'
+        '<div class="inference-card-triple">'
+        "<strong>sparql-rl</strong>"
+        f'<span class="inference-card-predicate">{srl["total_triples"]} triples</span>'
+        f'<span class="text-muted">({escape(srl_types)})</span>'
+        "</div>"
+        '<div class="inference-card-meta">'
+        f'<span class="inference-card-type-badge">{srl["rules_compiled"]} rules</span>'
+        f'<span class="inference-card-type-badge">{srl["iterations"]} iter ({escape(converged_label)})</span>'
+        f'<span class="inference-card-type-badge">{srl["duration_ms"]:.2f} ms</span>'
+        "</div>"
+        "</div>"
+        "</div>"
+        "</div>"
+    )
+
+    steps = srl.get("step_telemetry") or []
+    steps_html = ""
+    if steps:
+        step_cards = []
+        for step in steps:
+            step_cards.append(
+                '<div class="inference-card">'
+                '<div class="inference-card-triple">'
+                f'<strong>Iteration {step["iteration"]}</strong>'
+                f'<span class="inference-card-predicate">+{step["triples_added"]} added</span>'
+                f'<span class="text-muted">cumulative: {step["cumulative_triples"]}</span>'
+                "</div>"
+                '<div class="inference-card-meta">'
+                f'<span class="inference-card-type-badge">{step["rules_executed"]} rules</span>'
+                f'<span class="inference-card-type-badge">{step["duration_ms"]:.2f} ms</span>'
+                "</div>"
+                "</div>"
+            )
+        steps_html = (
+            '<div class="inference-group">'
+            '<h4 class="inference-group-header">SPARQL-RL Fixpoint Steps</h4>'
+            f'<div class="inference-cards">{"".join(step_cards)}</div>'
+            "</div>"
+        )
+
+    return HTMLResponse(content=f"{summary}\n{rows_html}\n{steps_html}")
 
 
 def _render_triples_list_html(triples):

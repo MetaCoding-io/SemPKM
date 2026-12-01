@@ -430,6 +430,11 @@
       if (hostEl) {
         _loadWorkspaceHomeInto(hostEl);
       }
+    } else if (action === 'open-daily-note') {
+      e.preventDefault();
+      if (typeof window.SemPKM.openTodayDailyNote === 'function') {
+        window.SemPKM.openTodayDailyNote();
+      }
     } else if (action === 'quick-capture') {
       e.preventDefault();
       if (typeof window.SemPKM.openQuickCapture === 'function') {
@@ -711,14 +716,15 @@
       }
 
       if (isObjectTab && !panel.id.startsWith('__new-object-')) {
+        var targetIri = (params && params.iri) || panel.id;
         if (typeof window.SemPKM.refreshRightPane === 'function') {
-          window.SemPKM.refreshRightPane(panel.id);
+          window.SemPKM.refreshRightPane(targetIri);
         } else if (typeof window.SemPKM.refreshRightPaneSection === 'function') {
           _rightPaneActivationAbort = new AbortController();
           var sig = _rightPaneActivationAbort.signal;
-          window.SemPKM.refreshRightPaneSection(panel.id, 'relations', sig);
-          window.SemPKM.refreshRightPaneSection(panel.id, 'lint', sig);
-          window.SemPKM.refreshRightPaneSection(panel.id, 'comments', sig);
+          window.SemPKM.refreshRightPaneSection(targetIri, 'relations', sig);
+          window.SemPKM.refreshRightPaneSection(targetIri, 'lint', sig);
+          window.SemPKM.refreshRightPaneSection(targetIri, 'comments', sig);
         }
       } else {
         // Non-object or create-form tabs have no object yet — show unified empty state

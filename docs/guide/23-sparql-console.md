@@ -145,6 +145,13 @@ The SPARQL Console is available to all authenticated users (owner, member, and g
 
 > **For Advanced Users:** The console supports SELECT queries only. CONSTRUCT and DESCRIBE queries can be run via the SPARQL API endpoint (`/api/sparql`) directly -- see [Chapter 19: The SPARQL Endpoint](19-sparql-endpoint.md). UPDATE and DELETE operations are not supported through the console or API; all data modifications must go through the command API to ensure proper event logging, validation, and webhook dispatch. If you need to query the Lucene full-text index from SPARQL, see the `luc:matches` predicate described in [Chapter 24: Keyword Search](24-keyword-search.md).
 
+## Federated SPARQL Queries (`SERVICE`) & Remote Endpoints
+
+You can query external SPARQL endpoints (such as Wikidata or DBpedia) from the console using standard SPARQL `SERVICE <endpoint-url> { ... }` clauses. When a query contains a `SERVICE` clause, a **Mirror Results** button appears in the results toolbar so an admin-allowlisted endpoint's results can be mirrored into your local triplestore.
+
+- **Allowlist configuration:** Instance owners manage allowed external endpoints under **Admin → SPARQL Remote Endpoints** (route `/admin/federation`) or via the `FEDERATION_ALLOWED_ENDPOINTS` environment variable.
+- **Not instance-to-instance sync:** Federated SPARQL `SERVICE` queries against remote endpoints are distinct from SemPKM's instance-to-instance **Shared Graphs & Collaboration** (LDN sync), which lives in the workspace **SHARED GRAPHS**, **COLLABORATION**, and **INBOX** panels — see [Chapter 50: Federation and Shared Graphs](50-federation.md).
+
 ## Graph Visualization
 
 When a SPARQL query returns results that follow the **triple pattern** — variables named `?s`, `?p`, and `?o` (or similar subject/predicate/object columns) — the console automatically detects this and offers an interactive graph visualization alongside the standard results table.

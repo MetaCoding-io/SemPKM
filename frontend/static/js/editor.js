@@ -69,6 +69,287 @@ function _getEditorTheme(EditorView) {
 // Track active editor instances by object IRI
 var editors = {};
 
+/**
+ * Compute live word and character counts for Markdown editor content.
+ *
+ * @param {string} text
+ * @returns {{ words: number, chars: number }}
+ */
+export function computeWordAndCharCount(text) {
+  var raw = typeof text === 'string' ? text : '';
+  var trimmed = raw.trim();
+  var words = trimmed ? trimmed.split(/\s+/).length : 0;
+  return { words: words, chars: raw.length };
+}
+
+/**
+ * Format word and character counts for display in the editor status bar.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+export function formatWordAndCharCount(text) {
+  var counts = computeWordAndCharCount(text);
+  return (
+    counts.words + (counts.words === 1 ? ' word' : ' words') +
+    ' \u00B7 ' +
+    counts.chars + (counts.chars === 1 ? ' char' : ' chars')
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Image Drag-and-Drop & Clipboard Paste Upload Helpers (GH #119)
+// ---------------------------------------------------------------------------
+
+var _IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp)$/i;
+var _nextUploadId = 0;
+
+function _nextImageUploadId() {
+  _nextUploadId += 1;
+  return _nextUploadId;
+}
+
+function _untrackPendingUpload(view, entry) {
+  if (!view || !view._sempkmPendingUploads) return;
+  var idx = view._sempkmPendingUploads.indexOf(entry);
+  if (idx !== -1) {
+    view._sempkmPendingUploads.splice(idx, 1);
+  }
+}
+
+function _safeImageDisplayName(name, mimeType) {
+  var raw = String(name || '').trim();
+  if (!raw) {
+    var ext = 'png';
+    var mt = String(mimeType || '').toLowerCase();
+    if (mt === 'image/jpeg') ext = 'jpg';
+    else if (mt === 'image/gif') ext = 'gif';
+    else if (mt === 'image/webp') ext = 'webp';
+    raw = 'pasted-image.' + ext;
+  }
+  return raw.replace(/[\r\n\[\]\(\)]/g, '_');
+}
+
+/**
+ * Extract image File objects from a DragEvent dataTransfer or ClipboardEvent clipboardData.
+ *
+ * @param {DataTransfer|null|undefined} dataTransfer
+ * @returns {File[]}
+ */
+export function extractImageFiles(dataTransfer) {
+  if (!dataTransfer) return [];
+  var out = [];
+  var files = dataTransfer.files;
+  if (files && files.length) {
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i];
+      if (!f) continue;
+      var ftype = String(f.type || '').toLowerCase();
+      var fname = String(f.name || '');
+      if (ftype.indexOf('image/') === 0 || _IMAGE_EXT_RE.test(fname)) {
+        out.push(f);
+      }
+    }
+  }
+  // Fallback to clipboard/drag DataTransferItemList when files[] is empty
+  var items = dataTransfer.items;
+  if (out.length === 0 && items && items.length) {
+    for (var j = 0; j < items.length; j++) {
+      var item = items[j];
+      if (!item || item.kind !== 'file') continue;
+      var itype = String(item.type || '').toLowerCase();
+      if (itype.indexOf('image/') !== 0) continue;
+      var file = typeof item.getAsFile === 'function' ? item.getAsFile() : null;
+      if (file) {
+        out.push(file);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Build the immediate Markdown uploading placeholder string.
+ *
+ * @param {string} fileName
+ * @param {string} [mimeType]
+ * @param {string|number} [uploadId]
+ * @returns {string}
+ */
+export function buildUploadingPlaceholder(fileName, mimeType, uploadId) {
+  var name = _safeImageDisplayName(fileName, mimeType);
+  if (uploadId !== undefined && uploadId !== null && String(uploadId) !== '') {
+    var safeId = String(uploadId).replace(/[\r\n\[\]\(\)]/g, '');
+    if (safeId) {
+      return '![Uploading ' + name + ' (#' + safeId + ')...]()';
+    }
+  }
+  return '![Uploading ' + name + '...]()';
+}
+
+/**
+ * Derive clean alt text from an image filename.
+ *
+ * @param {string} fileName
+ * @param {string} [mimeType]
+ * @returns {string}
+ */
+export function deriveAltText(fileName, mimeType) {
+  var clean = _safeImageDisplayName(fileName, mimeType);
+  var dotIdx = clean.lastIndexOf('.');
+  var stem = dotIdx > 0 ? clean.slice(0, dotIdx) : clean;
+  return stem.replace(/[\r\n\[\]<>"]/g, '').trim() || 'image';
+}
+
+/**
+ * Build the final Markdown image link.
+ *
+ * @param {string} altText
+ * @param {string} url
+ * @returns {string}
+ */
+export function buildImageMarkdown(altText, url) {
+  var safeAlt = String(altText || 'image').replace(/[\r\n\[\]]/g, '');
+  return '![' + safeAlt + '](' + String(url || '') + ')';
+}
+
+function _findPlaceholderRange(docText, placeholder, hintPos) {
+  var idx = docText.indexOf(placeholder);
+  if (idx === -1) return null;
+  var bestIdx = idx;
+  var bestDist = Math.abs(idx - (hintPos || 0));
+  while (idx !== -1) {
+    var dist = Math.abs(idx - (hintPos || 0));
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestIdx = idx;
+    }
+    idx = docText.indexOf(placeholder, idx + placeholder.length);
+  }
+  return { from: bestIdx, to: bestIdx + placeholder.length };
+}
+
+function _extractUploadErrorMessage(err) {
+  if (err && err.body) {
+    try {
+      var parsed = JSON.parse(err.body);
+      if (parsed && parsed.detail) return String(parsed.detail);
+    } catch (_) {}
+  }
+  if (err && err.message) return String(err.message);
+  return 'Image upload failed';
+}
+
+async function _uploadImageAttachment(file) {
+  var uploadName = _safeImageDisplayName(file && file.name, file && file.type);
+  var formData = new FormData();
+  formData.append('file', file, uploadName);
+
+  var apiFetchFn = (window.SemPKM && window.SemPKM.apiFetch) || window.apiFetch;
+  var resp;
+  if (typeof apiFetchFn === 'function') {
+    resp = await apiFetchFn('/browser/attachments/upload', {
+      method: 'POST',
+      credentials: 'same-origin',
+      body: formData,
+      silent: true
+    });
+  } else if (typeof window.fetch === 'function') {
+    resp = await window.fetch('/browser/attachments/upload', { // raw-fetch: fallback when apiFetch is absent
+      method: 'POST',
+      credentials: 'same-origin',
+      body: formData
+    });
+  } else {
+    throw new Error('Fetch API unavailable');
+  }
+
+  if (!resp || !resp.ok) {
+    var detail = 'Image upload failed';
+    if (resp && typeof resp.json === 'function') {
+      try {
+        var errData = await resp.json();
+        if (errData && errData.detail) detail = String(errData.detail);
+      } catch (_) {}
+    }
+    throw new Error(detail);
+  }
+  return await resp.json();
+}
+
+function _handleImageFiles(view, files, fromPos, toPos) {
+  if (!view || !view.state || !files || !files.length) return;
+
+  var entries = [];
+  var offset = fromPos;
+  var parts = [];
+  for (var i = 0; i < files.length; i++) {
+    var file = files[i];
+    var uploadId = _nextImageUploadId();
+    var placeholder = buildUploadingPlaceholder(file.name, file.type, uploadId);
+    if (i > 0) {
+      offset += 1; // newline separator
+    }
+    entries.push({
+      file: file,
+      uploadId: uploadId,
+      placeholder: placeholder,
+      hintPos: offset
+    });
+    parts.push(placeholder);
+    offset += placeholder.length;
+  }
+
+  var insertText = parts.join('\n');
+  view.dispatch({
+    changes: { from: fromPos, to: toPos, insert: insertText },
+    selection: { anchor: fromPos + insertText.length }
+  });
+
+  if (!view._sempkmPendingUploads) {
+    view._sempkmPendingUploads = [];
+  }
+  for (var k = 0; k < entries.length; k++) {
+    view._sempkmPendingUploads.push(entries[k]);
+  }
+
+  entries.forEach(function (entry) {
+    _uploadImageAttachment(entry.file)
+      .then(function (data) {
+        _untrackPendingUpload(view, entry);
+        if (!view || view._sempkmDestroyed || !view.state) return;
+        if (!data || !data.url) {
+          throw new Error('Invalid attachment upload response');
+        }
+        var docText = view.state.doc.toString();
+        var range = _findPlaceholderRange(docText, entry.placeholder, entry.hintPos);
+        if (!range) return;
+        var alt = deriveAltText(entry.file.name, entry.file.type);
+        var finalMarkdown = buildImageMarkdown(alt, data.url);
+        view.dispatch({
+          changes: { from: range.from, to: range.to, insert: finalMarkdown }
+        });
+      })
+      .catch(function (err) {
+        _untrackPendingUpload(view, entry);
+        var msg = _extractUploadErrorMessage(err);
+        console.warn('Image attachment upload failed:', msg);
+        if (view && !view._sempkmDestroyed && view.state) {
+          var docText = view.state.doc.toString();
+          var range = _findPlaceholderRange(docText, entry.placeholder, entry.hintPos);
+          if (range) {
+            view.dispatch({
+              changes: { from: range.from, to: range.to, insert: '' }
+            });
+          }
+        }
+        if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+          window.SemPKM.showToast(msg, 5000);
+        }
+      });
+  });
+}
+
 // ---------------------------------------------------------------------------
 // [[wikilink]] Autocomplete Helpers & Floating Controller
 // ---------------------------------------------------------------------------
@@ -258,6 +539,46 @@ function _createWikilinkController() {
     popup.style.top = Math.round(top) + 'px';
   }
 
+  function _hasExactMatch(list, query) {
+    var clean = String(query || '').trim().toLowerCase();
+    if (!clean) return true;
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i];
+      if (item && String(item.title || '').trim().toLowerCase() === clean) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function _createNoteForWikilink(title, sourceIri) {
+    var fetchFn = (window.SemPKM && window.SemPKM.apiFetch) || window.apiFetch || window.fetch;
+    if (typeof fetchFn !== 'function') return;
+    Promise.resolve(fetchFn('/browser/wikilinks/create-note', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: title, source_iri: sourceIri || '' }),
+      silent: true
+    }))
+      .then(function (resp) { return resp && resp.ok ? resp.json() : null; })
+      .then(function (data) {
+        if (!data || !data.iri) return;
+        if (window.SemPKM && typeof window.SemPKM.refreshNavTree === 'function') {
+          window.SemPKM.refreshNavTree();
+        }
+        if (sourceIri && window.SemPKM && typeof window.SemPKM.refreshRightPaneSection === 'function') {
+          window.SemPKM.refreshRightPaneSection(sourceIri, 'relations');
+        }
+        if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+          window.SemPKM.showToast((data.created ? 'Created Note: ' : 'Linked Note: ') + (data.title || title));
+        }
+      })
+      .catch(function (err) {
+        console.warn('Create note from wikilink autocomplete failed:', err);
+      });
+  }
+
   function _accept(index) {
     if (!currentView || !activeContext || !items.length) return false;
     var chosen = items[index];
@@ -271,6 +592,13 @@ function _createWikilinkController() {
       changes: { from: spec.from, to: spec.to, insert: spec.insert },
       selection: { anchor: spec.anchor }
     });
+    if (chosen.isCreate && chosen.title) {
+      var tabEl = (currentView.dom && typeof currentView.dom.closest === 'function')
+        ? currentView.dom.closest('.object-tab')
+        : null;
+      var sourceIri = tabEl && tabEl.dataset ? (tabEl.dataset.objectIri || '') : '';
+      _createNoteForWikilink(chosen.title, sourceIri);
+    }
     close();
     currentView.focus();
     return true;
@@ -279,6 +607,20 @@ function _createWikilinkController() {
   function _render() {
     var el = _ensurePopup();
     el.innerHTML = '';
+
+    var queryTitle = activeContext && activeContext.query ? activeContext.query.trim() : '';
+    if (queryTitle && !_hasExactMatch(items, queryTitle)) {
+      var alreadyHasCreate = items.some(function (it) { return it && it.isCreate; });
+      if (!alreadyHasCreate) {
+        items = items.concat([{
+          iri: '',
+          title: queryTitle,
+          typeLabel: 'Create Note',
+          typeIcon: 'file-plus',
+          isCreate: true
+        }]);
+      }
+    }
 
     if (!items.length) {
       var empty = document.createElement('div');
@@ -293,9 +635,14 @@ function _createWikilinkController() {
     items.forEach(function (item, idx) {
       var btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'sempkm-wikilink-option' + (idx === activeIndex ? ' is-active' : '');
+      btn.className = 'sempkm-wikilink-option'
+        + (item.isCreate ? ' sempkm-wikilink-create-option' : '')
+        + (idx === activeIndex ? ' is-active' : '');
       btn.setAttribute('role', 'option');
       btn.setAttribute('aria-selected', idx === activeIndex ? 'true' : 'false');
+      if (item.isCreate) {
+        btn.setAttribute('data-testid', 'wikilink-autocomplete-create-note');
+      }
 
       var iconSpan = document.createElement('span');
       iconSpan.className = 'sempkm-wikilink-icon';
@@ -306,7 +653,9 @@ function _createWikilinkController() {
 
       var titleSpan = document.createElement('span');
       titleSpan.className = 'sempkm-wikilink-title';
-      titleSpan.textContent = item.title || item.iri;
+      titleSpan.textContent = item.isCreate
+        ? ('Create Note "' + (item.title || '') + '"')
+        : (item.title || item.iri);
 
       var typeSpan = document.createElement('span');
       typeSpan.className = 'sempkm-wikilink-type';
@@ -505,6 +854,7 @@ function _applyFormatting(view, action) {
   var selectedText = state.sliceDoc(selection.from, selection.to);
 
   var replacement = '';
+  var nextAnchor = null;
   switch (action) {
     case 'bold':
       replacement = '**' + (selectedText || 'bold text') + '**';
@@ -520,6 +870,11 @@ function _applyFormatting(view, action) {
         ? selectedText.split('\n').map(function (line) { return '- ' + line; }).join('\n')
         : '- list item';
       break;
+    case 'ordered-list':
+      replacement = selectedText
+        ? selectedText.split('\n').map(function (line, i) { return (i + 1) + '. ' + line; }).join('\n')
+        : '1. list item';
+      break;
     case 'quote':
       replacement = selectedText
         ? selectedText.split('\n').map(function (line) { return '> ' + line; }).join('\n')
@@ -531,13 +886,26 @@ function _applyFormatting(view, action) {
     case 'link':
       replacement = '[' + (selectedText || 'link text') + '](url)';
       break;
+    case 'link-to-object':
+      if (selectedText) {
+        replacement = '[[' + selectedText + ']]';
+        nextAnchor = selection.from + 2 + selectedText.length;
+      } else {
+        replacement = '[[';
+        nextAnchor = selection.from + 2;
+      }
+      break;
     default:
       return false;
   }
 
-  view.dispatch({
+  var tx = {
     changes: { from: selection.from, to: selection.to, insert: replacement }
-  });
+  };
+  if (nextAnchor !== null) {
+    tx.selection = { anchor: nextAnchor };
+  }
+  view.dispatch(tx);
   view.focus();
   return true;
 }
@@ -581,6 +949,19 @@ export function initEditor(containerId, initialContent, objectIri) {
   var savedContent = initialContent || '';
   var wikilinkCtrl = _createWikilinkController();
 
+  var editorSection = container.closest ? container.closest('.object-body-editor') : null;
+  var wordCountEl = editorSection ? editorSection.querySelector('.editor-word-count') : null;
+  function _updateWordCount(text) {
+    if (!wordCountEl) {
+      var sec = container.closest ? container.closest('.object-body-editor') : null;
+      wordCountEl = sec ? sec.querySelector('.editor-word-count') : null;
+    }
+    if (wordCountEl) {
+      wordCountEl.textContent = formatWordAndCharCount(text);
+    }
+  }
+  _updateWordCount(savedContent);
+
   var extensions = [
     basicSetup,
     markdown(),
@@ -590,6 +971,42 @@ export function initEditor(containerId, initialContent, objectIri) {
       blur: function () {
         wikilinkCtrl.close();
         return false;
+      },
+      dragover: function (event) {
+        var dt = event && event.dataTransfer;
+        var types = dt && dt.types ? Array.prototype.slice.call(dt.types) : [];
+        if (types.indexOf('Files') !== -1) {
+          event.preventDefault();
+          if (dt) {
+            try { dt.dropEffect = 'copy'; } catch (_) {}
+          }
+          return true;
+        }
+        return false;
+      },
+      drop: function (event, view) {
+        var files = extractImageFiles(event && event.dataTransfer);
+        if (!files.length) return false;
+        event.preventDefault();
+        event.stopPropagation();
+        var pos = null;
+        if (view && typeof view.posAtCoords === 'function' && event) {
+          pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+        }
+        var sel = view.state.selection.main;
+        var from = (typeof pos === 'number' && pos >= 0) ? pos : sel.from;
+        var to = (typeof pos === 'number' && pos >= 0) ? pos : sel.to;
+        _handleImageFiles(view, files, from, to);
+        return true;
+      },
+      paste: function (event, view) {
+        var files = extractImageFiles(event && event.clipboardData);
+        if (!files.length) return false;
+        event.preventDefault();
+        event.stopPropagation();
+        var sel = view.state.selection.main;
+        _handleImageFiles(view, files, sel.from, sel.to);
+        return true;
       }
     }),
     keymap.of([
@@ -598,6 +1015,23 @@ export function initEditor(containerId, initialContent, objectIri) {
         run: function () {
           saveBody(objectIri, view);
           return true;
+        }
+      },
+      {
+        key: 'Escape',
+        run: function () {
+          var tabEl = (view && view.dom && typeof view.dom.closest === 'function')
+            ? view.dom.closest('.object-tab')
+            : null;
+          if (tabEl && window.SemPKM && typeof window.SemPKM.exitBodyEdit === 'function') {
+            var bodyRegion = tabEl.querySelector('.object-body-region');
+            var safeId = (bodyRegion && bodyRegion.dataset && bodyRegion.dataset.safeId)
+              ? bodyRegion.dataset.safeId
+              : encodeURIComponent(objectIri).replace(/%/g, '_');
+            window.SemPKM.exitBodyEdit(safeId, objectIri);
+            return true;
+          }
+          return false;
         }
       },
       {
@@ -613,13 +1047,33 @@ export function initEditor(containerId, initialContent, objectIri) {
         }
       }
     ]),
-    // Update listener: track dirty state + trigger [[wikilink]] autocomplete
+    // Update listener: track dirty state, live word/char count + trigger [[wikilink]] autocomplete
     EditorView.updateListener.of(function (update) {
       if (update.docChanged) {
+        var targetView = (update && update.view) || view;
+        if (
+          targetView &&
+          targetView._sempkmPendingUploads &&
+          targetView._sempkmPendingUploads.length &&
+          update.changes &&
+          typeof update.changes.mapPos === 'function'
+        ) {
+          for (var u = 0; u < targetView._sempkmPendingUploads.length; u++) {
+            targetView._sempkmPendingUploads[u].hintPos = update.changes.mapPos(
+              targetView._sempkmPendingUploads[u].hintPos,
+              1
+            );
+          }
+        }
         var currentContent = update.state.doc.toString();
-        if (currentContent !== savedContent) {
+        _updateWordCount(currentContent);
+        if (currentContent !== view._sempkmSavedContent) {
           if (typeof window.SemPKM.markDirty === 'function') {
-            window.SemPKM.markDirty(objectIri);
+            window.SemPKM.markDirty(objectIri, 'body');
+          }
+        } else {
+          if (typeof window.SemPKM.markClean === 'function') {
+            window.SemPKM.markClean(objectIri, 'body');
           }
         }
       }
@@ -639,8 +1093,29 @@ export function initEditor(containerId, initialContent, objectIri) {
   // CodeMirror's basicSetup/markdown() bubble-phase keymaps never steal Enter,
   // Tab, ArrowUp, ArrowDown, or Escape while the wikilink popup is open.
   var onCaptureKeydown = function (e) {
-    if (!wikilinkCtrl.isOpen) return;
     var key = e.key;
+    if (!wikilinkCtrl.isOpen) {
+      if (key === 'Escape' && !e.defaultPrevented) {
+        if (view.dom && view.dom.querySelector('.cm-search')) return;
+        if (typeof document !== 'undefined' && document.querySelector('dialog[open]')) return;
+        var tabEl = (view && view.dom && typeof view.dom.closest === 'function')
+          ? view.dom.closest('.object-tab')
+          : null;
+        if (tabEl && window.SemPKM && typeof window.SemPKM.exitBodyEdit === 'function') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (typeof e.stopImmediatePropagation === 'function') {
+            e.stopImmediatePropagation();
+          }
+          var bodyRegion = tabEl.querySelector('.object-body-region');
+          var safeId = (bodyRegion && bodyRegion.dataset && bodyRegion.dataset.safeId)
+            ? bodyRegion.dataset.safeId
+            : encodeURIComponent(objectIri).replace(/%/g, '_');
+          window.SemPKM.exitBodyEdit(safeId, objectIri);
+        }
+      }
+      return;
+    }
     if (
       key === 'ArrowDown' ||
       key === 'ArrowUp' ||
@@ -715,7 +1190,11 @@ async function saveBody(objectIri, view) {
   }
 
   try {
-    var response = await apiFetch('/browser/objects/' + encodeURIComponent(objectIri) + '/body', {
+    var bodyContainer = tabEl ? tabEl.querySelector('.codemirror-container') : null;
+    var bodyPredicate = bodyContainer && bodyContainer.dataset.bodyPredicate ? bodyContainer.dataset.bodyPredicate : '';
+    var bodyUrl = '/browser/objects/' + encodeURIComponent(objectIri) + '/body';
+    if (bodyPredicate) bodyUrl += '?predicate=' + encodeURIComponent(bodyPredicate);
+    var response = await apiFetch(bodyUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain' },
       body: content,
@@ -724,9 +1203,22 @@ async function saveBody(objectIri, view) {
 
     // apiFetch only returns on 2xx — success path
     view._sempkmSavedContent = content;
+    if (bodyContainer) {
+      bodyContainer.dataset.initialContent = content;
+    }
+    var mdSrc = tabEl ? tabEl.querySelector('script[id^="md-source-"]') : null;
+    if (mdSrc) {
+      mdSrc.textContent = content;
+    }
 
     if (typeof window.SemPKM.markClean === 'function') {
-      window.SemPKM.markClean(objectIri);
+      window.SemPKM.markClean(objectIri, 'body');
+    }
+    if (typeof window.SemPKM.invalidateTooltipCache === 'function') {
+      window.SemPKM.invalidateTooltipCache(objectIri);
+    }
+    if (typeof window.SemPKM.refreshRightPaneSection === 'function') {
+      window.SemPKM.refreshRightPaneSection(objectIri, 'relations');
     }
 
     if (statusEl) {
@@ -791,6 +1283,10 @@ export function getEditor(objectIri) {
  */
 export function destroyEditor(objectIri) {
   if (editors[objectIri]) {
+    editors[objectIri]._sempkmDestroyed = true;
+    if (editors[objectIri]._sempkmPendingUploads) {
+      editors[objectIri]._sempkmPendingUploads.length = 0;
+    }
     if (editors[objectIri]._sempkmWikilinkCtrl) {
       editors[objectIri]._sempkmWikilinkCtrl.destroy();
       editors[objectIri]._sempkmWikilinkCtrl = null;
@@ -810,3 +1306,9 @@ window.SemPKM.getEditor = getEditor;
 window.SemPKM.destroyEditor = destroyEditor;
 window.SemPKM.findWikilinkContext = findWikilinkContext;
 window.SemPKM.buildWikilinkInsert = buildWikilinkInsert;
+window.SemPKM.computeWordAndCharCount = computeWordAndCharCount;
+window.SemPKM.formatWordAndCharCount = formatWordAndCharCount;
+window.SemPKM.extractImageFiles = extractImageFiles;
+window.SemPKM.buildUploadingPlaceholder = buildUploadingPlaceholder;
+window.SemPKM.deriveAltText = deriveAltText;
+window.SemPKM.buildImageMarkdown = buildImageMarkdown;

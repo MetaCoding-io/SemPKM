@@ -62,10 +62,29 @@ class SemPKMDAVProvider(DAVProvider):
           /{model-id}/{type-label}/  -> TypeCollection
           /{model-id}/{type-label}/{filename}.md -> ResourceFile
         """
+        from wsgidav.dav_error import DAVError, HTTP_FORBIDDEN
         from app.vfs.collections import ModelCollection, RootCollection, TypeCollection
         from app.vfs.resources import ResourceFile
+        from app.vfs.template_strategy import validate_request_path_segments
 
-        parts = [p for p in path.strip("/").split("/") if p]
+        if "\x00" in path or "\\" in path:
+            raise DAVError(HTTP_FORBIDDEN, "Invalid path characters")
+
+        raw_parts = [p for p in path.strip("/").split("/") if p]
+        if not validate_request_path_segments(raw_parts):
+            raise DAVError(HTTP_FORBIDDEN, "Path traversal is not permitted")
+
+        # Normalize Destination-derived paths when mounted under /dav during MOVE/COPY
+        if (
+            environ.get("REQUEST_METHOD") in ("MOVE", "COPY")
+            and environ.get("SCRIPT_NAME", "").rstrip("/") == "/dav"
+            and raw_parts
+            and raw_parts[0] == "dav"
+        ):
+            path = "/" + "/".join(raw_parts[1:])
+            raw_parts = raw_parts[1:]
+
+        parts = raw_parts
 
         if len(parts) == 0:
             return RootCollection("/", environ, self._client)
@@ -83,6 +102,15 @@ class SemPKMDAVProvider(DAVProvider):
                 path, environ, self._client, model_id=parts[0], type_label=parts[1]
             )
         elif len(parts) == 3 and parts[2].endswith(".md"):
+            tc = TypeCollection(
+                f"/{parts[0]}/{parts[1]}",
+                environ,
+                self._client,
+                model_id=parts[0],
+                type_label=parts[1],
+            )
+            if tc.get_object_by_filename(parts[2]) is None:
+                return None
             return ResourceFile(
                 path,
                 environ,
@@ -112,14 +140,12 @@ class SemPKMDAVProvider(DAVProvider):
         from app.vfs.mount_collections import (
             MountRootCollection,
             StrategyFolderCollection,
+            TemplateFolderCollection,
         )
 
         mount = SyncMountService(self._client).get_mount_by_prefix(parts[0])
         if mount is None:
             return None
-
-        chain = mount.strategy_chain
-        is_chain = mount.is_chain
 
         # /mount-prefix/ -> MountRootCollection
         if len(parts) == 1:
@@ -127,6 +153,45 @@ class SemPKMDAVProvider(DAVProvider):
                 path, environ, self._client, mount,
                 event_store=self._event_store,
             )
+
+        # ── Template-driven mounts: arbitrary depth path resolution ──
+        if mount.is_template:
+            from app.vfs.strategies import build_scope_filter
+            from app.vfs.template_strategy import load_template_tree_sync
+
+            scope_filter = build_scope_filter(mount, sync_client=self._client)
+            tree = load_template_tree_sync(mount, self._client, scope_filter)
+            rel_tuple = tuple(parts[1:])
+            if parts[-1].endswith(".md"):
+                obj = tree.get_file(rel_tuple)
+                if obj is None:
+                    return None
+                from app.vfs.mount_resource import MountedResourceFile
+                return MountedResourceFile(
+                    path,
+                    environ,
+                    self._client,
+                    object_iri=obj["iri"],
+                    object_label=obj["label"],
+                    type_iri=obj["type_iri"],
+                    event_store=self._event_store,
+                    read_only=mount.read_only,
+                    mount_id=mount.id,
+                )
+            if tree.is_folder(rel_tuple):
+                return TemplateFolderCollection(
+                    path,
+                    environ,
+                    self._client,
+                    mount,
+                    dir_tuple=rel_tuple,
+                    template_tree=tree,
+                    event_store=self._event_store,
+                )
+            return None
+
+        chain = mount.strategy_chain
+        is_chain = mount.is_chain
 
         remaining = parts[1:]  # strip mount prefix
 

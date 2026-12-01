@@ -6,6 +6,8 @@
     "xsd": "http://www.w3.org/2001/XMLSchema#",
     "dcterms": "http://purl.org/dc/terms/",
     "owl": "http://www.w3.org/2002/07/owl#",
+    "oa": "http://www.w3.org/ns/oa#",
+    "bpkm": "urn:sempkm:model:basic-pkm:",
     "res": "urn:sempkm:model:research:",
     "sempkm": "urn:sempkm:"
   },
@@ -610,6 +612,144 @@
           "sh:group": { "@id": "res:ArgumentReferencesGroup" },
           "sh:description": "Evidence items incorporated in this argument.",
           "sempkm:editHelpText": "Link to evidence items that support this argument's reasoning."
+        }
+      ]
+    },
+
+    {
+      "@id": "res:AnnotationContentGroup",
+      "@type": "sh:PropertyGroup",
+      "rdfs:label": "Annotation",
+      "sh:order": 1
+    },
+    {
+      "@id": "res:AnnotationLinksGroup",
+      "@type": "sh:PropertyGroup",
+      "rdfs:label": "Links & Promotion",
+      "sh:order": 2
+    },
+
+    {
+      "@id": "res:AnnotationShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": { "@id": "oa:Annotation" },
+      "rdfs:label": "Annotation Shape",
+      "sempkm:editHelpText": "Web and PDF annotations synced from Hypothes.is using W3C Web Annotation (oa:Annotation). Link annotations to Papers, Sources, or Articles and promote highlights into Claims or Evidence.",
+      "sh:property": [
+        {
+          "sh:path": { "@id": "dcterms:title" },
+          "sh:name": "Title",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 1,
+          "sh:group": { "@id": "res:AnnotationContentGroup" },
+          "sh:description": "Short summary label for this annotation."
+        },
+        {
+          "sh:path": { "@id": "oa:bodyValue" },
+          "sh:name": "Comment",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:maxCount": 1,
+          "sh:order": 2,
+          "sh:group": { "@id": "res:AnnotationContentGroup" },
+          "sh:description": "Annotation note or commentary body."
+        },
+        {
+          "sh:path": { "@id": "res:targetUri" },
+          "sh:name": "Target URI",
+          "sh:datatype": { "@id": "xsd:anyURI" },
+          "sh:maxCount": 1,
+          "sh:order": 3,
+          "sh:group": { "@id": "res:AnnotationContentGroup" },
+          "sh:description": "URL or DOI URI of the annotated document."
+        },
+        {
+          "sh:path": { "@id": "sempkm:hypothesisId" },
+          "sh:name": "Hypothes.is ID",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:maxCount": 1,
+          "sh:order": 4,
+          "sh:group": { "@id": "res:AnnotationContentGroup" },
+          "sh:description": "Unique Hypothes.is annotation identifier used for idempotent sync."
+        },
+        {
+          "sh:path": { "@id": "res:hypothesisGroup" },
+          "sh:name": "Group",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:maxCount": 1,
+          "sh:order": 5,
+          "sh:group": { "@id": "res:AnnotationContentGroup" },
+          "sh:description": "Hypothes.is group identifier."
+        },
+        {
+          "sh:path": { "@id": "dcterms:creator" },
+          "sh:name": "Author",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:maxCount": 1,
+          "sh:order": 6,
+          "sh:group": { "@id": "res:AnnotationContentGroup" },
+          "sh:description": "Hypothes.is account URI or author."
+        },
+        {
+          "sh:path": { "@id": "bpkm:tags" },
+          "sh:name": "Tags",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:order": 7,
+          "sh:group": { "@id": "res:AnnotationContentGroup" },
+          "sh:description": "Tags attached to this annotation."
+        },
+        {
+          "sh:path": { "@id": "dcterms:created" },
+          "sh:name": "Created",
+          "sh:datatype": { "@id": "xsd:dateTime" },
+          "sh:maxCount": 1,
+          "sh:order": 8,
+          "sh:group": { "@id": "res:AnnotationContentGroup" },
+          "sh:description": "Timestamp when the annotation was created."
+        },
+        {
+          "sh:path": { "@id": "oa:motivatedBy" },
+          "sh:name": "Motivation",
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:maxCount": 1,
+          "sh:order": 1,
+          "sh:group": { "@id": "res:AnnotationLinksGroup" },
+          "sh:description": "W3C Web Annotation motivation (e.g. oa:highlighting, oa:commenting)."
+        },
+        {
+          "sh:path": { "@id": "oa:hasTarget" },
+          "sh:name": "Target Selector",
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:order": 2,
+          "sh:group": { "@id": "res:AnnotationLinksGroup" },
+          "sh:description": "W3C SpecificResource target with quote/position selectors."
+        },
+        {
+          "sh:path": { "@id": "res:annotatedResource" },
+          "sh:name": "Annotated Resource",
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:order": 3,
+          "sh:group": { "@id": "res:AnnotationLinksGroup" },
+          "sh:description": "Matching Paper, Source, or Article object in SemPKM."
+        },
+        {
+          "sh:path": { "@id": "res:promotedClaim" },
+          "sh:name": "Promoted Claim",
+          "sh:class": { "@id": "res:Claim" },
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:order": 4,
+          "sh:group": { "@id": "res:AnnotationLinksGroup" },
+          "sh:description": "Claim promoted from this annotation."
+        },
+        {
+          "sh:path": { "@id": "res:promotedEvidence" },
+          "sh:name": "Promoted Evidence",
+          "sh:class": { "@id": "res:Evidence" },
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:order": 5,
+          "sh:group": { "@id": "res:AnnotationLinksGroup" },
+          "sh:description": "Evidence promoted from this annotation."
         }
       ]
     }

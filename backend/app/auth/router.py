@@ -9,6 +9,7 @@ Cookie settings:
 """
 
 import logging
+from pathlib import Path
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -143,6 +144,43 @@ async def setup(
     delete_setup_token()
     request.app.state.setup_mode = False
     request.app.state.setup_token = None
+
+    # Materialize deferred starter seed data once setup completes (GH #69)
+    if body.include_seed:
+        model_service = getattr(request.app.state, "model_service", None)
+        if model_service is not None:
+            from app.services.models import ensure_starter_seed
+
+            starter_path = getattr(
+                request.app.state,
+                "starter_model_path",
+                Path("/app/models/basic-pkm"),
+            )
+            try:
+                await ensure_starter_seed(
+                    model_service,
+                    starter_path,
+                    user_id=user.id,
+                )
+            except Exception:
+                logger.warning(
+                    "Starter seed installation after setup failed (non-fatal)",
+                    exc_info=True,
+                )
+
+    # Seed starter dashboard/workflow for the newly created owner if services are available
+    dashboard_service = getattr(request.app.state, "dashboard_service", None)
+    workflow_service = getattr(request.app.state, "workflow_service", None)
+    if dashboard_service is not None and workflow_service is not None:
+        try:
+            from app.dashboard.seed import seed_sample_data
+
+            await seed_sample_data(dashboard_service, workflow_service, user.id)
+        except Exception:
+            logger.warning(
+                "Sample dashboard/workflow seed after setup failed (non-fatal)",
+                exc_info=True,
+            )
 
     logger.info("Instance setup complete. Owner: %s", email)
     return SetupResponse(message="Setup complete", user_id=str(user.id))

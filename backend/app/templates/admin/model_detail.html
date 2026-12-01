@@ -367,6 +367,13 @@
                 hx-trigger="click once">
             <i data-lucide="git-branch"></i> Relationships
         </button>
+        <button class="model-tab" role="tab" aria-selected="false" data-tab="migrations" data-action="call" data-fn="switchModelTab" data-arg0="migrations"
+                hx-get="/admin/models/{{ detail.info.model_id }}/migrations"
+                hx-target="#migrations-content"
+                hx-swap="innerHTML"
+                hx-trigger="click once">
+            <i data-lucide="history"></i> Migrations
+        </button>
         <button class="model-tab" role="tab" aria-selected="false" data-tab="inference" data-action="call" data-fn="switchModelTab" data-arg0="inference"
                 hx-get="/admin/models/{{ detail.info.model_id }}/entailment"
                 hx-target="#inference-content"
@@ -724,6 +731,15 @@
         </div>
     </div>
 
+    <!-- Migrations Tab Panel -->
+    <div id="migrations-panel" class="model-tab-panel" style="display:none;">
+        <div id="migrations-content">
+            <div class="diagram-loading">
+                <i data-lucide="loader-2" class="spin"></i> Loading migrations...
+            </div>
+        </div>
+    </div>
+
     <!-- Inference Settings Tab Panel -->
     <div id="inference-panel" class="model-tab-panel" style="display:none;">
         <div id="inference-content">
@@ -744,6 +760,7 @@
         'rdfs:subClassOf': 'Class hierarchy: every instance of the child class is automatically inferred to also have the parent class type.',
         'rdfs:subPropertyOf': 'Property hierarchy: every link using the sub-property also infers the super-property link.',
         'owl:TransitiveProperty': 'Transitive chain: if A relates to B and B relates to C via this property, A relating to C is inferred.',
+        'owl:SymmetricProperty': 'Symmetric relationship: asserting A relates to B automatically infers B relates to A with the same property.',
         'rdfs:domain/rdfs:range': 'Domain & range typing: using this property infers the expected RDF type on its subject and/or object.',
         'sh:rule': 'SHACL-AF derivation rule defined in this model\'s rules graph.'
     };
@@ -982,6 +999,7 @@
             shapes: 'shapes-panel',
             docs: 'docs-panel',
             relationships: 'relationships-panel',
+            migrations: 'migrations-panel',
             inference: 'inference-panel'
         };
         Object.keys(panels).forEach(function(key) {
@@ -1051,6 +1069,12 @@
     if (inferenceEl) {
         inferenceEl.addEventListener('htmx:afterSwap', function() {
             enhanceInferenceExamples(inferenceEl);
+            if (typeof lucide !== 'undefined') lucide.createIcons();
+        });
+    }
+    var migrationsEl = document.getElementById('migrations-content');
+    if (migrationsEl) {
+        migrationsEl.addEventListener('htmx:afterSwap', function() {
             if (typeof lucide !== 'undefined') lucide.createIcons();
         });
     }

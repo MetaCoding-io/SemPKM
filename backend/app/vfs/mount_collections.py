@@ -141,13 +141,21 @@ class MountRootCollection(DAVCollection):
         self._client = client
         self._mount = mount
         self._event_store = event_store
-        self._strategy = DirectoryStrategy(mount.strategy)
+        if mount.is_template:
+            self._strategy = DirectoryStrategy.TEMPLATE
+        else:
+            self._strategy = DirectoryStrategy(mount.strategy)
         self._scope_filter = build_scope_filter(mount, sync_client=client)
         # Cached file map for flat strategy
         self._flat_file_map: dict[str, dict] | None = None
 
     def get_member_names(self) -> list[str]:
-        """Return folder names (or file names for flat strategy)."""
+        """Return folder names (or file names for flat/template strategy)."""
+        if self._strategy == DirectoryStrategy.TEMPLATE:
+            from app.vfs.template_strategy import load_template_tree_sync
+            tree = load_template_tree_sync(self._mount, self._client, self._scope_filter)
+            return tree.get_member_names(())
+
         cache_key = f"mount:{self._mount.id}:folders"
 
         def _load():
@@ -171,6 +179,35 @@ class MountRootCollection(DAVCollection):
         member_path = f"{self.path.rstrip('/')}/{name}"
 
         strategy = self._strategy
+        if strategy == DirectoryStrategy.TEMPLATE:
+            from app.vfs.template_strategy import load_template_tree_sync
+            tree = load_template_tree_sync(self._mount, self._client, self._scope_filter)
+            obj = tree.files_by_dir.get((), {}).get(name)
+            if obj is not None:
+                from app.vfs.mount_resource import MountedResourceFile
+                return MountedResourceFile(
+                    member_path,
+                    self.environ,
+                    self._client,
+                    object_iri=obj["iri"],
+                    object_label=obj["label"],
+                    type_iri=obj["type_iri"],
+                    event_store=self._event_store,
+                    read_only=self._mount.read_only,
+                    mount_id=self._mount.id,
+                )
+            if name in tree.folders_by_dir.get((), []):
+                return TemplateFolderCollection(
+                    member_path,
+                    self.environ,
+                    self._client,
+                    self._mount,
+                    dir_tuple=(name,),
+                    template_tree=tree,
+                    event_store=self._event_store,
+                )
+            return None
+
         if strategy == DirectoryStrategy.FLAT:
             # Flat: children are .md files
             obj = self._get_flat_file_map().get(name)
@@ -185,6 +222,8 @@ class MountRootCollection(DAVCollection):
                 object_label=obj["label"],
                 type_iri=obj["type_iri"],
                 event_store=self._event_store,
+                read_only=self._mount.read_only,
+                mount_id=self._mount.id,
             )
         else:
             # Other strategies: children are folders
@@ -213,35 +252,41 @@ class MountRootCollection(DAVCollection):
     def _load_type_folders(self) -> list[str]:
         sparql = query_type_folders(self._scope_filter)
         result = self._client.query(sparql)
-        return [
-            b["typeLabel"]["value"]
-            for b in result["results"]["bindings"]
-            if b.get("typeLabel", {}).get("value")
-        ]
+        return list(
+            dict.fromkeys(
+                b["typeLabel"]["value"]
+                for b in result["results"]["bindings"]
+                if b.get("typeLabel", {}).get("value")
+            )
+        )
 
     def _load_date_year_folders(self) -> list[str]:
         if not self._mount.date_property:
             return []
         sparql = query_date_year_folders(self._mount.date_property, self._scope_filter)
         result = self._client.query(sparql)
-        return [
-            b["year"]["value"]
-            for b in result["results"]["bindings"]
-            if b.get("year", {}).get("value")
-        ]
+        return list(
+            dict.fromkeys(
+                b["year"]["value"]
+                for b in result["results"]["bindings"]
+                if b.get("year", {}).get("value")
+            )
+        )
 
     def _load_tag_folders(self) -> list[str]:
         if not self._mount.group_by_property:
             return []
         sparql = query_tag_folders(self._mount.group_by_property, self._scope_filter)
         result = self._client.query(sparql)
-        folders = [
-            b["tagValue"]["value"]
-            for b in result["results"]["bindings"]
-            if b.get("tagValue", {}).get("value")
-        ]
+        folders = list(
+            dict.fromkeys(
+                b["tagValue"]["value"]
+                for b in result["results"]["bindings"]
+                if b.get("tagValue", {}).get("value")
+            )
+        )
         # Check for uncategorized objects
-        if self._has_uncategorized():
+        if self._has_uncategorized() and _UNCATEGORIZED not in folders:
             folders.append(_UNCATEGORIZED)
         return folders
 
@@ -252,13 +297,15 @@ class MountRootCollection(DAVCollection):
             self._mount.group_by_property, self._scope_filter
         )
         result = self._client.query(sparql)
-        folders = [
-            b["groupLabel"]["value"]
-            for b in result["results"]["bindings"]
-            if b.get("groupLabel", {}).get("value")
-        ]
+        folders = list(
+            dict.fromkeys(
+                b["groupLabel"]["value"]
+                for b in result["results"]["bindings"]
+                if b.get("groupLabel", {}).get("value")
+            )
+        )
         # Check for uncategorized objects
-        if self._has_uncategorized():
+        if self._has_uncategorized() and _UNCATEGORIZED not in folders:
             folders.append(_UNCATEGORIZED)
         return folders
 
@@ -274,19 +321,120 @@ class MountRootCollection(DAVCollection):
 
     # Read-only enforcement
     def create_empty_resource(self, name: str):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        from app.vfs.auth import check_webdav_write_permission
+
+        check_webdav_write_permission(
+            self.environ,
+            read_only_mount=self._mount.read_only,
+            projection_reason="Creating new files via WebDAV is not supported",
+        )
 
     def create_collection(self, name: str):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        from app.vfs.auth import check_webdav_write_permission
+
+        check_webdav_write_permission(
+            self.environ,
+            read_only_mount=self._mount.read_only,
+            projection_reason="MKCOL is not supported via WebDAV",
+        )
 
     def handle_delete(self):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        raise DAVError(HTTP_FORBIDDEN, "Delete not supported via WebDAV")
 
     def handle_move(self, dest_path):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        raise DAVError(HTTP_FORBIDDEN, "Move not supported via WebDAV")
 
     def handle_copy(self, dest_path, *, depth_infinity=None):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        raise DAVError(HTTP_FORBIDDEN, "Copy not supported via WebDAV")
+
+
+class TemplateFolderCollection(DAVCollection):
+    """Directory node within a template-driven mount at arbitrary depth."""
+
+    def __init__(
+        self,
+        path: str,
+        environ: dict,
+        client: SyncTriplestoreClient,
+        mount: MountDefinition,
+        dir_tuple: tuple[str, ...],
+        template_tree=None,
+        event_store=None,
+    ) -> None:
+        super().__init__(path, environ)
+        self._client = client
+        self._mount = mount
+        self._dir_tuple = dir_tuple
+        self._template_tree = template_tree
+        self._event_store = event_store
+
+    def _get_tree(self):
+        if self._template_tree is None:
+            from app.vfs.template_strategy import load_template_tree_sync
+            scope_filter = build_scope_filter(self._mount, sync_client=self._client)
+            self._template_tree = load_template_tree_sync(
+                self._mount, self._client, scope_filter
+            )
+        return self._template_tree
+
+    def get_member_names(self) -> list[str]:
+        return self._get_tree().get_member_names(self._dir_tuple)
+
+    def get_member(self, name: str):
+        tree = self._get_tree()
+        member_path = f"{self.path.rstrip('/')}/{name}"
+        obj = tree.files_by_dir.get(self._dir_tuple, {}).get(name)
+        if obj is not None:
+            from app.vfs.mount_resource import MountedResourceFile
+            return MountedResourceFile(
+                member_path,
+                self.environ,
+                self._client,
+                object_iri=obj["iri"],
+                object_label=obj["label"],
+                type_iri=obj["type_iri"],
+                event_store=self._event_store,
+                read_only=self._mount.read_only,
+                mount_id=self._mount.id,
+            )
+        if name in tree.folders_by_dir.get(self._dir_tuple, []):
+            return TemplateFolderCollection(
+                member_path,
+                self.environ,
+                self._client,
+                self._mount,
+                dir_tuple=self._dir_tuple + (name,),
+                template_tree=tree,
+                event_store=self._event_store,
+            )
+        return None
+
+    def create_empty_resource(self, name: str):
+        from app.vfs.auth import check_webdav_write_permission
+
+        check_webdav_write_permission(
+            self.environ,
+            read_only_mount=self._mount.read_only,
+            projection_reason="Creating new files via WebDAV is not supported",
+        )
+
+    def create_collection(self, name: str):
+        from app.vfs.auth import check_webdav_write_permission
+
+        check_webdav_write_permission(
+            self.environ,
+            read_only_mount=self._mount.read_only,
+            projection_reason="MKCOL is not supported via WebDAV",
+        )
+
+    def handle_delete(self):
+        raise DAVError(HTTP_FORBIDDEN, "Delete not supported via WebDAV")
+
+    def handle_move(self, dest_path):
+        raise DAVError(HTTP_FORBIDDEN, "Move not supported via WebDAV")
+
+    def handle_copy(self, dest_path, *, depth_infinity=None):
+        raise DAVError(HTTP_FORBIDDEN, "Copy not supported via WebDAV")
 
 
 class StrategyFolderCollection(DAVCollection):
@@ -435,6 +583,8 @@ class StrategyFolderCollection(DAVCollection):
                     object_label=obj["label"],
                     type_iri=obj["type_iri"],
                     event_store=self._event_store,
+                    read_only=self._mount.read_only,
+                    mount_id=self._mount.id,
                 )
             else:
                 # Non-terminal: children are sub-folders at next chain depth
@@ -478,6 +628,8 @@ class StrategyFolderCollection(DAVCollection):
             object_label=obj["label"],
             type_iri=obj["type_iri"],
             event_store=self._event_store,
+            read_only=self._mount.read_only,
+            mount_id=self._mount.id,
         )
 
     def get_object_by_filename(self, filename: str) -> dict | None:
@@ -551,44 +703,52 @@ class StrategyFolderCollection(DAVCollection):
         if next_strategy == DirectoryStrategy.BY_TYPE:
             sparql = query_type_folders(sf)
             result = self._client.query(sparql)
-            return [
-                b["typeLabel"]["value"]
-                for b in result["results"]["bindings"]
-                if b.get("typeLabel", {}).get("value")
-            ]
+            return list(
+                dict.fromkeys(
+                    b["typeLabel"]["value"]
+                    for b in result["results"]["bindings"]
+                    if b.get("typeLabel", {}).get("value")
+                )
+            )
 
         elif next_strategy == DirectoryStrategy.BY_DATE:
             if not self._mount.date_property:
                 return []
             sparql = query_date_year_folders(self._mount.date_property, sf)
             result = self._client.query(sparql)
-            return [
-                b["year"]["value"]
-                for b in result["results"]["bindings"]
-                if b.get("year", {}).get("value")
-            ]
+            return list(
+                dict.fromkeys(
+                    b["year"]["value"]
+                    for b in result["results"]["bindings"]
+                    if b.get("year", {}).get("value")
+                )
+            )
 
         elif next_strategy == DirectoryStrategy.BY_TAG:
             if not self._mount.group_by_property:
                 return []
             sparql = query_tag_folders(self._mount.group_by_property, sf)
             result = self._client.query(sparql)
-            return [
-                b["tagValue"]["value"]
-                for b in result["results"]["bindings"]
-                if b.get("tagValue", {}).get("value")
-            ]
+            return list(
+                dict.fromkeys(
+                    b["tagValue"]["value"]
+                    for b in result["results"]["bindings"]
+                    if b.get("tagValue", {}).get("value")
+                )
+            )
 
         elif next_strategy == DirectoryStrategy.BY_PROPERTY:
             if not self._mount.group_by_property:
                 return []
             sparql = query_property_folders(self._mount.group_by_property, sf)
             result = self._client.query(sparql)
-            return [
-                b["groupLabel"]["value"]
-                for b in result["results"]["bindings"]
-                if b.get("groupLabel", {}).get("value")
-            ]
+            return list(
+                dict.fromkeys(
+                    b["groupLabel"]["value"]
+                    for b in result["results"]["bindings"]
+                    if b.get("groupLabel", {}).get("value")
+                )
+            )
 
         elif next_strategy == DirectoryStrategy.FLAT:
             # Flat at a sub-level: return files directly
@@ -698,7 +858,9 @@ WHERE {{
   FILTER(isIRI(?groupValue))
   OPTIONAL {{ ?groupValue <http://purl.org/dc/terms/title> ?gt }}
   OPTIONAL {{ ?groupValue <http://www.w3.org/2000/01/rdf-schema#label> ?gr }}
-  BIND(COALESCE(?gt, ?gr, REPLACE(STR(?groupValue), ".*[/:#]", "")) AS ?resolvedLabel)
+  OPTIONAL {{ ?groupValue <http://www.w3.org/2004/02/skos/core#prefLabel> ?gs }}
+  OPTIONAL {{ ?groupValue <http://xmlns.com/foaf/0.1/name> ?gf }}
+  BIND(COALESCE(?gt, ?gr, ?gs, ?gf, REPLACE(STR(?groupValue), ".*[/:#]", "")) AS ?resolvedLabel)
   FILTER(STR(?resolvedLabel) = "{folder_label}")
 }}
 LIMIT 1
@@ -742,16 +904,28 @@ LIMIT 1
 
     # Read-only enforcement
     def create_empty_resource(self, name: str):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        from app.vfs.auth import check_webdav_write_permission
+
+        check_webdav_write_permission(
+            self.environ,
+            read_only_mount=self._mount.read_only,
+            projection_reason="Creating new files via WebDAV is not supported",
+        )
 
     def create_collection(self, name: str):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        from app.vfs.auth import check_webdav_write_permission
+
+        check_webdav_write_permission(
+            self.environ,
+            read_only_mount=self._mount.read_only,
+            projection_reason="MKCOL is not supported via WebDAV",
+        )
 
     def handle_delete(self):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        raise DAVError(HTTP_FORBIDDEN, "Delete not supported via WebDAV")
 
     def handle_move(self, dest_path):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        raise DAVError(HTTP_FORBIDDEN, "Move not supported via WebDAV")
 
     def handle_copy(self, dest_path, *, depth_infinity=None):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        raise DAVError(HTTP_FORBIDDEN, "Copy not supported via WebDAV")

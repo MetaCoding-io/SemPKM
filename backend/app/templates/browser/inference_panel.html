@@ -4,12 +4,31 @@
     {# Left sidebar: controls + filters #}
     <div class="inference-sidebar">
       <div class="inference-sidebar-group">
+        <label for="inference-engine-select">Engine</label>
+        <select id="inference-engine-select"
+                class="inference-engine-select"
+                name="engine">
+          <option value="owlrl" selected>OWL 2 RL (owlrl)</option>
+          <option value="sparql-rl">SPARQL-RL (experimental)</option>
+        </select>
+      </div>
+
+      <div class="inference-sidebar-group">
         <button class="btn btn-sm inference-refresh-btn"
                 hx-post="/api/inference/run"
+                hx-include="#inference-engine-select"
                 hx-target="#inference-results"
                 hx-swap="innerHTML"
                 hx-indicator="#inference-spinner">
           <i data-lucide="refresh-cw"></i> Refresh
+        </button>
+        <button class="btn btn-sm btn-secondary inference-benchmark-btn"
+                hx-post="/api/inference/benchmark"
+                hx-target="#inference-results"
+                hx-swap="innerHTML"
+                hx-indicator="#inference-spinner"
+                title="Dry-run parity and latency comparison between owlrl and sparql-rl">
+          <i data-lucide="gauge"></i> Benchmark
         </button>
         <span class="inference-spinner htmx-indicator" id="inference-spinner">
           <i data-lucide="loader" class="spin"></i> Running...
@@ -29,6 +48,7 @@
           <option value="rdfs:subClassOf">rdfs:subClassOf</option>
           <option value="rdfs:subPropertyOf">rdfs:subPropertyOf</option>
           <option value="owl:TransitiveProperty">owl:TransitiveProperty</option>
+          <option value="owl:SymmetricProperty">owl:SymmetricProperty</option>
           <option value="rdfs:domain/rdfs:range">rdfs:domain/rdfs:range</option>
           <option value="sh:rule">sh:rule</option>
         </select>

@@ -1,0 +1,59 @@
+{# Inline 9-box poster for Business Model Canvas and Lean Canvas containers. #}
+<link rel="stylesheet" href="{{ 'bmc.css' | asset_url }}">
+<section class="bp-inline-container bp-inline-bmc" data-testid="bp-inline-view" data-bp-kind="bmc">
+  {% include "browser/partials/_bp_inline_header.html" %}
+
+  {% if bp_inline.sections %}
+  <div class="bmc-board bp-inline-board"
+       data-type-iri="{{ bp_inline.item_type_iri }}"
+       data-content-predicate="{{ bp_inline.content_predicate }}">
+    <div class="bmc-grid">
+      {% for section in bp_inline.sections %}
+      <div class="bmc-section" data-section-type="{{ section['type'] }}">
+        <div class="bmc-section-header">
+          <span class="bmc-section-title">{{ section['label'] }}</span>
+          <span class="bmc-section-count">{{ section['items'] | length }}</span>
+        </div>
+        <div class="bmc-section-content">
+          {% if section['items'] | length > 0 %}
+            {% for item in section['items'] %}
+            <div class="bmc-item" data-iri="{{ item['iri'] }}">
+              <textarea class="bmc-item-textarea"
+                        data-iri="{{ item['iri'] }}"
+                        data-content-predicate="{{ bp_inline.content_predicate }}"
+                        placeholder="Add content…">{{ item['content'] }}</textarea>
+              <span class="bmc-item-label"
+                    data-action="open-tab" data-iri="{{ item['iri'] }}" data-label="{{ item['label'] }}">
+                {{ item['label'] }}
+              </span>
+            </div>
+            {% endfor %}
+          {% else %}
+            <div class="bmc-empty-hint">No items</div>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</section>
+<script>
+(function() {
+  function _boot() {
+    if (window.SemPKM && typeof SemPKM.initBMC === 'function') {
+      document.querySelectorAll('.bmc-board').forEach(function(board) {
+        SemPKM.initBMC(board);
+      });
+    }
+  }
+  if (window.SemPKM && typeof SemPKM.initBMC === 'function') {
+    _boot();
+  } else {
+    var s = document.createElement('script');
+    s.src = {{ 'bmc.js' | asset_url | tojson }};
+    s.onload = _boot;
+    document.head.appendChild(s);
+  }
+})();
+</script>

@@ -131,11 +131,81 @@ class BlockRegistry:
         for key, expected_type in spec.config_schema.items():
             if key in config:
                 value = config[key]
-                if not isinstance(value, expected_type):
+                if expected_type is float:
+                    if isinstance(value, bool) or not isinstance(value, (int, float)):
+                        raise ValueError(
+                            f"Block '{block_type}' config key '{key}' must be "
+                            f"number, got {type(value).__name__}"
+                        )
+                elif expected_type is int:
+                    if isinstance(value, bool) or not isinstance(value, int):
+                        raise ValueError(
+                            f"Block '{block_type}' config key '{key}' must be "
+                            f"int, got {type(value).__name__}"
+                        )
+                elif not isinstance(value, expected_type):
                     raise ValueError(
                         f"Block '{block_type}' config key '{key}' must be "
                         f"{expected_type.__name__}, got {type(value).__name__}"
                     )
+
+        if block_type == "form-group":
+            self._validate_form_group_config(config)
+        elif block_type == "kpi-progress":
+            self._validate_kpi_progress_config(config)
+        elif block_type == "action-bar":
+            self._validate_action_bar_config(config)
+
+    @staticmethod
+    def _validate_form_group_config(config: dict[str, Any]) -> None:
+        from app.dashboard.widgets import validate_slot_config
+
+        slots = config.get("slots", [])
+        for slot in slots:
+            errors = validate_slot_config(slot)
+            if errors:
+                raise ValueError(errors[0])
+
+        edges = config.get("edges", [])
+        for edge in edges:
+            if not isinstance(edge, dict):
+                raise ValueError("Each form-group edge must be a dict")
+
+        if "submit_label" in config and not isinstance(config["submit_label"], str):
+            raise ValueError("form-group config key 'submit_label' must be str")
+        if "columns" in config:
+            cols = config["columns"]
+            if isinstance(cols, bool) or cols not in (1, 2):
+                raise ValueError("form-group config key 'columns' must be 1 or 2")
+
+    @staticmethod
+    def _validate_kpi_progress_config(config: dict[str, Any]) -> None:
+        if "target" in config and config["target"] <= 0:
+            raise ValueError("Block 'kpi-progress' config key 'target' must be > 0")
+        thresholds = config.get("thresholds")
+        if thresholds is not None:
+            for k, v in thresholds.items():
+                if isinstance(v, bool) or not isinstance(v, (int, float)):
+                    raise ValueError(
+                        f"Block 'kpi-progress' threshold '{k}' must be numeric"
+                    )
+
+    @staticmethod
+    def _validate_action_bar_config(config: dict[str, Any]) -> None:
+        buttons = config.get("buttons", [])
+        for idx, btn in enumerate(buttons):
+            if not isinstance(btn, dict):
+                raise ValueError(f"Block 'action-bar' button {idx} must be a dict")
+            label = btn.get("label")
+            action = btn.get("action")
+            if not isinstance(label, str) or not label.strip():
+                raise ValueError(
+                    f"Block 'action-bar' button {idx} requires non-empty 'label'"
+                )
+            if not isinstance(action, str) or not action.strip():
+                raise ValueError(
+                    f"Block 'action-bar' button {idx} requires non-empty 'action'"
+                )
 
     def validate_position(self, block: dict[str, Any]) -> None:
         """Validate GridStack position fields on a block dict.
@@ -174,7 +244,7 @@ class BlockRegistry:
 
 
 def _build_default_registry() -> BlockRegistry:
-    """Construct the default registry with all 10 built-in block types."""
+    """Construct the default registry with all 12 built-in block types."""
     registry = BlockRegistry()
 
     registry.register(BlockTypeSpec(
@@ -281,6 +351,34 @@ def _build_default_registry() -> BlockRegistry:
         config_schema={"text": str, "level": str, "subtitle": str, "align": str},
         default_w=12,
         default_h=2,
+    ))
+
+    registry.register(BlockTypeSpec(
+        type_name="kpi-progress",
+        label="KPI Progress",
+        icon="gauge",
+        category="data",
+        config_schema={
+            "query": str,
+            "label": str,
+            "target": float,
+            "unit": str,
+            "icon": str,
+            "color": str,
+            "thresholds": dict,
+        },
+        default_w=4,
+        default_h=2,
+    ))
+
+    registry.register(BlockTypeSpec(
+        type_name="action-bar",
+        label="Action Bar",
+        icon="mouse-pointer-click",
+        category="layout",
+        config_schema={"buttons": list, "title": str, "align": str},
+        default_w=12,
+        default_h=1,
     ))
 
     return registry

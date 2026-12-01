@@ -85,6 +85,15 @@ When you save a reference property, the edge is created as an RDF triple in the 
 
 The edge immediately appears in the **Relations** panel on the right side of the workspace (see "Browsing Relationships" below).
 
+### Creating Edges from `[[wikilinks]]` in Markdown Bodies
+
+When you save an object's Markdown body, SemPKM automatically resolves any `[[Title]]`, `[[Title|Alias]]`, or `[[iri|Title]]` wikilinks and syncs them to typed RDF edges:
+
+- If your object's SHACL shape defines a reference property (`sh:class`) matching the target object's type (and cardinality allows), SemPKM uses that typed predicate (for example, `bpkm:isAbout` when linking a Note to a Concept).
+- Otherwise, SemPKM falls back to `dcterms:references`.
+- Existing edges between the same source and target are preserved without creating duplicates.
+- If a `[[Title]]` target does not exist yet, selecting **Create Note** in the editor autocomplete or clicking the unresolved link in read view creates the Note and optionally links it in one step.
+
 ### Creating Edges via the Command API
 
 For advanced users or automation scenarios, edges can also be created programmatically through the Command API using the `edge.create` command:
@@ -149,6 +158,10 @@ Inbound edges are particularly powerful for discovering how an object is used ac
 
 > **Note:** The `rdf:type` predicate is excluded from the Relations panel since it is a classification, not a relationship between your knowledge objects.
 
+#### Unlinked Mentions
+
+Below Inbound edges, the **Unlinked Mentions** section lists other objects whose Markdown bodies or descriptions mention the current object's label/title without an existing RDF edge (excluding self and already-linked objects). Each entry shows a context snippet and a one-click **Link** button that creates the typed RDF edge and wraps the plain-text mention in `[[...]]`.
+
 ### Following Links
 
 Browsing relationships is a navigation activity. The typical pattern is:
@@ -206,7 +219,8 @@ Understanding a few design principles will help you work effectively with edges 
 
 | Task | How |
 |------|-----|
-| Create an edge | Set a reference property in an object's edit form, then save |
+| Create an edge | Set a reference property in an object's edit form, or write `[[Title]]` in a Markdown body and save |
+| Convert an unlinked mention | Click **Link** next to an entry in the Relations panel's **Unlinked Mentions** section |
 | View an object's relationships | Select the object and check the Relations panel (right column) |
 | Open a related object | Click its link in the Relations panel |
 | See all relationships visually | Open a graph view from the Views section in the Explorer |

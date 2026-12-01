@@ -40,6 +40,9 @@
     // Sidebar & user menu
     'toggle-sidebar': function () { _call('toggleSidebar'); },
     'toggle-sidebar-group': function (el) { _call('toggleSidebarGroup', el); },
+    'toggle-sidebar-submenu': function (el) { _call('toggleSidebarSubmenu', el); },
+    'toggle-developer-mode': function () { _call('toggleDeveloperMode'); },
+    'toggle-admin-nav': function () { _call('toggleAdminNav'); },
     'hide-popover': function (el) { _hidePopover(el.dataset.popoverId); },
     'open-command-palette': function (el) {
       var n = document.querySelector('ninja-keys');
@@ -172,6 +175,9 @@
     'add-multi-value': function (el) { _call('addMultiValue', el.dataset.fieldId, el.dataset.propPath, el); },
     'toggle-edge-detail': function (el) { _call('toggleEdgeDetail', el); },
     'toggle-reply-form': function (el) { _call('toggleReplyForm', el); },
+    'create-note-from-wikilink': function (el) { _call('createNoteFromWikilink', el); },
+    'dismiss-wikilink-create-popover': function () { _call('dismissWikilinkCreatePopover'); },
+    'link-unlinked-mention': function (el) { _call('linkUnlinkedMention', el); },
 
     // Lint
     'jump-to-field': function (el) { _call('jumpToField', el.dataset.path); },
@@ -236,6 +242,23 @@
       else if (typeof c[op] === 'function') c[op](el);
     },
     'open-quick-capture': function () { _call('openQuickCapture'); },
+    'open-daily-note': function () { _call('openTodayDailyNote'); },
+    'daily-note-prev': function (el) { _call('navigateDailyNote', el.dataset.date, 'prev'); },
+    'daily-note-next': function (el) { _call('navigateDailyNote', el.dataset.date, 'next'); },
+    'open-paper-import': function () { _call('openPaperImport'); },
+    'install-research-model': function (el) { _call('installResearchModel', el); },
+    'toggle-paper-reader': function (el) { _call('togglePaperReader', el.dataset.safeId, el.dataset.iri); },
+    'research-reader-subview': function (el) { _call('switchReaderSubview', el.dataset.safeId, el.dataset.subview); },
+    'research-extract-mode': function (el) { _call('switchExtractMode', el.dataset.safeId, el.dataset.mode); },
+    'research-use-selection': function (el) { _call('useSelectionAsQuote', el.dataset.safeId); },
+    'research-prefill-evidence': function (el) {
+      var sid = el.dataset.safeId;
+      if (!sid) {
+        var split = el.closest('.research-reader-split');
+        if (split) sid = split.dataset.safeId || '';
+      }
+      _call('prefillEvidenceForClaim', sid, el.dataset.claimIri);
+    },
     'create-canvas-session': function () { _call('_createCanvasSession'); },
     'open-canvas-session': function (el) { _call('openCanvasTab', el.dataset.sessionId, el.dataset.sessionName); },
     'rename-canvas-session': function (el) { _call('_renameCanvasSession', el.dataset.sessionId, el.dataset.sessionName); },
@@ -266,6 +289,10 @@
     'graph-fit': function () {
       if (SemPKM._sempkmGraph && typeof SemPKM._sempkmGraph.fit === 'function') SemPKM._sempkmGraph.fit();
     },
+    'graph-3d-fit': function () {
+      var fg = SemPKM._sempkmGraph3D || window._sempkmGraph3D;
+      if (fg && typeof fg.zoomToFit === 'function') fg.zoomToFit(500);
+    },
     'toggle-graph-icons': function () { _call('_toggleGraphIcons'); },
     'undo-event': function (el) { _call('sempkmUndoEvent', el.dataset.eventIri, el); },
     'emit-dashboard-context': function (el) { _call('emitDashboardContext', el.dataset.iri, el); },
@@ -274,6 +301,11 @@
       _call('selectReference', el.dataset.fieldId, el.dataset.iri, el.dataset.label, idx);
     },
     'select-tag-suggestion': function (el) {
+      var chipWidget = el.closest('.bw-tag-chips-widget');
+      if (chipWidget) {
+        _call('_bwSelectTagSuggestion', el);
+        return;
+      }
       var field = el.closest('.tag-autocomplete-field');
       if (field) {
         var input = field.querySelector('input[type="text"]');
@@ -301,6 +333,23 @@
     'remove-property-row': function (el) { _call('removePropertyRow', el.dataset.rowId); },
     'toggle-all-sections': function (el) { _call('toggleAllSections', el); },
     'submit-form-group': function (el) { _call('_submitFormGroup', el.closest('.form-group-block')); },
+    'fg-add-row': function (el) { _call('_fgAddRow', el); },
+    'fg-remove-row': function (el) { _call('_fgRemoveRow', el); },
+    'bw-step-number': function (el) { _call('_bwStepNumber', el); },
+    'bw-select-pill': function (el) { _call('_bwSelectPill', el); },
+    'bw-select-rating': function (el) { _call('_bwSelectRating', el); },
+    'bw-select-swatch': function (el) { _call('_bwSelectSwatch', el); },
+    'bw-date-today': function (el) { _call('_bwDateToday', el); },
+    'bw-clear-reference': function (el) { _call('_bwClearReference', el); },
+    'bw-add-chip': function (el, evt) {
+      if (evt && typeof evt.preventDefault === 'function') evt.preventDefault();
+      _call('_bwAddChip', el);
+    },
+    'bw-remove-chip': function (el) { _call('_bwRemoveChip', el); },
+    'bw-markdown-tab': function (el) { _call('_bwMarkdownTab', el); },
+    'bw-markdown-format': function (el) { _call('_bwMarkdownFormat', el); },
+    'action-bar-trigger': function (el) { _call('_actionBarTrigger', el); },
+    'export-dashboard-rdf': function (el) { _call('_exportDashboardRdf', el.dataset.dashboardId, el.dataset.format); },
     'reload-page': function () { window.location.reload(); },
     'history-back': function () { window.history.back(); },
     'navigate-url': function (el) { if (el.dataset.url) window.location.href = el.dataset.url; },
@@ -374,6 +423,7 @@
     },
     'config-selector': function (el) { _call('onConfigSelectorChange', el); },
     'graph-layout': function (el) { _call('changeLayout', el.value); },
+    'graph-3d-layout': function (el) { _call('changeLayout3D', el.value); },
     'mount-strategy': function (el) { _call('mountStrategyChanged', el.value); },
     'mount-scope': function (el) { _call('mountScopeChanged', el.value); },
     'apply-lint-preset': function (el) { _call('applyLintPreset', el.value); },
@@ -394,12 +444,15 @@
       var target = el.dataset.targetId ? document.getElementById(el.dataset.targetId) : null;
       if (target) target.textContent = (el.files && el.files[0]) ? el.files[0].name : '';
     },
+    'bw-toggle-sync': function (el) { _call('_bwToggleSync', el); },
+    'bw-color-native': function (el) { _call('_bwColorNative', el); },
     'call': function (el, evt) { _invokeDeclarative(el, evt, el.dataset.changeFn || el.dataset.fn); }
   };
 
   // --- Built-in Input Actions ---
   var inputActions = SemPKM.inputActions = SemPKM.inputActions || {
     'filter-graph': function (el) { _call('filterGraph', el.value); },
+    'filter-graph-3d': function (el) { _call('filterGraph3D', el.value); },
     'catalog-filter': function (el) {
       var q = (el.value || '').toLowerCase();
       document.querySelectorAll('.catalog-card').forEach(function (c) {
@@ -410,6 +463,7 @@
     'sanitize-slug': function (el) {
       el.value = el.value.toLowerCase().replace(/[^a-z0-9-]/g, '');
     },
+    'bw-slider-sync': function (el) { _call('_bwSliderSync', el); },
     'call': function (el, evt) { _invokeDeclarative(el, evt, el.dataset.inputFn || el.dataset.fn); }
   };
 
@@ -418,6 +472,8 @@
     'create-shared-graph': function (el, evt) { _call('submitCreateSharedGraph', evt); },
     'invite-shared-graph': function (el, evt) { _call('submitInvite', evt, el.dataset.graphId); },
     'mount-submit': function (el, evt) { _call('mountSubmitForm', evt); },
+    'research-create-claim': function (el, evt) { _call('submitReaderClaim', el, evt); },
+    'research-create-evidence': function (el, evt) { _call('submitReaderEvidence', el, evt); },
     'confirm-submit': function (el, evt) {
       if (!window.confirm(el.dataset.confirmMessage || 'Are you sure?')) {
         evt.preventDefault();
@@ -476,6 +532,11 @@
   document.addEventListener('keydown', function (evt) {
     var el = evt.target;
     if (!el || !el.getAttribute) return;
+    if (evt.key === ',' && el.classList && el.classList.contains('bw-chip-input')) {
+      evt.preventDefault();
+      _call('_bwAddChip', el);
+      return;
+    }
     if (evt.key === 'Enter' && el.dataset && el.dataset.enterAction) {
       var enterHandler = actions[el.dataset.enterAction];
       if (typeof enterHandler === 'function') enterHandler(el, evt);
@@ -589,7 +650,13 @@
       });
       document.body.addEventListener('htmx:configRequest', function (evt) {
         var el = evt.detail && evt.detail.elt;
-        if (!el || !el.dataset) return;
+        if (!el) return;
+        if (evt.detail.path && evt.detail.path.indexOf('/browser/tag-suggestions') !== -1) {
+          if (el.classList && el.classList.contains('bw-chip-input')) {
+            evt.detail.parameters = { q: el.value || '' };
+          }
+        }
+        if (!el.dataset) return;
         if (el.dataset.htmxSerializeProps === 'create') {
           _call('serializeProperties');
           var inp = document.getElementById('ccf-properties');

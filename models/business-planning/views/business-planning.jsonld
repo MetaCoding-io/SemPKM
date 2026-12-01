@@ -393,6 +393,14 @@
       "sempkm:sparqlQuery": "SELECT ?s ?title ?leanSectionType ?leanSectionContent WHERE { ?s a <urn:sempkm:model:business-planning:LeanCanvasSection> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:business-planning:leanSectionType> ?leanSectionType } . OPTIONAL { ?s <urn:sempkm:model:business-planning:leanSectionContent> ?leanSectionContent } }",
       "sempkm:columns": "title,leanSectionType,leanSectionContent",
       "sempkm:sortDefault": "leanSectionType"
+    },
+    {
+      "@id": "bp:view-leancanvas-section-bmc",
+      "@type": "sempkm:ViewSpec",
+      "rdfs:label": "Lean Canvas",
+      "sempkm:targetClass": { "@id": "bp:LeanCanvasSection" },
+      "sempkm:rendererType": "bmc",
+      "sempkm:sparqlQuery": "SELECT ?s ?title ?leanSectionType ?leanSectionContent ?canvas WHERE { ?s a <urn:sempkm:model:business-planning:LeanCanvasSection> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:business-planning:leanSectionType> ?leanSectionType } . OPTIONAL { ?s <urn:sempkm:model:business-planning:leanSectionContent> ?leanSectionContent } . OPTIONAL { ?s <urn:sempkm:model:business-planning:belongsToLeanCanvas> ?canvas } }"
     }
   ]
 }

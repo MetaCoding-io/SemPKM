@@ -51,14 +51,14 @@
                     </label>
 
                     <div class="setup-domain-input-wrap" id="domain-input-wrap" hidden>
-                        <label for="domain-input" class="sr-only">Your domain</label>
+                        <label for="domain-input" class="sr-only">Your domain or namespace URI</label>
                         <input type="text" id="domain-input"
                                class="setup-domain-input"
-                               placeholder="sempkm.example.com"
-                               aria-label="Your domain (without https://)"
+                               placeholder="sempkm.example.com or https://example.org/kb/"
+                               aria-label="Your domain or namespace URI"
                                autocomplete="off"
                                spellcheck="false">
-                        <span class="setup-domain-hint">No <code>https://</code> prefix — just the hostname.</span>
+                        <span class="setup-domain-hint">Enter a hostname (e.g. <code>sempkm.example.com</code>) or full HTTP/HTTPS namespace URI (e.g. <code>https://example.org/kb/</code>).</span>
                     </div>
 
                     <label class="setup-radio-card" for="mode-later">
@@ -91,6 +91,12 @@
                     <div class="form-group">
                         <label for="setup-email">Email (optional)</label>
                         <input type="text" id="setup-email" placeholder="owner@localhost">
+                    </div>
+                    <div class="form-group setup-seed-option">
+                        <label class="setup-checkbox-label" for="setup-include-seed">
+                            <input type="checkbox" id="setup-include-seed" checked>
+                            <span>Include starter sample data (Notes, Projects, People, Tasks)</span>
+                        </label>
                     </div>
                     <div class="setup-step2-buttons">
                         <button type="button" class="setup-back-btn" id="setup-back-btn">Back</button>

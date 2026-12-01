@@ -1,12 +1,11 @@
 # SemPKM Codebase Guide
 
-**Last updated:** 2026-11-29
+**Last updated:** 2026-11-30
 
 > **Keeping this file honest:** when a milestone adds a backend module, a top-level
-> directory, a Mental Model, or a Compose stack, update this file (and the
-> `.planning/codebase/` deep-dives) in the same change. Sanity-check the module
-> list against `ls backend/app` — this map intentionally avoids exact file/line
-> counts because those rot fastest.
+> directory, a Mental Model, or a Compose stack, update this file in the same change.
+> Sanity-check the module list against `ls backend/app` — this map intentionally avoids
+> exact file/line counts because those rot fastest.
 
 ## Overview
 
@@ -26,6 +25,7 @@ SemPKM/
 │   ├── app/                       # Application package (~39 modules, see tables below)
 │   ├── migrations/                # Alembic SQL migrations
 │   ├── ontologies/                # Bundled base ontologies (gist)
+│   ├── sdk/                       # sempkm-app-sdk package (App incl. @app.on_settings_changed, AppContext, CommandClient incl. get_body_hash/set_body/BodyConflictError/idempotency_key, GraphClient, StateClient via /api/apps/{app_id}/state, SettingsClient, HttpClient)
 │   └── pyproject.toml             # Python dependencies
 ├── frontend/                      # Nginx static server + auth pages
 │   ├── static/css/                # CSS (theme tokens, workspace, per-view styles)
@@ -43,11 +43,11 @@ SemPKM/
 ├── models/                        # Mental Model bundles (see Mental Models below)
 ├── config/rdf4j/                  # RDF4J repository config (TTL)
 ├── docs/guide/                    # User guide (50+ markdown chapters + HTML viewer)
+├── docs/research/                 # Architecture & domain research notes
 ├── e2e/                           # Playwright E2E tests (tests/, fixtures/, helpers/, scripts/)
-├── scripts/                       # Dev utilities (reset-instance.sh, ...)
-├── .gsd/                          # Milestone/requirements tracking (PROJECT.md is the
-│                                  #   up-to-date architecture snapshot)
-├── .planning/codebase/            # Deep-dive architecture docs (see references below)
+├── scripts/                       # Dev utilities (worktree.py, render_backlog.py, ...)
+├── .meta/                         # Active AI manager backlog & dashboard (backlog.json, MANAGER.md, dashboard.html)
+├── .gsd/                          # Historical OpenGSD milestones (M001–M056, complete) & design docs
 ├── docker-compose.yml             # Dev stack (see Docker Stacks below for the others)
 ├── docker-compose.{test,test-ollama,demo,cloud,federation-test}.yml
 └── Caddyfile.cloud / Caddyfile.demo
@@ -63,8 +63,8 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 
 | Module | Purpose |
 |--------|---------|
-| `main` | App factory, lifespan startup, router registration |
-| `config` | Pydantic BaseSettings (env vars) |
+| `main` | App factory, lifespan startup, router registration, deferred starter model/seed orchestration |
+| `config` | Pydantic BaseSettings (`env` > `data/.instance-config.json` > defaults) |
 | `dependencies` | FastAPI DI functions (pull from `app.state`) |
 | `db` | SQLAlchemy engine, async session, Base model |
 | `rdf` | IRI minting, JSON-LD parsing, namespace definitions |
@@ -77,18 +77,18 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 
 | Module | Purpose |
 |--------|---------|
-| `commands` | Write command API (single `POST /api/commands` endpoint): router, dispatcher, typed handlers, atomic `@slot:` batches |
-| `events` | Event store: immutable named graphs + current-state materialization, diff/undo support, unified multiplexed SSE bus (`events/stream.py` → `/api/events/stream`) |
+| `commands` | Write command API (`POST /api/commands`, `POST /api/commands/bulk`, `GET /api/commands/body-hash`, `/api/commands/grants/*`): non-empty batch validation, optional per-principal `Idempotency-Key` / `idempotency_key` deduplication (`200` `idempotent_replay`, `409 Conflict` on payload mismatch with RDF4J fallback), server-side SHACL-constrained command grants (`commands/grants.py`, `028_agent_grants_and_budgets.py` — command type, target graph, `sh:targetClass` SPARQL check, permitted predicates, reversible effect class, delegator, expiry, atomic SQLite budget decrement, `/api/commands/grants` CRUD & `/api/commands/grants/provenance`), configurable service rate-limit tier, router, dispatcher with SHACL property-shape coercion (`ShapesService`) and `@slot:` batch type tracking + same-batch `object.delete` pending-insert pruning, typed handlers (`object.create` with optional deterministic `iri`, `object.upsert`, `object.patch`, `object.delete` with reversible triple snapshot & edge cascade, `body.set` & `body.diff` with optional `expected_hash` / `if_match` SHA-256 optimistic concurrency returning `409 Conflict`, `edge.create`, `edge.patch`), atomic `@slot:` batches |
+| `events` | Event store: immutable named graphs with monotonic `sempkm:sequence` (`xsd:integer`) hydrated on startup + W3C PROV-O dual-write (`prov:Activity`, `prov:wasAssociatedWith`, `prov:actedOnBehalfOf`, `prov:hadPlan`) + current-state materialization, tie-safe `(sequence, event_iri)` cursor pagination and delegated provenance surfacing (`EventQueryService`), diff/undo support, rebuildable SQLite outbox (`events/outbox.py`, `events/outbox_router.py` → `/api/events/outbox/*`, `027_event_outbox.py`), unified multiplexed SSE bus (`events/stream.py` → `/api/events/stream`) |
 
 ### Services and Knowledge
 
 | Module | Purpose |
 |--------|---------|
-| `services` | Domain service singletons: labels, shapes, webhooks, settings, search (Lucene), LLM connection, marketplace registry, ops log, email, icons, prefixes |
-| `models` | Mental Model loader, registry, manifest validation, bundled-model discovery |
-| `views` | ViewSpec service + paginated SPARQL query execution for all view renderers |
+| `services` | Domain service singletons: labels, shapes (`nodeKind` extraction, merged `get_property_shapes_for_type(s)`), validation (with `ont_graph` + inferred graph), webhooks, settings, search (Lucene), LLM connection, marketplace registry, ops log, email, icons, prefixes |
+| `models` | Mental Model loader, registry, manifest validation, bundled-model discovery, versioned data migrations (`migrations.py`) |
+| `views` | ViewSpec service + paginated SPARQL query execution for all view renderers (including compact Cards metadata, Folgezettel parser/forest builder in `views/folgezettel.py` for the `tree` Zettel Tree Viewer + `/browser/views/tree/{spec_iri,detail}`, and custom model renderer routes `/browser/views/{quadrant,bmc,okr,decision-matrix}/{spec_iri}` with `LeanCanvasSection` support) |
 | `validation` | Background SHACL validation queue (asyncio worker) |
-| `inference` | OWL 2 RL forward-chaining inference engine |
+| `inference` | OWL 2 RL forward-chaining inference engine (`owlrl` default + experimental SPARQL-RL compiler/fixpoint engine in `sparql_rl.py` + `POST /api/inference/benchmark` parity/latency dry-run) |
 | `lint` | Structured SHACL lint results (paginated API, SSE stream) |
 | `ontology` | Ontology viewer endpoints: TBox class graph/tree, ABox, RBox, user-created classes |
 
@@ -96,37 +96,39 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 
 | Module | Purpose |
 |--------|---------|
-| `auth` | Passwordless magic-link auth, sessions, roles (owner/member), teams |
+| `auth` | Passwordless magic-link auth, sessions, roles (owner/member), teams, `AgentPrincipal` / `CommandGrant` models, agent Bearer tokens & JWT verification, configurable `slowapi` service rate-limit tier |
 | `indieauth` | IndieAuth OAuth2 provider (authorization code + PKCE) |
 | `webid` | WebID profile (username, Ed25519 keys, link management, public page) |
-| `federation` | Instance-to-instance federation: shared graphs, WebFinger, LDN inbox, RFC 9421 HTTP Message Signatures, RDF Patch sync (see [user guide ch. 50](docs/guide/50-federation.md)) |
+| `federation` | Instance-to-instance Shared Graphs & Collaboration: shared named graphs (`SHARED GRAPHS` / `COLLABORATION`), WebFinger, LDN inbox (`INBOX`), RFC 9421 HTTP Message Signatures, RDF Patch sync via `/api/federation/*` (distinct from Admin SPARQL Remote Endpoints; see [user guide ch. 50](docs/guide/50-federation.md)) |
 
 ### UI Routers
 
 | Module | Purpose |
 |--------|---------|
-| `browser` | Main IDE-style workspace (nav tree, object tabs, forms, views, lint, explorer configs) plus Workspace Home, Quick Capture & object suggest (`browser/quickwins.py`: `/browser/home`, `/browser/quick-capture`, `/api/objects/suggest`) |
-| `admin` | Admin portal (models + marketplace, webhooks, users, teams, API keys, applications, federation SPARQL-endpoint allowlist) |
+| `browser` | Main IDE-style workspace (nav tree, object tabs, SHACL-typed `create_object`/`save_object` forms, views, lint, explorer configs) plus Workspace Home, Quick Capture, Daily Notes, Research Workflow, editor image attachments, object suggest & PKM Part 2 wikilink/embed/tooltip/unlinked-mentions endpoints (`browser/quickwins.py`: `/browser/home`, `/browser/quick-capture`, `/api/objects/suggest`; `browser/daily_notes.py`: `/browser/daily-notes/*`; `browser/research.py`: `/browser/research/{import,import/preview,paper/pdf,reader,paper-panel,claims,evidence}`; `browser/attachments.py`: `/browser/attachments/{upload,{id}/{filename}}`; `browser/objects.py` + `browser/_wikilinks.py` + `browser/_bp_inline.py`: `/browser/objects/{iri}/body` edge sync, `/browser/objects/{iri}/history`, `/browser/objects/{iri}/history/restore`, `/browser/objects/body-template`, `/browser/wikilinks/create-note`, `/browser/embed/note`, `/browser/tooltip/{iri}`, `/browser/relations/{iri}`, `/browser/relations/link-mention`, inline Business Planning container views for all 15 frameworks) |
+| `admin` | Admin portal (models + marketplace with optional `skip_seed`, webhooks, users, teams, API keys/tokens, applications, SPARQL Remote Endpoints allowlist at `/admin/federation`) |
 | `shell` | Top-level navigation pages, Docs & Tutorials hub (`GUIDE_SECTIONS` chapter registry) |
 | `debug` | SPARQL console, command executor (dev only) |
-| `api` | External API surface: well-known discovery, types/shapes/context-query endpoints |
+| `api` | External API surface: well-known discovery, types/shapes/context-query endpoints, first-run instance setup (`setup_routes.py` supporting bare hostnames and HTTP/HTTPS namespace path URIs) |
 
 ### Features
 
 | Module | Purpose |
 |--------|---------|
 | `canvas` | Spatial Canvas 2.1 workspace (`backend/app/canvas/`): `router.py` (save/load, sessions, enrichment, SSE AI Convo, JSON Canvas, htmx live blocks), `service.py` (user-settings persistence + revision conflict checks), `schemas.py` (Pydantic document/node/edge/frame models), `convo.py` (streaming AI Convo Note turn engine + `<canvas_ops>` parser), `jsoncanvas.py` (lossless Obsidian JSON Canvas 1.0 export/import), `rdf_sync.py` (first-class `sempkm:Canvas` RDF backlink sync) |
-| `dashboard` | DashboardSpec CRUD + GridStack dashboard builder/renderer |
+| `dashboard` | DashboardSpec CRUD + GridStack dashboard builder/renderer, 12-widget SHACL block-form library (`widgets.py`), `kpi-progress` / `action-bar` / repeatable `form-group` blocks, and lossless Turtle/JSON-LD RDF codec (`rdf_codec.py`) |
 | `workflow` | WorkflowSpec CRUD + step-by-step workflow runner/builder |
-| `apps` | App platform: manifest validation, subprocess lifecycle manager, scheduler, proxy, tokens, admin routes |
+| `apps` | App platform: manifest validation (`AppSettingDef`), subprocess lifecycle manager, scheduler, proxy (`invoke_lifecycle`), tokens, per-app JWT state API (`/api/apps/{app_id}/state`), platform-rendered app settings UI & JSON API (`/admin/apps/{app_id}/settings`, `/api/apps/{app_id}/settings`, `settings_service.py` + `settings-changed` lifecycle/webhook hooks), admin routes |
 | `copilot` | AI Copilot chat — natural-language SPARQL generation and execution |
-| `obsidian` | Obsidian vault import (ZIP upload, scan, streaming progress) |
+| `mcp` | Model Context Protocol (MCP) JSON-RPC 2.0 server (`stdio`, `POST /api/mcp`, `GET /api/mcp/sse` + `POST /api/mcp/messages`) exposing 12 typed tools & `sempkm://` resources with role/scope enforcement and read-only SPARQL guard |
+| `obsidian` | Obsidian vault import (ZIP upload, scan, frontmatter date sanitization, two-pass executor, streaming progress) |
 | `notion` | Notion workspace ZIP import (scanner, models, router) |
 | `rdf_import` | Generic RDF data import: format detection, parsing, subject extraction |
-| `vfs` | Virtual filesystem / WebDAV (file browser, collections, resources) |
+| `vfs` | Virtual filesystem / WebDAV (`backend/app/vfs/`: file browser, collections, resources, write auth & read-only guards, pluggable/template mount strategies, Markdown+frontmatter `.zip` vault & mount export via `export.py`) |
 | `context` | Context awareness: user location/activity/time tracking (feeds mobile + overlay) |
 | `persona` | Workspace persona management (named layout/sidebar/explorer configurations) |
 | `favorites` | Starred objects (SQLAlchemy model) |
+| `hypothesis` | Hypothes.is Web & PDF annotation integration (`backend/app/hypothesis/`: async `httpx` client with incremental pagination + SSRF guard, encrypted per-user config in `UserSetting`, offline fixture sync, W3C `oa:Annotation` / `oa:TextQuoteSelector` / `oa:TextPositionSelector` RDF mapping via `object.upsert` + `sempkm:hypothesisId` dedup, URL/DOI/arXiv auto-linking to `res:Paper`/`zk:Source`/`schema:Article`, one-click Promote to Claim/Evidence) |
 | `task_templates` | RDF-backed reusable task template CRUD |
 | `monitoring` | PostHog error middleware (captures 5xx exceptions) |
 | `health` | Health check endpoint (`GET /api/health`) |
@@ -135,19 +137,19 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 
 ## Frontend Assets
 
-Vanilla JS modules under `frontend/static/js/` (IIFE, `window.SemPKM` namespace), bundled with esbuild (`frontend/build.js`) into a lean `core-vendor.js` base bundle plus manifest-hashed `/assets/` chunks — no SPA framework. Heavy vendor libraries (Cytoscape, GridStack, CodeMirror, Yasgui, Chart.js, etc.) are split out of `core-vendor.js` and fetched on demand by `lazy-loader.js`. Grouped by area:
+Vanilla JS modules under `frontend/static/js/` (IIFE, `window.SemPKM` namespace), bundled with esbuild (`frontend/build.js`) into a lean `core-vendor.js` base bundle plus manifest-hashed `/assets/` chunks — no SPA framework. Heavy vendor libraries (Cytoscape `vendor-graph`, 3d-force-graph/Three.js `vendor-graph-3d`, GridStack, CodeMirror, Yasgui, Chart.js, etc.) are split out of `core-vendor.js` and fetched on demand by `lazy-loader.js`. Grouped by area:
 
 | Area | Files |
 |------|-------|
 | Core & Stage 1 primitives | `core-vendor.js` (esbuild bundle built by `frontend/build.js`), `lazy-loader.js` (on-demand vendor chunk loader), `island-host.js` (`<sempkm-island>` lifecycle + `AbortSignal`/resize/visibility), `command-client.js` (`SemPKM.command` + `@slot:` batches + Undo toasts + draft recovery), `ui-chrome.js` (top-layer toast stack, native `<dialog>` confirm/prompt, popovers, htmx error boundary), `event-bus.js` (cross-tab leader-elected SSE bus over `/api/events/stream`) |
 | Bootstrap & shared | `app.js`, `api-fetch.js`, `auth.js`, `cleanup.js`, `favicon-active.js`, `sempkm-shims.js`, `dropdown-dismiss.js`, `posthog.js`, `theme.js` |
-| Workspace shell | `workspace.js`, `workspace-layout.js` (Dockview, deep links, closed-tab recovery), `quick-capture.js` (`Alt+N` / `+ Capture` modal), `sidebar.js`, `named-layouts.js`, `explorer-config.js`, `context-indicator.js`, `tutorials.js` |
-| Editing | `editor.js` (writing-surface CodeMirror 6 + command dispatch), `markdown-render.js` (marked.js + DOMPurify), `recurrence-editor.js`, `column-prefs.js` |
-| View renderers | `graph.js` (Cytoscape), `kanban.js`, `calendar.js`, `okr.js`, `bmc.js`, `quadrant.js`, `decision-matrix.js` |
+| Workspace shell | `workspace.js` (Click-to-Edit body, Edit Properties sheet, Per-Object History sheet & restore, and per-type body template override controllers, `#lint-content` SSE refresh via `eventBus`), `workspace-layout.js` (Dockview, deep links, closed-tab recovery), `quick-capture.js` (`Alt+N` / `+ Capture` modal), `daily-notes.js` (`Alt+D` Daily Notes + prev/next nav), `research-workflow.js` (DOI/arXiv/PDF Paper Auto-Import modal + Split-Pane Paper Reader), `sidebar.js` (48px icon rail default, `Alt+Shift+\` toggle, Admin/Developer visibility & Import submenu), `named-layouts.js`, `explorer-config.js`, `context-indicator.js`, `tutorials.js` (Driver.js tours + persona walkthroughs registry, `?tour=` dispatcher, Docs page picker) |
+| Editing | `editor.js` (writing-surface CodeMirror 6 + `[[wikilink]]` autocomplete with "Create Note" + image drag-and-drop & paste upload + command dispatch), `markdown-render.js` (marked.js + DOMPurify + `[[wikilink]]` resolution/"Create Note" popover + `![[embed]]` transclusion with cycle/depth guard), `recurrence-editor.js`, `column-prefs.js` |
+| View renderers | `graph.js` (Cytoscape with Explorer-matched colors, side halo labels, hover/selection edge labels, auto-fit, Claims/Evidence Argument layout), `graph-3d.js` (WebGL 3D force graph via lazy `vendor-graph-3d`), `tree-view.js` (Zettel Tree Viewer with Folgezettel chain highlight, detail pane, Train focus mode, drag-to-reparent subtree renumbering, `+ child`/`+ sibling` quick-create, and WAI-ARIA keyboard navigation), `timeline.js` (Frappe Gantt with per-container listener isolation & DOM-disconnect cleanup, bar-click tab/right-pane open, drag reschedule, hover tooltips), `kanban.js`, `calendar.js`, `okr.js`, `bmc.js`, `quadrant.js`, `decision-matrix.js` |
 | Spatial Canvas 2.1 | `canvas.js` (island bootstrap shell) + 12 modular files under `frontend/static/js/canvas/`: `canvas-state.js`, `canvas-viewport.js`, `canvas-edges.js`, `canvas-nodes.js`, `canvas-embeds.js`, `canvas-engine.js`, `canvas-lod.js`, `canvas-frames.js`, `canvas-mindmap.js`, `canvas-promote.js`, `canvas-convo.js`, `canvas-interop.js` |
-| Feature panels | `ontology-graph.js` (TBox graph), `federation.js` (collab/inbox panels), `copilot.js`, `sparql-console.js`, `vfs-browser.js`, `settings.js` |
+| Feature panels | `ontology-graph.js` (TBox graph), `federation.js` (collab/inbox panels), `copilot.js`, `sparql-console.js`, `vfs-browser.js`, `vfs-mounts.js`, `settings.js` |
 
-CSS under `frontend/static/css/` follows the same split: base (`style.css`, `theme.css` — light/dark tokens), workspace (`workspace.css`, `workspace-home.css`, `dockview-sempkm-bridge.css`, `forms.css`, `views.css`), and one file per feature panel/renderer (`canvas.css`, `federation.css`, `copilot.css`, `explorer-config.css`, `okr.css`, `bmc.css`, `quadrant.css`, `decision-matrix.css`, `context-indicator.css`, `import.css`, `vfs-browser.css`, `settings.css`).
+CSS under `frontend/static/css/` follows the same split: base (`style.css`, `theme.css` — light/dark tokens), workspace (`workspace.css`, `workspace-home.css`, `dockview-sempkm-bridge.css`, `forms.css`, `views.css`), and one file per feature panel/renderer (`canvas.css`, `federation.css`, `copilot.css`, `explorer-config.css`, `okr.css`, `bmc.css`, `quadrant.css`, `decision-matrix.css`, `tree-view.css`, `context-indicator.css`, `import.css`, `research-workflow.css`, `vfs-browser.css`, `vfs-mounts.css`, `settings.css`).
 
 ---
 
@@ -158,7 +160,8 @@ Jinja2 templates under `backend/app/templates/` (rendered full-page or as htmx f
 ```
 backend/app/templates/
 ├── base.html / base_embed.html   # Base layouts (htmx, CDN scripts, sidebar)
-├── admin/        # Admin portal (models, marketplace, webhooks, users, apps, federation endpoints)
+├── admin/        # Admin portal (models, marketplace, webhooks, users, apps, SPARQL remote endpoints)
+├── apps/         # Platform-rendered app settings UI (settings.html, _settings_form.html)
 ├── browser/      # Workspace: nav tree, object tabs, views, lint, canvas, dashboards,
 │                 #   workflows, ontology viewer, federation panels (largest group)
 ├── components/   # Shared partials (_sidebar.html, _tabs.html)
@@ -184,22 +187,25 @@ Mental Models are pluggable domain schemas containing:
 - `views/` — ViewSpec definitions for the view renderers (JSON-LD)
 - `seed/` — Seed data objects (JSON-LD)
 - `README.md` — Markdown documentation (`entrypoints.docs`, or root `README.md` by convention); rendered on the admin model detail page's Documentation tab, served at `GET /api/models/{id}/docs`, and mirrored into the user guide as `docs/guide/model-{id}.md` by `scripts/sync-model-docs.py` (generated files; the pre-commit hook and `test_model_docs.py` reject stale mirrors)
+- `migrations/{version}.yaml` — optional declarative data migrations named for the version they upgrade *to*
 - optionally dashboards, workflows, and rules
 
 **Bundled models** (`models/`, mounted read-only at `/app/models/`):
 
 | Model | Domain |
 |-------|--------|
-| `basic-pkm` | Starter PKM: Notes, Projects, Concepts, Persons |
+| `basic-pkm` | Starter PKM: Notes, Projects, Concepts, Persons, Tasks, Events (with `wgs84:lat`/`wgs84:long` map seed pins) |
 | `zettelkasten` | Zettelkasten note-taking (fleeting/literature/permanent notes) |
 | `research` | Research workflow (papers, claims, research questions) |
 | `crm` | Contacts, companies, deals, interactions |
-| `business-planning` | OKRs, Business Model Canvas, decision matrices |
+| `business-planning` | 15 strategic frameworks: 6 Quadrant matrices, Business Model & Lean Canvases, OKRs, Decision Matrices, Porter's Five Forces, PESTLE, Balanced Scorecard, RACI Matrix, and Value Chain (with inline container read views) |
 | `ppv` | Pillars–Pipelines–Vaults personal productivity |
 | `rss-feeds` | Types backing the RSS Reader app |
 | `media-scheduler` | Types backing the Media Scheduler app |
 
-Models install via the admin UI (bundled catalog card grid) or from the **remote marketplace** (`MarketplaceRegistryService`: JSON registry + SHA-256-verified `.tar.gz` archives, version checking, downloads to `/app/data/models/`). Each model's artifacts land in named graphs: `urn:sempkm:model:{id}:ontology`, `:shapes`, `:views`, `:seed`.
+Models install via the admin UI (bundled catalog card grid, path form, or remote **Marketplace** `MarketplaceRegistryService` with SHA-256-verified `.tar.gz` archives to `/app/data/models/`) or `POST /api/models/install`, with seed data materialized by default unless `skip_seed=True` (`include_seed=False`). Each model's artifacts land in named graphs: `urn:sempkm:model:{id}:ontology`, `:shapes`, `:views`, `:seed`.
+
+**Upgrades.** Versioned Mental Model upgrades (`backend/app/models/migrations.py`, `ModelService.plan_upgrade()` / `upgrade()` / `rollback_migration()`) run declarative `migrations/{version}.yaml` steps with dry-run previews, `sempkm:appliedMigration` provenance in the EventStore, and rollback controls on the Admin Model Detail **Migrations** tab.
 
 ---
 
@@ -214,7 +220,7 @@ Playwright specs under `e2e/tests/`, grouped by numbered directory (55+ director
 | `18`–`23` | Federation (UI + two-instance sync), explorer modes, favorites/tags/VFS explorer, comments, ontology viewer, class creation |
 | `24`–`30` | Tag hierarchy, browser extension, ops log, mental models + marketplace, event log, body diff, personas, API surface, app platform |
 | `31`–`47` | Sync apps (Linear, GitHub, Jira, Monday, Asana, Todoist, Google/Outlook/CalDAV calendars), RSS reader, business planning, dashboard blocks, copilot, PPV |
-| `50`–`99` | Hosted demo, browser history, media scheduler, Notion import, Workspace Home & Quick Capture (`61-workspace-home-capture/`), rate limiting |
+| `50`–`99` | Hosted demo, browser history, media scheduler, Notion import, Workspace Home & Quick Capture (`61-workspace-home-capture/`), strict CSP (`62-csp-strict/`), Daily Notes (`63-daily-notes/`), PKM Part 2 (`64-pkm-part2/`), Agents Phase 0 (`68-agents-phase0/`), Block Forms & Widgets (`71-block-forms/`), rate limiting |
 | `screenshots/` | Marketing + guide screenshot capture (`capture.spec.ts`, `canvas-v2-capture.spec.ts`, `walkthrough-capture.spec.ts`) |
 
 **Run:** `cd e2e && npx playwright test --project=chromium` against the test stack (`docker compose -f docker-compose.test.yml up -d --build`, sequential, 1 worker). Federation specs need the federation stack (`--project=federation`).
@@ -249,7 +255,7 @@ Browser JS (editor.js)
 nginx (port 4000) --> proxy_pass --> FastAPI (port 8000)
   |
   v
-commands/router.py --> dispatcher.py --> handlers/{command}.py
+commands/router.py --> dispatcher.py (ShapesService lookup) --> handlers/{command}.py
   |  Returns Operation (data_triples + materialize_inserts)
   v
 events/store.py EventStore.commit()
@@ -304,19 +310,13 @@ HTML response (hx-swap into DOM)
 - **New platform app:** `apps/{id}/manifest.yaml` + entrypoint; install via Admin > Applications
 - **New user guide chapter:** the chapter list lives in THREE places — `docs/guide/README.md`, `docs/guide/index.html`, and `GUIDE_SECTIONS` in `shell/router.py` (see `.gsd/KNOWLEDGE.md`)
 
-See `.planning/codebase/STRUCTURE.md` for full details.
-
 ---
 
 ## Deep-Dive References
 
 | Document | Contents |
 |----------|----------|
-| [`.gsd/PROJECT.md`](.gsd/PROJECT.md) | Current architecture snapshot, updated per milestone (freshest source) |
-| [`.planning/codebase/ARCHITECTURE.md`](.planning/codebase/ARCHITECTURE.md) | Layer details, data flows, key abstractions, entry points |
-| [`.planning/codebase/STACK.md`](.planning/codebase/STACK.md) | All dependencies and versions (Python, CDN, Docker) |
-| [`.planning/codebase/CONVENTIONS.md`](.planning/codebase/CONVENTIONS.md) | Code style, naming, error handling, template patterns |
-| [`.planning/codebase/INTEGRATIONS.md`](.planning/codebase/INTEGRATIONS.md) | External services, auth flows, webhooks, RDF vocabularies |
-| [`.planning/codebase/TESTING.md`](.planning/codebase/TESTING.md) | Test framework, fixtures, helpers, patterns |
-| [`.planning/codebase/CONCERNS.md`](.planning/codebase/CONCERNS.md) | Tech debt, security considerations, performance bottlenecks |
-| [`.planning/codebase/STRUCTURE.md`](.planning/codebase/STRUCTURE.md) | Full directory tree, module purposes, where-to-add guides |
+| [`.meta/MANAGER.md`](.meta/MANAGER.md) / [`.meta/dashboard.html`](.meta/dashboard.html) | Active AI manager backlog, parallel execution lanes, and live status dashboard |
+| [`docs/AGENT-WORKTREES.md`](docs/AGENT-WORKTREES.md) | Isolated agent worktrees, port claiming, seeding, and `develop` → `main` workflow |
+| [`docs/FRONTEND-CONVENTIONS.md`](docs/FRONTEND-CONVENTIONS.md) | Frontend strict-CSP, CSS token, Lucide icon, and bundle conventions |
+| [`.gsd/PROJECT.md`](.gsd/PROJECT.md) | Historical OpenGSD architecture snapshot (M001–M056) |

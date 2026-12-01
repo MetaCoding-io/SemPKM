@@ -19,7 +19,7 @@ Dashboards use a **GridStack drag-and-drop layout** built on a 12-column respons
 
 ### Block Types
 
-Each block on a dashboard has a type that determines what it displays and how it is configured. Ten block types are available:
+Each block on a dashboard has a type that determines what it displays and how it is configured. Twelve block types are available:
 
 | Block Type | Description |
 |------------|-------------|
@@ -30,9 +30,11 @@ Each block on a dashboard has a type that determines what it displays and how it
 | **sparql-result** | Executes a SPARQL SELECT query and displays results in an interactive table. The query runs live against your knowledge base on load. |
 | **divider** | A horizontal rule for visual separation between sections. No configuration needed. Spans the full 12-column width by default. |
 | **stat-card** | Displays a single numeric value from a SPARQL query — ideal for counts, totals, and KPIs. Configure a SPARQL query that returns one value, a label, a Lucide icon, and an optional accent color. |
+| **kpi-progress** | Zabbix-style KPI progress bar driven by a live SPARQL count/aggregation query, target denominator, optional unit, and warn/OK percentage thresholds. |
 | **chart** | Renders a Chart.js visualization (bar, line, or pie chart) from SPARQL query results. The query must return `?label` and `?value` columns. Chart.js is loaded on demand only when a chart block is present. |
 | **heading** | Displays a configurable title and optional subtitle at heading levels h1–h4 with text alignment. Use for section dividers and dashboard headers. |
-| **form-group** | Creates multiple linked objects in one submission. Contains two or more SHACL sub-forms (slots), with edges automatically created between the resulting objects. |
+| **action-bar** | Notion-style horizontal action bar of configurable buttons (`open-create-form`, `open-dashboard`, `open-view`, `open-workflow`, `open-quick-capture`, `open-url`) with alignment and visual variants. |
+| **form-group** | Creates multiple linked objects in one atomic submission. Supports curated SHACL field subsets/ordering, widget overrides, defaults, 1–2 column spans, and repeatable multi-row child slots linked via `@slot:`. |
 
 ### Data Widgets
 
@@ -80,6 +82,18 @@ This counts objects by type and displays the result as a chart, with type names 
 
 > **Tip:** Chart.js is only loaded when a dashboard contains at least one chart block, so dashboards without charts have no extra overhead.
 
+#### KPI Progress
+
+A **kpi-progress** block renders a Zabbix-inspired progress bar from a live SPARQL numeric query:
+
+- **Query:** A SPARQL SELECT query returning a single numeric value.
+- **Target & Unit:** Numeric denominator (e.g., `20`) and optional unit label (e.g., `tasks`).
+- **Thresholds:** Percentage cutoffs (`{"warn": 40, "ok": 80}`) controlling critical/warning/success bar colors.
+
+#### Action Bar
+
+An **action-bar** block displays a Notion-style row of workspace action buttons (`primary`, `secondary`, or `ghost` variants) supporting `open-create-form`, `open-dashboard`, `open-view`, `open-workflow`, `open-quick-capture`, and `open-url`.
+
 #### SPARQL Result Table
 
 A SPARQL result block runs any SELECT query and displays the results in a sortable table with column headers derived from query variable names.
@@ -107,10 +121,35 @@ A **form-group** block lets you create multiple linked objects in a single submi
 
 #### Concepts
 
-- **Slots:** A form group contains two or more slots. Each slot renders a SHACL creation form for a specific target class (e.g., one slot for a Note, another for a Task).
-- **Edges:** You configure edges between slots that define relationships. An edge specifies a source slot, a target slot, and a predicate IRI. When the form group is submitted, the system automatically creates RDF triples linking the new objects.
-- **Batch creation:** All objects and their connecting edges are created in a single batch operation via the Command API. If any part fails, the entire batch is rolled back.
-- **Slot-based IRI resolution:** When configuring edges, you reference slots by their index (Slot 1, Slot 2, etc.). The system resolves these to the actual IRIs of the newly created objects at submission time.
+- **Slots:** A form group contains one or more slots. Each slot renders a SHACL creation form for a specific target class (e.g., one slot for a Project, another for Tasks).
+- **Curated Fields & Defaults:** Slots can specify an ordered `fields` list (a subset of the type's SHACL properties), per-field `widgets` overrides, and initial `defaults`.
+- **Column Span & Repeatable Child Slots:** Each slot can span `1` or `2` columns (`col_span`), and mark child slots `repeatable: true` so users can add/remove multiple rows (e.g., `1 Project` + `N Tasks`) before submitting.
+- **Edges & `@slot:` Batch Resolution:** Edges link logical slot names (`source_slot` → `target_slot` via `predicate`). On submit, repeatable rows expand into `slot__0`, `slot__1`, … and edges link every created source/target instance in one atomic `POST /api/commands` batch.
+
+#### SHACL Widget Library
+
+Curated `form-group` slots render properties using 12 CSP-safe, SHACL-validated widgets (`backend/app/dashboard/widgets.py`):
+
+| Widget | Compatible SHACL Shapes |
+|--------|-------------------------|
+| `text`, `textarea`, `markdown` | `xsd:string` / untyped literals (`text` also accepts `xsd:anyURI`) |
+| `number-stepper`, `slider` | Numeric (`xsd:integer`, `xsd:decimal`, `xsd:float`, `xsd:double`) |
+| `rating-stars` | Numeric datatypes or numeric `sh:in` values |
+| `toggle-switch` | `xsd:boolean` or 2-option `sh:in` |
+| `segmented-pills` | `sh:in` choices (or explicit `options`) |
+| `color-swatch` | `xsd:string` / untyped literals or `sh:in` |
+| `date-picker` | `xsd:date` and `xsd:dateTime` |
+| `reference-autocomplete` | `sh:class` / `sh:IRI` object links |
+| `tag-chips` | `xsd:string` / untyped multi-value tags |
+
+### RDF Export and Import
+
+Block-based dashboards and custom multi-object form screens can be exported losslessly as Turtle or JSON-LD and re-imported across workspaces using the `sempkm:Dashboard`, `sempkm:Block`, `sempkm:FormSlot`, `sempkm:SlotField`, and `sempkm:FormEdge` RDF vocabulary:
+
+- `GET /api/dashboards/{id}/rdf?format=turtle` (or `?format=jsonld` / `Accept: application/ld+json`)
+- `POST /api/dashboards/import-rdf` (accepts raw `text/turtle` / `application/ld+json` or `{"data": "...", "format": "auto|turtle|json-ld", "name": "..."}`)
+
+In the UI, dashboard headers provide **Export Turtle RDF** and **Export JSON-LD** buttons, and the dashboard builder includes an **Import RDF** panel.
 
 #### Example: Note + Task Form Group
 
@@ -449,7 +488,7 @@ If the PPV model is not installed, the seeded workflows are not created (they ar
 |---|---|---|
 | **Purpose** | Combine multiple content blocks into one view | Guide a user through ordered steps |
 | **Structure** | Drag-and-drop GridStack layout (12-column grid) | Ordered list of steps |
-| **Content** | 10 block types (views, stat-cards, charts, headings, markdown, objects, forms, form-groups, SPARQL results, dividers) | 3 step types (views, dashboards, forms) |
+| **Content** | 12 block types (views, stat-cards, kpi-progress, charts, headings, action-bar, markdown, objects, forms, form-groups, SPARQL results, dividers) | 3 step types (views, dashboards, forms) |
 | **Navigation** | All blocks visible at once | One step at a time with Previous/Next |
 | **Interactivity** | Cross-view context filtering between blocks | Linear progression through steps |
 | **Best for** | KPI dashboards, master-detail layouts, data visualization, multi-object creation | Onboarding sequences, review checklists, multi-step data entry |

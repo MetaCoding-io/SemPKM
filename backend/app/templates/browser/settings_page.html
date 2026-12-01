@@ -58,6 +58,13 @@
         <i data-lucide="bell" aria-hidden="true"></i>
         <span>Notifications</span>
       </button>
+      <button class="settings-category-btn"
+              data-category="hypothesis"
+              data-action="show-settings-category"
+              data-testid="settings-tab-hypothesis">
+        <i data-lucide="highlighter" aria-hidden="true"></i>
+        <span>Hypothes.is</span>
+      </button>
     </nav>
 
     <!-- Right: settings detail panels -->
@@ -159,6 +166,14 @@
              hx-swap="innerHTML">
           <p class="settings-loading">Loading notification preferences…</p>
         </div>
+      </div>
+      <div class="settings-category-panel" id="category-hypothesis"
+           data-category="hypothesis"
+           style="display:none">
+        <div class="settings-category-header">
+          <h2 class="settings-category-title">Hypothes.is</h2>
+        </div>
+        {% include "browser/partials/hypothesis_settings.html" %}
       </div>
     </div>
 

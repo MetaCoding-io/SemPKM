@@ -462,7 +462,7 @@ async function executeQuery() {
         mirrorBtn.className = 'sparql-mirror-btn';
         mirrorBtn.dataset.endpoint = endpointUrl;
         mirrorBtn.innerHTML = '<i data-lucide="database"></i> Mirror Results';
-        mirrorBtn.title = 'Mirror federated results into local triplestore';
+        mirrorBtn.title = 'Mirror federated SPARQL results into local triplestore';
 
         // Check allowlist and add warning if endpoint not allowed
         fetchMirrorAllowlist().then(function(allowlist) {
@@ -536,7 +536,7 @@ async function handleMirrorClick(btn, queryText, endpointUrl) {
       var errDetail = '';
       try { errDetail = JSON.parse(err.body || '{}').detail || 'Endpoint not allowed'; } catch (_) { errDetail = 'Endpoint not allowed'; }
       btn.innerHTML = '<i data-lucide="shield-alert"></i> Not allowed';
-      btn.title = errDetail + '. Ask an admin to add it to the federation allowlist.';
+      btn.title = errDetail + '. Ask an admin to add it to the SPARQL Remote Endpoints allowlist.';
       btn.classList.add('mirror-error');
       if (window.lucide) window.lucide.createIcons({ root: btn });
       btn.disabled = false;

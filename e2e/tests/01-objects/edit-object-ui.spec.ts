@@ -52,7 +52,7 @@ async function submitObjectForm(page: any) {
   });
 }
 
-/** Expand the properties panel if collapsed (Phase 31: properties hidden by default). */
+/** Expand the inline read-only properties panel if collapsed. */
 async function expandProperties(page: any) {
   const badge = page.locator('.properties-toggle-badge').first();
   if (await badge.count() === 0) return;
@@ -60,11 +60,20 @@ async function expandProperties(page: any) {
   const expanded = await page.locator('.properties-collapsible.expanded').count();
   if (expanded > 0) return;
   await badge.click();
-  // Wait for class change (use attached, not visible — read face may be hidden behind flip)
   await page.waitForFunction(
     () => document.querySelectorAll('.properties-collapsible.expanded').length > 0,
     { timeout: 5000 },
   );
+}
+
+/** Open the Edit Properties slide-over sheet on the active object tab. */
+async function openEditPropertiesSheet(page: any) {
+  const btn = page.locator('[data-testid="edit-properties-btn"]').first();
+  await expect(btn).toBeVisible({ timeout: 10000 });
+  await btn.click();
+  const sheet = page.locator('[data-testid="properties-sheet"].is-open').first();
+  await expect(sheet).toBeVisible({ timeout: 10000 });
+  return sheet;
 }
 
 // ---------------------------------------------------------------------------
@@ -161,9 +170,9 @@ test.describe('Edit Mode – UI Regression Tests', () => {
     const toggleBtn = ownerPage.locator('.mode-toggle').first();
     await expect(toggleBtn).toBeVisible({ timeout: 5000 });
 
-    // Click to enter edit mode
+    // Click to enter inline body edit mode
     await toggleBtn.click();
-    await ownerPage.waitForSelector('.object-face-edit.face-visible', { timeout: 20000 });
+    await expect(ownerPage.locator('[data-testid="object-body-editor"]').first()).toBeVisible({ timeout: 20000 });
 
     // After entering edit mode the button must say "Cancel", not "Done" or anything else
     await expect(toggleBtn).toHaveText('Cancel');
@@ -175,10 +184,10 @@ test.describe('Edit Mode – UI Regression Tests', () => {
     await ownerPage.goto(`${BASE_URL}/browser/`);
     await ownerPage.waitForSelector('[data-testid="workspace"]', { timeout: 15000 });
 
-    await openTab(ownerPage, SEED.notes.architecture.iri, SEED.notes.architecture.title, 'edit');
+    await openTab(ownerPage, SEED.notes.architecture.iri, SEED.notes.architecture.title, 'read');
     await ownerPage.waitForSelector('.object-tab', { timeout: 20000 });
     await waitForIdle(ownerPage);
-    await expandProperties(ownerPage);
+    await openEditPropertiesSheet(ownerPage);
 
     // "About Concepts" is a reference field in the Relationships group
     const aboutField = ownerPage.locator('.form-field', { hasText: 'About Concepts' }).first();
@@ -211,17 +220,18 @@ test.describe('Edit Mode – UI Regression Tests', () => {
     await ownerPage.goto(`${BASE_URL}/browser/`);
     await ownerPage.waitForSelector('[data-testid="workspace"]', { timeout: 15000 });
 
-    await openTab(ownerPage, SEED.notes.architecture.iri, SEED.notes.architecture.title, 'edit');
+    await openTab(ownerPage, SEED.notes.architecture.iri, SEED.notes.architecture.title, 'read');
     await ownerPage.waitForSelector('.object-tab', { timeout: 20000 });
     await waitForIdle(ownerPage);
-    await expandProperties(ownerPage);
+    await openEditPropertiesSheet(ownerPage);
 
     const aboutField = ownerPage.locator('.form-field', { hasText: 'About Concepts' }).first();
     const firstItem = aboutField.locator('.multi-value-item').first();
     const searchInput = firstItem.locator('input[type="text"].reference-search');
     const hiddenInput = firstItem.locator('input[type="hidden"]');
 
-    await searchInput.clear();
+    await searchInput.click();
+    await searchInput.fill('');
     await searchInput.pressSequentially('Knowledge', { delay: 60 });
 
     const dropdown = firstItem.locator('.suggestions-dropdown');
@@ -259,17 +269,18 @@ test.describe('Edit Mode – UI Regression Tests', () => {
     await ownerPage.goto(`${BASE_URL}/browser/`);
     await ownerPage.waitForSelector('[data-testid="workspace"]', { timeout: 15000 });
 
-    await openTab(ownerPage, noteIri, SEED.notes.graphViz.title, 'edit');
+    await openTab(ownerPage, noteIri, SEED.notes.graphViz.title, 'read');
     await ownerPage.waitForSelector('.object-tab', { timeout: 20000 });
     await waitForIdle(ownerPage);
-    await expandProperties(ownerPage);
+    await openEditPropertiesSheet(ownerPage);
 
     const aboutField = ownerPage.locator('.form-field', { hasText: 'About Concepts' }).first();
 
     // --- First concept: Knowledge Management (in first slot) ---
     const firstItem = aboutField.locator('.multi-value-item').first();
     const firstSearch = firstItem.locator('input[type="text"].reference-search');
-    await firstSearch.clear();
+    await firstSearch.click();
+    await firstSearch.fill('');
     await firstSearch.pressSequentially('Knowledge', { delay: 60 });
 
     const firstDropdown = firstItem.locator('.suggestions-dropdown');
@@ -301,15 +312,12 @@ test.describe('Edit Mode – UI Regression Tests', () => {
 
     await expect(secondItem.locator('input[type="hidden"]')).toHaveValue(SEED.concepts.semanticWeb.iri);
 
-    // --- Save ---
-    await submitObjectForm(ownerPage);
-    await ownerPage.waitForSelector('.form-success', { timeout: 20000 });
-    await expect(ownerPage.locator('.form-success')).toContainText('saved');
-
-    // --- Reload in read mode and verify both concepts appear as ref-pills ---
-    await loadObjectInEditor(ownerPage, noteIri, 'read');
-    await ownerPage.waitForSelector('.object-tab', { timeout: 20000 });
+    // --- Save via Properties Sheet Save button (closes sheet & updates read view) ---
+    await ownerPage.locator('[data-testid="properties-save-btn"]').first().click();
+    await expect(ownerPage.locator('[data-testid="properties-sheet"].is-open')).toBeHidden({ timeout: 10000 });
     await waitForIdle(ownerPage);
+
+    // --- Verify both concepts appear as ref-pills in read view ---
     await expandProperties(ownerPage);
 
     const pills = ownerPage.locator('.ref-pill');
@@ -340,12 +348,8 @@ test.describe('Edit Mode – UI Regression Tests', () => {
     await ownerPage.waitForSelector('.dv-default-tab-content', { timeout: 20000 });
     await waitForIdle(ownerPage);
 
-    // Switch to edit mode via the toolbar toggle
-    const toggleBtn = ownerPage.locator('.mode-toggle').first();
-    await toggleBtn.click();
-    await ownerPage.waitForSelector('.object-face-edit.face-visible', { timeout: 20000 });
-    await waitForIdle(ownerPage);
-    await expandProperties(ownerPage);
+    // Open Edit Properties sheet
+    await openEditPropertiesSheet(ownerPage);
 
     // Change the title (use the full dcterms:title IRI as the name attribute)
     const titleInput = ownerPage
@@ -386,11 +390,7 @@ test.describe('Edit Mode – UI Regression Tests', () => {
     await ownerPage.waitForSelector('.object-tab', { timeout: 20000 });
     await waitForIdle(ownerPage);
 
-    const toggleBtn = ownerPage.locator('.mode-toggle').first();
-    await toggleBtn.click();
-    await ownerPage.waitForSelector('.object-face-edit.face-visible', { timeout: 20000 });
-    await waitForIdle(ownerPage);
-    await expandProperties(ownerPage);
+    await openEditPropertiesSheet(ownerPage);
 
     const titleInput = ownerPage
       .locator('input[name="http://purl.org/dc/terms/title"]')

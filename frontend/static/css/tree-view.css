@@ -1,0 +1,879 @@
+/* ============================================
+   Zettel Tree Viewer (Folgezettel Branching Tree)
+   Pure CSS connectors + responsive <768px outline
+   ============================================ */
+
+.zt-view-root {
+    --tree-card-gutter: var(--color-accent);
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+}
+
+/* ── Sub-toolbar controls bar ── */
+.zt-controls-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-sm) var(--spacing-md);
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border-subtle);
+    flex-shrink: 0;
+}
+
+.zt-section-picker {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    font-size: var(--font-size-sm);
+}
+
+.zt-ctrl-label {
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-text-muted);
+}
+
+.zt-section-select {
+    padding: 4px 8px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: var(--font-size-sm);
+    font-family: var(--font-sans);
+    max-width: 280px;
+}
+
+.zt-controls-actions {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.zt-ctrl-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+    font-family: var(--font-sans);
+    cursor: pointer;
+    transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.zt-ctrl-btn svg,
+.zt-detail-btn svg,
+.zt-detail-close svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    stroke: currentColor;
+}
+
+.zt-ctrl-btn:hover:not(:disabled) {
+    background: var(--color-surface-hover);
+    color: var(--color-text);
+    border-color: var(--color-border-strong);
+}
+
+.zt-ctrl-btn.is-active,
+.zt-ctrl-btn[aria-pressed="true"] {
+    background: var(--color-accent-subtle);
+    color: var(--color-accent);
+    border-color: var(--color-accent);
+}
+
+.zt-ctrl-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.zt-total-badge {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-muted);
+    background: var(--color-surface-recessed);
+    padding: 3px 8px;
+    border-radius: var(--radius-pill);
+}
+
+/* ── Train Breadcrumb Row ── */
+.zt-train-breadcrumb {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px var(--spacing-md);
+    background: var(--color-accent-subtle);
+    border-bottom: 1px solid var(--color-accent-muted);
+    font-size: var(--font-size-sm);
+    flex-shrink: 0;
+}
+
+.zt-train-breadcrumb[hidden] {
+    display: none;
+}
+
+.zt-train-label {
+    font-weight: 600;
+    font-size: var(--font-size-xs);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-accent);
+    margin-right: 4px;
+}
+
+.zt-crumb-btn {
+    background: transparent;
+    border: none;
+    padding: 2px 6px;
+    border-radius: var(--radius-sm);
+    color: var(--color-text);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-sm);
+    cursor: pointer;
+}
+
+.zt-crumb-btn:hover {
+    background: var(--color-surface);
+    color: var(--color-accent);
+}
+
+.zt-crumb-btn.is-current {
+    font-weight: 700;
+    color: var(--color-accent);
+    background: var(--color-surface);
+}
+
+.zt-crumb-sep {
+    color: var(--color-text-faint);
+    user-select: none;
+}
+
+.zt-train-exit-btn {
+    margin-left: auto;
+    padding: 2px 8px;
+    border: 1px solid var(--color-accent-muted);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-accent);
+    font-size: var(--font-size-xs);
+    cursor: pointer;
+}
+
+.zt-train-exit-btn:hover {
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+}
+
+/* ── Two-Pane Workspace ── */
+.zt-workspace {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.zt-canvas {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    padding: var(--spacing-lg);
+    background: var(--color-bg);
+}
+
+/* ── Empty State ── */
+.zt-empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--spacing-sm);
+    padding: var(--spacing-xl);
+    text-align: center;
+    color: var(--color-text-muted);
+}
+
+.zt-empty-state svg {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    stroke: currentColor;
+}
+
+.zt-docs-link {
+    color: var(--color-accent);
+    text-decoration: underline;
+    font-size: var(--font-size-sm);
+}
+
+/* ── Section Header ── */
+.zt-section {
+    margin-bottom: var(--spacing-xl);
+}
+
+.zt-section-header {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    padding: 4px 10px;
+    margin-bottom: var(--spacing-md);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+}
+
+.zt-section-badge {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: var(--radius-sm);
+    background: var(--color-accent-subtle);
+    color: var(--color-accent);
+}
+
+.zt-section-title {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    color: var(--color-text);
+}
+
+.zt-no-heading-badge {
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    padding: 1px 6px;
+    border-radius: var(--radius-sm);
+    background: var(--color-warning-bg);
+    color: var(--color-warning-text);
+    border: 1px solid var(--color-warning-border);
+}
+
+.zt-section-count {
+    font-size: var(--font-size-xs);
+    color: var(--color-text-faint);
+}
+
+/* ── Pure CSS Branching Tree Layout (>= 768px) ── */
+.zt-tree,
+.zt-children {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 0;
+}
+
+.zt-tree {
+    padding-bottom: var(--spacing-md);
+}
+
+.zt-children {
+    position: relative;
+    padding-top: 20px;
+    justify-content: center;
+}
+
+/* Vertical stem down from parent card to horizontal sibling bus */
+.zt-children::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 0;
+    height: 20px;
+    border-left: 1px solid var(--color-border-strong);
+}
+
+.zt-node {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px 8px 0 8px;
+}
+
+/* Top-level roots inside .zt-tree have no incoming connector */
+.zt-tree > .zt-node {
+    padding-top: 0;
+}
+
+/* Horizontal bus + vertical drop into each child card */
+.zt-children > .zt-node::before,
+.zt-children > .zt-node::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 50%;
+    width: 50%;
+    height: 20px;
+    border-top: 1px solid var(--color-border-strong);
+}
+
+.zt-children > .zt-node::after {
+    right: auto;
+    left: 50%;
+    border-left: 1px solid var(--color-border-strong);
+}
+
+/* Single child: drop straight down, no horizontal bus */
+.zt-children > .zt-node:only-child::before,
+.zt-children > .zt-node:only-child::after {
+    border-top: none;
+}
+
+.zt-children > .zt-node:only-child {
+    padding-top: 0;
+}
+
+/* First / last sibling bus trimming */
+.zt-children > .zt-node:first-child::before {
+    border-top: none;
+}
+
+.zt-children > .zt-node:last-child::after {
+    border-top: none;
+}
+
+/* Highlighted chain connectors */
+.zt-node--on-chain > .zt-children::before,
+.zt-children > .zt-node.zt-node--on-chain::after {
+    border-color: var(--color-accent);
+    border-width: 2px;
+}
+
+.zt-children > .zt-node.zt-node--on-chain::before {
+    border-top-color: var(--color-accent);
+}
+
+/* Collapsed children */
+.zt-node.is-collapsed > .zt-children {
+    display: none;
+}
+
+/* ── Zettel Card ── */
+.zt-card {
+    width: 210px;
+    min-width: 180px;
+    max-width: 220px;
+    padding: 8px 10px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-left: 3px solid var(--tree-card-gutter);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+    cursor: pointer;
+    text-align: left;
+    transition: opacity var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+
+.zt-card:hover {
+    border-color: var(--color-border-strong);
+    box-shadow: var(--shadow-md);
+}
+
+.zt-node:focus-visible > .zt-card {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+}
+
+.zt-card.on-chain {
+    opacity: 1;
+    border-left-color: var(--color-accent);
+}
+
+.zt-card.selected {
+    opacity: 1;
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 2px var(--color-focus-shadow);
+    background: var(--color-surface-raised);
+}
+
+.zt-card.dimmed {
+    opacity: 0.4;
+}
+
+.zt-card.unattached {
+    border-style: dashed;
+    border-left-style: solid;
+}
+
+.zt-card--synthetic {
+    background: var(--color-surface-recessed);
+    border-style: dashed;
+    border-left-color: var(--color-warning);
+}
+
+.zt-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 4px;
+}
+
+.zt-seq-id {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    color: var(--color-text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.zt-card-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.zt-unattached-badge {
+    font-size: var(--font-size-xs);
+    padding: 0 5px;
+    border-radius: var(--radius-sm);
+    background: var(--color-warning-bg);
+    color: var(--color-warning-text);
+    border: 1px solid var(--color-warning-border);
+}
+
+.zt-collapse-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 1px 5px;
+    border-radius: var(--radius-pill);
+    background: var(--color-surface-recessed);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+    cursor: pointer;
+}
+
+.zt-collapse-pill svg {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+    stroke: currentColor;
+    transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.zt-node.is-collapsed > .zt-card .zt-collapse-pill svg {
+    transform: rotate(-90deg);
+}
+
+.zt-card-title {
+    font-size: var(--font-size-sm);
+    font-weight: 500;
+    line-height: 1.35;
+    color: var(--color-text);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.zt-card-excerpt {
+    display: none;
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--color-border-subtle);
+    font-size: var(--font-size-xs);
+    line-height: 1.4;
+    color: var(--color-text-muted);
+}
+
+.zt-view-root.is-density-excerpt .zt-card-excerpt {
+    display: block;
+}
+
+/* ── Quick-Create (+ child / + sibling) & Drag-to-Reparent (Phase 2) ── */
+.zt-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 6px;
+    padding-top: 5px;
+    border-top: 1px solid var(--color-border-subtle);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.zt-card:hover .zt-card-actions,
+.zt-card:focus-within .zt-card-actions,
+.zt-node:focus-visible > .zt-card .zt-card-actions,
+.zt-node.zt-node--selected > .zt-card .zt-card-actions {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.zt-quick-btn {
+    flex: 1 1 0;
+    padding: 2px 6px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-raised);
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    line-height: 1.3;
+    cursor: pointer;
+    text-align: center;
+    transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.zt-quick-btn:hover,
+.zt-quick-btn:focus-visible {
+    background: var(--color-accent-subtle);
+    color: var(--color-accent);
+    border-color: var(--color-accent);
+}
+
+.zt-card.is-dragging {
+    opacity: 0.45;
+    transform: scale(0.98);
+}
+
+.zt-card.is-drop-target {
+    border-color: var(--color-accent);
+    background: var(--color-accent-subtle);
+    box-shadow: 0 0 0 2px var(--color-focus-shadow);
+}
+
+.zt-card.is-drop-invalid {
+    border-color: var(--color-error);
+    background: var(--color-error-bg);
+}
+
+/* ── Train Focus Mode ── */
+.zt-canvas.is-train-mode .zt-section:not(.zt-has-train-root) {
+    display: none;
+}
+
+.zt-canvas.is-train-mode .zt-node:not(.zt-in-train):not(.zt-train-ancestor) {
+    display: none;
+}
+
+.zt-canvas.is-train-mode .zt-node.zt-train-ancestor {
+    padding: 0;
+}
+
+.zt-canvas.is-train-mode .zt-node.zt-train-ancestor::before,
+.zt-canvas.is-train-mode .zt-node.zt-train-ancestor::after,
+.zt-canvas.is-train-mode .zt-node.zt-train-ancestor > .zt-children::before,
+.zt-canvas.is-train-mode .zt-node.zt-train-root::before,
+.zt-canvas.is-train-mode .zt-node.zt-train-root::after {
+    display: none;
+}
+
+.zt-canvas.is-train-mode .zt-node.zt-train-ancestor > .zt-children {
+    padding-top: 0;
+}
+
+.zt-canvas.is-train-mode .zt-node.zt-train-ancestor > .zt-card {
+    display: none;
+}
+
+.zt-canvas.is-train-mode .zt-node.zt-train-root {
+    padding-top: 0;
+}
+
+/* ── Right-hand Detail Pane ── */
+.zt-detail-pane {
+    width: 360px;
+    flex-shrink: 0;
+    border-left: 1px solid var(--color-border);
+    background: var(--color-surface);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.zt-detail-pane.is-empty {
+    display: none;
+}
+
+.zt-detail-placeholder {
+    padding: var(--spacing-lg);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+}
+
+.zt-detail-header {
+    padding: var(--spacing-md);
+    border-bottom: 1px solid var(--color-border-subtle);
+    background: var(--color-surface-raised);
+    flex-shrink: 0;
+}
+
+.zt-detail-heading {
+    display: flex;
+    align-items: baseline;
+    gap: var(--spacing-sm);
+    margin-bottom: var(--spacing-sm);
+}
+
+.zt-detail-seq {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: var(--radius-sm);
+    background: var(--color-accent-subtle);
+    color: var(--color-accent);
+    flex-shrink: 0;
+}
+
+.zt-detail-title {
+    margin: 0;
+    font-size: var(--font-size-md);
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--color-text);
+}
+
+.zt-detail-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.zt-detail-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-text-muted);
+    font-size: var(--font-size-xs);
+    font-family: var(--font-sans);
+    cursor: pointer;
+}
+
+.zt-detail-btn:hover {
+    background: var(--color-surface-hover);
+    color: var(--color-text);
+}
+
+.zt-detail-btn--primary {
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+    border-color: var(--color-accent);
+}
+
+.zt-detail-btn--primary:hover {
+    background: var(--color-accent-hover);
+    color: var(--color-on-accent);
+    border-color: var(--color-accent-hover);
+}
+
+.zt-detail-close {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-text-muted);
+    cursor: pointer;
+}
+
+.zt-detail-close:hover {
+    background: var(--color-surface-hover);
+    color: var(--color-text);
+}
+
+.zt-detail-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: var(--spacing-md);
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-md);
+}
+
+.zt-detail-embed-wrap {
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    background: var(--color-bg);
+}
+
+.zt-detail-embed {
+    display: block;
+    width: 100%;
+    height: 240px;
+    border: none;
+    background: var(--color-surface);
+}
+
+.zt-detail-section {
+    border-top: 1px solid var(--color-border-subtle);
+    padding-top: var(--spacing-sm);
+}
+
+.zt-detail-section-title {
+    margin: 0 0 6px 0;
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--color-text-muted);
+}
+
+.zt-detail-group {
+    margin-bottom: 8px;
+}
+
+.zt-detail-group-label {
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    color: var(--color-text-faint);
+    margin-bottom: 4px;
+}
+
+.zt-detail-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.zt-detail-link {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-raised);
+    color: var(--color-text);
+    font-size: var(--font-size-xs);
+    font-family: var(--font-sans);
+    text-align: left;
+    cursor: pointer;
+}
+
+.zt-detail-link:hover {
+    border-color: var(--color-accent);
+    background: var(--color-accent-subtle);
+}
+
+.zt-detail-item-seq {
+    font-family: var(--font-mono);
+    font-weight: 600;
+    color: var(--color-accent);
+    flex-shrink: 0;
+}
+
+.zt-detail-item-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.zt-prev-badge {
+    font-size: var(--font-size-xs);
+    padding: 0 5px;
+    border-radius: var(--radius-pill);
+    background: var(--color-accent-subtle);
+    color: var(--color-accent);
+    flex-shrink: 0;
+}
+
+.zt-detail-empty {
+    margin: 0;
+    font-size: var(--font-size-xs);
+    color: var(--color-text-faint);
+    font-style: italic;
+}
+
+/* ── Responsive Fallback (< 768px): Indented Outline ── */
+@media (max-width: 767px) {
+    .zt-workspace {
+        flex-direction: column;
+        overflow-y: auto;
+    }
+
+    .zt-canvas {
+        overflow-x: hidden;
+        padding: var(--spacing-md);
+    }
+
+    .zt-tree,
+    .zt-children {
+        flex-direction: column;
+        align-items: stretch;
+        padding-top: 4px;
+    }
+
+    .zt-children {
+        padding-left: 16px;
+        margin-left: 10px;
+        border-left: 1px solid var(--color-border-strong);
+    }
+
+    .zt-children::before,
+    .zt-children > .zt-node::before,
+    .zt-children > .zt-node::after {
+        display: none;
+    }
+
+    .zt-node,
+    .zt-children > .zt-node:only-child {
+        align-items: stretch;
+        padding: 4px 0;
+    }
+
+    .zt-card {
+        width: 100%;
+        min-width: 0;
+        max-width: none;
+    }
+
+    .zt-card-actions {
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+    .zt-detail-pane {
+        width: 100%;
+        border-left: none;
+        border-top: 1px solid var(--color-border);
+        max-height: 50vh;
+    }
+}

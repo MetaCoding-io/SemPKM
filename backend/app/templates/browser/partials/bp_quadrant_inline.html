@@ -1,0 +1,88 @@
+{# Inline Quadrant 2x2 grid for Business Planning quadrant containers (Eisenhower, SWOT, BCG, Ansoff, Stakeholder, Risk). #}
+<link rel="stylesheet" href="{{ 'quadrant.css' | asset_url }}">
+<section class="bp-inline-container bp-inline-quadrant" data-testid="bp-inline-view" data-bp-kind="quadrant">
+  {% include "browser/partials/_bp_inline_header.html" %}
+
+  {% if bp_inline.quadrants %}
+  <div class="quadrant-board bp-inline-board"
+       data-x-predicate="{{ bp_inline.axes.x.path }}"
+       data-y-predicate="{{ bp_inline.axes.y.path }}"
+       data-type-iri="{{ bp_inline.item_type_iri }}">
+    {% if bp_inline.axes %}
+    <div class="quadrant-axis-labels">
+      <div class="quadrant-x-axis-label">{{ bp_inline.axes.x.name }} →</div>
+      <div class="quadrant-y-axis-label">↑ {{ bp_inline.axes.y.name }}</div>
+    </div>
+    {% endif %}
+
+    <div class="quadrant-grid">
+      {% for q in bp_inline.quadrants %}
+      {% if q.x_value != '__unclassified__' %}
+      <div class="quadrant-cell"
+           data-x-value="{{ q.x_value }}"
+           data-y-value="{{ q.y_value }}">
+        <div class="quadrant-cell-header">
+          <span class="quadrant-cell-title">{{ q.label }}</span>
+          <span class="quadrant-cell-count">{{ q['items'] | length }}</span>
+        </div>
+        <div class="quadrant-cell-body">
+          {% for item in q['items'] %}
+          <div class="quadrant-card" draggable="true"
+               data-iri="{{ item.iri }}"
+               data-title="{{ item.label }}">
+            <span class="quadrant-card-title"
+                  data-action="open-tab" data-iri="{{ item.iri }}" data-label="{{ item.label }}">
+              {{ item.label }}
+            </span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+      {% endfor %}
+    </div>
+
+    {% for q in bp_inline.quadrants %}
+    {% if q.x_value == '__unclassified__' and q['items'] | length > 0 %}
+    <div class="quadrant-unclassified">
+      <div class="quadrant-cell-header">
+        <span class="quadrant-cell-title">{{ q.label }}</span>
+        <span class="quadrant-cell-count">{{ q['items'] | length }}</span>
+      </div>
+      <div class="quadrant-cell-body">
+        {% for item in q['items'] %}
+        <div class="quadrant-card" draggable="true"
+             data-iri="{{ item.iri }}"
+             data-title="{{ item.label }}">
+          <span class="quadrant-card-title"
+                data-action="open-tab" data-iri="{{ item.iri }}" data-label="{{ item.label }}">
+            {{ item.label }}
+          </span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+<script>
+(function() {
+  function _boot() {
+    if (window.SemPKM && typeof SemPKM.initQuadrant === 'function') {
+      document.querySelectorAll('.quadrant-board').forEach(function(board) {
+        SemPKM.initQuadrant(board);
+      });
+    }
+  }
+  if (window.SemPKM && typeof SemPKM.initQuadrant === 'function') {
+    _boot();
+  } else {
+    var s = document.createElement('script');
+    s.src = {{ 'quadrant.js' | asset_url | tojson }};
+    s.onload = _boot;
+    document.head.appendChild(s);
+  }
+})();
+</script>

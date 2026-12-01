@@ -284,6 +284,22 @@
   }
 
   /**
+   * Ensure 3d-force-graph + Three.js + SpriteText bundle is loaded.
+   * @returns {Promise<Function>} window.ForceGraph3D
+   */
+  function ensureGraph3D() {
+    if (typeof window.ForceGraph3D === 'function') {
+      return Promise.resolve(window.ForceGraph3D);
+    }
+    return loadScript('vendor-graph-3d.js').then(function () {
+      if (typeof window.ForceGraph3D !== 'function') {
+        throw new Error('[SemPKM.lazyLoad] ForceGraph3D global unavailable after loading vendor-graph-3d.js');
+      }
+      return window.ForceGraph3D;
+    });
+  }
+
+  /**
    * Ensure GridStack CSS + JS are loaded.
    * @returns {Promise<Object>} window.GridStack
    */
@@ -433,15 +449,19 @@
 
   function _installCompatWrappers() {
     var hasCy = function () { return typeof window.cytoscape === 'function'; };
+    var hasGraph3D = function () { return typeof window.ForceGraph3D === 'function'; };
     var hasDriver = function () {
       return Boolean(window.driver && window.driver.js && typeof window.driver.js.driver === 'function');
     };
 
     _wrapLazyMethod('initGraph', ensureCytoscape, hasCy);
     _wrapLazyMethod('initTboxGraph', ensureCytoscape, hasCy);
+    _wrapLazyMethod('initGraph3D', ensureGraph3D, hasGraph3D);
     _wrapLazyMethod('startWelcomeTour', ensureDriver, hasDriver);
     _wrapLazyMethod('startCreateObjectTour', ensureDriver, hasDriver);
     _wrapLazyMethod('startDemoTour', ensureDriver, hasDriver);
+    _wrapLazyMethod('startWalkthrough', ensureDriver, hasDriver);
+    _wrapLazyMethod('startTourById', ensureDriver, hasDriver);
   }
 
   /**
@@ -498,6 +518,7 @@
     resolveAsset: resolveAsset,
     registerAsset: registerAsset,
     ensureCytoscape: ensureCytoscape,
+    ensureGraph3D: ensureGraph3D,
     ensureGridStack: ensureGridStack,
     ensureCodeMirrorCore: ensureCodeMirrorCore,
     ensureCodeMirror: ensureCodeMirror,

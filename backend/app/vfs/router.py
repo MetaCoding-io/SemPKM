@@ -17,11 +17,11 @@ import re
 from urllib.parse import unquote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 import frontmatter
 
-from app.auth.dependencies import get_current_user
+from app.auth.dependencies import get_current_user, scope_required
 from app.auth.models import User
 from app.dependencies import get_event_store, get_triplestore_client
 from app.events.store import EventStore
@@ -190,7 +190,11 @@ async def vfs_file_content(
     client: TriplestoreClient = Depends(get_triplestore_client),
 ):
     """Return rendered file content (markdown+frontmatter) as JSON."""
+    from app.vfs.template_strategy import validate_request_path_segments
+
     parts = [p for p in path.strip("/").split("/") if p]
+    if not validate_request_path_segments(parts):
+        raise HTTPException(400, "Invalid path")
     if len(parts) != 3 or not parts[2].endswith(".md"):
         raise HTTPException(400, "Invalid path — expected model/type/file.md")
 
@@ -302,7 +306,14 @@ async def vfs_file_save(
     event_store: EventStore = Depends(get_event_store),
 ):
     """Save file content back. Strips frontmatter and commits body.set."""
+    from app.vfs.template_strategy import validate_request_path_segments
+
+    if user.role not in ("owner", "member"):
+        raise HTTPException(403, f"Write access denied for role '{user.role}'")
+
     parts = [p for p in path.strip("/").split("/") if p]
+    if not validate_request_path_segments(parts):
+        raise HTTPException(400, "Invalid path")
     if len(parts) != 3 or not parts[2].endswith(".md"):
         raise HTTPException(400, "Invalid path")
 
@@ -322,15 +333,48 @@ async def vfs_file_save(
         raise HTTPException(400, "Missing object_iri in frontmatter")
 
     user_iri = f"urn:sempkm:user:{user.id}" if user else None
-    user_role = "member"
+    user_role = user.role
 
-    from app.vfs.write import write_body_via_event_store
-    write_body_via_event_store(
+    from app.vfs.write import _commit_body_set
+    await _commit_body_set(
         object_iri=object_iri,
         body=body,
         event_store=event_store,
-        user_iri=user_iri,
+        user_iri_str=user_iri,
         user_role=user_role,
     )
 
     return JSONResponse({"ok": True, "iri": object_iri})
+
+
+# ── vault ZIP export API ─────────────────────────────────────────────
+
+@router.get("/api/vfs/export")
+async def vfs_export_vault(
+    strategy: str = Query("by-type", description="Export strategy: by-type, by-model, flat, by-date, by-tag, by-property, template"),
+    include_attachments: bool = Query(False, description="Include stored attachments/PDFs under attachments/"),
+    group_by_property: str | None = Query(None, description="Grouping property IRI for by-tag or by-property"),
+    date_property: str | None = Query(None, description="Date property IRI for by-date"),
+    path_template: str | None = Query(None, description="Path template when strategy=template"),
+    user: User = Depends(scope_required("sparql:read")),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+):
+    """Export the full knowledge graph as a Markdown + YAML frontmatter ZIP archive."""
+    from app.vfs.export import export_vault_zip
+
+    zip_bytes, filename = await export_vault_zip(
+        client,
+        strategy=strategy,
+        include_attachments=include_attachments,
+        group_by_property=group_by_property,
+        date_property=date_property,
+        path_template=path_template,
+    )
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

@@ -130,7 +130,7 @@ function initSetupWizard() {
       if (mode === "domain") {
         domain = _cleanDomain(domainInput ? domainInput.value : "");
         if (!domain) {
-          showAuthMessage(messageEl, "Please enter a valid domain.", "error");
+          showAuthMessage(messageEl, "Please enter a valid domain or HTTP/HTTPS namespace URI.", "error");
           if (domainInput) domainInput.focus();
           return;
         }
@@ -194,6 +194,8 @@ function initSetupWizard() {
       }
 
       var email = document.getElementById("setup-email").value.trim() || null;
+      var includeSeedEl = document.getElementById("setup-include-seed");
+      var includeSeed = includeSeedEl ? includeSeedEl.checked : true;
 
       // Disable submit during request
       if (submitBtn) submitBtn.disabled = true;
@@ -202,7 +204,7 @@ function initSetupWizard() {
         var resp = await apiFetch("/api/auth/setup", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: token, email: email }),
+          body: JSON.stringify({ token: token, email: email, include_seed: includeSeed }),
           silent: true,
         });
 
@@ -241,25 +243,91 @@ function initSetupWizard() {
 /* -- Domain input helpers -- */
 
 /**
- * Clean a domain input string: strip protocol prefixes, trailing
- * slashes/paths, and whitespace. Returns empty string if invalid.
+ * Validate and normalize a bare domain or HTTP/HTTPS namespace URI.
+ * Returns empty string if invalid.
  */
+var _DOMAIN_HOSTNAME_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,}$/;
+
 function _cleanDomain(raw) {
   if (!raw) return "";
-  var d = raw.trim().toLowerCase();
+  var d = raw.trim();
+  if (!d) return "";
 
-  // Strip protocol prefixes
-  d = d.replace(/^https?:\/\//i, "");
-  d = d.replace(/^\/\//, "");
-
-  // Strip trailing slash/path
-  d = d.split("/")[0];
-
-  // Basic hostname validation: letters, digits, dots, hyphens
-  if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}$/.test(d)) {
+  if (/[\s\x00-\x1f\x7f\\?#@]/.test(d) || d.indexOf("//") === 0) {
     return "";
   }
 
+  if (d.indexOf("://") !== -1) {
+    var afterScheme = d.slice(d.indexOf("://") + 3);
+    var slashIdx = afterScheme.indexOf("/");
+    var authority = slashIdx === -1 ? afterScheme : afterScheme.slice(0, slashIdx);
+    var rawPath = slashIdx === -1 ? "" : afterScheme.slice(slashIdx);
+
+    if (authority.slice(-1) === ":") {
+      return "";
+    }
+    if (rawPath.indexOf("//") !== -1 || /[<>{}|^`"]/.test(rawPath)) {
+      return "";
+    }
+    var rawSegments = rawPath.split("/").filter(function (s) { return s.length > 0; });
+    for (var i = 0; i < rawSegments.length; i++) {
+      if (rawSegments[i] === "." || rawSegments[i] === "..") {
+        return "";
+      }
+    }
+
+    var parsed;
+    try {
+      parsed = new URL(d);
+    } catch (_) {
+      return "";
+    }
+
+    var scheme = parsed.protocol.toLowerCase();
+    if (scheme !== "http:" && scheme !== "https:") {
+      return "";
+    }
+    if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+      return "";
+    }
+
+    if (parsed.port) {
+      var portNum = Number(parsed.port);
+      if (!Number.isInteger(portNum) || portNum <= 0 || portNum > 65535) {
+        return "";
+      }
+    }
+
+    var hostname = (parsed.hostname || "").toLowerCase().replace(/\.$/, "");
+    if (!hostname || (hostname !== "localhost" && !_DOMAIN_HOSTNAME_RE.test(hostname))) {
+      return "";
+    }
+
+    var normPath = rawSegments.length === 0 ? "/" : "/" + rawSegments.join("/") + "/";
+    var port = parsed.port ? ":" + parsed.port : "";
+    return scheme + "//" + hostname + port + normPath;
+  }
+
+  if (d.indexOf(":") !== -1) {
+    return "";
+  }
+  if (d.charAt(d.length - 1) === "/") {
+    d = d.slice(0, -1);
+  }
+  if (d.indexOf("/") !== -1) {
+    return "";
+  }
+  if (/[^\x00-\x7f]/.test(d)) {
+    try {
+      d = new URL("https://" + d).hostname;
+    } catch (_) {
+      return "";
+    }
+  }
+  d = d.toLowerCase();
+  if (!_DOMAIN_HOSTNAME_RE.test(d)) {
+    return "";
+  }
   return d;
 }
 

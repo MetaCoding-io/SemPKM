@@ -8,10 +8,12 @@ BASE_NAMESPACE, and APP_BASE_URL.
 import logging
 import re
 from typing import Literal
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel
 
+from app.config import _apply_instance_config_overrides, settings
 from app.instance_config import (
     DEFAULT_CONFIG_PATH,
     InstanceConfig,
@@ -26,10 +28,25 @@ logger = logging.getLogger(__name__)
 setup_router = APIRouter(prefix="/api/setup", tags=["setup"])
 
 # Hostname regex: RFC-952/RFC-1123 compliant, no protocol prefix, no path.
-# Allows subdomains (e.g. sempkm.example.com) and bare domains (e.g. example.com).
+# Enforces no leading/trailing hyphens on every label, max 63 chars per label.
 _HOSTNAME_RE = re.compile(
-    r"^(?!-)[A-Za-z0-9-]{1,63}(?<!-)(\.[A-Za-z0-9-]{1,63})*\.[A-Za-z]{2,}$"
+    r"^(?!-)[A-Za-z0-9-]{1,63}(?<!-)(\.(?!-)[A-Za-z0-9-]{1,63}(?<!-))*\.[A-Za-z]{2,}$"
 )
+_INVALID_PATH_CHARS_RE = re.compile(r'[<>{}|^`"]')
+
+
+def _normalize_hostname(hostname: str) -> str:
+    """Lowercase hostname and punycode non-ASCII IDN labels."""
+    host = hostname.lower()
+    if host and not host.isascii():
+        try:
+            host = host.encode("idna").decode("ascii").lower()
+        except UnicodeError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid internationalized hostname: '{hostname}'.",
+            ) from exc
+    return host
 
 
 class ConfigureInstanceRequest(BaseModel):
@@ -48,9 +65,14 @@ class ConfigureInstanceResponse(BaseModel):
 
 
 def _validate_domain(domain: str | None, mode: str) -> str:
-    """Validate and normalise the domain for 'domain' mode.
+    """Validate and normalise a bare domain or HTTP(S) namespace URI.
 
-    Returns the cleaned domain string.
+    Accepts:
+    - Bare hostnames (e.g. ``sempkm.example.com``) -> returned as lowercase host.
+    - Explicit ``http://`` or ``https://`` URIs with optional namespace path
+      (e.g. ``https://example.org/kb/``, ``https://pkm.example.com/sempkm``)
+      -> returned with lowercase scheme/host and trailing ``/`` on path.
+
     Raises HTTPException(400) on validation failure.
     """
     if mode != "domain":
@@ -62,25 +84,131 @@ def _validate_domain(domain: str | None, mode: str) -> str:
             detail="Domain is required when mode is 'domain'.",
         )
 
-    domain = domain.strip().lower()
+    raw = domain.strip()
 
-    # Reject protocol prefixes
-    if domain.startswith(("http://", "https://", "//")):
+    if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in raw):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Domain must not include a protocol prefix (http:// or https://).",
+            detail="Invalid domain or namespace URI: must not contain whitespace or control characters.",
         )
 
-    # Strip trailing slash/path
-    domain = domain.split("/")[0]
-
-    if not _HOSTNAME_RE.match(domain):
+    if "\\" in raw:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid domain: '{domain}'. Must be a valid hostname (e.g. sempkm.example.com).",
+            detail="Invalid domain or namespace URI: must not contain backslashes.",
         )
 
-    return domain
+    if "?" in raw or "#" in raw:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Namespace URI must not include query strings (?) or fragments (#).",
+        )
+
+    if "@" in raw:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Namespace URI must not include userinfo (user:pass@).",
+        )
+
+    if raw.startswith("//"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid URI: protocol-relative URLs are not allowed. Use https://, http://, or a bare hostname.",
+        )
+
+    if "://" in raw:
+        parsed = urlsplit(raw)
+        scheme = parsed.scheme.lower()
+        if scheme not in ("http", "https"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid URI scheme: only http:// and https:// are supported.",
+            )
+
+        if parsed.username is not None or parsed.password is not None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Namespace URI must not include userinfo (user:pass@).",
+            )
+
+        try:
+            port = parsed.port
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid URI port: {exc}",
+            ) from exc
+
+        if ":" in parsed.netloc and port is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid URI: empty or malformed port.",
+            )
+
+        if port is not None:
+            if port <= 0 or port > 65535:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Invalid URI port: must be between 1 and 65535.",
+                )
+            if (scheme == "https" and port == 443) or (scheme == "http" and port == 80):
+                port = None
+
+        hostname = _normalize_hostname((parsed.hostname or "").rstrip("."))
+        if not hostname or (hostname != "localhost" and not _HOSTNAME_RE.match(hostname)):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid hostname in URI: '{hostname}'. Must be a valid domain or localhost.",
+            )
+
+        path = parsed.path
+        if "//" in path or _INVALID_PATH_CHARS_RE.search(path):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid URI path.",
+            )
+
+        segments = [seg for seg in path.split("/") if seg]
+        if any(seg in (".", "..") for seg in segments):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid URI path: dot segments are not allowed.",
+            )
+
+        norm_path = "/" if not segments else f"/{'/'.join(segments)}/"
+        netloc = f"{hostname}:{port}" if port is not None else hostname
+        return f"{scheme}://{netloc}{norm_path}"
+
+    # Bare hostname path (no "://")
+    if ":" in raw:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid domain or namespace URI: include http:// or https:// for full URIs.",
+        )
+
+    candidate = raw[:-1] if raw.endswith("/") else raw
+    if "/" in candidate:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid domain: include http:// or https:// when specifying a namespace path (e.g. https://example.org/kb/).",
+        )
+
+    host = _normalize_hostname(candidate)
+    if not _HOSTNAME_RE.match(host):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid domain: '{host}'. Must be a valid hostname (e.g. sempkm.example.com) or HTTP/HTTPS namespace URI.",
+        )
+
+    return host
+
+
+def _resolve_domain_urls(validated_domain: str) -> tuple[str, str]:
+    """Compute (base_namespace, app_base_url) from a validated domain or URI."""
+    if validated_domain.startswith(("http://", "https://")):
+        parsed = urlsplit(validated_domain)
+        return validated_domain, f"{parsed.scheme}://{parsed.netloc}"
+    return f"https://{validated_domain}/data/", f"https://{validated_domain}"
 
 
 async def _check_user_data_exists(request: Request) -> bool:
@@ -163,8 +291,7 @@ async def configure_instance(
         if not app_base_url:
             app_base_url = f"{request.url.scheme}://{request.url.netloc}"
     elif body.mode == "domain":
-        base_namespace = f"https://{domain}/data/"
-        app_base_url = f"https://{domain}"
+        base_namespace, app_base_url = _resolve_domain_urls(domain)
     else:  # "later"
         base_namespace = f"urn:sempkm:{instance_id}/"
         app_base_url = ""
@@ -180,6 +307,11 @@ async def configure_instance(
         configured_at=datetime.now(timezone.utc).isoformat(),
     )
     save_instance_config(config)
+    _apply_instance_config_overrides()
+
+    app_manager = getattr(request.app.state, "app_manager", None)
+    if app_manager is not None and settings.app_base_url:
+        app_manager.platform_url = settings.app_base_url
 
     logger.info(
         "Instance configured: mode=%s, base_namespace=%s, app_base_url=%s",

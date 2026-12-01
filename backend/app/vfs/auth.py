@@ -10,6 +10,59 @@ import hashlib
 
 from wsgidav.dc.base_dc import BaseDomainController
 
+WRITE_ROLES = frozenset({"owner", "member"})
+WEBDAV_WRITE_SCOPES = frozenset({"*", "objects:write", "commands:execute"})
+
+
+def _extract_token_scopes(environ: dict) -> set[str]:
+    """Extract API token scopes from a WSGI environ dict."""
+    if "sempkm.token_scopes" in environ:
+        raw = environ["sempkm.token_scopes"]
+        if isinstance(raw, (set, frozenset, list, tuple)):
+            return {str(s).strip() for s in raw if str(s).strip()}
+    if "sempkm.token_scope" in environ:
+        raw_str = str(environ["sempkm.token_scope"] or "")
+        return {s.strip() for s in raw_str.split(",") if s.strip()}
+    # Backward compatibility for callers/tests that set user_role without token scope
+    return {"*"}
+
+
+def check_webdav_write_permission(
+    environ: dict,
+    *,
+    read_only_mount: bool = False,
+    projection_reason: str | None = None,
+) -> None:
+    """Enforce WebDAV write authorization and read-only mount/projection guards.
+
+    Raises DAVError(HTTP_FORBIDDEN) when:
+    - The authenticated user's role is not ``owner`` or ``member`` (e.g. ``guest``).
+    - The API token lacks write scope (read-only token).
+    - The target mount is marked ``read_only``.
+    - The target resource/collection is a read-only system projection.
+    """
+    from wsgidav.dav_error import DAVError, HTTP_FORBIDDEN
+
+    user_role = str(environ.get("sempkm.user_role") or "").strip().lower()
+    if user_role not in WRITE_ROLES:
+        raise DAVError(
+            HTTP_FORBIDDEN,
+            f"WebDAV write access denied for role '{user_role or 'anonymous'}'",
+        )
+
+    token_scopes = _extract_token_scopes(environ)
+    if not token_scopes.intersection(WEBDAV_WRITE_SCOPES):
+        raise DAVError(
+            HTTP_FORBIDDEN,
+            "Read-only API token cannot perform WebDAV write operations",
+        )
+
+    if read_only_mount:
+        raise DAVError(HTTP_FORBIDDEN, "Mount is marked read-only")
+
+    if projection_reason:
+        raise DAVError(HTTP_FORBIDDEN, projection_reason)
+
 
 class SemPKMWsgiAuthenticator(BaseDomainController):
     """wsgidav domain controller that validates API tokens via sync SQLAlchemy."""
@@ -68,6 +121,8 @@ class SemPKMWsgiAuthenticator(BaseDomainController):
                     environ["sempkm.user_id"] = str(user.id)
                     environ["sempkm.user_email"] = user.email
                     environ["sempkm.user_role"] = user.role  # "owner", "member", or "guest"
+                    environ["sempkm.token_scope"] = token_row.scope or "*"
+                    environ["sempkm.token_scopes"] = token_row.scopes
                     return True
                 return False
         finally:

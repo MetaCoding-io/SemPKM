@@ -24,6 +24,14 @@ class InstallRequest(BaseModel):
         ...,
         description="Absolute path to the model archive directory",
     )
+    skip_seed: bool | None = Field(
+        default=None,
+        description="If true, install model schema/shapes/views without materializing seed data",
+    )
+    include_seed: bool | None = Field(
+        default=None,
+        description="Optional inverse of skip_seed (false skips seed data); defaults to true when omitted",
+    )
 
 
 class InstallResponse(BaseModel):
@@ -88,15 +96,41 @@ async def install_model(
             detail={"errors": [f"Directory does not exist: {body.path}"]},
         )
 
-    result = await model_service.install(model_dir, user_id=user.id)
+    if (
+        body.skip_seed is not None
+        and body.include_seed is not None
+        and body.skip_seed == body.include_seed
+    ):
+        flag_val = "true" if body.skip_seed else "false"
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "errors": [
+                    f"Cannot specify both skip_seed={flag_val} and include_seed={flag_val}"
+                ]
+            },
+        )
+
+    effective_skip_seed = (
+        body.skip_seed if body.skip_seed is not None else (body.include_seed is False)
+    )
+    result = await model_service.install(
+        model_dir,
+        user_id=user.id,
+        skip_seed=effective_skip_seed,
+    )
     if not result.success:
         raise HTTPException(
             status_code=400,
             detail={"errors": result.errors},
         )
 
-    # Invalidate ViewSpec cache after successful model install
+    # Invalidate ViewSpec, ValidationService, and ShapesService caches after successful model install
     request.app.state.view_spec_service.invalidate_cache()
+    if getattr(request.app.state, "validation_service", None) is not None:
+        request.app.state.validation_service.invalidate_cache()
+    if getattr(request.app.state, "shapes_service", None) is not None:
+        request.app.state.shapes_service.clear_cache()
 
     return InstallResponse(
         model_id=result.model_id,
@@ -144,8 +178,10 @@ async def remove_model(
                 detail={"errors": result.errors},
             )
 
-    # Invalidate ViewSpec cache after successful model removal
+    # Invalidate ViewSpec and ValidationService caches after successful model removal
     request.app.state.view_spec_service.invalidate_cache()
+    if getattr(request.app.state, "validation_service", None) is not None:
+        request.app.state.validation_service.invalidate_cache()
 
     return RemoveResponse(
         model_id=result.model_id,
@@ -207,3 +243,216 @@ async def get_model_docs(
             status_code=404, detail=f"Model '{model_id}' ships no documentation"
         )
     return PlainTextResponse(docs, media_type="text/markdown; charset=utf-8")
+
+
+class MigrationStepPreview(BaseModel):
+    """One step's contribution to an upgrade plan."""
+
+    id: str
+    kind: str
+    label: str
+    deletes: int
+    inserts: int
+    samples: dict[str, list[str]]
+
+
+class MigrationPreview(BaseModel):
+    """One migration's contribution to an upgrade plan."""
+
+    version: str
+    description: str
+    delete_count: int
+    insert_count: int
+    already_applied: bool
+    steps: list[MigrationStepPreview] = Field(default_factory=list)
+
+
+class UpgradePlanResponse(BaseModel):
+    """Read-only preview of what upgrading a model would change."""
+
+    model_id: str
+    from_version: str
+    to_version: str
+    delete_count: int
+    insert_count: int
+    migrations: list[MigrationPreview]
+    warnings: list[str] = Field(default_factory=list)
+
+
+class UpgradeResponse(BaseModel):
+    """Result of an in-place model upgrade."""
+
+    model_id: str
+    from_version: str
+    to_version: str
+    migrations_applied: list[str]
+    migrations_skipped: list[str]
+    triples_deleted: int
+    triples_inserted: int
+    warnings: list[str] = Field(default_factory=list)
+
+
+@router.get(
+    "/{model_id}/upgrade-plan",
+    response_model=UpgradePlanResponse,
+    responses={400: {"model": ErrorResponse}},
+)
+async def get_upgrade_plan(
+    model_id: str,
+    user: User = Depends(require_role("owner")),
+    model_service: ModelService = Depends(get_model_service),
+) -> UpgradePlanResponse:
+    """Preview an upgrade without applying it.
+
+    Compiles each pending migration into the exact triples it would remove
+    and add. Issues only SELECT queries, so it is safe to call at any time.
+    """
+    plan = await model_service.plan_upgrade(model_id)
+    if not plan.success:
+        raise HTTPException(status_code=400, detail={"errors": plan.errors})
+
+    return UpgradePlanResponse(
+        model_id=plan.model_id,
+        from_version=plan.from_version,
+        to_version=plan.to_version,
+        delete_count=plan.delete_count,
+        insert_count=plan.insert_count,
+        warnings=plan.warnings,
+        migrations=[
+            MigrationPreview(
+                version=m.version,
+                description=m.description,
+                delete_count=m.delete_count,
+                insert_count=m.insert_count,
+                already_applied=m.already_applied,
+                steps=[MigrationStepPreview(**step) for step in m.steps],
+            )
+            for m in plan.migrations
+        ],
+    )
+
+
+@router.post(
+    "/{model_id}/upgrade",
+    response_model=UpgradeResponse,
+    responses={400: {"model": ErrorResponse}},
+)
+async def upgrade_model(
+    model_id: str,
+    request: Request,
+    user: User = Depends(require_role("owner")),
+    model_service: ModelService = Depends(get_model_service),
+) -> UpgradeResponse:
+    """Upgrade an installed model in place, migrating its instance data.
+
+    Refreshes the model's schema artifacts from the on-disk archive, then
+    applies each pending migration as one atomic event. Never deletes user
+    data, so unlike remove-then-reinstall it is not blocked when instances of
+    the model's types exist.
+    """
+    result = await model_service.upgrade(model_id, user_id=user.id)
+    if not result.success:
+        raise HTTPException(status_code=400, detail={"errors": result.errors})
+
+    request.app.state.view_spec_service.invalidate_cache()
+    if getattr(request.app.state, "validation_service", None) is not None:
+        request.app.state.validation_service.invalidate_cache()
+
+    return UpgradeResponse(
+        model_id=result.model_id,
+        from_version=result.from_version,
+        to_version=result.to_version,
+        migrations_applied=result.migrations_applied,
+        migrations_skipped=result.migrations_skipped,
+        triples_deleted=result.triples_deleted,
+        triples_inserted=result.triples_inserted,
+        warnings=result.warnings,
+    )
+
+
+class MigrationLedgerItem(BaseModel):
+    """One migration recorded against an installed model."""
+
+    version: str
+    removed_count: int
+    added_count: int
+    reversible: bool
+    is_latest: bool
+
+
+class MigrationLedgerResponse(BaseModel):
+    """The migrations applied to a model, newest first."""
+
+    model_id: str
+    migrations: list[MigrationLedgerItem]
+
+
+class RollbackResponse(BaseModel):
+    """Result of reversing one applied migration."""
+
+    model_id: str
+    version: str
+    triples_restored: int
+    triples_removed: int
+
+
+@router.get(
+    "/{model_id}/migrations",
+    response_model=MigrationLedgerResponse,
+    responses={404: {"model": ErrorResponse}},
+)
+async def list_model_migrations(
+    model_id: str,
+    user: User = Depends(require_role("owner")),
+    model_service: ModelService = Depends(get_model_service),
+) -> MigrationLedgerResponse:
+    """List the migrations applied to an installed model, newest first."""
+    models = await model_service.list_models()
+    if not any(m.model_id == model_id for m in models):
+        raise HTTPException(
+            status_code=404, detail=f"Model '{model_id}' is not installed"
+        )
+    entries = await model_service.list_applied_migrations(model_id)
+    return MigrationLedgerResponse(
+        model_id=model_id,
+        migrations=[
+            MigrationLedgerItem(
+                version=e.version,
+                removed_count=e.removed_count,
+                added_count=e.added_count,
+                reversible=e.reversible,
+                is_latest=e.is_latest,
+            )
+            for e in entries
+        ],
+    )
+
+
+@router.post(
+    "/{model_id}/migrations/{version}/rollback",
+    response_model=RollbackResponse,
+    responses={400: {"model": ErrorResponse}},
+)
+async def rollback_model_migration(
+    model_id: str,
+    version: str,
+    user: User = Depends(require_role("owner")),
+    model_service: ModelService = Depends(get_model_service),
+) -> RollbackResponse:
+    """Reverse one applied migration from its journal.
+
+    Only the most recently applied migration can be reversed: a later
+    migration may have rewritten the same triples an earlier journal refers
+    to. Rollback restores instance data only, leaving the model's schema
+    artifacts and recorded version as they are.
+    """
+    result = await model_service.rollback_migration(model_id, version, user.id)
+    if not result.success:
+        raise HTTPException(status_code=400, detail={"errors": result.errors})
+
+    return RollbackResponse(
+        model_id=result.model_id,
+        version=result.version,
+        triples_restored=result.triples_restored,
+        triples_removed=result.triples_removed,
+    )

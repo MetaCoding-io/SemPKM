@@ -40,7 +40,7 @@ class GraphClient:
         if not self._sparql_read:
             raise PermissionError(
                 "SPARQL read access is not permitted for this app. "
-                "Add 'sparql_read: true' to the manifest permissions section."
+                "Add 'sparql: {read: true}' to the manifest permissions section."
             )
         logger.debug("executing SPARQL query (%d chars)", len(sparql))
         resp = await self._client.post(

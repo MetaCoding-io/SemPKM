@@ -20,10 +20,11 @@ from app.auth.dependencies import get_current_user
 from app.auth.models import User
 from app.dependencies import get_label_service, get_query_service, get_shapes_service, get_view_spec_service
 from app.dependencies import get_triplestore_client, get_validation_queue, get_webhook_service
+from app.services.icons import IconService
 from app.services.labels import LabelService
 from app.services.shapes import ShapesService
 from app.sparql.query_service import QueryService
-from app.browser._helpers import get_hidden_types
+from app.browser._helpers import get_hidden_types, get_icon_service
 from app.sparql.builder import safe_iri
 from app.views.service import ViewSpec, ViewSpecService, extract_scope_where_body, inject_values_binding
 from app.triplestore.client import TriplestoreClient
@@ -34,6 +35,79 @@ from app.rdf.namespaces import CURRENT_GRAPH
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/browser/views", tags=["views"])
+
+_RESEARCH_NS = "urn:sempkm:model:research:"
+_ARGUMENT_LAYOUT = {"name": "argument", "label": "Claims / Evidence Hierarchy"}
+
+
+def _apply_icon_colors(request: Request, result: dict) -> dict:
+    """Align graph type_colors and node colors with Explorer icon colors.
+
+    Falls back silently when app.state.icon_service is absent (e.g. unit test stubs).
+    """
+    app = getattr(request, "app", None)
+    state = getattr(app, "state", None)
+    icon_service = getattr(state, "icon_service", None)
+    if icon_service is None:
+        return result
+
+    try:
+        graph_map = icon_service.get_icon_map("graph") or {}
+        tree_map = icon_service.get_icon_map("tree") or {}
+    except Exception:
+        return result
+
+    color_lookup: dict[str, str] = {}
+    for icon_map in (tree_map, graph_map):
+        for type_iri, entry in icon_map.items():
+            if not isinstance(entry, dict):
+                continue
+            color = entry.get("color")
+            if isinstance(color, str) and color and not color.startswith("var("):
+                color_lookup[type_iri] = color
+
+    if not color_lookup:
+        return result
+
+    type_colors = dict(result.get("type_colors") or {})
+    nodes = result.get("nodes") or []
+
+    for type_iri in list(type_colors.keys()):
+        if type_iri in color_lookup:
+            type_colors[type_iri] = color_lookup[type_iri]
+
+    for node in nodes:
+        ntype = node.get("type")
+        if ntype and ntype in color_lookup:
+            color = color_lookup[ntype]
+            type_colors[ntype] = color
+            node["color"] = color
+
+    result["type_colors"] = type_colors
+    return result
+
+
+def _has_research_context(
+    *,
+    type_iri: str | None = None,
+    spec_iri: str | None = None,
+    result: dict | None = None,
+) -> bool:
+    """Return True when research-model types, specs, nodes, or edges are in view."""
+    if spec_iri and (spec_iri.startswith(_RESEARCH_NS) or "EvidenceMap" in spec_iri):
+        return True
+    if type_iri and type_iri.startswith(_RESEARCH_NS):
+        return True
+    if result:
+        for node in result.get("nodes") or []:
+            ntype = node.get("type") or ""
+            if isinstance(ntype, str) and ntype.startswith(_RESEARCH_NS):
+                return True
+        for edge in result.get("edges") or []:
+            pred = edge.get("predicate") or ""
+            if isinstance(pred, str) and pred.startswith(_RESEARCH_NS):
+                return True
+    return False
 
 
 def _embed_response(
@@ -53,10 +127,14 @@ def _embed_response(
     fragment_html = templates.env.get_template(fragment_template).render(context)
     resolved_kind = embed_kind
     if not resolved_kind:
-        if "graph_view" in fragment_template:
+        if "graph_3d_view" in fragment_template:
+            resolved_kind = "graph-3d"
+        elif "graph_view" in fragment_template:
             resolved_kind = "graph"
         elif "kanban_view" in fragment_template:
             resolved_kind = "kanban"
+        elif "tree_view" in fragment_template:
+            resolved_kind = "tree"
         elif "dashboard" in fragment_template:
             resolved_kind = "dashboard"
     spec = context.get("spec")
@@ -256,7 +334,7 @@ async def views_menu(
     )
 
 
-_VALID_RENDERERS = {"table", "card", "graph", "kanban", "calendar", "map", "timeline", "quadrant", "bmc", "okr", "decision-matrix"}
+_VALID_RENDERERS = {"table", "card", "graph", "graph-3d", "kanban", "calendar", "map", "timeline", "quadrant", "bmc", "okr", "decision-matrix", "tree"}
 
 
 @router.get("/generic/{renderer}")
@@ -271,12 +349,16 @@ async def generic_view(
     dir: str = Query(default="asc"),
     filter: str = Query(default=""),
     group_by: str = Query(default=""),
+    section: str = Query(default=""),
+    selected: str = Query(default=""),
+    density: str = Query(default="title"),
     embed: int = Query(default=0),
     user: User = Depends(get_current_user),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
     label_service: LabelService = Depends(get_label_service),
     shapes_service: ShapesService = Depends(get_shapes_service),
     query_service: QueryService = Depends(get_query_service),
+    icon_svc: IconService = Depends(get_icon_service),
 ):
     """Render a generic view using SHACL-driven dynamic queries.
 
@@ -438,6 +520,9 @@ async def generic_view(
             filter_text=filter,
             group_by=effective_group_by,
         )
+        for c in result["cards"]:
+            t_iri = c.get("type_iri", "")
+            c["type_icon"] = icon_svc.get_type_icon(t_iri, context="tab") if t_iri else None
 
         context = {
             "request": request,
@@ -476,7 +561,9 @@ async def generic_view(
 
     elif renderer == "graph":
         # For graph: execute and render graph container
-        result = await view_spec_service.execute_graph_query(spec)
+        result = _apply_icon_colors(
+            request, await view_spec_service.execute_graph_query(spec),
+        )
 
         # Build the data URL for the generic graph endpoint
         graph_data_url = f"/browser/views/generic/graph/data"
@@ -488,6 +575,18 @@ async def generic_view(
         if graph_data_params:
             graph_data_url += "?" + "&".join(graph_data_params)
 
+        is_research = _has_research_context(
+            type_iri=type_iri, spec_iri=spec.spec_iri, result=result,
+        )
+        available_layouts = [
+            {"name": "fcose", "label": "Force-Directed"},
+            {"name": "dagre", "label": "Hierarchical"},
+            {"name": "concentric", "label": "Radial"},
+            {"name": "isometric", "label": "Isometric 2.5D"},
+        ]
+        if is_research:
+            available_layouts.append(dict(_ARGUMENT_LAYOUT))
+
         context = {
             "request": request,
             "spec": spec,
@@ -496,12 +595,9 @@ async def generic_view(
             "model_view_specs": model_view_specs,
             "type_label": type_label,
             "type_iri": spec.target_class,
-            "available_layouts": [
-                {"name": "fcose", "label": "Force-Directed"},
-                {"name": "dagre", "label": "Hierarchical"},
-                {"name": "concentric", "label": "Radial"},
-                {"name": "isometric", "label": "Isometric 2.5D"},
-            ],
+            "available_layouts": available_layouts,
+            "has_model_layouts": False,
+            "default_layout": "argument" if is_research else "fcose",
             "type_colors": result.get("type_colors", {}),
             "sort_col": "",
             "sort_dir": "asc",
@@ -520,6 +616,50 @@ async def generic_view(
         if embed:
             return _embed_response(templates, request, "browser/graph_view.html", context)
         return templates.TemplateResponse(request, "browser/graph_view.html", context)
+
+    elif renderer == "graph-3d":
+        # For 3D graph: execute the same CONSTRUCT query, hand off to WebGL template
+        result = await view_spec_service.execute_graph_query(spec)
+
+        graph_data_url = f"/browser/views/generic/graph-3d/data"
+        graph_data_params = []
+        if type_iri:
+            graph_data_params.append(f"type={quote(type_iri, safe='')}")
+        if scope_query:
+            graph_data_params.append(f"scope_query={quote(scope_query, safe='')}")
+        if graph_data_params:
+            graph_data_url += "?" + "&".join(graph_data_params)
+
+        context = {
+            "request": request,
+            "spec": spec,
+            "spec_iri": spec.spec_iri,
+            "spec_iri_encoded": encoded_spec_iri,
+            "model_view_specs": model_view_specs,
+            "type_label": type_label,
+            "type_iri": spec.target_class,
+            "available_layouts": [
+                {"name": "d3-force-3d", "label": "Force-Directed 3D"},
+                {"name": "ngraph", "label": "ngraph 3D"},
+            ],
+            "type_colors": result.get("type_colors", {}),
+            "sort_col": "",
+            "sort_dir": "asc",
+            "current_filter": filter,
+            "is_generic": True,
+            "pagination_base_url": pagination_base_url,
+            "pag_extra": pag_extra,
+            "selected_type": type_iri or "",
+            "graph_data_url": graph_data_url,
+            "types": types_list,
+            "renderer": renderer,
+            "scope_query": scope_query,
+            "user_saved_queries": user_saved_queries,
+            "model_saved_queries": model_saved_queries,
+        }
+        if embed:
+            return _embed_response(templates, request, "browser/graph_3d_view.html", context)
+        return templates.TemplateResponse(request, "browser/graph_3d_view.html", context)
 
     elif renderer == "calendar":
         if not type_iri:
@@ -990,6 +1130,7 @@ async def generic_view(
             "request": request,
             "sections": bmc_result["sections"],
             "section_types": bmc_result["section_types"],
+            "content_predicate": bmc_result.get("content_predicate", "urn:sempkm:model:business-planning:sectionContent"),
             "total": bmc_result["total"],
             "bmc_data_url": bmc_data_url,
             "type_label": type_label,
@@ -1090,6 +1231,7 @@ async def generic_view(
             "objectives": okr_result["objectives"],
             "ungrouped": okr_result["ungrouped"],
             "total": okr_result["total"],
+            "has_structure": True,
             "okr_data_url": okr_data_url,
             "type_label": type_label,
             "type_iri": spec.target_class,
@@ -1189,6 +1331,7 @@ async def generic_view(
             "alternatives": dm_result["alternatives"],
             "criteria": dm_result["criteria"],
             "total_scores": dm_result["total_scores"],
+            "has_structure": True,
             "dm_data_url": dm_data_url,
             "type_label": type_label,
             "type_iri": spec.target_class,
@@ -1207,6 +1350,51 @@ async def generic_view(
         if embed:
             return _embed_response(templates, request, "browser/decision_matrix_view.html", context)
         return templates.TemplateResponse(request, "browser/decision_matrix_view.html", context)
+
+    elif renderer == "tree":
+        tree_result = await view_spec_service.execute_tree_query(
+            type_iri=type_iri,
+            section=section,
+            filter_text=filter,
+            scope_filter=scope_filter_text,
+            icon_service=icon_svc,
+        )
+        context = {
+            "request": request,
+            "sections": tree_result["sections"],
+            "available_sections": tree_result["available_sections"],
+            "available_structures": tree_result["available_structures"],
+            "total_notes": tree_result["total_notes"],
+            "has_sequence_or_chain": tree_result["has_sequence_or_chain"],
+            "current_section": section,
+            "selected_uri": selected,
+            "density": density if density in ("title", "excerpt") else "title",
+            "tree_base_url": pagination_base_url,
+            "spec": spec,
+            "spec_iri_encoded": encoded_spec_iri,
+            "type_label": type_label,
+            "type_iri": spec.target_class,
+            "view_type": "tree",
+            "renderer": "tree",
+            "source_model": "system",
+            "dashboard_mode": 0,
+            "is_generic": True,
+            "current_filter": filter,
+            "sort_col": "",
+            "sort_dir": "asc",
+            "page_size": page_size,
+            "pagination_base_url": pagination_base_url,
+            "pag_extra": pag_extra,
+            "selected_type": type_iri or "",
+            "types": types_list,
+            "model_view_specs": model_view_specs,
+            "scope_query": scope_query,
+            "user_saved_queries": user_saved_queries,
+            "model_saved_queries": model_saved_queries,
+        }
+        if embed:
+            return _embed_response(templates, request, "browser/tree_view.html", context, embed_kind="tree")
+        return templates.TemplateResponse(request, "browser/tree_view.html", context)
 
     else:  # kanban
         if not type_iri:
@@ -1315,7 +1503,7 @@ async def generic_view_data(
     For map: detects geo fields and returns marker data with coordinates.
     Accepts optional scope_query to filter results by saved query.
     """
-    if renderer not in ("graph", "calendar", "map", "timeline", "quadrant", "bmc", "okr", "decision-matrix"):
+    if renderer not in ("graph", "graph-3d", "calendar", "map", "timeline", "quadrant", "bmc", "okr", "decision-matrix"):
         return JSONResponse(content={"error": "Invalid renderer for data endpoint"}, status_code=404)
 
     type_iri = type if type else None
@@ -1427,21 +1615,24 @@ async def generic_view_data(
         )
         return JSONResponse(content=result)
 
-    # graph renderer
+    # graph + graph-3d renderers share the same CONSTRUCT query and JSON shape
+    effective_renderer = "graph-3d" if renderer == "graph-3d" else "graph"
     sparql_query, _ = await view_spec_service.build_dynamic_query(
-        type_iri, "graph", scope_filter=scope_filter_text,
+        type_iri, effective_renderer, scope_filter=scope_filter_text,
     )
 
     spec = ViewSpec(
-        spec_iri="urn:sempkm:view:generic-graph",
-        label="Graph View",
+        spec_iri=f"urn:sempkm:view:generic-{effective_renderer}",
+        label="3D Graph View" if effective_renderer == "graph-3d" else "Graph View",
         target_class=type_iri or "",
-        renderer_type="graph",
+        renderer_type=effective_renderer,
         sparql_query=sparql_query,
         source_model="system",
     )
 
-    result = await view_spec_service.execute_graph_query(spec)
+    result = _apply_icon_colors(
+        request, await view_spec_service.execute_graph_query(spec),
+    )
     return JSONResponse(content=result)
 
 
@@ -1800,6 +1991,7 @@ async def cards_view(
     user: User = Depends(get_current_user),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
     label_service: LabelService = Depends(get_label_service),
+    icon_svc: IconService = Depends(get_icon_service),
 ):
     """Render a cards view for a given view spec IRI.
 
@@ -1850,6 +2042,9 @@ async def cards_view(
         filter_text=filter,
         group_by=effective_group_by,
     )
+    for c in result["cards"]:
+        t_iri = c.get("type_iri", "")
+        c["type_icon"] = icon_svc.get_type_icon(t_iri, context="tab") if t_iri else None
 
     # For user views: skip type switcher and use "Custom View" label
     if spec.source_model == "user":
@@ -1918,7 +2113,9 @@ async def graph_data(
             status_code=404,
         )
 
-    result = await view_spec_service.execute_graph_query(spec)
+    result = _apply_icon_colors(
+        request, await view_spec_service.execute_graph_query(spec),
+    )
     return JSONResponse(content=result)
 
 
@@ -1935,7 +2132,9 @@ async def graph_expand(
     Returns {nodes, edges, type_colors} as application/json.
     """
     decoded_iri = unquote(node_iri)
-    result = await view_spec_service.expand_neighbors(decoded_iri)
+    result = _apply_icon_colors(
+        request, await view_spec_service.expand_neighbors(decoded_iri),
+    )
     return JSONResponse(content=result)
 
 
@@ -1975,13 +2174,18 @@ async def graph_view(
         type_labels = await label_service.resolve_batch([spec.target_class])
         type_label = type_labels.get(spec.target_class, spec.target_class)
 
-    # Build available layouts: 3 built-in + model-contributed
+    # Build available layouts: built-in + optional research argument layout + model-contributed
     built_in_layouts = [
         {"name": "fcose", "label": "Force-Directed"},
         {"name": "dagre", "label": "Hierarchical"},
         {"name": "concentric", "label": "Radial"},
         {"name": "isometric", "label": "Isometric 2.5D"},
     ]
+    is_research = _has_research_context(
+        type_iri=spec.target_class, spec_iri=decoded_iri,
+    )
+    if is_research:
+        built_in_layouts.append(dict(_ARGUMENT_LAYOUT))
     model_layouts = await view_spec_service.get_model_layouts()
 
     available_layouts = built_in_layouts + model_layouts
@@ -2001,6 +2205,8 @@ async def graph_view(
         "type_label": type_label,
         "type_iri": spec.target_class,
         "available_layouts": available_layouts,
+        "has_model_layouts": bool(model_layouts),
+        "default_layout": "argument" if is_research else "fcose",
         "type_colors": type_colors,
         "sort_col": "",
         "sort_dir": "asc",
@@ -2014,3 +2220,684 @@ async def graph_view(
     return templates.TemplateResponse(
         request, "browser/graph_view.html", context
     )
+
+
+@router.get("/graph-3d/{spec_iri:path}/data")
+async def graph_3d_data(
+    request: Request,
+    spec_iri: str,
+    user: User = Depends(get_current_user),
+    view_spec_service: ViewSpecService = Depends(get_view_spec_service),
+):
+    """Return graph data as JSON for the 3D (WebGL) graph renderer.
+
+    Shares the exact JSON shape ({nodes, edges, type_colors}) with the
+    2D /graph/{spec_iri}/data endpoint. The client renames edges → links
+    before handing off to 3d-force-graph.
+    """
+    decoded_iri = unquote(spec_iri)
+
+    spec = await view_spec_service.get_view_spec_by_iri(
+        decoded_iri, user_id=user.id,
+    )
+    if not spec:
+        return JSONResponse(
+            content={"nodes": [], "edges": [], "type_colors": {}},
+            status_code=404,
+        )
+
+    result = _apply_icon_colors(
+        request, await view_spec_service.execute_graph_query(spec),
+    )
+    return JSONResponse(content=result)
+
+
+@router.get("/graph-3d/{spec_iri:path}")
+async def graph_3d_view(
+    request: Request,
+    spec_iri: str,
+    filter: str = Query(default=""),
+    embed: int = Query(default=0),
+    user: User = Depends(get_current_user),
+    view_spec_service: ViewSpecService = Depends(get_view_spec_service),
+    label_service: LabelService = Depends(get_label_service),
+):
+    """Render the 3D graph view container with 3d-force-graph initialization.
+
+    Mirrors graph_view(): fetches the ViewSpec, resolves type labels, but
+    points to a Three.js/WebGL template. Graph data is loaded async via
+    /graph-3d/{spec_iri}/data after the DOM is ready.
+    """
+    templates = request.app.state.templates
+    decoded_iri = unquote(spec_iri)
+
+    spec = await view_spec_service.get_view_spec_by_iri(
+        decoded_iri, user_id=user.id,
+    )
+    if not spec:
+        return HTMLResponse(
+            content='<div class="editor-empty"><p>View spec not found.</p></div>',
+            status_code=404,
+        )
+
+    if spec.source_model == "user":
+        type_label = "Custom View"
+    else:
+        type_labels = await label_service.resolve_batch([spec.target_class])
+        type_label = type_labels.get(spec.target_class, spec.target_class)
+
+    built_in_layouts = [
+        {"name": "d3-force-3d", "label": "Force-Directed 3D"},
+        {"name": "ngraph", "label": "ngraph 3D"},
+    ]
+    model_layouts = await view_spec_service.get_model_layouts()
+    available_layouts = built_in_layouts + model_layouts
+
+    encoded_spec_iri = quote(decoded_iri, safe="")
+
+    context = {
+        "request": request,
+        "spec": spec,
+        "spec_iri": decoded_iri,
+        "spec_iri_encoded": encoded_spec_iri,
+        "model_view_specs": [],
+        "type_label": type_label,
+        "type_iri": spec.target_class,
+        "available_layouts": available_layouts,
+        "type_colors": {},
+        "sort_col": "",
+        "sort_dir": "asc",
+        "current_filter": filter,
+        "pagination_base_url": f"/browser/views/graph-3d/{encoded_spec_iri}",
+    }
+
+    if embed:
+        return _embed_response(templates, request, "browser/graph_3d_view.html", context, embed_kind="graph-3d")
+
+    return templates.TemplateResponse(
+        request, "browser/graph_3d_view.html", context
+    )
+
+
+def _spec_context_scope_filter(
+    spec: ViewSpec,
+    context_iri: str,
+    context_var: str,
+    *,
+    subject_var: str = "?s",
+) -> str | None:
+    """Build a scope_filter WHERE body when dashboard context_iri/context_var are given."""
+    if not context_iri or not context_var or not spec.sparql_query:
+        return None
+    modified = inject_values_binding(spec.sparql_query, context_var, context_iri)
+    if modified == spec.sparql_query:
+        return None
+    body = extract_scope_where_body(modified)
+    if not body:
+        return None
+    if subject_var != "?s":
+        body = body.replace("?s ", f"{subject_var} ").replace("?s.", f"{subject_var}.")
+    return body
+
+
+@router.get("/quadrant/{spec_iri:path}/data")
+async def quadrant_spec_data(
+    request: Request,
+    spec_iri: str,
+    context_iri: str = Query(default=""),
+    context_var: str = Query(default=""),
+    user: User = Depends(get_current_user),
+    view_spec_service: ViewSpecService = Depends(get_view_spec_service),
+):
+    """Return JSON quadrant data for a model-declared Quadrant ViewSpec."""
+    decoded_iri = unquote(spec_iri)
+    spec = await view_spec_service.get_view_spec_by_iri(decoded_iri, user_id=user.id)
+    if not spec or not spec.target_class:
+        return JSONResponse(content={"quadrants": [], "axes": None, "total": 0}, status_code=404 if not spec else 200)
+
+    x_axis, y_axis, x_values, y_values = await view_spec_service._detect_quadrant_axes(spec.target_class)
+    if x_axis is None:
+        return JSONResponse(content={"quadrants": [], "axes": None, "total": 0})
+
+    scope_filter = _spec_context_scope_filter(spec, context_iri, context_var)
+    result = await view_spec_service.execute_quadrant_query(
+        spec.target_class, x_axis, y_axis, x_values, y_values, scope_filter=scope_filter,
+    )
+    return JSONResponse(content=result)
+
+
+@router.get("/quadrant/{spec_iri:path}")
+async def quadrant_spec_view(
+    request: Request,
+    spec_iri: str,
+    filter: str = Query(default=""),
+    context_iri: str = Query(default=""),
+    context_var: str = Query(default=""),
+    dashboard_mode: int = Query(default=0),
+    embed: int = Query(default=0),
+    user: User = Depends(get_current_user),
+    view_spec_service: ViewSpecService = Depends(get_view_spec_service),
+    label_service: LabelService = Depends(get_label_service),
+):
+    """Render a Quadrant ViewSpec (e.g. Eisenhower Quadrant, SWOT Quadrant)."""
+    templates = request.app.state.templates
+    decoded_iri = unquote(spec_iri)
+    spec = await view_spec_service.get_view_spec_by_iri(decoded_iri, user_id=user.id)
+    if not spec:
+        return HTMLResponse(content='<div class="editor-empty"><p>View spec not found.</p></div>', status_code=404)
+
+    type_iri = spec.target_class
+    type_labels = await label_service.resolve_batch([type_iri]) if type_iri else {}
+    type_label = type_labels.get(type_iri, type_iri or "Objects")
+    encoded_spec_iri = quote(decoded_iri, safe="")
+
+    x_axis, y_axis, x_values, y_values = (
+        await view_spec_service._detect_quadrant_axes(type_iri)
+        if type_iri else (None, None, [], [])
+    )
+
+    if x_axis is None:
+        context = {
+            "request": request,
+            "error_message": "This view's target type has no two-value axis properties for Quadrant display.",
+            "quadrants": [],
+            "axes": None,
+            "total": 0,
+            "spec": spec,
+            "spec_iri_encoded": encoded_spec_iri,
+            "type_label": type_label,
+            "type_iri": type_iri,
+            "view_type": "quadrant",
+            "renderer": "quadrant",
+            "source_model": spec.source_model,
+            "dashboard_mode": dashboard_mode,
+            "is_generic": False,
+            "current_filter": filter,
+            "sort_col": "",
+            "sort_dir": "asc",
+            "pagination_base_url": f"/browser/views/quadrant/{encoded_spec_iri}",
+        }
+        return templates.TemplateResponse(request, "browser/quadrant_view.html", context)
+
+    scope_filter = _spec_context_scope_filter(spec, context_iri, context_var)
+    quadrant_result = await view_spec_service.execute_quadrant_query(
+        type_iri, x_axis, y_axis, x_values, y_values, scope_filter=scope_filter,
+    )
+    context = {
+        "request": request,
+        "quadrants": quadrant_result["quadrants"],
+        "axes": quadrant_result["axes"],
+        "total": quadrant_result["total"],
+        "quadrant_data_url": f"/browser/views/quadrant/{encoded_spec_iri}/data",
+        "spec": spec,
+        "spec_iri_encoded": encoded_spec_iri,
+        "type_label": type_label,
+        "type_iri": type_iri,
+        "view_type": "quadrant",
+        "renderer": "quadrant",
+        "source_model": spec.source_model,
+        "dashboard_mode": dashboard_mode,
+        "is_generic": False,
+        "current_filter": filter,
+        "sort_col": "",
+        "sort_dir": "asc",
+        "pagination_base_url": f"/browser/views/quadrant/{encoded_spec_iri}",
+    }
+    if embed:
+        return _embed_response(templates, request, "browser/quadrant_view.html", context, embed_kind="quadrant")
+    return templates.TemplateResponse(request, "browser/quadrant_view.html", context)
+
+
+@router.get("/bmc/{spec_iri:path}/data")
+async def bmc_spec_data(
+    request: Request,
+    spec_iri: str,
+    context_iri: str = Query(default=""),
+    context_var: str = Query(default=""),
+    user: User = Depends(get_current_user),
+    view_spec_service: ViewSpecService = Depends(get_view_spec_service),
+):
+    """Return JSON canvas data for a model-declared BMC / Lean Canvas ViewSpec."""
+    decoded_iri = unquote(spec_iri)
+    spec = await view_spec_service.get_view_spec_by_iri(decoded_iri, user_id=user.id)
+    if not spec or not spec.target_class:
+        return JSONResponse(content={"sections": [], "section_types": {}, "total": 0}, status_code=404 if not spec else 200)
+
+    section_prop, canvas_prop = await view_spec_service._detect_bmc_sections(spec.target_class)
+    if section_prop is None:
+        return JSONResponse(content={"sections": [], "section_types": {}, "total": 0})
+
+    scope_filter = _spec_context_scope_filter(spec, context_iri, context_var)
+    result = await view_spec_service.execute_bmc_query(
+        spec.target_class, section_prop, canvas_prop, scope_filter=scope_filter,
+    )
+    return JSONResponse(content=result)
+
+
+@router.get("/bmc/{spec_iri:path}")
+async def bmc_spec_view(
+    request: Request,
+    spec_iri: str,
+    filter: str = Query(default=""),
+    context_iri: str = Query(default=""),
+    context_var: str = Query(default=""),
+    dashboard_mode: int = Query(default=0),
+    embed: int = Query(default=0),
+    user: User = Depends(get_current_user),
+    view_spec_service: ViewSpecService = Depends(get_view_spec_service),
+    label_service: LabelService = Depends(get_label_service),
+):
+    """Render a BMC or Lean Canvas ViewSpec."""
+    templates = request.app.state.templates
+    decoded_iri = unquote(spec_iri)
+    spec = await view_spec_service.get_view_spec_by_iri(decoded_iri, user_id=user.id)
+    if not spec:
+        return HTMLResponse(content='<div class="editor-empty"><p>View spec not found.</p></div>', status_code=404)
+
+    type_iri = spec.target_class
+    type_labels = await label_service.resolve_batch([type_iri]) if type_iri else {}
+    type_label = type_labels.get(type_iri, type_iri or "Objects")
+    encoded_spec_iri = quote(decoded_iri, safe="")
+
+    section_prop, canvas_prop = (
+        await view_spec_service._detect_bmc_sections(type_iri)
+        if type_iri else (None, None)
+    )
+    if section_prop is None:
+        context = {
+            "request": request,
+            "error_message": "This view's target type has no 9-section canvas property.",
+            "sections": [],
+            "section_types": {},
+            "total": 0,
+            "spec": spec,
+            "spec_iri_encoded": encoded_spec_iri,
+            "type_label": type_label,
+            "type_iri": type_iri,
+            "view_type": "bmc",
+            "renderer": "bmc",
+            "source_model": spec.source_model,
+            "dashboard_mode": dashboard_mode,
+            "is_generic": False,
+            "current_filter": filter,
+            "sort_col": "",
+            "sort_dir": "asc",
+            "pagination_base_url": f"/browser/views/bmc/{encoded_spec_iri}",
+        }
+        return templates.TemplateResponse(request, "browser/bmc_view.html", context)
+
+    scope_filter = _spec_context_scope_filter(spec, context_iri, context_var)
+    bmc_result = await view_spec_service.execute_bmc_query(
+        type_iri, section_prop, canvas_prop, scope_filter=scope_filter,
+    )
+    context = {
+        "request": request,
+        "sections": bmc_result["sections"],
+        "section_types": bmc_result["section_types"],
+        "content_predicate": bmc_result.get("content_predicate", "urn:sempkm:model:business-planning:sectionContent"),
+        "total": bmc_result["total"],
+        "bmc_data_url": f"/browser/views/bmc/{encoded_spec_iri}/data",
+        "spec": spec,
+        "spec_iri_encoded": encoded_spec_iri,
+        "type_label": type_label,
+        "type_iri": type_iri,
+        "view_type": "bmc",
+        "renderer": "bmc",
+        "source_model": spec.source_model,
+        "dashboard_mode": dashboard_mode,
+        "is_generic": False,
+        "current_filter": filter,
+        "sort_col": "",
+        "sort_dir": "asc",
+        "pagination_base_url": f"/browser/views/bmc/{encoded_spec_iri}",
+    }
+    if embed:
+        return _embed_response(templates, request, "browser/bmc_view.html", context, embed_kind="bmc")
+    return templates.TemplateResponse(request, "browser/bmc_view.html", context)
+
+
+@router.get("/okr/{spec_iri:path}/data")
+async def okr_spec_data(
+    request: Request,
+    spec_iri: str,
+    context_iri: str = Query(default=""),
+    context_var: str = Query(default=""),
+    user: User = Depends(get_current_user),
+    view_spec_service: ViewSpecService = Depends(get_view_spec_service),
+):
+    """Return JSON OKR progress data for a model-declared OKR ViewSpec."""
+    decoded_iri = unquote(spec_iri)
+    spec = await view_spec_service.get_view_spec_by_iri(decoded_iri, user_id=user.id)
+    if not spec or not spec.target_class:
+        return JSONResponse(content={"objectives": [], "ungrouped": [], "total": 0}, status_code=404 if not spec else 200)
+
+    current_prop, target_prop, unit_prop, objective_prop = await view_spec_service._detect_okr_structure(spec.target_class)
+    if current_prop is None or target_prop is None:
+        return JSONResponse(content={"objectives": [], "ungrouped": [], "total": 0})
+
+    scope_filter = _spec_context_scope_filter(spec, context_iri, context_var)
+    result = await view_spec_service.execute_okr_query(
+        spec.target_class, current_prop, target_prop, unit_prop, objective_prop, scope_filter=scope_filter,
+    )
+    return JSONResponse(content=result)
+
+
+@router.get("/okr/{spec_iri:path}")
+async def okr_spec_view(
+    request: Request,
+    spec_iri: str,
+    filter: str = Query(default=""),
+    context_iri: str = Query(default=""),
+    context_var: str = Query(default=""),
+    dashboard_mode: int = Query(default=0),
+    embed: int = Query(default=0),
+    user: User = Depends(get_current_user),
+    view_spec_service: ViewSpecService = Depends(get_view_spec_service),
+    label_service: LabelService = Depends(get_label_service),
+):
+    """Render an OKR Progress ViewSpec."""
+    templates = request.app.state.templates
+    decoded_iri = unquote(spec_iri)
+    spec = await view_spec_service.get_view_spec_by_iri(decoded_iri, user_id=user.id)
+    if not spec:
+        return HTMLResponse(content='<div class="editor-empty"><p>View spec not found.</p></div>', status_code=404)
+
+    type_iri = spec.target_class
+    type_labels = await label_service.resolve_batch([type_iri]) if type_iri else {}
+    type_label = type_labels.get(type_iri, type_iri or "Objects")
+    encoded_spec_iri = quote(decoded_iri, safe="")
+
+    current_prop, target_prop, unit_prop, objective_prop = (
+        await view_spec_service._detect_okr_structure(type_iri)
+        if type_iri else (None, None, None, None)
+    )
+    if current_prop is None or target_prop is None:
+        context = {
+            "request": request,
+            "error_message": "This view's target type has no OKR progress properties.",
+            "objectives": [],
+            "ungrouped": [],
+            "total": 0,
+            "has_structure": False,
+            "spec": spec,
+            "spec_iri_encoded": encoded_spec_iri,
+            "type_label": type_label,
+            "type_iri": type_iri,
+            "view_type": "okr",
+            "renderer": "okr",
+            "source_model": spec.source_model,
+            "dashboard_mode": dashboard_mode,
+            "is_generic": False,
+            "current_filter": filter,
+            "sort_col": "",
+            "sort_dir": "asc",
+            "pagination_base_url": f"/browser/views/okr/{encoded_spec_iri}",
+        }
+        return templates.TemplateResponse(request, "browser/okr_view.html", context)
+
+    scope_filter = _spec_context_scope_filter(spec, context_iri, context_var)
+    okr_result = await view_spec_service.execute_okr_query(
+        type_iri, current_prop, target_prop, unit_prop, objective_prop, scope_filter=scope_filter,
+    )
+    context = {
+        "request": request,
+        "objectives": okr_result["objectives"],
+        "ungrouped": okr_result["ungrouped"],
+        "total": okr_result["total"],
+        "has_structure": True,
+        "okr_data_url": f"/browser/views/okr/{encoded_spec_iri}/data",
+        "spec": spec,
+        "spec_iri_encoded": encoded_spec_iri,
+        "type_label": type_label,
+        "type_iri": type_iri,
+        "view_type": "okr",
+        "renderer": "okr",
+        "source_model": spec.source_model,
+        "dashboard_mode": dashboard_mode,
+        "is_generic": False,
+        "current_filter": filter,
+        "sort_col": "",
+        "sort_dir": "asc",
+        "pagination_base_url": f"/browser/views/okr/{encoded_spec_iri}",
+    }
+    if embed:
+        return _embed_response(templates, request, "browser/okr_view.html", context, embed_kind="okr")
+    return templates.TemplateResponse(request, "browser/okr_view.html", context)
+
+
+@router.get("/decision-matrix/{spec_iri:path}/data")
+async def decision_matrix_spec_data(
+    request: Request,
+    spec_iri: str,
+    context_iri: str = Query(default=""),
+    context_var: str = Query(default=""),
+    user: User = Depends(get_current_user),
+    view_spec_service: ViewSpecService = Depends(get_view_spec_service),
+):
+    """Return JSON Decision Matrix data for a model-declared Decision Matrix ViewSpec."""
+    decoded_iri = unquote(spec_iri)
+    spec = await view_spec_service.get_view_spec_by_iri(decoded_iri, user_id=user.id)
+    if not spec or not spec.target_class:
+        return JSONResponse(content={"alternatives": [], "criteria": [], "total_scores": 0}, status_code=404 if not spec else 200)
+
+    value_prop, alt_prop, crit_prop, _ = await view_spec_service._detect_decision_matrix_structure(spec.target_class)
+    if value_prop is None:
+        return JSONResponse(content={"alternatives": [], "criteria": [], "total_scores": 0})
+
+    scope_filter = _spec_context_scope_filter(spec, context_iri, context_var, subject_var="?score")
+    result = await view_spec_service.execute_decision_matrix_query(
+        spec.target_class, value_prop, alt_prop, crit_prop, scope_filter=scope_filter,
+    )
+    return JSONResponse(content=result)
+
+
+@router.get("/decision-matrix/{spec_iri:path}")
+async def decision_matrix_spec_view(
+    request: Request,
+    spec_iri: str,
+    filter: str = Query(default=""),
+    context_iri: str = Query(default=""),
+    context_var: str = Query(default=""),
+    dashboard_mode: int = Query(default=0),
+    embed: int = Query(default=0),
+    user: User = Depends(get_current_user),
+    view_spec_service: ViewSpecService = Depends(get_view_spec_service),
+    label_service: LabelService = Depends(get_label_service),
+):
+    """Render a Decision Matrix Scoring ViewSpec."""
+    templates = request.app.state.templates
+    decoded_iri = unquote(spec_iri)
+    spec = await view_spec_service.get_view_spec_by_iri(decoded_iri, user_id=user.id)
+    if not spec:
+        return HTMLResponse(content='<div class="editor-empty"><p>View spec not found.</p></div>', status_code=404)
+
+    type_iri = spec.target_class
+    type_labels = await label_service.resolve_batch([type_iri]) if type_iri else {}
+    type_label = type_labels.get(type_iri, type_iri or "Objects")
+    encoded_spec_iri = quote(decoded_iri, safe="")
+
+    value_prop, alt_prop, crit_prop, _ = (
+        await view_spec_service._detect_decision_matrix_structure(type_iri)
+        if type_iri else (None, None, None, None)
+    )
+    if value_prop is None:
+        context = {
+            "request": request,
+            "error_message": "This view's target type has no Decision Matrix scoring properties.",
+            "alternatives": [],
+            "criteria": [],
+            "total_scores": 0,
+            "has_structure": False,
+            "spec": spec,
+            "spec_iri_encoded": encoded_spec_iri,
+            "type_label": type_label,
+            "type_iri": type_iri,
+            "view_type": "decision-matrix",
+            "renderer": "decision-matrix",
+            "source_model": spec.source_model,
+            "dashboard_mode": dashboard_mode,
+            "is_generic": False,
+            "current_filter": filter,
+            "sort_col": "",
+            "sort_dir": "asc",
+            "pagination_base_url": f"/browser/views/decision-matrix/{encoded_spec_iri}",
+        }
+        return templates.TemplateResponse(request, "browser/decision_matrix_view.html", context)
+
+    scope_filter = _spec_context_scope_filter(spec, context_iri, context_var, subject_var="?score")
+    dm_result = await view_spec_service.execute_decision_matrix_query(
+        type_iri, value_prop, alt_prop, crit_prop, scope_filter=scope_filter,
+    )
+    context = {
+        "request": request,
+        "alternatives": dm_result["alternatives"],
+        "criteria": dm_result["criteria"],
+        "total_scores": dm_result["total_scores"],
+        "has_structure": True,
+        "dm_data_url": f"/browser/views/decision-matrix/{encoded_spec_iri}/data",
+        "spec": spec,
+        "spec_iri_encoded": encoded_spec_iri,
+        "type_label": type_label,
+        "type_iri": type_iri,
+        "view_type": "decision-matrix",
+        "renderer": "decision-matrix",
+        "source_model": spec.source_model,
+        "dashboard_mode": dashboard_mode,
+        "is_generic": False,
+        "current_filter": filter,
+        "sort_col": "",
+        "sort_dir": "asc",
+        "pagination_base_url": f"/browser/views/decision-matrix/{encoded_spec_iri}",
+    }
+    if embed:
+        return _embed_response(templates, request, "browser/decision_matrix_view.html", context, embed_kind="decision-matrix")
+    return templates.TemplateResponse(request, "browser/decision_matrix_view.html", context)
+
+
+async def _render_tree_detail(
+    request: Request,
+    node_uri: str,
+    type_iri: str,
+    section: str,
+    view_spec_service: ViewSpecService,
+):
+    templates = request.app.state.templates
+    decoded_uri = unquote(node_uri).strip()
+    try:
+        safe_iri(decoded_uri)
+    except ValueError:
+        return HTMLResponse(
+            content='<div class="zt-detail-error">Invalid note URI</div>',
+            status_code=400,
+        )
+
+    detail = await view_spec_service.get_tree_node_detail(
+        decoded_uri,
+        type_iri=type_iri or None,
+        section=section,
+    )
+    context = {
+        "request": request,
+        "detail": detail,
+        "node_uri": decoded_uri,
+        "node_uri_encoded": quote(decoded_uri, safe=""),
+    }
+    return templates.TemplateResponse(request, "browser/partials/tree_detail.html", context)
+
+
+@router.get("/tree/detail")
+async def tree_detail_query(
+    request: Request,
+    uri: str = Query(...),
+    type: str = Query(default=""),
+    section: str = Query(default=""),
+    user: User = Depends(get_current_user),
+    view_spec_service: ViewSpecService = Depends(get_view_spec_service),
+):
+    """Render the Zettel Tree Viewer right-hand detail pane via ``?uri=...``."""
+    return await _render_tree_detail(request, uri, type, section, view_spec_service)
+
+
+@router.get("/tree/detail/{node_uri:path}")
+async def tree_detail_path(
+    request: Request,
+    node_uri: str,
+    type: str = Query(default=""),
+    section: str = Query(default=""),
+    user: User = Depends(get_current_user),
+    view_spec_service: ViewSpecService = Depends(get_view_spec_service),
+):
+    """Render the Zettel Tree Viewer right-hand detail pane via path parameter."""
+    return await _render_tree_detail(request, node_uri, type, section, view_spec_service)
+
+
+@router.get("/tree/{spec_iri:path}")
+async def tree_spec_view(
+    request: Request,
+    spec_iri: str,
+    filter: str = Query(default=""),
+    section: str = Query(default=""),
+    selected: str = Query(default=""),
+    density: str = Query(default="title"),
+    context_iri: str = Query(default=""),
+    context_var: str = Query(default=""),
+    dashboard_mode: int = Query(default=0),
+    embed: int = Query(default=0),
+    user: User = Depends(get_current_user),
+    view_spec_service: ViewSpecService = Depends(get_view_spec_service),
+    label_service: LabelService = Depends(get_label_service),
+    icon_svc: IconService = Depends(get_icon_service),
+):
+    """Render a model-declared Zettel Tree ViewSpec (e.g. Trains of Thought)."""
+    templates = request.app.state.templates
+    decoded_iri = unquote(spec_iri)
+    spec = await view_spec_service.get_view_spec_by_iri(decoded_iri, user_id=user.id)
+    if not spec:
+        return HTMLResponse(
+            content='<div class="editor-empty"><p>View spec not found.</p></div>',
+            status_code=404,
+        )
+
+    type_iri = spec.target_class
+    type_labels = await label_service.resolve_batch([type_iri]) if type_iri else {}
+    type_label = type_labels.get(type_iri, type_iri or "Permanent Notes")
+    encoded_spec_iri = quote(decoded_iri, safe="")
+
+    scope_filter = _spec_context_scope_filter(spec, context_iri, context_var)
+    tree_result = await view_spec_service.execute_tree_query(
+        type_iri=type_iri or None,
+        section=section,
+        filter_text=filter,
+        scope_filter=scope_filter,
+        icon_service=icon_svc,
+    )
+
+    context = {
+        "request": request,
+        "sections": tree_result["sections"],
+        "available_sections": tree_result["available_sections"],
+        "available_structures": tree_result["available_structures"],
+        "total_notes": tree_result["total_notes"],
+        "has_sequence_or_chain": tree_result["has_sequence_or_chain"],
+        "current_section": section,
+        "selected_uri": selected,
+        "density": density if density in ("title", "excerpt") else "title",
+        "tree_base_url": f"/browser/views/tree/{encoded_spec_iri}",
+        "spec": spec,
+        "spec_iri_encoded": encoded_spec_iri,
+        "type_label": type_label,
+        "type_iri": type_iri,
+        "view_type": "tree",
+        "renderer": "tree",
+        "source_model": spec.source_model,
+        "dashboard_mode": dashboard_mode,
+        "is_generic": False,
+        "current_filter": filter,
+        "sort_col": "",
+        "sort_dir": "asc",
+        "page_size": 25,
+        "pagination_base_url": f"/browser/views/tree/{encoded_spec_iri}",
+    }
+    if embed:
+        return _embed_response(templates, request, "browser/tree_view.html", context, embed_kind="tree")
+    return templates.TemplateResponse(request, "browser/tree_view.html", context)

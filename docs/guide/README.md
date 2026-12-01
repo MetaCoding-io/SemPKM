@@ -95,6 +95,7 @@ setup to advanced topics like SPARQL queries and creating your own Mental Models
 48. [WebID Profiles](48-webid-profiles.md)
 49. [IndieAuth](49-indieauth.md)
 50. [Federation and Shared Graphs](50-federation.md)
+51. [MCP Server](51-mcp-server.md)
 
 ## Appendices
 

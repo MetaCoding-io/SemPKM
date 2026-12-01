@@ -1,0 +1,24 @@
+{# Boolean toggle-switch widget partial #}
+{% set is_checked = (value | string | lower) in ['true', '1', 'yes'] %}
+{% set true_val = prop.in_values[0] if (prop.in_values and prop.in_values | length == 2) else 'true' %}
+{% set false_val = prop.in_values[1] if (prop.in_values and prop.in_values | length == 2) else 'false' %}
+<div class="bw-toggle-wrap">
+  <input type="hidden"
+         name="{{ input_name }}"
+         value="{{ true_val if is_checked else false_val }}"
+         class="bw-toggle-hidden"
+         data-true-val="{{ true_val }}"
+         data-false-val="{{ false_val }}">
+  <label class="bw-toggle-label" for="{{ field_id }}">
+    <input type="checkbox"
+           id="{{ field_id }}"
+           class="bw-toggle-checkbox"
+           data-change-action="bw-toggle-sync"
+           data-widget-ignore="true"
+           {{ 'checked' if is_checked else '' }}>
+    <span class="bw-toggle-track" aria-hidden="true">
+      <span class="bw-toggle-thumb"></span>
+    </span>
+    <span class="bw-toggle-state">{{ 'Yes' if is_checked else 'No' }}</span>
+  </label>
+</div>

@@ -19,6 +19,7 @@ creation. The event records:
 
 | Metadata field    | Description                                                       | Example                              |
 |-------------------|-------------------------------------------------------------------|--------------------------------------|
+| Sequence          | Monotonic integer (`sempkm:sequence`) assigned at commit time     | `42`                                 |
 | Operation type    | The command that produced this event                              | `object.create`, `body.set`          |
 | Affected objects  | The IRI(s) of every object touched by this operation              | `https://example.org/data/Note/standup-notes` |
 | Timestamp         | UTC ISO 8601 datetime of when the event was committed             | `2026-02-24T14:32:07Z`               |
@@ -65,9 +66,20 @@ Each row in the timeline shows:
 
 The Event Log loads 50 events at a time. When more events are available, a
 **Load more** button appears at the bottom of the timeline. Clicking it
-appends the next page of events below the current list. Pagination uses cursor-based
-navigation (keyed on timestamps) rather than page numbers, so the list remains
-consistent even as new events arrive.
+appends the next page of events below the current list. Pagination orders
+events by `(sempkm:sequence DESC, timestamp DESC, event_iri DESC)` and uses
+tie-safe `(sequence, event_iri)` cursors so rapid bursts of events with
+identical timestamps are never skipped or duplicated.
+
+### Event Outbox (Derived Delivery Layer)
+
+While immutable event graphs in RDF4J remain the single source of truth,
+SemPKM also maintains a rebuildable SQLite event outbox (`event_subscriptions`
+and `event_deliveries`) for durable consumer cursors, delivery leases, retries,
+and dead-letter tracking. Admin/owner API endpoints under `/api/events/outbox/*`
+allow registering subscriptions, polling new events, leasing/acknowledging
+deliveries, and dropping and rebuilding SQLite delivery records from the RDF4J
+ledger (`POST /api/events/outbox/rebuild`) without losing or reordering events.
 
 ---
 
@@ -316,8 +328,9 @@ values are unavailable), you will see an error message explaining why.
 
 ## Provenance: Who Did What
 
-Every event records the **performer** (user IRI) and their **role** at the time
-of the action. This is useful in multi-user workspaces:
+Every event records the **performer** (user or agent IRI) and their **role** at
+the time of the action. This is useful in multi-user workspaces and when
+delegated agents act on a user's behalf:
 
 - Click a user name in the timeline to filter by that person.
 - The role is recorded as it was at the time of the event. If a user's role
@@ -326,8 +339,23 @@ of the action. This is useful in multi-user workspaces:
 - System-initiated operations (e.g., automatic Mental Model installation) show
   "system" as the performer.
 
-Provenance data is stored using the `sempkm:performedBy` and
-`sempkm:performedByRole` predicates in the event named graph.
+### W3C PROV-O Delegated-Actor Provenance
+
+New immutable event named graphs dual-write W3C PROV-O provenance alongside the
+existing `sempkm:*` metadata (historical event graphs remain immutable and are
+never rewritten):
+
+- `rdf:type prov:Activity` (alongside `sempkm:Event` / `sempkm:BulkEvent`)
+- `prov:wasAssociatedWith` — the acting user, app, or agent IRI (e.g., `urn:sempkm:agent:...`)
+- `prov:actedOnBehalfOf` — the delegating user IRI (`urn:sempkm:user:...`) when an agent or app principal acts on behalf of a user
+- `prov:hadPlan` — optional governing grant or behavior plan IRI (e.g., `urn:sempkm:grant:...`)
+
+The same delegated-actor metadata (`prov:actedOnBehalfOf`, `sempkm:delegatedBy`,
+and `prov:hadPlan`) is recorded in `urn:sempkm:ops-log` by
+`OperationsLogService`. `EventQueryService` (`EventSummary` / `EventDetail`)
+and `GET /api/commands/grants/provenance` surface `performed_by`,
+`acted_on_behalf_of`, and `had_plan` so callers can inspect *"agent X acting on
+behalf of user Y under grant/plan Z"*.
 
 ---
 

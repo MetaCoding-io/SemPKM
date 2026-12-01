@@ -1,0 +1,173 @@
+# SemPKM — AI Project Manager & Unified Backlog
+
+> **Generated file — do not hand-edit.** Source of truth: [`.meta/backlog.json`](backlog.json) + live [`TOUR.md`](../TOUR.md) checkboxes.  
+> Regenerate with `python3 scripts/render_backlog.py` (or `--sync-gh` to sync GitHub Issues).  
+> Interactive HTML view: [`.meta/dashboard.html`](dashboard.html)
+
+## Status Snapshot
+
+| Metric | Value | Notes |
+|---|---|---|
+| **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
+| **Active Backlog Items** | **3** open · **0** in progress · **73** done | P0: 0, P1: 0, P2: 1, P3: 2 |
+| **Tracked Open GitHub Issues** | **1** | Just-in-time issues opened when dispatching unfiled items |
+| **TOUR.md Walkthrough** | **60 / 203** (30%) | 143 unchecked across remaining sections |
+| **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
+| **Last Synced** | `2026-11-30` | Integration: `develop` · Prod: `main` |
+
+## Parallel Execution Lanes
+
+Dispatch at most **one active agent worktree per lane** to avoid merge conflicts. Workers never edit `.meta/backlog.json`, `MANAGER.md`, or `dashboard.html` on feature branches — only the manager/merge step updates them on `develop`.
+
+| Lane | State | File Ownership | Active Queue | Top Next Candidates |
+|---|---|---|---|---|
+| `setup-infra` | 🟢 Free | Setup wizard, startup seed hooks, docker-compose, auth bootstrap | 0 | — |
+| `app-sdk` | 🟢 Free | backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/ | 0 | — |
+| `backend-rdf` | 🟢 Free | backend/app/services/validation.py, backend/app/models/, models/, importers | 0 | — |
+| `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 0 | — |
+| `workspace-shell` | 🟢 Free | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 0 | — |
+| `views-graph` | 🟢 Free | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 1 | `P3` docs/research/web-components-for-mental-models.md: Web Components / Custom Renderers packaged inside Mental M |
+| `research-pkm` | 🟢 Free | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 0 | — |
+| `vfs-sync` | 🟢 Free | backend/app/vfs/ | 0 | — |
+| `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 1 | `P3` GH #116 · SEMANTIC-AGENTS-EPIC-REVIEW: Semantic Agents Phase 0.5: Immutable payload + preconditio |
+| `docs-hygiene` | 🟢 Free | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 1 | `P2` TOUR Pre-flight, Sec 1–23: Complete interactive walkthrough checks across TOUR.md (in |
+
+## Prioritized Backlog
+
+### P0 — Fix Now (First-Run, App SDK & Validation Trust) (0)
+
+_No active items._
+
+### P1 — High-ROI UX, Research Workflow & QA Pass (0)
+
+_No active items._
+
+### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (1)
+
+| Status | Ref | Lane | Item | Next Action |
+|---|---|---|---|---|
+| ⚪ Open | `TOUR Pre-flight, Sec 1–23` | `docs-hygiene` | **Complete interactive walkthrough checks across TOUR.md (including Waves 3–11 features)** | Run interactive QA session when user is ready |
+
+### P3 — Next Scheduled Milestones & Strategic Bets (2)
+
+| Status | Ref | Lane | Item | Next Action |
+|---|---|---|---|---|
+| ⚪ Open | [GH #116 · SEMANTIC-AGENTS-EPIC-REVIEW](https://github.com/MetaCoding-io/SemPKM/issues/116) | `agents-ai` | **Semantic Agents Phase 0.5: Immutable payload + precondition-hash approval substrate & recorded LLMActivity layer** | Queue for Wave 12 (after Phase 0.3 & 0.4 land) |
+| ⚪ Open | `docs/research/web-components-for-mental-models.md` | `views-graph` | **Web Components / Custom Renderers packaged inside Mental Models** | Future extensibility epic |
+
+### Completed Since Transition (73)
+
+- ✅ [GH #68](https://github.com/MetaCoding-io/SemPKM/issues/68) — Setup wizard refuses instance configuration on every fresh install
+- ✅ [GH #69](https://github.com/MetaCoding-io/SemPKM/issues/69) — Basic PKM starter auto-installs seed data before setup wizard runs
+- ✅ [GH #71](https://github.com/MetaCoding-io/SemPKM/issues/71) — POST /api/commands with empty batch still records an event
+- ✅ [GH #12](https://github.com/MetaCoding-io/SemPKM/issues/12) — sempkm_app_sdk: CommandClient.execute() sends payload rejected by POST /api/commands
+- ✅ [GH #13](https://github.com/MetaCoding-io/SemPKM/issues/13) — sempkm_app_sdk: ctx.graph checks sparql_read permission manifest cannot express
+- ✅ [GH #14](https://github.com/MetaCoding-io/SemPKM/issues/14) — sempkm_app_sdk: StateClient/SettingsClient post SPARQL UPDATE to query-only /api/sparql
+- ✅ [GH #15](https://github.com/MetaCoding-io/SemPKM/issues/15) — rss-reader: object.create passes iri that server silently ignores
+- ✅ [GH #77](https://github.com/MetaCoding-io/SemPKM/issues/77) — Validation report persistence returns HTTP 415 Unsupported Media Type
+- ✅ [GH #78](https://github.com/MetaCoding-io/SemPKM/issues/78) — Obsidian import writes malformed xsd:dateTime literals (note title concatenated)
+- ✅ [GH #79](https://github.com/MetaCoding-io/SemPKM/issues/79) — Lint panel (#lint-content) does not auto-refresh on save via unified SSE eventBus
+- ✅ [GH #98 · Walkthrough + academic-workspace.md](https://github.com/MetaCoding-io/SemPKM/issues/98) — Research Workflow v2: DOI/arXiv/PDF auto-import + split-pane Paper reader with inline Claim extraction
+- ✅ [GH #91](https://github.com/MetaCoding-io/SemPKM/issues/91) — Create/Edit Object SHACL Form visual redesign
+- ✅ [GH #96 · WORKSPACE-UI-POLISH D.2 + TOUR #43](https://github.com/MetaCoding-io/SemPKM/issues/96) — Graph View legibility & structured Claims/Evidence debate layout
+- ✅ [GH #80](https://github.com/MetaCoding-io/SemPKM/issues/80) — Workspace shell density & accessibility pass
+- ✅ [GH #94 · WORKSPACE-UI-POLISH D.1,D.4,D.6 + TOUR #23](https://github.com/MetaCoding-io/SemPKM/issues/94) — Cards view density, Read view wrapping, Lucide editor toolbar & systemic borders
+- ✅ [GH #95 · TOUR #61, #62, #64](https://github.com/MetaCoding-io/SemPKM/issues/95) — Business Planning inline custom renderers on object read view & empty-state guidance
+- ✅ [GH #72](https://github.com/MetaCoding-io/SemPKM/issues/72) — Let users skip seed data when installing a Mental Model (UI + API)
+- ✅ [GH #70](https://github.com/MetaCoding-io/SemPKM/issues/70) — Setup wizard: Custom domain cannot express a namespace path
+- ✅ [GH #17](https://github.com/MetaCoding-io/SemPKM/issues/17) — Deterministic identity for external writers (client-supplied IRI or object.upsert)
+- ✅ [GH #18](https://github.com/MetaCoding-io/SemPKM/issues/18) — First-class object.delete / tombstone command in Command API
+- ✅ [GH #61 · busy-wright-i7dsxj](https://github.com/MetaCoding-io/SemPKM/issues/61) — Review & merge Versioned Mental Model Migrations (~4,200 lines)
+- ✅ [GH #52 · linkml-assessment](https://github.com/MetaCoding-io/SemPKM/issues/52) — Review LinkML assessment & verify 4 backend validation/write-path bugs
+- ✅ [GH #87](https://github.com/MetaCoding-io/SemPKM/issues/87) — Dead view->class reference-integrity check in model validator (wrong predicate IRI)
+- ✅ [GH #93 · TOUR #76](https://github.com/MetaCoding-io/SemPKM/issues/93) — Command write path (_to_rdf_value) ignores declared SHACL sh:datatype and sh:class
+- ✅ [GH #88](https://github.com/MetaCoding-io/SemPKM/issues/88) — ManifestSchema silently drops entailment_defaults (ad-hoc raw YAML readers remain)
+- ✅ [GH #89](https://github.com/MetaCoding-io/SemPKM/issues/89) — ValidationService runs pyshacl without ont_graph or urn:sempkm:inferred
+- ✅ [GH #53 · prof-alignment.md](https://github.com/MetaCoding-io/SemPKM/issues/53) — PROF 1.0 Mental Model research resolved — close issue or spawn small derived-export task
+- ✅ [GH #29](https://github.com/MetaCoding-io/SemPKM/issues/29) — Document Bearer / API-token auth for /api/commands, /api/commands/bulk & /api/sparql
+- ✅ [GH #16](https://github.com/MetaCoding-io/SemPKM/issues/16) — Docs drift: Command API auth/bulk/@slot/target_graph (ch.17) & VFS read-only claim (ch.23)
+- ✅ [GH #26](https://github.com/MetaCoding-io/SemPKM/issues/26) — Disambiguate "Federation" naming collision in UI & codebase
+- ✅ [GH #73 · 7 Clean Docs + 2 1-Hunk Branches](https://github.com/MetaCoding-io/SemPKM/issues/73) — Merge 7 clean docs/research branches + 2 CSP-safe 1-hunk branches
+- ✅ [GH #74 · 3D Graph Modernized + RepoLens Dropped](https://github.com/MetaCoding-io/SemPKM/issues/74) — Modernize 3D WebGL Graph (lazy bundle, strict CSP, M050 toolbar) & drop RepoLens branch
+- ✅ [GH #73 · 13 Remote Branches Pruned](https://github.com/MetaCoding-io/SemPKM/issues/73) — Delete 13 merged/superseded/pre-scrub remote branches (after safely copying pkm-community-gap-analysis-2026.md)
+- ✅ [GH #76 · .meta/ migration & TOUR/QUEUE cleanup](https://github.com/MetaCoding-io/SemPKM/issues/76) — Move AI manager to .meta/, archive legacy .planning/, & tidy TOUR.md / .gsd/QUEUE.md
+- ✅ [GH #97 · TOUR #56, #60](https://github.com/MetaCoding-io/SemPKM/issues/97) — Timeline bar detail panel (#56) & Map View geo seed data (#60)
+- ✅ [GH #24](https://github.com/MetaCoding-io/SemPKM/issues/24) — Relax app settings key pattern (allow underscores) & unify with model-manifest schema
+- ✅ [GH #81](https://github.com/MetaCoding-io/SemPKM/issues/81) — PKM Table Stakes Part 2 (Daily Notes slice): Alt+D Daily Notes + prev/next nav
+- ✅ [GH #83](https://github.com/MetaCoding-io/SemPKM/issues/83) — PKM Part 2 (Wave 4 Slice): Unresolved [[wikilink]] create + body edge sync, ![[embed]] transclusion, hover excerpts & unlinked mentions
+- ✅ [GH #108 · ZETTEL-TREE-PRD Phase 2](https://github.com/MetaCoding-io/SemPKM/issues/108) — Zettel Tree Viewer Phase 2: Drag-to-reparent with subtree renumbering, +child/+sibling quick-create & followsFrom lint rule
+- ✅ [GH #109 · WORKSPACE-UI-POLISH Part 2](https://github.com/MetaCoding-io/SemPKM/issues/109) — PKM Part 2 (Outline & Word Count): Rendered heading Table of Contents & live Markdown editor word/character count
+- ✅ [GH #117 · WORKSPACE-UI-POLISH Part 2](https://github.com/MetaCoding-io/SemPKM/issues/117) — PKM Part 2 (Object History): Per-object History tab with readable diffs & restore
+- ✅ [GH #118 · WORKSPACE-UI-POLISH Part 2](https://github.com/MetaCoding-io/SemPKM/issues/118) — PKM Part 2 (Vault Export): One-click VFS Markdown folder ZIP export from Settings
+- ✅ [GH #119 · WORKSPACE-UI-POLISH Part 2](https://github.com/MetaCoding-io/SemPKM/issues/119) — PKM Part 2 (Editor Attachments): Drag-and-drop / paste image upload into Markdown body editor
+- ✅ [GH #120 · WORKSPACE-UI-POLISH Part 2](https://github.com/MetaCoding-io/SemPKM/issues/120) — PKM Part 2 (Note Templates): Per-shape default Markdown body templates applied on object create
+- ✅ [GH #64 · ZETTEL-TREE-PRD](https://github.com/MetaCoding-io/SemPKM/issues/64) — Zettel Tree Viewer: Folgezettel / train-of-thought renderer for Zettelkasten
+- ✅ [GH #110 · docs/research/mcp-server-proposal.md](https://github.com/MetaCoding-io/SemPKM/issues/110) — Build MCP Server for AI Agent access to SemPKM (stdio + SSE)
+- ✅ [GH #112 · SEMANTIC-AGENTS-EPIC-REVIEW](https://github.com/MetaCoding-io/SemPKM/issues/112) — Semantic Agents Phase 0.1: Monotonic sempkm:sequence ledger cursor & rebuildable SQLite event subscription outbox
+- ✅ [GH #113 · SEMANTIC-AGENTS-EPIC-REVIEW](https://github.com/MetaCoding-io/SemPKM/issues/113) — Semantic Agents Phase 0.2: Optional idempotency_key deduplication on POST /api/commands & EventStore
+- ✅ [GH #114 · SEMANTIC-AGENTS-EPIC-REVIEW](https://github.com/MetaCoding-io/SemPKM/issues/114) — Semantic Agents Phase 0.3: Agent principals, server-side SHACL-constrained command grants & dedicated rate-limit class
+- ✅ [GH #115 · SEMANTIC-AGENTS-EPIC-REVIEW](https://github.com/MetaCoding-io/SemPKM/issues/115) — Semantic Agents Phase 0.4: PROV-O delegated-actor provenance (prov:Agent, prov:actedOnBehalfOf, prov:wasAssociatedWith)
+- ✅ [GH #105 · WORKSPACE-UI-POLISH D.7](https://github.com/MetaCoding-io/SemPKM/issues/105) — Click-to-edit object view (replace 3D flip card Read/Edit mode)
+- ✅ [GH #21](https://github.com/MetaCoding-io/SemPKM/issues/21) — Platform-rendered app settings UI + settings-changed lifecycle hook
+- ✅ [GH #20](https://github.com/MetaCoding-io/SemPKM/issues/20) — Server-side body content hash + conditional body.set (optimistic concurrency)
+- ✅ [GH #23](https://github.com/MetaCoding-io/SemPKM/issues/23) — Read-only marking and write authorization for VFS WebDAV PUT
+- ✅ [GH #19](https://github.com/MetaCoding-io/SemPKM/issues/19) — Pluggable or template-driven VFS mount strategies
+- ✅ [GH #38](https://github.com/MetaCoding-io/SemPKM/issues/38) — Experimental SPARQL-RL inference support
+- ✅ [GH #122](https://github.com/MetaCoding-io/SemPKM/issues/122) — Block-Based Custom Multi-Object SHACL Forms & Widget Library
+- ✅ [GH #121](https://github.com/MetaCoding-io/SemPKM/issues/121) — Hypothes.is Web/PDF Annotation Integration
+- ✅ [GH #82](https://github.com/MetaCoding-io/SemPKM/issues/82) — Missing browser/right_pane_sections.html template in GET /browser/apps/right-pane-sections
+- ✅ [GH #86](https://github.com/MetaCoding-io/SemPKM/issues/86) — Obsidian import_page() omits warning_categories when reloading existing scan_result.json
+- ✅ [GH #92](https://github.com/MetaCoding-io/SemPKM/issues/92) — Broken internal guide link 04-workspace-interface.md -> 30-personas.md fails test_guide_structure.py
+- ✅ [GH #90](https://github.com/MetaCoding-io/SemPKM/issues/90) — SHACL warning-count assertion drift in test_cross_model_validation.py (basic-pkm & zettelkasten)
+- ✅ [GH #85](https://github.com/MetaCoding-io/SemPKM/issues/85) — test_feed_service.py collection fails when feedparser is absent from backend/.venv
+- ✅ [GH #84](https://github.com/MetaCoding-io/SemPKM/issues/84) — GET /api/apps/commands omits appId/pageId on navigate commands matching manifest pages (regression from c287be12)
+- ✅ [GH #99 · Wave 6 Follow-up](https://github.com/MetaCoding-io/SemPKM/issues/99) — Wire shapes_service into HTML form create_object / save_object in browser/objects.py
+- ✅ [GH #100 · Wave 6 Follow-up](https://github.com/MetaCoding-io/SemPKM/issues/100) — Replace legacy B I H emoji toolbar in object_tab_app.html & non-dockview loadViewContent /table/ fallback
+- ✅ [GH #101 · Wave 6 Follow-up](https://github.com/MetaCoding-io/SemPKM/issues/101) — Align stale 'API Keys' / 'Generate New Key' terminology across 6 guide chapters
+- ✅ [GH #102 · Wave 7 Audit](https://github.com/MetaCoding-io/SemPKM/issues/102) — Disable slowapi rate limiting by default in pytest conftest.py (+ autouse limiter.reset)
+- ✅ [GH #103 · Wave 7 Follow-up](https://github.com/MetaCoding-io/SemPKM/issues/103) — Support same-batch @slot:<name> ordering on object.delete & align event_log.html undo gating
+- ✅ [GH #104 · Wave 7 Follow-up](https://github.com/MetaCoding-io/SemPKM/issues/104) — Harden research.py PDF multipart magic-bytes check, zlib decompression cap & .index.json.tmp atomic lock
+- ✅ [GH #106 · Wave 7 Follow-up](https://github.com/MetaCoding-io/SemPKM/issues/106) — Scope timeline.js event listeners per-panel & align legacy test_basic_pkm / test_model_refresh assertions
+- ✅ [GH #107 · Wave 8 Audit](https://github.com/MetaCoding-io/SemPKM/issues/107) — Migrate 20-vfs-explorer & 24-tag-hierarchy E2E specs off deprecated #explorer-mode-select
+- ✅ [GH #111 · Website & Guide GUI Refresh](https://github.com/MetaCoding-io/SemPKM/issues/111) — Refresh User Guide & Website (docs/index.html) screenshots to showcase Waves 3–8 GUIs
+
+## TOUR.md Walkthrough Coverage
+
+| Section | Done | Open | Progress |
+|---|---:|---:|---:|
+| Pre-flight | 0 | 4 | 0% |
+| 1. Mental Model Management | 8 | 5 | 62% |
+| 2. Object CRUD | 13 | 5 | 72% |
+| 3. Workspace & Navigation | 14 | 7 | 67% |
+| 4. Views & Data Browsing | 11 | 6 | 65% |
+| 5. Business Planning Renderers | 5 | 3 | 62% |
+| 6. Spatial Canvas | 9 | 5 | 64% |
+| 7. SPARQL Console | 0 | 7 | 0% |
+| 8. Search | 0 | 4 | 0% |
+| 9. Validation & Lint | 0 | 9 | 0% |
+| 10. VFS / WebDAV | 0 | 8 | 0% |
+| 11. Importers | 0 | 3 | 0% |
+| 12. Apps Platform | 0 | 9 | 0% |
+| 13. Sync Apps | 0 | 9 | 0% |
+| 14. AI Copilot | 0 | 8 | 0% |
+| 15. Auth & Multi-User | 0 | 6 | 0% |
+| 16. Identity & Federation | 0 | 5 | 0% |
+| 17. Dashboards & Workflows | 0 | 10 | 0% |
+| 18. Inference & Ontology | 0 | 7 | 0% |
+| 19. Event Log | 0 | 5 | 0% |
+| 20. Docs & Guided Tours | 0 | 4 | 0% |
+| 21. General UI Quality | 0 | 7 | 0% |
+| 22. Research Workflow & Academic Reading | 0 | 4 | 0% |
+| 23. MCP Server & Semantic Agents Governance | 0 | 3 | 0% |
+
+## Unmerged Remote Branches
+
+| Bucket | Branch | Summary |
+|---|---|---|
+
+## Workflow & Mandatory Definition of Done
+
+1. **Dispatch:** Pick items in disjoint `lane`s, open a GitHub issue (just-in-time) if unfiled, label `status:in-progress`, and spin up an isolated worktree (`./scripts/worktree.py create <slug> --seed`).
+2. **Docs Sync (Required):** Update applicable user guides (`docs/guide/*.md`), marketing/walkthrough docs, `CODEBASE.md`, and `TOUR.md` in the same branch.
+3. **E2E & Regression Gate (Required):** Add/update `pytest` + Playwright E2E specs for new/changed behavior, run strict CSP + CSS token + E2E checks against the worktree stack (`source .env`).
+4. **Closeout:** Merge `--no-ff` into `develop` (never `main`), tear down worktree (keeping local branch), close the GitHub issue with a structured summary (Changes, Docs Updated, Tests/E2E), then update `.meta/backlog.json` on `develop` and run `python3 scripts/render_backlog.py --sync-gh`.

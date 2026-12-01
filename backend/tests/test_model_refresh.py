@@ -112,7 +112,7 @@ class TestRefreshHappyPath:
             patch("app.services.models.is_model_installed", return_value=True),
             patch("app.services.models.parse_manifest", return_value=_make_manifest()),
             patch("app.services.models.load_archive", return_value=_make_archive()),
-            patch.object(Path, "exists", return_value=True),
+            patch("app.models.paths.resolve_model_dir", return_value=MODEL_DIR),
         ):
             result = await service.refresh_artifacts(MODEL_ID)
 
@@ -127,7 +127,7 @@ class TestRefreshHappyPath:
             patch("app.services.models.is_model_installed", return_value=True),
             patch("app.services.models.parse_manifest", return_value=_make_manifest()),
             patch("app.services.models.load_archive", return_value=_make_archive()),
-            patch.object(Path, "exists", return_value=True),
+            patch("app.models.paths.resolve_model_dir", return_value=MODEL_DIR),
         ):
             result = await service.refresh_artifacts(MODEL_ID)
 
@@ -141,7 +141,7 @@ class TestRefreshHappyPath:
             patch("app.services.models.is_model_installed", return_value=True),
             patch("app.services.models.parse_manifest", return_value=_make_manifest()),
             patch("app.services.models.load_archive", return_value=_make_archive()),
-            patch.object(Path, "exists", return_value=True),
+            patch("app.models.paths.resolve_model_dir", return_value=MODEL_DIR),
         ):
             await service.refresh_artifacts(MODEL_ID)
 
@@ -168,7 +168,7 @@ class TestRefreshHappyPath:
             patch("app.services.models.is_model_installed", return_value=True),
             patch("app.services.models.parse_manifest", return_value=_make_manifest()),
             patch("app.services.models.load_archive", return_value=_make_archive()),
-            patch.object(Path, "exists", return_value=True),
+            patch("app.models.paths.resolve_model_dir", return_value=MODEL_DIR),
         ):
             await service.refresh_artifacts(MODEL_ID)
 
@@ -187,7 +187,7 @@ class TestRefreshHappyPath:
             patch("app.services.models.is_model_installed", return_value=True),
             patch("app.services.models.parse_manifest", return_value=_make_manifest()),
             patch("app.services.models.load_archive", return_value=_make_archive()),
-            patch.object(Path, "exists", return_value=True),
+            patch("app.models.paths.resolve_model_dir", return_value=MODEL_DIR),
         ):
             await service.refresh_artifacts(MODEL_ID)
 
@@ -203,7 +203,7 @@ class TestRefreshHappyPath:
             patch("app.services.models.is_model_installed", return_value=True),
             patch("app.services.models.parse_manifest", return_value=_make_manifest()),
             patch("app.services.models.load_archive", return_value=archive),
-            patch.object(Path, "exists", return_value=True),
+            patch("app.models.paths.resolve_model_dir", return_value=MODEL_DIR),
         ):
             result = await service.refresh_artifacts(MODEL_ID)
 
@@ -221,7 +221,7 @@ class TestRefreshHappyPath:
             patch("app.services.models.is_model_installed", return_value=True),
             patch("app.services.models.parse_manifest", return_value=_make_manifest()),
             patch("app.services.models.load_archive", return_value=archive),
-            patch.object(Path, "exists", return_value=True),
+            patch("app.models.paths.resolve_model_dir", return_value=MODEL_DIR),
         ):
             result = await service.refresh_artifacts(MODEL_ID)
 
@@ -239,14 +239,16 @@ class TestSeedExclusion:
             patch("app.services.models.is_model_installed", return_value=True),
             patch("app.services.models.parse_manifest", return_value=_make_manifest()),
             patch("app.services.models.load_archive", return_value=_make_archive()),
-            patch.object(Path, "exists", return_value=True),
+            patch("app.models.paths.resolve_model_dir", return_value=MODEL_DIR),
         ):
-            await service.refresh_artifacts(MODEL_ID)
+            result = await service.refresh_artifacts(MODEL_ID)
 
+        assert result.success is True
         all_sparql = [
             call.args[1]
             for call in mock_client.transaction_update.call_args_list
         ]
+        assert len(all_sparql) == 8
         for sparql in all_sparql:
             assert SEED_GRAPH_IRI not in sparql, (
                 f"Seed graph IRI found in SPARQL call: {sparql[:100]}"
@@ -262,15 +264,17 @@ class TestSeedExclusion:
             patch("app.services.models.is_model_installed", return_value=True),
             patch("app.services.models.parse_manifest", return_value=_make_manifest()),
             patch("app.services.models.load_archive", return_value=archive),
-            patch.object(Path, "exists", return_value=True),
+            patch("app.models.paths.resolve_model_dir", return_value=MODEL_DIR),
         ):
-            await service.refresh_artifacts(MODEL_ID)
+            result = await service.refresh_artifacts(MODEL_ID)
 
+        assert result.success is True
         insert_calls = [
             call.args[1]
             for call in mock_client.transaction_update.call_args_list
             if "INSERT DATA" in call.args[1]
         ]
+        assert len(insert_calls) == 4
         for sparql in insert_calls:
             assert SEED_GRAPH_IRI not in sparql, (
                 f"Seed graph IRI found in INSERT DATA call: {sparql[:100]}"
@@ -285,14 +289,16 @@ class TestSeedExclusion:
             patch("app.services.models.is_model_installed", return_value=True),
             patch("app.services.models.parse_manifest", return_value=_make_manifest()),
             patch("app.services.models.load_archive", return_value=_make_archive()),
-            patch.object(Path, "exists", return_value=True),
+            patch("app.models.paths.resolve_model_dir", return_value=MODEL_DIR),
         ):
-            await service.refresh_artifacts(MODEL_ID)
+            result = await service.refresh_artifacts(MODEL_ID)
 
+        assert result.success is True
         all_sparql = [
             call.args[1]
             for call in mock_client.transaction_update.call_args_list
         ]
+        assert len(all_sparql) == 8
         for sparql in all_sparql:
             assert MODELS_GRAPH not in sparql, (
                 f"Registry graph IRI found in SPARQL call: {sparql[:100]}"
@@ -331,7 +337,7 @@ class TestModelDirMissing:
         """Model dir not on disk → success=False with error message."""
         with (
             patch("app.services.models.is_model_installed", return_value=True),
-            patch.object(Path, "exists", return_value=False),
+            patch("app.models.paths.resolve_model_dir", return_value=None),
         ):
             result = await service.refresh_artifacts(MODEL_ID)
 
@@ -344,7 +350,7 @@ class TestModelDirMissing:
         """Model dir missing → no transaction opened."""
         with (
             patch("app.services.models.is_model_installed", return_value=True),
-            patch.object(Path, "exists", return_value=False),
+            patch("app.models.paths.resolve_model_dir", return_value=None),
         ):
             await service.refresh_artifacts(MODEL_ID)
 
@@ -373,7 +379,7 @@ class TestTransactionRollback:
             patch("app.services.models.is_model_installed", return_value=True),
             patch("app.services.models.parse_manifest", return_value=_make_manifest()),
             patch("app.services.models.load_archive", return_value=_make_archive()),
-            patch.object(Path, "exists", return_value=True),
+            patch("app.models.paths.resolve_model_dir", return_value=MODEL_DIR),
         ):
             result = await service.refresh_artifacts(MODEL_ID)
 
@@ -395,7 +401,7 @@ class TestTransactionRollback:
             patch("app.services.models.is_model_installed", return_value=True),
             patch("app.services.models.parse_manifest", return_value=_make_manifest()),
             patch("app.services.models.load_archive", return_value=_make_archive()),
-            patch.object(Path, "exists", return_value=True),
+            patch("app.models.paths.resolve_model_dir", return_value=MODEL_DIR),
         ):
             result = await service.refresh_artifacts(MODEL_ID)
 
@@ -417,7 +423,7 @@ class TestTransactionRollback:
             patch("app.services.models.is_model_installed", return_value=True),
             patch("app.services.models.parse_manifest", return_value=_make_manifest()),
             patch("app.services.models.load_archive", return_value=_make_archive()),
-            patch.object(Path, "exists", return_value=True),
+            patch("app.models.paths.resolve_model_dir", return_value=MODEL_DIR),
         ):
             result = await service.refresh_artifacts(MODEL_ID)
 
@@ -435,7 +441,7 @@ class TestLoadingErrors:
         with (
             patch("app.services.models.is_model_installed", return_value=True),
             patch("app.services.models.parse_manifest", side_effect=ValueError("bad yaml")),
-            patch.object(Path, "exists", return_value=True),
+            patch("app.models.paths.resolve_model_dir", return_value=MODEL_DIR),
         ):
             result = await service.refresh_artifacts(MODEL_ID)
 
@@ -449,7 +455,7 @@ class TestLoadingErrors:
             patch("app.services.models.is_model_installed", return_value=True),
             patch("app.services.models.parse_manifest", return_value=_make_manifest()),
             patch("app.services.models.load_archive", side_effect=FileNotFoundError("missing ontology.jsonld")),
-            patch.object(Path, "exists", return_value=True),
+            patch("app.models.paths.resolve_model_dir", return_value=MODEL_DIR),
         ):
             result = await service.refresh_artifacts(MODEL_ID)
 

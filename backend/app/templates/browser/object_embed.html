@@ -53,7 +53,9 @@
   <script>
     (function() {
       if (typeof SemPKM.renderMarkdownBody === 'function') {
-        SemPKM.renderMarkdownBody('md-source-embed', 'md-rendered-embed');
+        SemPKM.renderMarkdownBody('md-source-embed', 'md-rendered-embed', {
+          sourceIri: {{ object_iri | tojson }}
+        });
       } else {
         var src = document.getElementById('md-source-embed');
         var tgt = document.getElementById('md-rendered-embed');

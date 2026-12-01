@@ -1,6 +1,6 @@
 # Chapter 7: Browsing and Visualizing Data
 
-SemPKM provides several ways to browse your knowledge base: **Table View** for structured scanning and sorting, **Card View** for visual overviews, **Graph View** for exploring how objects connect, **Kanban View** for status-based workflows, **Calendar View** for time-based planning, **Timeline/Gantt View** for dependency-aware scheduling, and **Map View** for geographic data. Each view is defined by a view specification shipped with a Mental Model, so the views you see depend on which models you have installed. The Basic PKM model includes table, card, and graph views for all four types -- Notes, Concepts, Projects, and People.
+SemPKM provides several ways to browse your knowledge base: **Table View** for structured scanning and sorting, **Card View** for visual overviews, **Graph View** for exploring how objects connect in 2D, **3D Graph View** for interactive WebGL 3D graph exploration, **Kanban View** for status-based workflows, **Calendar View** for time-based planning, **Timeline/Gantt View** for dependency-aware scheduling, and **Map View** for geographic data. Each view is defined by a view specification shipped with a Mental Model, so the views you see depend on which models you have installed. The Basic PKM model includes table, card, and graph views for all four types -- Notes, Concepts, Projects, and People.
 
 This chapter covers how to open views, what each renderer offers, the view toolbar with scope binding and variant selection, and how to manage saved views and multiple view instances.
 
@@ -10,7 +10,7 @@ There are three ways to open a view in SemPKM.
 
 ### From the Views Explorer Sidebar
 
-The left sidebar contains a **VIEWS** Explorer section that lists the generic views (Table View, Cards View, Graph View, Kanban View, Calendar View, Timeline View, Map View, and any saved or app-contributed views). Click any view name to open it as a new tab in the editor area.
+The left sidebar contains a **VIEWS** Explorer section that lists the generic views (Table View, Cards View, Graph View, 3D Graph View, Kanban View, Calendar View, Timeline View, Map View, and any saved or app-contributed views). Click any view name to open it as a new tab in the editor area.
 
 ### From the View Menu
 
@@ -195,7 +195,7 @@ The chart also includes a **Today** button to scroll the viewport to the current
 
 Each task is rendered as a horizontal bar whose left edge corresponds to the start date and right edge to the end date. The bar height is fixed for readability. Each bar displays the task name as a label.
 
-Clicking a task bar opens the corresponding object in an editor tab, so you can view or edit the task's full details.
+Hovering over a bar displays a summary tooltip popup, and clicking a bar opens the corresponding object in an editor tab while refreshing the right-hand Details pane (`Relations` and `Lint`) — matching Calendar View interaction.
 
 ### Dependencies
 
@@ -231,7 +231,9 @@ Both a latitude and a longitude field must be detected -- if only one is found, 
 
 ### Opening the Map View
 
-Open Map View from the **Views Explorer** sidebar, the command palette (`Alt+K` → search "Map"), or the view menu. Select a type using the type filter pills to see objects of that type on the map.
+Open Map View from the **Views Explorer** sidebar, the command palette (`Alt+K` → search "Map"), or the view menu. Select a type using the **Type** dropdown to see objects of that type on the map.
+
+The **Basic PKM** model includes `wgs84:lat` and `wgs84:long` coordinates on **Event** (`bpkm:Event`) objects and provides sample seed coordinates on starter events, so selecting **Event** renders real map pins out of the box.
 
 ### The Map Interface
 
@@ -360,10 +362,11 @@ Table View is better when you have many objects (50+) and need to sort, compare,
 
 ### Card Anatomy
 
-**Front face:**
+**Front face (compact layout):**
+- **Type chip** -- colored Lucide icon and human-readable object type label.
 - **Title** -- the object's primary label (e.g., a Person's name, a Note's title).
-- **Subtitle** -- a secondary property defined by the view specification (e.g., a Person's job title, a Note's type).
-- **Snippet** -- a truncated body or description, showing up to 300 characters with an ellipsis if longer.
+- **Snippet** -- a 2-line truncated body or description excerpt.
+- **Metadata footer** -- compact pills for **tags**, formatted **modified date**, and total **relation count** (outbound + inbound links).
 
 **Back face** (revealed by clicking or hovering to flip):
 - **Properties** -- all literal properties of the object with human-readable labels.
@@ -390,42 +393,48 @@ Graph View provides an interactive 2D visualization of objects and their relatio
 
 ![Interactive graph visualization with typed and colored nodes](images/08-graph-view.png)
 
-### Node Colors by Type
+### Node Colors and Labels by Type
 
-Each object type is assigned a distinct color so you can quickly identify what you are looking at:
+Each object type is colored consistently with its Explorer sidebar icon color so you can recognize object types across the workspace, and node labels are positioned cleanly beside nodes with high-contrast text halos:
 
 | Type | Color | Node Shape |
 |------|-------|------------|
-| Note | Blue (#4e79a7) | Rectangle |
-| Concept | Orange (#f28e2b) | Diamond |
-| Project | Green (#59a14f) | Rounded Rectangle |
-| Person | Teal (#76b7b2) | Ellipse |
+| Note | Blue (`#4e79a7`) | Rectangle |
+| Concept | Orange (`#f28e2b`) | Diamond |
+| Project | Green (`#59a14f`) | Rounded Rectangle |
+| Person | Teal (`#76b7b2`) | Ellipse |
 
-These colors are defined in the Basic PKM model's manifest and can be customized by Mental Model authors. If a type does not have an explicitly defined color, SemPKM auto-assigns one from the Tableau 10 palette based on the type's identifier.
+These colors are defined in each Mental Model's manifest (`icons.graph` / `icons.tree`) and applied consistently across the Explorer and Graph View. If a type does not declare a color, SemPKM auto-assigns one from the Tableau 10 palette based on the type's identifier. On initial load (and after switching layouts), the viewport automatically runs **Fit** so all visible nodes start centered and legible.
 
 ### Edge Styles
 
-Edges are drawn as bezier curves with directional arrows pointing from the source to the target. Each edge displays a short label derived from the relationship type (e.g., "hasParticipant", "isAbout", "relatedProject"). Edge labels rotate to follow the curve direction for readability, and their text background is semi-transparent to avoid overlapping with other elements.
+Edges are drawn as bezier curves with directional arrows pointing from the source to the target. To keep dense graphs clean, edge relationship labels stay hidden at rest and appear cleanly with a readable text halo when you hover an edge, select or hover a connected node, or zoom in during inspection.
+
+Inferred edges are drawn dashed, mirrored federated edges are drawn dotted teal, and **Research** stance edges use distinct styling:
+
+- **Support edges** (`supports`, `supportedBy`, `corroborates`) render as solid emerald-green arrows and highlight supporting Evidence nodes.
+- **Refute edges** (`refutes`, `refutedBy`, `contradicts`) render as dashed crimson-red arrows and highlight refuting Evidence nodes.
 
 ### Interacting with the Graph
 
 **Panning and zooming:**
 - Click and drag on empty space to pan.
 - Scroll the mouse wheel to zoom in and out. Zoom is capped between 0.1x and 5x.
+- Click **Fit** in the toolbar at any time to re-center all visible nodes.
 
 **Selecting nodes:**
-- Click a node to select it. The selected node gets a thicker border highlight (blue in light theme, teal in dark theme).
+- Click a node to select it. The selected node gets a thicker border highlight (blue in light theme, teal in dark theme) and highlights labels on its connected edges.
 - Selecting a node also loads its relations and lint status in the right panel.
 
 **Node popovers:**
 - Hover over a node for 250 milliseconds to see a rich popover showing:
-  - The node's label and type.
-  - All literal properties with their values (truncated at 120 characters).
+  - The node's label and type pill.
+  - A two-column aligned property table (left-aligned property names, aligned values, subtle row separators and zebra striping) with literal values truncated at 120 characters.
   - An **Open** button that opens the object in a new editor tab.
 - The popover stays visible while your mouse is over it, and disappears when you move away.
 
 **Edge popovers:**
-- Hover over an edge to see a tooltip showing the relationship label and the full predicate IRI.
+- Hover over an edge to reveal its label on the canvas and view a tooltip showing the relationship label and full predicate IRI.
 
 **Expanding nodes:**
 - Double-click any node to **expand** it -- this fetches all of the node's neighbors (both outbound and inbound relationships) from the triplestore and adds them to the graph. New nodes appear near the expanded node with an animated layout.
@@ -435,13 +444,15 @@ Edges are drawn as bezier curves with directional arrows pointing from the sourc
 
 ### Layout Algorithms
 
-The graph toolbar includes a **layout selector** with three built-in layout algorithms:
+The graph toolbar includes a **layout selector** with built-in layout algorithms:
 
-- **Force-Directed** (fcose) -- the default. Positions nodes by simulating physical forces, where connected nodes attract and unconnected nodes repel. Produces organic, readable layouts for most graphs.
-- **Hierarchical** (dagre) -- arranges nodes in a top-to-bottom tree structure based on edge direction. Useful when your data has a natural hierarchy (e.g., Concepts with broader/narrower relationships).
-- **Radial** (concentric) -- arranges nodes in concentric circles. Useful for seeing the centrality of nodes.
+- **Force-Directed** (`fcose`) -- the default for general graphs. Positions nodes by simulating physical forces, where connected nodes attract and unconnected nodes repel.
+- **Hierarchical** (`dagre`) -- arranges nodes in a top-to-bottom tree structure based on edge direction.
+- **Radial** (`concentric`) -- arranges nodes in concentric circles based on connectivity.
+- **Isometric 2.5D** (`isometric`) -- applies an oblique 2.5D perspective over the force-directed layout.
+- **Claims / Evidence Hierarchy** (`argument`) -- automatically activates when **Research** model objects (`Paper`, `Claim`, `Evidence`) are in view (and can be selected manually from the layout dropdown). Arranges nodes top-to-bottom as `Research Question -> Argument -> Paper -> Claim -> Support / Refute Evidence`, grouping supporting evidence on the left, mixed evidence in the center, and refuting evidence on the right with a corner legend.
 
-Select a layout from the dropdown and the graph animates to the new arrangement over 500 milliseconds.
+Select a layout from the dropdown and the graph animates smoothly to the new arrangement and fits all nodes into view.
 
 Mental Models can also contribute custom layout configurations, which appear alongside the built-in options.
 
@@ -453,18 +464,70 @@ Use the filter text box in the graph toolbar to filter nodes by label. Nodes who
 
 Graph View adapts to light and dark themes automatically. When you switch themes, the graph updates its color scheme -- node borders, edge colors, label colors, and backgrounds all adjust without losing your current graph state or layout positions.
 
+## 3D Graph View
+
+![3D Graph View in dark mode](images/28-graph-3d-dark.png)
+
+3D Graph View renders your knowledge graph as an interactive WebGL 3D force-directed network powered by `3d-force-graph` and Three.js. It shares the same server-side CONSTRUCT query, type color resolution, label precedence, and inferred/mirrored edge semantics as the 2D Graph View, while letting you orbit and inspect dense graphs in three dimensions.
+
+The 3D renderer bundle (`vendor-graph-3d`) is self-hosted and loaded lazily on demand when you first open a 3D Graph View, so workspace startup stays fast and works offline under strict Content-Security-Policy rules.
+
+### Opening the 3D Graph View
+
+Open **3D Graph View** from the **VIEWS** section in the Explorer sidebar. Like other generic views, you can narrow results using the **Type** dropdown, scope by a saved SPARQL query, save the configuration with **Save View**, or drag **3D Graph View** from the Explorer onto a **Spatial Canvas** to embed it.
+
+### Controls and Interaction
+
+- **Orbit:** Left-click and drag to rotate the camera around the graph.
+- **Pan:** Right-click and drag on empty space to pan.
+- **Zoom:** Scroll the mouse wheel to zoom in and out.
+- **Inspect a node:** Click a node to load its relations, lint status, and comments in the right Details pane. Hover over any node to display its label and type tooltip.
+- **Expand neighbors:** Right-click a node to fetch and merge its connected neighbors from the triplestore into the 3D scene.
+- **Layout physics:** Switch between **Force-Directed 3D** (`d3-force-3d`) and the tighter **ngraph 3D** force tuning from the **Layout** selector in the graph toolbar.
+- **Fit to view:** Click **Fit** to smoothly animate the camera so all visible nodes fit inside the viewport.
+- **Filter:** Type in the toolbar filter box to show only nodes whose labels match your query and edges connecting matching nodes.
+- **Theme sync:** Switching between light and dark mode automatically updates the 3D canvas background, link colors, and floating sprite labels.
+
+## Zettel Tree View (Trains of Thought)
+
+![Zettel Tree View showing Folgezettel trains of thought](images/30-zettel-tree.png)
+
+Zettel Tree View displays Zettelkasten permanent notes (`zk:PermanentNote` or any type declaring `zk:sequenceId`) as a branching Folgezettel tree ordered by Luhmann-style sequence IDs (`4 → 4.1 → 4.1b → 4.1b1 → 4.1b1a1`). The **Zettelkasten+** model ships a default **Trains of Thought** tree view (`zk:view-trains-of-thought`).
+
+### Layout and Section Scoping
+
+- **Pure-CSS branching tree:** On desktop viewports (`>= 768px`), children hang below parents with orthogonal elbow connectors. Below `768px`, the same tree automatically switches to an indented outline layout without horizontal overflow.
+- **Section selector:** Scope the forest to a single integer prefix (`Section 4`), view all sections (collapsed by default at depth 2), or scope to a curated **Structure Note** via its `zk:includes` list.
+- **Orphans & `followsFrom` fallback:** Notes whose derived parent ID has no object appear under a synthetic **Unattached** root in their section with a **no parent** badge. Notes without a `sequenceId` fall back to `zk:followsFrom` links (with cycle detection so loops never drop notes).
+- **Density & branch controls:** Toggle **Excerpt** to preview the first 100 characters of each note body, or use **Expand** / **Collapse** to adjust tree depth.
+
+### Selection, Train Mode & Detail Pane
+
+- **Chain highlighting:** Clicking a card selects it, appends `?selected=<uri>` to the URL for reload persistence, highlights the selected note, its ancestors, and its descendants (`.on-chain`), and dims unrelated branches.
+- **Detail Pane:** Selecting a note opens a right-hand detail pane containing the embedded note preview, **Chain** (nearest ancestor first, with a `previous` badge), **See** (outgoing `zk:*` links grouped by predicate), **Linked from** (backlinks grouped by predicate), plus **Zoom**, **Train**, **Open**, and **Close** actions.
+- **Train focus mode:** Click **Train** (or press `T`) to re-root the canvas on the selected note and its fully expanded descendants, collapsing ancestors into a clickable breadcrumb row (`4 › 4.1 › 4.1b`).
+- **Keyboard navigation:** With focus in the tree, use `↑` (parent), `↓` (first child), `←` / `→` (previous/next sibling), `Enter` (open note as a workspace tab), `T` (toggle Train mode), and `Esc` (clear selection and close the detail pane).
+
+### Structural Editing & Chain Validation
+
+- **Reparent by drag:** Drag any tree card onto another sequenced card to move it (and its entire subtree) to become the last child of the target. SemPKM re-numbers the dragged subtree's `zk:sequenceId` values (`4.1b2*` → `4.1a1*`) in a single atomic `POST /api/commands` batch of `object.patch` commands, updates `zk:followsFrom` on the moved root while leaving descendants' `followsFrom` untouched, and lets you undo the move via the **Undo** button in the tree toolbar or toast notification.
+- **Quick-create (`+ child` / `+ sibling`):** Hovering or focusing any card reveals **+ child** and **+ sibling** buttons. Clicking either opens the `PermanentNote` create form pre-filled with the next free `zk:sequenceId` (for example, on `4.1b` with children `4.1b1` and `4.1b2`, `+ child` pre-fills `4.1b3` and `+ sibling` pre-fills `4.1c`) and `zk:followsFrom` set to the parent note.
+- **Chain/ID disagreement lint warning:** A SHACL-AF warning rule (`zk:ChainSequenceMismatchValidationShape`) flags any `PermanentNote` whose `zk:followsFrom` points at a note that is not the parent derived from its `zk:sequenceId`.
+
 ## View Specifications
 
 Each view you see in SemPKM is backed by a **view specification** stored as part of a Mental Model. A view specification defines:
 
 - **Target class** -- what type of object the view displays (e.g., `bpkm:Project`).
-- **Renderer type** -- how to render the data: `table`, `card`, or `graph`.
+- **Renderer type** -- how to render the data: `table`, `card`, `graph`, `graph-3d`, `tree`, or Mental Model custom renderers (`quadrant`, `bmc`, `okr`, `decision-matrix`).
 - **SPARQL query** -- the query used to fetch data. Table and card views use SELECT queries; graph views use CONSTRUCT queries.
 - **Columns** -- for table views, the ordered list of SPARQL variables to display as columns.
 - **Sort default** -- for table views, which column to sort by initially.
 - **Card title/subtitle** -- for card views, which properties map to the card's title and subtitle.
 
-You do not need to write view specifications yourself -- they come pre-packaged with Mental Models. The Basic PKM model includes 12 view specifications: a table, card, and graph view for each of its four types (Note, Concept, Project, Person).
+You do not need to write view specifications yourself -- they come pre-packaged with Mental Models. The Basic PKM model includes 12 view specifications: a table, card, and graph view for each of its four types (Note, Concept, Project, Person). Specialized models also provide dedicated custom renderers such as the interactive 9-block **Business Model Canvas**:
+
+![Business Model Canvas view](images/32-business-planning-bmc.png)
 
 For a deeper look at what Mental Models contain and how they shape your experience, see [Understanding Mental Models](09-understanding-mental-models.md).
 

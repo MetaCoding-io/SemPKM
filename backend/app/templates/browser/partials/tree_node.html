@@ -1,0 +1,62 @@
+{% macro render_tree_node(node, is_first_root=false) %}
+<li class="zt-node{% if node.is_synthetic %} zt-node--synthetic{% endif %}{% if node.is_unattached %} zt-node--unattached{% endif %}{% if node.collapsed_by_default %} is-collapsed{% endif %}"
+    role="treeitem"
+    aria-level="{{ node.depth }}"
+    aria-selected="false"
+    {% if node.children %}aria-expanded="{{ 'false' if node.collapsed_by_default else 'true' }}"{% endif %}
+    data-node-iri="{{ node.uri }}"
+    data-seq-id="{{ node.sequence_id }}"
+    data-follows-from="{{ node.follows_from | join(' ') }}"
+    data-label="{{ node.label }}"
+    data-synthetic="{{ 'true' if node.is_synthetic else 'false' }}"
+    tabindex="{{ '0' if is_first_root else '-1' }}">
+    <div class="zt-card{% if node.is_synthetic %} zt-card--synthetic{% endif %}{% if node.is_unattached %} unattached{% endif %}"
+         data-testid="tree-card"
+         data-iri="{{ node.uri }}"
+         data-seq-id="{{ node.sequence_id }}"
+         draggable="{{ 'false' if node.is_synthetic else 'true' }}"
+         {% if node.color %}style="--tree-card-gutter: {{ node.color }};"{% endif %}>
+        <div class="zt-card-top">
+            <span class="zt-seq-id">{% if node.sequence_id %}{{ node.sequence_id }}{% elif node.is_synthetic %}UNATTACHED{% else %}no ID{% endif %}</span>
+            <div class="zt-card-badges">
+                {% if node.is_unattached and not node.is_synthetic %}
+                <span class="zt-unattached-badge" title="Derived parent note does not exist">no parent</span>
+                {% endif %}
+                {% if node.children %}
+                <span class="zt-collapse-pill" data-tree-toggle="true" aria-hidden="true" title="Expand or collapse branch">
+                    <i data-lucide="chevron-down" class="zt-chevron"></i>
+                    <span class="zt-child-count">{{ node.descendant_count }}</span>
+                </span>
+                {% endif %}
+            </div>
+        </div>
+        <div class="zt-card-title">{{ node.label }}</div>
+        {% if node.excerpt %}
+        <div class="zt-card-excerpt">{{ node.excerpt }}</div>
+        {% endif %}
+        {% if not node.is_synthetic %}
+        <div class="zt-card-actions" aria-label="Quick create actions">
+            <button type="button"
+                    class="zt-quick-btn"
+                    data-tree-action="quick-create-child"
+                    data-testid="zt-quick-child"
+                    title="Create child note"
+                    aria-label="Create child note of {{ node.sequence_id or node.label }}">+ child</button>
+            <button type="button"
+                    class="zt-quick-btn"
+                    data-tree-action="quick-create-sibling"
+                    data-testid="zt-quick-sibling"
+                    title="Create sibling note"
+                    aria-label="Create sibling note after {{ node.sequence_id or node.label }}">+ sibling</button>
+        </div>
+        {% endif %}
+    </div>
+    {% if node.children %}
+    <ul class="zt-children" role="group">
+        {% for child in node.children %}
+        {{ render_tree_node(child, false) }}
+        {% endfor %}
+    </ul>
+    {% endif %}
+</li>
+{% endmacro %}

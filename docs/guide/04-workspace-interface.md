@@ -31,36 +31,37 @@ The **Sidebar** is the narrow vertical bar on the far left of the screen, outsid
 
 ### Navigation Sections
 
-The sidebar organizes links into collapsible groups:
+The sidebar organizes links into clean, collapsible groups:
 
-- **Admin** -- Mental Models management, Users, Teams, and Webhooks configuration
-- **Meta** -- Keyboard Shortcuts reference and Docs/Tutorials
-- **Apps** -- The Object Browser (your main workspace) and SPARQL Console
-- **Debug** -- Commands interface, API Docs (ReDoc and Swagger), Health Check, and Event Log
+- **Workspace** -- **Object Browser** (your main workspace), **File Browser**, a consolidated **Import** submenu (**Import Vault**, **Import Notion**, **Import RDF**), and **Settings**
+- **Help** -- Keyboard **Shortcuts** reference and **Docs & Tutorials**
+- **Admin** *(hidden by default)* -- Mental Models, Applications, Webhooks, Operations Log, API Tokens, and SPARQL Console. Owners can open **Admin Portal** directly from the User Menu or pin the Admin group via **User Menu → Admin Sidebar** (or **Settings → General → Show Admin in Sidebar**).
+- **Developer** *(hidden by default)* -- Event Console, API Docs (ReDoc and Swagger), and Health Check. Reveal it via **User Menu → Developer Mode** (or **Settings → General → Developer Mode**).
 
 Click a group header to collapse or expand its links. The collapsed/expanded state of each group is saved to local storage so your preferred arrangement persists across sessions.
 
-### Collapsing to Icon Rail
+### Compact Icon Rail (`48px`)
 
-When the sidebar is expanded, it shows both icons and text labels for each link. Click the toggle button next to the SemPKM brand logo to collapse the sidebar into a narrow **icon rail** that shows only the Lucide icons. This gives more horizontal space to the workspace panels.
-
-Click the toggle button again to expand the sidebar back to full width.
+In the Object Browser (`/browser/`), the sidebar defaults to a compact **48px icon rail** so the Explorer and Editor receive maximum horizontal space. Hovering or focusing an icon displays its tooltip label. Click the toggle button in the top-left brand bar — or press **`Alt+Shift+\`** — to expand the sidebar to full width with text labels (and press again to collapse back to the icon rail).
 
 ### User Menu
 
 At the bottom of the sidebar sits the **User Area**, displaying your avatar (an auto-generated circle with your initials in a deterministic color) and your display name. Click it to open the **User Popover**, which provides:
 
-- **Settings** -- opens a Settings tab in the editor area
+- **Settings** -- opens the Settings page
+- **Admin Portal** *(owner role)* & **Admin Sidebar** toggle -- jump straight to `/admin/` or pin Admin links in the sidebar
+- **Developer Mode** toggle -- show or hide the Developer group in the sidebar
+- **Saved Layouts** & **Workspace Profiles** -- switch local pane arrangements or server-saved personas
 - **Theme switcher** -- buttons for Light, System, and Dark themes
-- **Log out** -- ends your session
+- **Clear & Reload** & **Log out** -- reset local layout cache or end your session
 
 ---
 
 ## The Explorer Panel (Left Column)
 
-The left column of the workspace is titled **Explorer**. Its header includes a **`+ Capture`** button (opening [Global Quick Capture](#global-quick-capture)) and a pane collapse toggle (`Alt+[`), followed by a **Search & commands…** bar that opens the Command Palette.
+The left column of the workspace is titled **Explorer**. Its header includes a **Today's Daily Note** calendar button (`Alt+D`), a **`+ Capture`** button (opening [Global Quick Capture](#global-quick-capture)), and a pane collapse toggle (`Alt+[`), followed by a **Search & commands…** bar that opens the Command Palette.
 
-Below the header, the Explorer organizes workspace resources into collapsible, lazy-loaded sections: **FAVORITES**, **OBJECTS**, **VIEWS**, **CANVASES**, **QUERIES**, **DASHBOARDS**, **WORKFLOWS**, **APPS**, and **SHARED** (when federated graphs are configured). Click any section header to expand or collapse it; the **CANVASES** section lets you open, create, rename, or delete saved Spatial Canvas sessions directly (see [Chapter 28: Spatial Canvas](28-spatial-canvas.md)).
+Below the header, the Explorer organizes workspace resources into collapsible, lazy-loaded sections: **FAVORITES**, **OBJECTS**, **VIEWS**, **CANVASES**, **QUERIES**, **DASHBOARDS**, **WORKFLOWS**, **APPS**, and **SHARED GRAPHS** (for instance-to-instance shared graphs). Section headers keep their primary **`+`** creation button visible at rest while secondary actions (Configure, Duplicate, Refresh) reveal smoothly on hover or keyboard focus. Click any section header to expand or collapse it; the **CANVASES** section lets you open, create, rename, or delete saved Spatial Canvas sessions directly (see [Chapter 28: Spatial Canvas](28-spatial-canvas.md)).
 
 ### The Objects Section
 
@@ -162,8 +163,8 @@ When no tabs are open in the editor area, SemPKM renders the actionable **Worksp
 
 Workspace Home gives you one-click access to everything you need to start or resume a session:
 
-- **Header & Shortcuts** — Displays shortcut hints (`Alt+N` Quick Capture, `⌘K` Search & Commands) and a **Refresh** button to reload live counts and lists.
-- **Quick Actions strip** — Five action cards across the top: **Quick Capture**, **New Note** (or your installed model's default note type), **Spatial Canvas**, **Import Vault**, and **Mental Models** (showing the number of installed types).
+- **Header & Shortcuts** — Displays shortcut hints (`Alt+D` Today's Note, `Alt+N` Quick Capture, `⌘K` Search & Commands) and a **Refresh** button to reload live counts and lists.
+- **Quick Actions strip** — Six action cards across the top: **Quick Capture**, **Today's Note**, **New Note** (or your installed model's default note type), **Spatial Canvas**, **Import Vault**, and **Mental Models** (showing the number of installed types).
 - **Get Started onboarding card** — Shown automatically when your knowledge base has fewer than 3 objects, guiding you through capturing your first note, importing an existing vault, and arranging ideas on a Spatial Canvas.
 - **Recent Objects** — Your 8 most recently updated objects with type icons, timestamps, and type badges. Click any row to open it in a tab.
 - **Starred Favorites** — Up to 6 pinned favorites for immediate access.
@@ -192,6 +193,15 @@ Workspace Home gives you one-click access to everything you need to start or res
    - Click **Full form** in the modal header to switch to the full SHACL type picker and property form.
 
 Every Quick Capture refreshes the Explorer tree and Workspace Home automatically and shows an **Undo** toast wired to the Event Log.
+
+### Inline Markdown Editing & Image Attachments
+
+When editing an object's Markdown body in the CodeMirror 6 writing surface, you can embed images directly without leaving the editor:
+
+- **Drag and drop** image files (`PNG`, `JPEG`, `GIF`, or `WebP`, up to `10 MB`) onto the editor area, or **paste** an image directly from your clipboard (`Ctrl+V` / `⌘+V`).
+- SemPKM immediately inserts an `![Uploading <name>...]()` placeholder at the drop or cursor position, uploads the image to `POST /browser/attachments/upload`, and replaces the placeholder in place with `![<alt>](/browser/attachments/<id>/<filename>)`.
+- When you save (`Ctrl+S` / `⌘+S`) and return to read mode, the embedded image renders inline in the note body and is served to authenticated users with strict `X-Content-Type-Options: nosniff` headers.
+- For security, uploads are validated by real image magic bytes (blocking `SVG` and `HTML` script vectors) and filenames are sanitized.
 
 ### Editor Groups (Split Panes)
 
@@ -266,7 +276,7 @@ Results are categorized into three severity levels:
 - **Warnings** (amber) -- advisory issues that do not block operations
 - **Info** (blue) -- informational notes
 
-Click any violation or warning to jump directly to the offending field in the edit form. The field is scrolled into view, highlighted briefly, and its input is focused.
+Click any violation or warning to jump directly to the offending field — SemPKM automatically opens the **Edit Properties** sheet (if closed), scrolls the field into view, highlights it briefly, and focuses its input.
 
 When all validations pass, a green confirmation message appears: "Object conforms to all constraints."
 
@@ -294,11 +304,11 @@ Comments are stored server-side and visible to all users with access to the obje
 
 ### Inbox Section
 
-The **INBOX** section shows notifications relevant to your account — such as mentions, assignment changes, or collaboration requests. When empty, it displays "No notifications."
+The **INBOX** section shows instance-to-instance notifications relevant to your account — such as shared-graph invitations, sync alerts, object recommendations, and direct messages (LDN). It stays collapsed by default when empty (displaying "No notifications" when opened) and automatically expands when unread notifications arrive.
 
 ### Collaboration Section
 
-The **COLLABORATION** section shows shared activity on the current object — other users' recent edits or comments. This section is collapsed by default.
+The **COLLABORATION** section manages instance-to-instance **Shared Graphs** and **Contacts** — creating shared graphs, inviting remote collaborators by handle or WebID, and syncing RDF Patch updates (see [Chapter 50: Federation and Shared Graphs](50-federation.md)). This section is collapsed by default.
 
 ### Moving Sidebar Panels
 
@@ -372,7 +382,7 @@ The palette is powered by the `ninja-keys` web component and supports fuzzy sear
 
 | Section | Commands |
 |---------|----------|
-| **Objects** | Quick Capture (`Alt+N`), Create new object, Toggle Edit Mode (`Alt+E`), Delete Object, Create from Template, and recently opened objects |
+| **Objects** | Open Today's Daily Note (`Alt+D`), Daily Note: Previous/Next Day, Quick Capture (`Alt+N`), Create new object, Toggle Edit Mode (`Alt+E`), Delete Object, Create from Template, and recently opened objects |
 | **Tools** | Run Validation (`Alt+Shift+V`) |
 | **View** | Split Right (`Alt+\`), Close Group, Reopen Closed Tab (`Ctrl+Shift+T`), Toggle Panel (`Alt+J`), Maximize Panel, Toggle Lint Dashboard, Toggle Explorer Panel (`Alt+[`), Toggle Details Panel (`Alt+]`) |
 | **Layout** | Save Pane Arrangement As..., Restore Pane Arrangement..., Delete Saved Arrangement... |
@@ -386,6 +396,43 @@ The palette dynamically grows as you use the workspace: every object you open an
 
 ---
 
+## Interactive Tutorials and Walkthroughs
+
+The **Docs & Tutorials** page (sidebar **Meta** group, or the standalone `/guide` page) is the entry point for guided, in-workspace onboarding. Everything on it is built with [Driver.js](https://driverjs.com/) overlays that highlight the real interface rather than screenshots.
+
+### Guided tours
+
+| Tour | What it covers |
+|------|----------------|
+| **Welcome to SemPKM** | Sidebar, explorer, opening an object, read/edit toggle, details panel, command palette, saving |
+| **Creating Your First Object** | Type picker, the schema-generated form, saving your first object |
+
+### Persona walkthroughs — "A Day in the Graph"
+
+The **Walkthroughs** section mirrors the day-in-the-life stories on the SemPKM website. Pick a persona and follow their day, one chapter at a time or as a single run:
+
+| Persona | Mental Model | Chapters |
+|---------|--------------|----------|
+| **Alice** — project lead | Basic PKM | 9:02 Capture · 9:15 Give it a type · 11:30 Say how things connect · 14:00 Same graph, your lens · 16:45 Catch drift · 18:00 Close the laptop |
+| **Maya** — researcher | Research | 9:30 A paper becomes an object · 10:15 Claims, not highlights · 13:00 See the debate · 15:30 Ask a precise question · 17:00 Share it with the lab |
+
+Each chapter opens the views, panels and sample objects it talks about — for example, Alice's afternoon opens the Task table, then the kanban, then the graph; Maya's 15:30 chapter opens the SPARQL console with a query to paste. Chapters need the persona's Mental Model (and its bundled sample objects) to be installed; if it is missing, the walkthrough tells you where to install it.
+
+Completed chapters are ticked in the picker. Progress is stored in your browser (`sempkm_walkthrough_progress` in local storage) and can be reset per persona from the picker.
+
+> **Note:** These onboarding personas are unrelated to [Workspace Personas](32-personas.md), which save panel layouts.
+
+You can also start any tour from the command palette (**Help** section) or by linking straight to it:
+
+| URL | Starts |
+|-----|--------|
+| `/browser/?tour=welcome` | Welcome tour |
+| `/browser/?tour=create-object` | Creating Your First Object |
+| `/browser/?tour=alice` | Alice's whole day |
+| `/browser/?tour=maya:query` | One chapter (`persona:chapter`) |
+
+---
+
 ## Keyboard Shortcut Summary
 
 Here is a quick reference for all workspace-level shortcuts discussed in this chapter. For the full list (including Spatial Canvas shortcuts), see [Keyboard Shortcuts and Command Palette](08-keyboard-shortcuts.md).
@@ -393,15 +440,17 @@ Here is a quick reference for all workspace-level shortcuts discussed in this ch
 | Shortcut | Action |
 |----------|--------|
 | `Alt+K` (or `F1`) | Open command palette |
+| `Alt+D` | Open Today's Daily Note |
 | `Alt+N` (or `Ctrl+Shift+N`) | Open Global Quick Capture |
 | `Alt+J` | Toggle bottom panel |
 | `Alt+\` | Split editor right |
+| `Alt+Shift+\` | Toggle navigation sidebar (48px icon rail / expanded) |
 | `Alt+[` | Toggle Explorer panel |
 | `Alt+]` | Toggle Details panel |
 | `Alt+W` | Close active tab |
 | `Ctrl+Shift+T` | Reopen last closed tab |
 | `Alt+S` | Save current object |
-| `Alt+E` | Toggle read/edit mode |
+| `Alt+E` | Toggle inline body edit mode |
 | `Alt+,` | Open Settings tab |
 | `Alt+1` to `Alt+4` | Focus editor group 1-4 |
 

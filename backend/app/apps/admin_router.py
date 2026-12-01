@@ -16,6 +16,13 @@ from sqlalchemy import select
 
 from app.apps.models import AppRendererPref, AppTaskConfig, AppTaskRun
 from app.apps.scheduler import parse_interval_seconds
+from app.apps.settings_service import (
+    coerce_and_validate_settings,
+    notify_settings_changed,
+    reset_app_settings,
+    resolve_app_settings,
+    save_app_settings,
+)
 from app.auth.dependencies import require_role
 from app.auth.models import User
 
@@ -500,3 +507,200 @@ async def admin_app_renderer_clear(
             )
 
     return RedirectResponse(url=f"/admin/apps/{app_id}", status_code=303)
+
+
+# ──────────────────────────────────────────────
+# Platform-rendered app settings UI (GH #21)
+# ──────────────────────────────────────────────
+
+
+@app_admin_router.get("/admin/apps/{app_id}/settings")
+async def admin_app_settings_get(
+    request: Request,
+    app_id: str,
+    user: User = Depends(require_role("owner")),
+):
+    """Render the platform-generated settings form for an app from its manifest."""
+    app_manager = request.app.state.app_manager
+    manifest = app_manager.registry.get_manifest(app_id)
+    if manifest is None:
+        raise HTTPException(status_code=404, detail=f"App '{app_id}' not found")
+
+    try:
+        status = await app_manager.get_status(app_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail=f"App '{app_id}' not found")
+
+    triplestore = request.app.state.triplestore_client
+    values, stored = await resolve_app_settings(
+        triplestore, app_id, manifest.settings
+    )
+
+    context = {
+        "request": request,
+        "app_id": app_id,
+        "manifest": manifest,
+        "status": status,
+        "setting_defs": manifest.settings,
+        "values": values,
+        "stored": stored,
+        "saved": request.query_params.get("saved") == "1",
+        "error": request.query_params.get("error"),
+        "user": user,
+        "active_page": "admin",
+    }
+
+    if _is_htmx_request(request):
+        return _templates_response(
+            request, "apps/settings.html", context, block_name="content"
+        )
+    return _templates_response(request, "apps/settings.html", context)
+
+
+@app_admin_router.post("/admin/apps/{app_id}/settings")
+async def admin_app_settings_post(
+    request: Request,
+    app_id: str,
+    user: User = Depends(require_role("owner")),
+):
+    """Save platform-rendered app settings and invoke settings-changed hooks."""
+    app_manager = request.app.state.app_manager
+    manifest = app_manager.registry.get_manifest(app_id)
+    if manifest is None:
+        raise HTTPException(status_code=404, detail=f"App '{app_id}' not found")
+
+    try:
+        status = await app_manager.get_status(app_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail=f"App '{app_id}' not found")
+
+    triplestore = request.app.state.triplestore_client
+    old_values, old_stored = await resolve_app_settings(
+        triplestore, app_id, manifest.settings
+    )
+
+    form = await request.form()
+    submitted = dict(form)
+    try:
+        updates = coerce_and_validate_settings(
+            manifest.settings, submitted, partial=False
+        )
+    except ValueError as exc:
+        context = {
+            "request": request,
+            "app_id": app_id,
+            "manifest": manifest,
+            "status": status,
+            "setting_defs": manifest.settings,
+            "values": {**old_values, **{k: str(v) for k, v in submitted.items()}},
+            "stored": old_stored,
+            "saved": False,
+            "error": str(exc),
+            "user": user,
+            "active_page": "admin",
+        }
+        if _is_htmx_request(request):
+            return request.app.state.templates.TemplateResponse(
+                request, "apps/_settings_form.html", context, status_code=400
+            )
+        return request.app.state.templates.TemplateResponse(
+            request, "apps/settings.html", context, status_code=400
+        )
+
+    await save_app_settings(triplestore, app_id, updates)
+    new_values, new_stored = await resolve_app_settings(
+        triplestore, app_id, manifest.settings
+    )
+    changed = {
+        k: v for k, v in updates.items() if old_values.get(k) != v
+    }
+
+    await notify_settings_changed(
+        app_id,
+        manifest.settings,
+        changed,
+        new_values,
+        app_manager=app_manager,
+        app_proxy=getattr(request.app.state, "app_proxy", None),
+        webhook_service=getattr(request.app.state, "webhook_service", None),
+    )
+
+    logger.info(
+        "App settings updated for %s (changed=%s, by %s)",
+        app_id,
+        sorted(changed.keys()),
+        user.email,
+    )
+
+    if _is_htmx_request(request):
+        return _templates_response(
+            request,
+            "apps/_settings_form.html",
+            {
+                "request": request,
+                "app_id": app_id,
+                "manifest": manifest,
+                "status": status,
+                "setting_defs": manifest.settings,
+                "values": new_values,
+                "stored": new_stored,
+                "saved": True,
+                "error": None,
+            },
+        )
+    return RedirectResponse(url=f"/admin/apps/{app_id}/settings?saved=1", status_code=303)
+
+
+@app_admin_router.post("/admin/apps/{app_id}/settings/reset")
+async def admin_app_settings_reset(
+    request: Request,
+    app_id: str,
+    user: User = Depends(require_role("owner")),
+):
+    """Reset app settings to manifest defaults and invoke settings-changed hooks."""
+    app_manager = request.app.state.app_manager
+    manifest = app_manager.registry.get_manifest(app_id)
+    if manifest is None:
+        raise HTTPException(status_code=404, detail=f"App '{app_id}' not found")
+
+    try:
+        status = await app_manager.get_status(app_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail=f"App '{app_id}' not found")
+
+    triplestore = request.app.state.triplestore_client
+    old_values, _ = await resolve_app_settings(
+        triplestore, app_id, manifest.settings
+    )
+    defaults = await reset_app_settings(triplestore, app_id, manifest.settings)
+    changed = {
+        k: v for k, v in defaults.items() if old_values.get(k) != v
+    }
+
+    await notify_settings_changed(
+        app_id,
+        manifest.settings,
+        changed,
+        defaults,
+        app_manager=app_manager,
+        app_proxy=getattr(request.app.state, "app_proxy", None),
+        webhook_service=getattr(request.app.state, "webhook_service", None),
+    )
+
+    if _is_htmx_request(request):
+        return _templates_response(
+            request,
+            "apps/_settings_form.html",
+            {
+                "request": request,
+                "app_id": app_id,
+                "manifest": manifest,
+                "status": status,
+                "setting_defs": manifest.settings,
+                "values": defaults,
+                "stored": {},
+                "saved": True,
+                "error": None,
+            },
+        )
+    return RedirectResponse(url=f"/admin/apps/{app_id}/settings?saved=1", status_code=303)

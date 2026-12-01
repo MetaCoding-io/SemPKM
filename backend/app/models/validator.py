@@ -12,12 +12,13 @@ from rdflib import Graph, URIRef, BNode
 from rdflib.namespace import RDF, RDFS
 
 from app.models.loader import ModelArchive
+from app.rdf.namespaces import SEMPKM_VOCAB
 
 # OWL and SHACL namespace URIs
 OWL_CLASS = URIRef("http://www.w3.org/2002/07/owl#Class")
 SH_NODE_SHAPE = URIRef("http://www.w3.org/ns/shacl#NodeShape")
 SH_TARGET_CLASS = URIRef("http://www.w3.org/ns/shacl#targetClass")
-SEMPKM_TARGET_CLASS = URIRef("urn:sempkm:targetClass")
+SEMPKM_TARGET_CLASS = SEMPKM_VOCAB.targetClass
 
 # External namespaces that are allowed in model IRIs
 ALLOWED_EXTERNAL_NAMESPACES: set[str] = {

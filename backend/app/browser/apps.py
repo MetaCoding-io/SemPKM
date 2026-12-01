@@ -481,6 +481,8 @@ async def commands_list(request: Request, user: User = Depends(get_current_user)
         if manifest is None:
             continue
 
+        page_by_path = {page.path: page for page in manifest.ui.pages}
+
         for cmd in manifest.ui.contributions.commandPalette:
             action_url = ""
             if cmd.actionType == "dialog" and cmd.fragment:
@@ -490,14 +492,19 @@ async def commands_list(request: Request, user: User = Depends(get_current_user)
             elif cmd.actionType == "navigate" and cmd.path:
                 action_url = cmd.path
 
-            commands.append({
+            entry: dict = {
                 "id": f"appcmd:{app_id}:{cmd.id}",
                 "title": cmd.label,
                 "keywords": cmd.keywords,
                 "section": manifest.name,
                 "actionType": cmd.actionType,
                 "actionUrl": action_url,
-            })
+            }
+            if cmd.actionType == "navigate" and cmd.path and cmd.path in page_by_path:
+                entry["appId"] = app_id
+                entry["pageId"] = page_by_path[cmd.path].id
+
+            commands.append(entry)
 
     logger.debug(
         "Command palette: %d app command(s) from running apps", len(commands)

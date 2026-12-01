@@ -34,7 +34,7 @@ Before installing the mobile app, ensure:
 
 1. Your SemPKM instance is running and reachable over the network (not just
    `localhost` — your phone must be able to reach the server's IP or domain).
-2. You have generated an **API key** in **Settings → API Keys** on the
+2. You have generated an **API token** in **Settings → Virtual Filesystem → Generate API Token** on the
    SemPKM web interface.
 3. Your instance has the context system enabled (it is enabled by default in
    SemPKM 1.x).
@@ -79,7 +79,7 @@ When you launch the app for the first time, you see the **Sign In** screen.
 
 1. Enter your **Instance URL** — the full URL of your SemPKM server, e.g.
    `https://sempkm.example.com` or `http://192.168.1.50:8080`.
-2. Enter your **API Key** — the key you generated in the web interface.
+2. Enter your **API Token** (in the **API Key** field) — the Bearer token you generated in the web interface.
 3. Tap **Connect**.
 
 The app tests the connection by calling `GET /.well-known/sempkm` on your
@@ -90,7 +90,7 @@ it fails, an error message tells you what went wrong:
 |--------------------------------|--------------------------------------------|
 | *URL must start with http(s)://* | The URL format is invalid.                |
 | *Could not reach server*       | Network issue — phone can't reach the URL. |
-| *Server error: 401*            | The API key is invalid or expired.         |
+| *Server error: 401*            | The API token is invalid or expired.       |
 | *Server error: 5xx*            | The server is having issues.               |
 
 Credentials are stored securely in the device's keychain via `expo-secure-store`

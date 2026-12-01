@@ -18,6 +18,7 @@ from jinja2_fragments.fastapi import Jinja2Blocks
 from app.api.ai import ai_router
 from app.api.copilot import copilot_router
 from app.api.router import well_known_router, api_surface_router
+from app.mcp.router import router as mcp_router
 from app.api.setup_routes import setup_router
 from app.admin.router import router as admin_router
 from app.apps.admin_router import app_admin_router
@@ -31,6 +32,7 @@ from app.lint.broadcast import LintBroadcast, SSEEvent
 from app.lint.router import router as lint_router
 from app.lint.service import LintService
 from app.canvas.router import router as canvas_router
+from app.hypothesis import hypothesis_api_router, hypothesis_browser_router
 from app.obsidian.router import router as obsidian_router
 from app.notion.router import router as notion_router
 from app.rdf_import.router import router as rdf_import_router
@@ -54,6 +56,8 @@ from app.commands.router import router as commands_router
 from app.db.engine import create_engine
 from app.db.session import async_session_factory
 from app.shell.router import router as shell_router
+from app.events.outbox import OutboxService
+from app.events.outbox_router import router as events_outbox_router
 from app.events.store import EventStore
 from app.events.stream import router as events_stream_router
 from app.health.router import router as health_router
@@ -61,7 +65,12 @@ from app.models.router import router as models_router
 from app.ontology.service import OntologyService
 from app.services.icons import load_user_type_icons
 from app.services.labels import LabelService
-from app.services.models import ModelService, model_shapes_loader, ensure_starter_model
+from app.services.models import (
+    ModelService,
+    ensure_starter_model,
+    model_ontology_loader,
+    model_shapes_loader,
+)
 from app.services.search import SearchService
 from app.services.prefixes import PrefixRegistry
 from app.services.shapes import ShapesService
@@ -179,8 +188,9 @@ async def lifespan(app: FastAPI):
     search_service = SearchService(client)
     app.state.search_service = search_service
 
-    # Create event store and model service
+    # Create event store and hydrate monotonic sequence counter from RDF4J
     event_store = EventStore(client)
+    await event_store.hydrate_sequence()
     app.state.event_store = event_store
 
     # Wire event store into DAV provider for write path (PUT body.set)
@@ -200,10 +210,10 @@ async def lifespan(app: FastAPI):
     )
     app.state.registry_service = registry_service
 
-    # Auto-install starter model if no models are installed
+    # Store starter model path for deferred seed installation on setup completion
     # models/ directory is mounted at /app/models in the container
     starter_model_path = Path("/app/models/basic-pkm")
-    await ensure_starter_model(model_service, starter_model_path)
+    app.state.starter_model_path = starter_model_path
 
     # Load gist upper ontology into the triplestore (idempotent)
     ontology_service = OntologyService(client)
@@ -236,11 +246,16 @@ async def lifespan(app: FastAPI):
         logger.warning("Failed to load user-type icons at startup")
         app.state.user_type_icons = {}
 
-    # Create validation service with real shapes loader (replaces empty_shapes_loader)
+    # Create validation service with real shapes + cached ontology loaders
     async def shapes_loader():
         return await model_shapes_loader(client)
 
-    validation_service = ValidationService(client, shapes_loader)
+    async def ontology_loader():
+        return await model_ontology_loader(client)
+
+    validation_service = ValidationService(
+        client, shapes_loader, ontology_loader=ontology_loader
+    )
     app.state.validation_service = validation_service
 
     # Create WebhookService for outbound event notifications
@@ -350,6 +365,9 @@ async def lifespan(app: FastAPI):
 
     # Store session factory on app state for dependencies
     app.state.async_session_factory = async_session_factory
+
+    # Create OutboxService for rebuildable SQLite delivery tracking
+    app.state.outbox_service = OutboxService(client, async_session_factory)
 
     # Create AuthService and store on app state
     auth_service = AuthService(async_session_factory)
@@ -500,6 +518,16 @@ async def lifespan(app: FastAPI):
     else:
         app.state.setup_mode = False
         app.state.setup_token = None
+
+    # --- Auto-install Basic PKM starter model ---
+    # When setup is not yet complete (and not in demo_mode), install schema/
+    # shapes/views/rules ONLY (skip_seed=True) so urn:sempkm:current remains free
+    # of demo objects until the setup wizard completes.
+    await ensure_starter_model(
+        model_service,
+        starter_model_path,
+        skip_seed=(not setup_complete and not settings.demo_mode),
+    )
 
     # --- Seed sample data for first-time users ---
     if setup_complete:
@@ -824,6 +852,7 @@ app.include_router(well_known_router)
 app.include_router(api_surface_router)
 app.include_router(ai_router)
 app.include_router(copilot_router)
+app.include_router(mcp_router)
 app.include_router(auth_router)
 app.include_router(setup_router)
 app.include_router(commands_router)
@@ -833,6 +862,7 @@ app.include_router(sparql_router)
 app.include_router(mirror_router)
 app.include_router(lint_router)
 app.include_router(events_stream_router)
+app.include_router(events_outbox_router)
 app.include_router(inference_router)
 app.include_router(admin_router)
 app.include_router(timing_router)
@@ -861,6 +891,8 @@ app.include_router(webid_router)
 app.include_router(webid_public_router)
 app.include_router(app_admin_router)
 app.include_router(app_proxy_router)
+app.include_router(hypothesis_api_router)
+app.include_router(hypothesis_browser_router)
 app.include_router(browser_router)
 app.include_router(obsidian_router)
 app.include_router(notion_router)

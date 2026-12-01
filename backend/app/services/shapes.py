@@ -11,7 +11,9 @@ property paths.
 """
 
 import logging
+import re
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 
 from cachetools import TTLCache
 from rdflib import Graph, URIRef, Literal
@@ -24,6 +26,22 @@ from app.triplestore.client import TriplestoreClient
 logger = logging.getLogger(__name__)
 
 SEMPKM_EDIT_HELPTEXT = URIRef("urn:sempkm:editHelpText")
+SEMPKM_BODY_TEMPLATE = URIRef(f"{SEMPKM_NS}bodyTemplate")
+
+_TEMPLATE_VAR_RE = re.compile(r"\{\{\s*([a-zA-Z0-9_]+)\s*\}\}")
+
+
+def _is_body_property(prop: "PropertyShape") -> bool:
+    """Return True if a PropertyShape represents an object's Markdown body."""
+    if prop.name and prop.name.lower() == "body":
+        return True
+    lowered_path = (prop.path or "").lower()
+    return (
+        lowered_path == "urn:sempkm:body"
+        or lowered_path.endswith(":body")
+        or lowered_path.endswith("/body")
+        or lowered_path.endswith("#body")
+    )
 
 
 @dataclass
@@ -42,6 +60,8 @@ class PropertyShape:
     default_value: str | None = None
     description: str | None = None
     helptext: str | None = None
+    node_kind: str | None = None
+    body_template: str | None = None
 
 
 @dataclass
@@ -63,6 +83,7 @@ class NodeShapeForm:
     groups: list[PropertyGroup] = field(default_factory=list)
     properties: list[PropertyShape] = field(default_factory=list)
     helptext: str | None = None
+    body_template: str | None = None
 
 
 class ShapesService:
@@ -201,6 +222,22 @@ WHERE {{ ?s ?p ?o }}"""
         helptexts = list(graph.objects(shape_node, SEMPKM_EDIT_HELPTEXT))
         helptext = str(helptexts[0]) if helptexts else None
 
+        # sempkm:bodyTemplate precedence:
+        # 1. NodeShape sempkm:bodyTemplate
+        # 2. Body PropertyShape sempkm:bodyTemplate
+        # 3. Body PropertyShape sh:defaultValue
+        shape_templates = list(graph.objects(shape_node, SEMPKM_BODY_TEMPLATE))
+        body_template: str | None = str(shape_templates[0]) if shape_templates else None
+        if body_template is None:
+            for prop in properties:
+                if _is_body_property(prop):
+                    if prop.body_template:
+                        body_template = prop.body_template
+                        break
+                    if prop.default_value:
+                        body_template = prop.default_value
+                        break
+
         return NodeShapeForm(
             shape_iri=str(shape_node),
             target_class=target_class,
@@ -208,6 +245,7 @@ WHERE {{ ?s ?p ?o }}"""
             groups=groups,
             properties=properties,
             helptext=helptext,
+            body_template=body_template,
         )
 
     def _extract_property_shape(
@@ -230,6 +268,10 @@ WHERE {{ ?s ?p ?o }}"""
         # sh:class (target class for object references)
         classes = list(graph.objects(prop_node, SH["class"]))
         target_class = str(classes[0]) if classes else None
+
+        # sh:nodeKind (e.g. sh:IRI, sh:Literal, sh:BlankNodeOrIRI)
+        node_kinds = list(graph.objects(prop_node, SH.nodeKind))
+        node_kind = str(node_kinds[0]) if node_kinds else None
 
         # sh:order
         orders = list(graph.objects(prop_node, SH.order))
@@ -262,6 +304,10 @@ WHERE {{ ?s ?p ?o }}"""
         helptexts = list(graph.objects(prop_node, SEMPKM_EDIT_HELPTEXT))
         helptext = str(helptexts[0]) if helptexts else None
 
+        # sempkm:bodyTemplate (property-level, e.g. on body PropertyShape)
+        prop_templates = list(graph.objects(prop_node, SEMPKM_BODY_TEMPLATE))
+        body_template = str(prop_templates[0]) if prop_templates else None
+
         return PropertyShape(
             path=path,
             name=name,
@@ -275,6 +321,8 @@ WHERE {{ ?s ?p ?o }}"""
             default_value=default_value,
             description=description,
             helptext=helptext,
+            node_kind=node_kind,
+            body_template=body_template,
         )
 
     def _extract_in_values(self, graph: Graph, prop_node) -> list[str]:
@@ -414,6 +462,64 @@ WHERE {{ ?s ?p ?o }}"""
         # Use a sentinel: store None is not possible with TTLCache get(),
         # so we don't cache misses — they'll re-query each time.
         return None
+
+    async def get_property_shapes_for_type(
+        self, type_iri: str
+    ) -> dict[str, PropertyShape]:
+        """Return ``{path_iri: PropertyShape}`` for all NodeShapes targeting *type_iri*.
+
+        Merges properties if multiple NodeShapes target the same class.
+        """
+        return await self.get_property_shapes_for_types([type_iri])
+
+    async def get_property_shapes_for_types(
+        self, type_iris: list[str]
+    ) -> dict[str, PropertyShape]:
+        """Return merged ``{path_iri: PropertyShape}`` across *type_iris*.
+
+        Iterates all NodeShapes whose ``sh:targetClass`` is in *type_iris*
+        and combines their property constraints by ``sh:path``. When multiple
+        NodeShapes declare the same path, non-empty constraint fields
+        (``datatype``, ``target_class``, ``node_kind``) are merged so no
+        typing constraint is dropped.
+        """
+        if not type_iris:
+            return {}
+
+        target_set = set(type_iris)
+        forms = await self.get_node_shapes()
+        merged: dict[str, PropertyShape] = {}
+
+        for form in forms:
+            if form.target_class not in target_set:
+                continue
+            for prop in form.properties:
+                existing = merged.get(prop.path)
+                if existing is None:
+                    merged[prop.path] = prop
+                elif (
+                    (existing.datatype is None and prop.datatype is not None)
+                    or (existing.target_class is None and prop.target_class is not None)
+                    or (existing.node_kind is None and prop.node_kind is not None)
+                ):
+                    merged[prop.path] = PropertyShape(
+                        path=existing.path,
+                        name=existing.name,
+                        datatype=existing.datatype or prop.datatype,
+                        target_class=existing.target_class or prop.target_class,
+                        order=existing.order,
+                        group=existing.group,
+                        min_count=existing.min_count,
+                        max_count=existing.max_count,
+                        in_values=existing.in_values or prop.in_values,
+                        default_value=existing.default_value,
+                        description=existing.description,
+                        helptext=existing.helptext,
+                        node_kind=existing.node_kind or prop.node_kind,
+                        body_template=existing.body_template or prop.body_template,
+                    )
+
+        return merged
 
     @staticmethod
     def _default_properties() -> list[PropertyShape]:
@@ -573,3 +679,48 @@ WHERE {{ ?s ?p ?o }}"""
         if exclude_iris:
             types = [t for t in types if t["iri"] not in exclude_iris]
         return types
+
+    @staticmethod
+    def render_body_template(
+        template: str,
+        *,
+        title: str = "",
+        type_label: str = "",
+        now: datetime | None = None,
+        keep_missing_title: bool = False,
+    ) -> str:
+        """Safely expand supported placeholders in a starter Markdown body template.
+
+        Supported placeholders:
+          - ``{{date}}`` -> ``YYYY-MM-DD`` (UTC)
+          - ``{{datetime}}`` -> ``YYYY-MM-DD HH:MM`` (UTC)
+          - ``{{iso_datetime}}`` -> ISO-8601 timestamp (seconds precision)
+          - ``{{title}}`` -> object title (kept as ``{{title}}`` when
+            ``keep_missing_title=True`` and ``title`` is empty)
+          - ``{{type}}`` -> human-readable type label
+
+        Unknown placeholders and arbitrary Python syntax are left untouched.
+        """
+        if not isinstance(template, str) or not template:
+            return ""
+        dt = now or datetime.now(timezone.utc)
+        clean_title = title.strip() if isinstance(title, str) else ""
+        clean_type = type_label.strip() if isinstance(type_label, str) else ""
+
+        def _replace(match: re.Match[str]) -> str:
+            key = match.group(1)
+            if key == "date":
+                return dt.date().isoformat()
+            if key == "datetime":
+                return dt.strftime("%Y-%m-%d %H:%M")
+            if key == "iso_datetime":
+                return dt.isoformat(timespec="seconds")
+            if key == "title":
+                if clean_title:
+                    return clean_title
+                return match.group(0) if keep_missing_title else ""
+            if key == "type":
+                return clean_type if clean_type else match.group(0)
+            return match.group(0)
+
+        return _TEMPLATE_VAR_RE.sub(_replace, template)

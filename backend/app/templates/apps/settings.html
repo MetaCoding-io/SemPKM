@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block page_css %}{% endblock %}
+
+{% block title %}SemPKM - {{ manifest.name if manifest else app_id }} Settings{% endblock %}
+
+{% block content %}
+<div class="admin-page" data-testid="app-settings-page">
+    <a href="/admin/apps/{{ app_id }}" class="back-link"
+       hx-get="/admin/apps/{{ app_id }}" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true">
+        <i data-lucide="arrow-left" aria-hidden="true"></i> Back to {{ manifest.name if manifest else app_id }}
+    </a>
+
+    <div class="model-title-row">
+        <h1>{{ manifest.name if manifest else app_id }} — Settings</h1>
+        {% if manifest %}
+        <span class="version-pill">v{{ manifest.version }}</span>
+        {% endif %}
+        {% if status.status == "running" %}
+        <span class="status-badge status-running">Running</span>
+        {% elif status.status == "stopped" %}
+        <span class="status-badge status-stopped">Stopped</span>
+        {% elif status.status == "error" %}
+        <span class="status-badge status-error">Error</span>
+        {% else %}
+        <span class="status-badge">{{ status.status }}</span>
+        {% endif %}
+    </div>
+
+    {% if manifest and manifest.description %}
+    <p class="model-description">{{ manifest.description }}</p>
+    {% endif %}
+
+    <div class="detail-section">
+        <h2>Configuration</h2>
+        {% include "apps/_settings_form.html" %}
+    </div>
+</div>
+{% endblock %}

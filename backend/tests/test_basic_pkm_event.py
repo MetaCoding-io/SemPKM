@@ -48,8 +48,8 @@ def archive(manifest):
 
 
 def test_manifest_version_2_1(manifest):
-    """Manifest parses as v2.1.0 with 7 icons including Event."""
-    assert manifest.version == "2.1.0"
+    """Manifest parses as v2.2.0 (includes v2.1.0 Event type) with 7 icons."""
+    assert manifest.version == "2.2.0"
     assert manifest.modelId == "basic-pkm"
     assert len(manifest.icons) == 7
     icon_types = {icon.type for icon in manifest.icons}

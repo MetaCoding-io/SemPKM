@@ -72,6 +72,15 @@ Uninstalling stops the running process, calls the `on_uninstall` lifecycle hook 
 
 The app detail page shows a **Permissions** section listing commands, network domains, SPARQL access, and background task status.
 
+### Platform-Rendered App Settings
+
+Apps that declare a `settings` list in `manifest.yaml` (and `permissions.settings: true`) automatically receive a platform-rendered configuration UI and JSON API — no bespoke settings HTML routes are needed:
+
+- **Settings UI:** Navigate to `/admin/apps/{app_id}/settings` to view and edit every declared `AppSettingDef` (`text`, `password`, `toggle`, `select`, and `number` inputs, pre-filled with saved values or manifest `default`s, plus a **Reset to Defaults** button).
+- **JSON API:** `GET /api/apps/{app_id}/settings` returns the setting definitions, effective values, and stored overrides; `PUT` / `POST` / `PATCH /api/apps/{app_id}/settings` validates and updates one or more settings.
+- **State Storage Alignment:** Settings are persisted to the app's state graph (`urn:sempkm:app:{app_id}:state` under `urn:sempkm:state:settings:{key}`), so values saved in the platform UI are immediately visible via `ctx.settings.get(key)`.
+- **Change Hooks:** Updating or resetting settings invokes the app's `settings-changed` lifecycle hook (`@app.on_settings_changed`, if registered and the app is running) and dispatches an `app.settings.changed` webhook event (with `password` fields redacted).
+
 ## Building Apps with the SDK
 
 The SemPKM App SDK (`sempkm_app_sdk`) provides the framework for building apps. Apps are Python packages with a manifest file, an entry point that defines handlers, and optional frontend assets.
@@ -169,6 +178,7 @@ Key manifest fields:
 | `ui.pages` | Standalone pages registered in the workspace navigation |
 | `ui.contributions` | Panels, views, and command palette entries |
 | `ui.objectRenderers` | Custom renderers for specific RDF types |
+| `settings` | User-configurable app settings (requires `permissions.settings: true`). Each setting's `key` matches `^[a-zA-Z][a-zA-Z0-9_]*$` (1–64 chars, allowing camelCase and `snake_case`, unified with Mental Model settings), `label` is 1–200 chars, `inputType` is `text \| password \| toggle \| select \| number` (`select` requires non-empty `options`). |
 
 ### The App Class and Decorators
 
@@ -207,6 +217,7 @@ Available decorators:
 | `@app.on_startup` | `fn(ctx: AppContext)` | Each time the app process starts |
 | `@app.on_shutdown` | `fn(ctx: AppContext)` | Each time the app process stops |
 | `@app.on_uninstall` | `fn(ctx: AppContext)` | Once, when the app is removed |
+| `@app.on_settings_changed` | `fn(ctx: AppContext[, changed: dict])` | Whenever platform-managed app settings are updated or reset |
 | `@app.route(path)` | `async fn(request: Request)` | On each HTTP request to the path |
 | `@app.task(task_id)` | `fn(ctx: AppContext)` | On schedule, per manifest interval |
 
@@ -218,10 +229,10 @@ Every handler receives an `AppContext` instance that provides scoped access to p
 
 | Property | Client | Description |
 |----------|--------|-------------|
-| `ctx.commands` | `CommandClient` | Execute platform commands (e.g., `object.create`). Enforces the `permissions.commands` whitelist. |
-| `ctx.graph` | `GraphClient` | Run SPARQL SELECT queries against the knowledge graph. Gated by `permissions.sparql.read`. |
-| `ctx.state` | `StateClient` | Key-value storage scoped to the app's named graph. Persists across restarts. |
-| `ctx.settings` | `SettingsClient` | App settings (delegates to state client). |
+| `ctx.commands` | `CommandClient` | Execute platform commands via `execute(command_type, params)` (posts `{"command": ..., "params": ...}` to `POST /api/commands`) or `bulk()` (`POST /api/commands/bulk`), including `object.create` (with optional deterministic `iri`), `object.upsert`, `object.patch`, `object.delete`, `body.set`, `body.diff`, `edge.create`, and `edge.patch`. Also provides `get_body_hash(iri)` (`GET /api/commands/body-hash`), `set_body(iri, body, expected_hash=..., if_match=...)`, `compute_body_hash(body)`, and raises `BodyConflictError` (`409 Conflict`) on stale-hash optimistic concurrency failures. Enforces the `permissions.commands` whitelist and app IRI prefix policy. |
+| `ctx.graph` | `GraphClient` | Run SPARQL SELECT queries against the knowledge graph (`await ctx.graph.query(sparql)`). Gated by `permissions.sparql.read` (`sparql: { read: true }` in `manifest.yaml`). |
+| `ctx.state` | `StateClient` | Key-value storage scoped to `urn:sempkm:app:{appId}:state` via the dedicated `/api/apps/{appId}/state` endpoint (authenticated with the app's per-app JWT). Persists across restarts. |
+| `ctx.settings` | `SettingsClient` | App settings (delegates to `StateClient` with a `settings:` key prefix). |
 | `ctx.http` | `HttpClient` | Make external HTTP requests. Restricted to domains listed in `permissions.network`. |
 
 **Template rendering:**
@@ -230,7 +241,7 @@ Every handler receives an `AppContext` instance that provides scoped access to p
 html = ctx.render_template("my-template.html", title="Hello", items=data)
 ```
 
-Templates are loaded from `{app_dir}/frontend/templates/` using Jinja2 with autoescape enabled.
+Templates are loaded from `{app_dir}/frontend/templates/` using Jinja2 with autoescape enabled. Static CSS and JS assets listed under `frontend.css` / `frontend.js` are copied from `frontend.staticDir` on install and served by nginx at `/app-static/{appId}/...`.
 
 ### Fragment Routes and Templates
 
@@ -264,7 +275,7 @@ Contributions add content to existing workspace areas:
 
 - **`rightPane`** — a tab in the right sidebar panel, showing contextual info about the selected object (receives `?iri=...`).
 - **`views`** — a custom view type in the explorer's view list.
-- **`commandPalette`** — entries in the command palette (`Alt+K` / `F1`) that open dialogs or trigger actions.
+- **`commandPalette`** — entries in the command palette (`Alt+K` / `F1`) that open dialogs, trigger actions, or navigate to app pages (`navigate` entries whose `path` matches a declared `ui.pages` entry include `appId`/`pageId` and open directly in a workspace tab).
 
 #### Level 3: Object Renderer Overrides
 
@@ -272,7 +283,7 @@ Your app replaces the default read and/or edit renderer for specific RDF types. 
 
 ### Permissions
 
-The app sandbox enforces permissions declared in the manifest. An app cannot exceed its declared permissions at runtime.
+The app sandbox enforces permissions declared in the manifest both in the SDK and server-side on platform APIs (`/api/sparql`, `/api/commands`, `/api/commands/bulk`). Running app subprocesses authenticate with a per-app HS256 JWT (`sub: "app:{appId}"`), receive `member`-role SPARQL scoping (`urn:sempkm:current` only; `GRAPH`/`FROM`/`SERVICE` clauses are rejected), and are granted `sparql:read` / `commands:execute` scopes matching `manifest.permissions` alongside the service rate-limit tier (`120/minute` default). `POST /api/commands` and `POST /api/commands/bulk` also enforce `permissions.commands` server-side — and when an app is registered as an `AgentPrincipal` with a `CommandGrant` under `/api/commands/grants`, full SHACL target-class/predicate/budget constraints and `prov:actedOnBehalfOf` / `prov:hadPlan` provenance apply automatically. An app cannot exceed its declared permissions or grant at runtime.
 
 | Permission | Manifest Field | What It Controls |
 |------------|---------------|-----------------|

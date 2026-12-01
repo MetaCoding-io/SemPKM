@@ -1,0 +1,32 @@
+{# Color swatch picker widget partial #}
+{% set swatches = prop.in_values if prop.in_values else widget_options.get('swatches', ['#0f766e', '#2563eb', '#7c3aed', '#db2777', '#dc2626', '#ea580c', '#ca8a04', '#16a34a', '#475569']) %}
+{% set cur_val = value | default('', true) | string %}
+<div class="bw-swatch-wrap">
+  <input type="hidden"
+         id="{{ field_id }}"
+         name="{{ input_name }}"
+         value="{{ cur_val }}"
+         class="bw-value-input"
+         {{ 'required' if is_required else '' }}>
+  <div class="bw-swatch-grid" role="radiogroup" aria-label="{{ prop.name }}">
+    {% for color in swatches %}
+    <button type="button"
+            class="bw-swatch-btn{{ ' active' if color == cur_val else '' }}"
+            role="radio"
+            aria-checked="{{ 'true' if color == cur_val else 'false' }}"
+            aria-label="Color {{ color }}"
+            title="{{ color }}"
+            data-action="bw-select-swatch"
+            data-value="{{ color }}"
+            style="background-color:{{ color }}"></button>
+    {% endfor %}
+    <input type="color"
+           class="bw-swatch-native"
+           aria-label="Custom color for {{ prop.name }}"
+           title="Custom color"
+           data-change-action="bw-color-native"
+           data-widget-ignore="true"
+           value="{{ cur_val if (cur_val.startswith('#') and cur_val | length == 7) else '#0f766e' }}">
+  </div>
+  <span class="bw-swatch-hex">{{ cur_val or 'None' }}</span>
+</div>

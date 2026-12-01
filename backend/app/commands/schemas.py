@@ -17,8 +17,17 @@ class ObjectCreateParams(BaseModel):
     """Parameters for creating a new object."""
 
     type: str  # RDF type: full IRI (e.g. "urn:sempkm:model:basic-pkm:Note") or local name ("Note")
+    iri: str | None = None  # Optional deterministic IRI; minted from type/slug if omitted
     slug: str | None = None  # Optional human-readable slug; UUID fallback
     properties: dict[str, Any] = {}  # predicate -> value pairs (compact IRI or full)
+
+
+class ObjectUpsertParams(BaseModel):
+    """Parameters for idempotently creating or updating an object at a deterministic IRI."""
+
+    iri: str  # Required deterministic object IRI
+    type: str  # RDF type: full IRI (e.g. "urn:sempkm:model:basic-pkm:Note") or local name ("Note")
+    properties: dict[str, Any] = {}  # predicate -> value pairs (replaces specified predicates)
 
 
 class ObjectPatchParams(BaseModel):
@@ -28,12 +37,20 @@ class ObjectPatchParams(BaseModel):
     properties: dict[str, Any]  # predicate -> new value (only specified predicates updated)
 
 
+class ObjectDeleteParams(BaseModel):
+    """Parameters for deleting an existing object and its materialized triples."""
+
+    iri: str = Field(min_length=1)  # The object IRI to delete (supports @slot:<name>)
+
+
 class BodySetParams(BaseModel):
     """Parameters for setting an object's Markdown body."""
 
     iri: str  # The object IRI
     body: str  # Markdown content
     predicate: str | None = None  # Optional override; defaults to sempkm:body
+    expected_hash: str | None = None  # Optional SHA-256 hex for optimistic concurrency
+    if_match: str | None = None  # Optional alias (supports ETag-style quoted SHA-256 hex)
 
 
 class BodyDiffParams(BaseModel):
@@ -43,6 +60,8 @@ class BodyDiffParams(BaseModel):
     body: str  # Full new body content (for materialization)
     diff_text: str  # Unified diff string (for event storage)
     predicate: str | None = None  # Optional override; defaults to sempkm:body
+    expected_hash: str | None = None  # Optional SHA-256 hex for optimistic concurrency
+    if_match: str | None = None  # Optional alias (supports ETag-style quoted SHA-256 hex)
 
 
 class EdgeCreateParams(BaseModel):
@@ -72,11 +91,26 @@ class ObjectCreateCommand(BaseModel):
     slot: str | None = None  # Optional slot name for batch IRI resolution
 
 
+class ObjectUpsertCommand(BaseModel):
+    """Idempotently create or update an object at a deterministic IRI."""
+
+    command: Literal["object.upsert"]
+    params: ObjectUpsertParams
+    slot: str | None = None  # Optional slot name for batch IRI resolution
+
+
 class ObjectPatchCommand(BaseModel):
     """Patch an existing object's properties."""
 
     command: Literal["object.patch"]
     params: ObjectPatchParams
+
+
+class ObjectDeleteCommand(BaseModel):
+    """Delete an existing object and record a reversible event."""
+
+    command: Literal["object.delete"]
+    params: ObjectDeleteParams
 
 
 class BodySetCommand(BaseModel):
@@ -111,7 +145,9 @@ class EdgePatchCommand(BaseModel):
 Command = Annotated[
     Union[
         ObjectCreateCommand,
+        ObjectUpsertCommand,
         ObjectPatchCommand,
+        ObjectDeleteCommand,
         BodySetCommand,
         BodyDiffCommand,
         EdgeCreateCommand,
@@ -138,3 +174,117 @@ class CommandResponse(BaseModel):
     results: list[CommandResult]
     event_iri: str  # The shared event graph IRI
     timestamp: str  # ISO 8601 timestamp
+    idempotent_replay: bool = False
+
+
+# --- Agent principals & SHACL-constrained command grants (GH #114) ---
+
+
+class AgentPrincipalCreate(BaseModel):
+    """Request to register a new agent/service principal."""
+
+    agent_iri: str = Field(min_length=1, max_length=512)
+    name: str = Field(min_length=1, max_length=255)
+    principal_type: Literal["agent", "app", "service"] = "agent"
+    delegator_user_id: str | None = None
+    delegator_user_iri: str | None = None
+    rate_limit: str | None = Field(default=None, max_length=64)
+    issue_token: bool = True
+
+
+class AgentPrincipalResponse(BaseModel):
+    """Public metadata for a registered agent principal (never exposes token_hash)."""
+
+    id: str
+    agent_iri: str
+    name: str
+    principal_type: str
+    delegator_user_id: str | None = None
+    delegator_user_iri: str | None = None
+    rate_limit: str | None = None
+    enabled: bool
+    revoked_at: str | None = None
+    created_at: str | None = None
+
+
+class AgentPrincipalCreateResponse(AgentPrincipalResponse):
+    """Response when creating or rotating a principal token (plaintext shown once)."""
+
+    token: str | None = None
+
+
+class CommandGrantCreate(BaseModel):
+    """Request to create a server-side SHACL-constrained command grant."""
+
+    principal_id: str | None = None
+    agent_iri: str | None = None
+    name: str = ""
+    description: str | None = None
+    plan_iri: str | None = None
+    delegator_user_id: str | None = None
+    delegator_user_iri: str | None = None
+    allowed_commands: list[str] = Field(default_factory=list)
+    target_graph: str | None = None
+    allowed_target_classes: list[str] = Field(default_factory=list)
+    permitted_predicates: list[str] = Field(default_factory=list)
+    effect_class: Literal["reversible", "non-destructive", "any", "observe", "propose"] = "reversible"
+    max_budget: int | None = Field(default=None, ge=0)
+    expires_at: str | None = None
+    shacl_shape_turtle: str | None = None
+    enabled: bool = True
+
+
+class CommandGrantUpdate(BaseModel):
+    """Request to update/top-up/toggle an existing command grant."""
+
+    name: str | None = None
+    description: str | None = None
+    plan_iri: str | None = None
+    allowed_commands: list[str] | None = None
+    target_graph: str | None = None
+    allowed_target_classes: list[str] | None = None
+    permitted_predicates: list[str] | None = None
+    effect_class: Literal["reversible", "non-destructive", "any", "observe", "propose"] | None = None
+    max_budget: int | None = Field(default=None, ge=0)
+    remaining_budget: int | None = Field(default=None, ge=0)
+    expires_at: str | None = None
+    shacl_shape_turtle: str | None = None
+    enabled: bool | None = None
+
+
+class CommandGrantResponse(BaseModel):
+    """Serialized view of a command grant and its remaining budget."""
+
+    id: str
+    grant_iri: str
+    principal_id: str
+    agent_iri: str
+    delegator_user_id: str | None = None
+    delegator_user_iri: str
+    name: str
+    description: str | None = None
+    plan_iri: str | None = None
+    allowed_commands: list[str]
+    target_graph: str | None = None
+    allowed_target_classes: list[str]
+    permitted_predicates: list[str]
+    effect_class: str
+    max_budget: int | None = None
+    remaining_budget: int | None = None
+    expires_at: str | None = None
+    shacl_shape_turtle: str | None = None
+    enabled: bool
+    revoked_at: str | None = None
+    created_at: str | None = None
+
+
+class GrantViolation(BaseModel):
+    """Structured detail for a single failed grant constraint check."""
+
+    constraint: str
+    message: str
+    command_index: int | None = None
+    command: str | None = None
+    subject_iri: str | None = None
+    actual: Any = None
+    allowed: Any = None

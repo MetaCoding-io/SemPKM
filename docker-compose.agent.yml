@@ -47,6 +47,7 @@ services:
       - ./docs:/app/docs:ro
       - ./apps:/app/apps:ro
       - ./backend/sdk:/app/backend/sdk:ro
+      - ./scripts:/app/scripts:ro
       # Host-built bundles hot-reload manifest.json immediately after `node build.js`
       # without rebuilding the frontend Docker image.
       - ./frontend/dist:/app/frontend_assets:ro
@@ -87,6 +88,7 @@ services:
       - ./frontend/static:/usr/share/nginx/html:ro
       - ./frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./frontend/dist:/srv/built-assets:ro
+      - sempkm_data:/app/data:ro
     depends_on:
       api:
         condition: service_healthy

@@ -11,6 +11,7 @@
     "@codemirror/lang-markdown": "^6.5.3",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",
+    "3d-force-graph": "^1.80.3",
     "chart.js": "4.6.2",
     "codemirror": "6.0.2",
     "codemirror-lang-sparql": "^2.1.0",
@@ -33,7 +34,8 @@
     "lucide": "1.83.0",
     "marked": "18.3.0",
     "marked-highlight": "2.2.4",
-    "temporal-polyfill": "1.0.7"
+    "temporal-polyfill": "1.0.7",
+    "three-spritetext": "^1.10.0"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"

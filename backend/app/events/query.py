@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 
 from rdflib import BNode, URIRef, Literal, Variable
 
+from app.sparql.builder import sparql_escape_string
 from app.triplestore.client import TriplestoreClient
 
 logger = logging.getLogger(__name__)
@@ -22,11 +23,14 @@ logger = logging.getLogger(__name__)
 _OP_PRIORITY = [
     "object.create",
     "object.patch",
+    "object.delete",
     "body.set",
     "body.diff",
     "edge.create",
     "edge.patch",
     "edge.create.undo",
+    "object.create.undo",
+    "object.delete.undo",
 ]
 
 
@@ -57,8 +61,52 @@ class EventSummary:
     timestamp: str           # ISO datetime string from SPARQL
     operation_type: str
     affected_iris: list[str] = field(default_factory=list)  # CSV-split from GROUP_CONCAT result
-    performed_by: str | None = None   # user IRI, None if absent
+    performed_by: str | None = None   # user or agent IRI (prov:wasAssociatedWith), None if absent
     description: str | None = None
+    sequence: int | None = None
+    acted_on_behalf_of: str | None = None  # delegating user IRI (prov:actedOnBehalfOf)
+    had_plan: str | None = None            # behavior/grant IRI (prov:hadPlan)
+
+
+def encode_event_cursor(event: EventSummary) -> str:
+    """Encode a tie-safe pagination cursor for an EventSummary."""
+    if event.sequence is not None and event.sequence > 0:
+        return f"seq:{event.sequence}:{event.timestamp}|{event.event_iri}"
+    return f"ts:{event.timestamp}|{event.event_iri}"
+
+
+def _decode_event_cursor(
+    cursor: str | None,
+) -> tuple[int | None, str | None, str | None]:
+    """Decode a cursor string into ``(sequence, timestamp, event_iri)``.
+
+    Supports:
+    - ``"seq:<int>:<iso>|<event_iri>"`` (sequence + timestamp + event IRI tie-breaker)
+    - ``"seq:<int>:<event_iri>"`` (legacy sequence + event IRI tie-breaker)
+    - ``"ts:<iso>|<event_iri>"`` (unsequenced timestamp + event IRI tie-breaker)
+    - legacy raw ISO timestamp strings -> ``(None, cursor, None)``
+    """
+    if not cursor:
+        return (None, None, None)
+    if cursor.startswith("seq:"):
+        parts = cursor.split(":", 2)
+        if len(parts) >= 2:
+            try:
+                seq = int(parts[1])
+                rest = parts[2] if len(parts) == 3 else ""
+                if "|" in rest:
+                    ts_part, ev_iri = rest.split("|", 1)
+                    return (seq, ts_part or None, ev_iri or None)
+                return (seq, None, rest or None)
+            except ValueError:
+                pass
+    if cursor.startswith("ts:"):
+        rest = cursor[3:]
+        if "|" in rest:
+            ts, ev_iri = rest.split("|", 1)
+            return (None, ts or None, ev_iri or None)
+        return (None, rest or None, None)
+    return (None, cursor, None)
 
 
 @dataclass
@@ -73,6 +121,14 @@ class EventDetail:
     data_triple_terms: list[tuple[URIRef, URIRef, URIRef | Literal | BNode]] = field(
         default_factory=list
     )
+    acted_on_behalf_of: str | None = None
+    had_plan: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.acted_on_behalf_of is None:
+            self.acted_on_behalf_of = self.summary.acted_on_behalf_of
+        if self.had_plan is None:
+            self.had_plan = self.summary.had_plan
 
 
 def _sparql_binding_to_term(cell: dict) -> URIRef | Literal | BNode:
@@ -119,6 +175,31 @@ def _build_delete_terms(detail: EventDetail) -> list[tuple]:
     return materialize_deletes
 
 
+def _build_restore_terms(detail: EventDetail) -> list[tuple]:
+    """Reconstruct exact (s, p, o) rdflib triples to restore when compensating a delete event.
+
+    Uses ``detail.data_triple_terms`` (which preserves exact datatypes, language
+    tags, URIRefs, and BNodes from SPARQL bindings) when available, falling back
+    to lexical reconstruction from ``detail.data_triples``.
+    """
+    if detail.data_triple_terms:
+        return list(detail.data_triple_terms)
+
+    restore_triples: list[tuple] = []
+    for s_str, p_str, o_str in detail.data_triples:
+        try:
+            s = URIRef(s_str)
+            p = URIRef(p_str)
+            if o_str.startswith(("http://", "https://", "urn:")):
+                o: URIRef | Literal = URIRef(o_str)
+            else:
+                o = Literal(o_str)
+            restore_triples.append((s, p, o))
+        except Exception:
+            pass
+    return restore_triples
+
+
 class EventQueryService:
     """Query service for browsing and analysing event named graphs.
 
@@ -139,28 +220,86 @@ class EventQueryService:
         date_from: str | None = None,
         date_to: str | None = None,
         predicate_iri: str | None = None,
+        cursor_sequence: int | None = None,
+        cursor_event_iri: str | None = None,
+        limit: int | None = None,
+        delegator_iri: str | None = None,
+        plan_iri: str | None = None,
     ) -> tuple[list[EventSummary], str | None]:
         """Return a cursor-paginated page of events in reverse chronological order.
+
+        Orders by ``(sequence DESC, timestamp DESC, event_iri DESC)`` so events
+        sharing an identical timestamp never tie-drop during cursor pagination.
+        Supports both explicit ``(cursor_sequence, cursor_event_iri)`` and
+        opaque/legacy ``cursor_timestamp`` cursors while keeping the call
+        signature 100% backward-compatible.
 
         Returns (events, next_cursor).
         next_cursor is None when there are no more events.
         Uses GROUP_CONCAT to collapse multiple sempkm:affectedIRI rows per event.
         Falls back to Python-side grouping if GROUP_CONCAT is not supported.
         """
+        page_size = limit if limit and limit > 0 else self.PAGE_SIZE
         filters: list[str] = []
 
-        if cursor_timestamp:
-            filters.append(f'FILTER(?timestamp < "{cursor_timestamp}"^^xsd:dateTime)')
+        eff_seq = cursor_sequence
+        eff_ev_iri = cursor_event_iri
+        eff_ts: str | None = None
+        if eff_seq is None and cursor_timestamp:
+            dec_seq, dec_ts, dec_ev = _decode_event_cursor(cursor_timestamp)
+            if dec_seq is not None:
+                eff_seq = dec_seq
+                eff_ts = dec_ts
+                eff_ev_iri = eff_ev_iri or dec_ev
+            else:
+                eff_ts = dec_ts
+                if dec_ev is not None:
+                    eff_ev_iri = eff_ev_iri or dec_ev
+
+        if eff_seq is not None:
+            seq_int = int(eff_seq)
+            if eff_ts and eff_ev_iri:
+                esc_ts = sparql_escape_string(eff_ts)
+                esc_ev = sparql_escape_string(eff_ev_iri)
+                filters.append(
+                    f'FILTER(?sortSeq < {seq_int} || (?sortSeq = {seq_int} && (?timestamp < "{esc_ts}"^^xsd:dateTime || (?timestamp = "{esc_ts}"^^xsd:dateTime && STR(?event) < "{esc_ev}"))))'
+                )
+            elif eff_ts:
+                esc_ts = sparql_escape_string(eff_ts)
+                filters.append(
+                    f'FILTER(?sortSeq < {seq_int} || (?sortSeq = {seq_int} && ?timestamp < "{esc_ts}"^^xsd:dateTime))'
+                )
+            elif eff_ev_iri:
+                esc_ev = sparql_escape_string(eff_ev_iri)
+                filters.append(
+                    f'FILTER(?sortSeq < {seq_int} || (?sortSeq = {seq_int} && STR(?event) < "{esc_ev}"))'
+                )
+            else:
+                filters.append(f"FILTER(?sortSeq < {seq_int})")
+        elif eff_ts:
+            esc_ts = sparql_escape_string(eff_ts)
+            if eff_ev_iri:
+                esc_ev = sparql_escape_string(eff_ev_iri)
+                filters.append(
+                    f'FILTER(?sortSeq = 0 && (?timestamp < "{esc_ts}"^^xsd:dateTime || (?timestamp = "{esc_ts}"^^xsd:dateTime && STR(?event) < "{esc_ev}")))'
+                )
+            else:
+                filters.append(f'FILTER(?timestamp < "{esc_ts}"^^xsd:dateTime)')
+
         if op_type:
-            filters.append(f'FILTER(STR(?opType) = "{op_type}")')
+            filters.append(f'FILTER(STR(?opType) = "{sparql_escape_string(op_type)}")')
         if user_iri:
             filters.append(f'FILTER(?performedBy = <{user_iri}>)')
+        if delegator_iri:
+            filters.append(f'FILTER(?actedOnBehalfOf = <{delegator_iri}>)')
+        if plan_iri:
+            filters.append(f'FILTER(?hadPlan = <{plan_iri}>)')
         if object_iri:
             filters.append(f'FILTER(?affectedIRI = <{object_iri}>)')
         if date_from:
-            filters.append(f'FILTER(?timestamp >= "{date_from}"^^xsd:dateTime)')
+            filters.append(f'FILTER(?timestamp >= "{sparql_escape_string(date_from)}"^^xsd:dateTime)')
         if date_to:
-            filters.append(f'FILTER(?timestamp <= "{date_to}"^^xsd:dateTime)')
+            filters.append(f'FILTER(?timestamp <= "{sparql_escape_string(date_to)}"^^xsd:dateTime)')
         if predicate_iri:
             filters.append(
                 f'FILTER EXISTS {{ GRAPH ?event {{ ?s <{predicate_iri}> ?o . FILTER(?s != ?event) }} }}'
@@ -174,22 +313,26 @@ PREFIX prov: <http://www.w3.org/ns/prov#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
-SELECT ?event ?timestamp ?opType (GROUP_CONCAT(STR(?affectedIRI); separator=",") AS ?affected) ?performedBy ?description
+SELECT ?event ?sortSeq ?timestamp ?opType (GROUP_CONCAT(STR(?affectedIRI); separator=",") AS ?affected) ?performedBy ?description ?actedOnBehalfOf ?hadPlan
 WHERE {{
   GRAPH ?event {{
     ?event a sempkm:Event ;
            prov:startedAtTime ?timestamp ;
            sempkm:operationType ?opType ;
            sempkm:affectedIRI ?affectedIRI .
+    OPTIONAL {{ ?event sempkm:sequence ?rawSeq }}
+    BIND(COALESCE(?rawSeq, 0) AS ?sortSeq)
     OPTIONAL {{ ?event prov:wasAssociatedWith ?performedBy }}
+    OPTIONAL {{ ?performedBy prov:actedOnBehalfOf ?actedOnBehalfOf }}
+    OPTIONAL {{ ?event prov:hadPlan ?hadPlan }}
     OPTIONAL {{ ?event rdfs:label ?description }}
   }}
   FILTER(STRSTARTS(STR(?event), "urn:sempkm:event:"))
   {filter_block}
 }}
-GROUP BY ?event ?timestamp ?opType ?performedBy ?description
-ORDER BY DESC(?timestamp)
-LIMIT 51
+GROUP BY ?event ?sortSeq ?timestamp ?opType ?performedBy ?description ?actedOnBehalfOf ?hadPlan
+ORDER BY DESC(?sortSeq) DESC(?timestamp) DESC(STR(?event))
+LIMIT {page_size + 1}
 """
 
         try:
@@ -200,13 +343,15 @@ LIMIT 51
             # Fallback: plain SELECT + Python-side grouping
             events = await self._list_events_fallback(
                 filter_block=filter_block,
+                limit=page_size + 1,
             )
 
-        # Cursor: if we got 51 rows, there is a next page
+        # Cursor: if we got page_size + 1 rows, there is a next page
         next_cursor: str | None = None
-        if len(events) > self.PAGE_SIZE:
-            next_cursor = events[self.PAGE_SIZE - 1].timestamp
-            events = events[: self.PAGE_SIZE]
+        if len(events) > page_size:
+            last = events[page_size - 1]
+            next_cursor = encode_event_cursor(last)
+            events = events[:page_size]
 
         return events, next_cursor
 
@@ -221,14 +366,17 @@ LIMIT 51
         meta_sparql = f"""PREFIX sempkm: <urn:sempkm:>
 PREFIX prov: <http://www.w3.org/ns/prov#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-SELECT ?timestamp ?opType ?affectedIRI ?performedBy ?description
+SELECT ?timestamp ?opType ?affectedIRI ?performedBy ?description ?seq ?actedOnBehalfOf ?hadPlan
 WHERE {{
   GRAPH <{event_iri}> {{
     <{event_iri}> prov:startedAtTime ?timestamp ;
                   sempkm:operationType ?opType .
     OPTIONAL {{ <{event_iri}> sempkm:affectedIRI ?affectedIRI }}
     OPTIONAL {{ <{event_iri}> prov:wasAssociatedWith ?performedBy }}
+    OPTIONAL {{ ?performedBy prov:actedOnBehalfOf ?actedOnBehalfOf }}
+    OPTIONAL {{ <{event_iri}> prov:hadPlan ?hadPlan }}
     OPTIONAL {{ <{event_iri}> rdfs:label ?description }}
+    OPTIONAL {{ <{event_iri}> sempkm:sequence ?seq }}
   }}
 }}"""
 
@@ -253,6 +401,18 @@ WHERE {{
                 affected_iris.append(iri)
         performed_by = first_row.get("performedBy", {}).get("value") if "performedBy" in first_row else None
         description = first_row.get("description", {}).get("value") if "description" in first_row else None
+        raw_seq = first_row.get("seq", {}).get("value") if "seq" in first_row else None
+        sequence = int(raw_seq) if raw_seq is not None and int(raw_seq) > 0 else None
+        acted_on_behalf_of = (
+            first_row.get("actedOnBehalfOf", {}).get("value")
+            if "actedOnBehalfOf" in first_row
+            else None
+        )
+        had_plan = (
+            first_row.get("hadPlan", {}).get("value")
+            if "hadPlan" in first_row
+            else None
+        )
 
         summary = EventSummary(
             event_iri=event_iri,
@@ -261,9 +421,12 @@ WHERE {{
             affected_iris=affected_iris,
             performed_by=performed_by,
             description=description,
+            sequence=sequence,
+            acted_on_behalf_of=acted_on_behalf_of,
+            had_plan=had_plan,
         )
 
-        # Query data triples (exclude event metadata triples)
+        # Query data triples (exclude event metadata & PROV-O delegation triples)
         data_sparql = f"""PREFIX sempkm: <urn:sempkm:>
 PREFIX prov: <http://www.w3.org/ns/prov#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
@@ -272,11 +435,18 @@ WHERE {{
   GRAPH <{event_iri}> {{
     ?s ?p ?o .
     FILTER(
-      ?s != <{event_iri}> ||
-      ?p NOT IN (
-        prov:startedAtTime, sempkm:operationType, sempkm:affectedIRI,
-        prov:wasAssociatedWith, sempkm:performedByRole, rdfs:label,
-        <http://www.w3.org/1999/02/22-rdf-syntax-ns#type>
+      (?s != <{event_iri}> && ?p != prov:actedOnBehalfOf) ||
+      (
+        ?s = <{event_iri}> &&
+        ?p NOT IN (
+          prov:startedAtTime, sempkm:operationType, sempkm:affectedIRI,
+          prov:wasAssociatedWith, sempkm:performedByRole, rdfs:label,
+          sempkm:sequence, sempkm:idempotencyKey, sempkm:payloadHash,
+          sempkm:idempotencyPrincipal, sempkm:commandResultsJson,
+          sempkm:syncSource, sempkm:graphTarget,
+          prov:actedOnBehalfOf, prov:hadPlan,
+          <http://www.w3.org/1999/02/22-rdf-syntax-ns#type>
+        )
       )
     )
   }}
@@ -303,21 +473,35 @@ WHERE {{
             except Exception:
                 pass
 
-        # Build new_values: predicate -> object for the primary affected IRI
+        # Build new_values / before_values for the primary affected IRI
         subject_iri = affected_iris[0] if affected_iris else None
         new_values: dict[str, str] = {}
-        if subject_iri:
-            for s, p, o in data_triples:
-                if s == subject_iri:
-                    new_values[p] = o
-
-        # For create operations, skip backward query — no before state
         before_values: dict[str, str] = {}
-        if "object.create" not in op_type and "edge.create" not in op_type and subject_iri and new_values:
-            for pred_iri in new_values:
-                old_val = await self._query_before_value(subject_iri, pred_iri, timestamp)
-                if old_val is not None:
-                    before_values[pred_iri] = old_val
+
+        if "object.delete" in op_type and "undo" not in op_type:
+            # For object.delete, data_triples holds the deleted before-state snapshot
+            if subject_iri:
+                for s, p, o in data_triples:
+                    if s == subject_iri:
+                        before_values[p] = o
+        else:
+            if subject_iri:
+                for s, p, o in data_triples:
+                    if s == subject_iri:
+                        new_values[p] = o
+
+            # For create/undo operations, skip backward query — no before state needed
+            if (
+                "object.create" not in op_type
+                and "edge.create" not in op_type
+                and "undo" not in op_type
+                and subject_iri
+                and new_values
+            ):
+                for pred_iri in new_values:
+                    old_val = await self._query_before_value(subject_iri, pred_iri, timestamp)
+                    if old_val is not None:
+                        before_values[pred_iri] = old_val
 
         # Compute body_diff for body.set and body.diff events
         body_diff: list[dict] | None = None
@@ -527,6 +711,25 @@ LIMIT 1"""
                 materialize_deletes=materialize_deletes,
             )
 
+        elif "object.delete" in op_type and "undo" not in op_type and "object.create" not in op_type:
+            # Undo object deletion by restoring all deleted triples into materialized state
+            if not detail.data_triple_terms and not detail.data_triples:
+                return None
+            restore_triples = _build_restore_terms(detail)
+            if not restore_triples:
+                return None
+            affected = list(detail.summary.affected_iris) or list(
+                dict.fromkeys(str(s) for s, _, _ in restore_triples)
+            )
+            return Operation(
+                operation_type="object.delete.undo",
+                affected_iris=affected,
+                description=f"Undo object.delete: {event_iri}",
+                data_triples=restore_triples,
+                materialize_inserts=restore_triples,
+                materialize_deletes=[],
+            )
+
         elif "object.create" in op_type and "undo" not in op_type:
             # Undo object creation (including compound batches like object.create + edge.create)
             # by removing all triples from materialized state
@@ -564,6 +767,14 @@ LIMIT 1"""
             affected_iris = [iri for iri in affected_raw.split(",") if iri.strip()]
             performed_by = row.get("performedBy", {}).get("value") if "performedBy" in row else None
             description = row.get("description", {}).get("value") if "description" in row else None
+            raw_seq = row.get("sortSeq", {}).get("value") if "sortSeq" in row else None
+            sequence = int(raw_seq) if raw_seq is not None and int(raw_seq) > 0 else None
+            acted_on_behalf_of = (
+                row.get("actedOnBehalfOf", {}).get("value")
+                if "actedOnBehalfOf" in row
+                else None
+            )
+            had_plan = row.get("hadPlan", {}).get("value") if "hadPlan" in row else None
 
             events.append(EventSummary(
                 event_iri=event_iri,
@@ -572,47 +783,58 @@ LIMIT 1"""
                 affected_iris=affected_iris,
                 performed_by=performed_by,
                 description=description,
+                sequence=sequence,
+                acted_on_behalf_of=acted_on_behalf_of,
+                had_plan=had_plan,
             ))
         return events
 
     async def _list_events_fallback(
         self,
         filter_block: str,
+        limit: int = 51,
     ) -> list[EventSummary]:
-        """Fallback: plain SELECT (no GROUP_CONCAT) + Python-side grouping.
+        """Fallback: SELECT DISTINCT events (no GROUP_CONCAT) + batched affectedIRI lookup.
 
         Used when GROUP_CONCAT is not supported by the triplestore.
-        Groups rows by event IRI, collecting all affectedIRI values.
+        Selects distinct events first so events with many affectedIRI triples
+        never consume the page LIMIT and truncate subsequent events.
         """
-        plain_sparql = f"""PREFIX sempkm: <urn:sempkm:>
+        distinct_sparql = f"""PREFIX sempkm: <urn:sempkm:>
 PREFIX prov: <http://www.w3.org/ns/prov#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
 
-SELECT ?event ?timestamp ?opType ?affectedIRI ?performedBy ?description
+SELECT DISTINCT ?event ?sortSeq ?timestamp ?opType ?performedBy ?description ?actedOnBehalfOf ?hadPlan
 WHERE {{
   GRAPH ?event {{
     ?event a sempkm:Event ;
            prov:startedAtTime ?timestamp ;
            sempkm:operationType ?opType ;
            sempkm:affectedIRI ?affectedIRI .
+    OPTIONAL {{ ?event sempkm:sequence ?rawSeq }}
+    BIND(COALESCE(?rawSeq, 0) AS ?sortSeq)
     OPTIONAL {{ ?event prov:wasAssociatedWith ?performedBy }}
+    OPTIONAL {{ ?performedBy prov:actedOnBehalfOf ?actedOnBehalfOf }}
+    OPTIONAL {{ ?event prov:hadPlan ?hadPlan }}
     OPTIONAL {{ ?event rdfs:label ?description }}
   }}
   FILTER(STRSTARTS(STR(?event), "urn:sempkm:event:"))
   {filter_block}
 }}
-ORDER BY DESC(?timestamp)
-LIMIT 255
+ORDER BY DESC(?sortSeq) DESC(?timestamp) DESC(STR(?event))
+LIMIT {limit}
 """
-        result = await self._client.query(plain_sparql)
+        result = await self._client.query(distinct_sparql)
         rows = result.get("results", {}).get("bindings", [])
 
-        # Group by event IRI, preserving DESC(?timestamp) order
+        # Group by event IRI, preserving DESC(?sortSeq), DESC(?timestamp), DESC(?event) order
         grouped: OrderedDict[str, EventSummary] = OrderedDict()
         for row in rows:
             event_iri = row["event"]["value"]
             if event_iri not in grouped:
+                raw_seq = row.get("sortSeq", {}).get("value") if "sortSeq" in row else None
+                sequence = int(raw_seq) if raw_seq is not None and int(raw_seq) > 0 else None
                 grouped[event_iri] = EventSummary(
                     event_iri=event_iri,
                     timestamp=row["timestamp"]["value"],
@@ -620,9 +842,26 @@ LIMIT 255
                     affected_iris=[],
                     performed_by=row.get("performedBy", {}).get("value") if "performedBy" in row else None,
                     description=row.get("description", {}).get("value") if "description" in row else None,
+                    sequence=sequence,
+                    acted_on_behalf_of=row.get("actedOnBehalfOf", {}).get("value") if "actedOnBehalfOf" in row else None,
+                    had_plan=row.get("hadPlan", {}).get("value") if "hadPlan" in row else None,
                 )
-            iri = row.get("affectedIRI", {}).get("value", "")
-            if iri and iri not in grouped[event_iri].affected_iris:
-                grouped[event_iri].affected_iris.append(iri)
+
+        if grouped:
+            event_values = " ".join(f"<{iri}>" for iri in grouped)
+            affected_sparql = f"""PREFIX sempkm: <urn:sempkm:>
+SELECT ?event ?affectedIRI
+WHERE {{
+  VALUES ?event {{ {event_values} }}
+  GRAPH ?event {{
+    ?event sempkm:affectedIRI ?affectedIRI .
+  }}
+}}"""
+            affected_res = await self._client.query(affected_sparql)
+            for row in affected_res.get("results", {}).get("bindings", []):
+                ev_iri = row.get("event", {}).get("value", "")
+                iri = row.get("affectedIRI", {}).get("value", "")
+                if ev_iri in grouped and iri and iri not in grouped[ev_iri].affected_iris:
+                    grouped[ev_iri].affected_iris.append(iri)
 
         return list(grouped.values())

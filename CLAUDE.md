@@ -2,6 +2,13 @@
 
 Project-specific conventions and hard-won patterns. Follow these to avoid known pitfalls.
 
+## Branching & Parallel Agent Worktrees (`develop` vs `main`)
+
+- **`main` is production (`colossus` home lab server).** Never commit directly to, merge into, or push `main` unless explicitly asked to promote `develop` → `main`.
+- **`develop` is the default integration branch.** Branch worktrees from `develop` and merge verified work into `develop` first.
+- **Keep local branches** after merging (do not pass `--delete-branch`) so branches map back to AI sessions.
+- **Isolated worktrees, ports & seed data:** Run `./scripts/worktree.py list` then `./scripts/worktree.py create <slug> --seed` (or `--seed-demo` for all 4 models). See [`GEMINI.md`](GEMINI.md) and [`docs/AGENT-WORKTREES.md`](docs/AGENT-WORKTREES.md).
+
 ### Code Intelligence
 
 Prefer LSP over Grep/Glob/Read for code navigation:

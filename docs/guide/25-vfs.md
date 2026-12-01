@@ -1,6 +1,6 @@
 # Chapter 25: Virtual Filesystem (WebDAV)
 
-SemPKM exposes your knowledge base as a read-only virtual filesystem over WebDAV. You can mount it in your operating system's file manager and browse your objects as Markdown files -- no API calls or browser required.
+SemPKM exposes your knowledge base as a virtual filesystem over WebDAV (`/dav/`). You can mount it in your operating system's file manager, browse your objects as Markdown files, and save edits back via WebDAV `PUT` -- no API calls or browser required.
 
 ## How It Works
 
@@ -27,16 +27,16 @@ Each Mental Model becomes a top-level folder. Inside each model folder, objects 
 WebDAV uses HTTP Basic authentication. Your password is an API token, not your account password.
 
 1. Log in to SemPKM in your browser
-2. Open **Settings** from the sidebar
-3. Under **API Tokens**, click **Generate Token**
-4. Give it a name (e.g., "Finder mount") and copy the token
+2. Open **Settings** from the sidebar and select **Virtual Filesystem**
+3. Under **Generate API Token**, enter a name (e.g., "Finder mount") and click **Generate Token**
+4. Copy the token immediately (UI-created tokens receive full `*` access)
 
-You can also generate a token via the API:
+You can also generate a token via the API (requires an authenticated `sempkm_session` cookie; `scope` is optional and defaults to `"*"`):
 
 ```bash
 curl -X POST http://localhost:4000/api/auth/tokens \
   -H "Content-Type: application/json" \
-  -H "Cookie: sempkm_session=<your-session-cookie>" \
+  -b "sempkm_session=<your-session-cookie>" \
   -d '{"name": "WebDAV mount"}'
 ```
 
@@ -142,17 +142,45 @@ The body text (below the `---` separator) comes from the object's body property,
 
 Directory listings are cached for 30 seconds to reduce load on the triplestore. If you create or modify an object in the browser, it may take up to 30 seconds to appear in the mounted filesystem.
 
-## Read-Only Access
+## Writing and Editing Files (WebDAV PUT)
 
-The WebDAV mount is **read-only** in this version. You can browse and read files, but you cannot create, edit, or delete objects through the filesystem. Attempting to write returns an error.
+SemPKM supports saving edits back to your knowledge graph via WebDAV `PUT`. Every write flows through SemPKM's event-sourced `EventStore`, preserving full audit history and user provenance. Write-back behavior depends on whether you edit a file under a default model mount or a custom mount:
 
-Write support is planned for a future release.
+### Default Model Mounts (`/dav/{model-id}/{type}/{file}.md`)
+
+- **Markdown body write-back:** Saving a file via `PUT` extracts the Markdown body and commits a `body.set` event.
+- **YAML frontmatter is ignored:** Any edits made to the YAML frontmatter block on a default model mount are stripped and ignored by the server. Use the web UI, the [Command API](18-command-api.md), or a custom mount to edit metadata properties.
+
+### Custom Mounts (`/dav/{mount-prefix}/...`)
+
+- **SHACL-driven frontmatter:** Custom mounts render YAML frontmatter dynamically from each type's SHACL property shapes (`sh:name` labels). Object references are rendered as `{label, iri}` mappings, while `object_iri` and `type_iri` are read-only system keys.
+- **Property and body write-back:** Saving a file under a custom mount diffs both the YAML frontmatter and the Markdown body against the current state:
+  - Changed frontmatter properties are committed via `object.patch`.
+  - Changed body content is committed via `body.set`.
+
+### Concurrency Control (`If-Match` ETag)
+
+SemPKM provides `ETag` headers on `GET` and `HEAD` responses for all WebDAV files:
+
+- If a WebDAV client sends an `If-Match` header with a stale ETag (because the object changed since it was read), the server rejects the `PUT` with **HTTP `412 Precondition Failed`**.
+- On custom mounts, the ETag is derived from `object_iri`, so multiple folder paths pointing to the same object share the same ETag.
+
+### Write Authorization & Read-Only Guards (`HTTP 403 Forbidden`)
+
+WebDAV writes (`PUT`) enforce role, token-scope, and mount-level authorization:
+
+- **Role check:** Only `owner` and `member` accounts can write via WebDAV. `guest` accounts receive **HTTP `403 Forbidden`** on all mutating WebDAV methods (`PUT`, `DELETE`, `MKCOL`, `MOVE`, `COPY`), and cannot create, update, or delete custom mounts.
+- **API token scopes:** Tokens created with read-only scopes (such as `objects:read`) cannot write via WebDAV (`403 Forbidden`). Tokens with `*`, `objects:write`, `webdav:write`, or `vfs:write` permit `PUT` write-back (`object.patch` / `body.set`).
+- **Read-only mounts & system projections:** Custom mounts marked **Read-only** (`read_only: true`), model-derived mounts (`source: "model"`), and system/schema directories reject mutating WebDAV operations with **HTTP `403 Forbidden`**.
+- **Blocked structural operations:** File deletion, directory creation, moving/renaming, and server-side copying (`DELETE`, `MKCOL`, `MOVE`, `COPY`) return **HTTP `403 Forbidden`** across WebDAV mounts. Create, rename, or delete objects from the SemPKM web interface or the [Command API](18-command-api.md).
 
 ## Troubleshooting
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | 401 Unauthorized | Invalid or expired token | Generate a new API token |
+| 403 Forbidden on delete/move/copy | `DELETE`, `MOVE`, and `COPY` are blocked in WebDAV | Manage object lifecycle in SemPKM or via `/api/commands` |
+| 412 Precondition Failed | Stale ETag on `PUT` (`If-Match` mismatch) | Reload the file to fetch the latest ETag and reapply edits |
 | Empty directories | No objects of that type exist | Create objects in the browser first |
 | Stale file listing | Cache has not expired yet | Wait up to 30 seconds, then refresh |
 | Cannot connect | Wrong URL or port | Verify the `/dav/` path is included in the URL |
@@ -168,15 +196,17 @@ In addition to the default model-based mount (which projects your Mental Model t
 2. Under "Custom Mounts," click **Add Mount**
 3. Configure the mount:
    - **Name** — a display label for the mount
-   - **Strategy** — how objects are organized into folders (e.g., by type, by property value)
+   - **Strategy** — built-in organization strategy (`flat`, `by-type`, `by-date`, `by-tag`, `by-property`), a chained strategy, or **`template` (Custom Path Template)**
+   - **Path Template** (when `strategy` is `template`) — a relative path template such as `{type}/{year}/{slug}.md` or `{property:status}/{label}.md`. Supported placeholders include `{type}`, `{year}`, `{month}`, `{day}`, `{date}`, `{slug}`, `{label}`, `{title}`, `{id}`, `{tag}`, and `{property:<name>}`. Path traversal (`..`), absolute paths, backslashes, and null bytes are rejected; every rendered segment is sanitized cleanly.
+   - **Read-only** — optional guard that marks the mount read-only (`403 Forbidden` on WebDAV writes) and displays a **Read-only** badge in Settings and the VFS Explorer
    - **Filters** — optional type or query restrictions
-4. Click **Save**
+4. Click **Preview** to inspect the resolved directory tree or **Save** to create the mount. Both WebDAV write-back (`PUT`) and the VFS browser resolve template-projected files back to their underlying object IRIs.
 
 ### Viewing Mounts in the Explorer
 
 Custom mounts appear in the **VFS Browser** (`/browser/vfs`) and can be browsed in the Object Explorer via the **Explorer Config Builder** (click the settings icon in the **OBJECTS** header to choose grouping/mount presets). The VFS Browser shows:
 
-- **Model mounts** at the top — read-only directory trees generated from your installed Mental Models (shown with a "System" badge and dashed border)
+- **Model mounts** at the top — system-managed directory trees generated from your installed Mental Models (shown with a "System" badge and dashed border; mount definitions cannot be edited or deleted, while object Markdown bodies can be edited via WebDAV `PUT`)
 - **Custom mounts** below — your user-defined mounts with Edit and Delete actions
 
 The **+** button in the VFS browser header navigates to Settings → Virtual Filesystem, where you can create new mounts.
@@ -242,6 +272,40 @@ This means:
 - **Dedup suffixes are stable** as long as the IRI doesn't change (IRIs are immutable in practice)
 
 If filename stability is critical for your workflow, avoid renaming objects while the filesystem is mounted.
+
+## Exporting Vaults as ZIP Archives
+
+You can download a portable `.zip` snapshot of your entire knowledge base or any individual mount (including custom `template` mounts and system `model:<id>` mounts) as Markdown files with SHACL-aware YAML frontmatter.
+
+### Exporting from the UI
+
+1. Open **Settings** → **Virtual Filesystem** (or click the **Export Vault (.zip)** download button in the **VFS Browser** header at `/browser/vfs`).
+2. Under **Export Vault (.zip)**, choose a directory strategy:
+   - **By Type** (`by-type`, default) — `{Type}/{slug}.md`
+   - **By Model** (`by-model`) — `{model-id}/{Type}/{slug}.md`
+   - **Flat** (`flat`) — all files at the archive root
+   - **By Date** (`by-date`) — `{year}/{MM-MonthName}/{slug}.md`
+   - **By Tag** (`by-tag`) — `{tag}/{slug}.md` (plus `_uncategorized/`)
+3. Optionally check **Include attachments** to bundle stored images and uploaded research PDFs under `attachments/`.
+4. Click **Export Vault (.zip)**, or click **Export (.zip)** next to any model or custom mount in the **All Mounts** list.
+
+### Exporting via the API
+
+Both export endpoints accept `sempkm_session` cookies or `Authorization: Bearer <token>` headers with the `sparql:read` (or `*`) scope:
+
+```bash
+# Export the entire vault using the by-type strategy
+curl -H "Authorization: Bearer $SEMPKM_TOKEN" \
+  "http://localhost:4000/api/vfs/export?strategy=by-type&include_attachments=false" \
+  -o sempkm-vault.zip
+
+# Export a specific saved custom mount or template mount
+curl -H "Authorization: Bearer $SEMPKM_TOKEN" \
+  "http://localhost:4000/api/vfs/mounts/<mount-id>/export" \
+  -o mount-export.zip
+```
+
+Every ZIP entry path is sanitized against path-traversal (`..`, leading `/`, backslashes, and control characters), and colliding filenames are deterministically deduplicated using the `--{sha256(iri)[:6]}.md` suffix.
 
 ---
 

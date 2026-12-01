@@ -5,10 +5,12 @@ extensions, mobile apps, CLI tools, and integrations — use to interact with a
 SemPKM instance programmatically. These endpoints let you discover the instance,
 query available types and shapes, and find related objects by URL or keywords.
 
-The API surface is distinct from the [Command API](18-command-api.md) (which
-handles writes) and the [SPARQL endpoint](19-sparql-endpoint.md) (which handles
-ad-hoc queries). The API surface provides structured, opinionated read endpoints
-designed for common integration patterns.
+The API surface complements the [Command API](18-command-api.md) (`/api/commands`
+and `/api/commands/bulk`, which handle writes), the [SPARQL endpoint](19-sparql-endpoint.md)
+(`/api/sparql`, which handles ad-hoc queries), and the [MCP Server](51-mcp-server.md)
+(`/api/mcp` and `/api/mcp/sse`, which expose SemPKM tools over JSON-RPC 2.0 to AI agents). All of these programmatic endpoints
+share the same dual-authentication layer supporting both session cookies and
+`Authorization: Bearer <token>` API tokens.
 
 ---
 
@@ -22,31 +24,74 @@ When you are logged into the SemPKM web interface, your browser automatically
 sends a `sempkm_session` cookie with every request. No additional configuration
 is needed — the API surface accepts this cookie for authentication.
 
-This method is primarily used by htmx-driven UI interactions and browser-based
-JavaScript that runs on the same origin as the SemPKM instance.
+Session-authenticated requests inherit the user's full role permissions and
+**bypass** API token scope restrictions.
 
 ### Bearer API Tokens (External Clients)
 
-External clients (browser extensions, mobile apps, scripts) authenticate via
-a Bearer token in the `Authorization` header:
+External clients (browser extensions, mobile apps, CLI tools, and scripts)
+authenticate via a Bearer token in the `Authorization` header across the API
+surface, the [Command API](18-command-api.md), and the [SPARQL endpoint](19-sparql-endpoint.md):
 
 ```
 Authorization: Bearer your-api-token-here
 ```
 
-**How to generate a token:**
+**How to generate a token in the Web UI:**
 
 1. Log in to the SemPKM web interface.
-2. Navigate to **Settings** (gear icon in the sidebar or via the command palette).
-3. Under the **API Keys** section, click **Generate New Key**.
+2. Navigate to **Settings** (gear icon in the sidebar or via the command palette)
+   and select **Virtual Filesystem**.
+3. Under **Generate API Token**, enter a descriptive token name and click
+   **Generate Token**. (Tokens created in the UI default to `*` full-access scope.)
 4. Copy the token immediately — it is only shown once.
 5. Store the token securely (e.g., in your extension's encrypted storage or
    a keychain).
 
-**Auth resolution order:** If both a session cookie and a Bearer token are
-present, the session cookie takes priority. If the cookie is invalid or absent,
-the Bearer token is tried next. If neither succeeds, the endpoint returns
-HTTP 401.
+**How to manage tokens via the API (requires `sempkm_session` cookie):**
+
+- `POST /api/auth/tokens` (HTTP `201 Created`, rate-limited `5/minute`): Create a
+  token with an optional comma-separated `scope` (defaults to `"*"`):
+
+  ```bash
+  curl -X POST http://localhost:8000/api/auth/tokens \
+    -H "Content-Type: application/json" \
+    -b cookies.txt \
+    -d '{"name": "cli-sync", "scope": "commands:execute,sparql:read"}'
+  ```
+
+- `GET /api/auth/tokens`: List active tokens (`id`, `name`, `scope`, `created_at`;
+  plaintext token values are never returned again).
+- `DELETE /api/auth/tokens/{token_id}` (HTTP `204 No Content`): Revoke a token immediately.
+
+**Auth resolution order:** If both a `sempkm_session` cookie and a Bearer token
+are present, the session cookie takes priority (and bypasses scope checks). If
+the cookie is invalid or absent, the Bearer token is verified next (supporting
+both user API tokens and per-app HS256 JWTs). If neither succeeds, the endpoint
+returns HTTP `401`.
+
+### API Token Scopes (`VALID_SCOPES`)
+
+When authenticating with a Bearer token, scope-protected endpoints verify that the
+token carries the required scope (or the wildcard `*` scope); otherwise they
+return HTTP `403 Forbidden` (`Token lacks required scope: ...`). Note that user
+role permissions still apply alongside token scopes.
+
+| Scope | Grants Access To |
+|---|---|
+| `*` | Full access (wildcard; satisfies all scope checks) |
+| `commands:execute` | `POST /api/commands` and `POST /api/commands/bulk` (`owner`/`member` role required; `20/min` personal Bearer vs `120/min` session vs `120/min` configurable service principal tier on `/api/commands`; agent/service principals additionally enforce server-side SHACL-constrained grants under `/api/commands/grants`) |
+| `sparql:read` | `GET /api/sparql`, `POST /api/sparql` (`60/min` rate limit; `guest` denied; `member` restricted from `all_graphs`/`FROM`/`GRAPH`/`SERVICE`), and `GET /api/search` |
+| `copilot:use` | AI copilot endpoints (`/api/copilot/*`) |
+| `sparql:write` | Reserved scope for future SPARQL update operations |
+| `objects:read` | Reserved scope for object/view read endpoints |
+| `objects:write` | Reserved scope for object write operations |
+| `models:admin` | Reserved scope for Mental Model admin operations |
+| `users:admin` | Reserved scope for user/invitation administration |
+
+The discovery and schema endpoints in this chapter (`/.well-known/sempkm`,
+`/api/types`, `/api/shapes/{type_iri}`, and `/api/context-query`) require any
+valid session cookie or Bearer token and do not enforce an additional scope.
 
 ---
 
@@ -520,12 +565,28 @@ Content-Type: application/json
 
 ## Quick Reference
 
-| Endpoint                       | Method | Purpose                                  |
-|--------------------------------|--------|------------------------------------------|
-| `/.well-known/sempkm`         | GET    | Instance discovery                       |
-| `/api/types`                   | GET    | List available types                     |
-| `/api/shapes/{type_iri}`       | GET    | Get form structure for a type            |
-| `/api/context-query`           | POST   | Find related objects by URL/keywords     |
+| Endpoint | Method | Required Bearer Scope | Purpose |
+|---|---|---|---|
+| `/.well-known/sempkm` | GET | *(any valid token)* | Instance discovery |
+| `/api/types` | GET | *(any valid token)* | List available types |
+| `/api/shapes/{type_iri}` | GET | *(any valid token)* | Get form structure for a type |
+| `/api/context-query` | POST | *(any valid token)* | Find related objects by URL/keywords |
+| `/api/commands` | POST | `commands:execute` | Execute atomic command(s) ([Ch. 18](18-command-api.md)) |
+| `/api/commands/bulk` | POST | `commands:execute` | Bulk command batch up to 1,000 ops ([Ch. 18](18-command-api.md)) |
+| `/api/commands/grants/principals` | GET/POST | *(human owner only)* | Register or list agent/service principals ([Ch. 18](18-command-api.md)) |
+| `/api/commands/grants` | GET/POST | *(human owner only)* | Create or list SHACL-constrained command grants ([Ch. 18](18-command-api.md)) |
+| `/api/commands/grants/provenance` | GET | `commands:execute` / *(session)* | Query W3C PROV-O delegated-actor event provenance ([Ch. 16](16-event-log.md)) |
+| `/api/sparql` | GET/POST | `sparql:read` | Execute read-only SPARQL queries ([Ch. 19](19-sparql-endpoint.md)) |
+| `/api/search` | GET | `sparql:read` | Full-text keyword search |
+| `/api/mcp` | POST | *(per-tool scope)* | MCP Streamable HTTP JSON-RPC 2.0 endpoint ([Ch. 51](51-mcp-server.md)) |
+| `/api/mcp/sse`, `/api/mcp/messages` | GET / POST | *(per-tool scope)* | MCP Server-Sent Events transport ([Ch. 51](51-mcp-server.md)) |
+| `/api/auth/tokens` | GET/POST | *(session cookie only)* | List or create API tokens |
+| `/api/auth/tokens/{token_id}` | DELETE | *(session cookie only)* | Revoke an API token |
+
+> **Mental Model Packaging & W3C PROF 1.0:** Mental Model bundles retain their
+> `manifest.yaml` contract intact; any W3C Profiles Vocabulary (PROF 1.0)
+> metadata is treated strictly as an optional, one-way derived export rather than
+> a replacement for the manifest schema (see `docs/research/prof-mental-models-alignment.md`).
 
 ---
 

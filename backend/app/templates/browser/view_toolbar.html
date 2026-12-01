@@ -61,6 +61,13 @@
                    placeholder="Filter {{ display_type_label }}..."
                    value="{{ current_filter }}"
                    data-input-action="filter-graph">
+            {% elif spec.renderer_type == 'graph-3d' %}
+            <input type="search"
+                   class="view-filter-input"
+                   aria-label="Filter {{ display_type_label }}"
+                   placeholder="Filter {{ display_type_label }}..."
+                   value="{{ current_filter }}"
+                   data-input-action="filter-graph-3d">
             {% else %}
             <input type="search"
                    class="view-filter-input"

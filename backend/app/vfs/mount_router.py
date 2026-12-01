@@ -13,11 +13,11 @@ import re
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, field_validator
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.auth.dependencies import get_current_user
+from app.auth.dependencies import get_current_user, scope_required
 from app.auth.models import User
 from app.dependencies import get_triplestore_client
 from app.triplestore.client import TriplestoreClient
@@ -34,6 +34,8 @@ from app.vfs.mount_service import (
     MOUNT_PATH,
     NS_MOUNT,
     NS_SEMPKM,
+    PATH_TEMPLATE,
+    READ_ONLY,
     SCOPE_QUERY,
     SPARQL_SCOPE,
     TYPE_FILTER,
@@ -54,6 +56,14 @@ from app.vfs.strategies import (
     query_tag_folders,
     query_type_folders,
 )
+from app.vfs.template_strategy import (
+    TEMPLATE_STRATEGY_NAME,
+    TEMPLATE_STRATEGY_PREFIX,
+    list_registered_strategies,
+    load_template_tree_async,
+    parse_strategy_and_template,
+    validate_path_template,
+)
 from app.rdf.namespaces import CURRENT_GRAPH
 
 logger = logging.getLogger(__name__)
@@ -68,10 +78,16 @@ _RESERVED_PATHS = {"_uncategorized"}
 # ── Request/Response Models ─────────────────────────────────────────
 
 def _normalize_strategy(v: str | list[str]) -> str:
-    """Normalize strategy to pipe-delimited string and validate chain rules."""
+    """Normalize strategy to pipe-delimited string and validate non-template chains."""
     if isinstance(v, list):
         v = "|".join(v)
-    # Validate using T02's chain validation (max 3, each valid)
+    if isinstance(v, str):
+        stripped = v.strip()
+        if stripped == TEMPLATE_STRATEGY_NAME:
+            return TEMPLATE_STRATEGY_NAME
+        if stripped.startswith(TEMPLATE_STRATEGY_PREFIX):
+            parse_strategy_and_template(stripped)
+            return stripped
     _validate_strategy_chain(v)
     return v
 
@@ -83,7 +99,7 @@ class MountCreateRequest(BaseModel):
     path: str = Field(..., min_length=1, max_length=100)
     strategy: str | list[str] = Field(
         ...,
-        description="Strategy or chain: e.g. 'by-tag' or ['by-tag', 'by-date']",
+        description="Strategy, chain, or template: e.g. 'by-tag', ['by-tag', 'by-date'], or 'template'",
     )
     group_by_property: str | None = None
     date_property: str | None = None
@@ -91,12 +107,23 @@ class MountCreateRequest(BaseModel):
     scope_query: str | None = None
     type_filter: list[str] | None = None
     filename_template: str | None = None
+    path_template: str | None = None
+    read_only: bool = False
     visibility: str | None = "personal"
 
     @field_validator("strategy", mode="before")
     @classmethod
     def normalize_strategy(cls, v: str | list[str]) -> str:
         return _normalize_strategy(v)
+
+    @model_validator(mode="after")
+    def validate_template_strategy(self) -> "MountCreateRequest":
+        norm_strategy, norm_tpl = parse_strategy_and_template(
+            self.strategy, self.path_template
+        )
+        self.strategy = norm_strategy
+        self.path_template = norm_tpl
+        return self
 
 
 class MountUpdateRequest(BaseModel):
@@ -111,6 +138,8 @@ class MountUpdateRequest(BaseModel):
     scope_query: str | None = None
     type_filter: list[str] | None = None
     filename_template: str | None = None
+    path_template: str | None = None
+    read_only: bool | None = None
     visibility: str | None = None
 
     @field_validator("strategy", mode="before")
@@ -120,24 +149,50 @@ class MountUpdateRequest(BaseModel):
             return v
         return _normalize_strategy(v)
 
+    @model_validator(mode="after")
+    def validate_partial_template(self) -> "MountUpdateRequest":
+        if self.strategy is not None and (
+            self.strategy == TEMPLATE_STRATEGY_NAME
+            or self.strategy.startswith(TEMPLATE_STRATEGY_PREFIX)
+        ):
+            if self.path_template is not None or self.strategy.startswith(TEMPLATE_STRATEGY_PREFIX):
+                norm_strategy, norm_tpl = parse_strategy_and_template(
+                    self.strategy, self.path_template
+                )
+                self.strategy = norm_strategy
+                self.path_template = norm_tpl
+        elif self.path_template is not None:
+            self.path_template = validate_path_template(self.path_template)
+        return self
+
 
 class MountPreviewRequest(BaseModel):
     """Request body for previewing a mount's directory structure."""
 
     strategy: str | list[str] = Field(
         ...,
-        description="Strategy or chain: e.g. 'by-tag' or ['by-tag', 'by-date']",
+        description="Strategy, chain, or template: e.g. 'by-tag', ['by-tag', 'by-date'], or 'template'",
     )
     group_by_property: str | None = None
     date_property: str | None = None
     sparql_scope: str | None = "all"
     scope_query: str | None = None
     type_filter: list[str] | None = None
+    path_template: str | None = None
 
     @field_validator("strategy", mode="before")
     @classmethod
     def normalize_strategy(cls, v: str | list[str]) -> str:
         return _normalize_strategy(v)
+
+    @model_validator(mode="after")
+    def validate_template_strategy(self) -> "MountPreviewRequest":
+        norm_strategy, norm_tpl = parse_strategy_and_template(
+            self.strategy, self.path_template
+        )
+        self.strategy = norm_strategy
+        self.path_template = norm_tpl
+        return self
 
 
 # ── Async Helpers ───────────────────────────────────────────────────
@@ -203,7 +258,7 @@ async def _get_mount_by_id_async(
         f"""
         SELECT ?name ?path ?strategy ?groupByProp ?dateProp
                ?scope ?scopeQuery ?createdBy ?visibility ?createdAt
-               ?filenameTemplate
+               ?filenameTemplate ?pathTemplate ?readOnly
                (GROUP_CONCAT(DISTINCT ?tf; separator="|") AS ?typeFilters)
         FROM <{GRAPH_MOUNTS}>
         WHERE {{
@@ -220,10 +275,12 @@ async def _get_mount_by_id_async(
           OPTIONAL {{ <{mount_iri}> <{CREATED_AT}> ?createdAt }}
           OPTIONAL {{ <{mount_iri}> <{TYPE_FILTER}> ?tf }}
           OPTIONAL {{ <{mount_iri}> <{FILENAME_TEMPLATE}> ?filenameTemplate }}
+          OPTIONAL {{ <{mount_iri}> <{PATH_TEMPLATE}> ?pathTemplate }}
+          OPTIONAL {{ <{mount_iri}> <{READ_ONLY}> ?readOnly }}
         }}
         GROUP BY ?name ?path ?strategy ?groupByProp ?dateProp
                  ?scope ?scopeQuery ?createdBy ?visibility ?createdAt
-                 ?filenameTemplate
+                 ?filenameTemplate ?pathTemplate ?readOnly
         LIMIT 1
         """
     )
@@ -234,6 +291,7 @@ async def _get_mount_by_id_async(
     b = bindings[0]
     tf_raw = b.get("typeFilters", {}).get("value", "")
     type_filter = [s for s in tf_raw.split("|") if s] or None
+    read_only_raw = str(b.get("readOnly", {}).get("value", "")).lower()
     return MountDefinition(
         id=mount_id,
         name=b["name"]["value"],
@@ -245,6 +303,8 @@ async def _get_mount_by_id_async(
         scope_query=b.get("scopeQuery", {}).get("value"),
         type_filter=type_filter,
         filename_template=b.get("filenameTemplate", {}).get("value"),
+        path_template=b.get("pathTemplate", {}).get("value"),
+        read_only=(read_only_raw == "true"),
         created_by=b["createdBy"]["value"],
         visibility=b["visibility"]["value"],
         created_at=b.get("createdAt", {}).get("value", ""),
@@ -252,6 +312,21 @@ async def _get_mount_by_id_async(
 
 
 # ── Endpoints ───────────────────────────────────────────────────────
+
+@router.get("/mounts/strategies")
+async def list_strategies(user: User = Depends(get_current_user)):
+    """List all registered mount strategies (enum + pluggable/template)."""
+    strategies = [
+        {
+            "name": s.name,
+            "description": s.description,
+            "requires_template": s.requires_template,
+            "allow_in_chain": s.allow_in_chain,
+        }
+        for s in list_registered_strategies()
+    ]
+    return JSONResponse({"strategies": strategies})
+
 
 @router.get("/mounts")
 async def list_mounts(
@@ -285,6 +360,8 @@ async def list_mounts(
             "name": title if title else model_id,
             "path": model_id,
             "strategy": "by-type",
+            "path_template": None,
+            "read_only": True,
             "source": "model",
             "visibility": "shared",
             "created_by": "",
@@ -297,7 +374,7 @@ async def list_mounts(
         f"""
         SELECT DISTINCT ?mount ?name ?path ?strategy ?groupByProp ?dateProp
                ?scope ?scopeQuery ?createdBy ?visibility ?createdAt
-               ?filenameTemplate
+               ?filenameTemplate ?pathTemplate ?readOnly
         FROM <{GRAPH_MOUNTS}>
         WHERE {{
           ?mount a <{NS_SEMPKM}MountSpec> ;
@@ -312,6 +389,8 @@ async def list_mounts(
           OPTIONAL {{ ?mount <{SCOPE_QUERY}> ?scopeQuery }}
           OPTIONAL {{ ?mount <{CREATED_AT}> ?createdAt }}
           OPTIONAL {{ ?mount <{FILENAME_TEMPLATE}> ?filenameTemplate }}
+          OPTIONAL {{ ?mount <{PATH_TEMPLATE}> ?pathTemplate }}
+          OPTIONAL {{ ?mount <{READ_ONLY}> ?readOnly }}
           FILTER(
             ?visibility = "shared" ||
             ?createdBy = <{user_iri}>
@@ -342,6 +421,7 @@ async def list_mounts(
             else mount_iri
         )
         type_filter = type_filters_map.get(mount_iri) or None
+        read_only_raw = str(b.get("readOnly", {}).get("value", "")).lower()
         d = MountDefinition(
             id=mount_id,
             name=b["name"]["value"],
@@ -353,6 +433,8 @@ async def list_mounts(
             scope_query=b.get("scopeQuery", {}).get("value"),
             type_filter=type_filter,
             filename_template=b.get("filenameTemplate", {}).get("value"),
+            path_template=b.get("pathTemplate", {}).get("value"),
+            read_only=(read_only_raw == "true"),
             created_by=b["createdBy"]["value"],
             visibility=b["visibility"]["value"],
             created_at=b.get("createdAt", {}).get("value", ""),
@@ -370,7 +452,8 @@ async def create_mount(
     client: TriplestoreClient = Depends(get_triplestore_client),
 ):
     """Create a new mount definition."""
-    # Strategy validation is handled by Pydantic field_validator (chain-aware)
+    if user.role not in ("owner", "member"):
+        raise HTTPException(403, f"Role '{user.role}' cannot create mounts.")
 
     # Only owners can create shared mounts
     visibility = body.visibility or "personal"
@@ -425,6 +508,14 @@ async def create_mount(
         triples.append(
             f'<{mount_iri}> <{FILENAME_TEMPLATE}> "{sparql_escape_string(body.filename_template)}"'
         )
+    if body.path_template:
+        triples.append(
+            f'<{mount_iri}> <{PATH_TEMPLATE}> "{sparql_escape_string(body.path_template)}"'
+        )
+    if body.read_only:
+        triples.append(
+            f'<{mount_iri}> <{READ_ONLY}> "true"^^<http://www.w3.org/2001/XMLSchema#boolean>'
+        )
 
     sparql = f"""
     INSERT DATA {{
@@ -447,6 +538,8 @@ async def create_mount(
         scope_query=body.scope_query,
         type_filter=body.type_filter if body.type_filter else None,
         filename_template=body.filename_template,
+        path_template=body.path_template,
+        read_only=bool(body.read_only),
         created_by=user_iri,
         visibility=visibility,
         created_at=created_at,
@@ -462,6 +555,11 @@ async def update_mount(
     client: TriplestoreClient = Depends(get_triplestore_client),
 ):
     """Update a mount definition. Only the creator or owner can update."""
+    if mount_id.startswith("model:"):
+        raise HTTPException(403, "System model mounts are read-only and cannot be modified.")
+    if user.role not in ("owner", "member"):
+        raise HTTPException(403, f"Role '{user.role}' cannot update mounts.")
+
     existing = await _get_mount_by_id_async(mount_id, client)
     if existing is None:
         raise HTTPException(404, f"Mount '{mount_id}' not found.")
@@ -480,9 +578,11 @@ async def update_mount(
     for key, value in updates.items():
         setattr(existing, key, value)
 
-    # Validate strategy (chain-aware)
+    # Validate strategy + path_template together
     try:
-        _validate_strategy_chain(existing.strategy)
+        existing.strategy, existing.path_template = parse_strategy_and_template(
+            existing.strategy, existing.path_template
+        )
     except ValueError as e:
         raise HTTPException(400, str(e))
 
@@ -537,6 +637,14 @@ async def update_mount(
         triples.append(
             f'<{mount_iri}> <{FILENAME_TEMPLATE}> "{sparql_escape_string(existing.filename_template)}"'
         )
+    if existing.path_template:
+        triples.append(
+            f'<{mount_iri}> <{PATH_TEMPLATE}> "{sparql_escape_string(existing.path_template)}"'
+        )
+    if existing.read_only:
+        triples.append(
+            f'<{mount_iri}> <{READ_ONLY}> "true"^^<http://www.w3.org/2001/XMLSchema#boolean>'
+        )
 
     await client.update(
         f"""
@@ -559,6 +667,11 @@ async def delete_mount(
     client: TriplestoreClient = Depends(get_triplestore_client),
 ):
     """Delete a mount definition. Only the creator or owner can delete."""
+    if mount_id.startswith("model:"):
+        raise HTTPException(403, "System model mounts are read-only and cannot be deleted.")
+    if user.role not in ("owner", "member"):
+        raise HTTPException(403, f"Role '{user.role}' cannot delete mounts.")
+
     existing = await _get_mount_by_id_async(mount_id, client)
     if existing is None:
         raise HTTPException(404, f"Mount '{mount_id}' not found.")
@@ -581,6 +694,88 @@ async def delete_mount(
     clear_mount_cache()
 
     return JSONResponse(content=None, status_code=204)
+
+
+@router.get("/mounts/{mount_id}/tree")
+async def get_mount_tree(
+    mount_id: str,
+    path: str = Query("", description="Relative folder path inside mount"),
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+):
+    """List folders and files at a relative path inside a template mount."""
+    mount = await _get_mount_by_id_async(mount_id, client)
+    if mount is None:
+        raise HTTPException(404, f"Mount '{mount_id}' not found.")
+    user_iri = f"urn:sempkm:user:{user.id}"
+    if mount.visibility != "shared" and mount.created_by != user_iri:
+        raise HTTPException(403, "Access denied to personal mount.")
+    if not mount.is_template:
+        raise HTTPException(400, "Tree listing endpoint is for template mounts.")
+
+    from app.vfs.template_strategy import validate_request_path_segments
+
+    parts = [p for p in path.strip("/").split("/") if p] if path.strip("/") else []
+    if not validate_request_path_segments(parts):
+        raise HTTPException(400, "Invalid path")
+
+    resolved_query_text = None
+    if mount.scope_query:
+        safe_scope = safe_iri(mount.scope_query)
+        q_res = await client.query(
+            f"SELECT ?text FROM <{QUERIES_GRAPH}> WHERE {{ {safe_scope} <{PRED_QUERY_TEXT}> ?text }}"
+        )
+        qb = q_res.get("results", {}).get("bindings", [])
+        if qb:
+            resolved_query_text = str(qb[0]["text"]["value"])
+
+    scope_filter = build_scope_filter(mount, resolved_query_text=resolved_query_text)
+    tree = await load_template_tree_async(mount, client, scope_filter)
+    dir_tuple = tuple(parts)
+    folders = tree.folders_by_dir.get(dir_tuple, [])
+    files = [
+        {
+            "filename": fname,
+            "label": info["label"],
+            "iri": info["iri"],
+            "type_iri": info["type_iri"],
+            "rel_path": "/".join((*dir_tuple, fname)),
+        }
+        for fname, info in tree.files_by_dir.get(dir_tuple, {}).items()
+    ]
+    return JSONResponse({
+        "mount_id": mount.id,
+        "read_only": mount.read_only,
+        "path": "/".join(dir_tuple),
+        "folders": folders,
+        "files": files,
+    })
+
+
+@router.get("/mounts/{mount_id}/export")
+async def export_mount(
+    mount_id: str,
+    include_attachments: bool = Query(False, description="Include stored attachments/PDFs under attachments/"),
+    user: User = Depends(scope_required("sparql:read")),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+):
+    """Export a saved mount (including template mounts and model:<id> mounts) as a ZIP archive."""
+    from app.vfs.export import export_mount_zip
+
+    zip_bytes, filename = await export_mount_zip(
+        mount_id,
+        user,
+        client,
+        include_attachments=include_attachments,
+    )
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 # ── Preview helper: strategy → folders query ─────────────────────────
@@ -712,8 +907,18 @@ async def preview_mount(
         sparql_scope=body.sparql_scope or "all",
         scope_query=body.scope_query,
         type_filter=body.type_filter if body.type_filter else None,
+        path_template=body.path_template,
     )
     scope_filter = build_scope_filter(temp_mount, resolved_query_text=resolved_query_text)
+
+    # ── Template preview: nested directory tree ───────────────────────
+    if temp_mount.is_template:
+        tree = await load_template_tree_async(temp_mount, client, scope_filter)
+        return JSONResponse({
+            "directories": tree.to_preview_directories(),
+            "strategy": "template",
+            "path_template": temp_mount.effective_path_template,
+        })
 
     # ── Chain preview: nested tree ────────────────────────────────────
     if temp_mount.is_chain:

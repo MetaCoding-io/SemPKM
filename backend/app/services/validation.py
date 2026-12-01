@@ -11,12 +11,13 @@ import uuid
 from typing import Awaitable, Callable, Optional
 
 import pyshacl
+from cachetools import TTLCache
 from rdflib import BNode, Graph, URIRef, Literal
 from rdflib.namespace import XSD
 
 from app.triplestore.client import TriplestoreClient
 from app.validation.report import ValidationReport, ValidationReportSummary
-from app.rdf.namespaces import CURRENT_GRAPH, VALIDATIONS_GRAPH
+from app.rdf.namespaces import CURRENT_GRAPH, INFERRED_GRAPH, VALIDATIONS_GRAPH
 
 logger = logging.getLogger(__name__)
 
@@ -36,26 +37,46 @@ async def empty_shapes_loader() -> Graph:
 class ValidationService:
     """Orchestrates SHACL validation: fetch data, validate, store reports.
 
-    Takes a triplestore client for data access and a shapes loader callable
-    that returns an rdflib Graph of SHACL shapes. The shapes loader is
-    async to support loading from triplestore or filesystem.
+    Takes a triplestore client for data access, a shapes loader callable
+    that returns an rdflib Graph of SHACL shapes, and an optional ontology
+    loader callable returning the merged ontology graph (cached with a TTL
+    for ``ont_graph`` superclass traversal in pyshacl).
     """
 
     def __init__(
         self,
         triplestore_client: TriplestoreClient,
         shapes_loader: Callable[[], Awaitable[Graph]],
+        ontology_loader: Optional[Callable[[], Awaitable[Graph]]] = None,
+        cache_ttl: int = 600,
     ) -> None:
         self._client = triplestore_client
         self._shapes_loader = shapes_loader
+        self._ontology_loader = ontology_loader
+        self._ontology_cache: TTLCache[str, Graph] = TTLCache(maxsize=1, ttl=cache_ttl)
+
+    def invalidate_cache(self) -> None:
+        """Clear the cached merged ontology graph."""
+        self._ontology_cache.clear()
+
+    async def _get_ontology_graph(self) -> Optional[Graph]:
+        """Return the cached merged ontology graph, loading on miss."""
+        if self._ontology_loader is None:
+            return None
+        cached = self._ontology_cache.get("ontology")
+        if cached is not None:
+            return cached
+        graph = await self._ontology_loader()
+        self._ontology_cache["ontology"] = graph
+        return graph
 
     async def validate(
         self, event_iri: str, timestamp: str, trigger_source: str = "user_edit"
     ) -> ValidationReport:
-        """Run full SHACL validation of current state against shapes.
+        """Run full SHACL validation of current + inferred state against shapes.
 
-        1. Fetch current state graph via SPARQL CONSTRUCT
-        2. Load shapes graph
+        1. Fetch current and inferred state graphs via SPARQL CONSTRUCT
+        2. Load shapes graph (and cached ontology graph if configured)
         3. Run pyshacl.validate() in thread (CPU-bound)
         4. Parse results into ValidationReport
         5. Store report as named graphs in triplestore
@@ -68,9 +89,9 @@ class ValidationService:
         Returns:
             Parsed ValidationReport with results and summary.
         """
-        # 1. Fetch current state graph
+        # 1. Fetch current + inferred state graphs
         turtle_bytes = await self._client.construct(
-            f"CONSTRUCT {{ ?s ?p ?o }} FROM <{CURRENT_GRAPH}> WHERE {{ ?s ?p ?o }}"
+            f"CONSTRUCT {{ ?s ?p ?o }} FROM <{CURRENT_GRAPH}> FROM <{INFERRED_GRAPH}> WHERE {{ ?s ?p ?o }}"
         )
         data_graph = Graph()
         if turtle_bytes.strip():
@@ -95,14 +116,21 @@ class ValidationService:
             await self._store_report(report, results_graph=None, trigger_source=trigger_source)
             return report
 
-        # 3. Run pyshacl in thread (CPU-bound work)
+        # 3. Load cached ontology graph (if configured) and run pyshacl in thread
+        ont_graph = await self._get_ontology_graph()
+        validate_kwargs: dict = {
+            "shacl_graph": shapes_graph,
+            "allow_infos": True,
+            "allow_warnings": True,
+            "advanced": True,
+        }
+        if ont_graph is not None and len(ont_graph) > 0:
+            validate_kwargs["ont_graph"] = ont_graph
+
         conforms, results_graph, _results_text = await asyncio.to_thread(
             pyshacl.validate,
             data_graph,
-            shacl_graph=shapes_graph,
-            allow_infos=True,
-            allow_warnings=True,
-            advanced=True,
+            **validate_kwargs,
         )
 
         # 4. Parse results

@@ -1,0 +1,106 @@
+{# Live-refreshable Claims & Evidence list for a res:Paper in the Split-Pane Paper Reader. #}
+<div class="research-claims-list"
+     data-testid="research-claims-list"
+     data-total-claims="{{ total_claims }}"
+     data-total-evidence="{{ total_evidence }}">
+  <h4 class="research-panel-subheading">Extracted Claims &amp; Evidence</h4>
+
+  {% if claims %}
+    {% for claim in claims %}
+    <article class="research-claim-card" data-claim-iri="{{ claim.iri }}" data-testid="reader-claim-card">
+      <div class="research-claim-card-header">
+        <span class="research-confidence-badge research-confidence--{{ claim.confidence }}">{{ claim.confidence }}</span>
+        <button type="button"
+                class="research-inline-action"
+                data-action="research-prefill-evidence"
+                data-claim-iri="{{ claim.iri }}"
+                data-safe-id="{{ safe_id | default('') }}"
+                title="Add supporting or refuting evidence for this claim">
+          <i data-lucide="plus"></i>
+          <span>Evidence</span>
+        </button>
+      </div>
+
+      <button type="button"
+              class="research-claim-statement"
+              data-action="open-tab"
+              data-iri="{{ claim.iri }}"
+              data-label="{{ claim.statement }}">
+        {{ claim.statement }}
+      </button>
+
+      {% if claim.rationale %}
+      <p class="research-claim-rationale">{{ claim.rationale }}</p>
+      {% endif %}
+
+      {% if claim.supports or claim.refutes %}
+      <div class="research-evidence-list">
+        {% for ev in claim.supports %}
+        <div class="research-evidence-item research-evidence--supports" data-evidence-iri="{{ ev.iri }}" data-testid="reader-evidence-card">
+          <div class="research-evidence-meta">
+            <span class="research-polarity-badge research-polarity--supports">supports</span>
+            {% if ev.strength %}<span class="research-meta-tag">{{ ev.strength }}</span>{% endif %}
+            {% if ev.evidence_type %}<span class="research-meta-tag">{{ ev.evidence_type }}</span>{% endif %}
+          </div>
+          <button type="button"
+                  class="research-evidence-desc"
+                  data-action="open-tab"
+                  data-iri="{{ ev.iri }}"
+                  data-label="{{ ev.description }}">
+            {{ ev.description }}
+          </button>
+          {% if ev.source %}
+          <blockquote class="research-evidence-quote">{{ ev.source }}</blockquote>
+          {% endif %}
+        </div>
+        {% endfor %}
+
+        {% for ev in claim.refutes %}
+        <div class="research-evidence-item research-evidence--refutes" data-evidence-iri="{{ ev.iri }}" data-testid="reader-evidence-card">
+          <div class="research-evidence-meta">
+            <span class="research-polarity-badge research-polarity--refutes">refutes</span>
+            {% if ev.strength %}<span class="research-meta-tag">{{ ev.strength }}</span>{% endif %}
+            {% if ev.evidence_type %}<span class="research-meta-tag">{{ ev.evidence_type }}</span>{% endif %}
+          </div>
+          <button type="button"
+                  class="research-evidence-desc"
+                  data-action="open-tab"
+                  data-iri="{{ ev.iri }}"
+                  data-label="{{ ev.description }}">
+            {{ ev.description }}
+          </button>
+          {% if ev.source %}
+          <blockquote class="research-evidence-quote">{{ ev.source }}</blockquote>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </article>
+    {% endfor %}
+  {% else %}
+    <div class="research-empty-claims">
+      <p>No claims extracted from this paper yet. Use the form above to extract a claim.</p>
+    </div>
+  {% endif %}
+
+  {% if orphan_evidence %}
+  <div class="research-orphan-evidence">
+    <h5 class="research-panel-subheading">Other Paper Evidence</h5>
+    {% for ev in orphan_evidence %}
+    <div class="research-evidence-item" data-evidence-iri="{{ ev.iri }}">
+      <button type="button"
+              class="research-evidence-desc"
+              data-action="open-tab"
+              data-iri="{{ ev.iri }}"
+              data-label="{{ ev.description }}">
+        {{ ev.description }}
+      </button>
+      {% if ev.source %}
+      <blockquote class="research-evidence-quote">{{ ev.source }}</blockquote>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>

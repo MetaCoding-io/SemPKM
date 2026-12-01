@@ -116,12 +116,21 @@ TIMEOUT_LLM = 300.0          # LLM streaming (large model responses)
 TIMEOUT_LLM_SHORT = 60.0    # LLM non-streaming (embeddings, single-shot)
 
 
+_DEFAULT_BASE_NAMESPACE = "https://example.org/data/"
+
+
 def _apply_instance_config_overrides() -> None:
     """Apply instance config overrides to settings where env vars are absent.
 
     Priority: explicit env var > instance config > Pydantic default.
     Only ``base_namespace`` and ``app_base_url`` are overridable via
     instance config.
+
+    Note: docker-compose files often inject the placeholder default
+    ``BASE_NAMESPACE=https://example.org/data/`` or an empty string when no
+    custom value is configured in ``.env``. Those placeholder values must not
+    shadow a user's choice saved by the setup wizard in
+    ``data/.instance-config.json``.
     """
     # Lazy import to avoid circular dependency (instance_config imports nothing
     # from config, but keeping the import local is defensive).
@@ -132,12 +141,16 @@ def _apply_instance_config_overrides() -> None:
         _config_logger.info("base_namespace source: default = %s", settings.base_namespace)
         return
 
-    # For each overridable field, check if the env var was explicitly set.
+    # For each overridable field, check if a non-placeholder env var was set.
     # If it was, the env var wins. Otherwise, the instance config wins.
     for field_name in ("base_namespace", "app_base_url"):
         env_key = field_name.upper()  # BASE_NAMESPACE, APP_BASE_URL
         env_value = os.environ.get(env_key)
-        if env_value is not None:
+        is_explicit_env = bool(env_value and env_value.strip())
+        if field_name == "base_namespace" and env_value == _DEFAULT_BASE_NAMESPACE:
+            is_explicit_env = False
+
+        if is_explicit_env:
             source = "env"
             value = env_value
         else:

@@ -106,6 +106,8 @@ For example, mapping frontmatter for notes mapped to the **Project** type:
 
 If a frontmatter key does not match any property in the type's shape, you can skip it. Skipped keys are not imported.
 
+> **Date & Timestamp Handling:** When you map a frontmatter key to an `xsd:date` or `xsd:dateTime` property (such as `dcterms:created` or `bpkm:dueDate`), SemPKM validates ISO 8601 values and extracts leading `YYYY-MM-DD` dates from date-prefixed note titles or wiki-links (for example, `"2020-04-17 Event on Dataview"` or `"[[2023-11-28 LYT Team]]"`). When mapped to a text property (such as `dcterms:source` or `rdfs:comment`), the full text is preserved as a plain string literal rather than a malformed `xsd:dateTime`.
+
 Property mappings are also auto-saved as you make selections.
 
 ---
@@ -174,6 +176,7 @@ Once the import is complete, your Obsidian notes are full SemPKM objects. You ca
 - **Use the graph view** -- visualize how your imported notes connect to each other
 - **Run SHACL validation** -- the Lint panel flags any objects missing required properties
 - **Search** -- press **Alt+K** to search imported notes by keyword
+- **Embed new images** -- drag and drop or paste `PNG`, `JPEG`, `GIF`, or `WebP` images (up to `10 MB`) directly into any note's Markdown editor to upload them to `/browser/attachments/` and insert `![<alt>](/browser/attachments/<id>/<filename>)` links automatically
 
 Imported objects behave identically to objects created directly in SemPKM.
 

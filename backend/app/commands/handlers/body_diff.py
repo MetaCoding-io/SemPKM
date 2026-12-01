@@ -4,18 +4,29 @@ Stores an incremental body diff alongside the full new body content.
 The diff text is stored via sempkm:bodyDiff for event log rendering,
 while the full body is stored via the body predicate for materialization.
 Materialization is identical to body.set — delete old body, insert new.
+Supports optional optimistic concurrency via ``expected_hash`` / ``if_match``.
 """
+
+from __future__ import annotations
+
+from typing import Any
 
 from rdflib import URIRef, Literal, Variable
 from rdflib.namespace import XSD
 
+from app.commands.handlers.body_set import verify_expected_body_hash
 from app.commands.schemas import BodyDiffParams
 from app.events.store import Operation
 from app.rdf.namespaces import SEMPKM
 
 
 async def handle_body_diff(
-    params: BodyDiffParams, base_namespace: str
+    params: BodyDiffParams,
+    base_namespace: str,
+    *,
+    client: Any = None,
+    target_graph: str | None = None,
+    pending_operations: list[Operation] | None = None,
 ) -> Operation:
     """Handle body.diff: store an incremental diff and replace the body.
 
@@ -24,16 +35,17 @@ async def handle_body_diff(
     2. (subject, predicate, body) — the full new body
 
     Materialization mirrors body.set: delete old body, insert new body.
-
-    Args:
-        params: Validated BodyDiffParams with iri, body, diff_text.
-        base_namespace: Configurable base namespace (unused for body.diff
-            but included for handler interface consistency).
-
-    Returns:
-        Operation with data_triples (diff + new body), materialize_inserts,
-        and materialize_deletes (old body pattern).
     """
+    await verify_expected_body_hash(
+        params.iri,
+        params.predicate,
+        params.expected_hash,
+        params.if_match,
+        client=client,
+        target_graph=target_graph,
+        pending_operations=pending_operations,
+    )
+
     subject = URIRef(params.iri)
     predicate = URIRef(params.predicate) if params.predicate else SEMPKM.body
     canonical = SEMPKM.body

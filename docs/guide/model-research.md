@@ -91,12 +91,66 @@ A structured reasoning unit that synthesizes claims and evidence to address a re
 | Uses Claims | → Claim | | Claims used as premises |
 | Uses Evidence | → Evidence | | Evidence incorporated in the argument |
 
+### Annotation (`oa:Annotation`)
+
+A W3C Web Annotation (highlight, note, or comment) synced from Hypothes.is.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| Title | string | ✓ | Short summary label for the annotation |
+| Comment | string | | Annotation note or commentary (`oa:bodyValue`) |
+| Target URI | URI | | Canonical URL or DOI URI (`res:targetUri`) |
+| Hypothes.is ID | string | | Unique Hypothes.is ID (`sempkm:hypothesisId`) for idempotent sync |
+| Group | string | | Hypothes.is group identifier (`res:hypothesisGroup`) |
+| Author | string | | Hypothes.is account URI (`dcterms:creator`) |
+| Tags | string | | Tags (`bpkm:tags`) |
+| Created | dateTime | | Annotation creation timestamp (`dcterms:created`) |
+| Motivation | IRI | | `oa:highlighting` or `oa:commenting` (`oa:motivatedBy`) |
+| Target Selector | IRI | | Links to `oa:SpecificResource` with `oa:TextQuoteSelector` (`exact`/`prefix`/`suffix`) and `oa:TextPositionSelector` (`start`/`end`) |
+| Annotated Resource | IRI | | Auto-linked `res:Paper`, `zk:Source`, or `schema:Article` (`res:annotatedResource`) |
+| Promoted Claim | → Claim | | Claim promoted from this annotation (`res:promotedClaim`) |
+| Promoted Evidence | → Evidence | | Evidence promoted from this annotation (`res:promotedEvidence`) |
+
 ## Evidence tracking
 
 Each Claim can accumulate multiple Evidence objects. Evidence has both a **type** (what kind of
 data it is) and a **strength** (how compelling it is). Evidence links to claims via `supports`
 (confirming) or `refutes` (challenging). When a claim has both supporting and refuting evidence,
 the rules flag it as contested.
+
+## Paper Auto-Import & Split-Pane Paper Reader
+
+SemPKM provides built-in Research Workflow tooling in the Workspace for ingesting papers and
+extracting structured claims directly while reading:
+
+- **Import Paper (DOI / arXiv / PDF):** Open via `Alt+K` → **Import Paper (DOI / arXiv / PDF)** or
+  the **Import Paper** button in the Explorer header. Enter a DOI (`10.xxxx/...` or `https://doi.org/...`),
+  an arXiv ID/URL (`2301.07041` or `https://arxiv.org/abs/...`), or upload a `.pdf` file. SemPKM
+  fetches bibliographic metadata from Crossref/arXiv (when reachable) or extracts metadata and
+  readable text deterministically from the uploaded PDF, lets you review/adjust fields (including
+  offline Crossref JSON / arXiv Atom XML fallback), and creates an event-sourced `res:Paper` object.
+- **Split-Pane Paper Reader:** Open any `res:Paper` object and click **Paper Reader** in the toolbar
+  (or the inline **Open Paper Reader** banner) to switch to a side-by-side reading and extraction view:
+  - **Left pane:** Displays paper metadata, DOI/URL link, abstract, rendered Markdown/extracted text,
+    and an inline **PDF** preview tab when a PDF was uploaded. Highlight text and click **Use Selection as Quote**
+    to copy passages into the extraction form.
+  - **Right pane:** Provides **Extract Claim** (`res:Claim` linked via `res:extractedFrom` with
+    `res:confidence`, optional `res:rationale`, and optional attached quote `res:Evidence`) and
+    **Add Evidence** (`res:Evidence` with `supports` / `refutes` polarity, `res:strength`,
+    `res:evidenceType`, quote/source excerpt, linked via `res:supports`/`res:refutes` and
+    `res:fromPaper`) alongside a live list of extracted claims and evidence, plus an **Annotations**
+    tab displaying synced Hypothes.is highlights (`oa:Annotation`) with one-click **Promote to Claim**
+    and **Promote to Evidence** actions.
+
+## Hypothes.is Web & PDF Annotation Sync
+
+Configure your per-user Hypothes.is API token, username, optional group, and SSRF-validated API base URL
+under **Settings → Hypothes.is** (or `/api/hypothesis/config`). Triggering a sync (`POST /api/hypothesis/sync`
+or **Sync Annotations Now**) incrementally paginates `/api/search?sort=updated&order=desc`, deduplicates
+via `sempkm:hypothesisId` and deterministic `object.upsert` IRIs, stores W3C Web Annotation triples
+(`oa:Annotation`, `oa:SpecificResource`, `oa:TextQuoteSelector` `exact`/`prefix`/`suffix`,
+`oa:TextPositionSelector` `start`/`end`, `bpkm:tags`, `res:targetUri`), and auto-links annotations whose
+URL/DOI/arXiv identifier matches existing `res:Paper`, `zk:Source`, or `schema:Article` objects.
 
 ## Relationships
 
@@ -128,6 +182,7 @@ Table views for every type, plus the **Evidence Map** graph on Claims. Saved que
 | Citation Network | Graph of paper-to-paper citation links |
 | All Papers with Claim Counts | Paper table with count of extracted claims |
 | Evidence Map | Graph of claims and their evidence connections |
+| Synced Hypothes.is Annotations | Synced `oa:Annotation` objects with linked resources and promotion status |
 
 ## Validation rules
 

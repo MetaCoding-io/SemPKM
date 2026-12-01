@@ -13,7 +13,8 @@ Usage::
 """
 
 from sempkm_app_sdk.app import App
+from sempkm_app_sdk.clients.commands import BodyConflictError, compute_body_hash
 from sempkm_app_sdk.context import AppContext
 
-__all__ = ["App", "AppContext"]
+__all__ = ["App", "AppContext", "BodyConflictError", "compute_body_hash"]
 __version__ = "0.1.0"

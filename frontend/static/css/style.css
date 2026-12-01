@@ -655,6 +655,28 @@ pre.json-output {
   margin-left: 6px;
 }
 
+.model-install-seed-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  margin-bottom: 8px;
+  user-select: none;
+}
+
+.install-path-form .model-install-seed-option {
+  margin-bottom: 6px;
+  white-space: nowrap;
+}
+
+.available-model-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .available-models-empty {
   text-align: center;
   padding: 1.5rem 1rem;
@@ -728,6 +750,107 @@ pre.json-output {
 .update-indicator {
   font-size: 0.8rem;
   color: var(--color-text-muted);
+}
+
+/* Upgrade preview — the read-only plan shown before a model version bump */
+.upgrade-preview {
+  margin: 20px 0;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--_color-amber-500);
+  border-radius: 6px;
+  background: var(--color-surface-raised);
+}
+
+.upgrade-preview-warning {
+  margin: 4px 0;
+  font-size: 0.85rem;
+  color: var(--_color-amber-500);
+}
+
+.upgrade-preview-summary {
+  margin: 8px 0 16px;
+  font-size: 0.9rem;
+}
+
+.upgrade-preview-migration {
+  margin-top: 16px;
+}
+
+.upgrade-preview-migration h4 {
+  margin: 0 0 4px;
+  font-size: 0.95rem;
+}
+
+.upgrade-preview-desc {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+.upgrade-preview-steps {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.upgrade-preview-steps th,
+.upgrade-preview-steps td {
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.upgrade-preview-sample {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.upgrade-preview-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* Migrations tab — the applied-migration ledger and its rollback action */
+.migrations-intro {
+  margin: 0 0 16px;
+  font-size: 0.9rem;
+}
+
+.migrations-table td,
+.migrations-table th {
+  vertical-align: middle;
+}
+
+.migrations-hint {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.rollback-indicator {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+  margin-left: 8px;
+}
+
+.migrations-notes {
+  margin-top: 20px;
+  padding: 12px 16px;
+  border-left: 3px solid var(--color-border);
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+.migrations-notes p {
+  margin: 0 0 10px;
+}
+
+.migrations-notes p:last-child {
+  margin-bottom: 0;
 }
 
 .marketplace-loading,
@@ -1078,6 +1201,41 @@ pre.json-output {
   opacity: 0.7;
 }
 
+/* Consolidated Import submenu inside Workspace nav */
+.sidebar-submenu-toggle {
+  background: none;
+  border: none;
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.sidebar-nav .nav-chevron {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  margin-left: auto;
+  opacity: 0.6;
+  stroke: currentColor;
+  transition: transform var(--dur-fast) ease;
+}
+
+.sidebar-submenu.expanded .nav-chevron {
+  transform: rotate(90deg);
+}
+
+.sidebar-submenu-items[hidden],
+.sidebar-admin-group[hidden],
+.sidebar-debug-group[hidden] {
+  display: none !important;
+}
+
+.sidebar-nav .nav-sublink {
+  padding-left: 28px;
+  font-size: 12.5px;
+}
+
 /* Section group styles */
 .sidebar-group-header {
   display: flex;
@@ -1267,15 +1425,32 @@ pre.json-output {
   flex-shrink: 0;
 }
 
+.popover-toggle-badge {
+  margin-left: auto;
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-recessed);
+  color: var(--color-text-muted);
+}
+
+.popover-toggle-item[aria-pressed="true"] .popover-toggle-badge {
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
 /* Collapsed sidebar: hide text, center icons */
 .dashboard-layout.sidebar-collapsed .brand-text,
 .dashboard-layout.sidebar-collapsed .group-label,
 .dashboard-layout.sidebar-collapsed .nav-label,
 .dashboard-layout.sidebar-collapsed .nav-external,
+.dashboard-layout.sidebar-collapsed .nav-chevron,
 .workspace-layout.sidebar-collapsed .brand-text,
 .workspace-layout.sidebar-collapsed .group-label,
 .workspace-layout.sidebar-collapsed .nav-label,
-.workspace-layout.sidebar-collapsed .nav-external {
+.workspace-layout.sidebar-collapsed .nav-external,
+.workspace-layout.sidebar-collapsed .nav-chevron {
   display: none;
 }
 
@@ -1316,11 +1491,21 @@ pre.json-output {
   overflow: visible;
 }
 
+.dashboard-layout.sidebar-collapsed .sidebar-group:not(.collapsed) .sidebar-group-items,
+.workspace-layout.sidebar-collapsed .sidebar-group:not(.collapsed) .sidebar-group-items {
+  overflow: visible;
+}
+
 .dashboard-layout.sidebar-collapsed .sidebar-nav .nav-link,
 .workspace-layout.sidebar-collapsed .sidebar-nav .nav-link {
   justify-content: center;
   padding: 5px 0;
   overflow: visible;
+}
+
+.dashboard-layout.sidebar-collapsed .sidebar-nav .nav-sublink,
+.workspace-layout.sidebar-collapsed .sidebar-nav .nav-sublink {
+  padding-left: 0;
 }
 
 .dashboard-layout.sidebar-collapsed .sidebar-divider,
@@ -1339,9 +1524,11 @@ pre.json-output {
   display: none;
 }
 
-/* Tooltip on hover for collapsed icon rail */
+/* Tooltip on hover or keyboard focus for collapsed icon rail */
 .dashboard-layout.sidebar-collapsed .nav-link[data-tooltip]:hover::after,
-.workspace-layout.sidebar-collapsed .nav-link[data-tooltip]:hover::after {
+.dashboard-layout.sidebar-collapsed .nav-link[data-tooltip]:focus-visible::after,
+.workspace-layout.sidebar-collapsed .nav-link[data-tooltip]:hover::after,
+.workspace-layout.sidebar-collapsed .nav-link[data-tooltip]:focus-visible::after {
   content: attr(data-tooltip);
   position: absolute;
   left: 48px;
@@ -2903,6 +3090,28 @@ kbd {
   margin-top: 0.5rem;
 }
 
+.setup-seed-option {
+  margin-top: 0.25rem;
+}
+
+.setup-checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: normal;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.setup-checkbox-label input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
 
 /* ── App Catalog ──────────────────────────────────────────────────────── */
 
@@ -4044,12 +4253,19 @@ kbd {
   width: 100%;
 }
 
-.event-log-header input.event-filter-input:focus,
-.event-filter-select:focus,
-.event-filter-date:focus {
+.event-log-header input.event-filter-input:focus:not(:focus-visible),
+.event-filter-select:focus:not(:focus-visible),
+.event-filter-date:focus:not(:focus-visible) {
   border-color: var(--color-accent);
   box-shadow: 0 0 0 2px var(--color-focus-shadow);
   outline: none;
+}
+
+.event-log-header input.event-filter-input:focus-visible,
+.event-filter-select:focus-visible,
+.event-filter-date:focus-visible {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-focus-shadow);
 }
 
 .event-log-header input.event-filter-input::placeholder {

@@ -93,21 +93,31 @@ class RootCollection(DAVCollection):
 
         return ModelCollection(member_path, self.environ, self._client, model_id=name)
 
-    # Read-only enforcement
+    # Read-only system projection enforcement
     def create_empty_resource(self, name: str):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        from app.vfs.auth import check_webdav_write_permission
+
+        check_webdav_write_permission(
+            self.environ,
+            projection_reason="Read-only system projection: creating files via WebDAV is not supported",
+        )
 
     def create_collection(self, name: str):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        from app.vfs.auth import check_webdav_write_permission
+
+        check_webdav_write_permission(
+            self.environ,
+            projection_reason="Read-only system projection: MKCOL is not supported",
+        )
 
     def handle_delete(self):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        raise DAVError(HTTP_FORBIDDEN, "Read-only system projection: DELETE is not supported")
 
     def handle_move(self, dest_path):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        raise DAVError(HTTP_FORBIDDEN, "Read-only system projection: MOVE is not supported")
 
     def handle_copy(self, dest_path, *, depth_infinity=None):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        raise DAVError(HTTP_FORBIDDEN, "Read-only system projection: COPY is not supported")
 
 
 class ModelCollection(DAVCollection):
@@ -165,21 +175,31 @@ class ModelCollection(DAVCollection):
             type_label=name,
         )
 
-    # Read-only enforcement
+    # Read-only system projection enforcement
     def create_empty_resource(self, name: str):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        from app.vfs.auth import check_webdav_write_permission
+
+        check_webdav_write_permission(
+            self.environ,
+            projection_reason="Read-only system projection: creating files via WebDAV is not supported",
+        )
 
     def create_collection(self, name: str):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        from app.vfs.auth import check_webdav_write_permission
+
+        check_webdav_write_permission(
+            self.environ,
+            projection_reason="Read-only system projection: MKCOL is not supported",
+        )
 
     def handle_delete(self):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        raise DAVError(HTTP_FORBIDDEN, "Read-only system projection: DELETE is not supported")
 
     def handle_move(self, dest_path):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        raise DAVError(HTTP_FORBIDDEN, "Read-only system projection: MOVE is not supported")
 
     def handle_copy(self, dest_path, *, depth_infinity=None):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        raise DAVError(HTTP_FORBIDDEN, "Read-only system projection: COPY is not supported")
 
 
 class TypeCollection(DAVCollection):
@@ -318,18 +338,28 @@ class TypeCollection(DAVCollection):
         """Return {"iri": ..., "label": ..., "type_iri": ...} or None."""
         return self._ensure_file_map().get(filename)
 
-    # Read-only enforcement
+    # Read-only system projection enforcement
     def create_empty_resource(self, name: str):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        from app.vfs.auth import check_webdav_write_permission
+
+        check_webdav_write_permission(
+            self.environ,
+            projection_reason="Read-only system projection: creating files via WebDAV is not supported",
+        )
 
     def create_collection(self, name: str):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        from app.vfs.auth import check_webdav_write_permission
+
+        check_webdav_write_permission(
+            self.environ,
+            projection_reason="Read-only system projection: MKCOL is not supported",
+        )
 
     def handle_delete(self):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        raise DAVError(HTTP_FORBIDDEN, "Read-only system projection: DELETE is not supported")
 
     def handle_move(self, dest_path):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        raise DAVError(HTTP_FORBIDDEN, "Read-only system projection: MOVE is not supported")
 
     def handle_copy(self, dest_path, *, depth_infinity=None):
-        raise DAVError(HTTP_FORBIDDEN, "Read-only filesystem")
+        raise DAVError(HTTP_FORBIDDEN, "Read-only system projection: COPY is not supported")

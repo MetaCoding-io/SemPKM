@@ -15,7 +15,7 @@ from app.dashboard.registry import BLOCK_REGISTRY, BlockTypeSpec, BlockRegistry
 
 
 class TestRegistration:
-    """All 6 built-in block types are registered correctly."""
+    """All 12 built-in block types are registered correctly."""
 
     EXPECTED_TYPES = {
         "view-embed",
@@ -28,9 +28,11 @@ class TestRegistration:
         "stat-card",
         "chart",
         "heading",
+        "kpi-progress",
+        "action-bar",
     }
 
-    def test_all_ten_types_registered(self):
+    def test_all_twelve_types_registered(self):
         assert set(BLOCK_REGISTRY.all_types()) == self.EXPECTED_TYPES
 
     def test_all_types_returns_sorted(self):
@@ -71,7 +73,7 @@ class TestRegistration:
 
     def test_all_specs_returns_all(self):
         specs = BLOCK_REGISTRY.all_specs()
-        assert len(specs) == 10
+        assert len(specs) == 12
         assert all(isinstance(s, BlockTypeSpec) for s in specs)
 
     def test_stat_card_spec(self):

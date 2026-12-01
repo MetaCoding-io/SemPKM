@@ -68,6 +68,13 @@ ui:
           - "demo"
         actionType: "dialog"
         fragment: "command-dialog"
+      - id: "open-test-app"
+        label: "Open Test App"
+        keywords:
+          - "test"
+          - "open"
+        actionType: "navigate"
+        path: "/main"
 
   objectRenderers:
     - type: "urn:sempkm:test:TestRenderedType"

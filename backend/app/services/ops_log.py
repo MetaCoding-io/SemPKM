@@ -24,17 +24,20 @@ RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
 RDFS_LABEL = "http://www.w3.org/2000/01/rdf-schema#label"
 XSD_DATETIME = "http://www.w3.org/2001/XMLSchema#dateTime"
 
-# PROV-O Starting Point terms
+# PROV-O Starting Point & Delegation terms
 PROV_ACTIVITY = "http://www.w3.org/ns/prov#Activity"
 PROV_STARTED_AT_TIME = "http://www.w3.org/ns/prov#startedAtTime"
 PROV_ENDED_AT_TIME = "http://www.w3.org/ns/prov#endedAtTime"
 PROV_WAS_ASSOCIATED_WITH = "http://www.w3.org/ns/prov#wasAssociatedWith"
 PROV_USED = "http://www.w3.org/ns/prov#used"
+PROV_ACTED_ON_BEHALF_OF = "http://www.w3.org/ns/prov#actedOnBehalfOf"
+PROV_HAD_PLAN = "http://www.w3.org/ns/prov#hadPlan"
 
 # SemPKM extension predicates
 SEMPKM_ACTIVITY_TYPE = "urn:sempkm:activityType"
 SEMPKM_STATUS = "urn:sempkm:status"
 SEMPKM_ERROR_MESSAGE = "urn:sempkm:errorMessage"
+SEMPKM_DELEGATED_BY = "urn:sempkm:delegatedBy"
 
 # Default system actor
 SYSTEM_ACTOR_IRI = "urn:sempkm:system"
@@ -96,6 +99,8 @@ class OperationsLogService:
         used_iris: list[str] | None = None,
         status: str | None = None,
         error_message: str | None = None,
+        acted_on_behalf_of: str | None = None,
+        had_plan: str | None = None,
     ) -> str:
         """Log a system activity as a prov:Activity.
 
@@ -108,6 +113,8 @@ class OperationsLogService:
             used_iris: List of resource IRIs that the activity used
             status: 'success' or 'failed' (omitted if None)
             error_message: Error description for failed activities
+            acted_on_behalf_of: Optional delegating user IRI (``prov:actedOnBehalfOf``)
+            had_plan: Optional behavior/grant IRI (``prov:hadPlan``)
 
         Returns:
             The activity IRI string.
@@ -125,6 +132,17 @@ class OperationsLogService:
             f"<{iri}> <{PROV_ENDED_AT_TIME}> {_dt(ended_at or now)} .",
             f"<{iri}> <{PROV_WAS_ASSOCIATED_WITH}> <{actor_iri}> .",
         ]
+
+        if acted_on_behalf_of:
+            triples.append(
+                f"<{actor_iri}> <{PROV_ACTED_ON_BEHALF_OF}> <{acted_on_behalf_of}> ."
+            )
+            triples.append(
+                f"<{iri}> <{SEMPKM_DELEGATED_BY}> <{acted_on_behalf_of}> ."
+            )
+
+        if had_plan:
+            triples.append(f"<{iri}> <{PROV_HAD_PLAN}> <{had_plan}> .")
 
         if used_iris:
             for used_iri in used_iris:
@@ -183,7 +201,7 @@ class OperationsLogService:
 
         sparql = (
             f"SELECT ?activity ?label ?activityType ?startedAt ?endedAt"
-            f" ?actor ?status ?errorMessage\n"
+            f" ?actor ?status ?errorMessage ?delegator ?plan\n"
             f"WHERE {{\n"
             f"  GRAPH <{OPS_LOG_GRAPH}> {{\n"
             f"    ?activity a <{PROV_ACTIVITY}> .\n"
@@ -194,6 +212,8 @@ class OperationsLogService:
             f"    ?activity <{PROV_WAS_ASSOCIATED_WITH}> ?actor .\n"
             f"    OPTIONAL {{ ?activity <{SEMPKM_STATUS}> ?status }}\n"
             f"    OPTIONAL {{ ?activity <{SEMPKM_ERROR_MESSAGE}> ?errorMessage }}\n"
+            f"    OPTIONAL {{ ?activity <{SEMPKM_DELEGATED_BY}> ?delegator }}\n"
+            f"    OPTIONAL {{ ?activity <{PROV_HAD_PLAN}> ?plan }}\n"
             f"    {filter_block}\n"
             f"  }}\n"
             f"}}\n"
@@ -223,7 +243,7 @@ class OperationsLogService:
         """
         sparql = (
             f"SELECT ?label ?activityType ?startedAt ?endedAt"
-            f" ?actor ?status ?errorMessage ?used\n"
+            f" ?actor ?status ?errorMessage ?used ?delegator ?plan\n"
             f"WHERE {{\n"
             f"  GRAPH <{OPS_LOG_GRAPH}> {{\n"
             f"    <{activity_iri}> a <{PROV_ACTIVITY}> .\n"
@@ -235,6 +255,8 @@ class OperationsLogService:
             f"    OPTIONAL {{ <{activity_iri}> <{SEMPKM_STATUS}> ?status }}\n"
             f"    OPTIONAL {{ <{activity_iri}> <{SEMPKM_ERROR_MESSAGE}> ?errorMessage }}\n"
             f"    OPTIONAL {{ <{activity_iri}> <{PROV_USED}> ?used }}\n"
+            f"    OPTIONAL {{ <{activity_iri}> <{SEMPKM_DELEGATED_BY}> ?delegator }}\n"
+            f"    OPTIONAL {{ <{activity_iri}> <{PROV_HAD_PLAN}> ?plan }}\n"
             f"  }}\n"
             f"}}"
         )
@@ -306,4 +328,6 @@ class OperationsLogService:
         d["actor"] = b["actor"]["value"]
         d["status"] = b.get("status", {}).get("value")
         d["error_message"] = b.get("errorMessage", {}).get("value")
+        d["delegator"] = b.get("delegator", {}).get("value")
+        d["plan"] = b.get("plan", {}).get("value")
         return d

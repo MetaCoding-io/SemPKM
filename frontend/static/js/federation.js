@@ -57,6 +57,10 @@
                 var count = Array.isArray(data) ? data.length : 0;
                 badge.textContent = count;
                 badge.style.display = count > 0 ? '' : 'none';
+                if (count > 0) {
+                    var inboxSection = badge.closest('details[data-panel-name="inbox"]');
+                    if (inboxSection) inboxSection.setAttribute('open', '');
+                }
             })
             .catch(function () {
                 // Silently ignore badge polling errors
