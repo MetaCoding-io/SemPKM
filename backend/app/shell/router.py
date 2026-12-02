@@ -13,6 +13,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
 
+from app._version import get_build_info
 from app.auth.dependencies import get_current_user
 from app.auth.models import User
 from app.config import settings
@@ -233,6 +234,7 @@ async def health_page(request: Request, user: User = Depends(get_current_user)):
     context = {
         "active_page": "health",
         "app_version": settings.app_version,
+        "build_info": get_build_info(settings.app_version),
         "smtp": {
             "configured": smtp_configured,
             "host": settings.smtp_host or "Not configured",

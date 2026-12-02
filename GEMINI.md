@@ -8,11 +8,14 @@ These rules apply automatically to every Antigravity session working in SemPKM (
   - **NEVER** commit directly to `main`, merge feature/agent branches directly into `main`, or push `main` unless the user explicitly asks for a production release (`develop` -> `main`).
 - **`develop` is the default integration branch.**
   - All new agent worktrees and feature branches MUST branch from `develop` (default in `scripts/worktree.py create`) and merge into `develop` first.
-- **Single-source SemVer versioning (`vX.Y.Z`):**
+- **Single-source SemVer versioning (`vX.Y.Z`) & live `develop` build stamp:**
   - Currently `2.7.0` (`v2.6` was tagged at `M042`; `v3.0.0` is reserved for Spatial Canvas v3.0 + Self-Adapting UI).
-  - Single source of truth: `backend/app/_version.py` (`__version__`) imported by `backend/app/config.py` (`Settings.app_version`), mirrored in `backend/pyproject.toml` and synced into `backend/uv.lock` (`cd backend && uv lock`), and exposed dynamically in Jinja templates via `app_version()` (displayed in the sidebar user menu + footer and `/health/`).
-- **Mandatory Tag & GitHub Release on `develop` -> `main` promotion:**
-  - Whenever promoting `develop` -> `main`: bump the version on `develop` (`_version.py`, `pyproject.toml`, `uv.lock`, `.meta/backlog.json` `release` block + `render_backlog.py`), merge `--no-ff` into `main`, create an annotated git tag (`git tag -a vX.Y.Z -m "SemPKM vX.Y.Z"`), push `git push origin main --follow-tags`, and publish a GitHub Release (`gh release create vX.Y.Z --target main --title "SemPKM vX.Y.Z — <headline>" --generate-notes`). See [`sempkm-agent-workflow`](.agents/skills/sempkm-agent-workflow/SKILL.md) Step 6.
+  - Single source of truth: `backend/app/_version.py` (`__version__`) imported by `backend/app/config.py` (`Settings.app_version`), mirrored in `backend/pyproject.toml` and synced into `backend/uv.lock` (`cd backend && uv lock`).
+  - Live `develop` / feature-branch stacks automatically stamp gitignored `backend/app/_build_meta.json` via `scripts/stamp_build_meta.py` (git hooks + `scripts/worktree.py`), so `get_build_info()` surfaces `vX.Y.Z-dev.<N>+<sha>` in the UI/API while keeping `Settings.app_version` strict SemVer (`vX.Y.Z` on `main`).
+- **Declarative PR Release Promotion (`develop` -> `main`):**
+  - Release bump intent lives in `.meta/release.json` (`"bump": "patch"|"minor"|"major"`, optional `"target_version": null|"X.Y.Z"`). Update via `python3 scripts/prepare_release.py --set-bump minor` (monotonic unless `--force`) or `--set-version X.Y.Z` when landing feature/breaking waves on `develop`.
+  - Opening or updating a `develop` -> `main` PR runs `.github/workflows/prepare-release.yml` (`scripts/prepare_release.py --apply`), which bumps `_version.py`, `pyproject.toml`, `uv.lock`, resets `.meta/release.json`, updates `.meta/backlog.json` + `.meta/MANAGER.md`, commits `chore(release): prepare vX.Y.Z` to `develop`, and posts a sticky release preview comment.
+  - Merging that PR into `main` triggers `.github/workflows/publish-release.yml`, which automatically creates annotated tag `vX.Y.Z` and publishes the GitHub Release (`gh release create --generate-notes`). See [`sempkm-agent-workflow`](.agents/skills/sempkm-agent-workflow/SKILL.md) Step 6.
 - **Keep local branches.**
   - Do **NOT** delete local feature/agent branches after merging (never pass `--delete-branch` to `scripts/worktree.py remove` and never run `git branch -d/-D`) unless the user explicitly asks. Local branches are kept to tie history back to AI conversations.
 - **Never touch user-owned local files.**

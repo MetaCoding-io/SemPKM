@@ -206,7 +206,10 @@ test.describe('Workspace Shell Density & Accessibility Polish', () => {
     expect(healthResp.ok()).toBeTruthy();
     const healthJson = await healthResp.json();
     expect(healthJson.version).toMatch(/^\d+\.\d+\.\d+/);
-    const expectedTag = `v${healthJson.version}`;
+    expect(healthJson.channel).toBe('dev');
+    expect(healthJson.display_version).toMatch(/^\d+\.\d+\.\d+-dev\.\d+\+[0-9a-f]{7,}/);
+    const displayTag = `v${healthJson.display_version || healthJson.version}`;
+    const compactTag = `v${healthJson.compact_version || healthJson.version}`;
 
     await ownerPage.goto(`${BASE_URL}/browser/`);
     await waitForWorkspace(ownerPage);
@@ -219,7 +222,7 @@ test.describe('Workspace Shell Density & Accessibility Polish', () => {
     }
     const sidebarVersion = ownerPage.getByTestId('sidebar-version');
     await expect(sidebarVersion).toBeVisible();
-    await expect(sidebarVersion).toHaveText(expectedTag);
+    await expect(sidebarVersion).toHaveText(compactTag);
 
     // 2. Collapse sidebar and verify compact pill hides cleanly while User Menu popover still shows full footer
     await ownerPage.keyboard.press('Alt+Shift+Backslash');
@@ -232,17 +235,17 @@ test.describe('Workspace Shell Density & Accessibility Polish', () => {
 
     const popoverVersion = popover.getByTestId('user-menu-version');
     await expect(popoverVersion).toBeVisible();
-    await expect(popoverVersion).toContainText(`SemPKM ${expectedTag}`);
+    await expect(popoverVersion).toContainText(`SemPKM ${displayTag}`);
 
     // 3. Clicking the footer navigates via htmx to /health/ and displays matching version in header, config table, and /api/health card
     await popoverVersion.click();
     await expect(ownerPage).toHaveURL(/\/health\/?$/);
     await expect(ownerPage.getByTestId('health-app-version')).toBeVisible({ timeout: 10000 });
-    await expect(ownerPage.getByTestId('health-app-version')).toContainText(`SemPKM ${expectedTag}`);
-    await expect(ownerPage.getByTestId('health-config-version')).toHaveText(expectedTag);
+    await expect(ownerPage.getByTestId('health-app-version')).toContainText(`SemPKM ${displayTag}`);
+    await expect(ownerPage.getByTestId('health-config-version')).toHaveText(displayTag);
 
     const apiVersion = ownerPage.locator('#health-data').getByTestId('health-api-version');
     await expect(apiVersion).toBeVisible({ timeout: 10000 });
-    await expect(apiVersion).toContainText(expectedTag);
+    await expect(apiVersion).toContainText(displayTag);
   });
 });

@@ -1,0 +1,143 @@
+name: Prepare Release on PR to main
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: prepare-release-${{ github.head_ref || 'manual' }}
+  cancel-in-progress: false
+
+jobs:
+  prepare-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Determine checkout mode
+        id: mode
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "can_push=true" >> "$GITHUB_OUTPUT"
+            echo "head_ref=develop" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.pull_request.head.repo.full_name }}" = "${{ github.repository }}" ] && [ "${{ github.head_ref }}" = "develop" ]; then
+            echo "can_push=true" >> "$GITHUB_OUTPUT"
+            echo "head_ref=${{ github.head_ref }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "can_push=false" >> "$GITHUB_OUTPUT"
+            echo "head_ref=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout PR head branch (writable)
+        if: steps.mode.outputs.can_push == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.mode.outputs.head_ref }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Checkout PR merge ref (read-only)
+        if: steps.mode.outputs.can_push != 'true'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch main and tags
+        run: git fetch origin main --tags
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Apply declarative release plan from .meta/release.json
+        if: steps.mode.outputs.can_push == 'true'
+        run: |
+          python3 scripts/prepare_release.py \
+            --base-ref origin/main \
+            --apply \
+            --summary-out /tmp/release-summary.md \
+            --json-out /tmp/release-result.json
+
+      - name: Check release plan (non-develop PR)
+        if: steps.mode.outputs.can_push != 'true'
+        run: |
+          python3 scripts/prepare_release.py \
+            --base-ref origin/main \
+            --check \
+            --summary-out /tmp/release-summary.md \
+            --json-out /tmp/release-result.json
+
+      - name: Verify uv.lock, backlog views, and release tests
+        run: |
+          cd backend && uv lock --check && cd ..
+          python3 scripts/render_backlog.py --check
+          uv run --project backend --extra dev --frozen pytest \
+            backend/tests/test_version_consistency.py \
+            backend/tests/test_render_backlog.py \
+            backend/tests/test_release_automation.py -q
+
+      - name: Commit and push release prep commit to develop
+        if: steps.mode.outputs.can_push == 'true'
+        env:
+          HEAD_REF: ${{ steps.mode.outputs.head_ref }}
+        run: |
+          CHANGED=$(python3 -c 'import json; print("true" if json.load(open("/tmp/release-result.json"))["changed"] else "false")')
+          TARGET=$(python3 -c 'import json; print(json.load(open("/tmp/release-result.json"))["target_version"])')
+          if [ "$CHANGED" = "true" ] && [ -n "$(git status --porcelain)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add \
+              backend/app/_version.py \
+              backend/pyproject.toml \
+              backend/uv.lock \
+              .meta/release.json \
+              .meta/backlog.json \
+              .meta/MANAGER.md \
+              .meta/dashboard.html
+            git commit -m "chore(release): prepare v${TARGET}"
+            git push origin "HEAD:${HEAD_REF}"
+          else
+            echo "No release bump changes needed (already prepared at v${TARGET})."
+          fi
+
+      - name: Post or update sticky release preview comment on PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('/tmp/release-summary.md', 'utf8');
+            const marker = '<!-- sempkm-release-preview -->';
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number,
+              per_page: 100,
+            });
+            const existing = comments.find((c) => (c.body || '').includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner,
+                repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number,
+                body,
+              });
+            }

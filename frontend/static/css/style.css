@@ -1355,7 +1355,7 @@ pre.json-output {
 .user-popover {
   position: fixed;
   inset: auto auto 52px 8px;
-  width: 220px;
+  width: 252px;
   margin: 0;
   border: 1px solid var(--color-border);
   border-radius: 6px;
@@ -1467,11 +1467,16 @@ pre.json-output {
 
 .popover-version-label {
   font-family: var(--font-mono);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .popover-version-link {
   color: var(--color-accent);
   font-weight: 500;
+  flex-shrink: 0;
 }
 
 /* Collapsed sidebar: hide text, center icons */

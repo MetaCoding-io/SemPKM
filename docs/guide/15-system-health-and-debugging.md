@@ -6,11 +6,11 @@ SemPKM provides built-in tools for monitoring system health, inspecting your dat
 
 ### The Health Page
 
-The Health page gives you an at-a-glance overview of your SemPKM instance's operational status and running platform version. Access it by clicking the **`SemPKM v2.7.0` → Health** footer inside the lower-left User Menu popover, by clicking **Health Check** in the Developer sidebar section (when Developer Mode is enabled), or by navigating directly to `/health/`.
+The Health page gives you an at-a-glance overview of your SemPKM instance's operational status and running platform version. Access it by clicking the **`SemPKM v2.7.0` → Health** footer inside the lower-left User Menu popover (integration checkouts append `-dev.<N>+<sha>`, e.g., `SemPKM v2.7.0-dev.7+4c49de16`), by clicking **Health Check** in the Developer sidebar section (when Developer Mode is enabled), or by navigating directly to `/health/`.
 
 <!-- Screenshot: Health page showing the header version badge, Service Status card, Data Stores card, and Email (SMTP) card -->
 
-The header displays the running platform version badge (`SemPKM v2.7.0`), and the page body is organized into three cards:
+The header displays the running platform version badge (`SemPKM v2.7.0` on tagged `main` releases, or `SemPKM v2.7.0-dev.<N>+<sha>` on integration builds), and the page body is organized into three cards:
 
 #### Service Status
 
@@ -20,7 +20,7 @@ This card queries the API health endpoint on page load and displays:
 - **Service list** -- Each service shows a colored status dot and its current state:
   - **api** -- Always "up" if you can see the page (since the page is served by the API).
   - **triplestore** -- "up" if the RDF4J triplestore responds to health probes, "down" if it cannot be reached.
-- **Version** -- The live SemPKM API version returned by `/api/health` (e.g., `v2.7.0`).
+- **Version** -- The live SemPKM build display version returned by `/api/health` (e.g., `v2.7.0` on `main`, or `v2.7.0-dev.<N>+<sha>` on `develop`).
 
 #### Data Stores
 
@@ -30,7 +30,7 @@ This card shows static configuration information for the application and its two
 
 | Field | Description |
 |---|---|
-| Version | Running SemPKM platform version (e.g., `v2.7.0`) |
+| Version | Running SemPKM platform version (clean `v2.7.0` on `main` releases; `v2.7.0-dev.<N>+<sha>` on integration builds) |
 
 **Auth Database:**
 

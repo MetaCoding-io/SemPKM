@@ -45,8 +45,9 @@ SemPKM/
 ├── docs/guide/                    # User guide (50+ markdown chapters + HTML viewer)
 ├── docs/research/                 # Architecture & domain research notes
 ├── e2e/                           # Playwright E2E tests (tests/, fixtures/, helpers/, scripts/)
-├── scripts/                       # Dev utilities (worktree.py, render_backlog.py, ...)
-├── .meta/                         # Active AI manager backlog & dashboard (backlog.json, MANAGER.md, dashboard.html)
+├── scripts/                       # Dev utilities (worktree.py, render_backlog.py, prepare_release.py, stamp_build_meta.py, ...)
+├── .github/workflows/             # CI release automation (prepare-release.yml on PRs, publish-release.yml on main)
+├── .meta/                         # Active AI manager backlog & release state (backlog.json, release.json, MANAGER.md, dashboard.html)
 ├── .gsd/                          # Historical OpenGSD milestones (M001–M056, complete) & design docs
 ├── docker-compose.yml             # Dev stack (see Docker Stacks below for the others)
 ├── docker-compose.{test,test-ollama,demo,cloud,federation-test}.yml
@@ -64,7 +65,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 | Module | Purpose |
 |--------|---------|
 | `main` | App factory, lifespan startup, router registration, deferred starter model/seed orchestration |
-| `config` | Single-source SemVer in `_version.py` (`__version__`) + Pydantic BaseSettings (`env` > `data/.instance-config.json` > defaults) |
+| `config` | Single-source SemVer + git build metadata in `_version.py` (`__version__`, `get_build_info()`) + Pydantic BaseSettings (`env` > `data/.instance-config.json` > defaults) |
 | `dependencies` | FastAPI DI functions (pull from `app.state`) |
 | `db` | SQLAlchemy engine, async session, Base model |
 | `rdf` | IRI minting, JSON-LD parsing, namespace definitions |

@@ -1,0 +1,6 @@
+#!/bin/bash
+# Auto-refresh backend/app/_build_meta.json after local commits.
+REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+if [ -f "$REPO_ROOT/scripts/stamp_build_meta.py" ]; then
+  python3 "$REPO_ROOT/scripts/stamp_build_meta.py" --repo "$REPO_ROOT" --quiet 2>/dev/null || true
+fi

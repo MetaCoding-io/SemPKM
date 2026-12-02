@@ -115,27 +115,29 @@ git push origin develop
 ./scripts/worktree.py up my-feature --seed
 ```
 
-### 7. Promoting `develop` to `main` (Version Bump, Annotated Tag & GitHub Release)
-Only perform this workflow when the user explicitly requests a production release (`develop` → `main` for `colossus`):
-```bash
-# 1. Bump SemVer on develop (single source of truth in backend/app/_version.py)
-#    Update backend/app/_version.py, backend/pyproject.toml, backend/uv.lock (uv lock),
-#    and .meta/backlog.json ("release" block) -> python3 scripts/render_backlog.py
+### 7. Promoting `develop` to `main` (Declarative PR Automation & Releases)
+Release promotion is driven by `.meta/release.json` and two GitHub Actions workflows (so parallel worker branches never bump `_version.py` or `uv.lock`):
 
-# 2. Merge develop into main, cut annotated SemVer tag, and push both
-cd /home/james/Code/SemPKM
-git checkout main
-git pull --ff-only origin main
-git merge --no-ff develop -m "Release vX.Y.Z: promote develop to main for colossus"
-git tag -a vX.Y.Z -m "SemPKM vX.Y.Z"
-git push origin main --follow-tags
-
-# 3. Publish the GitHub Release and switch back to develop
-gh release create vX.Y.Z --target main \
-  --title "SemPKM vX.Y.Z — <headline>" \
-  --generate-notes
-git checkout develop
-```
+1. **Declare bump intent on `develop`** as waves/features land:
+   ```bash
+   python3 scripts/prepare_release.py --set-bump minor    # monotonic unless --force
+   # or explicit milestone jump:
+   python3 scripts/prepare_release.py --set-version 3.0.0
+   ```
+2. **Open a PR `develop` → `main` on GitHub:**
+   - `.github/workflows/prepare-release.yml` resolves the next SemVer against `main`, runs `scripts/prepare_release.py --apply`, verifies `uv lock --check`, `render_backlog.py --check`, and tests, pushes `chore(release): prepare vX.Y.Z` to `develop` (avoiding `main` divergence), and updates a sticky PR preview comment.
+   - *(On local `develop` and worktrees, `.githooks/post-*` and `scripts/worktree.py` run `scripts/stamp_build_meta.py` to display `vX.Y.Z-dev.<N>+<sha>` in the UI and `/api/health`.)*
+3. **Merge the PR into `main`:**
+   - `.github/workflows/publish-release.yml` automatically creates annotated tag `vX.Y.Z` on `main` and publishes the GitHub Release (`gh release create vX.Y.Z --generate-notes`).
+4. *(Manual CLI fallback if releasing without GitHub Actions PR merge)*:
+   ```bash
+   python3 scripts/prepare_release.py --base-ref origin/main --apply
+   git add backend/app/_version.py backend/pyproject.toml backend/uv.lock .meta/ && git commit -m "chore(release): prepare vX.Y.Z"
+   git checkout main && git pull --ff-only origin main && git merge --no-ff develop -m "Release vX.Y.Z"
+   git tag -a vX.Y.Z -m "SemPKM vX.Y.Z" && git push origin main --follow-tags
+   gh release create vX.Y.Z --target main --title "SemPKM vX.Y.Z" --generate-notes
+   git checkout develop
+   ```
 
 ## Rules for Parallel Agents
 
