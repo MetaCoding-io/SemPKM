@@ -9,11 +9,12 @@
 | Metric | Value | Notes |
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
-| **Active Backlog Items** | **22** open · **0** in progress · **73** done | P0: 0, P1: 6, P2: 8, P3: 8 |
+| **Platform Version & Releases** | **v2.7.0** (last tag: `v2.6`, GH Releases: `0`) | Cut annotated tag v2.7.0 & publish first GitHub Release on next develop -> main promotion (v3.0.0 reserved for Spatial Canvas v3.0 + Adaptive UI) |
+| **Active Backlog Items** | **23** open · **0** in progress · **74** done | P0: 0, P1: 7, P2: 8, P3: 8 |
 | **Tracked Open GitHub Issues** | **1** | Just-in-time issues opened when dispatching unfiled items |
-| **TOUR.md Walkthrough** | **60 / 203** (30%) | 143 unchecked across remaining sections |
+| **TOUR.md Walkthrough** | **60 / 204** (29%) | 144 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
-| **Last Synced** | `2026-11-30` | Integration: `develop` · Prod: `main` |
+| **Last Synced** | `2026-12-01` | Integration: `develop` · Prod: `main` |
 
 ## Parallel Execution Lanes
 
@@ -21,7 +22,7 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 
 | Lane | State | File Ownership | Active Queue | Top Next Candidates |
 |---|---|---|---|---|
-| `setup-infra` | 🟢 Free | Setup wizard, startup seed hooks, docker-compose, auth bootstrap | 0 | — |
+| `setup-infra` | 🟢 Free | Setup wizard, startup seed hooks, docker-compose, auth bootstrap | 1 | `P1` GEMINI.md §1 · sempkm-agent-workflow Step 6: Cut SemPKM v2.7.0 Annotated Git Tag & First GitHub Release |
 | `app-sdk` | 🟢 Free | backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/ | 0 | — |
 | `backend-rdf` | 🟢 Free | backend/app/services/validation.py, backend/app/models/, models/, importers | 1 | `P1` docs/research/self-adapting-interfaces-research.md: Self-Adapting UI Phase 0: Spec Validator Oracle, Provenanc |
 | `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 0 | — |
@@ -39,7 +40,7 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 
 _No active items._
 
-### P1 — High-ROI UX, Research Workflow & QA Pass (6)
+### P1 — High-ROI UX, Research Workflow & QA Pass (7)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
@@ -47,6 +48,7 @@ _No active items._
 | ⚪ Open | `docs/research/self-adapting-interfaces-research.md` | `backend-rdf` | **Self-Adapting UI Phase 0: Spec Validator Oracle, Provenance/Revert, View Telemetry & Model-Edit Benchmark** | Dispatch in Wave 12 (backend-rdf / shacl-forms lane) |
 | ⚪ Open | `TOUR Pre-flight, Sec 1–23` | `docs-hygiene` | **Complete interactive walkthrough checks across TOUR.md (including Waves 3–11 features)** | Active next step: run interactive QA walkthrough in dedicated TOUR session & commit findings |
 | ⚪ Open | `WORKSPACE-UI-POLISH Part 2 + Gap Analysis` | `research-pkm` | **PKM Capture Inbox Triage & CodeMirror 6 '/' Slash Commands (Tier 1)** | Dispatch in Wave 12 (research-pkm lane) |
+| ⚪ Open | `GEMINI.md §1 · sempkm-agent-workflow Step 6` | `setup-infra` | **Cut SemPKM v2.7.0 Annotated Git Tag & First GitHub Release on Next develop -> main Promotion** | Execute during next explicit develop -> main promotion |
 | ⚪ Open | `docs/research/spatial-canvas-ng.md §2.3, NG-0` | `views-graph` | **Spatial Canvas v3.0 Hardening (v3.0-0): Fix 7 confirmed Canvas 2.1 data-loss/scale defects & input ergonomics** | Dispatch in Wave 12 before any v3.0-1+ canvas feature work |
 | ⚪ Open | `WORKSPACE-UI-POLISH Part 1` | `workspace-shell` | **Workspace UI Tightening Pass: Close remaining 11 Part 1 polish & leakage stragglers** | Merge with any new TOUR.md UI complaints and dispatch in Wave 12 |
 
@@ -76,7 +78,7 @@ _No active items._
 | ⚪ Open | `docs/research/web-components-for-mental-models.md` | `views-graph` | **Web Components / Custom Renderers packaged inside Mental Models** | Future extensibility epic |
 | ⏸ Deferred | `reports/Memory palace mode design research.md` | `views-graph` | **2D Memory Palace Mode (models/palace/ + apps/palace/ furnished rooms, locus pinning & recall walks)** | Deferred (lowest priority — revisit after core roadmap) |
 
-### Completed Since Transition (73)
+### Completed Since Transition (74)
 
 - ✅ [GH #68](https://github.com/MetaCoding-io/SemPKM/issues/68) — Setup wizard refuses instance configuration on every fresh install
 - ✅ [GH #69](https://github.com/MetaCoding-io/SemPKM/issues/69) — Basic PKM starter auto-installs seed data before setup wizard runs
@@ -151,6 +153,7 @@ _No active items._
 - ✅ [GH #106 · Wave 7 Follow-up](https://github.com/MetaCoding-io/SemPKM/issues/106) — Scope timeline.js event listeners per-panel & align legacy test_basic_pkm / test_model_refresh assertions
 - ✅ [GH #107 · Wave 8 Audit](https://github.com/MetaCoding-io/SemPKM/issues/107) — Migrate 20-vfs-explorer & 24-tag-hierarchy E2E specs off deprecated #explorer-mode-select
 - ✅ [GH #111 · Website & Guide GUI Refresh](https://github.com/MetaCoding-io/SemPKM/issues/111) — Refresh User Guide & Website (docs/index.html) screenshots to showcase Waves 3–8 GUIs
+- ✅ [GH #127](https://github.com/MetaCoding-io/SemPKM/issues/127) — Version 2.7.0 single-source-of-truth, UI version display (User Menu & Health View), and GitHub Release process
 
 ## TOUR.md Walkthrough Coverage
 
@@ -159,7 +162,7 @@ _No active items._
 | Pre-flight | 0 | 4 | 0% |
 | 1. Mental Model Management | 8 | 5 | 62% |
 | 2. Object CRUD | 13 | 5 | 72% |
-| 3. Workspace & Navigation | 14 | 7 | 67% |
+| 3. Workspace & Navigation | 14 | 8 | 64% |
 | 4. Views & Data Browsing | 11 | 6 | 65% |
 | 5. Business Planning Renderers | 5 | 3 | 62% |
 | 6. Spatial Canvas | 9 | 5 | 64% |
@@ -192,3 +195,4 @@ _No active items._
 2. **Docs Sync (Required):** Update applicable user guides (`docs/guide/*.md`), marketing/walkthrough docs, `CODEBASE.md`, and `TOUR.md` in the same branch.
 3. **E2E & Regression Gate (Required):** Add/update `pytest` + Playwright E2E specs for new/changed behavior, run strict CSP + CSS token + E2E checks against the worktree stack (`source .env`).
 4. **Closeout:** Merge `--no-ff` into `develop` (never `main`), tear down worktree (keeping local branch), close the GitHub issue with a structured summary (Changes, Docs Updated, Tests/E2E), then update `.meta/backlog.json` on `develop` and run `python3 scripts/render_backlog.py --sync-gh`.
+5. **Production Release (`develop` → `main`):** Bump `backend/app/_version.py` + `backend/pyproject.toml` (`uv lock`), merge `--no-ff` into `main`, create annotated tag `vX.Y.Z`, push `--follow-tags`, and publish a GitHub Release (`gh release create vX.Y.Z`).

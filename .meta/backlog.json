@@ -4,7 +4,13 @@
   "repo": "MetaCoding-io/SemPKM",
   "integration_branch": "develop",
   "production_branch": "main",
-  "last_synced": "2026-11-30",
+  "last_synced": "2026-12-01",
+  "release": {
+    "current_version": "2.7.0",
+    "last_git_tag": "v2.6",
+    "github_releases_published": 0,
+    "next_release_action": "Cut annotated tag v2.7.0 & publish first GitHub Release on next develop -> main promotion (v3.0.0 reserved for Spatial Canvas v3.0 + Adaptive UI)"
+  },
   "lanes": {
     "setup-infra": {
       "label": "Setup & Infra",
@@ -1117,6 +1123,20 @@
       "next_action": "Done in daccf1c7"
     },
     {
+      "id": "ui-version-and-release-process",
+      "priority": "P1",
+      "status": "done",
+      "source": "GitHub",
+      "ref": "GH #127",
+      "gh_issue": 127,
+      "area": "Workspace Shell",
+      "lane": "workspace-shell",
+      "branch": "agent/version-display-and-release-process",
+      "title": "Version 2.7.0 single-source-of-truth, UI version display (User Menu & Health View), and GitHub Release process",
+      "note": "Added backend/app/_version.py (__version__ = '2.7.0') wired to Settings.app_version, pyproject.toml, uv.lock, and Jinja global app_version(); displayed v2.7.0 pill in #sidebar-user-area, clickable SemPKM v2.7.0 -> Health footer in #user-popover, and version badges in /health/; codified main tag + GitHub Release procedure in harness docs.",
+      "next_action": "Done in 6481624b"
+    },
+    {
       "id": "ui-tightening-pass",
       "priority": "P1",
       "status": "open",
@@ -1367,6 +1387,20 @@
       "title": "Beta Cohort Onboarding & Customer Discovery Loop (.marketing/ Kit + Cohort Tracking)",
       "note": "Track outbound beta cohorts, discovery interview notes, and complaint-corpus tags from .marketing/ (customer-discovery-interview-kit.md, recruiting-candidates.md, pkm-complaint-corpus.csv) inside the beta-community lane alongside docs feedback.",
       "next_action": "Activate when recruiting external beta cohort"
+    },
+    {
+      "id": "release-v2-7-0-tag-and-gh-release",
+      "priority": "P1",
+      "status": "open",
+      "source": "Process",
+      "ref": "GEMINI.md §1 · sempkm-agent-workflow Step 6",
+      "gh_issue": null,
+      "area": "Setup / Infra",
+      "lane": "setup-infra",
+      "branch": null,
+      "title": "Cut SemPKM v2.7.0 Annotated Git Tag & First GitHub Release on Next develop -> main Promotion",
+      "note": "MetaCoding-io/SemPKM has git tags v1.0–v2.6 (v2.6 at M042) and 0 GitHub Releases. On the next user-approved promotion of develop -> main, tag main as v2.7.0 and publish the inaugural GitHub Release summarizing M043–M056, Stages 0–5, and Waves 1–12+ (reserving v3.0.0 for Spatial Canvas v3.0 + Self-Adapting UI).",
+      "next_action": "Execute during next explicit develop -> main promotion"
     },
     {
       "id": "zz-memory-palace",

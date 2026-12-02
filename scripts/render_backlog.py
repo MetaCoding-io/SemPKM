@@ -194,6 +194,11 @@ def compute_stats(data: dict[str, Any], tour_sections: list[list[Any]]) -> dict[
 def render_manager_md(data: dict[str, Any], tour_sections: list[list[Any]]) -> str:
     stats = compute_stats(data, tour_sections)
     repo = data.get("repo", "MetaCoding-io/SemPKM")
+    release = data.get("release", {})
+    rel_ver = release.get("current_version", "0.0.0")
+    last_tag = release.get("last_git_tag", "none")
+    gh_rel_cnt = release.get("github_releases_published", 0)
+    next_rel = release.get("next_release_action", "—")
     lines: list[str] = [
         "# SemPKM — AI Project Manager & Unified Backlog",
         "",
@@ -206,6 +211,7 @@ def render_manager_md(data: dict[str, Any], tour_sections: list[list[Any]]) -> s
         "| Metric | Value | Notes |",
         "|---|---|---|",
         f"| **OpenGSD Milestones** | **{stats['milestones_count']} / {stats['milestones_count']}** (100%) | M001–M056 + Stages 0–5 complete |",
+        f"| **Platform Version & Releases** | **v{rel_ver}** (last tag: `{last_tag}`, GH Releases: `{gh_rel_cnt}`) | {next_rel} |",
         f"| **Active Backlog Items** | **{len(stats['active_items'])}** open · **{len(stats['in_progress'])}** in progress · **{len(stats['done_items'])}** done | P0: {len(stats['by_priority']['P0'])}, P1: {len(stats['by_priority']['P1'])}, P2: {len(stats['by_priority']['P2'])}, P3: {len(stats['by_priority']['P3'])} |",
         f"| **Tracked Open GitHub Issues** | **{stats['open_gh_count']}** | Just-in-time issues opened when dispatching unfiled items |",
         f"| **TOUR.md Walkthrough** | **{stats['tour_done']} / {stats['tour_total']}** ({stats['tour_pct']}%) | {stats['tour_open']} unchecked across remaining sections |",
@@ -304,6 +310,7 @@ def render_manager_md(data: dict[str, Any], tour_sections: list[list[Any]]) -> s
         "2. **Docs Sync (Required):** Update applicable user guides (`docs/guide/*.md`), marketing/walkthrough docs, `CODEBASE.md`, and `TOUR.md` in the same branch.",
         "3. **E2E & Regression Gate (Required):** Add/update `pytest` + Playwright E2E specs for new/changed behavior, run strict CSP + CSS token + E2E checks against the worktree stack (`source .env`).",
         "4. **Closeout:** Merge `--no-ff` into `develop` (never `main`), tear down worktree (keeping local branch), close the GitHub issue with a structured summary (Changes, Docs Updated, Tests/E2E), then update `.meta/backlog.json` on `develop` and run `python3 scripts/render_backlog.py --sync-gh`.",
+        "5. **Production Release (`develop` → `main`):** Bump `backend/app/_version.py` + `backend/pyproject.toml` (`uv lock`), merge `--no-ff` into `main`, create annotated tag `vX.Y.Z`, push `--follow-tags`, and publish a GitHub Release (`gh release create vX.Y.Z`).",
         "",
     ])
     return "\n".join(lines)
@@ -317,6 +324,10 @@ def _json_for_script(obj: Any) -> str:
 def render_dashboard_html(data: dict[str, Any], tour_sections: list[list[Any]]) -> str:
     stats = compute_stats(data, tour_sections)
     repo = data.get("repo", "MetaCoding-io/SemPKM")
+    release = data.get("release", {})
+    rel_ver = str(release.get("current_version", "0.0.0"))
+    last_tag = str(release.get("last_git_tag", "none"))
+    gh_rel_cnt = str(release.get("github_releases_published", 0))
 
     js_items = []
     for it in data.get("items", []):
@@ -625,6 +636,7 @@ def render_dashboard_html(data: dict[str, Any], tour_sections: list[list[Any]]) 
       </p>
     </div>
     <div class="summary-meta">
+      <div><strong>Version:</strong> <code>v{html.escape(rel_ver)}</code> · <strong>Last Tag:</strong> <code>{html.escape(last_tag)}</code> · <strong>GH Releases:</strong> <code>{html.escape(gh_rel_cnt)}</code></div>
       <div><strong>Integration:</strong> <code>{html.escape(data.get("integration_branch", "develop"))}</code> · <strong>Prod:</strong> <code>{html.escape(data.get("production_branch", "main"))}</code></div>
       <div><strong>Last synced:</strong> <code>{html.escape(data.get("last_synced", "unknown"))}</code></div>
     </div>
