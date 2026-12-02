@@ -97,6 +97,7 @@ Wave 6 (GH #72): Admin UI (Available Models, Marketplace, Install from path) and
 - [ ] **3.19** **Daily Notes** (`Alt+D`, Workspace Home / Explorer button, and `<` / `>` prev/next day header arrows on journal notes, `GH #81`)
 - [ ] **3.20** **PKM Linking, Transclusion & Unlinked Mentions** (type `[[` in editor for autocomplete + inline **"Create Note"** + body-to-RDF edge sync on save; `![[Note Title]]` inline transclusion; ~200-char hover preview on `.ref-pill`; right-pane **RELATIONS → Unlinked Mentions** one-click **Link**, `GH #83`)
 - [ ] **3.21** **Markdown Editor Image Drag-and-Drop & Clipboard Paste** (drop/paste PNG/JPEG/GIF/WebP into editor → `![Uploading ...]()` → authenticated `/browser/attachments/...` inline image, `GH #119`)
+- [ ] **3.22** **Version Display in User Menu & System Health View** (lower-left user menu / `#user-popover` footer shows `SemPKM v2.7.0` and links to `/health/`, where header badge, Application table row, and `/api/health` Service Status card all report `v2.7.0`, `GH #127`)
 
 **Notes:**
 ```

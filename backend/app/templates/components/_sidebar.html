@@ -155,10 +155,12 @@
             </div>
         </div>
     </nav>
+    {% set _ver = app_version() if app_version is defined else '2.7.0' %}
     <div class="sidebar-user" id="sidebar-user-area">
         <button popovertarget="user-popover" class="user-area-btn" aria-haspopup="menu" aria-controls="user-popover" aria-expanded="false" aria-label="User menu and workspace profiles">
             <span class="user-avatar" id="user-avatar"></span>
             <span class="user-name">{{ (user.display_name or user.email or 'User') if user is defined else 'User' }}</span>
+            <span class="sidebar-version-pill" data-testid="sidebar-version">v{{ _ver }}</span>
         </button>
     </div>
 </aside>
@@ -231,4 +233,12 @@
         <i data-lucide="log-out" class="popover-icon"></i>
         <span>Log out</span>
     </button>
+    <div class="popover-divider"></div>
+    <a href="/health/" class="popover-version-footer" data-testid="user-menu-version"
+       data-action="hide-popover" data-popover-id="user-popover"
+       hx-get="/health/" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true"
+       title="View System Health &amp; Version Details">
+        <span class="popover-version-label">SemPKM v{{ _ver }}</span>
+        <span class="popover-version-link">Health &rarr;</span>
+    </a>
 </div>

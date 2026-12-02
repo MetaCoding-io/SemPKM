@@ -11,6 +11,8 @@ import os
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app._version import __version__
+
 _config_logger = logging.getLogger(__name__)
 
 
@@ -24,7 +26,7 @@ class Settings(BaseSettings):
     triplestore_url: str = "http://triplestore:8080/rdf4j-server"
     repository_id: str = "sempkm"
     base_namespace: str = "https://example.org/data/"
-    app_version: str = "2.6.0"
+    app_version: str = __version__
 
     # SQL database (SQLite for local, PostgreSQL for cloud)
     database_url: str = "sqlite+aiosqlite:///./data/sempkm.db"

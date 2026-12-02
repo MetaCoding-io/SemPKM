@@ -4,8 +4,12 @@
 {% block title %}SemPKM - Health Check{% endblock %}
 
 {% block content %}
+{% set _ver = app_version if app_version is string else (app_version() if app_version is defined else '2.7.0') %}
 <div class="health-page">
-    <h1>System Health</h1>
+    <div class="health-page-header">
+        <h1>System Health</h1>
+        <span class="health-version-badge" data-testid="health-app-version">SemPKM v{{ _ver }}</span>
+    </div>
 
     <div class="health-grid">
         <div class="card">
@@ -22,7 +26,14 @@
             <h2>Data Stores</h2>
             <table class="config-table">
                 <tr>
-                    <td colspan="2"><strong>Auth Database</strong></td>
+                    <td colspan="2"><strong>Application</strong></td>
+                </tr>
+                <tr>
+                    <td class="config-label">Version</td>
+                    <td><code data-testid="health-config-version">v{{ _ver }}</code></td>
+                </tr>
+                <tr>
+                    <td colspan="2" style="padding-top: 0.75rem;"><strong>Auth Database</strong></td>
                 </tr>
                 <tr>
                     <td class="config-label">Engine</td>
@@ -85,27 +96,42 @@
 </div>
 
 <script>
-    document.body.addEventListener('htmx:beforeSwap', function(event) {
-        if (event.detail.pathInfo && event.detail.pathInfo.requestPath === '/api/health') {
-            try {
-                var data = JSON.parse(event.detail.xhr.responseText);
-                var statusClass = data.status === 'healthy' ? 'status-healthy' : 'status-degraded';
-                var html = '<p>Overall: <span class="' + statusClass + '">' + data.status.toUpperCase() + '</span></p>';
-                html += '<ul class="service-list">';
-                for (var name in data.services) {
-                    var svcStatus = data.services[name];
-                    var dotClass = svcStatus === 'up' ? 'up' : 'down';
-                    html += '<li><span class="status-dot ' + dotClass + '"></span>';
-                    html += '<span class="service-name">' + name + '</span>';
-                    html += '<span>' + svcStatus + '</span></li>';
-                }
-                html += '</ul>';
-                html += '<p class="version-info">Version: ' + data.version + '</p>';
-                event.detail.serverResponse = html;
-            } catch (e) {
-                event.detail.serverResponse = '<div class="error-box">Failed to parse health data</div>';
-            }
+    (function() {
+        if (window.__sempkmHealthSwapBound) return;
+        window.__sempkmHealthSwapBound = true;
+
+        function escHtml(value) {
+            return String(value)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
         }
-    });
+
+        document.body.addEventListener('htmx:beforeSwap', function(event) {
+            if (event.detail.pathInfo && event.detail.pathInfo.requestPath === '/api/health') {
+                try {
+                    var data = JSON.parse(event.detail.xhr.responseText);
+                    var rawStatus = String(data.status || 'degraded');
+                    var statusClass = rawStatus === 'healthy' ? 'status-healthy' : 'status-degraded';
+                    var html = '<p>Overall: <span class="' + statusClass + '">' + escHtml(rawStatus.toUpperCase()) + '</span></p>';
+                    html += '<ul class="service-list">';
+                    for (var name in data.services) {
+                        var svcStatus = String(data.services[name]);
+                        var dotClass = svcStatus === 'up' ? 'up' : 'down';
+                        html += '<li><span class="status-dot ' + dotClass + '"></span>';
+                        html += '<span class="service-name">' + escHtml(name) + '</span>';
+                        html += '<span>' + escHtml(svcStatus) + '</span></li>';
+                    }
+                    html += '</ul>';
+                    var rawVer = String(data.version || '').replace(/^v/, '');
+                    html += '<p class="version-info" data-testid="health-api-version">Version: <code>v' + escHtml(rawVer) + '</code></p>';
+                    event.detail.serverResponse = html;
+                } catch (e) {
+                    event.detail.serverResponse = '<div class="error-box">Failed to parse health data</div>';
+                }
+            }
+        });
+    })();
 </script>
 {% endblock %}

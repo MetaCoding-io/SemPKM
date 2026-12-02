@@ -33,7 +33,7 @@ test.describe('Health Check', () => {
     // 4. Version info
     expect(data.version).toBeDefined();
     expect(typeof data.version).toBe('string');
-    expect(data.version.length).toBeGreaterThan(0);
+    expect(data.version).toMatch(/^\d+\.\d+\.\d+/);
 
     // 5. Verify no auth is required — make a second request
     //    with a fresh context (no cookies, no headers)

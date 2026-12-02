@@ -232,6 +232,7 @@ async def health_page(request: Request, user: User = Depends(get_current_user)):
         db_engine = db_scheme
     context = {
         "active_page": "health",
+        "app_version": settings.app_version,
         "smtp": {
             "configured": smtp_configured,
             "host": settings.smtp_host or "Not configured",
