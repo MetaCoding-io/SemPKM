@@ -25,9 +25,27 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BACKLOG_JSON = REPO_ROOT / ".meta" / "backlog.json"
+RELEASE_JSON = REPO_ROOT / ".meta" / "release.json"
 MANAGER_MD = REPO_ROOT / ".meta" / "MANAGER.md"
 DASHBOARD_HTML = REPO_ROOT / ".meta" / "dashboard.html"
 TOUR_MD = REPO_ROOT / "TOUR.md"
+
+
+def read_release_rule() -> str:
+    """Return human-readable next PR bump rule from ``.meta/release.json``."""
+    if not RELEASE_JSON.exists():
+        return "bump=patch"
+    try:
+        raw = json.loads(RELEASE_JSON.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "bump=patch"
+    if not isinstance(raw, dict):
+        return "bump=patch"
+    target = raw.get("target_version")
+    if target:
+        return f"target=v{target}"
+    bump = str(raw.get("bump", "patch")).lower()
+    return f"bump={bump}"
 
 PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 STATUS_ORDER = {"in_progress": 0, "open": 1, "deferred": 2, "done": 3}
@@ -199,6 +217,7 @@ def render_manager_md(data: dict[str, Any], tour_sections: list[list[Any]]) -> s
     last_tag = release.get("last_git_tag", "none")
     gh_rel_cnt = release.get("github_releases_published", 0)
     next_rel = release.get("next_release_action", "—")
+    rel_rule = read_release_rule()
     lines: list[str] = [
         "# SemPKM — AI Project Manager & Unified Backlog",
         "",
@@ -211,7 +230,7 @@ def render_manager_md(data: dict[str, Any], tour_sections: list[list[Any]]) -> s
         "| Metric | Value | Notes |",
         "|---|---|---|",
         f"| **OpenGSD Milestones** | **{stats['milestones_count']} / {stats['milestones_count']}** (100%) | M001–M056 + Stages 0–5 complete |",
-        f"| **Platform Version & Releases** | **v{rel_ver}** (last tag: `{last_tag}`, GH Releases: `{gh_rel_cnt}`) | {next_rel} |",
+        f"| **Platform Version & Releases** | **v{rel_ver}** (last tag: `{last_tag}`, GH Releases: `{gh_rel_cnt}`, next PR: `{rel_rule}`) | {next_rel} |",
         f"| **Active Backlog Items** | **{len(stats['active_items'])}** open · **{len(stats['in_progress'])}** in progress · **{len(stats['done_items'])}** done | P0: {len(stats['by_priority']['P0'])}, P1: {len(stats['by_priority']['P1'])}, P2: {len(stats['by_priority']['P2'])}, P3: {len(stats['by_priority']['P3'])} |",
         f"| **Tracked Open GitHub Issues** | **{stats['open_gh_count']}** | Just-in-time issues opened when dispatching unfiled items |",
         f"| **TOUR.md Walkthrough** | **{stats['tour_done']} / {stats['tour_total']}** ({stats['tour_pct']}%) | {stats['tour_open']} unchecked across remaining sections |",
@@ -328,6 +347,7 @@ def render_dashboard_html(data: dict[str, Any], tour_sections: list[list[Any]]) 
     rel_ver = str(release.get("current_version", "0.0.0"))
     last_tag = str(release.get("last_git_tag", "none"))
     gh_rel_cnt = str(release.get("github_releases_published", 0))
+    rel_rule = read_release_rule()
 
     js_items = []
     for it in data.get("items", []):
@@ -636,7 +656,7 @@ def render_dashboard_html(data: dict[str, Any], tour_sections: list[list[Any]]) 
       </p>
     </div>
     <div class="summary-meta">
-      <div><strong>Version:</strong> <code>v{html.escape(rel_ver)}</code> · <strong>Last Tag:</strong> <code>{html.escape(last_tag)}</code> · <strong>GH Releases:</strong> <code>{html.escape(gh_rel_cnt)}</code></div>
+      <div><strong>Version:</strong> <code>v{html.escape(rel_ver)}</code> · <strong>Last Tag:</strong> <code>{html.escape(last_tag)}</code> · <strong>GH Releases:</strong> <code>{html.escape(gh_rel_cnt)}</code> · <strong>Next PR:</strong> <code>{html.escape(rel_rule)}</code></div>
       <div><strong>Integration:</strong> <code>{html.escape(data.get("integration_branch", "develop"))}</code> · <strong>Prod:</strong> <code>{html.escape(data.get("production_branch", "main"))}</code></div>
       <div><strong>Last synced:</strong> <code>{html.escape(data.get("last_synced", "unknown"))}</code></div>
     </div>

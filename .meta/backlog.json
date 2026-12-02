@@ -1137,6 +1137,20 @@
       "next_action": "Done in 6481624b"
     },
     {
+      "id": "pr-release-ci-and-dev-stamp",
+      "priority": "P1",
+      "status": "done",
+      "source": "GitHub",
+      "ref": "GH #128",
+      "gh_issue": 128,
+      "area": "Setup / Infra",
+      "lane": "setup-infra",
+      "branch": "agent/pr-release-ci-and-dev-stamp",
+      "title": "Declarative PR release automation (.meta/release.json + GitHub Actions) and live develop build stamp",
+      "note": "Added .meta/release.json + scripts/prepare_release.py + .github/workflows/{prepare-release,publish-release}.yml for file-driven SemVer promotion on develop -> main PRs, plus scripts/stamp_build_meta.py (.githooks + worktree.py) and get_build_info() surfacing v2.7.0-dev.<N>+<sha> on dev builds and clean v2.7.0 on main.",
+      "next_action": "Done in bc781545"
+    },
+    {
       "id": "ui-tightening-pass",
       "priority": "P1",
       "status": "open",
@@ -1393,14 +1407,14 @@
       "priority": "P1",
       "status": "open",
       "source": "Process",
-      "ref": "GEMINI.md §1 · sempkm-agent-workflow Step 6",
+      "ref": ".meta/release.json · .github/workflows/publish-release.yml",
       "gh_issue": null,
       "area": "Setup / Infra",
       "lane": "setup-infra",
       "branch": null,
-      "title": "Cut SemPKM v2.7.0 Annotated Git Tag & First GitHub Release on Next develop -> main Promotion",
-      "note": "MetaCoding-io/SemPKM has git tags v1.0–v2.6 (v2.6 at M042) and 0 GitHub Releases. On the next user-approved promotion of develop -> main, tag main as v2.7.0 and publish the inaugural GitHub Release summarizing M043–M056, Stages 0–5, and Waves 1–12+ (reserving v3.0.0 for Spatial Canvas v3.0 + Self-Adapting UI).",
-      "next_action": "Execute during next explicit develop -> main promotion"
+      "title": "Cut SemPKM v2.7.0 Annotated Git Tag & First GitHub Release on Next develop -> main PR",
+      "note": "MetaCoding-io/SemPKM has git tags v1.0–v2.6 (v2.6 at M042) and 0 GitHub Releases. When ready to promote develop -> main (v3.0.0 reserved for Spatial Canvas v3.0 + Self-Adapting UI), open a develop -> main PR: .github/workflows/prepare-release.yml verifies/prepares .meta/release.json and merges into main automatically trigger .github/workflows/publish-release.yml to cut v2.7.0 + the inaugural GitHub Release.",
+      "next_action": "Open develop -> main PR on GitHub when ready to cut v2.7.0 release"
     },
     {
       "id": "zz-memory-palace",

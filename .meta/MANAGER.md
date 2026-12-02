@@ -9,8 +9,8 @@
 | Metric | Value | Notes |
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
-| **Platform Version & Releases** | **v2.7.0** (last tag: `v2.6`, GH Releases: `0`) | Cut annotated tag v2.7.0 & publish first GitHub Release on next develop -> main promotion (v3.0.0 reserved for Spatial Canvas v3.0 + Adaptive UI) |
-| **Active Backlog Items** | **23** open · **0** in progress · **74** done | P0: 0, P1: 7, P2: 8, P3: 8 |
+| **Platform Version & Releases** | **v2.7.0** (last tag: `v2.6`, GH Releases: `0`, next PR: `bump=patch`) | Cut annotated tag v2.7.0 & publish first GitHub Release on next develop -> main promotion (v3.0.0 reserved for Spatial Canvas v3.0 + Adaptive UI) |
+| **Active Backlog Items** | **23** open · **0** in progress · **75** done | P0: 0, P1: 7, P2: 8, P3: 8 |
 | **Tracked Open GitHub Issues** | **1** | Just-in-time issues opened when dispatching unfiled items |
 | **TOUR.md Walkthrough** | **60 / 204** (29%) | 144 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
@@ -22,7 +22,7 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 
 | Lane | State | File Ownership | Active Queue | Top Next Candidates |
 |---|---|---|---|---|
-| `setup-infra` | 🟢 Free | Setup wizard, startup seed hooks, docker-compose, auth bootstrap | 1 | `P1` GEMINI.md §1 · sempkm-agent-workflow Step 6: Cut SemPKM v2.7.0 Annotated Git Tag & First GitHub Release |
+| `setup-infra` | 🟢 Free | Setup wizard, startup seed hooks, docker-compose, auth bootstrap | 1 | `P1` .meta/release.json · .github/workflows/publish-release.yml: Cut SemPKM v2.7.0 Annotated Git Tag & First GitHub Release |
 | `app-sdk` | 🟢 Free | backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/ | 0 | — |
 | `backend-rdf` | 🟢 Free | backend/app/services/validation.py, backend/app/models/, models/, importers | 1 | `P1` docs/research/self-adapting-interfaces-research.md: Self-Adapting UI Phase 0: Spec Validator Oracle, Provenanc |
 | `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 0 | — |
@@ -48,7 +48,7 @@ _No active items._
 | ⚪ Open | `docs/research/self-adapting-interfaces-research.md` | `backend-rdf` | **Self-Adapting UI Phase 0: Spec Validator Oracle, Provenance/Revert, View Telemetry & Model-Edit Benchmark** | Dispatch in Wave 12 (backend-rdf / shacl-forms lane) |
 | ⚪ Open | `TOUR Pre-flight, Sec 1–23` | `docs-hygiene` | **Complete interactive walkthrough checks across TOUR.md (including Waves 3–11 features)** | Active next step: run interactive QA walkthrough in dedicated TOUR session & commit findings |
 | ⚪ Open | `WORKSPACE-UI-POLISH Part 2 + Gap Analysis` | `research-pkm` | **PKM Capture Inbox Triage & CodeMirror 6 '/' Slash Commands (Tier 1)** | Dispatch in Wave 12 (research-pkm lane) |
-| ⚪ Open | `GEMINI.md §1 · sempkm-agent-workflow Step 6` | `setup-infra` | **Cut SemPKM v2.7.0 Annotated Git Tag & First GitHub Release on Next develop -> main Promotion** | Execute during next explicit develop -> main promotion |
+| ⚪ Open | `.meta/release.json · .github/workflows/publish-release.yml` | `setup-infra` | **Cut SemPKM v2.7.0 Annotated Git Tag & First GitHub Release on Next develop -> main PR** | Open develop -> main PR on GitHub when ready to cut v2.7.0 release |
 | ⚪ Open | `docs/research/spatial-canvas-ng.md §2.3, NG-0` | `views-graph` | **Spatial Canvas v3.0 Hardening (v3.0-0): Fix 7 confirmed Canvas 2.1 data-loss/scale defects & input ergonomics** | Dispatch in Wave 12 before any v3.0-1+ canvas feature work |
 | ⚪ Open | `WORKSPACE-UI-POLISH Part 1` | `workspace-shell` | **Workspace UI Tightening Pass: Close remaining 11 Part 1 polish & leakage stragglers** | Merge with any new TOUR.md UI complaints and dispatch in Wave 12 |
 
@@ -78,7 +78,7 @@ _No active items._
 | ⚪ Open | `docs/research/web-components-for-mental-models.md` | `views-graph` | **Web Components / Custom Renderers packaged inside Mental Models** | Future extensibility epic |
 | ⏸ Deferred | `reports/Memory palace mode design research.md` | `views-graph` | **2D Memory Palace Mode (models/palace/ + apps/palace/ furnished rooms, locus pinning & recall walks)** | Deferred (lowest priority — revisit after core roadmap) |
 
-### Completed Since Transition (74)
+### Completed Since Transition (75)
 
 - ✅ [GH #68](https://github.com/MetaCoding-io/SemPKM/issues/68) — Setup wizard refuses instance configuration on every fresh install
 - ✅ [GH #69](https://github.com/MetaCoding-io/SemPKM/issues/69) — Basic PKM starter auto-installs seed data before setup wizard runs
@@ -154,6 +154,7 @@ _No active items._
 - ✅ [GH #107 · Wave 8 Audit](https://github.com/MetaCoding-io/SemPKM/issues/107) — Migrate 20-vfs-explorer & 24-tag-hierarchy E2E specs off deprecated #explorer-mode-select
 - ✅ [GH #111 · Website & Guide GUI Refresh](https://github.com/MetaCoding-io/SemPKM/issues/111) — Refresh User Guide & Website (docs/index.html) screenshots to showcase Waves 3–8 GUIs
 - ✅ [GH #127](https://github.com/MetaCoding-io/SemPKM/issues/127) — Version 2.7.0 single-source-of-truth, UI version display (User Menu & Health View), and GitHub Release process
+- ✅ [GH #128](https://github.com/MetaCoding-io/SemPKM/issues/128) — Declarative PR release automation (.meta/release.json + GitHub Actions) and live develop build stamp
 
 ## TOUR.md Walkthrough Coverage
 
