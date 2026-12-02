@@ -9,7 +9,7 @@
 | Metric | Value | Notes |
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
-| **Active Backlog Items** | **20** open · **0** in progress · **73** done | P0: 0, P1: 6, P2: 7, P3: 7 |
+| **Active Backlog Items** | **22** open · **0** in progress · **73** done | P0: 0, P1: 6, P2: 8, P3: 8 |
 | **Tracked Open GitHub Issues** | **1** | Just-in-time issues opened when dispatching unfiled items |
 | **TOUR.md Walkthrough** | **60 / 203** (30%) | 143 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
@@ -26,11 +26,12 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | `backend-rdf` | 🟢 Free | backend/app/services/validation.py, backend/app/models/, models/, importers | 1 | `P1` docs/research/self-adapting-interfaces-research.md: Self-Adapting UI Phase 0: Spec Validator Oracle, Provenanc |
 | `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 0 | — |
 | `workspace-shell` | 🟢 Free | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 2 | `P1` WORKSPACE-UI-POLISH Part 1: Workspace UI Tightening Pass: Close remaining 11 Part 1 po; `P2` docs/research/holons-comparison.md: Holonic Parameterized Views (?focus) & Stackable Workspace |
-| `views-graph` | 🟢 Free | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 8 | `P1` docs/research/spatial-canvas-ng.md §2.3, NG-0: Spatial Canvas NG-0 Hardening: Fix 7 confirmed Canvas 2.1 ; `P2` docs/research/spatial-canvas-ng.md NG-1: Spatial Canvas NG-1 Craft (Pillar A): Selectable/routable  |
+| `views-graph` | 🟢 Free | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 8 | `P1` docs/research/spatial-canvas-ng.md §2.3, NG-0: Spatial Canvas v3.0 Hardening (v3.0-0): Fix 7 confirmed Ca; `P2` docs/research/spatial-canvas-ng.md NG-1: Spatial Canvas v3.0 Craft (v3.0-1 / Pillar A): Selectable/ |
 | `research-pkm` | 🟢 Free | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 3 | `P1` WORKSPACE-UI-POLISH Part 2 + Gap Analysis: PKM Capture Inbox Triage & CodeMirror 6 '/' Slash Commands; `P2` docs/research/pkm-community-gap-analysis-2026.md: Hybrid Vector + SPARQL RRF GraphRAG, AI '/' Slash Commands |
 | `vfs-sync` | 🟢 Free | backend/app/vfs/ | 1 | `P3` .gsd/research/VFS-WRITE-THROUGH-DESIGN.md: VFS Write-Through v3: Multi-subtree MountSpec, WebDAV PUT- |
 | `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 4 | `P1` GH #116 · SEMANTIC-AGENTS-EPIC-REVIEW: Semantic Agents Phase 0.5: Immutable payload + preconditio; `P2` docs/research/adaptive-interface-mockups.html #1,#2,#6: Self-Adapting UI Phase 1: Copilot Ask-Approve-Keep Views,  |
 | `docs-hygiene` | 🟢 Free | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 1 | `P1` TOUR Pre-flight, Sec 1–23: Complete interactive walkthrough checks across TOUR.md (in |
+| `beta-community` | 🟢 Free | Beta doc annotations feedback loop, user onboarding/research, .marketing/ discovery & community | 2 | `P2` docs/guide/ + GH #121 (oa:Annotation) + Ch. 50 Shared Graphs: Beta Docs Annotation Feedback Loop (Hypothes.is + Shared G; `P3` .marketing/README.md + docs/research/structured-pkm/index.html: Beta Cohort Onboarding & Customer Discovery Loop (.marketi |
 
 ## Prioritized Backlog
 
@@ -46,30 +47,32 @@ _No active items._
 | ⚪ Open | `docs/research/self-adapting-interfaces-research.md` | `backend-rdf` | **Self-Adapting UI Phase 0: Spec Validator Oracle, Provenance/Revert, View Telemetry & Model-Edit Benchmark** | Dispatch in Wave 12 (backend-rdf / shacl-forms lane) |
 | ⚪ Open | `TOUR Pre-flight, Sec 1–23` | `docs-hygiene` | **Complete interactive walkthrough checks across TOUR.md (including Waves 3–11 features)** | Active next step: run interactive QA walkthrough in dedicated TOUR session & commit findings |
 | ⚪ Open | `WORKSPACE-UI-POLISH Part 2 + Gap Analysis` | `research-pkm` | **PKM Capture Inbox Triage & CodeMirror 6 '/' Slash Commands (Tier 1)** | Dispatch in Wave 12 (research-pkm lane) |
-| ⚪ Open | `docs/research/spatial-canvas-ng.md §2.3, NG-0` | `views-graph` | **Spatial Canvas NG-0 Hardening: Fix 7 confirmed Canvas 2.1 data-loss/scale defects & input ergonomics** | Dispatch in Wave 12 before any NG-1+ canvas feature work |
+| ⚪ Open | `docs/research/spatial-canvas-ng.md §2.3, NG-0` | `views-graph` | **Spatial Canvas v3.0 Hardening (v3.0-0): Fix 7 confirmed Canvas 2.1 data-loss/scale defects & input ergonomics** | Dispatch in Wave 12 before any v3.0-1+ canvas feature work |
 | ⚪ Open | `WORKSPACE-UI-POLISH Part 1` | `workspace-shell` | **Workspace UI Tightening Pass: Close remaining 11 Part 1 polish & leakage stragglers** | Merge with any new TOUR.md UI complaints and dispatch in Wave 12 |
 
-### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (7)
+### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (8)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
 | ⚪ Open | `docs/research/adaptive-interface-mockups.html #1,#2,#6` | `agents-ai` | **Self-Adapting UI Phase 1: Copilot Ask-Approve-Keep Views, Honest Fallback + Schema Diff & Elective Suggestion Strip** | Queue for Wave 13 after #116 & adaptive-ui-0-oracle-telemetry |
 | ⚪ Open | `docs/research/adaptive-interface-mockups.html #4,#5` | `agents-ai` | **Self-Adapting UI Phase 2: Weekly Sunday Digest & Mined Routine-to-Workflow Proposals** | Queue for Wave 14 after Self-Adapting UI Phase 1 |
+| ⚪ Open | `docs/guide/ + GH #121 (oa:Annotation) + Ch. 50 Shared Graphs` | `beta-community` | **Beta Docs Annotation Feedback Loop (Hypothes.is + Shared Graphs -> Clustered Triage -> Respond/Close)** | Design stable doc canonical URIs + opt-in annotation graph sharing + cluster triage view before opening external beta |
 | ⚪ Open | `docs/research/pkm-community-gap-analysis-2026.md` | `research-pkm` | **Hybrid Vector + SPARQL RRF GraphRAG, AI '/' Slash Commands (Tier 2) & Proactive Gardening** | Queue for Wave 13–14 (research-pkm lane) |
-| ⚪ Open | `docs/research/spatial-canvas-ng.md NG-1` | `views-graph` | **Spatial Canvas NG-1 Craft (Pillar A): Selectable/routable edges, clipboard, smart guides, align/tidy & 1k-card scale** | Queue for Wave 13 after NG-0 Hardening |
-| ⚪ Open | `docs/research/spatial-canvas-ng.md NG-2` | `views-graph` | **Spatial Canvas NG-2 Freeform Vocabulary (Pillar B): Shapes as proto-types, untyped arrows, media nodes & PNG/SVG/Mermaid** | Queue for Wave 14 after NG-1 Craft |
-| ⚪ Open | `docs/research/spatial-canvas-ng.md NG-3` | `views-graph` | **Spatial Canvas NG-3 Semantic Lens (Pillar C): Data-driven style rules + auto-legend, live frame policies & frame layouts** | Queue after NG-1 & NG-2 |
+| ⚪ Open | `docs/research/spatial-canvas-ng.md NG-1` | `views-graph` | **Spatial Canvas v3.0 Craft (v3.0-1 / Pillar A): Selectable/routable edges, clipboard, smart guides, align/tidy & 1k-card scale** | Queue for Wave 13 after v3.0-0 Hardening |
+| ⚪ Open | `docs/research/spatial-canvas-ng.md NG-2` | `views-graph` | **Spatial Canvas v3.0 Freeform Vocabulary (v3.0-2 / Pillar B): Shapes as proto-types, untyped arrows, media nodes & PNG/SVG/Mermaid** | Queue for Wave 14 after v3.0-1 Craft |
+| ⚪ Open | `docs/research/spatial-canvas-ng.md NG-3` | `views-graph` | **Spatial Canvas v3.0 Semantic Lens (v3.0-3 / Pillar C): Data-driven style rules + auto-legend, live frame policies & frame layouts** | Queue after v3.0-1 & v3.0-2 |
 | ⚪ Open | `docs/research/holons-comparison.md` | `workspace-shell` | **Holonic Parameterized Views (?focus) & Stackable Workspace Lens Breadcrumb + Model Personas** | Queue for Wave 13 (workspace-shell lane) |
 
-### P3 — Next Scheduled Milestones & Strategic Bets (7)
+### P3 — Next Scheduled Milestones & Strategic Bets (8)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
 | ⚪ Open | `SEMANTIC-AGENTS-EPIC §17.1 Steps 7–10` | `agents-ai` | **Semantic Agents Epic A Runtime: Epistemic quarantine, models/agents/, sequential BT runtime, shadow mode & Agent Studio** | Schedule after Self-Adapting UI Phase 1–2 |
+| ⚪ Open | `.marketing/README.md + docs/research/structured-pkm/index.html` | `beta-community` | **Beta Cohort Onboarding & Customer Discovery Loop (.marketing/ Kit + Cohort Tracking)** | Activate when recruiting external beta cohort |
 | ⚪ Open | `academic-workspace.md + personal-finance + notebook-sync` | `research-pkm` | **Academic Workspace v3 (Zotero/BibTeX, Literature Matrix, LaTeX Draft-from-Graph) & Domain Models (Personal Finance, Notebook Sync)** | Future domain expansion epics |
 | ⚪ Open | `.gsd/research/VFS-WRITE-THROUGH-DESIGN.md` | `vfs-sync` | **VFS Write-Through v3: Multi-subtree MountSpec, WebDAV PUT-create/MOVE/LOCK, /data/blobs/ & rename propagation** | Parallel vfs-sync lane candidate for Waves 13–15 |
-| ⚪ Open | `docs/research/spatial-canvas-ng.md NG-4` | `views-graph` | **Spatial Canvas NG-4 Formalize & Narrate (Pillars D & E): Trails, Linearize, Snapshots, Structure Lens & Embeds** | Schedule after NG-3 |
-| ⚪ Open | `docs/research/spatial-canvas-ng.md NG-5` | `views-graph` | **Spatial Canvas NG-5 Sources, Narrow AI Instruments & Later (Pillar F)** | Schedule after NG-4 |
+| ⚪ Open | `docs/research/spatial-canvas-ng.md NG-4` | `views-graph` | **Spatial Canvas v3.0 Formalize & Narrate (v3.0-4 / Pillars D & E): Trails, Linearize, Snapshots, Structure Lens & Embeds** | Schedule after v3.0-3 |
+| ⚪ Open | `docs/research/spatial-canvas-ng.md NG-5` | `views-graph` | **Spatial Canvas v3.0 Sources, Narrow AI Instruments & Later (v3.0-5 / Pillar F)** | Schedule after v3.0-4 |
 | ⚪ Open | `docs/research/web-components-for-mental-models.md` | `views-graph` | **Web Components / Custom Renderers packaged inside Mental Models** | Future extensibility epic |
 | ⏸ Deferred | `reports/Memory palace mode design research.md` | `views-graph` | **2D Memory Palace Mode (models/palace/ + apps/palace/ furnished rooms, locus pinning & recall walks)** | Deferred (lowest priority — revisit after core roadmap) |
 

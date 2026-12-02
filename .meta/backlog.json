@@ -45,6 +45,10 @@
     "docs-hygiene": {
       "label": "Docs, Branches & QA",
       "owns": "docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage"
+    },
+    "beta-community": {
+      "label": "Beta Users, Community & Marketing",
+      "owns": "Beta doc annotations feedback loop, user onboarding/research, .marketing/ discovery & community"
     }
   },
   "items": [
@@ -1141,7 +1145,7 @@
       "next_action": "Dispatch in Wave 12 (research-pkm lane)"
     },
     {
-      "id": "canvas-ng-0-hardening",
+      "id": "canvas-v3-0-hardening",
       "priority": "P1",
       "status": "open",
       "source": "Research",
@@ -1150,9 +1154,9 @@
       "area": "Views / Graph",
       "lane": "views-graph",
       "branch": null,
-      "title": "Spatial Canvas NG-0 Hardening: Fix 7 confirmed Canvas 2.1 data-loss/scale defects & input ergonomics",
+      "title": "Spatial Canvas v3.0 Hardening (v3.0-0): Fix 7 confirmed Canvas 2.1 data-loss/scale defects & input ergonomics",
       "note": "Fix missing revision on save PUT (409 conflict guard inert), unchunked batch-edges/nodes-meta >100-card cliff, AI convo 'root'/'convo' edge source bug, dead node/frame color rendering, user-unscoped urn:sempkm:canvas:default IRI collision, and jsoncanvas.py import/export fidelity bugs; add two-finger wheel-pan vs Ctrl/pinch-zoom, right-click guard, and multi-select arrow nudge.",
-      "next_action": "Dispatch in Wave 12 before any NG-1+ canvas feature work"
+      "next_action": "Dispatch in Wave 12 before any v3.0-1+ canvas feature work"
     },
     {
       "id": "adaptive-ui-0-oracle-telemetry",
@@ -1169,7 +1173,7 @@
       "next_action": "Dispatch in Wave 12 (backend-rdf / shacl-forms lane)"
     },
     {
-      "id": "canvas-ng-1-craft",
+      "id": "canvas-v3-1-craft",
       "priority": "P2",
       "status": "open",
       "source": "Research",
@@ -1178,12 +1182,12 @@
       "area": "Views / Graph",
       "lane": "views-graph",
       "branch": null,
-      "title": "Spatial Canvas NG-1 Craft (Pillar A): Selectable/routable edges, clipboard, smart guides, align/tidy & 1k-card scale",
+      "title": "Spatial Canvas v3.0 Craft (v3.0-1 / Pillar A): Selectable/routable edges, clipboard, smart guides, align/tidy & 1k-card scale",
       "note": "Make SVG edges hit-testable/selectable (editable path labels, straight/curved/elbow routing + waypoints, arrowheads, reconnect, two-mode delete: hide on canvas vs event-sourced triple delete), add Ctrl+A/C/X/V/D + Alt-drag duplicate + cross-canvas Shelf, context menus, smart alignment guides with spacing readouts, align/distribute/tidy, color picker, frame rename/recolor/collapse/nest, Ctrl+F find + outline, and off-screen culling.",
-      "next_action": "Queue for Wave 13 after NG-0 Hardening"
+      "next_action": "Queue for Wave 13 after v3.0-0 Hardening"
     },
     {
-      "id": "canvas-ng-2-vocab",
+      "id": "canvas-v3-2-vocab",
       "priority": "P2",
       "status": "open",
       "source": "Research",
@@ -1192,9 +1196,9 @@
       "area": "Views / Graph",
       "lane": "views-graph",
       "branch": null,
-      "title": "Spatial Canvas NG-2 Freeform Vocabulary (Pillar B): Shapes as proto-types, untyped arrows, media nodes & PNG/SVG/Mermaid",
+      "title": "Spatial Canvas v3.0 Freeform Vocabulary (v3.0-2 / Pillar B): Shapes as proto-types, untyped arrows, media nodes & PNG/SVG/Mermaid",
       "note": "Add canvas-only node/edge kinds requiring zero upfront RDF: Shapes (rect, rounded, ellipse, diamond, pill, parallelogram, cylinder, document — declarable as Mental Model proto-types), bare Text, upgradeable untyped Annotation arrows, Image/Link/File-PDF nodes, PNG/SVG/PDF + copy-as-image export, lossless Advanced Canvas styleAttributes mapping, and Mermaid paste.",
-      "next_action": "Queue for Wave 14 after NG-1 Craft"
+      "next_action": "Queue for Wave 14 after v3.0-1 Craft"
     },
     {
       "id": "adaptive-ui-1-on-request",
@@ -1239,7 +1243,7 @@
       "next_action": "Queue for Wave 13–14 (research-pkm lane)"
     },
     {
-      "id": "canvas-ng-3-semantic-lens",
+      "id": "canvas-v3-3-semantic-lens",
       "priority": "P2",
       "status": "open",
       "source": "Research",
@@ -1248,9 +1252,9 @@
       "area": "Views / Graph",
       "lane": "views-graph",
       "branch": null,
-      "title": "Spatial Canvas NG-3 Semantic Lens (Pillar C): Data-driven style rules + auto-legend, live frame policies & frame layouts",
+      "title": "Spatial Canvas v3.0 Semantic Lens (v3.0-3 / Pillar C): Data-driven style rules + auto-legend, live frame policies & frame layouts",
       "note": "Conditional formatting rules (type, property, degree, frame, SHACL violation, SPARQL ASK -> color/badge/icon/shape/edge style + match count + auto-generated Legend + toggleable lenses), per-type/per-card property & progress-bar chips, edge filters, live SPARQL frames with auto/manual/frozen parking-strip & ghosting policies, grid/kanban/table/timeline frame layouts, and general subgraph auto-layout.",
-      "next_action": "Queue after NG-1 & NG-2"
+      "next_action": "Queue after v3.0-1 & v3.0-2"
     },
     {
       "id": "adaptive-ui-2-digest-workflows",
@@ -1267,7 +1271,7 @@
       "next_action": "Queue for Wave 14 after Self-Adapting UI Phase 1"
     },
     {
-      "id": "canvas-ng-4-formalize-trails",
+      "id": "canvas-v3-4-formalize-trails",
       "priority": "P3",
       "status": "open",
       "source": "Research",
@@ -1276,12 +1280,12 @@
       "area": "Views / Graph",
       "lane": "views-graph",
       "branch": null,
-      "title": "Spatial Canvas NG-4 Formalize & Narrate (Pillars D & E): Trails, Linearize, Snapshots, Structure Lens & Embeds",
+      "title": "Spatial Canvas v3.0 Formalize & Narrate (v3.0-4 / Pillars D & E): Trails, Linearize, Snapshots, Structure Lens & Embeds",
       "note": "RDF Trail presentations + Linearize to Markdown + outline-to-tree, named Snapshots + since-last-visit diff, Structure Lens spatial cluster detector, border-overlap tentative membership, batch promote, draft property extraction, assert-vs-graph diff, Discourse Pack, and canvas dashboard/note embeds + card deep links.",
-      "next_action": "Schedule after NG-3"
+      "next_action": "Schedule after v3.0-3"
     },
     {
-      "id": "canvas-ng-5-sources-ai-ink",
+      "id": "canvas-v3-5-sources-ai-ink",
       "priority": "P3",
       "status": "open",
       "source": "Research",
@@ -1290,9 +1294,9 @@
       "area": "Views / Graph",
       "lane": "views-graph",
       "branch": null,
-      "title": "Spatial Canvas NG-5 Sources, Narrow AI Instruments & Later (Pillar F)",
+      "title": "Spatial Canvas v3.0 Sources, Narrow AI Instruments & Later (v3.0-5 / Pillar F)",
       "note": "Source-linked PDF/web highlight drag-to-canvas (oa:Annotation span pointer), narrow-to-heading cards, tentative <canvas_ops> + Lens Frames ('extract claims', 'find counter-evidence') + 'commit, then reveal' + provocateur nudges, generated transitive/SHACL diagrams, Macro cluster aggregation, op-log canvas timeline, and deferred desktop ink.",
-      "next_action": "Schedule after NG-4"
+      "next_action": "Schedule after v3.0-4"
     },
     {
       "id": "agents-epic-a-runtime",
@@ -1337,6 +1341,34 @@
       "next_action": "Future domain expansion epics"
     },
     {
+      "id": "beta-doc-annotations-loop",
+      "priority": "P2",
+      "status": "open",
+      "source": "User Feedback",
+      "ref": "docs/guide/ + GH #121 (oa:Annotation) + Ch. 50 Shared Graphs",
+      "gh_issue": null,
+      "area": "Beta / Community",
+      "lane": "beta-community",
+      "branch": null,
+      "title": "Beta Docs Annotation Feedback Loop (Hypothes.is + Shared Graphs -> Clustered Triage -> Respond/Close)",
+      "note": "Beta users annotate user docs via Hypothes.is (already synced as oa:Annotation via GH #121), share their feedback named graph with a metacoding.io maintainer (Ch. 50 Shared Graphs + LDN), and maintainer aggregates/clusters opt-in annotations across beta users to triage, reply, or close clusters. Reorg-resilience required: add number-independent <link rel='canonical'> + urn:sempkm:doc:<slug> IDs on guide HTML, anchor/re-match via oa:TextQuoteSelector (exact/prefix/suffix), and stamp sempkm:docsCommit on annotations so edited passages auto-flag 'Passage Rewritten - Verify & Close'.",
+      "next_action": "Design stable doc canonical URIs + opt-in annotation graph sharing + cluster triage view before opening external beta"
+    },
+    {
+      "id": "beta-customer-discovery-wave1",
+      "priority": "P3",
+      "status": "open",
+      "source": "Research",
+      "ref": ".marketing/README.md + docs/research/structured-pkm/index.html",
+      "gh_issue": null,
+      "area": "Beta / Community",
+      "lane": "beta-community",
+      "branch": null,
+      "title": "Beta Cohort Onboarding & Customer Discovery Loop (.marketing/ Kit + Cohort Tracking)",
+      "note": "Track outbound beta cohorts, discovery interview notes, and complaint-corpus tags from .marketing/ (customer-discovery-interview-kit.md, recruiting-candidates.md, pkm-complaint-corpus.csv) inside the beta-community lane alongside docs feedback.",
+      "next_action": "Activate when recruiting external beta cohort"
+    },
+    {
       "id": "zz-memory-palace",
       "priority": "P3",
       "status": "deferred",
@@ -1357,7 +1389,7 @@
     {
       "path": "docs/research/spatial-canvas-ng.md",
       "status": "Direction (PR #123)",
-      "takeaway": "Six-pillar Spatial Canvas NG roadmap (NG-0 Hardening 7 bugs -> NG-1 Craft -> NG-2 Vocabulary -> NG-3 Semantic Lens -> NG-4 Trails/Structure Lens -> NG-5 Sources/Narrow AI/Ink)."
+      "takeaway": "Six-pillar Spatial Canvas v3.0 roadmap (v3.0-0 Hardening 7 bugs -> v3.0-1 Craft -> v3.0-2 Vocabulary -> v3.0-3 Semantic Lens -> v3.0-4 Trails/Structure Lens -> v3.0-5 Sources/Narrow AI/Ink)."
     },
     {
       "path": "docs/research/self-adapting-interfaces-research.md",
@@ -1458,6 +1490,11 @@
       "path": "reports/Memory palace mode design research.md",
       "status": "Deferred (Last Place)",
       "takeaway": "2D furnished Memory Palace (models/palace + apps/palace); explicitly demoted to dead last for now."
+    },
+    {
+      "path": ".marketing/README.md",
+      "status": "Active Research",
+      "takeaway": "PKM complaint corpus, jobs-pains-gains positioning, customer discovery interview kit & beta recruiting page (docs/research/structured-pkm/index.html)."
     }
   ],
   "completed_milestones": [
