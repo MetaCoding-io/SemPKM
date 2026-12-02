@@ -1340,6 +1340,15 @@ pre.json-output {
   overflow: hidden;
   text-overflow: ellipsis;
   font-weight: 500;
+  min-width: 0;
+}
+
+.sidebar-version-pill {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-text-muted);
+  flex-shrink: 0;
 }
 
 /* User menu popover */
@@ -1440,6 +1449,31 @@ pre.json-output {
   font-weight: 600;
 }
 
+.popover-version-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  font-size: 11px;
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.popover-version-footer:hover {
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.popover-version-label {
+  font-family: var(--font-mono);
+}
+
+.popover-version-link {
+  color: var(--color-accent);
+  font-weight: 500;
+}
+
 /* Collapsed sidebar: hide text, center icons */
 .dashboard-layout.sidebar-collapsed .brand-text,
 .dashboard-layout.sidebar-collapsed .group-label,
@@ -1520,7 +1554,9 @@ pre.json-output {
 }
 
 .dashboard-layout.sidebar-collapsed .user-name,
-.workspace-layout.sidebar-collapsed .user-name {
+.workspace-layout.sidebar-collapsed .user-name,
+.dashboard-layout.sidebar-collapsed .sidebar-version-pill,
+.workspace-layout.sidebar-collapsed .sidebar-version-pill {
   display: none;
 }
 
@@ -1654,6 +1690,30 @@ kbd {
 }
 
 /* Health page grid */
+.health-page-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.health-page-header h1 {
+  margin-bottom: 0;
+}
+
+.health-version-badge {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.2rem 0.65rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
+  border: 1px solid var(--color-border);
+}
+
 .health-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -1724,7 +1784,8 @@ kbd {
   .workspace-layout .nav-label,
   .workspace-layout .nav-external,
   .workspace-layout .group-chevron,
-  .workspace-layout .user-name {
+  .workspace-layout .user-name,
+  .workspace-layout .sidebar-version-pill {
     display: none;
   }
 
@@ -1804,7 +1865,8 @@ kbd {
     padding: 8px 0;
   }
 
-  .user-name {
+  .user-name,
+  .sidebar-version-pill {
     display: none;
   }
 

@@ -10,7 +10,7 @@ SemPKM supports running multiple AI agent sessions in parallel against the same 
 |---|---|---|
 | `agent/<name>` (or feature branch) | Isolated per-session worktree branch | Branched from `develop`; **local branch kept** after merge to tie back to AI conversations |
 | `develop` | Shared integration branch | All agent work merges into `develop` first and pushes to `origin/develop` |
-| `main` | **Production (`colossus` home lab server)** | Never targeted directly by agent merges; updated only via explicit user-approved promotion (`develop` → `main`) |
+| `main` | **Production (`colossus` home lab server)** | Never targeted directly by agent merges; updated only via explicit user-approved promotion (`develop` → `main`) paired with an annotated SemVer tag (`vX.Y.Z`) and GitHub Release |
 
 ## How Port Claiming & Isolation Work
 
@@ -113,6 +113,28 @@ git push origin develop
 # Stop containers and wipe this worktree's isolated DB/triplestore, then start fresh
 ./scripts/worktree.py down my-feature -v
 ./scripts/worktree.py up my-feature --seed
+```
+
+### 7. Promoting `develop` to `main` (Version Bump, Annotated Tag & GitHub Release)
+Only perform this workflow when the user explicitly requests a production release (`develop` → `main` for `colossus`):
+```bash
+# 1. Bump SemVer on develop (single source of truth in backend/app/_version.py)
+#    Update backend/app/_version.py, backend/pyproject.toml, backend/uv.lock (uv lock),
+#    and .meta/backlog.json ("release" block) -> python3 scripts/render_backlog.py
+
+# 2. Merge develop into main, cut annotated SemVer tag, and push both
+cd /home/james/Code/SemPKM
+git checkout main
+git pull --ff-only origin main
+git merge --no-ff develop -m "Release vX.Y.Z: promote develop to main for colossus"
+git tag -a vX.Y.Z -m "SemPKM vX.Y.Z"
+git push origin main --follow-tags
+
+# 3. Publish the GitHub Release and switch back to develop
+gh release create vX.Y.Z --target main \
+  --title "SemPKM vX.Y.Z — <headline>" \
+  --generate-notes
+git checkout develop
 ```
 
 ## Rules for Parallel Agents

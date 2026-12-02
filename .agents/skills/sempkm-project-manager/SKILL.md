@@ -57,6 +57,7 @@ Inspect the **Parallel Execution Lanes** table in `.meta/MANAGER.md` (or click t
 | `vfs-sync` | `backend/app/vfs/` |
 | `agents-ai` | MCP server, PROV-O alignment, agent runtime, AI Copilot |
 | `docs-hygiene` | `docs/guide/`, `TOUR.md`, `.gsd/QUEUE.md`, branch triage |
+| `beta-community` | Beta doc annotations feedback loop, user onboarding/research, `.marketing/` discovery & community |
 
 **Dispatch rule:** Pick up to 2–4 items in **disjoint free lanes** (never assign two concurrent worktrees to the same lane).
 
@@ -134,3 +135,14 @@ Then land and close out:
    git commit -m "chore(planning): close #<N> and refresh manager dashboard"
    git push origin develop
    ```
+
+---
+
+## Step 6 — Cutting a Versioned Production Release & GitHub Release
+
+`.meta/backlog.json` tracks the current platform version (`release.current_version`, currently `2.7.0`), last git tag (`last_git_tag`, `v2.6`), and GitHub Releases count (`github_releases_published`). When the user explicitly requests promoting `develop` → `main`:
+
+1. Ensure `backend/app/_version.py`, `backend/pyproject.toml`, `backend/uv.lock` (`uv lock --check`), and `.meta/backlog.json` share the target SemVer `X.Y.Z` (note: `v3.0.0` is reserved for Spatial Canvas v3.0 + Self-Adapting UI).
+2. Merge `develop` into `main` with `--no-ff`, create an annotated tag (`git tag -a vX.Y.Z -m "SemPKM vX.Y.Z"`), and push `git push origin main --follow-tags`.
+3. Create the GitHub Release (`gh release create vX.Y.Z --target main --title "SemPKM vX.Y.Z — <headline>" --generate-notes`) with curated wave/milestone highlights.
+4. Update `.meta/backlog.json` `release` fields on `develop`, re-render `python3 scripts/render_backlog.py`, and commit on `develop`.

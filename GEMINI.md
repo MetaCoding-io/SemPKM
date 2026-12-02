@@ -2,12 +2,17 @@
 
 These rules apply automatically to every Antigravity session working in SemPKM (including isolated agent worktrees). For the full step-by-step worktree, port-claiming, seeding, testing, and merge runbook, activate **`sempkm-agent-workflow`** (`.agents/skills/sempkm-agent-workflow/SKILL.md`) or read [`docs/AGENT-WORKTREES.md`](docs/AGENT-WORKTREES.md). For backlog triage, parallel lane dispatch, and GitHub issue lifecycle management, activate **`sempkm-project-manager`** (`.agents/skills/sempkm-project-manager/SKILL.md`) and consult [`.meta/MANAGER.md`](.meta/MANAGER.md) / [`.meta/dashboard.html`](.meta/dashboard.html).
 
-## 1. Git Branching & Production Policy (`develop` vs `main`)
+## 1. Git Branching, Versioning & Production Release Policy (`develop` vs `main`)
 
 - **`main` is production for the `colossus` home lab server.**
   - **NEVER** commit directly to `main`, merge feature/agent branches directly into `main`, or push `main` unless the user explicitly asks for a production release (`develop` -> `main`).
 - **`develop` is the default integration branch.**
   - All new agent worktrees and feature branches MUST branch from `develop` (default in `scripts/worktree.py create`) and merge into `develop` first.
+- **Single-source SemVer versioning (`vX.Y.Z`):**
+  - Currently `2.7.0` (`v2.6` was tagged at `M042`; `v3.0.0` is reserved for Spatial Canvas v3.0 + Self-Adapting UI).
+  - Single source of truth: `backend/app/_version.py` (`__version__`) imported by `backend/app/config.py` (`Settings.app_version`), mirrored in `backend/pyproject.toml` and synced into `backend/uv.lock` (`cd backend && uv lock`), and exposed dynamically in Jinja templates via `app_version()` (displayed in the sidebar user menu + footer and `/health/`).
+- **Mandatory Tag & GitHub Release on `develop` -> `main` promotion:**
+  - Whenever promoting `develop` -> `main`: bump the version on `develop` (`_version.py`, `pyproject.toml`, `uv.lock`, `.meta/backlog.json` `release` block + `render_backlog.py`), merge `--no-ff` into `main`, create an annotated git tag (`git tag -a vX.Y.Z -m "SemPKM vX.Y.Z"`), push `git push origin main --follow-tags`, and publish a GitHub Release (`gh release create vX.Y.Z --target main --title "SemPKM vX.Y.Z — <headline>" --generate-notes`). See [`sempkm-agent-workflow`](.agents/skills/sempkm-agent-workflow/SKILL.md) Step 6.
 - **Keep local branches.**
   - Do **NOT** delete local feature/agent branches after merging (never pass `--delete-branch` to `scripts/worktree.py remove` and never run `git branch -d/-D`) unless the user explicitly asks. Local branches are kept to tie history back to AI conversations.
 - **Never touch user-owned local files.**
@@ -63,7 +68,7 @@ When implementing features, bug fixes, refactors, or browser/E2E verification:
 - **Parallel-safe rule (zero backlog merge conflicts):**
   - Worker agents in isolated worktrees (`../SemPKM-<slug>`) MUST **NOT** edit `.meta/backlog.json`, `.meta/MANAGER.md`, or `.meta/dashboard.html` on their feature branch.
   - Only the manager / merge step on `develop` updates `.meta/backlog.json` and re-renders `MANAGER.md` + `dashboard.html`.
-- **Lane discipline:** Each backlog item belongs to a `lane` (`setup-infra`, `app-sdk`, `backend-rdf`, `shacl-forms`, `workspace-shell`, `views-graph`, `research-pkm`, `vfs-sync`, `agents-ai`, `docs-hygiene`). Run at most **one active agent worktree per lane** at a time so parallel sessions never collide on shared files.
+- **Lane discipline:** Each backlog item belongs to a `lane` (`setup-infra`, `app-sdk`, `backend-rdf`, `shacl-forms`, `workspace-shell`, `views-graph`, `research-pkm`, `vfs-sync`, `agents-ai`, `docs-hygiene`, `beta-community`). Run at most **one active agent worktree per lane** at a time so parallel sessions never collide on shared files.
 - **Just-in-time GitHub Issues:**
   - Before starting work on an unfiled backlog item, open a GitHub issue (`gh issue create`), link its issue number in `.meta/backlog.json` on `develop`, and mark the issue `status:in-progress` with a comment naming the worktree/branch (`agent/<slug>`).
   - After merging verified work into `develop`, close the GitHub issue with a structured summary (**What changed**, **Branch & merge commit**, **Docs updated**, **Tests & E2E verification**).

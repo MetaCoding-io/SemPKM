@@ -200,4 +200,49 @@ test.describe('Workspace Shell Density & Accessibility Polish', () => {
     expect(splitLintResolution.activePanelId).toContain('-split-');
     expect(splitLintResolution.resolvedLintIri).toBe(SEED.notes.architecture.iri);
   });
+
+  test('sidebar user menu shows platform version and links cleanly to System Health view', async ({ ownerPage, ownerRequest }) => {
+    const healthResp = await ownerRequest.get(`${BASE_URL}/api/health`);
+    expect(healthResp.ok()).toBeTruthy();
+    const healthJson = await healthResp.json();
+    expect(healthJson.version).toMatch(/^\d+\.\d+\.\d+/);
+    const expectedTag = `v${healthJson.version}`;
+
+    await ownerPage.goto(`${BASE_URL}/browser/`);
+    await waitForWorkspace(ownerPage);
+
+    // 1. Expand sidebar so the compact version pill in #sidebar-user-area is visible
+    const layout = ownerPage.locator('.workspace-layout');
+    if (await layout.evaluate((el) => el.classList.contains('sidebar-collapsed'))) {
+      await ownerPage.keyboard.press('Alt+Shift+Backslash');
+      await expect(layout).not.toHaveClass(/sidebar-collapsed/);
+    }
+    const sidebarVersion = ownerPage.getByTestId('sidebar-version');
+    await expect(sidebarVersion).toBeVisible();
+    await expect(sidebarVersion).toHaveText(expectedTag);
+
+    // 2. Collapse sidebar and verify compact pill hides cleanly while User Menu popover still shows full footer
+    await ownerPage.keyboard.press('Alt+Shift+Backslash');
+    await expect(layout).toHaveClass(/sidebar-collapsed/);
+    await expect(sidebarVersion).toBeHidden();
+
+    await ownerPage.locator('.user-area-btn').click();
+    const popover = ownerPage.locator('#user-popover');
+    await expect(popover).toBeVisible();
+
+    const popoverVersion = popover.getByTestId('user-menu-version');
+    await expect(popoverVersion).toBeVisible();
+    await expect(popoverVersion).toContainText(`SemPKM ${expectedTag}`);
+
+    // 3. Clicking the footer navigates via htmx to /health/ and displays matching version in header, config table, and /api/health card
+    await popoverVersion.click();
+    await expect(ownerPage).toHaveURL(/\/health\/?$/);
+    await expect(ownerPage.getByTestId('health-app-version')).toBeVisible({ timeout: 10000 });
+    await expect(ownerPage.getByTestId('health-app-version')).toContainText(`SemPKM ${expectedTag}`);
+    await expect(ownerPage.getByTestId('health-config-version')).toHaveText(expectedTag);
+
+    const apiVersion = ownerPage.locator('#health-data').getByTestId('health-api-version');
+    await expect(apiVersion).toBeVisible({ timeout: 10000 });
+    await expect(apiVersion).toContainText(expectedTag);
+  });
 });

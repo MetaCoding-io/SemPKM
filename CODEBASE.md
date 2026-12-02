@@ -1,6 +1,6 @@
 # SemPKM Codebase Guide
 
-**Last updated:** 2026-11-30
+**Last updated:** 2026-12-01
 
 > **Keeping this file honest:** when a milestone adds a backend module, a top-level
 > directory, a Mental Model, or a Compose stack, update this file in the same change.
@@ -64,7 +64,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 | Module | Purpose |
 |--------|---------|
 | `main` | App factory, lifespan startup, router registration, deferred starter model/seed orchestration |
-| `config` | Pydantic BaseSettings (`env` > `data/.instance-config.json` > defaults) |
+| `config` | Single-source SemVer in `_version.py` (`__version__`) + Pydantic BaseSettings (`env` > `data/.instance-config.json` > defaults) |
 | `dependencies` | FastAPI DI functions (pull from `app.state`) |
 | `db` | SQLAlchemy engine, async session, Base model |
 | `rdf` | IRI minting, JSON-LD parsing, namespace definitions |
