@@ -5,10 +5,12 @@
 
 {% block content %}
 {% set _ver = app_version if app_version is string else (app_version() if app_version is defined else '2.7.0') %}
+{% set _info = build_info if build_info is defined else (app_build_info() if app_build_info is defined else {'version': _ver, 'display_version': _ver, 'compact_version': _ver}) %}
+{% set _display_ver = _info.display_version %}
 <div class="health-page">
     <div class="health-page-header">
         <h1>System Health</h1>
-        <span class="health-version-badge" data-testid="health-app-version">SemPKM v{{ _ver }}</span>
+        <span class="health-version-badge" data-testid="health-app-version">SemPKM v{{ _display_ver }}</span>
     </div>
 
     <div class="health-grid">
@@ -30,7 +32,7 @@
                 </tr>
                 <tr>
                     <td class="config-label">Version</td>
-                    <td><code data-testid="health-config-version">v{{ _ver }}</code></td>
+                    <td><code data-testid="health-config-version">v{{ _display_ver }}</code></td>
                 </tr>
                 <tr>
                     <td colspan="2" style="padding-top: 0.75rem;"><strong>Auth Database</strong></td>
@@ -124,7 +126,7 @@
                         html += '<span>' + escHtml(svcStatus) + '</span></li>';
                     }
                     html += '</ul>';
-                    var rawVer = String(data.version || '').replace(/^v/, '');
+                    var rawVer = String(data.display_version || data.version || '').replace(/^v/, '');
                     html += '<p class="version-info" data-testid="health-api-version">Version: <code>v' + escHtml(rawVer) + '</code></p>';
                     event.detail.serverResponse = html;
                 } catch (e) {

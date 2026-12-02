@@ -1,0 +1,77 @@
+name: Publish Tag & GitHub Release on main
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-release-main
+  cancel-in-progress: false
+
+jobs:
+  publish-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main with full history and tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Resolve release version and previous tag
+        id: ver
+        shell: bash
+        run: |
+          VERSION=$(python3 -c 'import pathlib, re; t = pathlib.Path("backend/app/_version.py").read_text(); print(re.search(r"__version__\s*=\s*\"([^\"]+)\"", t).group(1))')
+          TAG="v${VERSION}"
+          PREV_TAG=$(git describe --tags --abbrev=0 --match "v*" HEAD^1 2>/dev/null || true)
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "prev_tag=${PREV_TAG}" >> "$GITHUB_OUTPUT"
+          echo "Target release tag: ${TAG} (previous reachable tag: ${PREV_TAG:-none})"
+
+      - name: Create annotated git tag if missing
+        shell: bash
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "Tag ${TAG} already exists on origin."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "${TAG}" "${GITHUB_SHA}" -m "SemPKM ${TAG}"
+          git push origin "refs/tags/${TAG}"
+
+      - name: Publish GitHub Release if missing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          PREV_TAG="${{ steps.ver.outputs.prev_tag }}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "GitHub Release ${TAG} already exists."
+            exit 0
+          fi
+          if [ -n "${PREV_TAG}" ]; then
+            gh release create "${TAG}" \
+              --target "${GITHUB_SHA}" \
+              --title "SemPKM ${TAG}" \
+              --generate-notes \
+              --notes-start-tag "${PREV_TAG}"
+          else
+            gh release create "${TAG}" \
+              --target "${GITHUB_SHA}" \
+              --title "SemPKM ${TAG}" \
+              --generate-notes
+          fi
