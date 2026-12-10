@@ -768,3 +768,297 @@ async def test_benchmark_evaluates_invariance_and_honest_refusal():
     )
     assert bad_inv is False
     assert "invariance violated" in msg.lower()
+
+
+# ---------------------------------------------------------------------------
+# 5. Gate 2 Review Regression Tests (SPARQL Injection, Cross-User Auth,
+#    Adaptive View Route, Alembic 030 Upgrade/Downgrade, Prologue Update Guard)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_provenance_rejects_sparql_injection_in_iris(db_factory, test_user):
+    factory, _, _ = db_factory
+    mock_ts = AsyncMock()
+    mock_ts.query = AsyncMock(return_value={"results": {"bindings": []}})
+    mock_ts.update = AsyncMock(return_value=None)
+    prov = ProvenanceService(factory, triplestore_client=mock_ts)
+
+    bad_spec_iris = [
+        "urn:sempkm:bad> } ; INSERT DATA { <urn:x> <urn:y> <urn:z> } #",
+        "urn:sempkm:bad with spaces",
+        "javascript:alert(1)",
+    ]
+    for bad_iri in bad_spec_iris:
+        with pytest.raises(ValueError):
+            await prov.apply_and_stamp(
+                user_id=test_user.id,
+                spec_kind="view_spec",
+                spec_id=bad_iri,
+                operation="create",
+                actor="ai:test",
+                spec={
+                    "label": "Injected",
+                    "renderer_type": "table",
+                    "sparql_query": "SELECT ?s WHERE { ?s ?p ?o }",
+                },
+            )
+    mock_ts.update.assert_not_called()
+
+    with pytest.raises(ValueError):
+        await prov.apply_and_stamp(
+            user_id=test_user.id,
+            spec_kind="view_spec",
+            spec_id="urn:sempkm:adaptive:view:safe-id",
+            operation="create",
+            actor="ai:test",
+            spec={
+                "label": "Bad target",
+                "target_class": "urn:bad> } ; DROP ALL #",
+                "renderer_type": "table",
+                "sparql_query": "SELECT ?s WHERE { ?s ?p ?o }",
+            },
+        )
+    mock_ts.update.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_adaptive_view_cross_user_isolation_and_http_routes(db_factory, test_user):
+    from app.adaptive.provenance import ProvenanceAccessError
+
+    factory, _, _ = db_factory
+    other_user = User(
+        id=uuid.uuid4(),
+        username="other_user",
+        email="other@example.com",
+        display_name="Other User",
+        role="member",
+    )
+    async with factory() as session:
+        session.add(other_user)
+        await session.commit()
+        await session.refresh(other_user)
+
+    owner_iri = f"urn:sempkm:user:{test_user.id}"
+    spec_iri = "urn:sempkm:adaptive:view:owner-only-1"
+
+    # Stateful mock triplestore tracking triples in ADAPTIVE_VIEWS_GRAPH
+    stored_creator: dict[str, str] = {}
+
+    async def fake_query(sparql: str):
+        if "SELECT ?creator WHERE" in sparql:
+            if spec_iri in sparql and spec_iri in stored_creator:
+                return {"results": {"bindings": [{"creator": {"value": stored_creator[spec_iri]}}]}}
+            return {"results": {"bindings": []}}
+        if "SELECT ?spec ?label" in sparql:
+            # Verify SPARQL query strictly filters by creator IRI (no OPTIONAL creator bypass)
+            assert "OPTIONAL { ?spec <http://purl.org/dc/terms/creator>" not in sparql
+            if owner_iri in sparql and spec_iri in stored_creator:
+                return {
+                    "results": {
+                        "bindings": [
+                            {
+                                "spec": {"value": spec_iri},
+                                "label": {"value": "Owner Secret View"},
+                                "renderer": {"value": "table"},
+                            }
+                        ]
+                    }
+                }
+            return {"results": {"bindings": []}}
+        if "SELECT ?label ?targetClass" in sparql:
+            if owner_iri in sparql and spec_iri in stored_creator:
+                return {
+                    "results": {
+                        "bindings": [
+                            {
+                                "label": {"value": "Owner Secret View"},
+                                "renderer": {"value": "table"},
+                                "query": {
+                                    "value": "SELECT ?s ?title WHERE { ?s <http://purl.org/dc/terms/title> ?title }"
+                                },
+                                "columns": {"value": "title"},
+                            }
+                        ]
+                    }
+                }
+            return {"results": {"bindings": []}}
+        return {
+            "head": {"vars": ["s", "title"]},
+            "results": {"bindings": [{"s": {"value": "urn:1"}, "title": {"value": "Row 1"}}]},
+        }
+
+    async def fake_update(sparql: str):
+        if "INSERT DATA" in sparql and spec_iri in sparql:
+            stored_creator[spec_iri] = owner_iri
+        elif "DELETE WHERE" in sparql and spec_iri in sparql:
+            stored_creator.pop(spec_iri, None)
+
+    mock_ts = AsyncMock()
+    mock_ts.query = AsyncMock(side_effect=fake_query)
+    mock_ts.update = AsyncMock(side_effect=fake_update)
+
+    prov = ProvenanceService(factory, triplestore_client=mock_ts)
+    await prov.apply_and_stamp(
+        user_id=test_user.id,
+        spec_kind="view_spec",
+        spec_id=spec_iri,
+        operation="create",
+        actor="user",
+        spec={
+            "label": "Owner Secret View",
+            "renderer_type": "table",
+            "columns": ["title"],
+            "sparql_query": "SELECT ?s ?title WHERE { ?s <http://purl.org/dc/terms/title> ?title }",
+        },
+    )
+
+    # Owner sees it; other_user does NOT
+    assert len(await prov.list_adaptive_view_specs(test_user.id)) == 1
+    assert await prov.list_adaptive_view_specs(other_user.id) == []
+
+    # Cross-user update/delete/fetch raise ProvenanceAccessError
+    with pytest.raises(ProvenanceAccessError):
+        await prov.apply_and_stamp(
+            user_id=other_user.id,
+            spec_kind="view_spec",
+            spec_id=spec_iri,
+            operation="update",
+            actor="user",
+            spec={"label": "Hijacked", "renderer_type": "table"},
+        )
+    with pytest.raises(ProvenanceAccessError):
+        await prov.apply_and_stamp(
+            user_id=other_user.id,
+            spec_kind="view_spec",
+            spec_id=spec_iri,
+            operation="delete",
+            actor="user",
+        )
+    with pytest.raises(ProvenanceAccessError):
+        await prov.get_adaptive_view_spec(spec_iri, other_user.id)
+
+    # HTTP routes: owner gets 200 on /browser/everything (with adaptive link) & /browser/adaptive/view
+    # while other_user gets 403
+    app = FastAPI()
+    templates_dir = Path(__file__).resolve().parent.parent / "app" / "templates"
+    templates = Jinja2Blocks(directory=templates_dir)
+    templates.env.filters.setdefault("tojson", json.dumps)
+    templates.env.filters.setdefault("asset_url", lambda s: f"/assets/{s}")
+    app.state.templates = templates
+    app.state.async_session_factory = factory
+    app.state.triplestore_client = mock_ts
+    app.state.spec_oracle = SpecOracle()
+    app.state.provenance_service = prov
+
+    active_user = {"u": test_user}
+
+    async def _user():
+        return active_user["u"]
+
+    app.dependency_overrides[get_current_user] = _user
+    app.dependency_overrides[get_current_user_or_api] = _user
+    app.include_router(adaptive_api_router)
+    app.include_router(adaptive_browser_router)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        ev_html = await client.get("/browser/everything", headers={"HX-Request": "true"})
+        assert ev_html.status_code == 200
+        assert "/browser/adaptive/view?spec_iri=" in ev_html.text
+
+        view_ok = await client.get(
+            "/browser/adaptive/view", params={"spec_iri": spec_iri}
+        )
+        assert view_ok.status_code == 200
+        assert "Owner Secret View" in view_ok.text
+        assert "Row 1" in view_ok.text
+
+        bad_iri_resp = await client.get(
+            "/browser/adaptive/view", params={"spec_iri": "urn:bad> }"}
+        )
+        assert bad_iri_resp.status_code == 400
+
+        active_user["u"] = other_user
+        view_forbidden = await client.get(
+            "/browser/adaptive/view", params={"spec_iri": spec_iri}
+        )
+        assert view_forbidden.status_code == 403
+
+        api_forbidden = await client.post(
+            "/api/adaptive/history",
+            json={
+                "spec_kind": "view_spec",
+                "spec_id": spec_iri,
+                "operation": "delete",
+                "actor": "user",
+                "apply_spec": True,
+            },
+        )
+        assert api_forbidden.status_code == 403
+
+
+def test_alembic_030_upgrade_and_downgrade(tmp_path, monkeypatch):
+    import sqlite3
+    from alembic import command as alembic_command
+    from alembic.config import Config as AlembicConfig
+    from app.config import settings
+
+    backend_dir = Path(__file__).resolve().parent.parent
+    db_path = tmp_path / "alembic_030_test.db"
+    monkeypatch.setattr(settings, "database_url", f"sqlite+aiosqlite:///{db_path}")
+
+    cfg = AlembicConfig(str(backend_dir / "alembic.ini"))
+    cfg.set_main_option("script_location", str(backend_dir / "migrations"))
+
+    alembic_command.upgrade(cfg, "028")
+    conn = sqlite3.connect(db_path)
+    tables_028 = {
+        r[0]
+        for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()
+    }
+    conn.close()
+    assert "spec_provenance_records" not in tables_028
+    assert "view_usage_events" not in tables_028
+    assert "workflow_runs" not in tables_028
+
+    alembic_command.upgrade(cfg, "030")
+    conn = sqlite3.connect(db_path)
+    tables_030 = {
+        r[0]
+        for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()
+    }
+    conn.close()
+    assert {"spec_provenance_records", "view_usage_events", "workflow_runs"}.issubset(
+        tables_030
+    )
+
+    alembic_command.downgrade(cfg, "028")
+    conn = sqlite3.connect(db_path)
+    tables_down = {
+        r[0]
+        for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()
+    }
+    conn.close()
+    assert "spec_provenance_records" not in tables_down
+    assert "view_usage_events" not in tables_down
+    assert "workflow_runs" not in tables_down
+
+
+@pytest.mark.asyncio
+async def test_oracle_catches_sparql_updates_after_comments_and_single_line_prologue():
+    oracle = SpecOracle()
+    for q in (
+        "PREFIX ex: <http://example.org/> INSERT DATA { ex:a ex:b ex:c }",
+        "# leading comment\nPREFIX ex: <http://example.org/> BASE <http://example.org/> DELETE WHERE { ?s ?p ?o }",
+        "  # comment\nDROP GRAPH <urn:sempkm:current>",
+    ):
+        res = await oracle.validate_view_spec({"renderer_type": "table", "sparql_query": q})
+        assert not res.valid
+        assert any(i.code == "sparql_write_forbidden" for i in res.issues), (q, res.issues)

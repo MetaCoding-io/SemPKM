@@ -184,6 +184,23 @@
         </div>
         {% if v.renderer_type != 'query' %}
         <div>
+          {% if v.origin == 'adaptive' %}
+          <a href="/browser/adaptive/view?spec_iri={{ v.id | urlencode }}"
+             class="everything-btn"
+             data-testid="open-adaptive-view-btn">
+            Open View
+          </a>
+          {% elif v.origin == 'promoted' and not v.has_query %}
+          <button type="button"
+                  class="everything-btn"
+                  data-action="open-generic-view"
+                  data-renderer="{{ v.renderer_type }}"
+                  data-scope-query="{{ v.scope_query_id | default('') }}"
+                  data-label="{{ v.label }}"
+                  data-type-filter="{{ v.target_class | default('') }}">
+            Open View
+          </button>
+          {% else %}
           <button type="button"
                   class="everything-btn"
                   data-action="open-view-tab"
@@ -192,6 +209,7 @@
                   data-renderer="{{ v.renderer_type }}">
             Open View
           </button>
+          {% endif %}
         </div>
         {% endif %}
       </div>

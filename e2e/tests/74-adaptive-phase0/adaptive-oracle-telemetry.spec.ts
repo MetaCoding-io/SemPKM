@@ -166,6 +166,58 @@ test.describe('Adaptive UI Phase 0: Oracle, Provenance, Everything, Telemetry & 
     const evApiData = await evApiResp.json();
     expect(evApiData.views.some((v: any) => v.label.includes('Projects'))).toBe(true);
 
+    // 3b. Adaptive ViewSpec creation, /browser/adaptive/view resolution, IRI injection rejection & revert
+    const injResp = await ownerRequest.post(`${BASE_URL}/api/adaptive/history`, {
+      data: {
+        spec_kind: 'view_spec',
+        spec_id: 'urn:sempkm:bad> } ; DROP ALL #',
+        operation: 'create',
+        actor: 'ai:e2e',
+        apply_spec: true,
+        spec: {
+          label: 'Bad IRI',
+          renderer_type: 'table',
+          sparql_query: 'SELECT ?s WHERE { ?s ?p ?o }',
+        },
+      },
+    });
+    expect(injResp.status()).toBe(400);
+
+    const adaptiveIri = `urn:sempkm:adaptive:view:e2e-${tag}`;
+    const avStamp = await ownerRequest.post(`${BASE_URL}/api/adaptive/history`, {
+      data: {
+        spec_kind: 'view_spec',
+        spec_id: adaptiveIri,
+        operation: 'create',
+        actor: 'ai:e2e-assistant',
+        model_id: 'claude-sonnet',
+        reason: 'Adaptive projects view E2E',
+        apply_spec: true,
+        spec: {
+          label: `Adaptive Projects E2E ${tag}`,
+          target_class: 'urn:sempkm:model:basic-pkm:Project',
+          renderer_type: 'table',
+          columns: ['title'],
+          sparql_query:
+            'SELECT ?s ?title WHERE { ?s a <urn:sempkm:model:basic-pkm:Project> ; <http://purl.org/dc/terms/title> ?title }',
+        },
+      },
+    });
+    expect(avStamp.status()).toBe(201);
+    const avRecId = (await avStamp.json()).id;
+
+    await ownerPage.goto(`${BASE_URL}/browser/everything`);
+    const openAdaptiveLink = ownerPage.locator('[data-testid="open-adaptive-view-btn"]').first();
+    await expect(openAdaptiveLink).toBeVisible({ timeout: 10000 });
+    await openAdaptiveLink.click();
+    await expect(ownerPage.locator('[data-testid="adaptive-view-page"]')).toContainText(
+      `Adaptive Projects E2E ${tag}`,
+      { timeout: 10000 },
+    );
+
+    const avRevert = await ownerRequest.post(`${BASE_URL}/api/adaptive/history/${avRecId}/revert`);
+    expect(avRevert.status()).toBe(200);
+
     // -----------------------------------------------------------------------
     // 4. Element Usage Telemetry
     // -----------------------------------------------------------------------

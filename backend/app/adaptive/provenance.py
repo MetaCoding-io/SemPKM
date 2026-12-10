@@ -13,9 +13,13 @@ from sqlalchemy import select
 
 from app.adaptive.models import SpecProvenanceRecord, VALID_SPEC_KINDS
 from app.rdf.namespaces import SEMPKM_VOCAB
-from app.sparql.builder import sparql_escape_string
+from app.sparql.builder import safe_iri, safe_literal
 
 logger = logging.getLogger(__name__)
+
+
+class ProvenanceAccessError(PermissionError):
+    """Raised when a user attempts to read, overwrite, or delete another user's spec."""
 
 ADAPTIVE_VIEWS_GRAPH = "urn:sempkm:adaptive:views"
 _SV = str(SEMPKM_VOCAB)
@@ -356,12 +360,17 @@ class ProvenanceService:
                 resolved_id = str(
                     spec_data.get("spec_iri") or f"urn:sempkm:adaptive:view:{uuid.uuid4()}"
                 )
+            # Validate spec_iri (and target_class if provided) before any SPARQL call
+            safe_iri(resolved_id)
+            tc = str(spec_data.get("target_class") or spec_data.get("targetClass") or "").strip()
+            if tc:
+                safe_iri(tc)
             spec_data.setdefault("spec_iri", resolved_id)
             if self._client is not None:
                 if operation in ("update", "delete") and prior is None:
-                    prior = await self._fetch_adaptive_view_spec(resolved_id)
+                    prior = await self._fetch_adaptive_view_spec(resolved_id, user_id)
                 if operation == "delete":
-                    await self._delete_adaptive_view_spec(resolved_id)
+                    await self._delete_adaptive_view_spec(resolved_id, user_id)
                 else:
                     await self._upsert_adaptive_view_spec(resolved_id, user_id, spec_data)
 
@@ -563,19 +572,58 @@ class ProvenanceService:
 
         elif spec_kind == "view_spec" and self._client is not None:
             if op == "delete":
-                await self._delete_adaptive_view_spec(spec_id)
+                await self._delete_adaptive_view_spec(spec_id, user_id)
             elif op in ("restore", "recreate") and prev:
                 await self._upsert_adaptive_view_spec(spec_id, user_id, prev)
+
+    async def _get_adaptive_view_creators(self, spec_iri_n3: str) -> list[str]:
+        """Return creator IRIs recorded on *spec_iri_n3* in ADAPTIVE_VIEWS_GRAPH."""
+        sparql = (
+            "SELECT ?creator WHERE {\n"
+            f"  GRAPH <{ADAPTIVE_VIEWS_GRAPH}> {{\n"
+            f"    {spec_iri_n3} {safe_iri(_DCTERMS_CREATOR)} ?creator .\n"
+            "  }\n"
+            "}"
+        )
+        res = await self._client.query(sparql)
+        return [
+            b["creator"]["value"]
+            for b in res.get("results", {}).get("bindings", [])
+            if "creator" in b
+        ]
+
+    async def _ensure_adaptive_view_ownership(
+        self, spec_iri: str, user_id: uuid.UUID
+    ) -> tuple[str, str]:
+        """Validate *spec_iri* and verify it is not owned by a different user.
+
+        Returns ``(spec_iri_n3, user_iri_n3)``.
+        Raises ``ValueError`` on invalid IRI, ``ProvenanceAccessError`` on
+        cross-user access.
+        """
+        spec_iri_n3 = safe_iri(spec_iri)
+        user_iri = f"urn:sempkm:user:{user_id}"
+        user_iri_n3 = safe_iri(user_iri)
+        creators = await self._get_adaptive_view_creators(spec_iri_n3)
+        if creators and user_iri not in creators:
+            raise ProvenanceAccessError(
+                f"Adaptive ViewSpec '{spec_iri}' is owned by another user"
+            )
+        return spec_iri_n3, user_iri_n3
 
     async def _upsert_adaptive_view_spec(
         self, spec_iri: str, user_id: uuid.UUID, spec: dict[str, Any]
     ) -> None:
         """Write or replace an adaptive user ViewSpec in urn:sempkm:adaptive:views."""
-        await self._delete_adaptive_view_spec(spec_iri)
+        spec_iri_n3, user_iri_n3 = await self._ensure_adaptive_view_ownership(
+            spec_iri, user_id
+        )
         label = str(spec.get("label") or spec_iri.rsplit(":", 1)[-1])
         renderer = str(spec.get("renderer_type") or spec.get("rendererType") or "table")
         sparql_query = str(spec.get("sparql_query") or spec.get("sparqlQuery") or "")
-        target_class = str(spec.get("target_class") or spec.get("targetClass") or "")
+        target_class = str(spec.get("target_class") or spec.get("targetClass") or "").strip()
+        target_class_n3 = safe_iri(target_class) if target_class else ""
+
         cols = spec.get("columns", [])
         if isinstance(cols, list):
             cols_str = ",".join(str(c) for c in cols)
@@ -583,40 +631,60 @@ class ProvenanceService:
             cols_str = str(cols or "")
         sort_default = str(spec.get("sort_default") or spec.get("sortDefault") or "")
 
+        # Ownership already verified above; safe to delete prior triples for this spec
+        await self._delete_adaptive_view_spec(spec_iri, user_id)
+
         triples = [
-            f"<{spec_iri}> <{_RDF_TYPE}> <{_SV}ViewSpec> .",
-            f'<{spec_iri}> <{_RDFS_LABEL}> "{sparql_escape_string(label)}" .',
-            f'<{spec_iri}> <{_SV}rendererType> "{sparql_escape_string(renderer)}" .',
-            f'<{spec_iri}> <{_DCTERMS_CREATOR}> <urn:sempkm:user:{user_id}> .',
+            f"{spec_iri_n3} {safe_iri(_RDF_TYPE)} {safe_iri(_SV + 'ViewSpec')} .",
+            f"{spec_iri_n3} {safe_iri(_RDFS_LABEL)} {safe_literal(label)} .",
+            f"{spec_iri_n3} {safe_iri(_SV + 'rendererType')} {safe_literal(renderer)} .",
+            f"{spec_iri_n3} {safe_iri(_DCTERMS_CREATOR)} {user_iri_n3} .",
         ]
-        if target_class:
-            triples.append(f"<{spec_iri}> <{_SV}targetClass> <{target_class}> .")
+        if target_class_n3:
+            triples.append(
+                f"{spec_iri_n3} {safe_iri(_SV + 'targetClass')} {target_class_n3} ."
+            )
         if sparql_query:
-            triples.append(f'<{spec_iri}> <{_SV}sparqlQuery> "{sparql_escape_string(sparql_query)}" .')
+            triples.append(
+                f"{spec_iri_n3} {safe_iri(_SV + 'sparqlQuery')} {safe_literal(sparql_query)} ."
+            )
         if cols_str:
-            triples.append(f'<{spec_iri}> <{_SV}columns> "{sparql_escape_string(cols_str)}" .')
+            triples.append(
+                f"{spec_iri_n3} {safe_iri(_SV + 'columns')} {safe_literal(cols_str)} ."
+            )
         if sort_default:
-            triples.append(f'<{spec_iri}> <{_SV}sortDefault> "{sparql_escape_string(sort_default)}" .')
+            triples.append(
+                f"{spec_iri_n3} {safe_iri(_SV + 'sortDefault')} {safe_literal(sort_default)} ."
+            )
 
         update = f"INSERT DATA {{ GRAPH <{ADAPTIVE_VIEWS_GRAPH}> {{ {' '.join(triples)} }} }}"
         await self._client.update(update)
 
-    async def _delete_adaptive_view_spec(self, spec_iri: str) -> None:
+    async def _delete_adaptive_view_spec(
+        self, spec_iri: str, user_id: uuid.UUID
+    ) -> None:
+        spec_iri_n3, _ = await self._ensure_adaptive_view_ownership(spec_iri, user_id)
         update = (
-            f"DELETE WHERE {{ GRAPH <{ADAPTIVE_VIEWS_GRAPH}> {{ <{spec_iri}> ?p ?o . }} }}"
+            f"DELETE WHERE {{ GRAPH <{ADAPTIVE_VIEWS_GRAPH}> {{ {spec_iri_n3} ?p ?o . }} }}"
         )
         await self._client.update(update)
 
-    async def _fetch_adaptive_view_spec(self, spec_iri: str) -> dict[str, Any]:
+    async def _fetch_adaptive_view_spec(
+        self, spec_iri: str, user_id: uuid.UUID
+    ) -> dict[str, Any]:
+        spec_iri_n3, user_iri_n3 = await self._ensure_adaptive_view_ownership(
+            spec_iri, user_id
+        )
         sparql = (
             "SELECT ?label ?targetClass ?renderer ?query ?columns ?sortDefault WHERE {\n"
             f"  GRAPH <{ADAPTIVE_VIEWS_GRAPH}> {{\n"
-            f"    OPTIONAL {{ <{spec_iri}> <{_RDFS_LABEL}> ?label }}\n"
-            f"    OPTIONAL {{ <{spec_iri}> <{_SV}targetClass> ?targetClass }}\n"
-            f"    OPTIONAL {{ <{spec_iri}> <{_SV}rendererType> ?renderer }}\n"
-            f"    OPTIONAL {{ <{spec_iri}> <{_SV}sparqlQuery> ?query }}\n"
-            f"    OPTIONAL {{ <{spec_iri}> <{_SV}columns> ?columns }}\n"
-            f"    OPTIONAL {{ <{spec_iri}> <{_SV}sortDefault> ?sortDefault }}\n"
+            f"    {spec_iri_n3} {safe_iri(_DCTERMS_CREATOR)} {user_iri_n3} .\n"
+            f"    OPTIONAL {{ {spec_iri_n3} {safe_iri(_RDFS_LABEL)} ?label }}\n"
+            f"    OPTIONAL {{ {spec_iri_n3} {safe_iri(_SV + 'targetClass')} ?targetClass }}\n"
+            f"    OPTIONAL {{ {spec_iri_n3} {safe_iri(_SV + 'rendererType')} ?renderer }}\n"
+            f"    OPTIONAL {{ {spec_iri_n3} {safe_iri(_SV + 'sparqlQuery')} ?query }}\n"
+            f"    OPTIONAL {{ {spec_iri_n3} {safe_iri(_SV + 'columns')} ?columns }}\n"
+            f"    OPTIONAL {{ {spec_iri_n3} {safe_iri(_SV + 'sortDefault')} ?sortDefault }}\n"
             "  }\n"
             "}"
         )
@@ -636,20 +704,32 @@ class ProvenanceService:
             "sort_default": b.get("sortDefault", {}).get("value", ""),
         }
 
+    async def get_adaptive_view_spec(
+        self, spec_iri: str, user_id: uuid.UUID
+    ) -> dict[str, Any] | None:
+        """Load a single adaptive ViewSpec owned by *user_id*, or None if missing."""
+        if self._client is None:
+            return None
+        data = await self._fetch_adaptive_view_spec(spec_iri, user_id)
+        if not data.get("sparql_query") and not data.get("label"):
+            return None
+        return data
+
     async def list_adaptive_view_specs(self, user_id: uuid.UUID) -> list[dict[str, Any]]:
-        """List user-created adaptive ViewSpecs from urn:sempkm:adaptive:views."""
+        """List user-created adaptive ViewSpecs owned by *user_id* from urn:sempkm:adaptive:views."""
         if self._client is None:
             return []
+        creator_n3 = safe_iri(f"urn:sempkm:user:{user_id}")
         sparql = (
             "SELECT ?spec ?label ?targetClass ?renderer ?query ?columns WHERE {\n"
             f"  GRAPH <{ADAPTIVE_VIEWS_GRAPH}> {{\n"
-            f"    ?spec a <{_SV}ViewSpec> .\n"
-            f"    OPTIONAL {{ ?spec <{_DCTERMS_CREATOR}> ?creator }}\n"
-            f"    OPTIONAL {{ ?spec <{_RDFS_LABEL}> ?label }}\n"
-            f"    OPTIONAL {{ ?spec <{_SV}targetClass> ?targetClass }}\n"
-            f"    OPTIONAL {{ ?spec <{_SV}rendererType> ?renderer }}\n"
-            f"    OPTIONAL {{ ?spec <{_SV}sparqlQuery> ?query }}\n"
-            f"    OPTIONAL {{ ?spec <{_SV}columns> ?columns }}\n"
+            f"    ?spec a {safe_iri(_SV + 'ViewSpec')} ;\n"
+            f"          {safe_iri(_DCTERMS_CREATOR)} {creator_n3} .\n"
+            f"    OPTIONAL {{ ?spec {safe_iri(_RDFS_LABEL)} ?label }}\n"
+            f"    OPTIONAL {{ ?spec {safe_iri(_SV + 'targetClass')} ?targetClass }}\n"
+            f"    OPTIONAL {{ ?spec {safe_iri(_SV + 'rendererType')} ?renderer }}\n"
+            f"    OPTIONAL {{ ?spec {safe_iri(_SV + 'sparqlQuery')} ?query }}\n"
+            f"    OPTIONAL {{ ?spec {safe_iri(_SV + 'columns')} ?columns }}\n"
             "  }\n"
             "}"
         )
@@ -718,11 +798,14 @@ class ProvenanceService:
                 for pv in promoted:
                     if pv.query_id:
                         promoted_query_ids.add(pv.query_id)
-                    vid = f"urn:sempkm:view:{pv.id}"
+                    has_query = bool(pv.query_id and pv.query_text)
+                    vid = f"urn:sempkm:user-view:{pv.id}" if has_query else pv.id
                     views.append({
                         "id": vid,
                         "view_id": pv.id,
                         "query_id": pv.query_id,
+                        "scope_query_id": pv.scope_query_id or "",
+                        "has_query": has_query,
                         "label": pv.display_label,
                         "renderer_type": pv.renderer_type,
                         "target_class": pv.type_filter or "",

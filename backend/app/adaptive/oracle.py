@@ -68,11 +68,39 @@ BUILTIN_PREDICATES: frozenset[str] = frozenset({
     "urn:sempkm:body",
 })
 
-_UPDATE_KW_RE = re.compile(
-    r"^\s*(?:(?:PREFIX|BASE)\s+[^\n]*\n\s*)*"
-    r"(INSERT|DELETE|DROP|CLEAR|LOAD|CREATE|COPY|MOVE|ADD)\b",
+_SPARQL_NON_CODE_RE = re.compile(
+    r'"""(?:[^"\\]|\\.|"(?!""))*"""'
+    r"|'''(?:[^'\\]|\\.|'(?!''))*'''"
+    r'|"(?:[^"\\\r\n]|\\.)*"'
+    r"|'(?:[^'\\\r\n]|\\.)*'"
+    r"|<[^<>\s\"{}|\\^`]*>"
+    r"|#[^\r\n]*",
+    re.DOTALL,
+)
+_PROLOGUE_DECL_RE = re.compile(
+    r"^\s*(?:BASE\s+<[^>]*>|PREFIX\s+[A-Za-z0-9_.-]*:\s*<[^>]*>)\s*",
     re.IGNORECASE,
 )
+_UPDATE_KW_RE = re.compile(
+    r"^(INSERT|DELETE|DROP|CLEAR|LOAD|CREATE|COPY|MOVE|ADD)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_sparql_update_query(query_text: str) -> bool:
+    """Return True if *query_text* starts with a SPARQL Update keyword after comments/prologue."""
+    # Remove # comments while preserving <IRI> and string literals untouched
+    def _strip_comment(m: re.Match[str]) -> str:
+        tok = m.group(0)
+        return " " if tok.startswith("#") else tok
+
+    cleaned = _SPARQL_NON_CODE_RE.sub(_strip_comment, query_text).lstrip()
+    while True:
+        m = _PROLOGUE_DECL_RE.match(cleaned)
+        if not m:
+            break
+        cleaned = cleaned[m.end():]
+    return bool(_UPDATE_KW_RE.match(cleaned))
 
 _PREFIX_DECL_RE = re.compile(r"^\s*PREFIX\s+([A-Za-z0-9_-]*):", re.IGNORECASE | re.MULTILINE)
 
@@ -614,7 +642,7 @@ class SpecOracle:
             )
             return None
 
-        if _UPDATE_KW_RE.match(sparql_query):
+        if _is_sparql_update_query(sparql_query):
             issues.append(
                 OracleIssue(
                     code="sparql_write_forbidden",

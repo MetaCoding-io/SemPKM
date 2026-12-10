@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
+import html as html_mod
 import logging
 import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.adaptive.benchmark import DEFAULT_BENCHMARK_CORPUS, evaluate_benchmark
 from app.adaptive.oracle import SpecOracle
-from app.adaptive.provenance import ProvenanceService
+from app.adaptive.provenance import ProvenanceAccessError, ProvenanceService
 from app.adaptive.schemas import (
     BenchmarkEvaluateRequest,
     ProvenanceStampRequest,
@@ -21,6 +22,7 @@ from app.adaptive.schemas import (
 from app.adaptive.telemetry import TelemetryService
 from app.auth.dependencies import get_current_user, get_current_user_or_api
 from app.auth.models import User
+from app.sparql.client import scope_to_current_graph
 
 logger = logging.getLogger(__name__)
 
@@ -149,6 +151,8 @@ async def stamp_workspace_history(
                 spec_snapshot=body.spec,
                 previous_spec=body.previous_spec,
             )
+    except ProvenanceAccessError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -170,6 +174,8 @@ async def revert_workspace_history(
     svc = _get_provenance(request)
     try:
         outcome = await svc.revert(rid, user.id, actor=f"user:{user.id}")
+    except ProvenanceAccessError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
 
@@ -270,6 +276,8 @@ async def ingest_telemetry(
             content={"recorded": 1, "event": saved_one.to_dict()},
             status_code=201,
         )
+    except ProvenanceAccessError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -463,3 +471,74 @@ async def everything_directory_page(
     return templates.TemplateResponse(
         request, "browser/everything_directory.html", context
     )
+
+
+@browser_router.get("/adaptive/view")
+async def adaptive_view_page(
+    request: Request,
+    spec_iri: str = Query(..., min_length=1),
+    user: User = Depends(get_current_user),
+):
+    """Render a user-owned adaptive ViewSpec stored in urn:sempkm:adaptive:views."""
+    svc = _get_provenance(request)
+    try:
+        spec = await svc.get_adaptive_view_spec(spec_iri, user.id)
+    except ProvenanceAccessError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    if spec is None:
+        raise HTTPException(status_code=404, detail="Adaptive view not found")
+
+    oracle = _get_oracle(request)
+    oracle_res = await oracle.validate_view_spec(spec)
+    rows: list[dict[str, str]] = []
+    cols: list[str] = list(spec.get("columns") or oracle_res.projected_variables or [])
+    query_error: str | None = None
+
+    client = getattr(request.app.state, "triplestore_client", None)
+    sparql_query = str(spec.get("sparql_query") or "").strip()
+    if client is not None and sparql_query and oracle_res.valid:
+        try:
+            res = await client.query(scope_to_current_graph(sparql_query))
+            vars_list = res.get("head", {}).get("vars") or cols
+            if vars_list and not cols:
+                cols = list(vars_list)
+            for b in res.get("results", {}).get("bindings", [])[:100]:
+                rows.append({c: b.get(c, {}).get("value", "") for c in cols})
+        except Exception as exc:
+            query_error = str(exc)
+
+    title_esc = html_mod.escape(str(spec.get("label") or spec_iri))
+    renderer_esc = html_mod.escape(str(spec.get("renderer_type") or "table"))
+    reading_esc = html_mod.escape(oracle_res.plain_language_reading or "")
+
+    header_cells = "".join(f"<th>{html_mod.escape(c)}</th>" for c in cols)
+    body_rows = "".join(
+        "<tr>"
+        + "".join(f"<td>{html_mod.escape(str(r.get(c, '')))}</td>" for c in cols)
+        + "</tr>"
+        for r in rows
+    )
+    err_html = (
+        f'<div class="adaptive-view-err">{html_mod.escape(query_error)}</div>'
+        if query_error
+        else ""
+    )
+    table_html = (
+        f"<table><thead><tr>{header_cells}</tr></thead><tbody>{body_rows}</tbody></table>"
+        if cols
+        else "<p>No columns projected.</p>"
+    )
+    html_body = (
+        '<div class="adaptive-view-container" data-testid="adaptive-view-page">'
+        f"<h2>{title_esc}</h2>"
+        f'<p class="adaptive-view-meta">Renderer: <span>{renderer_esc}</span></p>'
+        f'<p class="adaptive-view-reading">{reading_esc}</p>'
+        f"{err_html}"
+        f"{table_html}"
+        '<p><a href="/browser/everything">Back to Everything</a></p>'
+        "</div>"
+    )
+    return HTMLResponse(content=html_body)
