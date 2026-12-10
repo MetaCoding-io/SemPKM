@@ -242,6 +242,36 @@ The LLM assigns confidence levels and types as best it can, but these are AI-gen
 
 ---
 
+## Recorded `LLMActivity` Layer (`/api/ai/activities`)
+
+For durable agent workflows that must validate structured LLM outputs and
+replay deterministically on resume without re-calling the model, SemPKM provides
+the recorded `LLMActivity` ledger (`llm_activities` in SQLite):
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/ai/activities/execute` (alias `POST /api/ai/activities`) | Execute a schema-constrained LLM step (or replay immediately if `(run_id, activity_key)` is already recorded) |
+| `POST /api/ai/activities/replay` | Deterministically replay a recorded activity by `(run_id, activity_key)` or `activity_id` without contacting the LLM (`404` if missing, `409` on strict hash mismatch) |
+| `GET /api/ai/activities` | List recorded activities (filterable by `run_id`, `activity_key`, `status`, `model_id`) |
+| `GET /api/ai/activities/{id}` | Inspect prompt/system/schema SHA-256 hashes, secret-redacted prompt payload, token/latency metrics, repair rounds, output JSON, and dual-linked `prov:Activity` metadata |
+
+### Schema Validation, Bounded Repair & Deterministic Replay
+
+- **JSON Schema Enforcement & Repair Loop:** Callers supply a JSON Schema
+  (`response_schema`) and `max_repair_rounds` (default `2`). Invalid JSON or
+  schema validation errors are fed back to the model up to `max_repair_rounds`
+  times. If validation still fails, SemPKM records `status: "refused"` with a
+  structured refusal payload (`{"refused": true, "validation_errors": [...]}`).
+- **Secret Redaction & Metering:** Bearer tokens, `spkm_agent_*` tokens, `sk-*`
+  API keys, and caller-supplied `redact_terms` are scrubbed before storing
+  `redacted_prompt_json`, alongside `input_tokens`, `output_tokens`, and `latency_ms`.
+- **Dual-Linked Provenance & Replay:** Every executed activity records a
+  corresponding `prov:Activity` in `urn:sempkm:ops-log` (`prov_activity_iri`),
+  and subsequent runs sharing `(run_id, activity_key)` return the persisted
+  output (`replayed: true`) without issuing another LLM request.
+
+---
+
 ## See Also
 
 - [Chapter 28: Spatial Canvas](28-spatial-canvas.md) — AI Convo Notes, Visual Context Wiring, and `<canvas_ops>` synthesis

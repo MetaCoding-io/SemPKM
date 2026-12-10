@@ -7,7 +7,7 @@ request payloads, normalizing both to a list internally.
 
 from typing import Annotated, Any, Literal, Union
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 # --- Parameter models ---
@@ -288,3 +288,103 @@ class GrantViolation(BaseModel):
     subject_iri: str | None = None
     actual: Any = None
     allowed: Any = None
+
+
+# --- Immutable command approvals (GH #116) ---
+
+AutonomyLevel = Literal["autonomous_reversible", "approval_required"]
+ApprovalStatus = Literal[
+    "pending", "approved", "rejected", "expired", "stale", "executed"
+]
+
+
+class CommandApprovalCreate(BaseModel):
+    """Request to propose an immutable command or batch for approval/execution."""
+
+    commands: dict[str, Any] | list[dict[str, Any]]
+    target_graph: str | None = None
+    read_set_iris: list[str] = Field(default_factory=list)
+    behavior_iri: str | None = Field(default=None, max_length=512)
+    run_id: str | None = Field(default=None, max_length=255)
+    run_version: str | None = Field(default=None, max_length=128)
+    capability_snapshot: dict[str, Any] = Field(default_factory=dict)
+    autonomy_level: AutonomyLevel = "approval_required"
+    max_executions: int = Field(default=1, ge=1, le=100)
+    expires_at: str | None = None
+    expires_in_seconds: int | None = Field(default=None, ge=1, le=31_536_000)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalize_single_command(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "commands" not in data and "command" in data:
+            cmd_obj = {"command": data["command"], "params": data.get("params", {})}
+            if "slot" in data:
+                cmd_obj["slot"] = data["slot"]
+            normalized = {
+                k: v for k, v in data.items() if k not in ("command", "params", "slot")
+            }
+            normalized["commands"] = [cmd_obj]
+            return normalized
+        return data
+
+
+class CommandApprovalDecisionRequest(BaseModel):
+    """Optional metadata when approving or rejecting a proposed command approval."""
+
+    reason: str | None = Field(default=None, max_length=2000)
+    expected_payload_hash: str | None = Field(default=None, max_length=64)
+
+
+class CommandApprovalExecuteRequest(BaseModel):
+    """Optional payload verification & idempotency parameters when executing an approval."""
+
+    commands: dict[str, Any] | list[dict[str, Any]] | None = None
+    target_graph: str | None = None
+    expected_payload_hash: str | None = Field(default=None, max_length=64)
+    idempotency_key: str | None = Field(default=None, max_length=512)
+
+
+class CommandApprovalResponse(BaseModel):
+    """Serialized view of an immutable command approval."""
+
+    id: str
+    approval_iri: str
+    commands: list[dict[str, Any]]
+    payload_hash: str
+    target_graph: str | None = None
+    target_iris: list[str]
+    precondition_sequence: int
+    precondition_hash: str
+    behavior_iri: str | None = None
+    run_id: str | None = None
+    run_version: str | None = None
+    capability_snapshot: dict[str, Any]
+    requesting_principal: str
+    delegator_user_iri: str | None = None
+    approving_user_id: str | None = None
+    approving_user_iri: str | None = None
+    decision_reason: str | None = None
+    autonomy_level: str
+    status: str
+    max_executions: int
+    execution_count: int
+    expires_at: str | None = None
+    approved_at: str | None = None
+    rejected_at: str | None = None
+    executed_at: str | None = None
+    last_event_iri: str | None = None
+    undo_metadata: dict[str, Any] | None = None
+    prov_activity_iri: str | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+
+
+class CommandApprovalExecuteResponse(BaseModel):
+    """Response returned when executing a command approval."""
+
+    approval: CommandApprovalResponse
+    results: list[CommandResult]
+    event_iri: str
+    timestamp: str
+    idempotent_replay: bool = False
+    undo_metadata: dict[str, Any]

@@ -30,6 +30,7 @@ from app.auth.rate_limit import (
     get_session_rate_limit,
     limiter,
 )
+from app.commands.approvals import approvals_router
 from app.commands.dispatcher import dispatch
 from app.commands.exceptions import CommandError
 from app.commands.grants import (
@@ -474,49 +475,20 @@ async def get_body_hash(
     )
 
 
-@router.post("/commands", dependencies=[Depends(scope_required("commands:execute"))])
-@limiter.limit(_command_rate_limit, key_func=_command_rate_limit_key)
-async def execute_commands(
+async def execute_parsed_commands(
+    *,
     request: Request,
     response: Response,
-    user: User = Depends(require_role_or_api("owner", "member")),
-    client: TriplestoreClient = Depends(get_triplestore_client),
-    validation_queue: AsyncValidationQueue = Depends(get_validation_queue),
-    webhook_service: WebhookService = Depends(get_webhook_service),
-) -> CommandResponse:
-    """Execute one or more commands atomically.
-
-    Accepts a single command object or an array of commands. All commands
-    in a batch share a single event graph and transaction. Supports optional
-    ``idempotency_key`` via ``Idempotency-Key`` header or JSON body field.
-
-    Returns:
-        CommandResponse with results for each command and the shared event IRI.
-    """
-    try:
-        body = await request.json()
-        commands = _parse_commands(body)
-        idempotency_key = _extract_idempotency_key(request, body)
-    except CommandError as e:
-        return JSONResponse(
-            status_code=e.status_code,
-            content={"error": e.message},
-        )
-    except Exception as e:
-        return JSONResponse(
-            status_code=400,
-            content={"error": f"Invalid request body: {str(e)}"},
-        )
-
-    # Extract optional target_graph from the request body
-    # Supports creating objects directly in a shared graph
-    target_graph: str | None = None
-    if isinstance(body, dict):
-        target_graph = body.get("target_graph")
-    elif isinstance(body, list) and body:
-        # For batch commands, target_graph on the first item applies to all
-        target_graph = body[0].get("target_graph") if isinstance(body[0], dict) else None
-
+    user: User,
+    client: TriplestoreClient,
+    validation_queue: AsyncValidationQueue,
+    webhook_service: WebhookService,
+    commands: list[Command],
+    target_graph: str | None = None,
+    idempotency_key: str | None = None,
+    plan_iri_override: str | None = None,
+) -> CommandResponse | JSONResponse:
+    """Execute a pre-validated command batch atomically with idempotency, grants, and EventStore."""
     is_service = bool(getattr(request.state, "is_service_principal", False))
     principal = (
         getattr(request.state, "agent_iri", None)
@@ -629,8 +601,9 @@ async def execute_commands(
                 commit_kwargs["acted_on_behalf_of"] = URIRef(
                     grant_decision.delegator_user_iri
                 )
-            if grant_decision.plan_iri:
-                commit_kwargs["had_plan"] = URIRef(grant_decision.plan_iri)
+            eff_plan_iri = plan_iri_override or grant_decision.plan_iri
+            if eff_plan_iri:
+                commit_kwargs["had_plan"] = URIRef(eff_plan_iri)
             if idempotency_key is not None:
                 commit_kwargs["idempotency_key"] = idempotency_key
                 commit_kwargs["payload_hash"] = payload_hash
@@ -679,7 +652,7 @@ async def execute_commands(
                             label=f"Agent {principal} executed {cmd_summary}",
                             actor=str(user_iri),
                             acted_on_behalf_of=grant_decision.delegator_user_iri,
-                            had_plan=grant_decision.plan_iri,
+                            had_plan=eff_plan_iri,
                             used_iris=[
                                 str(event_result.event_iri),
                                 *[iri for iri, _ in command_iris[:10] if iri],
@@ -737,24 +710,78 @@ async def execute_commands(
                 timestamp=event_result.timestamp,
                 idempotent_replay=False,
             )
+    except GrantDeniedError:
+        raise
+    except Exception:
+        if grant_decision is not None and grant_decision.budget_cost > 0:
+            await refund_grant_budget(
+                grant_decision.grant_id,
+                grant_decision.budget_cost,
+                session_factory=_get_session_factory(request),
+            )
+        raise
 
+
+@router.post("/commands", dependencies=[Depends(scope_required("commands:execute"))])
+@limiter.limit(_command_rate_limit, key_func=_command_rate_limit_key)
+async def execute_commands(
+    request: Request,
+    response: Response,
+    user: User = Depends(require_role_or_api("owner", "member")),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    validation_queue: AsyncValidationQueue = Depends(get_validation_queue),
+    webhook_service: WebhookService = Depends(get_webhook_service),
+) -> CommandResponse:
+    """Execute one or more commands atomically.
+
+    Accepts a single command object or an array of commands. All commands
+    in a batch share a single event graph and transaction. Supports optional
+    ``idempotency_key`` via ``Idempotency-Key`` header or JSON body field.
+
+    Returns:
+        CommandResponse with results for each command and the shared event IRI.
+    """
+    try:
+        body = await request.json()
+        commands = _parse_commands(body)
+        idempotency_key = _extract_idempotency_key(request, body)
+    except CommandError as e:
+        return JSONResponse(
+            status_code=e.status_code,
+            content={"error": e.message},
+        )
+    except Exception as e:
+        return JSONResponse(
+            status_code=400,
+            content={"error": f"Invalid request body: {str(e)}"},
+        )
+
+    # Extract optional target_graph from the request body
+    # Supports creating objects directly in a shared graph
+    target_graph: str | None = None
+    if isinstance(body, dict):
+        target_graph = body.get("target_graph")
+    elif isinstance(body, list) and body:
+        # For batch commands, target_graph on the first item applies to all
+        target_graph = body[0].get("target_graph") if isinstance(body[0], dict) else None
+
+    try:
+        return await execute_parsed_commands(
+            request=request,
+            response=response,
+            user=user,
+            client=client,
+            validation_queue=validation_queue,
+            webhook_service=webhook_service,
+            commands=commands,
+            target_graph=target_graph,
+            idempotency_key=idempotency_key,
+        )
     except GrantDeniedError as e:
         return JSONResponse(status_code=403, content=e.to_payload())
     except CommandError as e:
-        if grant_decision is not None and grant_decision.budget_cost > 0:
-            await refund_grant_budget(
-                grant_decision.grant_id,
-                grant_decision.budget_cost,
-                session_factory=_get_session_factory(request),
-            )
         return _command_error_response(e)
     except Exception as e:
-        if grant_decision is not None and grant_decision.budget_cost > 0:
-            await refund_grant_budget(
-                grant_decision.grant_id,
-                grant_decision.budget_cost,
-                session_factory=_get_session_factory(request),
-            )
         logger.exception("Command execution failed")
         return JSONResponse(
             status_code=500,
@@ -952,3 +979,4 @@ async def execute_bulk_commands(
 
 
 router.include_router(grants_router)
+router.include_router(approvals_router)
