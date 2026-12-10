@@ -291,7 +291,7 @@ class TestAlembic029Migration:
         prev_url = settings.database_url
         settings.database_url = f"sqlite+aiosqlite:///{db_file}"
         try:
-            alembic_command.upgrade(cfg, "head")
+            alembic_command.upgrade(cfg, "029")
 
             import sqlite3
 
