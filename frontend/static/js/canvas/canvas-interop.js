@@ -79,7 +79,11 @@
   function mapColorToJsonCanvas(color) {
     if (!color || typeof color !== 'string') return undefined;
     var trimmed = color.trim();
-    if (/^#[0-9a-f]{3,8}$/i.test(trimmed)) return trimmed;
+    if (/^#[0-9a-f]{6}$/i.test(trimmed)) return trimmed.toLowerCase();
+    if (/^#[0-9a-f]{3}$/i.test(trimmed)) {
+      return ('#' + trimmed[1] + trimmed[1] + trimmed[2] + trimmed[2] + trimmed[3] + trimmed[3]).toLowerCase();
+    }
+    if (/^#[0-9a-f]{8}$/i.test(trimmed)) return ('#' + trimmed.slice(1, 7)).toLowerCase();
     if (/^[1-6]$/.test(trimmed)) return trimmed;
     return COLOR_NAME_TO_JSONCANVAS[trimmed.toLowerCase()];
   }
@@ -128,20 +132,33 @@
 
       var jcNode = {
         id: String(n.id),
-        type: 'text',
         x: Math.round(Number(n.x || 0)),
         y: Math.round(Number(n.y || 0)),
         width: Math.round(Number(n.width || 260)),
         height: Math.round(Number(n.height || 160)),
-        text: text,
       };
-      var nColor = mapColorToJsonCanvas(n.typeColor || n.color);
+      if ((n.nodeType === 'link' || (n.url && !n.uri)) && n.url) {
+        jcNode.type = 'link';
+        jcNode.url = String(n.url);
+      } else if ((n.nodeType === 'file' || n.nodeType === 'image' || n.file) && (n.file || n.imageSrc)) {
+        jcNode.type = 'file';
+        jcNode.file = String(n.file || n.imageSrc);
+        if (n.subpath) jcNode.subpath = String(n.subpath);
+      } else {
+        jcNode.type = 'text';
+        jcNode.text = text;
+      }
+      var nColor = mapColorToJsonCanvas(n.color || n.typeColor);
       if (nColor) jcNode.color = nColor;
 
       var sempkmMeta = { title: title };
       if (n.uri) sempkmMeta.uri = n.uri;
       if (n.storage) sempkmMeta.storage = n.storage;
       if (n.nodeType) sempkmMeta.nodeType = n.nodeType;
+      if (n.file) sempkmMeta.file = n.file;
+      if (n.subpath) sempkmMeta.subpath = n.subpath;
+      if (n.url) sempkmMeta.url = n.url;
+      if (n.imageSrc) sempkmMeta.imageSrc = n.imageSrc;
       if (n.marginNotes) sempkmMeta.marginNotes = n.marginNotes;
       if (n.convoMeta) sempkmMeta.convoMeta = n.convoMeta;
       if (n.portalSessionId) sempkmMeta.portalSessionId = n.portalSessionId;
@@ -165,6 +182,12 @@
         fromNode: String(e.source),
         toNode: String(e.target),
       };
+      if (e.fromSide) jcEdge.fromSide = String(e.fromSide);
+      if (e.toSide) jcEdge.toSide = String(e.toSide);
+      if (e.fromEnd) jcEdge.fromEnd = String(e.fromEnd);
+      if (e.toEnd) jcEdge.toEnd = String(e.toEnd);
+      var eColor = mapColorToJsonCanvas(e.color);
+      if (eColor) jcEdge.color = eColor;
       if (e.label) jcEdge.label = String(e.label);
       var edgeMeta = {};
       if (e.edgeKind) edgeMeta.edgeKind = e.edgeKind;

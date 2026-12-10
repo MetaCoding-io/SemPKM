@@ -32,6 +32,122 @@
   var SVG_BLOCKS = '<svg class="spatial-icon spatial-icon-htmx" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect></svg>';
   var SVG_REFRESH = '<svg class="spatial-icon spatial-icon-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>';
 
+  var FALLBACK_COLOR_MAP = {
+    '1': 'var(--canvas-color-1)',
+    '2': 'var(--canvas-color-2)',
+    '3': 'var(--canvas-color-3)',
+    '4': 'var(--canvas-color-4)',
+    '5': 'var(--canvas-color-5)',
+    '6': 'var(--canvas-color-6)',
+    red: 'var(--canvas-color-1)',
+    rose: 'var(--canvas-color-1)',
+    crimson: 'var(--canvas-color-1)',
+    orange: 'var(--canvas-color-2)',
+    amber: 'var(--canvas-color-3)',
+    yellow: 'var(--canvas-color-3)',
+    gold: 'var(--canvas-color-3)',
+    green: 'var(--canvas-color-4)',
+    emerald: 'var(--canvas-color-4)',
+    teal: 'var(--canvas-color-5)',
+    cyan: 'var(--canvas-color-5)',
+    aqua: 'var(--canvas-color-5)',
+    blue: 'var(--canvas-color-blue)',
+    sky: 'var(--canvas-color-blue)',
+    violet: 'var(--canvas-color-6)',
+    purple: 'var(--canvas-color-6)',
+    indigo: 'var(--canvas-color-6)',
+    magenta: 'var(--canvas-color-6)',
+  };
+
+  function resolveNodeColorCss(rawColor, deps) {
+    var stateMod = (deps && deps.state)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.state)
+      || null;
+    if (stateMod && typeof stateMod.resolveCanvasColorCss === 'function') {
+      return stateMod.resolveCanvasColorCss(rawColor);
+    }
+    if (!rawColor || typeof rawColor !== 'string') return '';
+    var trimmed = rawColor.trim();
+    if (!trimmed) return '';
+    if (/^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(trimmed)) return trimmed;
+    var lower = trimmed.toLowerCase();
+    if (lower === 'slate' || lower === 'gray' || lower === 'grey' || lower === 'neutral') return '';
+    return FALLBACK_COLOR_MAP[lower] || '';
+  }
+
+  function applyNodeColorStyling(article, node, deps) {
+    if (!article || !node) return;
+    var rawColor = node.color ? String(node.color).trim() : '';
+    if (rawColor) {
+      if (article.dataset) article.dataset.nodeColor = rawColor;
+      else if (article.setAttribute) article.setAttribute('data-node-color', rawColor);
+    } else {
+      if (article.dataset) delete article.dataset.nodeColor;
+      if (article.removeAttribute) article.removeAttribute('data-node-color');
+    }
+
+    var resolved = resolveNodeColorCss(rawColor, deps);
+    if (resolved) {
+      if (article.style && typeof article.style.setProperty === 'function') {
+        article.style.setProperty('--node-color', resolved);
+      }
+      if (article.classList) article.classList.add('has-node-color');
+    } else {
+      if (article.style && typeof article.style.removeProperty === 'function') {
+        article.style.removeProperty('--node-color');
+      }
+      if (article.classList) article.classList.remove('has-node-color');
+    }
+  }
+
+  function isSafeMediaUrl(url) {
+    if (!url || typeof url !== 'string') return false;
+    var trimmed = url.trim();
+    return /^https?:\/\//i.test(trimmed)
+      || trimmed.indexOf('/') === 0
+      || /^data:image\/(?:png|jpeg|jpg|gif|webp|avif);base64,/i.test(trimmed);
+  }
+
+  function renderRichNodeMediaHtml(state, node) {
+    var mediaParts = [];
+    if (node.nodeType === 'image' || (node.imageSrc && !node.uri)) {
+      var imgSrc = String(node.imageSrc || node.file || '').trim();
+      if (isSafeMediaUrl(imgSrc)) {
+        mediaParts.push(
+          '<div class="spatial-node-image-wrap"><img class="spatial-node-image" src="',
+          escapeHtml(imgSrc),
+          '" alt="',
+          escapeHtml(node.title || 'Image'),
+          '" loading="lazy"></div>'
+        );
+      } else if (imgSrc) {
+        mediaParts.push('<div class="spatial-node-file-pill">', escapeHtml(imgSrc), '</div>');
+      }
+    } else if (node.nodeType === 'file' && node.file) {
+      var label = String(node.file) + (node.subpath ? String(node.subpath) : '');
+      mediaParts.push('<div class="spatial-node-file-pill">', escapeHtml(label), '</div>');
+    } else if (node.nodeType === 'link' && node.url) {
+      var safeLink = String(node.url).trim();
+      if (/^https?:\/\//i.test(safeLink)) {
+        mediaParts.push(
+          '<div class="spatial-node-link-pill"><a href="',
+          escapeHtml(safeLink),
+          '" target="_blank" rel="noopener noreferrer">',
+          escapeHtml(safeLink),
+          '</a></div>'
+        );
+      } else {
+        mediaParts.push('<div class="spatial-node-file-pill">', escapeHtml(safeLink), '</div>');
+      }
+    }
+    var mdHtml = renderMarkdown(state, node.markdown || '');
+    if (node.nodeType === 'link' && node.url && mediaParts.length > 0 && mdHtml && mdHtml.indexOf(node.url) !== -1) {
+      // Avoid duplicating URL if markdown already renders it cleanly
+      return mdHtml;
+    }
+    return mediaParts.join('') + mdHtml;
+  }
+
   function getConvoMod() {
     return (root && root.SemPKMCanvasConvo)
       || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.convo)
@@ -726,6 +842,7 @@
     article.classList.toggle('spatial-node-selected', isSelected);
     article.classList.toggle('is-multi-selected', isMultiSelected);
     article.classList.toggle('spatial-convo-streaming', isStreaming);
+    applyNodeColorStyling(article, node, opts.deps);
     if (article.setAttribute) {
       article.setAttribute('data-node-type', 'ai-convo');
       article.setAttribute('data-storage', 'ephemeral');
@@ -805,6 +922,7 @@
     article.classList.toggle('is-branch-hidden', isBranchHidden);
     article.classList.toggle('spatial-node-selected', isSelected);
     article.classList.toggle('is-multi-selected', isMultiSelected);
+    applyNodeColorStyling(article, node, opts.deps);
     if (article.setAttribute) {
       article.setAttribute('data-node-type', 'portal');
       article.setAttribute('data-storage', 'ephemeral');
@@ -859,6 +977,7 @@
     article.classList.toggle('is-branch-hidden', isBranchHidden);
     article.classList.toggle('spatial-node-selected', isSelected);
     article.classList.toggle('is-multi-selected', isMultiSelected);
+    applyNodeColorStyling(article, node, opts.deps);
     if (article.setAttribute) {
       article.setAttribute('data-node-type', 'htmx-embed');
       article.setAttribute('data-storage', node.storage || 'ephemeral');
@@ -961,7 +1080,13 @@
     article.classList.toggle('is-editing', isEditing);
     if (article.setAttribute) {
       article.setAttribute('data-storage', isEphemeral ? 'ephemeral' : 'rdf');
+      if (node.nodeType) {
+        article.setAttribute('data-node-type', node.nodeType);
+      } else if (article.removeAttribute) {
+        article.removeAttribute('data-node-type');
+      }
     }
+    applyNodeColorStyling(article, node, opts.deps);
 
     var chevronBtn = article.querySelector('.spatial-node-chevron');
     if (chevronBtn) chevronBtn.classList.toggle('is-open', isOpen);
@@ -1035,7 +1160,11 @@
         if (typeBadge) typeBadge.style.display = 'none';
         if (draftBadge) {
           draftBadge.style.display = '';
-          draftBadge.textContent = isSticky ? 'Sticky' : 'Draft';
+          var badgeName = isSticky ? 'Sticky'
+            : (node.nodeType === 'image' ? 'Image'
+              : (node.nodeType === 'file' ? 'File'
+                : (node.nodeType === 'link' ? 'Link' : 'Draft')));
+          draftBadge.textContent = badgeName;
         }
         if (promoteBtn) promoteBtn.style.display = '';
       } else if (node.typeLabel) {
@@ -1093,9 +1222,15 @@
     var editorWrap = article.querySelector('.spatial-node-editor-wrap');
     var titleEditor = article.querySelector('.spatial-node-title-editor');
     if (mdEl) {
-      var mdSig = (node.markdown || '') + '||' + (state._wikiMapVersion || 0);
+      var mdSig = (node.markdown || '')
+        + '||' + (node.nodeType || '')
+        + '||' + (node.file || '')
+        + '||' + (node.subpath || '')
+        + '||' + (node.url || '')
+        + '||' + (node.imageSrc || '')
+        + '||' + (state._wikiMapVersion || 0);
       if (article._renderedMdSig !== mdSig) {
-        mdEl.innerHTML = renderMarkdown(state, node.markdown || '');
+        mdEl.innerHTML = renderRichNodeMediaHtml(state, node);
         enhanceRenderedLinks(state, mdEl);
         article._renderedMdSig = mdSig;
       }

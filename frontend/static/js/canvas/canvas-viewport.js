@@ -73,6 +73,13 @@
     updateLodAndMinimap(state);
   }
 
+  function panBy(state, dx, dy) {
+    if (!state) return;
+    state.translateX += Number(dx || 0);
+    state.translateY += Number(dy || 0);
+    applyTransform(state);
+  }
+
   function panToWorld(state, worldX, worldY) {
     var rect = state.viewport && state.viewport.getBoundingClientRect
       ? state.viewport.getBoundingClientRect()
@@ -225,6 +232,7 @@
     applyTransform: applyTransform,
     updateZoomLabel: updateZoomLabel,
     screenToWorld: screenToWorld,
+    panBy: panBy,
     panToWorld: panToWorld,
     setZoomScale: setZoomScale,
     zoomToTier: zoomToTier,

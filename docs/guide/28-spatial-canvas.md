@@ -49,8 +49,8 @@ The toolbar spans the top of the canvas tab:
 
 ### Infinite Pan, Zoom & Grid Placement
 
-- **Pan:** Click and drag on empty canvas space to pan in any direction. The subtle 24-pixel dot grid and infinite world-transformed SVG edge layer scale and pan in lockstep, so cards and edges placed at negative coordinates or far from the origin never clip.
-- **Zoom:** Scroll the mouse wheel to zoom smoothly toward the cursor (30%–250%), or use `-`, `+`, **Fit**, and the **Macro / Meso / Micro** buttons.
+- **Pan:** Click and drag on empty canvas space (left or middle mouse button — right-click never starts a pan), or use two-finger trackpad scroll to pan in any direction. The subtle 24-pixel dot grid and infinite world-transformed SVG edge layer scale and pan in lockstep, so cards and edges placed at negative coordinates or far from the origin never clip.
+- **Zoom:** Hold `Ctrl`/`Cmd` while scrolling (or pinch-to-zoom on a trackpad) to zoom smoothly toward the cursor (30%–250%), or use `-`, `+`, **Fit**, and the **Macro / Meso / Micro** buttons.
 - **Drag cards:** Drag any card to reposition it; positions snap to a 24-pixel grid for clean alignment. Hold **`Alt`** while dragging for free unsnapped placement.
 - **Resize cards:** Hover over a card to grab its right edge, bottom edge, or bottom-right corner handle (24-pixel grid snapping; minimum 160 × 80 px; unresized default width is 260 px).
 
@@ -60,11 +60,11 @@ The toolbar spans the top of the canvas tab:
 - **Marquee multi-select:** Hold **`Shift`** and drag across empty canvas space to draw a selection marquee around multiple cards.
 - **Toggle selection:** **`Shift+Click`** individual cards to add or remove them from the current multi-selection.
 - **Move or delete together:** Drag any card in a multi-selection to move all selected cards together. Press **`Delete`** or **`Backspace`** (or click **`×`** on a card header) to remove selected card(s) from the canvas. Removing a card from the canvas never deletes the underlying RDF object from your knowledge base.
-- **Keyboard nudging:** Use the **Arrow keys** to nudge a selected card by 24 px (`Shift+Arrow` nudges by 120 px). Press **`Escape`** to clear selection.
+- **Keyboard nudging:** Use the **Arrow keys** to nudge all selected cards together by 24 px (`Shift+Arrow` nudges by 120 px; `Alt+Arrow` nudges by 1 px for fine alignment). Press **`Escape`** to clear selection.
 
-### Auto-Save & 40-Step Undo/Redo (with Event Log Integration)
+### Auto-Save, Conflict Guard & 40-Step Undo/Redo (with Event Log Integration)
 
-- **Debounced auto-save:** Once a canvas is saved as a named session, layout and content mutations automatically persist after a 2-second debounce. The toolbar pill transitions through `Unsaved` → `Saving…` → `Saved`. Unsaved unnamed canvases show `Draft` until you click **Save** or **Save as…**.
+- **Debounced auto-save & revision conflict guard:** Once a canvas is saved as a named session, layout and content mutations automatically persist after a 2-second debounce. The toolbar pill transitions through `Unsaved` → `Saving…` → `Saved`. Every save includes the session's `revision` counter so if another tab saves a newer version first (`409 Conflict`), SemPKM switches the pill to `Conflict` and warns you instead of silently overwriting newer work. Unsaved unnamed canvases show `Draft` until you click **Save** or **Save as…**.
 - **Undo / Redo:** The canvas keeps a **40-step** undo/redo history of card, edge, and frame mutations (excluding small viewport pans so `Ctrl+Z` undoes real edits).
 - **Event Log undo sync:** When a canvas action creates a backend RDF event — such as creating an RDF edge via the Predicate Picker (`edge.create`) or creating and linking a new object via **Connect & Create Node** — pressing **`Ctrl+Z` / `Cmd+Z`** both restores the previous canvas snapshot and automatically reverts that event in the triplestore via `POST /browser/events/{event_iri}/undo`. Likewise, clicking **Undo** on the toast notification or in the Event Log propagates back to remove the undone edge or node from the canvas.
 
@@ -314,14 +314,14 @@ Click **Embed** in the toolbar to open the 5-tab Embed Picker, which combines fu
 
 Click **`⋯`** in the toolbar to open **Canvas Interop & Portals** (or run `/import` in the Slash Palette):
 
-- **Export `.canvas`** (`GET /api/canvas/sessions/{session_id}/export-jsoncanvas`, with client-side fallback for unsaved drafts) — Downloads a spec-compliant **Obsidian JSON Canvas 1.0** `.canvas` file. Smart Frames export as `group` nodes, cards as `text` nodes, and edges as standard `fromNode`/`toNode` links. Additive `sempkm` metadata is embedded alongside standard fields so exported files open cleanly in Obsidian **and** round-trip back into SemPKM losslessly (preserving RDF IRIs, Smart Frame queries/assertions, AI Convo metadata, margin notes, portals, and live blocks).
-- **Import `.canvas…`** (`POST /api/canvas/sessions/import-jsoncanvas`) — Upload a `.canvas`/`.json` file or paste JSON Canvas 1.0 directly to create and open a new saved canvas session. Standard Obsidian text/file/link cards import as editable Ephemeral Drafts; previously exported SemPKM cards restore their RDF links and metadata automatically.
+- **Export `.canvas`** (`GET /api/canvas/sessions/{session_id}/export-jsoncanvas`, with client-side fallback for unsaved drafts) — Downloads a spec-compliant **Obsidian JSON Canvas 1.0** `.canvas` file. Smart Frames export as `group` nodes, `file`/`link`/image cards preserve their native `file`/`subpath`/`url` types, standard cards export as `text` nodes, edges preserve `fromSide`/`toSide`/`fromEnd`/`toEnd`/`color`, and exported colors normalize strictly to JSON Canvas `"1"`–`"6"` presets or `#RRGGBB` hex. Additive `sempkm` metadata is embedded alongside standard fields so exported files open cleanly in Obsidian **and** round-trip back into SemPKM losslessly (preserving RDF IRIs, Smart Frame queries/assertions, AI Convo metadata, margin notes, portals, and live blocks).
+- **Import `.canvas…`** (`POST /api/canvas/sessions/import-jsoncanvas`) — Upload a `.canvas`/`.json` file or paste JSON Canvas 1.0 directly to create and open a new saved canvas session. Standard Obsidian text, `file`, image, and `link` cards preserve their media/link attributes as editable canvas cards with rendered `"1"`–`"6"` / `#RRGGBB` colors (on both nodes and frames), non-RDF edges import with `edgeKind: "annotation"` so they never masquerade as asserted RDF triples, and previously exported SemPKM cards restore their RDF links and metadata automatically.
 
 ### First-Class `urn:sempkm:Canvas` RDF Backlinks
 
-Every time you create, save, rename, or import a canvas session, SemPKM synchronizes a compact first-class canvas resource into `urn:sempkm:current`:
+Every time you create, save, rename, or import a canvas session, SemPKM synchronizes a compact user-scoped canvas resource into `urn:sempkm:current`:
 
-- Resource IRI: `urn:sempkm:canvas:{session_id}` (`rdf:type urn:sempkm:Canvas`)
+- Resource IRI: `urn:sempkm:canvas:{user_id}:{session_id}` (`rdf:type urn:sempkm:Canvas`)
 - Metadata: `dcterms:title` and `dcterms:modified`
 - Backlinks: `urn:sempkm:referencesObject <object_iri>` for every RDF object currently placed on the canvas
 
