@@ -450,6 +450,1212 @@ export function buildWikilinkInsert(docText, context, item) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// `/` Slash Commands Tier 1 Helpers & Floating Palette Controller
+// ---------------------------------------------------------------------------
+
+var SLASH_COMMANDS = [
+  {
+    id: 'link',
+    label: '/link',
+    title: 'Link to Object',
+    description: 'Insert [[ and open object autocomplete',
+    icon: 'link-2',
+    keywords: 'wikilink link reference object'
+  },
+  {
+    id: 'type',
+    label: '/type',
+    title: 'Typed Object Link',
+    description: 'Pick a type to link or create a stub',
+    icon: 'shapes',
+    keywords: 'type stub create object'
+  },
+  {
+    id: 'tag',
+    label: '/tag',
+    title: 'Add Tag',
+    description: 'Insert #tag and patch object tags',
+    icon: 'tag',
+    keywords: 'tag label keyword'
+  },
+  {
+    id: 'template',
+    label: '/template',
+    title: 'Body Template',
+    description: 'Insert starter body template for this type',
+    icon: 'file-code',
+    keywords: 'template starter body shape'
+  },
+  {
+    id: 'callout',
+    label: '/callout',
+    title: 'Callout Block',
+    description: 'Insert NOTE, TIP, or WARNING callout',
+    icon: 'message-square-warning',
+    keywords: 'callout note tip warning alert admonition'
+  },
+  {
+    id: 'date',
+    label: '/date',
+    title: 'Date / Daily Note',
+    description: "Insert today's ISO date or Daily Note link",
+    icon: 'calendar-days',
+    keywords: 'date today daily note journal'
+  }
+];
+
+function _isInsideFencedCodeBlock(docText, lineStart) {
+  var beforeText = docText.slice(0, lineStart);
+  var lines = beforeText ? beforeText.split('\n') : [];
+  // If lineStart > 0, beforeText ends with '\n', creating a trailing empty element representing current line start
+  if (lines.length > 0 && beforeText.charAt(beforeText.length - 1) === '\n') {
+    lines.pop();
+  }
+  var fenceChar = '';
+  var fenceLen = 0;
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i];
+    var m = line.match(/^[ \t]{0,3}(`{3,}|~{3,})(.*)$/);
+    if (!m) continue;
+    var marker = m[1];
+    var rest = m[2] || '';
+    if (!fenceChar) {
+      if (marker.charAt(0) === '`' && rest.indexOf('`') !== -1) {
+        continue;
+      }
+      fenceChar = marker.charAt(0);
+      fenceLen = marker.length;
+    } else if (marker.charAt(0) === fenceChar && marker.length >= fenceLen && /^\s*$/.test(rest)) {
+      fenceChar = '';
+      fenceLen = 0;
+    }
+  }
+  return fenceChar !== '';
+}
+
+function _isInsideInlineCodeSpan(prefixOnLine) {
+  var openLen = 0;
+  var i = 0;
+  while (i < prefixOnLine.length) {
+    var ch = prefixOnLine.charAt(i);
+    if (openLen === 0 && ch === '\\' && i + 1 < prefixOnLine.length && prefixOnLine.charAt(i + 1) === '`') {
+      i += 2;
+      continue;
+    }
+    if (ch === '`') {
+      var runLen = 1;
+      while (i + runLen < prefixOnLine.length && prefixOnLine.charAt(i + runLen) === '`') {
+        runLen += 1;
+      }
+      if (openLen === 0) {
+        openLen = runLen;
+      } else if (runLen === openLen) {
+        openLen = 0;
+      }
+      i += runLen;
+      continue;
+    }
+    i += 1;
+  }
+  return openLen > 0;
+}
+
+function _isInsideHtmlTagOrUrl(prefixOnLine) {
+  var lastLt = prefixOnLine.lastIndexOf('<');
+  var lastGt = prefixOnLine.lastIndexOf('>');
+  if (lastLt > lastGt) {
+    var afterLt = prefixOnLine.slice(lastLt + 1);
+    if (/^[a-zA-Z!\/]|^(?:https?|ftp|mailto):/i.test(afterLt)) {
+      return true;
+    }
+  }
+  var lastLinkOpen = prefixOnLine.lastIndexOf('](');
+  if (lastLinkOpen !== -1) {
+    var afterLinkOpen = prefixOnLine.slice(lastLinkOpen + 2);
+    if (afterLinkOpen.indexOf(')') === -1) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Inspect the document before cursorPos for a `/` slash command trigger.
+ * Triggers only at line start or immediately after whitespace, and suppresses
+ * triggers inside fenced code blocks, inline code spans, HTML tags, URLs,
+ * and active [[wikilink]] spans.
+ *
+ * @param {string} docText
+ * @param {number} cursorPos
+ * @returns {{ from: number, queryFrom: number, to: number, query: string } | null}
+ */
+export function findSlashCommandContext(docText, cursorPos) {
+  if (typeof docText !== 'string' || typeof cursorPos !== 'number' || cursorPos < 1 || cursorPos > docText.length) {
+    return null;
+  }
+  if (findWikilinkContext(docText, cursorPos)) {
+    return null;
+  }
+  var lineStart = docText.lastIndexOf('\n', cursorPos - 1) + 1;
+  var beforeCursor = docText.slice(lineStart, cursorPos);
+  var slashIdx = beforeCursor.lastIndexOf('/');
+  if (slashIdx === -1) return null;
+
+  // Must be at line start or immediately after whitespace
+  if (slashIdx > 0 && !/\s/.test(beforeCursor.charAt(slashIdx - 1))) {
+    return null;
+  }
+
+  var afterSlash = beforeCursor.slice(slashIdx + 1);
+  if (/\s/.test(afterSlash) || afterSlash.indexOf('/') !== -1) {
+    return null;
+  }
+
+  var prefixOnLine = beforeCursor.slice(0, slashIdx);
+  if (/^[ \t]{0,3}(?:`{3,}|~{3,})/.test(prefixOnLine)) {
+    return null;
+  }
+  if (_isInsideFencedCodeBlock(docText, lineStart)) {
+    return null;
+  }
+  if (_isInsideInlineCodeSpan(prefixOnLine)) {
+    return null;
+  }
+  if (_isInsideHtmlTagOrUrl(prefixOnLine)) {
+    return null;
+  }
+
+  return {
+    from: lineStart + slashIdx,
+    queryFrom: lineStart + slashIdx + 1,
+    to: cursorPos,
+    query: afterSlash
+  };
+}
+
+/**
+ * Filter slash commands by query string (case-insensitive).
+ *
+ * @param {string} query
+ * @param {Array<Object>} [commands]
+ * @returns {Array<Object>}
+ */
+export function filterSlashCommands(query, commands) {
+  var list = Array.isArray(commands) ? commands : SLASH_COMMANDS;
+  var q = String(query || '').trim().toLowerCase();
+  if (!q) return list.slice();
+  var prefix = [];
+  var substring = [];
+  for (var i = 0; i < list.length; i++) {
+    var cmd = list[i];
+    if (!cmd) continue;
+    var id = String(cmd.id || '').toLowerCase();
+    var title = String(cmd.title || '').toLowerCase();
+    var kw = String(cmd.keywords || '').toLowerCase();
+    if (id.indexOf(q) === 0) {
+      prefix.push(cmd);
+    } else if (id.indexOf(q) !== -1 || title.indexOf(q) !== -1 || kw.indexOf(q) !== -1) {
+      substring.push(cmd);
+    }
+  }
+  return prefix.concat(substring);
+}
+
+/**
+ * Format a Date as local YYYY-MM-DD.
+ * @param {Date} [dt]
+ * @returns {string}
+ */
+export function formatIsoDateLocal(dt) {
+  var d = dt instanceof Date ? dt : new Date();
+  var y = String(d.getFullYear());
+  while (y.length < 4) y = '0' + y;
+  var m = d.getMonth() + 1;
+  var day = d.getDate();
+  return y + '-' + (m < 10 ? '0' + m : String(m)) + '-' + (day < 10 ? '0' + day : String(day));
+}
+
+/**
+ * Build callout Markdown snippet and cursor offset for NOTE, TIP, or WARNING.
+ * @param {'note'|'tip'|'warning'} variant
+ * @returns {{ text: string, cursorOffset: number }}
+ */
+export function buildSlashCalloutText(variant) {
+  var norm = String(variant || 'note').trim().toUpperCase();
+  if (norm !== 'TIP' && norm !== 'WARNING') norm = 'NOTE';
+  var text = '> [!' + norm + ']\n> ';
+  return { text: text, cursorOffset: text.length };
+}
+
+/**
+ * Build date or Daily Note wikilink insertion text.
+ * @param {'iso'|'daily-link'} kind
+ * @param {Date} [dt]
+ * @returns {string}
+ */
+export function buildSlashDateInsert(kind, dt) {
+  var iso = formatIsoDateLocal(dt);
+  if (kind === 'daily-link') {
+    return '[[Daily Note \u2014 ' + iso + ']]';
+  }
+  return iso;
+}
+
+function _createSlashController(wikilinkCtrl, objectIri) {
+  var popup = null;
+  var isOpen = false;
+  var mode = 'commands'; // 'commands' | 'callout' | 'date' | 'type-select' | 'type-object' | 'tag'
+  var items = [];
+  var activeIndex = 0;
+  var activeContext = null;
+  var currentView = null;
+  var selectedType = null;
+  var filterValue = '';
+  var subDebounceTimer = null;
+  var subAbort = null;
+  var cachedTypes = null;
+  var teardownCallbacks = [];
+  var _suppressedFrom = -1;
+  var lastMouseX = -1;
+  var lastMouseY = -1;
+
+  function _getFetch() {
+    return (window.SemPKM && window.SemPKM.apiFetch) || window.apiFetch || window.fetch;
+  }
+
+  function _ensurePopup() {
+    if (popup && popup.isConnected) return popup;
+    popup = document.createElement('div');
+    popup.className = 'sempkm-slash-popup';
+    popup.setAttribute('role', 'listbox');
+    popup.setAttribute('aria-label', 'Slash commands');
+    popup.setAttribute('data-testid', 'slash-command-palette');
+    popup.hidden = true;
+    if (typeof popup.addEventListener === 'function') {
+      popup.addEventListener('mousedown', function (e) {
+        if (typeof e.clientX === 'number' && typeof e.clientY === 'number') {
+          lastMouseX = e.clientX;
+          lastMouseY = e.clientY;
+        }
+        if (e.target && e.target.tagName && e.target.tagName.toUpperCase() === 'INPUT') {
+          return;
+        }
+        e.preventDefault();
+      });
+    }
+    if (typeof popup.showPopover === 'function') {
+      try {
+        popup.setAttribute('popover', 'manual');
+      } catch (_) {}
+    }
+    document.body.appendChild(popup);
+    return popup;
+  }
+
+  function _showPopup() {
+    var el = _ensurePopup();
+    el.hidden = false;
+    isOpen = true;
+    if (typeof el.showPopover === 'function' && el.hasAttribute('popover')) {
+      try {
+        if (!el.matches(':popover-open')) el.showPopover();
+      } catch (_) {}
+    }
+  }
+
+  function close(opts) {
+    var suppress = opts && opts.suppressCurrentSlash;
+    if (suppress && activeContext) {
+      _suppressedFrom = activeContext.from;
+    }
+    isOpen = false;
+    mode = 'commands';
+    items = [];
+    activeIndex = 0;
+    activeContext = null;
+    selectedType = null;
+    filterValue = '';
+    if (subDebounceTimer) {
+      clearTimeout(subDebounceTimer);
+      subDebounceTimer = null;
+    }
+    if (subAbort) {
+      subAbort.abort();
+      subAbort = null;
+    }
+    if (popup) {
+      if (typeof popup.hidePopover === 'function' && popup.hasAttribute('popover')) {
+        try {
+          if (popup.matches(':popover-open')) popup.hidePopover();
+        } catch (_) {}
+      }
+      popup.hidden = true;
+      popup.innerHTML = '';
+    }
+  }
+
+  function containsNode(node) {
+    return Boolean(popup && node && (popup === node || (typeof popup.contains === 'function' && popup.contains(node))));
+  }
+
+  function hasFocus() {
+    if (typeof document === 'undefined') return false;
+    return containsNode(document.activeElement);
+  }
+
+  function _positionPopup(view, ctx) {
+    if (!popup || !view || !ctx) return;
+    var coords = view.coordsAtPos(ctx.from) || view.coordsAtPos(ctx.to);
+    if (!coords) return;
+    var margin = 8;
+    var popupWidth = popup.offsetWidth || 300;
+    var popupHeight = popup.offsetHeight || 260;
+    var left = Math.min(Math.max(margin, coords.left), Math.max(margin, window.innerWidth - popupWidth - margin));
+    var top = coords.bottom + 4;
+    if (top + popupHeight > window.innerHeight - margin && coords.top - popupHeight - 4 > margin) {
+      top = coords.top - popupHeight - 4;
+    }
+    popup.style.left = Math.round(left) + 'px';
+    popup.style.top = Math.round(top) + 'px';
+  }
+
+  function _liveSlashRange() {
+    if (!currentView) return activeContext;
+    var docText = currentView.state.doc.toString();
+    var sel = currentView.state.selection.main;
+    return findSlashCommandContext(docText, sel.head) || activeContext;
+  }
+
+  function _replaceSlashWith(text, cursorDeltaFromStart) {
+    if (!currentView) return;
+    var ctx = _liveSlashRange();
+    if (!ctx) return;
+    var anchor = ctx.from + (typeof cursorDeltaFromStart === 'number' ? cursorDeltaFromStart : text.length);
+    var viewRef = currentView;
+    close();
+    viewRef.dispatch({
+      changes: { from: ctx.from, to: ctx.to, insert: text },
+      selection: { anchor: anchor }
+    });
+    viewRef.focus();
+  }
+
+  function _updateActiveClass() {
+    if (!popup) return;
+    var opts = popup.querySelectorAll('.sempkm-slash-option');
+    opts.forEach(function (opt, i) {
+      var active = i === activeIndex;
+      opt.classList.toggle('is-active', active);
+      opt.setAttribute('aria-selected', active ? 'true' : 'false');
+      if (active && typeof opt.scrollIntoView === 'function') {
+        opt.scrollIntoView({ block: 'nearest' });
+      }
+    });
+  }
+
+  function _renderOptionsList(container, emptyText) {
+    if (!items.length) {
+      var empty = document.createElement('div');
+      empty.className = 'sempkm-slash-empty';
+      empty.textContent = emptyText || 'No matching commands';
+      container.appendChild(empty);
+      return;
+    }
+
+    items.forEach(function (item, idx) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sempkm-slash-option' + (idx === activeIndex ? ' is-active' : '');
+      btn.setAttribute('role', 'option');
+      btn.setAttribute('aria-selected', idx === activeIndex ? 'true' : 'false');
+      if (item.testId) btn.setAttribute('data-testid', item.testId);
+
+      var iconSpan = document.createElement('span');
+      iconSpan.className = 'sempkm-slash-option-icon';
+      if (item.iconColor) iconSpan.style.setProperty('--type-color', item.iconColor);
+      var ico = document.createElement('i');
+      ico.setAttribute('data-lucide', item.icon || 'terminal');
+      iconSpan.appendChild(ico);
+
+      var textWrap = document.createElement('span');
+      textWrap.className = 'sempkm-slash-option-text';
+      var titleEl = document.createElement('span');
+      titleEl.className = 'sempkm-slash-option-title';
+      titleEl.textContent = item.title || item.label;
+      textWrap.appendChild(titleEl);
+      if (item.description) {
+        var descEl = document.createElement('span');
+        descEl.className = 'sempkm-slash-option-desc';
+        descEl.textContent = item.description;
+        textWrap.appendChild(descEl);
+      }
+
+      btn.appendChild(iconSpan);
+      btn.appendChild(textWrap);
+
+      if (item.badge) {
+        var badgeEl = document.createElement('span');
+        badgeEl.className = 'sempkm-slash-option-badge';
+        badgeEl.textContent = item.badge;
+        btn.appendChild(badgeEl);
+      }
+
+      btn.addEventListener('mousedown', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        _accept(idx);
+      });
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (isOpen) _accept(idx);
+      });
+      btn.addEventListener('mousemove', function (e) {
+        if (e && typeof e.clientX === 'number' && typeof e.clientY === 'number') {
+          if (e.clientX === lastMouseX && e.clientY === lastMouseY) return;
+          lastMouseX = e.clientX;
+          lastMouseY = e.clientY;
+        }
+        if (activeIndex !== idx) {
+          activeIndex = idx;
+          _updateActiveClass();
+        }
+      });
+
+      container.appendChild(btn);
+    });
+  }
+
+  function _renderSubHeader(el, title, showBack) {
+    var header = document.createElement('div');
+    header.className = 'sempkm-slash-subheader';
+    if (showBack) {
+      var backBtn = document.createElement('button');
+      backBtn.type = 'button';
+      backBtn.className = 'sempkm-slash-back';
+      backBtn.setAttribute('aria-label', 'Back to slash commands');
+      backBtn.textContent = '\u2190';
+      backBtn.addEventListener('mousedown', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        _openCommandsMenu();
+        if (currentView) currentView.focus();
+      });
+      header.appendChild(backBtn);
+    }
+    var titleSpan = document.createElement('span');
+    titleSpan.className = 'sempkm-slash-subheader-title';
+    titleSpan.textContent = title;
+    header.appendChild(titleSpan);
+    var hintSpan = document.createElement('span');
+    hintSpan.className = 'sempkm-slash-subheader-hint';
+    hintSpan.textContent = 'Esc';
+    header.appendChild(hintSpan);
+    el.appendChild(header);
+  }
+
+  function _attachFilterInput(el, placeholder, initialVal, onInputChange, onBack) {
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'sempkm-slash-filter';
+    input.placeholder = placeholder;
+    input.value = initialVal || '';
+    input.setAttribute('data-testid', 'slash-subpicker-input');
+    input.addEventListener('input', function () {
+      filterValue = input.value;
+      onInputChange(filterValue);
+    });
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof onBack === 'function') {
+          onBack();
+        } else {
+          close({ suppressCurrentSlash: true });
+          if (currentView) currentView.focus();
+        }
+        return;
+      }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === 'Tab') {
+        onKeydown(e);
+      }
+    });
+    el.appendChild(input);
+    requestAnimationFrame(function () {
+      if (isOpen && input.isConnected) input.focus();
+    });
+    return input;
+  }
+
+  function _render(opts) {
+    var el = _ensurePopup();
+    var preserveInput = opts && opts.preserveInput;
+    var existingList = preserveInput ? el.querySelector('.sempkm-slash-options') : null;
+    if (preserveInput && existingList) {
+      existingList.innerHTML = '';
+      _renderOptionsList(existingList, opts.emptyText);
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons({ root: existingList });
+      }
+      _showPopup();
+      _positionPopup(currentView, activeContext);
+      return;
+    }
+
+    el.innerHTML = '';
+    if (mode === 'callout') {
+      _renderSubHeader(el, 'Insert Callout', true);
+    } else if (mode === 'date') {
+      _renderSubHeader(el, 'Insert Date', true);
+    } else if (mode === 'type-select') {
+      _renderSubHeader(el, 'Choose Object Type', true);
+      _attachFilterInput(el, 'Filter types...', filterValue, function (val) {
+        _refreshTypeSelectItems(val);
+        _render({ preserveInput: true, emptyText: 'No matching types' });
+      }, function () {
+        _openCommandsMenu();
+        if (currentView) currentView.focus();
+      });
+    } else if (mode === 'type-object') {
+      var tLabel = selectedType ? selectedType.label : 'Object';
+      _renderSubHeader(el, 'Link or Create ' + tLabel, true);
+      _attachFilterInput(el, 'Search ' + tLabel + ' or enter new title...', filterValue, function (val) {
+        _scheduleTypeObjectFetch(val);
+      }, function () {
+        _openTypeSelectMenu();
+      });
+    } else if (mode === 'tag') {
+      _renderSubHeader(el, 'Add Tag', true);
+      _attachFilterInput(el, 'Type tag name...', filterValue, function (val) {
+        _scheduleTagFetch(val);
+      }, function () {
+        _openCommandsMenu();
+        if (currentView) currentView.focus();
+      });
+    }
+
+    var listContainer = document.createElement('div');
+    listContainer.className = 'sempkm-slash-options';
+    _renderOptionsList(listContainer, opts && opts.emptyText);
+    el.appendChild(listContainer);
+
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+      window.lucide.createIcons({ root: el });
+    }
+    _showPopup();
+    _positionPopup(currentView, activeContext);
+  }
+
+  function _openCommandsMenu() {
+    mode = 'commands';
+    filterValue = '';
+    selectedType = null;
+    var q = activeContext ? activeContext.query : '';
+    var filtered = filterSlashCommands(q, SLASH_COMMANDS);
+    items = filtered.map(function (c) {
+      return {
+        kind: 'command',
+        id: c.id,
+        title: c.title,
+        description: c.description,
+        badge: c.label,
+        icon: c.icon,
+        testId: 'slash-cmd-' + c.id
+      };
+    });
+    activeIndex = 0;
+    _render({ emptyText: 'No matching slash commands' });
+  }
+
+  function _openCalloutMenu() {
+    mode = 'callout';
+    items = [
+      {
+        kind: 'callout',
+        variant: 'note',
+        title: 'Note Callout',
+        description: '> [!NOTE]',
+        badge: 'NOTE',
+        icon: 'info',
+        testId: 'slash-callout-note'
+      },
+      {
+        kind: 'callout',
+        variant: 'tip',
+        title: 'Tip Callout',
+        description: '> [!TIP]',
+        badge: 'TIP',
+        icon: 'lightbulb',
+        testId: 'slash-callout-tip'
+      },
+      {
+        kind: 'callout',
+        variant: 'warning',
+        title: 'Warning Callout',
+        description: '> [!WARNING]',
+        badge: 'WARNING',
+        icon: 'alert-triangle',
+        testId: 'slash-callout-warning'
+      }
+    ];
+    activeIndex = 0;
+    _render();
+  }
+
+  function _openDateMenu() {
+    mode = 'date';
+    var todayIso = formatIsoDateLocal();
+    var dailyLink = buildSlashDateInsert('daily-link');
+    items = [
+      {
+        kind: 'date',
+        dateKind: 'iso',
+        title: "Today's ISO Date",
+        description: todayIso,
+        badge: 'ISO',
+        icon: 'calendar',
+        testId: 'slash-date-iso'
+      },
+      {
+        kind: 'date',
+        dateKind: 'daily-link',
+        title: 'Daily Note Wikilink',
+        description: dailyLink,
+        badge: 'Daily',
+        icon: 'calendar-days',
+        testId: 'slash-date-daily'
+      }
+    ];
+    activeIndex = 0;
+    _render();
+  }
+
+  function _refreshTypeSelectItems(query) {
+    var q = String(query || '').trim().toLowerCase();
+    var types = Array.isArray(cachedTypes) ? cachedTypes : [];
+    var filtered = q
+      ? types.filter(function (t) {
+          return String(t.label || '').toLowerCase().indexOf(q) !== -1 ||
+                 String(t.iri || '').toLowerCase().indexOf(q) !== -1;
+        })
+      : types;
+    items = filtered.map(function (t) {
+      return {
+        kind: 'type',
+        typeIri: t.iri,
+        label: t.label,
+        title: t.label,
+        description: t.model_name || '',
+        icon: t.icon || 'shapes',
+        iconColor: t.icon_color || '',
+        testId: 'slash-type-' + String(t.label || '').toLowerCase().replace(/[^a-z0-9]+/g, '-')
+      };
+    });
+    activeIndex = 0;
+  }
+
+  function _openTypeSelectMenu() {
+    mode = 'type-select';
+    filterValue = '';
+    selectedType = null;
+    if (Array.isArray(cachedTypes)) {
+      _refreshTypeSelectItems('');
+      _render({ emptyText: 'No types installed' });
+      return;
+    }
+    items = [];
+    _render({ emptyText: 'Loading types...' });
+    var fetchFn = _getFetch();
+    if (typeof fetchFn !== 'function') return;
+    Promise.resolve(fetchFn('/api/types', { credentials: 'same-origin', silent: true }))
+      .then(function (resp) { return resp && resp.ok ? resp.json() : { types: [] }; })
+      .then(function (data) {
+        if (!isOpen || mode !== 'type-select') return;
+        cachedTypes = Array.isArray(data && data.types) ? data.types : [];
+        _refreshTypeSelectItems(filterValue);
+        _render({ preserveInput: true, emptyText: 'No types installed' });
+      })
+      .catch(function () {
+        if (!isOpen || mode !== 'type-select') return;
+        items = [];
+        _render({ preserveInput: true, emptyText: 'Could not load types' });
+      });
+  }
+
+  function _buildTypeObjectItems(objects, query) {
+    var list = [];
+    var q = String(query || '').trim();
+    var tLabel = selectedType ? selectedType.label : 'Object';
+    var exactFound = false;
+    (objects || []).forEach(function (obj) {
+      if (q && String(obj.title || '').trim().toLowerCase() === q.toLowerCase()) {
+        exactFound = true;
+      }
+      list.push({
+        kind: 'type-existing',
+        iri: obj.iri,
+        title: obj.title || obj.iri,
+        description: 'Link existing ' + tLabel,
+        badge: tLabel,
+        icon: obj.typeIcon || (selectedType && selectedType.icon) || 'file',
+        iconColor: obj.typeColor || ''
+      });
+    });
+    if (q && !exactFound) {
+      list.push({
+        kind: 'type-create-stub',
+        stubTitle: q,
+        title: 'Create ' + tLabel + ' "' + q + '"',
+        description: 'Create new ' + tLabel + ' stub & insert [[' + q + ']]',
+        badge: 'New',
+        icon: 'file-plus',
+        testId: 'slash-type-create-stub'
+      });
+    } else if (!q) {
+      var defaultTitle = 'New ' + tLabel;
+      list.push({
+        kind: 'type-create-stub',
+        stubTitle: defaultTitle,
+        title: 'Create ' + tLabel + ' stub ("' + defaultTitle + '")',
+        description: 'Or type a title above',
+        badge: 'Stub',
+        icon: 'file-plus',
+        testId: 'slash-type-create-stub'
+      });
+    }
+    return list;
+  }
+
+  function _fetchTypeObjects(query) {
+    if (!selectedType) return;
+    if (subAbort) subAbort.abort();
+    subAbort = new AbortController();
+    var controller = subAbort;
+    var fetchFn = _getFetch();
+    if (typeof fetchFn !== 'function') return;
+    var url = '/api/objects/suggest?type=' + encodeURIComponent(selectedType.iri) +
+              '&q=' + encodeURIComponent(query || '') + '&limit=8';
+    Promise.resolve(fetchFn(url, { signal: controller.signal, credentials: 'same-origin', silent: true }))
+      .then(function (resp) { return resp && resp.ok ? resp.json() : []; })
+      .then(function (data) {
+        if (controller.signal.aborted || !isOpen || mode !== 'type-object') return;
+        items = _buildTypeObjectItems(Array.isArray(data) ? data : [], query);
+        activeIndex = 0;
+        _render({ preserveInput: true, emptyText: 'Type a title to create stub' });
+      })
+      .catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        if (!isOpen || mode !== 'type-object') return;
+        items = _buildTypeObjectItems([], query);
+        activeIndex = 0;
+        _render({ preserveInput: true });
+      });
+  }
+
+  function _scheduleTypeObjectFetch(query) {
+    if (subDebounceTimer) clearTimeout(subDebounceTimer);
+    items = _buildTypeObjectItems([], query);
+    activeIndex = 0;
+    _render({ preserveInput: true, emptyText: 'Type a title to create stub' });
+    subDebounceTimer = setTimeout(function () {
+      subDebounceTimer = null;
+      _fetchTypeObjects(query);
+    }, 80);
+  }
+
+  function _openTypeObjectMenu(typeInfo) {
+    mode = 'type-object';
+    selectedType = typeInfo;
+    filterValue = '';
+    items = _buildTypeObjectItems([], '');
+    activeIndex = 0;
+    _render({ emptyText: 'Loading...' });
+    _fetchTypeObjects('');
+  }
+
+  function _buildTagItems(tagResults, query) {
+    var cleanQ = String(query || '').trim().replace(/^#/, '');
+    var list = [];
+    var exact = false;
+    (tagResults || []).forEach(function (entry) {
+      var val = String(entry.value || '').trim();
+      if (!val) return;
+      if (cleanQ && val.toLowerCase() === cleanQ.toLowerCase()) exact = true;
+      list.push({
+        kind: 'tag-apply',
+        tag: val,
+        title: '#' + val,
+        description: entry.count ? (entry.count + ' object' + (entry.count === 1 ? '' : 's')) : 'Existing tag',
+        badge: 'Tag',
+        icon: 'tag'
+      });
+    });
+    if (cleanQ && !exact) {
+      list.unshift({
+        kind: 'tag-apply',
+        tag: cleanQ,
+        title: 'Add tag #' + cleanQ,
+        description: 'Apply tag to this object & insert #' + cleanQ,
+        badge: 'New',
+        icon: 'plus-circle',
+        testId: 'slash-tag-create'
+      });
+    }
+    return list;
+  }
+
+  function _fetchTags(query) {
+    if (subAbort) subAbort.abort();
+    subAbort = new AbortController();
+    var controller = subAbort;
+    var fetchFn = _getFetch();
+    if (typeof fetchFn !== 'function') return;
+    var cleanQ = String(query || '').trim().replace(/^#/, '');
+    var url = '/api/tags/suggest?q=' + encodeURIComponent(cleanQ);
+    Promise.resolve(fetchFn(url, { signal: controller.signal, credentials: 'same-origin', silent: true }))
+      .then(function (resp) { return resp && resp.ok ? resp.json() : []; })
+      .then(function (data) {
+        if (controller.signal.aborted || !isOpen || mode !== 'tag') return;
+        items = _buildTagItems(Array.isArray(data) ? data : [], query);
+        activeIndex = 0;
+        _render({ preserveInput: true, emptyText: 'Type a tag name and press Enter' });
+      })
+      .catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        if (!isOpen || mode !== 'tag') return;
+        items = _buildTagItems([], query);
+        activeIndex = 0;
+        _render({ preserveInput: true, emptyText: 'Type a tag name and press Enter' });
+      });
+  }
+
+  function _scheduleTagFetch(query) {
+    if (subDebounceTimer) clearTimeout(subDebounceTimer);
+    items = _buildTagItems([], query);
+    activeIndex = 0;
+    _render({ preserveInput: true, emptyText: 'Type a tag name and press Enter' });
+    subDebounceTimer = setTimeout(function () {
+      subDebounceTimer = null;
+      _fetchTags(query);
+    }, 80);
+  }
+
+  function _openTagMenu() {
+    mode = 'tag';
+    filterValue = '';
+    items = [];
+    activeIndex = 0;
+    _render({ emptyText: 'Loading tags...' });
+    _fetchTags('');
+  }
+
+  function _executeTemplateCommand() {
+    var viewRef = currentView;
+    var ctx = _liveSlashRange();
+    if (!viewRef || !ctx) { close(); return; }
+    var tabEl = (viewRef.dom && typeof viewRef.dom.closest === 'function')
+      ? viewRef.dom.closest('.object-tab')
+      : null;
+    var typeInput = tabEl ? tabEl.querySelector('input[name="type_iri"]') : null;
+    var typeIri = (typeInput && typeInput.value) ? typeInput.value : 'urn:sempkm:model:basic-pkm:Note';
+    var titleEl = tabEl ? tabEl.querySelector('.object-toolbar-title') : null;
+    var objTitle = titleEl ? (titleEl.textContent || '').trim() : '';
+
+    var fetchFn = _getFetch();
+    if (typeof fetchFn !== 'function') {
+      close();
+      return;
+    }
+
+    var url = '/browser/objects/body-template?type=' + encodeURIComponent(typeIri);
+    close();
+    Promise.resolve(fetchFn(url, { credentials: 'same-origin', silent: true }))
+      .then(function (resp) { return resp && resp.ok ? resp.json() : null; })
+      .then(function (data) {
+        if (!viewRef || viewRef._sempkmDestroyed || !viewRef.state) return;
+        var tmpl = (data && (data.expanded || data.template)) ? String(data.expanded || data.template) : '';
+        if (objTitle && tmpl.indexOf('{{title}}') !== -1) {
+          tmpl = tmpl.replace(/\{\{title\}\}/g, objTitle);
+        }
+        var docText = viewRef.state.doc.toString();
+        var liveCtx = findSlashCommandContext(docText, viewRef.state.selection.main.head) || ctx;
+        if (!tmpl) {
+          viewRef.dispatch({
+            changes: { from: liveCtx.from, to: liveCtx.to, insert: '' },
+            selection: { anchor: liveCtx.from }
+          });
+          viewRef.focus();
+          if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+            window.SemPKM.showToast('No body template configured for this type', { type: 'info' });
+          }
+          return;
+        }
+        viewRef.dispatch({
+          changes: { from: liveCtx.from, to: liveCtx.to, insert: tmpl },
+          selection: { anchor: liveCtx.from + tmpl.length }
+        });
+        viewRef.focus();
+      })
+      .catch(function () {
+        if (viewRef && !viewRef._sempkmDestroyed) viewRef.focus();
+      });
+  }
+
+  function _executeCreateTypedStub(stubTitle) {
+    if (!selectedType || !stubTitle) return;
+    var typeIri = selectedType.iri;
+    var viewRef = currentView;
+    var ctx = _liveSlashRange();
+    close();
+
+    if (viewRef && ctx) {
+      var linkText = '[[' + stubTitle + ']]';
+      viewRef.dispatch({
+        changes: { from: ctx.from, to: ctx.to, insert: linkText },
+        selection: { anchor: ctx.from + linkText.length }
+      });
+      viewRef.focus();
+    }
+
+    var fetchFn = _getFetch();
+    if (typeof fetchFn !== 'function') return;
+    Promise.resolve(fetchFn('/browser/slash/create-stub', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type_iri: typeIri, title: stubTitle }),
+      silent: true
+    }))
+      .then(function (resp) { return resp && resp.ok ? resp.json() : null; })
+      .then(function (data) {
+        if (!data || !data.iri) return;
+        if (window.SemPKM && typeof window.SemPKM.refreshNavTree === 'function') {
+          window.SemPKM.refreshNavTree();
+        }
+        if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+          window.SemPKM.showToast('Created ' + (data.typeLabel || 'Object') + ': ' + (data.title || stubTitle), { type: 'success' });
+        }
+      })
+      .catch(function (err) {
+        console.warn('Create typed stub failed:', err);
+      });
+  }
+
+  function _executeApplyTag(tagVal) {
+    var cleanTag = String(tagVal || '').trim().replace(/^#/, '').trim();
+    if (!cleanTag) return;
+    var viewRef = currentView;
+    var ctx = _liveSlashRange();
+    close();
+
+    if (viewRef && ctx) {
+      var tagInsert = '#' + cleanTag + ' ';
+      viewRef.dispatch({
+        changes: { from: ctx.from, to: ctx.to, insert: tagInsert },
+        selection: { anchor: ctx.from + tagInsert.length }
+      });
+      viewRef.focus();
+    }
+
+    var fetchFn = _getFetch();
+    if (!objectIri || typeof fetchFn !== 'function') return;
+    Promise.resolve(fetchFn('/browser/slash/add-tag', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ iri: objectIri, tag: cleanTag }),
+      silent: true
+    }))
+      .then(function (resp) { return resp && resp.ok ? resp.json() : null; })
+      .then(function (data) {
+        if (!data) return;
+        if (typeof document !== 'undefined' && typeof CustomEvent === 'function') {
+          document.dispatchEvent(new CustomEvent('sempkm:inbox-updated', { detail: { iri: objectIri } }));
+        }
+        if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+          window.SemPKM.showToast('Tagged #' + cleanTag, { type: 'success' });
+        }
+      })
+      .catch(function (err) {
+        console.warn('Add tag via slash command failed:', err);
+      });
+  }
+
+  function _accept(index) {
+    var chosen = items[index];
+    if (!chosen) return false;
+
+    if (chosen.kind === 'command') {
+      if (chosen.id === 'link') {
+        _replaceSlashWith('[[', 2);
+        return true;
+      }
+      if (chosen.id === 'type') {
+        _openTypeSelectMenu();
+        return true;
+      }
+      if (chosen.id === 'tag') {
+        _openTagMenu();
+        return true;
+      }
+      if (chosen.id === 'template') {
+        _executeTemplateCommand();
+        return true;
+      }
+      if (chosen.id === 'callout') {
+        _openCalloutMenu();
+        return true;
+      }
+      if (chosen.id === 'date') {
+        _openDateMenu();
+        return true;
+      }
+      return false;
+    }
+
+    if (chosen.kind === 'callout') {
+      var spec = buildSlashCalloutText(chosen.variant);
+      _replaceSlashWith(spec.text, spec.cursorOffset);
+      return true;
+    }
+
+    if (chosen.kind === 'date') {
+      var dateText = buildSlashDateInsert(chosen.dateKind);
+      _replaceSlashWith(dateText, dateText.length);
+      return true;
+    }
+
+    if (chosen.kind === 'type') {
+      _openTypeObjectMenu({ iri: chosen.typeIri, label: chosen.label, icon: chosen.icon });
+      return true;
+    }
+
+    if (chosen.kind === 'type-existing') {
+      _replaceSlashWith('[[' + chosen.title + ']]');
+      return true;
+    }
+
+    if (chosen.kind === 'type-create-stub') {
+      _executeCreateTypedStub(chosen.stubTitle);
+      return true;
+    }
+
+    if (chosen.kind === 'tag-apply') {
+      _executeApplyTag(chosen.tag);
+      return true;
+    }
+
+    return false;
+  }
+
+  function onUpdate(update) {
+    if (!update.docChanged && !update.selectionSet) return;
+    currentView = update.view;
+    if (mode !== 'commands' && isOpen) {
+      return;
+    }
+    var sel = update.state.selection.main;
+    if (!sel.empty) {
+      if (isOpen) close();
+      _suppressedFrom = -1;
+      return;
+    }
+    var ctx = findSlashCommandContext(update.state.doc.toString(), sel.head);
+    if (!ctx) {
+      _suppressedFrom = -1;
+      if (isOpen) close();
+      return;
+    }
+    if (_suppressedFrom !== -1 && ctx.from === _suppressedFrom) {
+      return;
+    }
+    _suppressedFrom = -1;
+    activeContext = ctx;
+    _openCommandsMenu();
+  }
+
+  function onKeydown(event) {
+    if (!isOpen) return false;
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+      if (items.length > 0) {
+        activeIndex = (activeIndex + 1) % items.length;
+        _updateActiveClass();
+      }
+      return true;
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+      if (items.length > 0) {
+        activeIndex = (activeIndex - 1 + items.length) % items.length;
+        _updateActiveClass();
+      }
+      return true;
+    }
+    if (event.key === 'Enter' || event.key === 'Tab') {
+      if (items.length > 0) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+        return _accept(activeIndex);
+      }
+      close({ suppressCurrentSlash: true });
+      return false;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+      if (mode === 'type-object') {
+        _openTypeSelectMenu();
+        return true;
+      }
+      if (mode !== 'commands') {
+        _openCommandsMenu();
+        if (currentView) currentView.focus();
+        return true;
+      }
+      close({ suppressCurrentSlash: true });
+      return true;
+    }
+    return false;
+  }
+
+  function registerTeardown(fn) {
+    if (typeof fn === 'function') teardownCallbacks.push(fn);
+  }
+
+  function destroy() {
+    while (teardownCallbacks.length > 0) {
+      var fn = teardownCallbacks.pop();
+      try { fn(); } catch (_) {}
+    }
+    close();
+    if (popup && popup.parentNode) {
+      popup.parentNode.removeChild(popup);
+    }
+    popup = null;
+    currentView = null;
+  }
+
+  return {
+    get isOpen() { return isOpen; },
+    onUpdate: onUpdate,
+    onKeydown: onKeydown,
+    containsNode: containsNode,
+    hasFocus: hasFocus,
+    registerTeardown: registerTeardown,
+    close: close,
+    destroy: destroy
+  };
+}
+
 /**
  * Attach a lightweight floating [[wikilink]] autocomplete popup to a CodeMirror 6 view.
  * Fetches GET /api/objects/suggest?q=<query>&limit=10 with 120ms debounce.
@@ -948,6 +2154,7 @@ export function initEditor(containerId, initialContent, objectIri) {
   // Track whether content has changed from the initial state
   var savedContent = initialContent || '';
   var wikilinkCtrl = _createWikilinkController();
+  var slashCtrl = _createSlashController(wikilinkCtrl, objectIri);
 
   var editorSection = container.closest ? container.closest('.object-body-editor') : null;
   var wordCountEl = editorSection ? editorSection.querySelector('.editor-word-count') : null;
@@ -968,8 +2175,16 @@ export function initEditor(containerId, initialContent, objectIri) {
     EditorView.lineWrapping,
     _getEditorTheme(EditorView),
     EditorView.domEventHandlers({
-      blur: function () {
+      blur: function (event) {
         wikilinkCtrl.close();
+        var nextTarget = event && event.relatedTarget ? event.relatedTarget : null;
+        if (!slashCtrl.containsNode(nextTarget)) {
+          setTimeout(function () {
+            if (!slashCtrl.hasFocus()) {
+              slashCtrl.close();
+            }
+          }, 100);
+        }
         return false;
       },
       dragover: function (event) {
@@ -1078,6 +2293,7 @@ export function initEditor(containerId, initialContent, objectIri) {
         }
       }
       wikilinkCtrl.onUpdate(update);
+      slashCtrl.onUpdate(update);
     })
   ];
 
@@ -1091,9 +2307,27 @@ export function initEditor(containerId, initialContent, objectIri) {
 
   // Intercept navigation/accept keys in the capture phase on view.contentDOM so
   // CodeMirror's basicSetup/markdown() bubble-phase keymaps never steal Enter,
-  // Tab, ArrowUp, ArrowDown, or Escape while the wikilink popup is open.
+  // Tab, ArrowUp, ArrowDown, or Escape while the wikilink or slash popup is open.
   var onCaptureKeydown = function (e) {
     var key = e.key;
+    if (slashCtrl.isOpen) {
+      if (
+        key === 'ArrowDown' ||
+        key === 'ArrowUp' ||
+        key === 'Enter' ||
+        key === 'Tab' ||
+        key === 'Escape'
+      ) {
+        if (slashCtrl.onKeydown(e)) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (typeof e.stopImmediatePropagation === 'function') {
+            e.stopImmediatePropagation();
+          }
+        }
+      }
+      return;
+    }
     if (!wikilinkCtrl.isOpen) {
       if (key === 'Escape' && !e.defaultPrevented) {
         if (view.dom && view.dom.querySelector('.cm-search')) return;
@@ -1140,7 +2374,24 @@ export function initEditor(containerId, initialContent, objectIri) {
     });
   }
 
+  var onDocMousedown = function (e) {
+    if (!slashCtrl.isOpen) return;
+    var tgt = e && e.target;
+    if (slashCtrl.containsNode(tgt)) return;
+    if (view.dom && typeof view.dom.contains === 'function' && view.dom.contains(tgt)) return;
+    slashCtrl.close();
+  };
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('mousedown', onDocMousedown);
+    slashCtrl.registerTeardown(function () {
+      if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+        document.removeEventListener('mousedown', onDocMousedown);
+      }
+    });
+  }
+
   view._sempkmWikilinkCtrl = wikilinkCtrl;
+  view._sempkmSlashCtrl = slashCtrl;
   editors[objectIri] = view;
 
   // Register cleanup for htmx:beforeCleanupElement
@@ -1148,9 +2399,15 @@ export function initEditor(containerId, initialContent, objectIri) {
     window.SemPKM.registerCleanup(containerId, function() {
       if (editors[objectIri] === view) {
         destroyEditor(objectIri);
-      } else if (view && view._sempkmWikilinkCtrl) {
-        view._sempkmWikilinkCtrl.destroy();
-        view._sempkmWikilinkCtrl = null;
+      } else {
+        if (view && view._sempkmWikilinkCtrl) {
+          view._sempkmWikilinkCtrl.destroy();
+          view._sempkmWikilinkCtrl = null;
+        }
+        if (view && view._sempkmSlashCtrl) {
+          view._sempkmSlashCtrl.destroy();
+          view._sempkmSlashCtrl = null;
+        }
       }
     });
   }
@@ -1291,6 +2548,10 @@ export function destroyEditor(objectIri) {
       editors[objectIri]._sempkmWikilinkCtrl.destroy();
       editors[objectIri]._sempkmWikilinkCtrl = null;
     }
+    if (editors[objectIri]._sempkmSlashCtrl) {
+      editors[objectIri]._sempkmSlashCtrl.destroy();
+      editors[objectIri]._sempkmSlashCtrl = null;
+    }
     editors[objectIri].destroy();
     delete editors[objectIri];
   }
@@ -1312,3 +2573,9 @@ window.SemPKM.extractImageFiles = extractImageFiles;
 window.SemPKM.buildUploadingPlaceholder = buildUploadingPlaceholder;
 window.SemPKM.deriveAltText = deriveAltText;
 window.SemPKM.buildImageMarkdown = buildImageMarkdown;
+window.SemPKM.SLASH_COMMANDS = SLASH_COMMANDS;
+window.SemPKM.findSlashCommandContext = findSlashCommandContext;
+window.SemPKM.filterSlashCommands = filterSlashCommands;
+window.SemPKM.formatIsoDateLocal = formatIsoDateLocal;
+window.SemPKM.buildSlashCalloutText = buildSlashCalloutText;
+window.SemPKM.buildSlashDateInsert = buildSlashDateInsert;

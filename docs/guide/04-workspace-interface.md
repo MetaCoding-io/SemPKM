@@ -65,7 +65,9 @@ Below the header, the Explorer organizes workspace resources into collapsible, l
 
 ### The Objects Section
 
-The **OBJECTS** section displays a tree view of all objects in your knowledge base, organized by type. Each type from your installed Mental Models appears as a top-level tree node with a type-specific icon and color (defined in the model's icon manifest).
+At the top of the **OBJECTS** section sits a collapsible **INBOX** triage list (with a live untriaged count badge) showing objects tagged `inbox` from [Global Quick Capture](#global-quick-capture). Click any capture to open it, or click the checkmark **Mark Triaged** button to remove the `inbox` tag via the event-sourced command pipeline.
+
+Below INBOX, the **OBJECTS** section displays a tree view of all objects in your knowledge base, organized by type. Each type from your installed Mental Models appears as a top-level tree node with a type-specific icon and color (defined in the model's icon manifest).
 
 
 **How the tree works:**
@@ -164,7 +166,8 @@ When no tabs are open in the editor area, SemPKM renders the actionable **Worksp
 Workspace Home gives you one-click access to everything you need to start or resume a session:
 
 - **Header & Shortcuts** — Displays shortcut hints (`Alt+D` Today's Note, `Alt+N` Quick Capture, `⌘K` Search & Commands) and a **Refresh** button to reload live counts and lists.
-- **Quick Actions strip** — Six action cards across the top: **Quick Capture**, **Today's Note**, **New Note** (or your installed model's default note type), **Spatial Canvas**, **Import Vault**, and **Mental Models** (showing the number of installed types).
+- **Quick Actions strip** — Action cards across the top: **Quick Capture**, **Today's Note**, **New Note** (or your installed model's default note type), **Inbox** (showing the live count of untriaged captures and jumping to the Capture Inbox list), **Spatial Canvas**, **Import Vault**, and **Mental Models** (showing the number of installed types).
+- **Capture Inbox** — Untriaged Quick Captures tagged `inbox`, each with one-click **Mark Triaged** (removing the `inbox` tag via `object.patch` with Undo support) alongside object-open access.
 - **Get Started onboarding card** — Shown automatically when your knowledge base has fewer than 3 objects, guiding you through capturing your first note, importing an existing vault, and arranging ideas on a Spatial Canvas.
 - **Recent Objects** — Your 8 most recently updated objects with type icons, timestamps, and type badges. Click any row to open it in a tab.
 - **Starred Favorites** — Up to 6 pinned favorites for immediate access.
@@ -192,7 +195,7 @@ Workspace Home gives you one-click access to everything you need to start or res
    - Click **Create & Open** (or press **`Shift+Ctrl+Enter`** / **`Shift+⌘+Enter`**) to create the object and open it immediately in a new editor tab.
    - Click **Full form** in the modal header to switch to the full SHACL type picker and property form.
 
-Every Quick Capture refreshes the Explorer tree and Workspace Home automatically and shows an **Undo** toast wired to the Event Log.
+Every Quick Capture is automatically tagged `inbox` (`bpkm:tags`) so it surfaces in the **Capture Inbox** on Workspace Home and the Explorer **INBOX** section until triaged, refreshes the Explorer tree and Workspace Home automatically, and shows an **Undo** toast wired to the Event Log.
 
 ### Inline Markdown Editing & Image Attachments
 
