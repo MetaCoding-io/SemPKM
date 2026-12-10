@@ -242,7 +242,7 @@ def validate_json_schema(
     *,
     root_schema: dict[str, Any] | None = None,
     path: str = "$",
-    _seen_refs: frozenset[str] = frozenset(),
+    _seen_refs: frozenset[tuple[str, int]] = frozenset(),
 ) -> list[str]:
     """Validate ``instance`` against JSON Schema ``schema``, returning error messages."""
     if not isinstance(schema, dict):
@@ -251,7 +251,8 @@ def validate_json_schema(
     errors: list[str] = []
 
     ref = schema.get("$ref")
-    if isinstance(ref, str) and ref not in _seen_refs:
+    ref_key = (ref, id(instance)) if isinstance(ref, str) else None
+    if isinstance(ref, str) and ref_key is not None and ref_key not in _seen_refs:
         target = _resolve_ref(ref, root)
         if target is None:
             return [f"{path}: unresolvable $ref {ref!r}"]
@@ -261,7 +262,7 @@ def validate_json_schema(
                 target,
                 root_schema=root,
                 path=path,
-                _seen_refs=_seen_refs | {ref},
+                _seen_refs=_seen_refs | {ref_key},
             )
         )
         # Continue validating sibling keywords (JSON Schema 2020-12)
@@ -307,12 +308,24 @@ def validate_json_schema(
     if "allOf" in schema and isinstance(schema["allOf"], list):
         for sub in schema["allOf"]:
             errors.extend(
-                validate_json_schema(instance, sub, root_schema=root, path=path)
+                validate_json_schema(
+                    instance,
+                    sub,
+                    root_schema=root,
+                    path=path,
+                    _seen_refs=_seen_refs,
+                )
             )
 
     if "anyOf" in schema and isinstance(schema["anyOf"], list):
         if not any(
-            not validate_json_schema(instance, sub, root_schema=root, path=path)
+            not validate_json_schema(
+                instance,
+                sub,
+                root_schema=root,
+                path=path,
+                _seen_refs=_seen_refs,
+            )
             for sub in schema["anyOf"]
         ):
             errors.append(f"{path}: value does not match any schema in anyOf")
@@ -321,7 +334,13 @@ def validate_json_schema(
         matches = sum(
             1
             for sub in schema["oneOf"]
-            if not validate_json_schema(instance, sub, root_schema=root, path=path)
+            if not validate_json_schema(
+                instance,
+                sub,
+                root_schema=root,
+                path=path,
+                _seen_refs=_seen_refs,
+            )
         )
         if matches != 1:
             errors.append(
@@ -329,7 +348,13 @@ def validate_json_schema(
             )
 
     if "not" in schema and isinstance(schema["not"], dict):
-        if not validate_json_schema(instance, schema["not"], root_schema=root, path=path):
+        if not validate_json_schema(
+            instance,
+            schema["not"],
+            root_schema=root,
+            path=path,
+            _seen_refs=_seen_refs,
+        ):
             errors.append(f"{path}: value must not match negated schema")
 
     if isinstance(instance, str):
@@ -386,7 +411,11 @@ def validate_json_schema(
             for idx, item in enumerate(instance):
                 errors.extend(
                     validate_json_schema(
-                        item, items_schema, root_schema=root, path=f"{path}[{idx}]"
+                        item,
+                        items_schema,
+                        root_schema=root,
+                        path=f"{path}[{idx}]",
+                        _seen_refs=_seen_refs,
                     )
                 )
         elif isinstance(items_schema, list):
@@ -394,7 +423,11 @@ def validate_json_schema(
                 if idx < len(instance):
                     errors.extend(
                         validate_json_schema(
-                            instance[idx], sub, root_schema=root, path=f"{path}[{idx}]"
+                            instance[idx],
+                            sub,
+                            root_schema=root,
+                            path=f"{path}[{idx}]",
+                            _seen_refs=_seen_refs,
                         )
                     )
 
@@ -420,14 +453,24 @@ def validate_json_schema(
             if isinstance(props, dict) and key in props:
                 errors.extend(
                     validate_json_schema(
-                        val, props[key], root_schema=root, path=prop_path
+                        val,
+                        props[key],
+                        root_schema=root,
+                        path=prop_path,
+                        _seen_refs=_seen_refs,
                     )
                 )
             elif addl is False:
                 errors.append(f"{path}: unexpected additional property {key!r}")
             elif isinstance(addl, dict):
                 errors.extend(
-                    validate_json_schema(val, addl, root_schema=root, path=prop_path)
+                    validate_json_schema(
+                        val,
+                        addl,
+                        root_schema=root,
+                        path=prop_path,
+                        _seen_refs=_seen_refs,
+                    )
                 )
 
     return errors
@@ -444,6 +487,15 @@ class LLMNotConfiguredError(Exception):
 
 class ReplayConflictError(Exception):
     """Raised in strict replay mode when prompt/system/schema hashes diverge."""
+
+    def __init__(self, message: str, details: dict[str, Any]) -> None:
+        self.message = message
+        self.details = details
+        super().__init__(message)
+
+
+class ActivityDuplicateError(Exception):
+    """Raised when ``replay_if_recorded=False`` collides with an existing ``(run_id, activity_key)``."""
 
     def __init__(self, message: str, details: dict[str, Any]) -> None:
         self.message = message
@@ -540,10 +592,15 @@ class LLMActivityService:
         activity_key: str | None = None,
         status_filter: str | None = None,
         model_id: str | None = None,
+        allowed_principals: set[str] | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> list[LLMActivity]:
         stmt = select(LLMActivity).order_by(LLMActivity.created_at.desc())
+        if allowed_principals is not None:
+            if not allowed_principals:
+                return []
+            stmt = stmt.where(LLMActivity.requesting_principal.in_(sorted(allowed_principals)))
         if run_id:
             stmt = stmt.where(LLMActivity.run_id == run_id)
         if activity_key:
@@ -580,28 +637,37 @@ class LLMActivityService:
         prompt_hash = canonical_sha256(messages)
         schema_hash = canonical_sha256(response_schema)
 
-        if replay_if_recorded:
-            existing = await self.get_by_run_and_key(db, run_id, activity_key)
-            if existing is not None:
-                if strict_replay and (
-                    existing.schema_hash != schema_hash
-                    or existing.prompt_hash != prompt_hash
-                    or existing.system_hash != system_hash
-                ):
-                    raise ReplayConflictError(
-                        "Recorded activity hashes differ from replay request",
-                        {
-                            "run_id": run_id,
-                            "activity_key": activity_key,
-                            "recorded_schema_hash": existing.schema_hash,
-                            "requested_schema_hash": schema_hash,
-                            "recorded_prompt_hash": existing.prompt_hash,
-                            "requested_prompt_hash": prompt_hash,
-                            "recorded_system_hash": existing.system_hash,
-                            "requested_system_hash": system_hash,
-                        },
-                    )
-                return existing, True
+        existing = await self.get_by_run_and_key(db, run_id, activity_key)
+        if existing is not None:
+            if not replay_if_recorded:
+                raise ActivityDuplicateError(
+                    f"Activity already recorded for run_id={run_id!r}, activity_key={activity_key!r}",
+                    {
+                        "run_id": run_id,
+                        "activity_key": activity_key,
+                        "activity_id": str(existing.id),
+                        "activity_iri": existing.activity_iri,
+                    },
+                )
+            if strict_replay and (
+                existing.schema_hash != schema_hash
+                or existing.prompt_hash != prompt_hash
+                or existing.system_hash != system_hash
+            ):
+                raise ReplayConflictError(
+                    "Recorded activity hashes differ from replay request",
+                    {
+                        "run_id": run_id,
+                        "activity_key": activity_key,
+                        "recorded_schema_hash": existing.schema_hash,
+                        "requested_schema_hash": schema_hash,
+                        "recorded_prompt_hash": existing.prompt_hash,
+                        "requested_prompt_hash": prompt_hash,
+                        "recorded_system_hash": existing.system_hash,
+                        "requested_system_hash": system_hash,
+                    },
+                )
+            return existing, True
 
         # Resolve provider configuration if not using an injected completion_fn
         provider_url: str | None = None
@@ -789,8 +855,18 @@ class LLMActivityService:
         except IntegrityError:
             await db.rollback()
             existing = await self.get_by_run_and_key(db, run_id, activity_key)
-            if existing is not None and replay_if_recorded:
-                return existing, True
+            if existing is not None:
+                if replay_if_recorded:
+                    return existing, True
+                raise ActivityDuplicateError(
+                    f"Activity already recorded for run_id={run_id!r}, activity_key={activity_key!r}",
+                    {
+                        "run_id": run_id,
+                        "activity_key": activity_key,
+                        "activity_id": str(existing.id),
+                        "activity_iri": existing.activity_iri,
+                    },
+                )
             raise
 
         return row, False

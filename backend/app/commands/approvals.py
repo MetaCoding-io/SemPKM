@@ -27,6 +27,7 @@ import json
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
@@ -796,8 +797,81 @@ async def propose_command_approval(
     return _serialize_approval(approval)
 
 
+def _resolve_caller_identity(request: Request, user: User) -> tuple[bool, str, bool]:
+    """Return ``(is_service_principal, caller_principal_iri, is_human_owner)``."""
+    is_service = bool(getattr(request.state, "is_service_principal", False))
+    if is_service:
+        caller_iri = (
+            getattr(request.state, "agent_iri", None)
+            or f"urn:sempkm:user:{user.id}"
+        )
+    else:
+        caller_iri = f"urn:sempkm:user:{user.id}"
+    is_human_owner = (user.role == "owner") and (not is_service)
+    return is_service, caller_iri, is_human_owner
+
+
+def _can_access_approval(
+    approval: CommandApproval,
+    *,
+    is_service: bool,
+    caller_iri: str,
+    is_human_owner: bool,
+) -> bool:
+    if is_human_owner:
+        return True
+    if is_service:
+        return approval.requesting_principal == caller_iri
+    return (
+        approval.requesting_principal == caller_iri
+        or (
+            approval.delegator_user_iri is not None
+            and approval.delegator_user_iri == caller_iri
+        )
+    )
+
+
+class _DelegatedAgentRequest:
+    """Request proxy enforcing the proposing agent's SHACL grants when a human triggers execution."""
+
+    def __init__(self, base_request: Request, approval: CommandApproval) -> None:
+        self._base = base_request
+        snap = approval.capability_snapshot
+        principal_type = str(snap.get("principal_type") or "agent")
+        if approval.requesting_principal.startswith("urn:sempkm:app:"):
+            principal_type = "app"
+        has_grants = bool(snap.get("grants")) or principal_type != "app"
+        self.state = SimpleNamespace(
+            is_service_principal=True,
+            agent_iri=approval.requesting_principal,
+            principal_type=principal_type,
+            has_registered_agent_principal=has_grants,
+            agent_principal_id=None,
+            delegator_user_iri=approval.delegator_user_iri,
+            plan_iri=approval.behavior_iri or approval.approval_iri,
+            app_allowed_commands=None,
+        )
+
+    @property
+    def app(self) -> Any:
+        return self._base.app
+
+    @property
+    def headers(self) -> Any:
+        return self._base.headers
+
+    @property
+    def cookies(self) -> Any:
+        return self._base.cookies
+
+    @property
+    def client(self) -> Any:
+        return self._base.client
+
+
 @approvals_router.get("", response_model=list[CommandApprovalResponse])
 async def list_command_approvals(
+    request: Request,
     status_filter: str | None = Query(default=None, alias="status"),
     run_id: str | None = Query(default=None),
     behavior_iri: str | None = Query(default=None),
@@ -808,7 +882,8 @@ async def list_command_approvals(
     user: User = Depends(require_role_or_api("owner", "member")),
     db: AsyncSession = Depends(get_db_session),
 ) -> list[CommandApprovalResponse]:
-    """List proposed command approvals with optional status/run/behavior filters."""
+    """List proposed command approvals scoped to the caller's principal/delegation."""
+    is_service, caller_iri, is_human_owner = _resolve_caller_identity(request, user)
     now = _utcnow()
     # Lazily expire overdue pending/approved proposals before filtering
     await db.execute(
@@ -823,6 +898,16 @@ async def list_command_approvals(
     await db.commit()
 
     stmt = select(CommandApproval).order_by(CommandApproval.created_at.desc())
+    if not is_human_owner:
+        if is_service:
+            stmt = stmt.where(CommandApproval.requesting_principal == caller_iri)
+        else:
+            stmt = stmt.where(
+                or_(
+                    CommandApproval.requesting_principal == caller_iri,
+                    CommandApproval.delegator_user_iri == caller_iri,
+                )
+            )
     if status_filter:
         stmt = stmt.where(CommandApproval.status == status_filter)
     if run_id:
@@ -842,13 +927,25 @@ async def list_command_approvals(
 @approvals_router.get("/{approval_id}", response_model=CommandApprovalResponse)
 async def get_command_approval(
     approval_id: str,
+    request: Request,
     user: User = Depends(require_role_or_api("owner", "member")),
     db: AsyncSession = Depends(get_db_session),
 ) -> CommandApprovalResponse:
-    """Fetch full details of a proposed command approval."""
+    """Fetch full details of a proposed command approval (scoped by principal/delegator)."""
     approval = await _load_approval_by_id_or_iri(db, approval_id)
     if approval is None:
         raise HTTPException(status_code=404, detail="Command approval not found")
+    is_service, caller_iri, is_human_owner = _resolve_caller_identity(request, user)
+    if not _can_access_approval(
+        approval,
+        is_service=is_service,
+        caller_iri=caller_iri,
+        is_human_owner=is_human_owner,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authorized to access this command approval",
+        )
     await _expire_if_overdue(db, approval, _utcnow())
     return _serialize_approval(approval)
 
@@ -875,7 +972,6 @@ async def approve_command_approval(
 
     if (
         user.role != "owner"
-        and approval.delegator_user_iri
         and f"urn:sempkm:user:{user.id}" != approval.delegator_user_iri
     ):
         raise HTTPException(
@@ -961,7 +1057,6 @@ async def reject_command_approval(
 
     if (
         user.role != "owner"
-        and approval.delegator_user_iri
         and f"urn:sempkm:user:{user.id}" != approval.delegator_user_iri
     ):
         raise HTTPException(
@@ -1032,6 +1127,18 @@ async def execute_command_approval(
     approval = await _load_approval_by_id_or_iri(db, approval_id)
     if approval is None:
         raise HTTPException(status_code=404, detail="Command approval not found")
+
+    is_service, caller_iri, is_human_owner = _resolve_caller_identity(request, user)
+    if not _can_access_approval(
+        approval,
+        is_service=is_service,
+        caller_iri=caller_iri,
+        is_human_owner=is_human_owner,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authorized to execute this command approval",
+        )
 
     req_body = body or CommandApprovalExecuteRequest()
 
@@ -1192,9 +1299,19 @@ async def execute_command_approval(
     if idempotency_key is not None:
         idempotency_key = idempotency_key.strip() or None
 
+    is_agent_proposal = bool(
+        approval.capability_snapshot.get("is_service_principal")
+        or approval.requesting_principal.startswith(("urn:sempkm:agent:", "urn:sempkm:app:"))
+    )
+    eff_request: Any = (
+        _DelegatedAgentRequest(request, approval)
+        if (not is_service and is_agent_proposal)
+        else request
+    )
+
     try:
         exec_outcome = await execute_parsed_commands(
-            request=request,
+            request=eff_request,
             response=response,
             user=user,
             client=client,
@@ -1219,11 +1336,6 @@ async def execute_command_approval(
         if isinstance(details, dict) and details:
             content.update(details)
         return JSONResponse(status_code=exc.status_code, content=content)
-    except JSONResponse as early_resp:
-        await _rollback_execution_slot(
-            approval.id, db=db, session_factory=session_factory
-        )
-        return early_resp
     except Exception as exc:
         await _rollback_execution_slot(
             approval.id, db=db, session_factory=session_factory

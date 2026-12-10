@@ -199,6 +199,22 @@ async def member_session(db_session: AsyncSession, member_user: User) -> UserSes
 
 
 @pytest.fixture
+async def second_member_session(db_session: AsyncSession) -> UserSession:
+    u = User(id=uuid.uuid4(), email="member2@example.com", role="member")
+    db_session.add(u)
+    await db_session.commit()
+    await db_session.refresh(u)
+    s = UserSession(
+        token=secrets.token_urlsafe(32),
+        user_id=u.id,
+        expires_at=datetime.now(UTC).replace(tzinfo=None) + timedelta(days=7),
+    )
+    db_session.add(s)
+    await db_session.commit()
+    return s
+
+
+@pytest.fixture
 async def owner_api_token(db_session: AsyncSession, owner_user: User) -> str:
     plaintext = secrets.token_hex(32)
     token_hash = hashlib.sha256(plaintext.encode()).hexdigest()
@@ -1024,3 +1040,435 @@ class TestLLMActivityLayer:
             assert data["output"]["refused"] is True
             assert data["output"]["validation_errors"]
             assert data["error_message"]
+
+    async def test_replay_if_recorded_false_returns_409_without_calling_llm(
+        self, db_session_factory, db_session, ts_client, owner_session
+    ):
+        call_count = 0
+
+        async def mock_completion(
+            model: str, messages: list[dict[str, str]], temperature: float
+        ) -> dict[str, Any]:
+            nonlocal call_count
+            call_count += 1
+            return {
+                "choices": [{"message": {"content": '{"ok": true}'}}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+            }
+
+        svc = LLMActivityService(completion_fn=mock_completion)
+        app = _build_app(
+            db_session_factory, db_session, ts_client, llm_activity_service=svc
+        )
+        schema = {
+            "type": "object",
+            "required": ["ok"],
+            "properties": {"ok": {"type": "boolean"}},
+        }
+
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            first = await client.post(
+                "/api/ai/activities/execute",
+                json={
+                    "run_id": "run-noreplay-1",
+                    "activity_key": "step-1",
+                    "prompt": "Return ok",
+                    "response_schema": schema,
+                },
+                cookies={"sempkm_session": owner_session.token},
+            )
+            assert first.status_code == 200
+            assert call_count == 1
+
+            dup = await client.post(
+                "/api/ai/activities/execute",
+                json={
+                    "run_id": "run-noreplay-1",
+                    "activity_key": "step-1",
+                    "prompt": "Return ok",
+                    "response_schema": schema,
+                    "replay_if_recorded": False,
+                },
+                cookies={"sempkm_session": owner_session.token},
+            )
+            assert dup.status_code == 409, dup.text
+            assert dup.json()["code"] == "activity_already_recorded"
+            assert call_count == 1  # Failed fast before invoking the LLM
+
+    def test_cyclic_ref_schemas_terminate_without_recursion_error(self):
+        direct_cycle = {
+            "$defs": {"A": {"allOf": [{"$ref": "#/$defs/A"}]}},
+            "$ref": "#/$defs/A",
+        }
+        assert validate_json_schema({"x": 1}, direct_cycle) == []
+
+        nested_cycle = {
+            "$defs": {
+                "Node": {
+                    "type": "object",
+                    "properties": {
+                        "name": {"type": "string"},
+                        "child": {"$ref": "#/$defs/Node"},
+                        "items": {"type": "array", "items": {"$ref": "#/$defs/Node"}},
+                        "alt": {"anyOf": [{"$ref": "#/$defs/Node"}, {"type": "null"}]},
+                        "single": {"oneOf": [{"$ref": "#/$defs/Node"}, {"type": "integer"}]},
+                    },
+                }
+            },
+            "$ref": "#/$defs/Node",
+        }
+        assert validate_json_schema(
+            {
+                "name": "root",
+                "child": {"name": "c1", "child": {"name": "c2"}},
+                "items": [{"name": "i1"}],
+                "alt": None,
+                "single": 42,
+            },
+            nested_cycle,
+        ) == []
+
+        negated_cycle = {
+            "$defs": {"Neg": {"not": {"$ref": "#/$defs/Neg"}}},
+            "$ref": "#/$defs/Neg",
+        }
+        # Terminates without RecursionError
+        validate_json_schema("anything", negated_cycle)
+
+
+# ---------------------------------------------------------------------------
+# 4. Security, Authorization & Error-Rollback Regression Tests
+# ---------------------------------------------------------------------------
+
+
+class TestGate2SecurityAndRollbackRegressions:
+    async def test_execute_error_rolls_back_slot_without_typeerror(
+        self, db_session_factory, db_session, ts_client, owner_session, monkeypatch
+    ):
+        app = _build_app(db_session_factory, db_session, ts_client)
+
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            prop = await client.post(
+                "/api/commands/approvals",
+                json={
+                    "commands": {
+                        "command": "object.create",
+                        "params": {"type": "Note", "properties": {"rdfs:label": "Rollback"}},
+                    },
+                    "autonomy_level": "autonomous_reversible",
+                },
+                cookies={"sempkm_session": owner_session.token},
+            )
+            assert prop.status_code == 201
+            approval_id = prop.json()["id"]
+
+            async def boom(**kwargs):
+                raise RuntimeError("simulated unexpected failure")
+
+            import app.commands.router as cmd_router
+
+            monkeypatch.setattr(cmd_router, "execute_parsed_commands", boom)
+
+            err_resp = await client.post(
+                f"/api/commands/approvals/{approval_id}/execute",
+                json={},
+                cookies={"sempkm_session": owner_session.token},
+            )
+            assert err_resp.status_code == 500
+            assert "simulated unexpected failure" in err_resp.json()["error"]
+
+            detail = await client.get(
+                f"/api/commands/approvals/{approval_id}",
+                cookies={"sempkm_session": owner_session.token},
+            )
+            assert detail.status_code == 200
+            assert detail.json()["execution_count"] == 0
+            assert detail.json()["status"] == "pending"
+
+    async def test_execute_enforces_caller_auth_and_agent_shacl_grants_under_human_delegator(
+        self,
+        db_session_factory,
+        db_session,
+        ts_client,
+        owner_session,
+        member_user,
+        member_session,
+        second_member_session,
+    ):
+        task_iri = "https://example.org/data/Task/delegated-grant"
+        ts_client.seed_object(
+            task_iri,
+            "urn:sempkm:model:basic-pkm:Task",
+            {"http://purl.org/dc/terms/title": "Delegated Grant Task"},
+        )
+        app = _build_app(db_session_factory, db_session, ts_client)
+
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            # Register agent delegated by member_user
+            p1 = await client.post(
+                "/api/commands/grants/principals",
+                json={
+                    "agent_iri": "urn:sempkm:agent:member-bot",
+                    "name": "Member Bot",
+                    "delegator_user_id": str(member_user.id),
+                },
+                cookies={"sempkm_session": owner_session.token},
+            )
+            assert p1.status_code == 201
+            agent_token = p1.json()["token"]
+
+            # Grant only allows bpkm:taskStatus, NOT bpkm:priority
+            g1 = await client.post(
+                "/api/commands/grants",
+                json={
+                    "agent_iri": "urn:sempkm:agent:member-bot",
+                    "name": "Narrow Status Grant",
+                    "delegator_user_id": str(member_user.id),
+                    "allowed_commands": ["object.patch"],
+                    "allowed_target_classes": ["bpkm:Task"],
+                    "permitted_predicates": ["bpkm:taskStatus"],
+                    "effect_class": "reversible",
+                    "max_budget": 2,
+                },
+                cookies={"sempkm_session": owner_session.token},
+            )
+            assert g1.status_code == 201
+
+            # Register a second unrelated agent
+            p2 = await client.post(
+                "/api/commands/grants/principals",
+                json={"agent_iri": "urn:sempkm:agent:other-bot", "name": "Other Bot"},
+                cookies={"sempkm_session": owner_session.token},
+            )
+            assert p2.status_code == 201
+            other_agent_token = p2.json()["token"]
+
+            # 1. Agent proposes a DISALLOWED predicate (bpkm:priority)
+            bad_prop = await client.post(
+                "/api/commands/approvals",
+                json={
+                    "commands": {
+                        "command": "object.patch",
+                        "params": {
+                            "iri": task_iri,
+                            "properties": {"bpkm:priority": "critical"},
+                        },
+                    },
+                    "autonomy_level": "approval_required",
+                },
+                headers={"Authorization": f"Bearer {agent_token}"},
+            )
+            assert bad_prop.status_code == 201
+            bad_id = bad_prop.json()["id"]
+
+            # Delegating member approves it
+            app_bad = await client.post(
+                f"/api/commands/approvals/{bad_id}/approve",
+                json={},
+                cookies={"sempkm_session": member_session.token},
+            )
+            assert app_bad.status_code == 200
+
+            # Unrelated member2 CANNOT execute -> 403
+            m2_exec = await client.post(
+                f"/api/commands/approvals/{bad_id}/execute",
+                json={},
+                cookies={"sempkm_session": second_member_session.token},
+            )
+            assert m2_exec.status_code == 403
+
+            # Unrelated other_agent CANNOT execute -> 403
+            a2_exec = await client.post(
+                f"/api/commands/approvals/{bad_id}/execute",
+                json={},
+                headers={"Authorization": f"Bearer {other_agent_token}"},
+            )
+            assert a2_exec.status_code == 403
+
+            # Human delegator (member_session) executing agent's proposal STILL enforces agent's SHACL grant -> 403!
+            delegator_exec_bad = await client.post(
+                f"/api/commands/approvals/{bad_id}/execute",
+                json={},
+                cookies={"sempkm_session": member_session.token},
+            )
+            assert delegator_exec_bad.status_code == 403
+            assert delegator_exec_bad.json()["violations"][0]["constraint"] == "permitted_predicates"
+
+            # Verify execution_count was rolled back to 0 on 403
+            detail_bad = await client.get(
+                f"/api/commands/approvals/{bad_id}",
+                cookies={"sempkm_session": member_session.token},
+            )
+            assert detail_bad.json()["execution_count"] == 0
+
+            # 2. Agent proposes ALLOWED predicate (bpkm:taskStatus) and delegator executes -> 200 and consumes agent budget!
+            good_prop = await client.post(
+                "/api/commands/approvals",
+                json={
+                    "commands": {
+                        "command": "object.patch",
+                        "params": {
+                            "iri": task_iri,
+                            "properties": {"bpkm:taskStatus": "done"},
+                        },
+                    },
+                    "autonomy_level": "approval_required",
+                },
+                headers={"Authorization": f"Bearer {agent_token}"},
+            )
+            assert good_prop.status_code == 201
+            good_id = good_prop.json()["id"]
+
+            assert (
+                await client.post(
+                    f"/api/commands/approvals/{good_id}/approve",
+                    json={},
+                    cookies={"sempkm_session": member_session.token},
+                )
+            ).status_code == 200
+
+            delegator_exec_good = await client.post(
+                f"/api/commands/approvals/{good_id}/execute",
+                json={},
+                cookies={"sempkm_session": member_session.token},
+            )
+            assert delegator_exec_good.status_code == 200, delegator_exec_good.text
+
+            grants_after = await client.get(
+                "/api/commands/grants?agent_iri=urn:sempkm:agent:member-bot",
+                cookies={"sempkm_session": owner_session.token},
+            )
+            assert grants_after.json()[0]["remaining_budget"] == 1
+
+    async def test_cross_user_and_cross_agent_read_replay_scoping(
+        self,
+        db_session_factory,
+        db_session,
+        ts_client,
+        owner_session,
+        member_session,
+        second_member_session,
+    ):
+        async def mock_completion(
+            model: str, messages: list[dict[str, str]], temperature: float
+        ) -> dict[str, Any]:
+            return {
+                "choices": [{"message": {"content": '{"summary": "ok"}'}}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+            }
+
+        svc = LLMActivityService(completion_fn=mock_completion)
+        app = _build_app(
+            db_session_factory, db_session, ts_client, llm_activity_service=svc
+        )
+
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            # member_1 proposes an approval and runs an LLMActivity
+            prop1 = await client.post(
+                "/api/commands/approvals",
+                json={
+                    "commands": {
+                        "command": "object.create",
+                        "params": {"type": "Note", "properties": {"rdfs:label": "M1 Note"}},
+                    }
+                },
+                cookies={"sempkm_session": member_session.token},
+            )
+            assert prop1.status_code == 201
+            app1_id = prop1.json()["id"]
+
+            act1 = await client.post(
+                "/api/ai/activities/execute",
+                json={
+                    "run_id": "run-m1",
+                    "activity_key": "k1",
+                    "prompt": "Summarize",
+                    "response_schema": {
+                        "type": "object",
+                        "required": ["summary"],
+                        "properties": {"summary": {"type": "string"}},
+                    },
+                },
+                cookies={"sempkm_session": member_session.token},
+            )
+            assert act1.status_code == 200
+            act1_id = act1.json()["id"]
+
+            # member_2 CANNOT read or replay member_1's approval or activity
+            assert (
+                await client.get(
+                    f"/api/commands/approvals/{app1_id}",
+                    cookies={"sempkm_session": second_member_session.token},
+                )
+            ).status_code == 403
+            m2_approvals = await client.get(
+                "/api/commands/approvals",
+                cookies={"sempkm_session": second_member_session.token},
+            )
+            assert m2_approvals.status_code == 200
+            assert m2_approvals.json() == []
+
+            assert (
+                await client.get(
+                    f"/api/ai/activities/{act1_id}",
+                    cookies={"sempkm_session": second_member_session.token},
+                )
+            ).status_code == 403
+            assert (
+                await client.post(
+                    "/api/ai/activities/replay",
+                    json={"run_id": "run-m1", "activity_key": "k1"},
+                    cookies={"sempkm_session": second_member_session.token},
+                )
+            ).status_code == 403
+            assert (
+                await client.post(
+                    "/api/ai/activities/execute",
+                    json={
+                        "run_id": "run-m1",
+                        "activity_key": "k1",
+                        "prompt": "Summarize",
+                        "response_schema": {
+                            "type": "object",
+                            "required": ["summary"],
+                            "properties": {"summary": {"type": "string"}},
+                        },
+                    },
+                    cookies={"sempkm_session": second_member_session.token},
+                )
+            ).status_code == 403
+            m2_acts = await client.get(
+                "/api/ai/activities",
+                cookies={"sempkm_session": second_member_session.token},
+            )
+            assert m2_acts.status_code == 200
+            assert m2_acts.json() == []
+
+            # owner CAN list and read member_1's records
+            assert (
+                await client.get(
+                    f"/api/commands/approvals/{app1_id}",
+                    cookies={"sempkm_session": owner_session.token},
+                )
+            ).status_code == 200
+            assert (
+                await client.get(
+                    f"/api/ai/activities/{act1_id}",
+                    cookies={"sempkm_session": owner_session.token},
+                )
+            ).status_code == 200
+            assert (
+                await client.post(
+                    "/api/ai/activities/replay",
+                    json={"run_id": "run-m1", "activity_key": "k1"},
+                    cookies={"sempkm_session": owner_session.token},
+                )
+            ).status_code == 200

@@ -7,9 +7,12 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.activity import (
+    ActivityDuplicateError,
+    LLMActivity,
     LLMActivityService,
     LLMNotConfiguredError,
     ReplayConflictError,
@@ -17,7 +20,7 @@ from app.ai.activity import (
     serialize_llm_activity,
 )
 from app.auth.dependencies import require_role_or_api
-from app.auth.models import User
+from app.auth.models import AgentPrincipal, User
 from app.db.session import get_db_session
 
 router = APIRouter(prefix="/ai/activities", tags=["ai-activities"])
@@ -75,6 +78,44 @@ def _resolve_principal(request: Request, user: User) -> tuple[str, str | None]:
     return principal, delegator
 
 
+async def _allowed_principals_for_caller(
+    request: Request, user: User, db: AsyncSession
+) -> set[str] | None:
+    """Return ``None`` for human owners (unrestricted), or allowed principal IRIs."""
+    is_service = bool(getattr(request.state, "is_service_principal", False))
+    if is_service:
+        agent_iri = getattr(request.state, "agent_iri", None) or f"urn:sempkm:user:{user.id}"
+        return {agent_iri}
+    if user.role == "owner":
+        return None
+    user_iri = f"urn:sempkm:user:{user.id}"
+    allowed = {user_iri}
+    res = await db.execute(
+        select(AgentPrincipal.agent_iri).where(
+            or_(
+                AgentPrincipal.delegator_user_id == user.id,
+                AgentPrincipal.delegator_user_iri == user_iri,
+            )
+        )
+    )
+    for (agent_iri,) in res.all():
+        if agent_iri:
+            allowed.add(agent_iri)
+    return allowed
+
+
+def _assert_can_access_activity(
+    row: LLMActivity, allowed_principals: set[str] | None
+) -> None:
+    if allowed_principals is None:
+        return
+    if row.requesting_principal not in allowed_principals:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authorized to access this LLM activity",
+        )
+
+
 async def _run_execute(
     body: LLMActivityExecuteRequest,
     request: Request,
@@ -91,6 +132,7 @@ async def _run_execute(
         )
 
     principal, delegator = _resolve_principal(request, user)
+    allowed_principals = await _allowed_principals_for_caller(request, user, db)
     ops_log = getattr(request.app.state, "ops_log_service", None)
     svc = _get_activity_service(request)
 
@@ -118,6 +160,16 @@ async def _run_execute(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content={"error": "LLM not configured"},
         )
+    except ActivityDuplicateError as exc:
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={
+                "error": exc.message,
+                "detail": exc.message,
+                "code": "activity_already_recorded",
+                **exc.details,
+            },
+        )
     except ReplayConflictError as exc:
         return JSONResponse(
             status_code=status.HTTP_409_CONFLICT,
@@ -128,6 +180,8 @@ async def _run_execute(
                 **exc.details,
             },
         )
+
+    _assert_can_access_activity(row, allowed_principals)
 
     return serialize_llm_activity(
         row,
@@ -182,6 +236,9 @@ async def replay_activity(
     if row is None:
         raise HTTPException(status_code=404, detail="Recorded LLM activity not found")
 
+    allowed_principals = await _allowed_principals_for_caller(request, user, db)
+    _assert_can_access_activity(row, allowed_principals)
+
     expected_schema_hash = body.expected_schema_hash
     if expected_schema_hash is None and body.response_schema is not None:
         expected_schema_hash = canonical_sha256(body.response_schema)
@@ -232,7 +289,8 @@ async def list_activities(
     user: User = Depends(require_role_or_api("owner", "member")),
     db: AsyncSession = Depends(get_db_session),
 ) -> list[dict[str, Any]]:
-    """List recorded LLM activities with optional filters."""
+    """List recorded LLM activities scoped to the caller's principal/delegation."""
+    allowed_principals = await _allowed_principals_for_caller(request, user, db)
     svc = _get_activity_service(request)
     rows = await svc.list_activities(
         db,
@@ -240,6 +298,7 @@ async def list_activities(
         activity_key=activity_key,
         status_filter=status_filter,
         model_id=model_id,
+        allowed_principals=allowed_principals,
         limit=limit,
         offset=offset,
     )
@@ -253,9 +312,11 @@ async def inspect_activity(
     user: User = Depends(require_role_or_api("owner", "member")),
     db: AsyncSession = Depends(get_db_session),
 ) -> dict[str, Any]:
-    """Inspect a single recorded LLM activity by UUID or IRI."""
+    """Inspect a single recorded LLM activity by UUID or IRI (scoped by principal)."""
     svc = _get_activity_service(request)
     row = await svc.get_by_id_or_iri(db, activity_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Recorded LLM activity not found")
+    allowed_principals = await _allowed_principals_for_caller(request, user, db)
+    _assert_can_access_activity(row, allowed_principals)
     return serialize_llm_activity(row, replayed=False)
