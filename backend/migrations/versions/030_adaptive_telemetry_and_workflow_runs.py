@@ -10,7 +10,7 @@ Creates SQLite persistence for Self-Adapting UI Phase 0:
   session_id, status, current_step, and step_events_json surviving restarts.
 
 Revision ID: 030
-Revises: 028
+Revises: 029
 Create Date: 2026-12-10
 """
 
@@ -19,7 +19,7 @@ import sqlalchemy as sa
 
 # revision identifiers
 revision = "030"
-down_revision = "028"
+down_revision = "029"
 branch_labels = None
 depends_on = None
 
