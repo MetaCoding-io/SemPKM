@@ -18,7 +18,10 @@ from app.rdf.namespaces import SEMPKM_VOCAB
 OWL_CLASS = URIRef("http://www.w3.org/2002/07/owl#Class")
 SH_NODE_SHAPE = URIRef("http://www.w3.org/ns/shacl#NodeShape")
 SH_TARGET_CLASS = URIRef("http://www.w3.org/ns/shacl#targetClass")
+# Canonical ViewSpec targetClass predicate is urn:sempkm:vocab:targetClass
 SEMPKM_TARGET_CLASS = SEMPKM_VOCAB.targetClass
+# Legacy/misaligned predicate IRI sometimes mistakenly written without vocab:
+LEGACY_SEMPKM_TARGET_CLASS = URIRef("urn:sempkm:targetClass")
 
 # External namespaces that are allowed in model IRIs
 ALLOWED_EXTERNAL_NAMESPACES: set[str] = {
@@ -165,7 +168,7 @@ def validate_reference_integrity(
                         )
                     )
 
-    # 4. Check views: sempkm:targetClass must reference ontology classes
+    # 4. Check views: sempkm:targetClass (urn:sempkm:vocab:targetClass) must reference ontology classes
     for s, _, o in views.triples((None, SEMPKM_TARGET_CLASS, None)):
         o_str = str(o)
         if o_str.startswith(model_namespace):
@@ -181,6 +184,33 @@ def validate_reference_integrity(
                         ),
                     )
                 )
+
+    # 4b. Flag misaligned urn:sempkm:targetClass predicate (missing 'vocab:')
+    for s, _, o in views.triples((None, LEGACY_SEMPKM_TARGET_CLASS, None)):
+        issues.append(
+            ValidationIssue(
+                file="views",
+                subject=str(s),
+                rule="legacy-target-class-predicate",
+                message=(
+                    "View uses 'urn:sempkm:targetClass' instead of canonical "
+                    "'urn:sempkm:vocab:targetClass'"
+                ),
+            )
+        )
+        o_str = str(o)
+        if o_str.startswith(model_namespace) and o_str not in ontology_classes:
+            issues.append(
+                ValidationIssue(
+                    file="views",
+                    subject=str(s),
+                    rule="ref-integrity-view-class",
+                    message=(
+                        f"View targets class '{o_str}' "
+                        "not defined in ontology"
+                    ),
+                )
+            )
 
     return issues
 

@@ -1,0 +1,268 @@
+{% extends "base.html" %}
+
+{% block title %}SemPKM - Everything Directory{% endblock %}
+
+{% block layout_class %}workspace-layout{% endblock %}
+
+{% block content %}
+<div id="everything-directory-panel" class="everything-page" data-testid="everything-directory-page">
+  <style>
+    .everything-page {
+      padding: 24px 28px;
+      max-width: 1160px;
+      color: var(--color-text);
+    }
+    .everything-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px 24px;
+      margin-bottom: 20px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--color-border);
+    }
+    .everything-header h1 {
+      margin: 0;
+      font-size: 1.45rem;
+      font-weight: 600;
+    }
+    .everything-subtitle {
+      margin: 4px 0 0;
+      font-size: 0.88rem;
+      color: var(--color-text-muted);
+    }
+    .everything-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .everything-input, .everything-btn {
+      font: inherit;
+      font-size: 0.84rem;
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--color-border);
+      background: var(--color-surface);
+      color: var(--color-text);
+      text-decoration: none;
+    }
+    .everything-btn {
+      cursor: pointer;
+    }
+    .everything-stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .everything-stat {
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      background: var(--color-surface);
+    }
+    .everything-stat-val {
+      font-size: 1.35rem;
+      font-weight: 600;
+      color: var(--color-accent);
+    }
+    .everything-stat-lbl {
+      font-size: 0.8rem;
+      color: var(--color-text-muted);
+    }
+    .everything-section {
+      margin-bottom: 26px;
+    }
+    .everything-section h2 {
+      font-size: 1.05rem;
+      font-weight: 600;
+      margin: 0 0 10px;
+    }
+    .everything-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 12px;
+    }
+    .everything-card {
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      background: var(--color-surface);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .everything-card-title {
+      font-weight: 600;
+      font-size: 0.92rem;
+    }
+    .everything-card-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      font-size: 0.76rem;
+      color: var(--color-text-muted);
+    }
+    .everything-pill {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--color-border);
+      background: var(--color-surface-recessed);
+      font-size: 0.72rem;
+    }
+    .everything-pill--demoted {
+      background: var(--color-warning-bg);
+      color: var(--color-warning-text);
+    }
+    .everything-empty {
+      padding: 18px;
+      border: 1px dashed var(--color-border);
+      border-radius: 8px;
+      color: var(--color-text-muted);
+      font-size: 0.86rem;
+    }
+  </style>
+
+  <header class="everything-header">
+    <div>
+      <h1>Everything</h1>
+      <p class="everything-subtitle">
+        Permanent directory of every installed and personal view, dashboard, and workflow regardless of persona or demotion.
+      </p>
+    </div>
+    <div class="everything-toolbar">
+      <form method="get" action="/browser/everything"
+            hx-get="/browser/everything"
+            hx-target="#everything-directory-panel"
+            hx-swap="outerHTML"
+            class="everything-toolbar">
+        <input type="search"
+               name="q"
+               value="{{ search_query }}"
+               placeholder="Search views, dashboards, workflows..."
+               class="everything-input"
+               data-testid="everything-search-input">
+        <button type="submit" class="everything-btn">Search</button>
+      </form>
+      <a href="/browser/workspace-history" class="everything-btn" data-testid="open-history-link">
+        Workspace History
+      </a>
+    </div>
+  </header>
+
+  <div class="everything-stats">
+    <div class="everything-stat">
+      <div class="everything-stat-val" data-testid="everything-count-views">{{ directory.totals.views }}</div>
+      <div class="everything-stat-lbl">Views &amp; Queries</div>
+    </div>
+    <div class="everything-stat">
+      <div class="everything-stat-val" data-testid="everything-count-dashboards">{{ directory.totals.dashboards }}</div>
+      <div class="everything-stat-lbl">Dashboards</div>
+    </div>
+    <div class="everything-stat">
+      <div class="everything-stat-val" data-testid="everything-count-workflows">{{ directory.totals.workflows }}</div>
+      <div class="everything-stat-lbl">Workflows</div>
+    </div>
+  </div>
+
+  <section class="everything-section" data-testid="everything-views-section">
+    <h2>Views &amp; Saved Queries</h2>
+    {% if directory.views %}
+    <div class="everything-grid">
+      {% for v in directory.views %}
+      <div class="everything-card" data-testid="everything-view-card">
+        <div class="everything-card-title">{{ v.label }}</div>
+        <div class="everything-card-meta">
+          <span class="everything-pill">{{ v.renderer_type }}</span>
+          <span class="everything-pill">{{ v.origin }}</span>
+          {% if v.source_model %}<span class="everything-pill">{{ v.source_model }}</span>{% endif %}
+          {% if v.demoted %}<span class="everything-pill everything-pill--demoted">demoted / unpinned</span>{% endif %}
+        </div>
+        {% if v.renderer_type != 'query' %}
+        <div>
+          <button type="button"
+                  class="everything-btn"
+                  data-action="open-view-tab"
+                  data-view-id="{{ v.id }}"
+                  data-label="{{ v.label }}"
+                  data-renderer="{{ v.renderer_type }}">
+            Open View
+          </button>
+        </div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="everything-empty">No views found.</div>
+    {% endif %}
+  </section>
+
+  <section class="everything-section" data-testid="everything-dashboards-section">
+    <h2>Dashboards</h2>
+    {% if directory.dashboards %}
+    <div class="everything-grid">
+      {% for d in directory.dashboards %}
+      <div class="everything-card" data-testid="everything-dashboard-card">
+        <div class="everything-card-title">{{ d.name }}</div>
+        <div class="everything-card-meta">
+          <span class="everything-pill">{{ d.layout }}</span>
+          <span class="everything-pill">{{ d.block_count }} block(s)</span>
+          <span class="everything-pill">{{ d.source_model }}</span>
+        </div>
+        {% if d.description %}
+        <div class="everything-subtitle">{{ d.description }}</div>
+        {% endif %}
+        <div>
+          <button type="button"
+                  class="everything-btn"
+                  data-action="open-dashboard-tab"
+                  data-dashboard-id="{{ d.id }}"
+                  data-label="{{ d.name }}">
+            Open Dashboard
+          </button>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="everything-empty">No dashboards found.</div>
+    {% endif %}
+  </section>
+
+  <section class="everything-section" data-testid="everything-workflows-section">
+    <h2>Workflows</h2>
+    {% if directory.workflows %}
+    <div class="everything-grid">
+      {% for w in directory.workflows %}
+      <div class="everything-card" data-testid="everything-workflow-card">
+        <div class="everything-card-title">{{ w.name }}</div>
+        <div class="everything-card-meta">
+          <span class="everything-pill">{{ w.step_count }} step(s)</span>
+          <span class="everything-pill">{{ w.source_model }}</span>
+        </div>
+        {% if w.description %}
+        <div class="everything-subtitle">{{ w.description }}</div>
+        {% endif %}
+        <div>
+          <button type="button"
+                  class="everything-btn"
+                  data-action="open-workflow-tab"
+                  data-workflow-id="{{ w.id }}"
+                  data-label="{{ w.name }}">
+            Run Workflow
+          </button>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="everything-empty">No workflows found.</div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

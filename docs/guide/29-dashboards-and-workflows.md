@@ -495,6 +495,30 @@ If the PPV model is not installed, the seeded workflows are not created (they ar
 
 > **Tip:** Workflows can include dashboard steps. Create a detailed dashboard first, then reference it as one step in a larger workflow. This combines the spatial layout of dashboards with the guided sequence of workflows.
 
+## Durable Workflow Runs, Spec Oracle & Workspace History
+
+### Durable Workflow Runs
+
+Workflow executions are persisted in SQLite (`workflow_runs`) so progress survives server restarts and provides structured step history:
+
+- **Start / Resume:** Opening a workflow runner (`GET /browser/workflow/{id}/run`) or calling `POST /api/workflow/{id}/runs` creates a `WorkflowRun` with a unique `case_id`, optional `session_id`, `status="running"`, and `current_step=0`.
+- **Step Tracking:** Advancing steps via the runner or `POST /api/workflow/runs/{run_id}/step` updates `current_step` and appends timestamped entries to `step_events`.
+- **Completion:** Call `POST /api/workflow/runs/{run_id}/complete` with `{"status": "completed" | "abandoned" | "failed"}` to finalize a run. List past runs with `GET /api/workflow/runs`.
+
+### Spec Validator Oracle
+
+Before saving or applying proposed views, dashboards, workflows, or context rules, validate them with `POST /api/adaptive/validate-spec`:
+
+- Parses `ViewSpec` SPARQL queries (`SELECT` / `CONSTRUCT` / `ASK`, enforcing read-only queries) and verifies that `SELECT` projections cover declared `columns`.
+- Checks renderer types, dashboard block schemas, workflow step references, and referenced OWL/SHACL classes and predicates (with optional RDF4J `dry_run` probing).
+- Produces a deterministic **plain-language query reading** summarizing target type, selected fields, joins, filters, grouping, and ordering.
+
+### Workspace History, Revert & Everything Directory
+
+- **Workspace History (`/browser/workspace-history`, `GET /api/adaptive/history`):** Records provenance (`actor`, `model_id`, `evidence_event_iris`, `reason`) and an inverse `undo_patch` for spec creations and edits. Any active change can be reverted in one click (`POST /api/adaptive/history/{id}/revert`).
+- **Everything Directory (`/browser/everything`, `GET /api/adaptive/everything`):** Lists every installed model view, user view, saved query, dashboard, and workflow regardless of active persona or demotion so nothing is ever hidden or lost.
+- **Usage Telemetry (`POST /api/adaptive/telemetry`, `GET /api/adaptive/telemetry/summary`):** Records `open`, `dwell`, and `query` events for views, dashboards, blocks, and workflows.
+
 ---
 
 **Previous:** [Chapter 28: Spatial Canvas](28-spatial-canvas.md) | **Next:** [Chapter 30: App Platform](30-app-platform.md)

@@ -12,15 +12,16 @@ Provides:
 - DELETE /api/workflow/{id} — delete workflow
 """
 
+from dataclasses import asdict
 import logging
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from app.auth.dependencies import get_current_user
+from app.auth.dependencies import get_current_user, get_current_user_or_api
 from app.auth.models import User
-from app.workflow.service import WorkflowService, WorkflowData
+from app.workflow.service import WorkflowService, WorkflowData, WorkflowRunData
 from app.workflow.models import VALID_STEP_TYPES
 
 logger = logging.getLogger(__name__)
@@ -107,6 +108,9 @@ async def workflow_builder_edit(
 async def run_workflow(
     request: Request,
     workflow_id: str,
+    run_id: str | None = Query(default=None),
+    case_id: str | None = Query(default=None),
+    session_id: str | None = Query(default=None),
     user: User = Depends(get_current_user),
 ):
     """Render the workflow runner with stepper bar and first step content."""
@@ -125,6 +129,21 @@ async def run_workflow(
     if not workflow.steps:
         return HTMLResponse('<div class="workflow-empty">This workflow has no steps defined.</div>')
 
+    active_run: WorkflowRunData | None = None
+    if hasattr(service, "start_run"):
+        try:
+            if run_id:
+                try:
+                    active_run = await service.get_run(uuid.UUID(run_id), user.id)
+                except ValueError:
+                    active_run = None
+            if active_run is None:
+                active_run = await service.start_run(
+                    wid, user.id, case_id=case_id, session_id=session_id
+                )
+        except Exception:
+            logger.warning("Failed to persist WorkflowRun for %s", workflow_id, exc_info=True)
+
     # Build step metadata for stepper bar
     step_meta = []
     for i, step in enumerate(workflow.steps):
@@ -140,6 +159,8 @@ async def run_workflow(
         "steps": step_meta,
         "total_steps": len(workflow.steps),
         "workflow_id": workflow_id,
+        "run": active_run,
+        "run_id": active_run.id if active_run else "",
     }
 
     return templates.TemplateResponse(
@@ -152,6 +173,7 @@ async def render_step(
     request: Request,
     workflow_id: str,
     step_index: int,
+    run_id: str | None = Query(default=None),
     user: User = Depends(get_current_user),
 ):
     """Render a single workflow step's content.
@@ -174,6 +196,17 @@ async def render_step(
 
     if step_index < 0 or step_index >= len(workflow.steps):
         raise HTTPException(status_code=404, detail="Step not found")
+
+    if run_id and hasattr(service, "advance_run"):
+        try:
+            await service.advance_run(
+                uuid.UUID(run_id),
+                user.id,
+                step_index,
+                event="step_rendered",
+            )
+        except Exception:
+            logger.warning("Failed to advance WorkflowRun %s", run_id, exc_info=True)
 
     step = workflow.steps[step_index]
     step_type = step.get("type", "view")
@@ -219,6 +252,120 @@ async def render_step(
 # ---------------------------------------------------------------------------
 # API routes (JSON)
 # ---------------------------------------------------------------------------
+
+
+@api_router.get("/runs")
+async def list_workflow_runs(
+    workflow_id: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=500),
+    user: User = Depends(get_current_user_or_api),
+    service: WorkflowService = Depends(_get_workflow_service),
+):
+    """List durable WorkflowRun records for the current user."""
+    wid: uuid.UUID | None = None
+    if workflow_id:
+        try:
+            wid = uuid.UUID(workflow_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid workflow_id")
+    runs = await service.list_runs(user.id, workflow_id=wid, status=status, limit=limit)
+    return JSONResponse(content=[asdict(r) for r in runs])
+
+
+@api_router.get("/runs/{run_id}")
+async def get_workflow_run(
+    run_id: str,
+    user: User = Depends(get_current_user_or_api),
+    service: WorkflowService = Depends(_get_workflow_service),
+):
+    """Fetch a single persisted WorkflowRun record."""
+    try:
+        rid = uuid.UUID(run_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid run ID")
+    run = await service.get_run(rid, user.id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Workflow run not found")
+    return JSONResponse(content=asdict(run))
+
+
+@api_router.post("/runs/{run_id}/step")
+@api_router.patch("/runs/{run_id}")
+async def advance_workflow_run(
+    request: Request,
+    run_id: str,
+    user: User = Depends(get_current_user_or_api),
+    service: WorkflowService = Depends(_get_workflow_service),
+):
+    """Advance a persisted WorkflowRun to a step and log the step event."""
+    try:
+        rid = uuid.UUID(run_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid run ID")
+    body = await request.json()
+    if "step_index" not in body and "current_step" not in body:
+        raise HTTPException(status_code=400, detail="step_index is required")
+    step_index = int(body.get("step_index", body.get("current_step", 0)))
+    event = str(body.get("event", "step_visited"))
+    metadata = body.get("metadata")
+    try:
+        run = await service.advance_run(rid, user.id, step_index, event=event, metadata=metadata)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if not run:
+        raise HTTPException(status_code=404, detail="Workflow run not found")
+    return JSONResponse(content=asdict(run))
+
+
+@api_router.post("/runs/{run_id}/complete")
+async def complete_workflow_run(
+    request: Request,
+    run_id: str,
+    user: User = Depends(get_current_user_or_api),
+    service: WorkflowService = Depends(_get_workflow_service),
+):
+    """Mark a persisted WorkflowRun as completed, abandoned, or failed."""
+    try:
+        rid = uuid.UUID(run_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid run ID")
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    status = str((body or {}).get("status", "completed"))
+    try:
+        run = await service.complete_run(rid, user.id, status=status)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if not run:
+        raise HTTPException(status_code=404, detail="Workflow run not found")
+    return JSONResponse(content=asdict(run))
+
+
+@api_router.post("/{workflow_id}/runs")
+async def start_workflow_run(
+    request: Request,
+    workflow_id: str,
+    user: User = Depends(get_current_user_or_api),
+    service: WorkflowService = Depends(_get_workflow_service),
+):
+    """Start and persist a durable WorkflowRun for *workflow_id*."""
+    try:
+        wid = uuid.UUID(workflow_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid workflow ID")
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    case_id = (body or {}).get("case_id")
+    session_id = (body or {}).get("session_id")
+    run = await service.start_run(wid, user.id, case_id=case_id, session_id=session_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+    return JSONResponse(content=asdict(run), status_code=201)
 
 
 @api_router.get("")
