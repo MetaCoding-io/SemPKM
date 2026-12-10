@@ -13,6 +13,8 @@
 
   var STORAGE_TYPE_KEY = 'sempkm_quick_capture_type';
   var DIALOG_ID = 'sempkm-quick-capture-dialog';
+  var BPKM_TAGS_PRED = 'urn:sempkm:model:basic-pkm:tags';
+  var INBOX_TAG_VALUE = 'inbox';
   var _loadingPromise = null;
   var _submitting = false;
   var _lastCreated = null;
@@ -33,19 +35,26 @@
    * @param {string} typeIri
    * @param {string} title
    * @param {string} [body]
+   * @param {{ tagInbox?: boolean, tags?: string[] }} [opts]
    * @returns {Array<Object>}
    */
-  function buildQuickCaptureCommands(typeIri, title, body) {
+  function buildQuickCaptureCommands(typeIri, title, body, opts) {
     var trimmedTitle = String(title || '').trim();
+    var properties = {
+      'dcterms:title': trimmedTitle
+    };
+    if (opts && (opts.tagInbox || (Array.isArray(opts.tags) && opts.tags.length > 0))) {
+      properties[BPKM_TAGS_PRED] = Array.isArray(opts.tags) && opts.tags.length > 0
+        ? opts.tags.slice()
+        : [INBOX_TAG_VALUE];
+    }
     var commands = [
       {
         command: 'object.create',
         slot: 'qc_1',
         params: {
           type: typeIri,
-          properties: {
-            'dcterms:title': trimmedTitle
-          }
+          properties: properties
         }
       }
     ];
@@ -148,7 +157,7 @@
 
     _saveTypeIri(typeIri);
 
-    var commands = buildQuickCaptureCommands(typeIri, title, body);
+    var commands = buildQuickCaptureCommands(typeIri, title, body, { tagInbox: true });
     var selectedOpt = typeSelect && typeSelect.options[typeSelect.selectedIndex];
     var typeLabel = (selectedOpt && selectedOpt.dataset && selectedOpt.dataset.typeLabel)
       ? selectedOpt.dataset.typeLabel
@@ -171,7 +180,10 @@
         createdIri = data.results[0].iri;
       }
 
-      // Refresh Explorer and Workspace Home
+      // Refresh Explorer, Capture Inbox, and Workspace Home
+      if (typeof document !== 'undefined' && typeof CustomEvent === 'function') {
+        document.dispatchEvent(new CustomEvent('sempkm:inbox-updated', { detail: { iri: createdIri } }));
+      }
       if (typeof window.SemPKM.refreshNavTree === 'function') {
         window.SemPKM.refreshNavTree();
       }
@@ -380,6 +392,139 @@
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Capture Inbox Triage & Explorer Inbox Badge Sync (strict-CSP safe)
+  // ---------------------------------------------------------------------------
+
+  function syncExplorerInboxBadge() {
+    if (typeof document === 'undefined') return;
+    var body = document.getElementById('explorer-inbox-body');
+    var badge = document.getElementById('explorer-inbox-badge');
+    if (!body || !badge) return;
+    var listEl = body.querySelector('[data-inbox-list]');
+    if (!listEl) return;
+    var count = parseInt(listEl.getAttribute('data-inbox-count') || '0', 10);
+    if (isNaN(count) || count < 0) count = 0;
+    badge.textContent = String(count);
+    badge.hidden = count === 0;
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+      var section = document.getElementById('explorer-inbox-section') || body;
+      window.lucide.createIcons({ root: section });
+    }
+  }
+
+  async function markInboxTriaged(iri, triggerEl) {
+    var cleanIri = String(iri || '').trim();
+    if (!cleanIri) return null;
+    if (triggerEl && triggerEl.disabled) return null;
+    if (triggerEl) triggerEl.disabled = true;
+
+    try {
+      var fetchFn = window.SemPKM.apiFetch || window.apiFetch;
+      var resp;
+      if (typeof fetchFn === 'function') {
+        resp = await fetchFn('/browser/inbox/triage', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ iri: cleanIri }),
+          silent: true
+        });
+      } else {
+        resp = await fetch('/browser/inbox/triage', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ iri: cleanIri })
+        });
+      }
+      if (!resp || !resp.ok) {
+        throw new Error('Could not mark item as triaged');
+      }
+      var data = await resp.json();
+
+      if (typeof document !== 'undefined' && typeof CustomEvent === 'function') {
+        document.dispatchEvent(new CustomEvent('sempkm:inbox-updated', {
+          detail: { iri: cleanIri, event_iri: data && data.event_iri }
+        }));
+        document.dispatchEvent(new CustomEvent('sempkm:command-executed', {
+          detail: { event_iri: data && data.event_iri, iris: [cleanIri] }
+        }));
+      }
+      if (typeof window.SemPKM.refreshWorkspaceHome === 'function') {
+        window.SemPKM.refreshWorkspaceHome();
+      }
+      if (typeof window.SemPKM.showToast === 'function') {
+        var toastOpts = { type: 'success', duration: 5000 };
+        if (data && data.event_iri && typeof window.SemPKM.undoEvent === 'function') {
+          var evIri = data.event_iri;
+          toastOpts.undoLabel = 'Undo';
+          toastOpts.undoAction = function () {
+            return window.SemPKM.undoEvent(evIri).then(function (res) {
+              if (typeof document !== 'undefined' && typeof CustomEvent === 'function') {
+                document.dispatchEvent(new CustomEvent('sempkm:inbox-updated', { detail: { iri: cleanIri } }));
+              }
+              return res;
+            });
+          };
+        }
+        window.SemPKM.showToast('Marked as triaged', toastOpts);
+      }
+      return data;
+    } catch (err) {
+      if (triggerEl) triggerEl.disabled = false;
+      if (typeof window.SemPKM.showToast === 'function') {
+        window.SemPKM.showToast((err && err.message) || 'Failed to mark triaged', { type: 'error' });
+      }
+      return null;
+    }
+  }
+
+  function _handleInboxClick(e) {
+    if (!e || !e.target || typeof e.target.closest !== 'function') return;
+    if (e._sempkmInboxHandled) return;
+
+    var triageBtn = e.target.closest('[data-inbox-action="triage"]');
+    if (triageBtn) {
+      e._sempkmInboxHandled = true;
+      e.preventDefault();
+      e.stopPropagation();
+      var iri = triageBtn.getAttribute('data-inbox-iri') || '';
+      markInboxTriaged(iri, triageBtn);
+      return;
+    }
+
+    var focusBtn = e.target.closest('[data-inbox-action="focus-inbox"]');
+    if (focusBtn) {
+      e.preventDefault();
+      var section = document.getElementById('wh-inbox-section');
+      if (section && typeof section.scrollIntoView === 'function') {
+        section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+  }
+
+  window.SemPKM.actions = window.SemPKM.actions || {};
+  window.SemPKM.actions['inbox-triage'] = function (el, evt) {
+    if (evt && evt._sempkmInboxHandled) return;
+    if (evt) {
+      evt._sempkmInboxHandled = true;
+      if (typeof evt.preventDefault === 'function') evt.preventDefault();
+      if (typeof evt.stopPropagation === 'function') evt.stopPropagation();
+    }
+    markInboxTriaged(el ? el.getAttribute('data-inbox-iri') : '', el);
+  };
+
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('click', _handleInboxClick);
+    document.addEventListener('htmx:afterSwap', function (e) {
+      var target = e && e.detail ? e.detail.target : null;
+      if (target && target.id === 'explorer-inbox-body') {
+        syncExplorerInboxBadge();
+      }
+    });
+  }
+
   // Global shortcut fallback for Ctrl+Shift+N (Alt+N is also wired in workspace.js)
   document.addEventListener('keydown', function (e) {
     if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && (e.key === 'N' || e.key === 'n')) {
@@ -392,4 +537,7 @@
   window.SemPKM.openQuickCapture = openQuickCapture;
   window.SemPKM.closeQuickCapture = closeQuickCapture;
   window.SemPKM.buildQuickCaptureCommands = buildQuickCaptureCommands;
+  window.SemPKM.markInboxTriaged = markInboxTriaged;
+  window.SemPKM.syncExplorerInboxBadge = syncExplorerInboxBadge;
+  window.SemPKM.INBOX_TAG_PREDICATE = BPKM_TAGS_PRED;
 })();
