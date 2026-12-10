@@ -66,6 +66,7 @@
     var mirroredArrowId = 'spatial-edge-arrow-mirrored-' + idSuffix;
     var wikilinkArrowId = 'spatial-edge-arrow-wikilink-' + idSuffix;
     var ephemeralArrowId = 'spatial-edge-arrow-ephemeral-' + idSuffix;
+    var annotationArrowId = 'spatial-edge-arrow-annotation-' + idSuffix;
     var contextWireArrowId = 'spatial-edge-arrow-context-wire-' + idSuffix;
     var synthesizedArrowId = 'spatial-edge-arrow-synthesized-' + idSuffix;
     var previewArrowId = 'spatial-edge-arrow-preview-' + idSuffix;
@@ -93,6 +94,9 @@
         '</marker>',
         '<marker id="', ephemeralArrowId, '" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">',
           '<path d="M0,0 L0,6 L7,3 z" class="spatial-edge-arrow-path spatial-edge-arrow-ephemeral"></path>',
+        '</marker>',
+        '<marker id="', annotationArrowId, '" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto-start-reverse">',
+          '<path d="M0,0 L0,6 L7,3 z" class="spatial-edge-arrow-path spatial-edge-arrow-annotation"></path>',
         '</marker>',
         '<marker id="', contextWireArrowId, '" markerWidth="11" markerHeight="9" refX="9" refY="4.5" orient="auto" markerUnits="userSpaceOnUse">',
           '<path d="M1,1 L9.5,4.5 L1,8 L3.2,4.5 z" class="spatial-edge-arrow-path spatial-edge-arrow-context-wire"></path>',
@@ -131,6 +135,7 @@
       mirrored: mirroredArrowId,
       wikilink: wikilinkArrowId,
       ephemeral: ephemeralArrowId,
+      annotation: annotationArrowId,
       contextWire: contextWireArrowId,
       synthesized: synthesizedArrowId,
       preview: previewArrowId,
@@ -631,7 +636,8 @@
         var isSynthesized = edge.edgeKind === 'synthesized';
         var isMindmapBranch = edge.edgeKind === 'mindmap-branch';
         var isEphemeralLink = edge.edgeKind === 'ephemeral-link';
-        var isMarkdown = !isContextWire && !isSynthesized && !isMindmapBranch && !isEphemeralLink
+        var isAnnotation = edge.edgeKind === 'annotation';
+        var isMarkdown = !isContextWire && !isSynthesized && !isMindmapBranch && !isEphemeralLink && !isAnnotation
           && (edge.id.indexOf('md|') === 0 || !!edge.wikilink || edge.id.indexOf('wikilink|') === 0 || edge.edgeKind === 'wikilink');
         var lineClasses = ['spatial-edge-line'];
         var markerAttr = '';
@@ -647,6 +653,15 @@
         } else if (isEphemeralLink) {
           lineClasses.push('spatial-edge-ephemeral');
           markerAttr = ' marker-end="url(#' + (arrowIds.ephemeral || arrowIds.asserted) + ')"';
+        } else if (isAnnotation) {
+          lineClasses.push('spatial-edge-annotation');
+          var annArrow = arrowIds.annotation || arrowIds.ephemeral || arrowIds.asserted;
+          if (edge.toEnd !== 'none') {
+            markerAttr += ' marker-end="url(#' + annArrow + ')"';
+          }
+          if (edge.fromEnd === 'arrow') {
+            markerAttr += ' marker-start="url(#' + annArrow + ')"';
+          }
         } else if (isMarkdown) {
           lineClasses.push('spatial-edge-line-markdown', 'spatial-edge-wikilink');
           markerAttr = ' marker-end="url(#' + (arrowIds.wikilink || arrowIds.asserted) + ')"';
@@ -658,6 +673,14 @@
           markerAttr = ' marker-end="url(#' + arrowIds.mirrored + ')"';
         } else {
           markerAttr = ' marker-end="url(#' + arrowIds.asserted + ')"';
+        }
+
+        var edgeColorAttr = '';
+        if (edge.color && stateMod && typeof stateMod.resolveCanvasColorCss === 'function') {
+          var resolvedEdgeColor = stateMod.resolveCanvasColorCss(edge.color);
+          if (resolvedEdgeColor) {
+            edgeColorAttr = ' style="stroke:' + escapeHtml(resolvedEdgeColor) + '"';
+          }
         }
 
         var mx;
@@ -702,8 +725,8 @@
         } else {
           var start = (typeof edge.anchorX === 'number' && typeof edge.anchorY === 'number')
             ? { x: edge.anchorX, y: edge.anchorY }
-            : edgePoint(source, target);
-          var end = edgePoint(target, source);
+            : (edge.fromSide ? getPortWorldPosition(source, edge.fromSide) : edgePoint(source, target));
+          var end = edge.toSide ? getPortWorldPosition(target, edge.toSide) : edgePoint(target, source);
           var x1 = Math.round(start.x);
           var y1 = Math.round(start.y);
           var x2 = Math.round(end.x);
@@ -740,7 +763,7 @@
             mx = Math.round((start.x + end.x) / 2);
             my = Math.round((start.y + end.y) / 2) - 10;
             linesHtml.push(
-              '<line class="', lineClasses.join(' '), '" x1="', x1, '" y1="', y1, '" x2="', x2, '" y2="', y2, '"', markerAttr, '></line>'
+              '<line class="', lineClasses.join(' '), '" x1="', x1, '" y1="', y1, '" x2="', x2, '" y2="', y2, '"', edgeColorAttr, markerAttr, '></line>'
             );
           } else {
             // Symmetric perpendicular fan-out across parallel & bidirectional edges.
@@ -760,7 +783,7 @@
               : (isSynthesized ? ' stroke-dasharray="5 4"' : '');
             linesHtml.push(
               '<path class="', lineClasses.join(' '), '" fill="none"', parallelDashAttr, ' d="M ',
-              x1, ' ', y1, ' Q ', cx, ' ', cy, ' ', x2, ' ', y2, '"', markerAttr, '></path>'
+              x1, ' ', y1, ' Q ', cx, ' ', cy, ' ', x2, ' ', y2, '"', edgeColorAttr, markerAttr, '></path>'
             );
           }
         }

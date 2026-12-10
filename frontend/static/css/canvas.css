@@ -227,7 +227,8 @@
   color: var(--color-warning-text);
 }
 
-.canvas-autosave-pill[data-status="error"] {
+.canvas-autosave-pill[data-status="error"],
+.canvas-autosave-pill[data-status="conflict"] {
   background: var(--color-error-bg);
   border-color: var(--color-error-border);
   color: var(--color-error-text);
@@ -511,6 +512,13 @@
 .spatial-canvas-root {
   --canvas-scale: 1;
   --inv-scale: 1;
+  --canvas-color-1: var(--_color-red-500);
+  --canvas-color-2: var(--_color-orange-600);
+  --canvas-color-3: var(--_color-amber-500);
+  --canvas-color-4: var(--_color-green-500);
+  --canvas-color-5: var(--color-accent);
+  --canvas-color-6: var(--_color-violet-500);
+  --canvas-color-blue: var(--_color-blue-500);
   flex: 1;
   min-height: 0;
   border: 1px solid var(--color-border);
@@ -522,6 +530,7 @@
 .spatial-canvas-viewport {
   cursor: grab;
   overflow: clip;
+  touch-action: none;
   background-image:
     linear-gradient(to right, var(--_color-canvas-grid) 1px, transparent 1px),
     linear-gradient(to bottom, var(--_color-canvas-grid) 1px, transparent 1px);
@@ -716,6 +725,7 @@ html[data-theme="dark"] .spatial-anchor-dot-wikilink {
 /* ── Spatial Cards & 3D Flippable Card Contract (KI-001 Safe) ── */
 .spatial-node {
   --node-type-color: var(--color-accent);
+  --node-color: var(--node-type-color);
   position: absolute;
   left: 0;
   top: 0;
@@ -1644,6 +1654,7 @@ html[data-theme="dark"] .spatial-ghost-node {
 /* ── Smart Frames (Glassmorphic Group / Pull / Push) ───────── */
 .spatial-frame {
   --frame-accent: var(--color-accent);
+  --frame-color: var(--frame-accent);
   position: absolute;
   left: 0;
   top: 0;
@@ -4079,4 +4090,98 @@ html[data-theme="dark"] .spatial-node-ai-convo {
   .spatial-node-ai-convo.spatial-convo-streaming {
     animation: none;
   }
+}
+
+/* ============================================================
+   Spatial Canvas v3.0 Hardening (NG-0):
+   Node & Frame Color Rendering, File/Image/Link Cards & Annotation Edges
+   ============================================================ */
+
+.spatial-node[data-node-color="1"] { --node-color: var(--canvas-color-1); }
+.spatial-node[data-node-color="2"] { --node-color: var(--canvas-color-2); }
+.spatial-node[data-node-color="3"] { --node-color: var(--canvas-color-3); }
+.spatial-node[data-node-color="4"] { --node-color: var(--canvas-color-4); }
+.spatial-node[data-node-color="5"] { --node-color: var(--canvas-color-5); }
+.spatial-node[data-node-color="6"] { --node-color: var(--canvas-color-6); }
+
+.spatial-node.has-node-color,
+.spatial-node-ephemeral.has-node-color,
+.spatial-node-sticky.has-node-color,
+.spatial-node-ai-convo.has-node-color {
+  border-color: color-mix(in srgb, var(--node-color) 48%, var(--color-border));
+  border-left: 3px solid var(--node-color);
+  background: color-mix(in srgb, var(--node-color) 11%, var(--color-surface-elevated));
+}
+
+html[data-theme="dark"] .spatial-node.has-node-color,
+html[data-theme="dark"] .spatial-node-ephemeral.has-node-color,
+html[data-theme="dark"] .spatial-node-sticky.has-node-color,
+html[data-theme="dark"] .spatial-node-ai-convo.has-node-color {
+  border-color: color-mix(in srgb, var(--node-color) 52%, var(--color-border));
+  border-left-color: var(--node-color);
+  background: color-mix(in srgb, var(--node-color) 16%, var(--color-surface-elevated));
+}
+
+.spatial-frame[data-frame-color="1"] { --frame-color: var(--canvas-color-1); }
+.spatial-frame[data-frame-color="2"] { --frame-color: var(--canvas-color-2); }
+.spatial-frame[data-frame-color="3"] { --frame-color: var(--canvas-color-3); }
+.spatial-frame[data-frame-color="4"] { --frame-color: var(--canvas-color-4); }
+.spatial-frame[data-frame-color="5"] { --frame-color: var(--canvas-color-5); }
+.spatial-frame[data-frame-color="6"] { --frame-color: var(--canvas-color-6); }
+
+.spatial-frame.has-frame-color,
+.spatial-frame--group.has-frame-color,
+.spatial-frame--pull.has-frame-color,
+.spatial-frame--push.has-frame-color {
+  --frame-accent: var(--frame-color);
+  border-color: color-mix(in srgb, var(--frame-color) 52%, var(--color-border));
+  background: color-mix(in srgb, var(--frame-color) 12%, transparent);
+}
+
+.spatial-edge-annotation {
+  stroke: var(--color-text-muted);
+  stroke-width: 1.75;
+  opacity: 0.85;
+}
+
+.spatial-edge-arrow-annotation {
+  fill: var(--color-text-muted);
+}
+
+.spatial-node-image-wrap {
+  margin-bottom: 6px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-recessed);
+}
+
+.spatial-node-image {
+  display: block;
+  width: 100%;
+  max-height: 180px;
+  object-fit: cover;
+}
+
+.spatial-node-file-pill,
+.spatial-node-link-pill {
+  display: flex;
+  align-items: center;
+  padding: 4px 7px;
+  margin-bottom: 6px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-recessed);
+  border: 1px solid var(--color-border-subtle);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spatial-node-link-pill a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

@@ -52,6 +52,10 @@ class CanvasNode(BaseModel):
     portalMeta: dict[str, Any] | None = None
     blockType: str | None = None
     blockConfig: dict[str, Any] | None = None
+    file: str | None = None
+    subpath: str | None = None
+    url: str | None = None
+    imageSrc: str | None = None
 
 
 class CanvasEdge(BaseModel):
@@ -67,6 +71,11 @@ class CanvasEdge(BaseModel):
     edgeKind: str | None = None
     inferred: bool | None = None
     mirrored: bool | None = None
+    fromSide: str | None = None
+    toSide: str | None = None
+    fromEnd: str | None = None
+    toEnd: str | None = None
+    color: str | None = None
 
 
 class CanvasFrame(BaseModel):

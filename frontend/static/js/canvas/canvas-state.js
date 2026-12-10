@@ -20,6 +20,47 @@
     return Math.round(value / GRID) * GRID;
   }
 
+  var CANVAS_COLOR_CSS_MAP = {
+    '1': 'var(--canvas-color-1)',
+    '2': 'var(--canvas-color-2)',
+    '3': 'var(--canvas-color-3)',
+    '4': 'var(--canvas-color-4)',
+    '5': 'var(--canvas-color-5)',
+    '6': 'var(--canvas-color-6)',
+    red: 'var(--canvas-color-1)',
+    rose: 'var(--canvas-color-1)',
+    crimson: 'var(--canvas-color-1)',
+    orange: 'var(--canvas-color-2)',
+    amber: 'var(--canvas-color-3)',
+    yellow: 'var(--canvas-color-3)',
+    gold: 'var(--canvas-color-3)',
+    green: 'var(--canvas-color-4)',
+    emerald: 'var(--canvas-color-4)',
+    teal: 'var(--canvas-color-5)',
+    cyan: 'var(--canvas-color-5)',
+    aqua: 'var(--canvas-color-5)',
+    blue: 'var(--canvas-color-blue)',
+    sky: 'var(--canvas-color-blue)',
+    violet: 'var(--canvas-color-6)',
+    purple: 'var(--canvas-color-6)',
+    indigo: 'var(--canvas-color-6)',
+    magenta: 'var(--canvas-color-6)',
+  };
+
+  function resolveCanvasColorCss(rawColor) {
+    if (!rawColor || typeof rawColor !== 'string') return '';
+    var trimmed = rawColor.trim();
+    if (!trimmed) return '';
+    if (/^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(trimmed)) {
+      return trimmed;
+    }
+    var lower = trimmed.toLowerCase();
+    if (lower === 'slate' || lower === 'gray' || lower === 'grey' || lower === 'neutral') {
+      return '';
+    }
+    return CANVAS_COLOR_CSS_MAP[lower] || '';
+  }
+
   function normalizeIri(value) {
     if (value == null) return '';
     var s = String(value).trim();
@@ -61,6 +102,7 @@
       canvasId: canvasId || 'default',
       initialSessionId: sessionId || null,
       isSaving: false,
+      revision: null,
       currentSessionId: sessionId || null,
       selectedNodeId: null,
       selectedNodeIds: new Set(),
@@ -240,6 +282,11 @@
         if (n.blockConfig && typeof n.blockConfig === 'object') {
           serialized.blockConfig = deepClone(n.blockConfig);
         }
+        // JSON Canvas 1.0 file/link/image attributes (omitted when absent)
+        if (n.file) serialized.file = String(n.file);
+        if (n.subpath) serialized.subpath = String(n.subpath);
+        if (n.url) serialized.url = String(n.url);
+        if (n.imageSrc) serialized.imageSrc = String(n.imageSrc);
         // Optional semantic metadata (present only if populated)
         if (n.typeIri) serialized.typeIri = n.typeIri;
         if (n.typeLabel) serialized.typeLabel = n.typeLabel;
@@ -259,6 +306,11 @@
         if (e.wikilink) edgeObj.wikilink = true;
         if (e.predicate) edgeObj.predicate = e.predicate;
         if (e.edgeKind) edgeObj.edgeKind = e.edgeKind;
+        if (e.fromSide) edgeObj.fromSide = String(e.fromSide);
+        if (e.toSide) edgeObj.toSide = String(e.toSide);
+        if (e.fromEnd) edgeObj.fromEnd = String(e.fromEnd);
+        if (e.toEnd) edgeObj.toEnd = String(e.toEnd);
+        if (e.color) edgeObj.color = String(e.color);
         return edgeObj;
       }),
       viewport: {
@@ -290,7 +342,10 @@
         var isSpecialNode = isEmbed
           || n.nodeType === 'ai-convo'
           || n.nodeType === 'portal'
-          || n.nodeType === 'htmx-embed';
+          || n.nodeType === 'htmx-embed'
+          || n.nodeType === 'file'
+          || n.nodeType === 'link'
+          || n.nodeType === 'image';
         var rawId = String(n.id || '');
         var rawUri = (isEphemeral || isSpecialNode) ? String(n.uri || '') : String(n.uri || n.id || '');
         var normId = (isEphemeral || isSpecialNode) ? rawId : normalizeIri(rawId);
@@ -336,6 +391,10 @@
         if (n.blockConfig && typeof n.blockConfig === 'object') {
           node.blockConfig = deepClone(n.blockConfig);
         }
+        if (n.file) node.file = String(n.file);
+        if (n.subpath) node.subpath = String(n.subpath);
+        if (n.url) node.url = String(n.url);
+        if (n.imageSrc) node.imageSrc = String(n.imageSrc);
         // Additive M-C1 metadata (camelCase or snake_case tolerant)
         var typeIri = n.typeIri || n.type_iri;
         var typeLabel = n.typeLabel || n.type_label;
@@ -344,7 +403,7 @@
         if (!typeColor && n.color && !isEphemeral && !isSpecialNode && /^(#|rgb|hsl|var\()/i.test(String(n.color))) {
           typeColor = n.color;
         }
-        if (n.color && (isEphemeral || isSpecialNode || !typeColor)) {
+        if (n.color) {
           node.color = String(n.color);
         }
         if (typeIri) node.typeIri = String(typeIri);
@@ -368,6 +427,11 @@
         if (e.wikilink) edge.wikilink = true;
         if (e.predicate) edge.predicate = String(e.predicate);
         if (e.edgeKind) edge.edgeKind = String(e.edgeKind);
+        if (e.fromSide) edge.fromSide = String(e.fromSide);
+        if (e.toSide) edge.toSide = String(e.toSide);
+        if (e.fromEnd) edge.fromEnd = String(e.fromEnd);
+        if (e.toEnd) edge.toEnd = String(e.toEnd);
+        if (e.color) edge.color = String(e.color);
         return edge;
       });
     }
@@ -527,6 +591,7 @@
     AUTOSAVE_DEBOUNCE_MS: AUTOSAVE_DEBOUNCE_MS,
     snapToGrid: snapToGrid,
     normalizeIri: normalizeIri,
+    resolveCanvasColorCss: resolveCanvasColorCss,
     createState: createState,
     findNode: findNode,
     findNodeByIri: findNodeByIri,

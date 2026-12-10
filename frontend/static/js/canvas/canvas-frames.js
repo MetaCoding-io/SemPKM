@@ -35,6 +35,72 @@
     push: 'Write to graph \u2014 drag cards into this frame to set an RDF property (or promote drafts).',
   };
 
+  var FRAME_COLOR_CSS_MAP = {
+    '1': 'var(--canvas-color-1)',
+    '2': 'var(--canvas-color-2)',
+    '3': 'var(--canvas-color-3)',
+    '4': 'var(--canvas-color-4)',
+    '5': 'var(--canvas-color-5)',
+    '6': 'var(--canvas-color-6)',
+    red: 'var(--canvas-color-1)',
+    rose: 'var(--canvas-color-1)',
+    crimson: 'var(--canvas-color-1)',
+    orange: 'var(--canvas-color-2)',
+    amber: 'var(--canvas-color-3)',
+    yellow: 'var(--canvas-color-3)',
+    gold: 'var(--canvas-color-3)',
+    green: 'var(--canvas-color-4)',
+    emerald: 'var(--canvas-color-4)',
+    teal: 'var(--canvas-color-5)',
+    cyan: 'var(--canvas-color-5)',
+    aqua: 'var(--canvas-color-5)',
+    blue: 'var(--canvas-color-blue)',
+    sky: 'var(--canvas-color-blue)',
+    violet: 'var(--canvas-color-6)',
+    purple: 'var(--canvas-color-6)',
+    indigo: 'var(--canvas-color-6)',
+    magenta: 'var(--canvas-color-6)',
+  };
+
+  function resolveFrameColorCss(rawColor) {
+    var stateMod = root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.state;
+    if (stateMod && typeof stateMod.resolveCanvasColorCss === 'function') {
+      return stateMod.resolveCanvasColorCss(rawColor);
+    }
+    if (!rawColor || typeof rawColor !== 'string') return '';
+    var trimmed = rawColor.trim();
+    if (!trimmed) return '';
+    if (/^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(trimmed)) return trimmed;
+    var lower = trimmed.toLowerCase();
+    if (lower === 'slate' || lower === 'gray' || lower === 'grey' || lower === 'neutral') return '';
+    return FRAME_COLOR_CSS_MAP[lower] || '';
+  }
+
+  function applyFrameColorStyling(el, frame) {
+    if (!el || !frame) return;
+    var rawColor = frame.color ? String(frame.color).trim() : '';
+    if (rawColor) {
+      if (el.dataset) el.dataset.frameColor = rawColor;
+      else if (el.setAttribute) el.setAttribute('data-frame-color', rawColor);
+    } else {
+      if (el.dataset) delete el.dataset.frameColor;
+      if (el.removeAttribute) el.removeAttribute('data-frame-color');
+    }
+
+    var resolved = resolveFrameColorCss(rawColor);
+    if (resolved) {
+      if (el.style && typeof el.style.setProperty === 'function') {
+        el.style.setProperty('--frame-color', resolved);
+      }
+      if (el.classList) el.classList.add('has-frame-color');
+    } else {
+      if (el.style && typeof el.style.removeProperty === 'function') {
+        el.style.removeProperty('--frame-color');
+      }
+      if (el.classList) el.classList.remove('has-frame-color');
+    }
+  }
+
   function normalizeIri(value) {
     if (value == null) return '';
     var s = String(value).trim();
@@ -259,11 +325,7 @@
       el.className = 'spatial-frame spatial-frame--' + mode
         + (el.classList.contains('is-drop-target') ? ' is-drop-target' : '');
       el.dataset.frameMode = mode;
-      if (frame.color) {
-        el.dataset.frameColor = frame.color;
-      } else if (el.dataset) {
-        delete el.dataset.frameColor;
-      }
+      applyFrameColorStyling(el, frame);
       el.style.transform = 'translate3d(' + Number(frame.x || 0) + 'px, ' + Number(frame.y || 0) + 'px, 0)';
       el.style.width = w + 'px';
       el.style.height = h + 'px';
@@ -570,44 +632,66 @@
           hydratePromise = Promise.resolve(cb.onHydrateEdges());
         } else {
           var allIris = [];
+          var seenIri = Object.create(null);
           for (var ni = 0; ni < state.nodes.length; ni++) {
             var sn = state.nodes[ni];
-            if (sn.storage !== 'ephemeral' && sn.nodeType !== 'embed' && looksLikeIri(sn.id)) {
+            if (sn.storage !== 'ephemeral' && sn.nodeType !== 'embed' && looksLikeIri(sn.id) && !seenIri[sn.id]) {
+              seenIri[sn.id] = true;
               allIris.push(sn.id);
             }
           }
           if (allIris.length >= 2) {
-            hydratePromise = getApiFetch()('/api/canvas/batch-edges', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ iris: allIris }),
-              silent: true,
-            })
-              .then(function (er) { return er && er.ok ? er.json() : null; })
-              .catch(function () { return null; })
-              .then(function (edgeData) {
-                if (!edgeData || !Array.isArray(edgeData.edges)) return;
+            var edgeChunks = [];
+            if (allIris.length <= 100) {
+              edgeChunks.push(allIris);
+            } else {
+              var blocks = [];
+              for (var bi = 0; bi < allIris.length; bi += 50) {
+                blocks.push(allIris.slice(bi, bi + 50));
+              }
+              for (var b1 = 0; b1 < blocks.length; b1++) {
+                for (var b2 = b1 + 1; b2 < blocks.length; b2++) {
+                  edgeChunks.push(blocks[b1].concat(blocks[b2]));
+                }
+              }
+            }
+            var fetcher = getApiFetch();
+            hydratePromise = Promise.all(edgeChunks.map(function (chunk) {
+              return fetcher('/api/canvas/batch-edges', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ iris: chunk }),
+                silent: true,
+              })
+                .then(function (er) { return er && er.ok ? er.json() : null; })
+                .catch(function () { return null; });
+            }))
+              .then(function (responses) {
                 var seenEdges = {};
                 for (var si = 0; si < state.edges.length; si++) {
                   seenEdges[state.edges[si].id] = true;
                 }
-                for (var ej = 0; ej < edgeData.edges.length; ej++) {
-                  var edge = edgeData.edges[ej];
-                  if (!edge || !edge.source || !edge.target) continue;
-                  var eid = edge.id || (edge.source + '->' + edge.target + ':' + (edge.predicate || ''));
-                  if (seenEdges[eid]) continue;
-                  seenEdges[eid] = true;
-                  var newEdge = {
-                    id: eid,
-                    source: edge.source,
-                    target: edge.target,
-                    label: edge.label || '',
-                    edgeKind: edge.inferred ? 'rdf-inferred' : 'rdf-asserted',
-                  };
-                  if (edge.predicate) newEdge.predicate = edge.predicate;
-                  if (edge.inferred) newEdge.inferred = true;
-                  if (edge.mirrored) newEdge.mirrored = true;
-                  state.edges.push(newEdge);
+                for (var ri = 0; ri < responses.length; ri++) {
+                  var edgeData = responses[ri];
+                  if (!edgeData || !Array.isArray(edgeData.edges)) continue;
+                  for (var ej = 0; ej < edgeData.edges.length; ej++) {
+                    var edge = edgeData.edges[ej];
+                    if (!edge || !edge.source || !edge.target) continue;
+                    var eid = edge.id || (edge.source + '|' + (edge.predicate || '') + '|' + edge.target);
+                    if (seenEdges[eid]) continue;
+                    seenEdges[eid] = true;
+                    var newEdge = {
+                      id: eid,
+                      source: edge.source,
+                      target: edge.target,
+                      label: edge.label || edge.predicate_label || '',
+                      edgeKind: edge.inferred ? 'rdf-inferred' : 'rdf-asserted',
+                    };
+                    if (edge.predicate) newEdge.predicate = edge.predicate;
+                    if (edge.inferred) newEdge.inferred = true;
+                    if (edge.mirrored) newEdge.mirrored = true;
+                    state.edges.push(newEdge);
+                  }
                 }
               });
           } else {

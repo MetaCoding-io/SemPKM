@@ -196,6 +196,7 @@
         saved: 'Saved',
         saving: 'Saving…',
         unsaved: 'Unsaved',
+        conflict: 'Conflict',
         error: 'Save failed',
       };
       var effective = status || st.saveStatus || 'idle';
@@ -378,8 +379,11 @@
       return updated;
     }
 
+    var NODES_META_CHUNK_SIZE = 200;
+    var BATCH_EDGES_CHUNK_SIZE = 100;
+
     function hydrateNodesMeta(iris) {
-      if (!Array.isArray(iris) || iris.length === 0) return;
+      if (!Array.isArray(iris) || iris.length === 0) return Promise.resolve();
       var toFetch = [];
       for (var i = 0; i < iris.length; i++) {
         var rawIri = iris[i];
@@ -391,56 +395,68 @@
         state.nodeMetaRequested[iri] = true;
         toFetch.push(iri);
       }
-      if (toFetch.length === 0) return;
+      if (toFetch.length === 0) return Promise.resolve();
 
-      function releaseRequested() {
-        for (var ri = 0; ri < toFetch.length; ri++) {
-          delete state.nodeMetaRequested[toFetch[ri]];
+      function releaseChunkRequested(chunk) {
+        for (var ri = 0; ri < chunk.length; ri++) {
+          delete state.nodeMetaRequested[chunk[ri]];
         }
       }
 
+      var chunks = [];
+      for (var ci = 0; ci < toFetch.length; ci += NODES_META_CHUNK_SIZE) {
+        chunks.push(toFetch.slice(ci, ci + NODES_META_CHUNK_SIZE));
+      }
+
       var fetcher = getApiFetch();
-      fetcher('/api/canvas/nodes-meta', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ iris: toFetch }),
-        silent: true,
-      })
-        .then(function (r) {
-          if (!r || !r.ok) {
-            releaseRequested();
+      return Promise.all(chunks.map(function (chunk) {
+        return fetcher('/api/canvas/nodes-meta', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ iris: chunk }),
+          silent: true,
+        })
+          .then(function (r) {
+            if (!r || !r.ok) {
+              releaseChunkRequested(chunk);
+              return null;
+            }
+            return r.json();
+          })
+          .catch(function () {
+            releaseChunkRequested(chunk);
             return null;
-          }
-          return r.json();
-        })
-        .catch(function () {
-          releaseRequested();
-          return null;
-        })
-        .then(function (data) {
-          if (!data || typeof data !== 'object' || !state.mounted) return;
-          var map = data.meta || data.nodes || data.items || data;
+          });
+      }))
+        .then(function (responses) {
+          if (!state.mounted) return;
           var changed = false;
 
-          if (Array.isArray(map)) {
-            for (var ai = 0; ai < map.length; ai++) {
-              var item = map[ai];
-              var itemIri = item && (item.iri || item.id);
-              if (!itemIri) continue;
-              var metaObj = extractNodeMeta(item);
-              var n = stateMod.findNodeByIri ? stateMod.findNodeByIri(state, itemIri) : stateMod.findNode(state, itemIri);
-              if (n && applyNodeMeta(n, metaObj)) {
-                changed = true;
+          for (var rIdx = 0; rIdx < responses.length; rIdx++) {
+            var data = responses[rIdx];
+            if (!data || typeof data !== 'object') continue;
+            var map = data.meta || data.nodes || data.items || data;
+
+            if (Array.isArray(map)) {
+              for (var ai = 0; ai < map.length; ai++) {
+                var item = map[ai];
+                var itemIri = item && (item.iri || item.id);
+                if (!itemIri) continue;
+                var metaObj = extractNodeMeta(item);
+                var n = stateMod.findNodeByIri ? stateMod.findNodeByIri(state, itemIri) : stateMod.findNode(state, itemIri);
+                if (n && applyNodeMeta(n, metaObj)) {
+                  changed = true;
+                }
               }
-            }
-          } else if (map && typeof map === 'object') {
-            var keys = Object.keys(map);
-            for (var ki = 0; ki < keys.length; ki++) {
-              var k = keys[ki];
-              var meta = extractNodeMeta(map[k]);
-              var targetNode = stateMod.findNodeByIri ? stateMod.findNodeByIri(state, k) : stateMod.findNode(state, k);
-              if (targetNode && applyNodeMeta(targetNode, meta)) {
-                changed = true;
+            } else if (map && typeof map === 'object') {
+              var keys = Object.keys(map);
+              for (var ki = 0; ki < keys.length; ki++) {
+                var k = keys[ki];
+                var meta = extractNodeMeta(map[k]);
+                var targetNode = stateMod.findNodeByIri ? stateMod.findNodeByIri(state, k) : stateMod.findNode(state, k);
+                if (targetNode && applyNodeMeta(targetNode, meta)) {
+                  changed = true;
+                }
               }
             }
           }
@@ -453,9 +469,7 @@
             stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
           }
         })
-        .catch(function () {
-          releaseRequested();
-        });
+        .catch(function () {});
     }
 
     function fetchNodeBody(iri) {
@@ -502,45 +516,77 @@
         });
     }
 
+    function buildBatchEdgeChunks(iris) {
+      if (!Array.isArray(iris) || iris.length === 0) return [];
+      if (iris.length <= BATCH_EDGES_CHUNK_SIZE) return [iris];
+      var half = Math.floor(BATCH_EDGES_CHUNK_SIZE / 2);
+      var blocks = [];
+      for (var bi = 0; bi < iris.length; bi += half) {
+        blocks.push(iris.slice(bi, bi + half));
+      }
+      var chunks = [];
+      for (var b1 = 0; b1 < blocks.length; b1++) {
+        for (var b2 = b1 + 1; b2 < blocks.length; b2++) {
+          chunks.push(blocks[b1].concat(blocks[b2]));
+        }
+      }
+      return chunks;
+    }
+
     function fetchBulkEdges(opts) {
       var options = opts || {};
       var allIris = [];
+      var seenIris = Object.create(null);
       for (var i = 0; i < state.nodes.length; i++) {
-        if (state.nodes[i].nodeType !== 'embed' && looksLikeIri(state.nodes[i].id)) {
-          allIris.push(state.nodes[i].id);
+        var node = state.nodes[i];
+        if (node.nodeType !== 'embed' && node.storage !== 'ephemeral' && looksLikeIri(node.id) && !seenIris[node.id]) {
+          seenIris[node.id] = true;
+          allIris.push(node.id);
         }
       }
-      if (allIris.length < 2) return;
+      if (allIris.length < 2) return Promise.resolve();
 
-      getApiFetch()('/api/canvas/batch-edges', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ iris: allIris }),
-        silent: true,
-      })
-        .then(function (r) { return r && r.json ? r.json() : null; })
-        .catch(function () { return null; })
-        .then(function (data) {
-          if (!data || !Array.isArray(data.edges) || !state.mounted) return;
+      var chunks = buildBatchEdgeChunks(allIris);
+      var fetcher = getApiFetch();
+
+      return Promise.all(chunks.map(function (chunk) {
+        return fetcher('/api/canvas/batch-edges', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ iris: chunk }),
+          silent: true,
+        })
+          .then(function (r) { return (r && r.ok && r.json) ? r.json() : null; })
+          .catch(function () { return null; });
+      }))
+        .then(function (responses) {
+          if (!state.mounted || !Array.isArray(responses)) return;
           var existingEdgeIds = {};
           state.edges.forEach(function (e) { existingEdgeIds[e.id] = true; });
           var added = false;
-          data.edges.forEach(function (edge) {
-            var edgeId = edge.source + '|' + edge.predicate + '|' + edge.target;
-            if (existingEdgeIds[edgeId]) return;
-            var edgeObj = {
-              id: edgeId,
-              source: edge.source,
-              target: edge.target,
-              label: edge.predicate_label || edge.predicate,
-            };
-            if (edge.inferred) edgeObj.inferred = true;
-            if (edge.mirrored) edgeObj.mirrored = true;
-            if (edge.predicate) edgeObj.predicate = edge.predicate;
-            state.edges.push(edgeObj);
-            existingEdgeIds[edgeId] = true;
-            added = true;
-          });
+
+          for (var ri = 0; ri < responses.length; ri++) {
+            var data = responses[ri];
+            if (!data || !Array.isArray(data.edges)) continue;
+            data.edges.forEach(function (edge) {
+              if (!edge || !edge.source || !edge.target) return;
+              var edgeId = edge.source + '|' + edge.predicate + '|' + edge.target;
+              if (existingEdgeIds[edgeId]) return;
+              var edgeObj = {
+                id: edgeId,
+                source: edge.source,
+                target: edge.target,
+                label: edge.predicate_label || edge.predicate,
+              };
+              if (edge.inferred) edgeObj.inferred = true;
+              if (edge.mirrored) edgeObj.mirrored = true;
+              if (edge.predicate) edgeObj.predicate = edge.predicate;
+              state.edges.push(edgeObj);
+              existingEdgeIds[edgeId] = true;
+              added = true;
+            });
+          }
+
           if (added) {
             if (options.mergeHistory && state.undoStack.length > 0) {
               state.undoStack[state.undoStack.length - 1] = stateMod.createHistorySnapshot(state);
@@ -1159,6 +1205,7 @@
       var baseX = stateMod.snapToGrid(Number(convoNode.x || 0) + convoW + 96);
       var baseY = Number(convoNode.y || 0);
       var mmMod = getMindmapMod();
+      var tempToReal = Object.create(null);
       var spawned = [];
 
       for (var i = 0; i < rawItems.length; i++) {
@@ -1195,6 +1242,7 @@
         }
         if (!created) continue;
         if (created.uri === undefined) created.uri = '';
+        if (item.tempId) tempToReal[item.tempId] = created.id;
         state.edges.push({
           id: 'syn_' + convoNode.id + '->' + created.id,
           source: convoNode.id,
@@ -1203,6 +1251,42 @@
           label: item.edgeLabel || op.edgeLabel || 'synthesized',
         });
         spawned.push(created);
+      }
+
+      if (Array.isArray(op.edges)) {
+        for (var ei = 0; ei < op.edges.length; ei++) {
+          var es = op.edges[ei];
+          if (!es) continue;
+          var rawFrom = String(es.from || es.source || '').trim();
+          var rawTo = String(es.to || es.target || '').trim();
+          var rawFromLower = rawFrom.toLowerCase();
+          var fromId = (rawFromLower === 'root' || rawFromLower === 'convo')
+            ? convoNode.id
+            : (tempToReal[rawFrom] || rawFrom);
+          var toId = tempToReal[rawTo] || rawTo;
+          if (!fromId || !toId || fromId === toId) continue;
+
+          var existingEdge = null;
+          for (var exi = 0; exi < state.edges.length; exi++) {
+            if (state.edges[exi].source === fromId && state.edges[exi].target === toId) {
+              existingEdge = state.edges[exi];
+              break;
+            }
+          }
+          if (existingEdge) {
+            if (es.label) existingEdge.label = String(es.label);
+            if (es.edgeKind) existingEdge.edgeKind = es.edgeKind;
+            continue;
+          }
+
+          state.edges.push({
+            id: 'syn_e_' + fromId + '->' + toId + '_' + ei,
+            source: fromId,
+            target: toId,
+            edgeKind: es.edgeKind || 'synthesized',
+            label: String(es.label || ''),
+          });
+        }
       }
 
       if (spawned.length > 0) {
@@ -2526,20 +2610,39 @@
 
     function onWheel(event) {
       notifyActive();
+      var deltaScale = event.deltaMode === 1 ? 16 : (event.deltaMode === 2 ? 300 : 1);
+      var dx = Number(event.deltaX || 0) * deltaScale;
+      var dy = Number(event.deltaY || 0) * deltaScale;
+
+      if (event.ctrlKey || event.metaKey) {
+        event.preventDefault();
+        var factor = Math.abs(dy) >= 40
+          ? (dy > 0 ? 0.92 : 1.08)
+          : Math.max(0.82, Math.min(1.22, Math.exp(-dy * 0.008)));
+        viewportMod.zoomAtPoint(state, event.clientX, event.clientY, factor);
+        return;
+      }
+
       // Allow smooth vertical reading inside scrollable Meso/Micro card bodies & AI Convo threads
-      if (!event.ctrlKey && !event.metaKey && event.target && event.target.closest) {
+      if (event.target && event.target.closest) {
         var scrollableMd = event.target.closest('.spatial-node-markdown, .spatial-node-properties-slot, .spatial-convo-thread, .spatial-htmx-embed-body');
         if (scrollableMd && scrollableMd.scrollHeight > scrollableMd.clientHeight + 2) {
           var atTop = scrollableMd.scrollTop <= 0;
           var atBottom = scrollableMd.scrollTop + scrollableMd.clientHeight >= scrollableMd.scrollHeight - 1;
-          if ((event.deltaY < 0 && !atTop) || (event.deltaY > 0 && !atBottom)) {
+          if ((dy < 0 && !atTop) || (dy > 0 && !atBottom)) {
             return;
           }
         }
       }
+
       event.preventDefault();
-      var factor = event.deltaY > 0 ? 0.92 : 1.08;
-      viewportMod.zoomAtPoint(state, event.clientX, event.clientY, factor);
+      if (typeof viewportMod.panBy === 'function') {
+        viewportMod.panBy(state, -dx, -dy);
+      } else {
+        state.translateX -= dx;
+        state.translateY -= dy;
+        viewportMod.applyTransform(state);
+      }
     }
 
     function findNodeAtWorldPoint(worldX, worldY, excludeId, margin) {
@@ -2616,6 +2719,28 @@
       state.lastPointerClientX = event.clientX;
       state.lastPointerClientY = event.clientY;
       var target = event.target;
+
+      // Never allow right-click (button === 2) or non-primary/non-middle buttons to pan or drag
+      if (event.button === 2 || (event.button !== undefined && event.button !== 0 && event.button !== 1)) {
+        return;
+      }
+
+      // Middle-click (button === 1) pans viewport cleanly without disturbing selection
+      if (event.button === 1) {
+        if (target && target.closest && (
+          target.closest('.spatial-popover') ||
+          target.closest('.spatial-minimap')
+        )) {
+          return;
+        }
+        event.preventDefault();
+        focusViewport();
+        state.isPanning = true;
+        state.panStartX = event.clientX;
+        state.panStartY = event.clientY;
+        state.viewport.classList.add('is-panning');
+        return;
+      }
 
       // Ignore clicks inside floating popovers or minimap (they manage their own interaction)
       if (target && target.closest && (
@@ -4024,54 +4149,61 @@
         return;
       }
 
-      if (!state.selectedNodeId) return;
-      var node = stateMod.findNode(state, state.selectedNodeId);
-      if (!node) return;
+      var hasMultiSelected = !!(state.selectedNodeIds && state.selectedNodeIds.size > 0);
+      if (!state.selectedNodeId && !hasMultiSelected) return;
+      var node = state.selectedNodeId ? stateMod.findNode(state, state.selectedNodeId) : null;
+      if (!node && !hasMultiSelected) return;
 
       // F hotkey — 3D card flip
       if ((key === 'f' || key === 'F') && !mod && !event.altKey) {
-        event.preventDefault();
-        flipNode(state.selectedNodeId);
+        if (state.selectedNodeId) {
+          event.preventDefault();
+          flipNode(state.selectedNodeId);
+        }
         return;
       }
 
-      var step = event.shiftKey ? stateMod.GRID * 5 : stateMod.GRID;
+      var nudgeStep = event.altKey ? 1 : (event.shiftKey ? stateMod.GRID * 5 : stateMod.GRID);
+      function nudgeSelectedCards(dx, dy) {
+        var targetIds = new Set();
+        if (state.selectedNodeIds && state.selectedNodeIds.size > 0) {
+          state.selectedNodeIds.forEach(function (sid) { targetIds.add(sid); });
+        }
+        if (state.selectedNodeId) {
+          targetIds.add(state.selectedNodeId);
+        }
+        var moved = false;
+        targetIds.forEach(function (sid) {
+          var targetNode = stateMod.findNode(state, sid);
+          if (!targetNode) return;
+          targetNode.x += dx;
+          targetNode.y += dy;
+          nodesMod.updateNodePositionFast(state, targetNode.id, targetNode.x, targetNode.y);
+          moved = true;
+        });
+        if (!moved) return;
+        edgesMod.renderEdges(state, deps);
+        stateMod.pushHistory(state);
+        updateHistoryButtons();
+        stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+      }
+
       switch (key) {
         case 'ArrowUp':
           event.preventDefault();
-          node.y -= step;
-          nodesMod.updateNodePositionFast(state, node.id, node.x, node.y);
-          edgesMod.renderEdges(state, deps);
-          stateMod.pushHistory(state);
-          updateHistoryButtons();
-          stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+          nudgeSelectedCards(0, -nudgeStep);
           break;
         case 'ArrowDown':
           event.preventDefault();
-          node.y += step;
-          nodesMod.updateNodePositionFast(state, node.id, node.x, node.y);
-          edgesMod.renderEdges(state, deps);
-          stateMod.pushHistory(state);
-          updateHistoryButtons();
-          stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+          nudgeSelectedCards(0, nudgeStep);
           break;
         case 'ArrowLeft':
           event.preventDefault();
-          node.x -= step;
-          nodesMod.updateNodePositionFast(state, node.id, node.x, node.y);
-          edgesMod.renderEdges(state, deps);
-          stateMod.pushHistory(state);
-          updateHistoryButtons();
-          stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+          nudgeSelectedCards(-nudgeStep, 0);
           break;
         case 'ArrowRight':
           event.preventDefault();
-          node.x += step;
-          nodesMod.updateNodePositionFast(state, node.id, node.x, node.y);
-          edgesMod.renderEdges(state, deps);
-          stateMod.pushHistory(state);
-          updateHistoryButtons();
-          stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+          nudgeSelectedCards(nudgeStep, 0);
           break;
         case 'Delete':
         case 'Backspace':
@@ -4337,6 +4469,7 @@
         state.currentSessionId = data.session_id;
         state.canvasId = data.session_id;
         state.initialSessionId = data.session_id;
+        state.revision = (typeof data.revision === 'number') ? data.revision : 1;
         await loadSessionList({ skipLoad: true });
         updateAutoSavePill(state, 'saved');
         setStatus('Saved as "' + name + '"');
@@ -4385,16 +4518,47 @@
         return saveAs();
       }
       state.isSaving = true;
+      state.saveStatus = 'saving';
       updateAutoSavePill(state, 'saving');
+      function applyConflictState(conflictMsg) {
+        stateMod.cancelAutoSave(state);
+        state.saveStatus = 'conflict';
+        updateAutoSavePill(state, 'conflict');
+        setStatus('Revision conflict — reload canvas to avoid overwriting newer edits', true);
+        if (root.SemPKM && root.SemPKM.showToast) {
+          root.SemPKM.showToast(
+            conflictMsg || 'Canvas modified in another tab (revision conflict). Reload canvas before saving.',
+            { type: 'error', duration: 6000 }
+          );
+        }
+      }
+
       try {
+        var putPayload = { document: exportState() };
+        if (typeof state.revision === 'number') {
+          putPayload.revision = state.revision;
+        }
         var response = await getApiFetch()('/api/canvas/' + encodeURIComponent(state.canvasId || 'default'), {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ document: exportState() }),
+          body: JSON.stringify(putPayload),
           silent: true,
         });
-        if (!response.ok) throw new Error('HTTP ' + response.status);
+        if (response && response.status === 409) {
+          var conflictMsg = 'Canvas modified in another tab (revision conflict). Reload canvas before saving.';
+          try {
+            var errBody = response.json ? await response.json() : null;
+            if (errBody && errBody.detail) conflictMsg = String(errBody.detail);
+          } catch (_) {}
+          applyConflictState(conflictMsg);
+          return false;
+        }
+        if (!response || !response.ok) throw new Error('HTTP ' + (response ? response.status : 'network'));
         var data = await response.json();
+        if (data && typeof data.revision === 'number') {
+          state.revision = data.revision;
+        }
+        state.saveStatus = 'saved';
         updateAutoSavePill(state, 'saved');
         setStatus('Saved ' + (data.updated_at || ''));
         if (!options.silent && root.SemPKM && root.SemPKM.showToast) {
@@ -4402,15 +4566,29 @@
         }
         try {
           document.dispatchEvent(new CustomEvent('sempkm:canvas-saved', {
-            detail: { sessionId: state.currentSessionId },
+            detail: { sessionId: state.currentSessionId, revision: state.revision },
           }));
         } catch (_) {}
-      } catch (_) {
+        return true;
+      } catch (err) {
+        if (err && (err.status === 409 || (err.response && err.response.status === 409))) {
+          var thrownConflictMsg = 'Canvas modified in another tab (revision conflict). Reload canvas before saving.';
+          if (err.body && typeof err.body === 'string') {
+            try {
+              var parsedBody = JSON.parse(err.body);
+              if (parsedBody && parsedBody.detail) thrownConflictMsg = String(parsedBody.detail);
+            } catch (_) {}
+          }
+          applyConflictState(thrownConflictMsg);
+          return false;
+        }
+        state.saveStatus = 'error';
         updateAutoSavePill(state, 'error');
         setStatus('Save failed', true);
         if (!options.silent && root.SemPKM && root.SemPKM.showToast) {
           root.SemPKM.showToast('Canvas save failed');
         }
+        return false;
       } finally {
         state.isSaving = false;
       }
@@ -4422,6 +4600,9 @@
         if (!response || !response.ok) throw new Error('Load failed');
         var data = await response.json();
         if (!state.mounted) return;
+        if (data && typeof data.revision === 'number') {
+          state.revision = data.revision;
+        }
         if (data && data.document) {
           var hasContent = (Array.isArray(data.document.nodes) && data.document.nodes.length > 0)
             || (Array.isArray(data.document.frames) && data.document.frames.length > 0);
@@ -4464,6 +4645,7 @@
         clearMultiSelection();
         state.currentSessionId = null;
         state.initialSessionId = null;
+        state.revision = null;
         state.canvasId = 'new-' + Date.now();
         stateMod.resetHistory(state);
         render();
@@ -4501,6 +4683,7 @@
           clearMultiSelection();
           state.currentSessionId = null;
           state.initialSessionId = null;
+          state.revision = null;
           state.canvasId = 'default';
           stateMod.resetHistory(state);
           render();

@@ -7,14 +7,44 @@ Obsidian / standard JSON Canvas tools AND round-trip back into SemPKM losslessly
 
 from __future__ import annotations
 
+import os
 import re
 import uuid
 from typing import Any
+from urllib.parse import urlparse
 
 _MAX_IMPORT_NODES = 2000
 _MAX_IMPORT_EDGES = 5000
 
 _SLUG_UNSAFE_RE = re.compile(r"[^a-zA-Z0-9._-]+")
+_HEX6_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+_HEX3_RE = re.compile(r"^#[0-9a-fA-F]{3}$")
+_HEX8_RE = re.compile(r"^#[0-9a-fA-F]{8}$")
+
+_JSONCANVAS_PRESETS = {"1", "2", "3", "4", "5", "6"}
+_COLOR_NAME_TO_JSONCANVAS = {
+    "red": "1",
+    "rose": "1",
+    "crimson": "1",
+    "orange": "2",
+    "amber": "3",
+    "yellow": "3",
+    "gold": "3",
+    "green": "4",
+    "emerald": "4",
+    "teal": "5",
+    "cyan": "5",
+    "blue": "5",
+    "sky": "5",
+    "aqua": "5",
+    "violet": "6",
+    "purple": "6",
+    "indigo": "6",
+    "magenta": "6",
+}
+_IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".avif")
+_VALID_SIDES = {"top", "right", "bottom", "left"}
+_VALID_ENDS = {"none", "arrow"}
 
 # Node metadata keys preserved inside ``sempkm`` for lossless SemPKM round-trip
 _NODE_SEMPKM_KEYS = (
@@ -37,6 +67,10 @@ _NODE_SEMPKM_KEYS = (
     "typeLabel",
     "typeIcon",
     "typeColor",
+    "file",
+    "subpath",
+    "url",
+    "imageSrc",
 )
 
 _EDGE_SEMPKM_KEYS = (
@@ -44,6 +78,7 @@ _EDGE_SEMPKM_KEYS = (
     "edgeKind",
     "inferred",
     "mirrored",
+    "wikilink",
 )
 
 _FRAME_SEMPKM_KEYS = (
@@ -52,6 +87,58 @@ _FRAME_SEMPKM_KEYS = (
     "assertConfig",
     "collapsed",
 )
+
+
+def normalize_jsoncanvas_color(raw_color: Any) -> str | None:
+    """Normalize a color value strictly to JSON Canvas 1.0 ``\"1\"``–``\"6\"`` or ``#RRGGBB`` hex.
+
+    Named SemPKM palette tokens (e.g. ``teal``, ``amber``) are mapped to spec
+    preset numbers; neutral/unknown values like ``slate`` return ``None`` so
+    exported ``.canvas`` files never carry invalid color strings.
+    """
+    if raw_color is None or not isinstance(raw_color, str):
+        return None
+    cleaned = raw_color.strip()
+    if not cleaned:
+        return None
+    if cleaned in _JSONCANVAS_PRESETS:
+        return cleaned
+    if _HEX6_RE.match(cleaned):
+        return cleaned.lower()
+    if _HEX3_RE.match(cleaned):
+        r, g, b = cleaned[1], cleaned[2], cleaned[3]
+        return f"#{r}{r}{g}{g}{b}{b}".lower()
+    if _HEX8_RE.match(cleaned):
+        return f"#{cleaned[1:7].lower()}"
+    return _COLOR_NAME_TO_JSONCANVAS.get(cleaned.lower())
+
+
+def _is_image_path(path_or_url: str) -> bool:
+    clean = (path_or_url or "").split("?", 1)[0].split("#", 1)[0].strip().lower()
+    return any(clean.endswith(ext) for ext in _IMAGE_EXTENSIONS)
+
+
+def _derive_file_title(file_path: str, subpath: str = "") -> str:
+    clean = (file_path or "").strip()
+    if not clean:
+        return "Imported File"
+    base = os.path.basename(clean.rstrip("/")) or clean
+    if subpath:
+        return f"{base}{subpath}"[:120]
+    return base[:120]
+
+
+def _derive_link_title(url_val: str) -> str:
+    clean = (url_val or "").strip()
+    if not clean:
+        return "External Link"
+    parsed = urlparse(clean)
+    if parsed.netloc:
+        path = parsed.path.rstrip("/")
+        if path and path != "/":
+            return f"{parsed.netloc}{path}"[:120]
+        return parsed.netloc[:120]
+    return clean[:120]
 
 
 def slugify_canvas_filename(name: str, fallback: str = "canvas") -> str:
@@ -140,8 +227,9 @@ def canvas_document_to_jsoncanvas(
             "label": label,
             "text": label,
         }
-        if frame.get("color"):
-            jc_group["color"] = str(frame["color"])
+        norm_frame_color = normalize_jsoncanvas_color(frame.get("color"))
+        if norm_frame_color:
+            jc_group["color"] = norm_frame_color
 
         frame_meta: dict[str, Any] = {}
         for key in _FRAME_SEMPKM_KEYS:
@@ -152,27 +240,42 @@ def canvas_document_to_jsoncanvas(
 
         jc_nodes.append(jc_group)
 
-    # 2. Nodes -> JSON Canvas 1.0 text nodes with lossless sempkm metadata
+    # 2. Nodes -> JSON Canvas 1.0 text / file / link nodes with lossless sempkm metadata
     for idx, node in enumerate(raw_nodes):
         if not isinstance(node, dict):
             continue
         node_id = str(node.get("id") or f"node_{idx + 1}")
         title = str(node.get("title") or "")
         markdown = node.get("markdown")
+        node_type = str(node.get("nodeType") or "").strip().lower()
+        file_val = str(node.get("file") or node.get("imageSrc") or "").strip()
+        url_val = str(node.get("url") or "").strip()
 
         jc_node: dict[str, Any] = {
             "id": node_id,
-            "type": "text",
             "x": _coerce_number(node.get("x"), 0),
             "y": _coerce_number(node.get("y"), 0),
             "width": _coerce_number(node.get("width"), 260),
             "height": _coerce_number(node.get("height"), 160),
-            "text": _format_node_text(title, markdown if isinstance(markdown, str) else None),
         }
 
-        color = node.get("color") or node.get("typeColor")
-        if color:
-            jc_node["color"] = str(color)
+        if (node_type == "link" or (url_val and not node.get("uri"))) and url_val:
+            jc_node["type"] = "link"
+            jc_node["url"] = url_val
+        elif (node_type in ("file", "image") or file_val) and file_val:
+            jc_node["type"] = "file"
+            jc_node["file"] = file_val
+            if node.get("subpath"):
+                jc_node["subpath"] = str(node["subpath"])
+        else:
+            jc_node["type"] = "text"
+            jc_node["text"] = _format_node_text(
+                title, markdown if isinstance(markdown, str) else None
+            )
+
+        norm_color = normalize_jsoncanvas_color(node.get("color") or node.get("typeColor"))
+        if norm_color:
+            jc_node["color"] = norm_color
 
         sempkm_meta: dict[str, Any] = {}
         if title:
@@ -203,6 +306,17 @@ def canvas_document_to_jsoncanvas(
             "fromNode": source,
             "toNode": target,
         }
+        if edge.get("fromSide"):
+            jc_edge["fromSide"] = str(edge["fromSide"])
+        if edge.get("toSide"):
+            jc_edge["toSide"] = str(edge["toSide"])
+        if edge.get("fromEnd"):
+            jc_edge["fromEnd"] = str(edge["fromEnd"])
+        if edge.get("toEnd"):
+            jc_edge["toEnd"] = str(edge["toEnd"])
+        norm_edge_color = normalize_jsoncanvas_color(edge.get("color"))
+        if norm_edge_color:
+            jc_edge["color"] = norm_edge_color
         if edge.get("label"):
             jc_edge["label"] = str(edge["label"])
 
@@ -304,18 +418,29 @@ def jsoncanvas_to_canvas_document(
             frames.append(frame)
             continue
 
-        # Standard text / file / link node
+        # Standard text / file / link / image node
         width = _coerce_number(raw.get("width"), 260)
         height = _coerce_number(raw.get("height"), 160)
 
+        file_path = str(raw.get("file") or sempkm_meta.get("file") or "").strip()
+        subpath = str(raw.get("subpath") or sempkm_meta.get("subpath") or "").strip()
+        url_val = str(raw.get("url") or sempkm_meta.get("url") or "").strip()
+
         if raw_type == "file":
-            raw_text = str(raw.get("file") or raw.get("text") or "")
+            is_img = _is_image_path(file_path)
+            derived_title = _derive_file_title(file_path, subpath)
+            parsed_title = derived_title
+            if subpath:
+                parsed_md = f"`{file_path}` ({subpath})" if file_path else subpath
+            else:
+                parsed_md = f"`{file_path}`" if file_path else ""
         elif raw_type == "link":
-            raw_text = str(raw.get("url") or raw.get("text") or "")
+            parsed_title = _derive_link_title(url_val)
+            parsed_md = f"[{parsed_title}]({url_val})" if url_val else ""
         else:
             raw_text = str(raw.get("text") or "")
+            parsed_title, parsed_md = _parse_text_to_title_and_markdown(raw_text)
 
-        parsed_title, parsed_md = _parse_text_to_title_and_markdown(raw_text)
         sempkm_uri = str(sempkm_meta.get("uri") or "").strip()
 
         if sempkm_uri:
@@ -344,9 +469,17 @@ def jsoncanvas_to_canvas_document(
             if "color" not in node and raw.get("color"):
                 node["color"] = str(raw["color"])
         else:
-            # Plain JSON Canvas card -> Ephemeral Draft node (or restored convo/portal/block)
+            # Plain JSON Canvas card -> Ephemeral Draft / file / image / link / restored special node
             storage = str(sempkm_meta.get("storage") or "ephemeral")
-            node_type = str(sempkm_meta.get("nodeType") or "mindmap")
+            if sempkm_meta.get("nodeType"):
+                node_type = str(sempkm_meta["nodeType"])
+            elif raw_type == "file":
+                node_type = "image" if _is_image_path(file_path) else "file"
+            elif raw_type == "link":
+                node_type = "link"
+            else:
+                node_type = "mindmap"
+
             title = str(sempkm_meta.get("title") or parsed_title)
             markdown = (
                 str(sempkm_meta["markdown"])
@@ -365,6 +498,14 @@ def jsoncanvas_to_canvas_document(
                 "nodeType": node_type,
                 "markdown": markdown,
             }
+            if raw_type == "file" and file_path:
+                node["file"] = file_path
+                if subpath:
+                    node["subpath"] = subpath
+                if node_type == "image" or _is_image_path(file_path):
+                    node["imageSrc"] = str(sempkm_meta.get("imageSrc") or file_path)
+            elif raw_type == "link" and url_val:
+                node["url"] = url_val
             if raw.get("color"):
                 node["color"] = str(raw["color"])
             for key in _NODE_SEMPKM_KEYS:
@@ -374,6 +515,8 @@ def jsoncanvas_to_canvas_document(
                     node[key] = sempkm_meta[key]
 
         nodes.append(node)
+
+    nodes_by_id = {n["id"]: n for n in nodes}
 
     edges: list[dict[str, Any]] = []
     for idx, raw_edge in enumerate(raw_edges):
@@ -392,9 +535,41 @@ def jsoncanvas_to_canvas_document(
         }
         if raw_edge.get("label"):
             edge["label"] = str(raw_edge["label"])
+
+        from_side = str(raw_edge.get("fromSide") or "").strip().lower()
+        to_side = str(raw_edge.get("toSide") or "").strip().lower()
+        from_end = str(raw_edge.get("fromEnd") or "").strip().lower()
+        to_end = str(raw_edge.get("toEnd") or "").strip().lower()
+        if from_side in _VALID_SIDES:
+            edge["fromSide"] = from_side
+        if to_side in _VALID_SIDES:
+            edge["toSide"] = to_side
+        if from_end in _VALID_ENDS:
+            edge["fromEnd"] = from_end
+        if to_end in _VALID_ENDS:
+            edge["toEnd"] = to_end
+        if raw_edge.get("color"):
+            edge["color"] = str(raw_edge["color"])
+
         for key in _EDGE_SEMPKM_KEYS:
             if key in edge_meta and edge_meta[key] is not None:
                 edge[key] = edge_meta[key]
+
+        # Ensure non-RDF / draft / plain JSON Canvas edges do NOT masquerade as asserted RDF triples
+        if not edge.get("edgeKind"):
+            src_node = nodes_by_id.get(src)
+            tgt_node = nodes_by_id.get(tgt)
+            both_rdf = (
+                src_node is not None
+                and tgt_node is not None
+                and src_node.get("storage") != "ephemeral"
+                and tgt_node.get("storage") != "ephemeral"
+                and bool(src_node.get("uri"))
+                and bool(tgt_node.get("uri"))
+            )
+            has_rdf_triple = bool(edge.get("predicate")) or bool(edge.get("inferred")) or bool(edge.get("mirrored"))
+            if not (both_rdf and has_rdf_triple) and not edge.get("wikilink"):
+                edge["edgeKind"] = "annotation"
 
         edges.append(edge)
 

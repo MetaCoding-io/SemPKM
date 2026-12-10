@@ -728,8 +728,8 @@ async def create_canvas_session(
 ):
     """Create a new named canvas session."""
     session_id = await service.save_session_as(user.id, body.name, body.document, db)
-    await sync_canvas_to_rdf(client, session_id, body.name, body.document)
-    return {"session_id": session_id, "name": body.name}
+    await sync_canvas_to_rdf(client, session_id, body.name, body.document, user_id=user.id)
+    return {"session_id": session_id, "name": body.name, "revision": 1}
 
 
 @api_router.post("/sessions/import-jsoncanvas", response_model=JsonCanvasImportResponse)
@@ -748,7 +748,7 @@ async def import_jsoncanvas_session(
 
     service.validate_document(document)
     session_id = await service.create_session(user.id, body.name, document, db)
-    await sync_canvas_to_rdf(client, session_id, body.name, document)
+    await sync_canvas_to_rdf(client, session_id, body.name, document, user_id=user.id)
     return JsonCanvasImportResponse(
         session_id=session_id,
         name=body.name,
@@ -801,7 +801,7 @@ async def rename_canvas_session(
     if not updated:
         raise HTTPException(status_code=404, detail="Session not found")
     document, _, _ = await service.load_document_with_meta(user.id, session_id, db)
-    await sync_canvas_to_rdf(client, session_id, updated["name"], document)
+    await sync_canvas_to_rdf(client, session_id, updated["name"], document, user_id=user.id)
     return SessionRenameResponse(
         session_id=updated["id"],
         id=updated["id"],
@@ -822,7 +822,7 @@ async def delete_canvas_session(
     deleted = await service.delete_session(user.id, session_id, db)
     if not deleted:
         raise HTTPException(status_code=404, detail="Session not found")
-    await delete_canvas_from_rdf(client, session_id)
+    await delete_canvas_from_rdf(client, session_id, user_id=user.id)
     return {"deleted": True}
 
 
@@ -2668,7 +2668,7 @@ async def put_canvas_document(
         if entry and entry.get("name")
         else ("My Canvas" if canvas_id == "default" else canvas_id)
     )
-    await sync_canvas_to_rdf(client, canvas_id, canvas_name, body.document)
+    await sync_canvas_to_rdf(client, canvas_id, canvas_name, body.document, user_id=user.id)
 
     return CanvasResponse(
         canvas_id=canvas_id,
