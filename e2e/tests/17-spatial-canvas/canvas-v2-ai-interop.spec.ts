@@ -394,8 +394,14 @@ test.describe('Spatial Canvas v2: AI Convo, Live Blocks, Portals, Interop & RDF 
       const { session_id: sessionId } = await createResp.json();
       createdSessions.push(sessionId);
 
-      // ========== PART 2: Verify urn:sempkm:Canvas RDF Backlink Triples via SPARQL ==========
-      const canvasIri = `urn:sempkm:canvas:${sessionId}`;
+      // ========== PART 2: Verify user-scoped urn:sempkm:Canvas RDF Backlink Triples via SPARQL ==========
+      const meResp = await ownerRequest.get(`${BASE_URL}/api/auth/me`);
+      expect(meResp.ok()).toBeTruthy();
+      const meData = await meResp.json();
+      const userId = String(meData.id || meData.user_id || '').trim();
+      expect(userId.length).toBeGreaterThan(0);
+
+      const canvasIri = `urn:sempkm:canvas:${userId}:${sessionId}`;
       const backlinkAsk = await ownerRequest.post(`${BASE_URL}/api/sparql`, {
         data: {
           query: `ASK FROM <urn:sempkm:current> {
