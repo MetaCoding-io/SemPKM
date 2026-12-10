@@ -22,6 +22,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.router import router as llm_activities_router
 from app.auth.dependencies import get_current_user_or_api
 from app.auth.models import User
 from app.config import TIMEOUT_LLM, TIMEOUT_LLM_SHORT
@@ -34,6 +35,7 @@ from app.rdf.namespaces import CURRENT_GRAPH
 logger = logging.getLogger(__name__)
 
 ai_router = APIRouter(prefix="/api", tags=["ai"])
+ai_router.include_router(llm_activities_router)
 
 
 @ai_router.post("/llm/stream")
