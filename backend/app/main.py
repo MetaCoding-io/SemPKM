@@ -41,6 +41,7 @@ from app.dashboard.router import browser_router as dashboard_browser_router, api
 from app.workflow.router import browser_router as workflow_browser_router, api_router as workflow_api_router
 from app.task_templates.router import api_router as templates_api_router, browser_router as templates_browser_router
 from app.persona.router import browser_router as persona_browser_router, api_router as persona_api_router
+from app.adaptive.router import api_router as adaptive_api_router, browser_router as adaptive_browser_router
 from app.context.router import router as context_router
 from app.context.rules_router import router as context_rules_router
 from app.context.zone_router import router as context_zones_router
@@ -438,6 +439,29 @@ async def lifespan(app: FastAPI):
     # Create LintFilterService and store on app state
     from app.lint.filter_service import LintFilterService
     app.state.lint_filter_service = LintFilterService(async_session_factory)
+
+    # Create Adaptive UI Phase 0 services (SpecOracle, ProvenanceService, TelemetryService)
+    from app.adaptive.oracle import SpecOracle
+    from app.adaptive.provenance import ProvenanceService
+    from app.adaptive.telemetry import TelemetryService
+
+    app.state.spec_oracle = SpecOracle(
+        triplestore_client=client,
+        view_spec_service=view_spec_service,
+        dashboard_service=app.state.dashboard_service,
+        shapes_service=shapes_service,
+        prefix_registry=prefix_registry,
+    )
+    app.state.provenance_service = ProvenanceService(
+        async_session_factory,
+        dashboard_service=app.state.dashboard_service,
+        workflow_service=app.state.workflow_service,
+        rules_engine=app.state.rules_engine,
+        triplestore_client=client,
+        view_spec_service=view_spec_service,
+        query_service=query_service,
+    )
+    app.state.telemetry_service = TelemetryService(async_session_factory)
 
     # Initialize App Platform manager
     from app.apps.manager import AppManager
@@ -893,6 +917,8 @@ app.include_router(app_admin_router)
 app.include_router(app_proxy_router)
 app.include_router(hypothesis_api_router)
 app.include_router(hypothesis_browser_router)
+app.include_router(adaptive_api_router)
+app.include_router(adaptive_browser_router)
 app.include_router(browser_router)
 app.include_router(obsidian_router)
 app.include_router(notion_router)

@@ -1,0 +1,101 @@
+"""Pydantic schemas for Adaptive UI Phase 0 endpoints."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+
+class OracleIssueSchema(BaseModel):
+    severity: Literal["error", "warning", "info"] = "error"
+    code: str
+    message: str
+    path: str | None = None
+
+
+class ValidateSpecRequest(BaseModel):
+    spec_kind: Literal["view_spec", "dashboard_spec", "workflow_spec", "context_rule"]
+    spec: dict[str, Any] = Field(default_factory=dict)
+    dry_run: bool = False
+
+
+class ValidateSpecResponse(BaseModel):
+    valid: bool
+    spec_kind: str
+    issues: list[OracleIssueSchema] = Field(default_factory=list)
+    projected_variables: list[str] = Field(default_factory=list)
+    referenced_classes: list[str] = Field(default_factory=list)
+    referenced_predicates: list[str] = Field(default_factory=list)
+    unknown_classes: list[str] = Field(default_factory=list)
+    unknown_predicates: list[str] = Field(default_factory=list)
+    plain_language_reading: str = ""
+    dry_run_ok: bool | None = None
+    dry_run_row_count: int | None = None
+    dry_run_error: str | None = None
+
+
+class ProvenanceStampRequest(BaseModel):
+    spec_kind: Literal["view_spec", "dashboard_spec", "workflow_spec", "context_rule"]
+    spec_id: str | None = None
+    operation: Literal["create", "update", "delete"] = "create"
+    actor: str = Field(default="user", min_length=1, max_length=255)
+    model_id: str | None = Field(default=None, max_length=128)
+    evidence_event_iris: list[str] = Field(default_factory=list)
+    reason: str = ""
+    spec: dict[str, Any] = Field(default_factory=dict)
+    previous_spec: dict[str, Any] | None = None
+    apply_spec: bool = False
+
+
+class ProvenanceRecordSchema(BaseModel):
+    id: str
+    user_id: str
+    spec_kind: str
+    spec_id: str
+    operation: str
+    actor: str
+    model_id: str | None = None
+    evidence_event_iris: list[str] = Field(default_factory=list)
+    reason: str = ""
+    spec_snapshot: dict[str, Any] = Field(default_factory=dict)
+    undo_patch: dict[str, Any] = Field(default_factory=dict)
+    reverted_at: str | None = None
+    reverted_by_record_id: str | None = None
+    created_at: str = ""
+
+
+class TelemetryEventItem(BaseModel):
+    target_kind: Literal["view_spec", "dashboard", "dashboard_block", "workflow"]
+    target_id: str = Field(..., min_length=1, max_length=512)
+    event_type: Literal["open", "dwell", "query"]
+    dwell_ms: int | None = Field(default=None, ge=0)
+    session_id: str | None = Field(default=None, max_length=128)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class TelemetryIngestRequest(BaseModel):
+    # Supports either a single event fields OR a batch list of events
+    target_kind: Literal["view_spec", "dashboard", "dashboard_block", "workflow"] | None = None
+    target_id: str | None = Field(default=None, max_length=512)
+    event_type: Literal["open", "dwell", "query"] | None = None
+    dwell_ms: int | None = Field(default=None, ge=0)
+    session_id: str | None = Field(default=None, max_length=128)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    events: list[TelemetryEventItem] | None = None
+
+
+class BenchmarkCandidateSubmission(BaseModel):
+    case_id: str
+    action: Literal["patch", "refuse", "clarify"] = "patch"
+    spec: dict[str, Any] = Field(default_factory=dict)
+    patched_graph_ttl: str | None = None
+    repair_iterations: int = Field(default=0, ge=0)
+    refusal_reason: str = ""
+    missing_terms: list[str] = Field(default_factory=list)
+    proposed_schema_change: dict[str, Any] | None = None
+
+
+class BenchmarkEvaluateRequest(BaseModel):
+    submissions: list[BenchmarkCandidateSubmission] | None = None
+    case_ids: list[str] | None = None

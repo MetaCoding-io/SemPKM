@@ -1,0 +1,241 @@
+{% extends "base.html" %}
+
+{% block title %}SemPKM - Workspace History{% endblock %}
+
+{% block layout_class %}workspace-layout{% endblock %}
+
+{% block content %}
+<div id="workspace-history-panel" class="adaptive-page" data-testid="workspace-history-page">
+  <style>
+    .adaptive-page {
+      padding: 24px 28px;
+      max-width: 1120px;
+      color: var(--color-text);
+    }
+    .adaptive-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px 24px;
+      margin-bottom: 20px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--color-border);
+    }
+    .adaptive-header h1 {
+      margin: 0;
+      font-size: 1.45rem;
+      font-weight: 600;
+    }
+    .adaptive-subtitle {
+      margin: 4px 0 0;
+      font-size: 0.88rem;
+      color: var(--color-text-muted);
+    }
+    .adaptive-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .adaptive-select, .adaptive-btn {
+      font: inherit;
+      font-size: 0.84rem;
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--color-border);
+      background: var(--color-surface);
+      color: var(--color-text);
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .adaptive-btn--primary {
+      background: var(--color-accent);
+      border-color: var(--color-accent);
+      color: var(--color-on-accent);
+    }
+    .adaptive-btn:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    .adaptive-banner {
+      padding: 10px 14px;
+      border-radius: 6px;
+      margin-bottom: 16px;
+      font-size: 0.86rem;
+      border: 1px solid var(--color-border);
+      background: var(--color-surface-recessed);
+    }
+    .adaptive-banner--ok {
+      background: var(--color-success-bg);
+      color: var(--color-success-text);
+    }
+    .adaptive-banner--err {
+      background: var(--color-error-bg);
+      color: var(--color-error-text);
+    }
+    .adaptive-table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      background: var(--color-surface);
+    }
+    .adaptive-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+    .adaptive-table th {
+      text-align: left;
+      padding: 10px 12px;
+      font-weight: 600;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--color-text-muted);
+      background: var(--color-surface-recessed);
+      border-bottom: 1px solid var(--color-border);
+    }
+    .adaptive-table td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--color-border-subtle);
+      vertical-align: top;
+    }
+    .adaptive-badge {
+      display: inline-block;
+      font-size: 0.74rem;
+      font-weight: 500;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--color-border);
+      background: var(--color-surface-recessed);
+      color: var(--color-text-muted);
+      white-space: nowrap;
+    }
+    .adaptive-badge--ai {
+      background: var(--color-warning-bg);
+      color: var(--color-warning-text);
+    }
+    .adaptive-badge--reverted {
+      background: var(--color-surface-recessed);
+      color: var(--color-text-faint);
+      text-decoration: line-through;
+    }
+    .adaptive-mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.78rem;
+      color: var(--color-text-muted);
+      word-break: break-all;
+    }
+    .adaptive-empty {
+      padding: 36px 20px;
+      text-align: center;
+      color: var(--color-text-muted);
+    }
+  </style>
+
+  <header class="adaptive-header">
+    <div>
+      <h1>Workspace History</h1>
+      <p class="adaptive-subtitle">
+        Inspect every spec creation and edit with its actor, model, evidence, and one-click revert.
+      </p>
+    </div>
+    <div class="adaptive-toolbar">
+      <form method="get" action="/browser/workspace-history"
+            hx-get="/browser/workspace-history"
+            hx-target="#workspace-history-panel"
+            hx-swap="outerHTML"
+            class="adaptive-toolbar">
+        <select name="spec_kind" class="adaptive-select" aria-label="Filter by spec kind">
+          <option value="" {% if not spec_kind_filter %}selected{% endif %}>All spec kinds</option>
+          <option value="view_spec" {% if spec_kind_filter == 'view_spec' %}selected{% endif %}>ViewSpec</option>
+          <option value="dashboard_spec" {% if spec_kind_filter == 'dashboard_spec' %}selected{% endif %}>DashboardSpec</option>
+          <option value="workflow_spec" {% if spec_kind_filter == 'workflow_spec' %}selected{% endif %}>WorkflowSpec</option>
+          <option value="context_rule" {% if spec_kind_filter == 'context_rule' %}selected{% endif %}>ContextRule</option>
+        </select>
+        <button type="submit" class="adaptive-btn">Filter</button>
+      </form>
+      <a href="/browser/everything" class="adaptive-btn" data-testid="open-everything-link">
+        Everything Directory
+      </a>
+    </div>
+  </header>
+
+  {% if status_message %}
+  <div class="adaptive-banner adaptive-banner--ok" role="status" data-testid="history-status">{{ status_message }}</div>
+  {% endif %}
+  {% if error_message %}
+  <div class="adaptive-banner adaptive-banner--err" role="alert" data-testid="history-error">{{ error_message }}</div>
+  {% endif %}
+
+  {% if records %}
+  <div class="adaptive-table-wrap">
+    <table class="adaptive-table" data-testid="workspace-history-table">
+      <thead>
+        <tr>
+          <th>When</th>
+          <th>Spec</th>
+          <th>Change</th>
+          <th>Actor / Model</th>
+          <th>Why &amp; Evidence</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for rec in records %}
+        <tr data-testid="history-row-{{ rec.id }}" data-record-id="{{ rec.id }}">
+          <td class="adaptive-mono">{{ rec.created_at[:19].replace('T', ' ') if rec.created_at else '' }}</td>
+          <td>
+            <span class="adaptive-badge">{{ rec.spec_kind }}</span>
+            <div class="adaptive-mono">{{ rec.spec_id }}</div>
+          </td>
+          <td>
+            <span class="adaptive-badge {% if rec.reverted_at %}adaptive-badge--reverted{% endif %}">
+              {{ rec.operation }}
+            </span>
+            {% if rec.reverted_at %}
+            <div class="adaptive-subtitle">Reverted</div>
+            {% endif %}
+          </td>
+          <td>
+            <div>{{ rec.actor }}</div>
+            {% if rec.model_id %}
+            <span class="adaptive-badge adaptive-badge--ai">{{ rec.model_id }}</span>
+            {% endif %}
+          </td>
+          <td>
+            <div>{{ rec.reason or '—' }}</div>
+            {% if rec.evidence_event_iris %}
+            <div class="adaptive-mono">{{ rec.evidence_event_iris | length }} evidence event(s)</div>
+            {% endif %}
+          </td>
+          <td>
+            {% if not rec.reverted_at and rec.operation != 'revert' %}
+            <button type="button"
+                    class="adaptive-btn"
+                    data-testid="revert-btn-{{ rec.id }}"
+                    hx-post="/browser/workspace-history/{{ rec.id }}/revert"
+                    hx-target="#workspace-history-panel"
+                    hx-swap="outerHTML">
+              Revert
+            </button>
+            {% else %}
+            <span class="adaptive-subtitle">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="adaptive-table-wrap adaptive-empty" data-testid="workspace-history-empty">
+    No workspace spec changes have been recorded yet.
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -7,11 +7,17 @@ import json
 import logging
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 
 from sqlalchemy import select, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.workflow.models import WorkflowSpec, VALID_STEP_TYPES
+from app.workflow.models import (
+    WorkflowRun,
+    WorkflowSpec,
+    VALID_RUN_STATUSES,
+    VALID_STEP_TYPES,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +34,22 @@ class WorkflowData:
     source_model: str | None = None
     created_at: str = ""
     updated_at: str = ""
+
+
+@dataclass
+class WorkflowRunData:
+    """Lightweight read model for a persisted WorkflowRun."""
+
+    id: str
+    workflow_id: str
+    user_id: str
+    case_id: str
+    session_id: str | None = None
+    status: str = "running"
+    current_step: int = 0
+    step_events: list[dict] = field(default_factory=list)
+    started_at: str = ""
+    completed_at: str | None = None
 
 
 class WorkflowService:
@@ -197,4 +219,187 @@ class WorkflowService:
             source_model=spec.source_model,
             created_at=spec.created_at.isoformat() if spec.created_at else "",
             updated_at=spec.updated_at.isoformat() if spec.updated_at else "",
+        )
+
+    # ── Durable WorkflowRun persistence ──────────────────────────────────
+
+    async def start_run(
+        self,
+        workflow_id: uuid.UUID,
+        user_id: uuid.UUID,
+        case_id: str | None = None,
+        session_id: str | None = None,
+    ) -> WorkflowRunData | None:
+        """Create and persist a new WorkflowRun for *workflow_id*.
+
+        Returns None if the workflow does not exist.
+        """
+        async with self._session_factory() as session:
+            wf_res = await session.execute(
+                select(WorkflowSpec).where(WorkflowSpec.id == workflow_id)
+            )
+            spec = wf_res.scalar_one_or_none()
+            if spec is None:
+                return None
+
+            now_iso = datetime.now(timezone.utc).isoformat()
+            resolved_case = (case_id or "").strip() or f"case-{uuid.uuid4()}"
+            initial_events = [
+                {
+                    "step": 0,
+                    "event": "started",
+                    "timestamp": now_iso,
+                }
+            ]
+            run = WorkflowRun(
+                id=uuid.uuid4(),
+                workflow_id=workflow_id,
+                user_id=user_id,
+                case_id=resolved_case,
+                session_id=session_id,
+                status="running",
+                current_step=0,
+                step_events_json=json.dumps(initial_events),
+                started_at=datetime.now(timezone.utc),
+            )
+            session.add(run)
+            await session.commit()
+            await session.refresh(run)
+            return self._run_to_data(run)
+
+    async def get_run(
+        self, run_id: uuid.UUID, user_id: uuid.UUID | None = None
+    ) -> WorkflowRunData | None:
+        """Fetch a persisted WorkflowRun by ID (optionally scoped to user_id)."""
+        async with self._session_factory() as session:
+            stmt = select(WorkflowRun).where(WorkflowRun.id == run_id)
+            if user_id is not None:
+                stmt = stmt.where(WorkflowRun.user_id == user_id)
+            result = await session.execute(stmt)
+            run = result.scalar_one_or_none()
+            return self._run_to_data(run) if run else None
+
+    async def list_runs(
+        self,
+        user_id: uuid.UUID,
+        workflow_id: uuid.UUID | None = None,
+        status: str | None = None,
+        limit: int = 50,
+    ) -> list[WorkflowRunData]:
+        """List persisted WorkflowRuns for *user_id*, newest first."""
+        async with self._session_factory() as session:
+            stmt = select(WorkflowRun).where(WorkflowRun.user_id == user_id)
+            if workflow_id is not None:
+                stmt = stmt.where(WorkflowRun.workflow_id == workflow_id)
+            if status is not None:
+                stmt = stmt.where(WorkflowRun.status == status)
+            stmt = stmt.order_by(WorkflowRun.started_at.desc()).limit(max(1, min(limit, 500)))
+            result = await session.execute(stmt)
+            return [self._run_to_data(r) for r in result.scalars().all()]
+
+    async def advance_run(
+        self,
+        run_id: uuid.UUID,
+        user_id: uuid.UUID,
+        step_index: int,
+        event: str = "step_visited",
+        metadata: dict | None = None,
+    ) -> WorkflowRunData | None:
+        """Advance a persisted run's current_step and append a step event."""
+        if step_index < 0:
+            raise ValueError("step_index must be >= 0")
+
+        async with self._session_factory() as session:
+            res = await session.execute(
+                select(WorkflowRun).where(
+                    WorkflowRun.id == run_id,
+                    WorkflowRun.user_id == user_id,
+                )
+            )
+            run = res.scalar_one_or_none()
+            if run is None:
+                return None
+
+            try:
+                events = json.loads(run.step_events_json) if run.step_events_json else []
+            except (json.JSONDecodeError, TypeError):
+                events = []
+
+            entry: dict = {
+                "step": step_index,
+                "event": event,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+            if metadata:
+                entry["metadata"] = metadata
+            events.append(entry)
+
+            run.current_step = step_index
+            run.step_events_json = json.dumps(events)
+            await session.commit()
+            await session.refresh(run)
+            return self._run_to_data(run)
+
+    async def complete_run(
+        self,
+        run_id: uuid.UUID,
+        user_id: uuid.UUID,
+        status: str = "completed",
+    ) -> WorkflowRunData | None:
+        """Mark a workflow run as completed, abandoned, or failed."""
+        if status not in VALID_RUN_STATUSES or status == "running":
+            raise ValueError(
+                f"Invalid completion status: {status!r}. Must be one of ['abandoned', 'completed', 'failed']"
+            )
+
+        async with self._session_factory() as session:
+            res = await session.execute(
+                select(WorkflowRun).where(
+                    WorkflowRun.id == run_id,
+                    WorkflowRun.user_id == user_id,
+                )
+            )
+            run = res.scalar_one_or_none()
+            if run is None:
+                return None
+
+            try:
+                events = json.loads(run.step_events_json) if run.step_events_json else []
+            except (json.JSONDecodeError, TypeError):
+                events = []
+
+            now = datetime.now(timezone.utc)
+            events.append(
+                {
+                    "step": run.current_step,
+                    "event": status,
+                    "timestamp": now.isoformat(),
+                }
+            )
+            run.status = status
+            run.completed_at = now
+            run.step_events_json = json.dumps(events)
+            await session.commit()
+            await session.refresh(run)
+            return self._run_to_data(run)
+
+    @staticmethod
+    def _run_to_data(run: WorkflowRun) -> WorkflowRunData:
+        """Convert WorkflowRun ORM instance to WorkflowRunData."""
+        try:
+            events = json.loads(run.step_events_json) if run.step_events_json else []
+        except (json.JSONDecodeError, TypeError):
+            events = []
+
+        return WorkflowRunData(
+            id=str(run.id),
+            workflow_id=str(run.workflow_id),
+            user_id=str(run.user_id),
+            case_id=run.case_id,
+            session_id=run.session_id,
+            status=run.status,
+            current_step=run.current_step,
+            step_events=events,
+            started_at=run.started_at.isoformat() if run.started_at else "",
+            completed_at=run.completed_at.isoformat() if run.completed_at else None,
         )
