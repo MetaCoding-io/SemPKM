@@ -59,7 +59,7 @@
     font-variant-numeric: tabular-nums;
 }
 .perf-table tr:hover {
-    background: var(--color-surface-hover, rgba(0,0,0,0.02));
+    background: var(--color-surface-hover);
 }
 .perf-empty {
     text-align: center;
@@ -72,9 +72,302 @@
 {% block title %}SemPKM - Performance Dashboard{% endblock %}
 
 {% block content %}
+<style>
+.resource-section {
+    margin-bottom: 1.75rem;
+}
+.resource-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.75rem;
+}
+.resource-section-title-group {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+.resource-section-title {
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--color-text);
+}
+.resource-section-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+.resource-headroom-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding: 0.75rem 1rem;
+    margin-bottom: 1rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-warning-border);
+    background: var(--color-warning-bg);
+    color: var(--color-warning-text);
+    font-size: 0.875rem;
+}
+.resource-gauges-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1rem;
+}
+.resource-gauge-card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: 1rem 1.25rem;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+.resource-gauge-card--warning {
+    border-color: var(--color-warning-border);
+}
+.resource-gauge-card--critical {
+    border-color: var(--color-error-border);
+}
+.resource-gauge-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+.resource-gauge-title {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--color-text);
+    margin: 0;
+}
+.resource-gauge-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+.resource-source-pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    font-size: 0.72rem;
+    font-weight: 600;
+    background: var(--color-surface-recessed);
+    color: var(--color-text-muted);
+    border: 1px solid var(--color-border-subtle);
+}
+.resource-status-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+.resource-status-badge--ok {
+    background: var(--color-success-bg);
+    color: var(--color-success-text);
+    border: 1px solid var(--color-success-border);
+}
+.resource-status-badge--warning {
+    background: var(--color-warning-bg);
+    color: var(--color-warning-text);
+    border: 1px solid var(--color-warning-border);
+}
+.resource-status-badge--critical {
+    background: var(--color-error-bg);
+    color: var(--color-error-text);
+    border: 1px solid var(--color-error-border);
+}
+.resource-gauge-metrics {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+.resource-gauge-percent {
+    font-size: 1.65rem;
+    font-weight: 700;
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+}
+.resource-gauge-capacity {
+    font-size: 0.82rem;
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+}
+.resource-gauge-track {
+    width: 100%;
+    height: 8px;
+    border-radius: var(--radius-pill);
+    background: var(--color-surface-recessed);
+    border: 1px solid var(--color-border-subtle);
+    overflow: hidden;
+}
+.resource-gauge-fill {
+    height: 100%;
+    border-radius: var(--radius-pill);
+    transition: width var(--dur-normal) var(--ease-out);
+}
+.resource-gauge-fill--ok {
+    background: var(--color-success);
+}
+.resource-gauge-fill--warning {
+    background: var(--color-warning);
+}
+.resource-gauge-fill--critical {
+    background: var(--color-danger);
+}
+.resource-gauge-meta {
+    font-size: 0.78rem;
+    color: var(--color-text-muted);
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+}
+.resource-upgrade-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    text-decoration: none;
+}
+</style>
+
 <div class="admin-page">
     <h1>Performance Dashboard</h1>
-    <p class="lead">Endpoint timing percentiles collected in-memory since last restart.</p>
+    <p class="lead">Container resource capacity and endpoint timing percentiles collected in-memory since last restart.</p>
+
+    {% if resources is defined and resources %}
+    <section class="resource-section" data-testid="resource-gauges">
+        <div class="resource-section-header">
+            <div class="resource-section-title-group">
+                <h2 class="resource-section-title">Container &amp; Host Resources</h2>
+            </div>
+            <div class="resource-section-actions">
+                {% if resources.upgrade_url %}
+                <a href="{{ resources.upgrade_url }}"
+                   class="btn btn-primary btn-sm resource-upgrade-cta"
+                   data-testid="resource-upgrade-cta"
+                   target="_blank"
+                   rel="noopener noreferrer">
+                    Request More Headroom (Upgrade CPU / RAM / Storage)
+                </a>
+                {% endif %}
+                <button type="button"
+                        class="btn btn-secondary btn-sm"
+                        hx-get="/admin/performance"
+                        hx-target="#app-content"
+                        hx-swap="innerHTML">
+                    Refresh
+                </button>
+            </div>
+        </div>
+
+        {% if resources.headroom_warning %}
+        <div class="resource-headroom-banner" data-testid="headroom-warning-banner" role="alert">
+            <span>
+                <strong>Headroom Warning:</strong> One or more resources are approaching capacity (&ge; 80%), experiencing memory pressure, or experiencing CPU throttling.
+            </span>
+        </div>
+        {% endif %}
+
+        <div class="resource-gauges-grid">
+            {# CPU Gauge #}
+            <div class="resource-gauge-card resource-gauge-card--{{ resources.cpu.status }}" data-testid="gauge-cpu">
+                <div class="resource-gauge-header">
+                    <h3 class="resource-gauge-title">CPU</h3>
+                    <div class="resource-gauge-badges">
+                        <span class="resource-source-pill" data-testid="gauge-cpu-source">{{ "cgroup v2" if resources.cpu.source == "cgroup_v2" else "host" }}</span>
+                        <span class="resource-status-badge resource-status-badge--{{ resources.cpu.status }}" data-testid="gauge-cpu-status">{{ resources.cpu.status }}</span>
+                    </div>
+                </div>
+                <div class="resource-gauge-metrics">
+                    <span class="resource-gauge-percent" data-testid="gauge-cpu-percent">{{ resources.cpu.percent }}%</span>
+                    <span class="resource-gauge-capacity">{{ resources.cpu.allocated_display }}</span>
+                </div>
+                <div class="resource-gauge-track"
+                     role="progressbar"
+                     aria-label="CPU utilization"
+                     aria-valuenow="{{ resources.cpu.percent }}"
+                     aria-valuemin="0"
+                     aria-valuemax="100">
+                    <div class="resource-gauge-fill resource-gauge-fill--{{ resources.cpu.status }}"
+                         style="width: {{ [resources.cpu.percent, 100] | min }}%;"></div>
+                </div>
+                <div class="resource-gauge-meta">
+                    {% if not resources.cpu.sample_ready %}
+                    Initial baseline sample ·
+                    {% endif %}
+                    Throttled: {{ resources.cpu.nr_throttled }} / {{ resources.cpu.nr_periods }} periods ({{ resources.cpu.throttle_ratio_percent }}%)
+                </div>
+            </div>
+
+            {# Memory Gauge #}
+            <div class="resource-gauge-card resource-gauge-card--{{ resources.memory.status }}" data-testid="gauge-memory">
+                <div class="resource-gauge-header">
+                    <h3 class="resource-gauge-title">Memory</h3>
+                    <div class="resource-gauge-badges">
+                        <span class="resource-source-pill" data-testid="gauge-memory-source">{{ "cgroup v2" if resources.memory.source == "cgroup_v2" else "host" }}</span>
+                        <span class="resource-status-badge resource-status-badge--{{ resources.memory.status }}" data-testid="gauge-memory-status">{{ resources.memory.status }}</span>
+                    </div>
+                </div>
+                <div class="resource-gauge-metrics">
+                    <span class="resource-gauge-percent" data-testid="gauge-memory-percent">{{ resources.memory.percent }}%</span>
+                    <span class="resource-gauge-capacity">{{ resources.memory.used_display }} / {{ resources.memory.limit_display }}</span>
+                </div>
+                <div class="resource-gauge-track"
+                     role="progressbar"
+                     aria-label="Memory utilization"
+                     aria-valuenow="{{ resources.memory.percent }}"
+                     aria-valuemin="0"
+                     aria-valuemax="100">
+                    <div class="resource-gauge-fill resource-gauge-fill--{{ resources.memory.status }}"
+                         style="width: {{ [resources.memory.percent, 100] | min }}%;"></div>
+                </div>
+                <div class="resource-gauge-meta">
+                    OOM kills: {{ resources.memory.events.oom_kill }} · High events: {{ resources.memory.events.high }}
+                </div>
+            </div>
+
+            {# Storage Gauge #}
+            <div class="resource-gauge-card resource-gauge-card--{{ resources.storage.status }}" data-testid="gauge-storage">
+                <div class="resource-gauge-header">
+                    <h3 class="resource-gauge-title">Storage</h3>
+                    <div class="resource-gauge-badges">
+                        <span class="resource-source-pill" data-testid="gauge-storage-source">data volume</span>
+                        <span class="resource-status-badge resource-status-badge--{{ resources.storage.status }}" data-testid="gauge-storage-status">{{ resources.storage.status }}</span>
+                    </div>
+                </div>
+                <div class="resource-gauge-metrics">
+                    <span class="resource-gauge-percent" data-testid="gauge-storage-percent">{{ resources.storage.percent }}%</span>
+                    <span class="resource-gauge-capacity">{{ resources.storage.used_display }} / {{ resources.storage.total_display }} ({{ resources.storage.avail_display }} free)</span>
+                </div>
+                <div class="resource-gauge-track"
+                     role="progressbar"
+                     aria-label="Storage utilization"
+                     aria-valuenow="{{ resources.storage.percent }}"
+                     aria-valuemin="0"
+                     aria-valuemax="100">
+                    <div class="resource-gauge-fill resource-gauge-fill--{{ resources.storage.status }}"
+                         style="width: {{ [resources.storage.percent, 100] | min }}%;"></div>
+                </div>
+                <div class="resource-gauge-meta">
+                    SQLite: {{ resources.storage.sqlite_display }} · Apps: {{ resources.storage.apps_display }}{% if resources.storage.triples_count is not none %} · Triples: {{ "{:,}".format(resources.storage.triples_count) }}{% endif %}
+                </div>
+            </div>
+        </div>
+    </section>
+    {% endif %}
 
     <div class="perf-stats-row">
         <div class="perf-stat-card">
