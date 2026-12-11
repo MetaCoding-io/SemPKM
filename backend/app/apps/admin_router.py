@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from urllib.parse import quote_plus
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -256,23 +257,64 @@ async def admin_app_detail(
 async def admin_apps_install(
     request: Request,
     user: User = Depends(require_role("owner")),
-    app_path: str = Form(...),
+    app_path: str = Form(""),
 ):
-    """Install an app from a filesystem path and redirect to list."""
+    """Install an app from a contained apps directory path or slug and redirect to list."""
     app_manager = request.app.state.app_manager
+    sanitized_input = app_path.replace("\r", "").replace("\n", "")[:200]
     try:
-        result = await app_manager.install(Path(app_path))
-        logger.info(
-            "App installed: %s (by user %s)", result.get("app_id", app_path), user.email
+        contained_dir = app_manager.resolve_contained_app_dir(app_path)
+    except ValueError as exc:
+        logger.warning(
+            "Security warning: blocked app install outside apps directory "
+            "(user=%s, input=%r, reason=%s)",
+            user.email,
+            sanitized_input,
+            exc,
+        )
+        error_msg = quote_plus(
+            "Invalid app path: app must reside directly inside the apps directory"
         )
         return RedirectResponse(
-            url=f"/admin/apps?success=App+installed+successfully",
+            url=f"/admin/apps?error={error_msg}",
             status_code=303,
         )
-    except (ValueError, RuntimeError) as exc:
-        logger.warning("App install failed for path '%s': %s", app_path, exc)
+
+    try:
+        result = await app_manager.install(contained_dir)
+        logger.info(
+            "App installed: %s (by user %s)",
+            result.get("app_id", contained_dir.name),
+            user.email,
+        )
         return RedirectResponse(
-            url=f"/admin/apps?error={exc}",
+            url="/admin/apps?success=App+installed+successfully",
+            status_code=303,
+        )
+    except ValueError as exc:
+        logger.warning(
+            "App install rejected (user=%s, input=%r, reason=%s)",
+            user.email,
+            sanitized_input,
+            exc,
+        )
+        error_msg = quote_plus(
+            "Invalid app path: app must reside directly inside the apps directory"
+        )
+        return RedirectResponse(
+            url=f"/admin/apps?error={error_msg}",
+            status_code=303,
+        )
+    except RuntimeError as exc:
+        logger.warning(
+            "App install failed (user=%s, app=%s): %s",
+            user.email,
+            contained_dir.name,
+            exc,
+        )
+        error_msg = quote_plus("App install failed. Check server logs for details.")
+        return RedirectResponse(
+            url=f"/admin/apps?error={error_msg}",
             status_code=303,
         )
 
