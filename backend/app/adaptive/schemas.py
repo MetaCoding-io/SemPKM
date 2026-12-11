@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class OracleIssueSchema(BaseModel):
@@ -118,6 +118,19 @@ class CreateProposalRequest(BaseModel):
     label: str | None = None
     conversation_id: str | None = None
     dry_run: bool = True
+
+    @field_validator("prompt")
+    @classmethod
+    def _reject_whitespace_only_prompt(cls, v: str) -> str:
+        if v is not None and not v.strip():
+            raise ValueError("prompt must not be empty or whitespace-only")
+        return v
+
+    @model_validator(mode="after")
+    def _require_prompt_or_spec(self) -> "CreateProposalRequest":
+        if not self.prompt.strip() and not self.spec and not self.view:
+            raise ValueError("Either prompt or spec/view must be provided")
+        return self
 
 
 class RefineProposalRequest(BaseModel):

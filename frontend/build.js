@@ -473,6 +473,7 @@ async function build() {
     'canvas-promote.js',
     'canvas-convo.js',
     'canvas-interop.js',
+    'canvas-craft.js',
     'canvas-engine.js',
   ];
 

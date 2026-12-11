@@ -166,7 +166,13 @@ async def _is_federation_configured(client, user: User | None) -> bool:
     sparql = """ASK {
   { GRAPH <urn:sempkm:federation> { ?s ?p ?o } }
   UNION
-  { GRAPH <urn:sempkm:inbox> { ?n ?np ?no } }
+  {
+    SELECT ?n WHERE {
+      GRAPH ?inbox_g { ?n ?np ?no }
+      FILTER(STRSTARTS(STR(?inbox_g), "urn:sempkm:inbox"))
+    }
+    LIMIT 1
+  }
 }"""
     try:
         res = await client.query(sparql)

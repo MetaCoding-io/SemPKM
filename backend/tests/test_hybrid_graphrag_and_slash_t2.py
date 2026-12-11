@@ -13,13 +13,14 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.auth.dependencies import get_current_user_or_api
 from app.auth.models import InstanceConfig, User
+from app.commands.exceptions import CommandError
 from app.db.base import Base
 from app.db.session import get_db_session
 from app.dependencies import (
@@ -542,6 +543,32 @@ class TestRrfAndAskEndpoints:
                 kinds = {p["kind"] for p in proposals}
                 assert "task" in kinds
                 assert "claim" in kinds
+
+                # Whitespace-only query / text validation returns 422
+                for path in ("/api/rag/ask", "/api/ask"):
+                    ws_ask = await ac.post(path, json={"query": "   \t\n  "})
+                    assert ws_ask.status_code == 422
+
+                ws_sum = await ac.post("/api/rag/summarize", json={"text": "  \n\t "})
+                assert ws_sum.status_code == 422
+
+                ws_ext = await ac.post("/api/rag/extract", json={"text": "   "})
+                assert ws_ext.status_code == 422
+
+                # Malformed iri without q returns empty neighbors immediately
+                bad_nb = await ac.get(
+                    "/api/rag/neighbors",
+                    params={"iri": "not-a-valid-iri"},
+                )
+                assert bad_nb.status_code == 200
+                assert bad_nb.json()["neighbors"] == []
+
+                bad_nb_ws_q = await ac.get(
+                    "/api/rag/neighbors",
+                    params={"iri": "malformed/iri", "q": "   "},
+                )
+                assert bad_nb_ws_q.status_code == 200
+                assert bad_nb_ws_q.json()["neighbors"] == []
         finally:
             await engine.dispose()
 
@@ -631,6 +658,87 @@ class TestProactiveGardening:
                 )
                 assert rescan.status_code == 200
                 assert rescan.json()["created"] == 0
+        finally:
+            await engine.dispose()
+
+    @pytest.mark.asyncio
+    async def test_gardening_approve_rejects_guest_and_missing_scope_and_handles_command_error(self):
+        engine, factory = await _make_sqlite_session()
+        client = _make_mock_triplestore({})
+        sug_id = uuid.uuid4()
+
+        try:
+            # 1. Guest role is rejected with 403
+            guest_user = _make_user(role="guest")
+            guest_app = _build_test_app(
+                user=guest_user,
+                triplestore_client=client,
+                db_factory=factory,
+            )
+            async with AsyncClient(
+                transport=ASGITransport(app=guest_app), base_url="http://test"
+            ) as ac:
+                resp = await ac.post(f"/api/rag/gardening/{sug_id}/approve")
+                assert resp.status_code == 403
+
+            # 2. Bearer token missing commands:execute scope is rejected with 403
+            member_user = _make_user(role="member")
+            scope_app = _build_test_app(
+                user=member_user,
+                triplestore_client=client,
+                db_factory=factory,
+            )
+
+            def _bearer_without_commands_scope(request: Request) -> User:
+                request.state.auth_method = "bearer"
+                request.state.api_token_scopes = {"sparql:read"}
+                request.state.api_token_id = "test-readonly-token"
+                return member_user
+
+            scope_app.dependency_overrides[get_current_user_or_api] = (
+                _bearer_without_commands_scope
+            )
+            async with AsyncClient(
+                transport=ASGITransport(app=scope_app), base_url="http://test"
+            ) as ac:
+                resp = await ac.post(f"/api/rag/gardening/{sug_id}/approve")
+                assert resp.status_code == 403
+                assert "commands:execute" in resp.json()["detail"]
+
+            # 3. CommandError during approve returns 400 cleanly instead of 500
+            owner_user = _make_user(role="owner")
+            async with factory() as db:
+                db.add(
+                    GardeningSuggestion(
+                        id=sug_id,
+                        user_id=owner_user.id,
+                        source_iri="urn:sempkm:data:note-a",
+                        target_iri="urn:sempkm:data:note-b",
+                        suggestion_kind="link",
+                        predicate_iri="http://purl.org/dc/terms/relation",
+                        suggested_value="Note B",
+                        score=0.9,
+                        rationale="test",
+                        status="pending",
+                    )
+                )
+                await db.commit()
+
+            err_app = _build_test_app(
+                user=owner_user,
+                triplestore_client=client,
+                db_factory=factory,
+            )
+            with patch(
+                "app.rag.gardening.dispatch",
+                new=AsyncMock(side_effect=CommandError("Invalid target IRI")),
+            ):
+                async with AsyncClient(
+                    transport=ASGITransport(app=err_app), base_url="http://test"
+                ) as ac:
+                    resp = await ac.post(f"/api/rag/gardening/{sug_id}/approve")
+                    assert resp.status_code == 400
+                    assert "Invalid target IRI" in resp.json()["detail"]
         finally:
             await engine.dispose()
 

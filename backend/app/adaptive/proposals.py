@@ -31,6 +31,7 @@ import json
 import logging
 import re
 import uuid
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -58,9 +59,92 @@ logger = logging.getLogger(__name__)
 
 _PROPOSAL_KEY_PREFIX = "adaptive.proposal."
 _DISMISSED_SUGGESTIONS_KEY = "adaptive.suggestions.dismissed"
+_MAX_PROPOSAL_CACHE_SIZE = 500
+_MAX_USER_SETTING_BYTES = 4096
 
 # Process-local cache paired with UserSetting persistence when session_factory is present
-_PROPOSAL_CACHE: dict[str, dict[str, Any]] = {}
+_PROPOSAL_CACHE: OrderedDict[str, dict[str, Any]] = OrderedDict()
+
+
+def _cache_proposal(proposal_id: str, data: dict[str, Any]) -> None:
+    """Insert or refresh *proposal_id* in bounded LRU _PROPOSAL_CACHE."""
+    if proposal_id in _PROPOSAL_CACHE:
+        _PROPOSAL_CACHE.move_to_end(proposal_id)
+    _PROPOSAL_CACHE[proposal_id] = data
+    while len(_PROPOSAL_CACHE) > _MAX_PROPOSAL_CACHE_SIZE:
+        _PROPOSAL_CACHE.popitem(last=False)
+
+
+def _serialize_proposal_for_setting(
+    data: dict[str, Any], *, max_bytes: int = _MAX_USER_SETTING_BYTES
+) -> str:
+    """Serialize proposal dict to valid JSON fitting within *max_bytes*."""
+
+    def _fits(s: str) -> bool:
+        return len(s.encode("utf-8")) <= max_bytes and len(s) <= max_bytes
+
+    compact = dict(data)
+    compact["preview_rows"] = (data.get("preview_rows") or [])[:12]
+    raw = json.dumps(compact, ensure_ascii=False)
+    if _fits(raw):
+        return raw
+
+    # Step 1: drop preview_rows and trim history
+    compact["preview_rows"] = []
+    compact["history"] = (data.get("history") or [])[-5:]
+    raw = json.dumps(compact, ensure_ascii=False)
+    if _fits(raw):
+        return raw
+
+    # Step 2: drop history, preview_columns, and trim evidence_event_iris
+    compact["history"] = []
+    compact["preview_columns"] = []
+    compact["evidence_event_iris"] = (data.get("evidence_event_iris") or [])[:5]
+    raw = json.dumps(compact, ensure_ascii=False)
+    if _fits(raw):
+        return raw
+
+    # Step 3: drop verbose oracle report & semantic_gaps, trim plain_language_reading & prompt
+    compact["oracle"] = None
+    compact["semantic_gaps"] = []
+    reading = str(compact.get("plain_language_reading") or "")
+    if len(reading) > 240:
+        compact["plain_language_reading"] = reading[:237] + "..."
+    prompt_txt = str(compact.get("prompt") or "")
+    if len(prompt_txt) > 300:
+        compact["prompt"] = prompt_txt[:297] + "..."
+    raw = json.dumps(compact, ensure_ascii=False)
+    if _fits(raw):
+        return raw
+
+    # Step 4: compact JSON separators & drop remaining non-essential preview text
+    compact["plain_language_reading"] = ""
+    compact["evidence_event_iris"] = []
+    compact["prompt"] = str(compact.get("prompt") or "")[:120]
+    if isinstance(compact.get("refusal_reason"), str) and len(compact["refusal_reason"]) > 240:
+        compact["refusal_reason"] = compact["refusal_reason"][:237] + "..."
+    if isinstance(compact.get("clarify_question"), str) and len(compact["clarify_question"]) > 200:
+        compact["clarify_question"] = compact["clarify_question"][:197] + "..."
+    raw = json.dumps(compact, ensure_ascii=False, separators=(",", ":"))
+    if _fits(raw):
+        return raw
+
+    # Step 5: drop prompt & remaining non-essential clarify/fallback metadata
+    compact["prompt"] = ""
+    compact["clarify_chips"] = (compact.get("clarify_chips") or [])[:2]
+    raw = json.dumps(compact, ensure_ascii=False, separators=(",", ":"))
+    if _fits(raw):
+        return raw
+
+    compact["clarify_chips"] = []
+    compact["fallback_view"] = None
+    raw = json.dumps(compact, ensure_ascii=False, separators=(",", ":"))
+    if _fits(raw):
+        return raw
+
+    raise ValueError(
+        f"Serialized proposal '{data.get('proposal_id', '')}' exceeds {max_bytes} bytes after trimming"
+    )
 
 _CLASS_ALIASES: dict[str, tuple[str, ...]] = {
     "people": ("contact", "person"),
@@ -423,18 +507,11 @@ class ProposalService:
     async def _save_proposal(self, rec: ProposalRecord) -> None:
         rec.updated_at = datetime.now(timezone.utc).isoformat()
         data = rec.to_dict()
-        _PROPOSAL_CACHE[rec.proposal_id] = data
+        _cache_proposal(rec.proposal_id, data)
         if self._session_factory is None:
             return
+        raw = _serialize_proposal_for_setting(data, max_bytes=_MAX_USER_SETTING_BYTES)
         try:
-            # Trim preview_rows before persisting to UserSetting to stay comfortably compact
-            compact = dict(data)
-            compact["preview_rows"] = (data.get("preview_rows") or [])[:12]
-            raw = json.dumps(compact)
-            if len(raw) > 3900:
-                compact["preview_rows"] = []
-                compact["history"] = (data.get("history") or [])[-5:]
-                raw = json.dumps(compact)
             key = f"{_PROPOSAL_KEY_PREFIX}{rec.proposal_id}"
             uid = uuid.UUID(rec.user_id)
             async with self._session_factory() as session:
@@ -446,9 +523,9 @@ class ProposalService:
                 )
                 row = res.scalar_one_or_none()
                 if row is None:
-                    session.add(UserSetting(user_id=uid, key=key, value=raw[:4096]))
+                    session.add(UserSetting(user_id=uid, key=key, value=raw))
                 else:
-                    row.value = raw[:4096]
+                    row.value = raw
                 await session.commit()
         except Exception:
             logger.warning("Failed persisting proposal %s to UserSetting", rec.proposal_id, exc_info=True)
@@ -458,6 +535,7 @@ class ProposalService:
         if cached is not None:
             if cached.get("user_id") != str(user_id):
                 raise ProvenanceAccessError("Proposal is owned by another user")
+            _PROPOSAL_CACHE.move_to_end(proposal_id)
             return ProposalRecord.from_dict(cached)
 
         if self._session_factory is None:
@@ -474,7 +552,7 @@ class ProposalService:
             if row.user_id != user_id:
                 raise ProvenanceAccessError("Proposal is owned by another user")
             data = json.loads(row.value)
-            _PROPOSAL_CACHE[proposal_id] = data
+            _cache_proposal(proposal_id, data)
             return ProposalRecord.from_dict(data)
 
     # ------------------------------------------------------------------
@@ -1435,6 +1513,11 @@ class ProposalService:
         domain_iri = str(sdiff.get("target_class") or "").strip() or None
         prop_type = str(sdiff.get("prop_type") or "datatype")
 
+        # Validate IRIs unconditionally before calling OntologyService (even if domain_iri is empty)
+        safe_iri(range_iri)
+        if domain_iri:
+            safe_iri(domain_iri)
+
         if self._ontology is None:
             raise RuntimeError("OntologyService is not available")
 
@@ -1600,6 +1683,11 @@ class ProposalService:
 
         if self._session_factory is not None:
             raw = json.dumps(updated)
+            while len(raw.encode("utf-8")) > _MAX_USER_SETTING_BYTES and len(updated) > 1:
+                updated.pop(0)
+                raw = json.dumps(updated)
+            if len(raw.encode("utf-8")) > _MAX_USER_SETTING_BYTES:
+                raise ValueError("Dismissed suggestion payload exceeds storage limit")
             async with self._session_factory() as session:
                 res = await session.execute(
                     select(UserSetting).where(
@@ -1613,11 +1701,11 @@ class ProposalService:
                         UserSetting(
                             user_id=user_id,
                             key=_DISMISSED_SUGGESTIONS_KEY,
-                            value=raw[:4096],
+                            value=raw,
                         )
                     )
                 else:
-                    row.value = raw[:4096]
+                    row.value = raw
                 await session.commit()
         return updated
 
@@ -1627,6 +1715,9 @@ class ProposalService:
         updated = [d for d in existing if d.get("id") != suggestion_id]
         if self._session_factory is not None:
             raw = json.dumps(updated)
+            while len(raw.encode("utf-8")) > _MAX_USER_SETTING_BYTES and len(updated) > 1:
+                updated.pop(0)
+                raw = json.dumps(updated)
             async with self._session_factory() as session:
                 res = await session.execute(
                     select(UserSetting).where(
@@ -1636,7 +1727,7 @@ class ProposalService:
                 )
                 row = res.scalar_one_or_none()
                 if row is not None:
-                    row.value = raw[:4096]
+                    row.value = raw
                     await session.commit()
         return updated
 

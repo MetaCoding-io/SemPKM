@@ -269,6 +269,50 @@ test.describe('Spatial Canvas v3.0 Craft', () => {
     await ownerPage.locator('.spatial-frame[data-frame-id="fr-1"] .spatial-frame-collapse-btn').click();
     await expect(ownerPage.locator('.spatial-node[data-node-id="fn-1"]')).not.toHaveClass(/is-branch-hidden/);
 
+    // Right-click on frame -> frame context menu opens cleanly with zero console/page errors
+    const ctxConsoleErrors: string[] = [];
+    const onConsole = (msg: any) => {
+      if (msg.type() === 'error') ctxConsoleErrors.push(msg.text());
+    };
+    ownerPage.on('console', onConsole);
+
+    const frameHeaderEl = ownerPage.locator('.spatial-frame[data-frame-id="fr-1"] .spatial-frame-header');
+    const fhBox = await frameHeaderEl.boundingBox();
+    expect(fhBox).not.toBeNull();
+    await ownerPage.mouse.click(fhBox!.x + fhBox!.width / 2, fhBox!.y + fhBox!.height / 2, { button: 'right' });
+    const frameCtxMenu = ownerPage.locator('.spatial-context-menu');
+    await expect(frameCtxMenu).toBeVisible();
+    await expect(frameCtxMenu.locator('[data-ctx-op="frame-rename"]')).toBeVisible();
+    await ownerPage.keyboard.press('Escape');
+    await expect(frameCtxMenu).toHaveCount(0);
+
+    // Right-click on empty canvas -> click "New Draft Card Here" -> valid finite coordinates
+    const vpBox = await ownerPage.locator('.spatial-canvas-viewport').boundingBox();
+    expect(vpBox).not.toBeNull();
+    const emptyX = vpBox!.x + vpBox!.width - 120;
+    const emptyY = vpBox!.y + vpBox!.height - 120;
+    const nodeCountBeforeDraft = await ownerPage.evaluate(
+      () => (window as any).SemPKMCanvas.exportState().nodes.length,
+    );
+    await ownerPage.mouse.click(emptyX, emptyY, { button: 'right' });
+    const canvasCtxMenu = ownerPage.locator('.spatial-context-menu');
+    await expect(canvasCtxMenu).toBeVisible();
+    await canvasCtxMenu.getByText('New Draft Card Here').click();
+    await expect.poll(async () => {
+      return await ownerPage.evaluate(
+        () => (window as any).SemPKMCanvas.exportState().nodes.length,
+      );
+    }).toBe(nodeCountBeforeDraft + 1);
+    const createdDraft = await ownerPage.evaluate(() => {
+      const nodes = (window as any).SemPKMCanvas.exportState().nodes;
+      return nodes[nodes.length - 1];
+    });
+    expect(Number.isFinite(createdDraft.x)).toBe(true);
+    expect(Number.isFinite(createdDraft.y)).toBe(true);
+    await ownerPage.keyboard.press('Escape');
+    ownerPage.off('console', onConsole);
+    expect(ctxConsoleErrors).toEqual([]);
+
     // Ctrl+F Find bar & Outline panel
     await ownerPage.locator('.spatial-canvas-viewport').focus();
     await ownerPage.keyboard.press('ControlOrMeta+f');

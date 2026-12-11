@@ -587,3 +587,234 @@ def test_copilot_detects_propose_view_and_create_view_blocks():
     assert len(blocks) == 1
     assert blocks[0][0]["action"] == "create_view"
     assert blocks[0][0]["view"]["renderer_type"] == "card"
+
+
+@pytest.mark.asyncio
+async def test_revert_approved_schema_diff_deletes_user_property(db_factory, users):
+    _PROPOSAL_CACHE.clear()
+    u1, _ = users
+    client = FakeTriplestoreClient()
+    holder = {"user": u1}
+    app, _, prov_svc, _ = _build_test_app(db_factory, holder, client)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        r_refuse = await ac.post(
+            "/api/adaptive/proposals",
+            json={
+                "prompt": "now a timeline by date finished",
+                "target_class": "urn:sempkm:model:test:Book",
+            },
+        )
+        assert r_refuse.status_code == 201
+        ref_data = r_refuse.json()
+
+        r_approve = await ac.post(
+            f"/api/adaptive/proposals/{ref_data['proposal_id']}/approve-schema-diff",
+            json={},
+        )
+        assert r_approve.status_code == 200
+        app_data = r_approve.json()
+        prop_iri = app_data["schema_diff"]["created_property_iri"]
+        shape_iri = app_data["schema_diff"]["created_shape_iri"]
+
+    history = await prov_svc.list_history(u1.id)
+    record = next(h for h in history if h.undo_patch.get("op") == "delete_user_property")
+    assert record.reverted_at is None
+
+    updates_before = len(client.updates)
+    outcome = await prov_svc.revert(uuid.UUID(record.id), u1.id)
+    assert outcome is not None
+    reverted, compensating = outcome
+    assert reverted.reverted_at is not None
+    assert compensating.operation == "revert"
+
+    revert_updates = client.updates[updates_before:]
+    assert len(revert_updates) == 3
+    # 1. Remove sh:property blank node on shape_iri with sh:path prop_iri
+    assert f"<{shape_iri}>" in revert_updates[0]
+    assert "http://www.w3.org/ns/shacl#property" in revert_updates[0]
+    assert "http://www.w3.org/ns/shacl#path" in revert_updates[0]
+    assert f"<{prop_iri}>" in revert_updates[0]
+    assert "urn:sempkm:user-types" in revert_updates[0]
+    # 2. Remove <prop_iri> ?p ?o and ?s ?p <prop_iri> from urn:sempkm:user-types
+    assert any(
+        "DELETE WHERE" in u and f"<{prop_iri}> ?p ?o" in u and "urn:sempkm:user-types" in u
+        for u in revert_updates
+    )
+    assert any(
+        "DELETE WHERE" in u and f"?s ?p <{prop_iri}>" in u and "urn:sempkm:user-types" in u
+        for u in revert_updates
+    )
+
+
+@pytest.mark.asyncio
+async def test_unconditional_safe_iri_validation_in_schema_diff_and_oracle(db_factory, users):
+    _PROPOSAL_CACHE.clear()
+    u1, _ = users
+    client = FakeTriplestoreClient()
+    holder = {"user": u1}
+    app, proposal_svc, _, _ = _build_test_app(db_factory, holder, client)
+
+    # Create a schema-diff proposal with empty target_class (domain_iri=None)
+    from app.adaptive.proposals import ProposalRecord
+
+    pid = "unsafe-iri-test"
+    rec = ProposalRecord(
+        proposal_id=pid,
+        user_id=str(u1.id),
+        prompt="test",
+        outcome="refusal_with_schema_diff",
+        status="refused",
+        schema_diff={
+            "target_class": "",
+            "property_name": "Custom Field",
+            "prop_type": "datatype",
+            "datatype_iri": "http://www.w3.org/2001/XMLSchema#string",
+        },
+    )
+    await proposal_svc._save_proposal(rec)
+
+    # Injecting invalid datatype_iri must raise ValueError (HTTP 400) BEFORE OntologyService runs
+    updates_before = len(client.updates)
+    with pytest.raises(ValueError):
+        await proposal_svc.approve_schema_diff(
+            proposal_id=pid,
+            user_id=u1.id,
+            datatype_iri="http://evil.example/x> . } ; DROP ALL ; #",
+        )
+    assert len(client.updates) == updates_before
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        r_bad = await ac.post(
+            f"/api/adaptive/proposals/{pid}/approve-schema-diff",
+            json={"datatype_iri": "not-a-valid-iri"},
+        )
+        assert r_bad.status_code == 400
+    assert len(client.updates) == updates_before
+
+    # Oracle _detect_missing_optional_joins must validate effective_target_class with safe_iri
+    recorded_queries: list[str] = []
+
+    class SpyClient:
+        async def query(self, sparql: str) -> dict:
+            recorded_queries.append(sparql)
+            return {"results": {"bindings": []}}
+
+    oracle = SpecOracle(triplestore_client=SpyClient())
+    res = await oracle.validate_view_spec(
+        {
+            "label": "Test",
+            "target_class": "http://evil.example/Class> . } ; SELECT * WHERE { ?x ?y ?z",
+            "renderer_type": "table",
+            "columns": ["title"],
+            "sparql_query": "SELECT ?s ?title WHERE { ?s <http://purl.org/dc/terms/title> ?title . }",
+        },
+        dry_run=False,
+    )
+    assert res is not None
+    assert not any("evil.example" in q for q in recorded_queries)
+
+
+@pytest.mark.asyncio
+async def test_proposal_cache_bound_compact_persistence_and_whitespace_prompt(db_factory, users):
+    from collections import OrderedDict
+    from sqlalchemy import select
+    from app.adaptive.proposals import ProposalRecord, _MAX_PROPOSAL_CACHE_SIZE
+    from app.auth.models import UserSetting
+
+    _PROPOSAL_CACHE.clear()
+    u1, _ = users
+    client = FakeTriplestoreClient()
+    holder = {"user": u1}
+    app, proposal_svc, _, _ = _build_test_app(db_factory, holder, client)
+    factory, _ = db_factory
+
+    # 1. _PROPOSAL_CACHE is a bounded OrderedDict evicting oldest above 500
+    assert isinstance(_PROPOSAL_CACHE, OrderedDict)
+    for i in range(_MAX_PROPOSAL_CACHE_SIZE + 5):
+        await proposal_svc._save_proposal(
+            ProposalRecord(
+                proposal_id=f"p-{i:04d}",
+                user_id=str(u1.id),
+                prompt=f"prompt {i}",
+            )
+        )
+    assert len(_PROPOSAL_CACHE) == _MAX_PROPOSAL_CACHE_SIZE
+    assert "p-0000" not in _PROPOSAL_CACHE
+    assert f"p-{_MAX_PROPOSAL_CACHE_SIZE + 4:04d}" in _PROPOSAL_CACHE
+
+    # 2. _save_proposal trims progressively without mid-JSON slicing
+    huge_rec = ProposalRecord(
+        proposal_id="huge-prop-1",
+        user_id=str(u1.id),
+        prompt="A" * 2000,
+        plain_language_reading="R" * 1000,
+        spec={
+            "label": "Contacts",
+            "renderer_type": "table",
+            "target_class": "urn:sempkm:model:crm:Contact",
+            "columns": ["firstName"],
+            "sparql_query": "SELECT ?s ?firstName WHERE { ?s a <urn:sempkm:model:crm:Contact> . OPTIONAL { ?s <urn:sempkm:model:crm:firstName> ?firstName } }",
+        },
+        preview_rows=[{"s": f"urn:data:{i}", "firstName": "X" * 200} for i in range(25)],
+        history=[{"event": "step", "detail": "H" * 300} for _ in range(15)],
+        oracle={"valid": True, "issues": [{"message": "M" * 400} for _ in range(10)]},
+    )
+    await proposal_svc._save_proposal(huge_rec)
+
+    async with factory() as session:
+        row = (
+            await session.execute(
+                select(UserSetting).where(
+                    UserSetting.user_id == u1.id,
+                    UserSetting.key == "adaptive.proposal.huge-prop-1",
+                )
+            )
+        ).scalar_one()
+        assert len(row.value.encode("utf-8")) <= 4096
+        parsed = json.loads(row.value)
+        assert parsed["proposal_id"] == "huge-prop-1"
+        assert parsed["spec"]["sparql_query"] == huge_rec.spec["sparql_query"]
+
+    _PROPOSAL_CACHE.clear()
+    loaded = await proposal_svc.get_proposal("huge-prop-1", u1.id)
+    assert loaded is not None
+    assert loaded.spec is not None
+    assert loaded.spec["sparql_query"] == huge_rec.spec["sparql_query"]
+
+    # If still > 4096 bytes even after trimming non-essential fields, ValueError is raised
+    impossible_rec = ProposalRecord(
+        proposal_id="impossible-prop",
+        user_id=str(u1.id),
+        prompt="valid prompt",
+        spec={
+            "label": "Huge",
+            "renderer_type": "table",
+            "sparql_query": "SELECT ?s WHERE { ?s ?p ?o . # " + ("x" * 5000) + "\n}",
+        },
+    )
+    with pytest.raises(ValueError):
+        await proposal_svc._save_proposal(impossible_rec)
+
+    # 3. Whitespace-only or empty prompt rejected with HTTP 422
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        r_ws = await ac.post("/api/adaptive/proposals", json={"prompt": "   \t\n  "})
+        assert r_ws.status_code == 422
+        r_empty = await ac.post("/api/adaptive/proposals", json={"prompt": ""})
+        assert r_empty.status_code == 422
+        r_blank_body = await ac.post("/api/adaptive/proposals", json={})
+        assert r_blank_body.status_code == 422
+        # Explicit spec without prompt remains valid
+        r_spec = await ac.post(
+            "/api/adaptive/proposals",
+            json={
+                "spec": {
+                    "label": "Explicit Contacts",
+                    "target_class": "urn:sempkm:model:crm:Contact",
+                    "renderer_type": "table",
+                    "columns": ["firstName"],
+                    "sparql_query": "SELECT ?s ?firstName WHERE { ?s a <urn:sempkm:model:crm:Contact> . OPTIONAL { ?s <urn:sempkm:model:crm:firstName> ?firstName } }",
+                }
+            },
+        )
+        assert r_spec.status_code == 201

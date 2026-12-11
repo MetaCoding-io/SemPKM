@@ -1094,7 +1094,20 @@
     return popover;
   }
 
-  function hideEdgeOnCanvas(state, stateMod, edge, ctx) {
+  function resolveEdgeArg(state, edgeOrId) {
+    if (!state || !edgeOrId) return null;
+    if (typeof edgeOrId === 'string') {
+      var list = Array.isArray(state.edges) ? state.edges : [];
+      for (var i = 0; i < list.length; i++) {
+        if (list[i] && list[i].id === edgeOrId) return list[i];
+      }
+      return null;
+    }
+    return edgeOrId;
+  }
+
+  function hideEdgeOnCanvas(state, stateMod, edgeOrId, ctx) {
+    var edge = resolveEdgeArg(state, edgeOrId);
     if (!state || !edge) return false;
     if (typeof stateMod.hideEdge === 'function') {
       stateMod.hideEdge(state, edge);
@@ -1108,7 +1121,8 @@
     return true;
   }
 
-  function deleteEdgeFromGraph(state, stateMod, edge, ctx) {
+  function deleteEdgeFromGraph(state, stateMod, edgeOrId, ctx) {
+    var edge = resolveEdgeArg(state, edgeOrId);
     if (!state || !edge || !edge.predicate) return Promise.resolve(false);
     return getApiFetch()('/browser/edge/delete', {
       method: 'POST',
@@ -1449,8 +1463,14 @@
         return;
       }
 
-      var wx = targetInfo.worldX;
-      var wy = targetInfo.worldY;
+      var rawWx = (targetInfo && targetInfo.worldPos && typeof targetInfo.worldPos.x === 'number')
+        ? targetInfo.worldPos.x
+        : (targetInfo ? targetInfo.worldX : undefined);
+      var rawWy = (targetInfo && targetInfo.worldPos && typeof targetInfo.worldPos.y === 'number')
+        ? targetInfo.worldPos.y
+        : (targetInfo ? targetInfo.worldY : undefined);
+      var wx = (typeof rawWx === 'number' && isFinite(rawWx)) ? rawWx : 0;
+      var wy = (typeof rawWy === 'number' && isFinite(rawWy)) ? rawWy : 0;
       if (op === 'canvas-draft' && ctx.createDraft) ctx.createDraft({ x: wx - 130, y: wy - 44 });
       else if (op === 'canvas-sticky' && ctx.createSticky) ctx.createSticky({ x: wx - 130, y: wy - 44 });
       else if (op === 'canvas-convo' && ctx.createAiConvo) ctx.createAiConvo({ x: wx - 170, y: wy - 120 });

@@ -9,8 +9,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.dependencies import get_current_user_or_api
+from app.auth.dependencies import (
+    get_current_user_or_api,
+    require_role_or_api,
+    scope_required,
+)
 from app.auth.models import User
+from app.commands.exceptions import CommandError
 from app.db.session import get_db_session
 from app.dependencies import (
     get_label_service,
@@ -355,11 +360,12 @@ async def scan_gardening_suggestions(
 @router.post(
     "/rag/gardening/{suggestion_id}/approve",
     response_model=GardeningActionResponse,
+    dependencies=[Depends(scope_required("commands:execute"))],
 )
 async def approve_gardening_suggestion(
     request: Request,
     suggestion_id: UUID,
-    user: User = Depends(get_current_user_or_api),
+    user: User = Depends(require_role_or_api("owner", "member")),
     db: AsyncSession = Depends(get_db_session),
     client: TriplestoreClient = Depends(get_triplestore_client),
     validation_queue: AsyncValidationQueue = Depends(get_validation_queue),
@@ -379,6 +385,8 @@ async def approve_gardening_suggestion(
         )
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except CommandError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return GardeningActionResponse(**res)

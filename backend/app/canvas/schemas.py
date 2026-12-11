@@ -1,8 +1,9 @@
 """Pydantic schemas for Spatial Canvas persistence and enrichment endpoints."""
 
+import json
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class CanvasViewport(BaseModel):
@@ -469,7 +470,25 @@ class JsonCanvasImportResponse(BaseModel):
     frame_count: int = 0
 
 
+MAX_SHELF_PAYLOAD_BYTES = 256 * 1024
+
+
 class CanvasShelfPayload(BaseModel):
     """Cross-Canvas Shelf items staged for reuse across canvases."""
 
     items: list[dict[str, Any]] = Field(default_factory=list, max_length=200)
+
+    @model_validator(mode="after")
+    def validate_serialized_size(self) -> "CanvasShelfPayload":
+        serialized = json.dumps(
+            {"items": self.items},
+            separators=(",", ":"),
+            ensure_ascii=False,
+            default=str,
+        ).encode("utf-8")
+        if len(serialized) > MAX_SHELF_PAYLOAD_BYTES:
+            raise ValueError(
+                f"Shelf payload serialized size ({len(serialized)} bytes) exceeds "
+                f"maximum allowed {MAX_SHELF_PAYLOAD_BYTES} bytes"
+            )
+        return self

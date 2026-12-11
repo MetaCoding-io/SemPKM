@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from jinja2 import Environment, FileSystemLoader
-from rdflib import Graph, Literal, Namespace, URIRef
+from rdflib import Dataset, Graph, Literal, Namespace, URIRef
 from rdflib.namespace import RDF, RDFS, SH, SKOS
 
 from app.browser.workspace import _get_types_with_counts, _is_federation_configured
@@ -261,6 +261,34 @@ class TestB3ConditionalFederationPanels:
 
         active_client = SimpleNamespace(query=AsyncMock(return_value={"boolean": True}))
         assert await _is_federation_configured(active_client, plain_user) is True
+
+    @pytest.mark.asyncio
+    async def test_is_federation_configured_matches_per_notification_inbox_graphs(self):
+        plain_user = SimpleNamespace(webid_published=False, webid_url=None, public_key_pem=None)
+        dataset = Dataset()
+        captured_queries: list[str] = []
+
+        async def run_query(sparql: str):
+            captured_queries.append(sparql)
+            return {"boolean": bool(dataset.query(sparql).askAnswer)}
+
+        client = SimpleNamespace(query=AsyncMock(side_effect=run_query))
+
+        # Empty dataset (and unrelated graph) -> False
+        dataset.graph(URIRef("urn:sempkm:current")).add(
+            (URIRef("urn:ex:note-1"), RDF.type, URIRef("urn:ex:Note"))
+        )
+        assert await _is_federation_configured(client, plain_user) is False
+
+        # Notification stored in per-notification graph urn:sempkm:inbox:notif-1 -> True
+        notif_graph = URIRef("urn:sempkm:inbox:notif-1")
+        dataset.graph(notif_graph).add(
+            (notif_graph, RDF.type, URIRef("https://www.w3.org/ns/activitystreams#Offer"))
+        )
+        assert await _is_federation_configured(client, plain_user) is True
+        assert captured_queries
+        assert 'STRSTARTS(STR(?inbox_g), "urn:sempkm:inbox")' in captured_queries[-1]
+        assert "LIMIT 1" in captured_queries[-1]
 
     def test_workspace_template_omits_federation_panels_when_unconfigured(self):
         ws_tpl = (TEMPLATES_DIR / "browser" / "workspace.html").read_text(encoding="utf-8")

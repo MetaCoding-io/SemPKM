@@ -26,6 +26,7 @@ from rdflib.plugins.sparql.parser import parseQuery
 from app.dashboard.models import VALID_LAYOUTS
 from app.dashboard.registry import BLOCK_REGISTRY
 from app.rdf.namespaces import COMMON_PREFIXES, GIST_GRAPH, MODELS_GRAPH, USER_TYPES_GRAPH
+from app.sparql.builder import safe_iri
 from app.sparql.client import scope_to_current_graph
 from app.workflow.models import VALID_STEP_TYPES
 
@@ -1188,9 +1189,10 @@ class SpecOracle:
         total_count: int | None = None
         if probe_counts and self._client is not None and effective_target_class:
             try:
+                target_class_n3 = safe_iri(effective_target_class)
                 cnt_q = (
                     f"SELECT (COUNT(DISTINCT ?s) AS ?cnt) WHERE {{ "
-                    f"?s a <{effective_target_class}> . }}"
+                    f"?s a {target_class_n3} . }}"
                 )
                 cnt_res = await self._client.query(scope_to_current_graph(cnt_q))
                 bindings = cnt_res.get("results", {}).get("bindings", [])

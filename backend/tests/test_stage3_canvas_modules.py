@@ -385,6 +385,7 @@ def test_stage3_modules_syntax_and_build_order() -> None:
         "canvas-promote.js",
         "canvas-convo.js",
         "canvas-interop.js",
+        "canvas-craft.js",
         "canvas-engine.js",
     ]
 

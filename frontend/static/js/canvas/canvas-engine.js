@@ -5352,7 +5352,7 @@
       var frameEl = targetEl && targetEl.closest ? targetEl.closest('.spatial-frame') : null;
       if (frameEl) {
         var fid = (frameEl.dataset && frameEl.dataset.frameId) || frameEl.getAttribute('data-frame-id');
-        var frame = fid && framesMod.findFrame ? framesMod.findFrame(state, fid) : null;
+        var frame = fid && stateMod.findFrame ? stateMod.findFrame(state, fid) : null;
         if (frame) {
           craftMod.openContextMenu(state, stateMod, { kind: 'frame', frame: frame }, event.clientX, event.clientY, buildCraftCtx());
           return;
@@ -5360,7 +5360,7 @@
       }
 
       var worldPos = viewportMod.screenToWorld(state, event.clientX, event.clientY);
-      craftMod.openContextMenu(state, stateMod, { kind: 'canvas', worldPos: worldPos }, event.clientX, event.clientY, buildCraftCtx());
+      craftMod.openContextMenu(state, stateMod, { kind: 'canvas', worldX: worldPos.x, worldY: worldPos.y, worldPos: worldPos }, event.clientX, event.clientY, buildCraftCtx());
     }
 
     function onPaste(event) {
@@ -5520,9 +5520,9 @@
         state.edgeLabelPopover.parentNode.removeChild(state.edgeLabelPopover);
         state.edgeLabelPopover = null;
       }
-      if (state.cullingRaf) {
-        try { cancelAnimationFrame(state.cullingRaf); } catch (_) {}
-        state.cullingRaf = null;
+      if (state.cullingRafId !== null && typeof state.cullingRafId !== 'undefined') {
+        try { cancelAnimationFrame(state.cullingRafId); } catch (_) {}
+        state.cullingRafId = null;
       }
       state.editingNodeId = null;
       stateMod.cancelAutoSave(state);
@@ -5635,7 +5635,13 @@
       duplicateSelection: function (opts) { notifyActive(); var m = getCraftMod(); if (m && m.duplicateSelection) return m.duplicateSelection(state, stateMod, buildCraftCtx(), opts); return []; },
       toggleShelf: function () { notifyActive(); var m = getCraftMod(); if (m && m.toggleShelfDrawer) m.toggleShelfDrawer(state, buildCraftCtx()); },
       stageToShelf: function () { notifyActive(); var m = getCraftMod(); if (m && m.stageSelectedToShelf) return m.stageSelectedToShelf(state, stateMod, buildCraftCtx()); return 0; },
-      placeFromShelf: function (shelfId, worldPos) { notifyActive(); var m = getCraftMod(); if (m && m.placeFromShelf) return m.placeFromShelf(state, stateMod, shelfId, buildCraftCtx(), worldPos); return null; },
+      placeFromShelf: function (shelfId, worldPos, wy) {
+        notifyActive();
+        var m = getCraftMod();
+        var pos = (typeof worldPos === 'number' && typeof wy === 'number') ? { x: worldPos, y: wy } : worldPos;
+        if (m && m.placeFromShelf) return m.placeFromShelf(state, stateMod, shelfId, buildCraftCtx(), pos);
+        return null;
+      },
       getShelfItems: function () { var m = getCraftMod(); return (m && m.readShelfFromStorage) ? m.readShelfFromStorage() : []; },
       alignSelection: function (mode) { notifyActive(); var m = getCraftMod(); if (m && m.alignSelection) return m.alignSelection(state, stateMod, mode, buildCraftCtx()); return false; },
       distributeSelection: function (axis) { notifyActive(); var m = getCraftMod(); if (m && m.distributeSelection) return m.distributeSelection(state, stateMod, axis, buildCraftCtx()); return false; },
@@ -5650,8 +5656,20 @@
       zoomToSelection: function () { notifyActive(); var m = getCraftMod(); if (m && m.zoomToSelection) return m.zoomToSelection(state, stateMod, buildCraftCtx()); return false; },
       toggleOutline: function () { notifyActive(); var m = getCraftMod(); if (m && m.toggleOutlinePanel) m.toggleOutlinePanel(state, stateMod, buildCraftCtx()); },
       selectEdge: selectEdge,
-      hideEdgeOnCanvas: function (edge) { notifyActive(); var m = getCraftMod(); if (m && m.hideEdgeOnCanvas) return m.hideEdgeOnCanvas(state, stateMod, edge, buildCraftCtx()); return false; },
-      deleteEdgeFromGraph: function (edge) { notifyActive(); var m = getCraftMod(); if (m && m.deleteEdgeFromGraph) return m.deleteEdgeFromGraph(state, stateMod, edge, buildCraftCtx()); return Promise.resolve(false); },
+      hideEdgeOnCanvas: function (edgeOrId) {
+        notifyActive();
+        var m = getCraftMod();
+        var target = typeof edgeOrId === 'string' ? findEdgeById(edgeOrId) : edgeOrId;
+        if (m && m.hideEdgeOnCanvas && target) return m.hideEdgeOnCanvas(state, stateMod, target, buildCraftCtx());
+        return false;
+      },
+      deleteEdgeFromGraph: function (edgeOrId) {
+        notifyActive();
+        var m = getCraftMod();
+        var target = typeof edgeOrId === 'string' ? findEdgeById(edgeOrId) : edgeOrId;
+        if (m && m.deleteEdgeFromGraph && target) return m.deleteEdgeFromGraph(state, stateMod, target, buildCraftCtx());
+        return Promise.resolve(false);
+      },
       getCullingStats: function () { return state.cullingStats || { totalNodes: state.nodes.length, visibleNodes: state.nodes.length, culledNodes: 0, totalEdges: state.edges.length, visibleEdges: state.edges.length }; },
       destroy: destroy,
       unmount: destroy,

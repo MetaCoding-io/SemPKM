@@ -15,6 +15,7 @@ import uuid
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from pydantic import ValidationError
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -232,6 +233,19 @@ async def test_shelf_api_persists_per_user_and_caps_200() -> None:
             # Schema rejects > 200 items cleanly with 422
             r_over = await client_a.put("/api/canvas/shelf", json={"items": items})
             assert r_over.status_code == 422
+
+            # Schema rejects serialized JSON payloads > 256 KiB cleanly with 422
+            oversized_items = [
+                {
+                    "id": "shelf-huge",
+                    "stagedAt": "2026-12-11T00:00:00Z",
+                    "node": {"id": "n-huge", "title": "Huge", "markdown": "x" * (270 * 1024)},
+                }
+            ]
+            with pytest.raises(ValidationError, match="262144"):
+                CanvasShelfPayload(items=oversized_items)
+            r_huge = await client_a.put("/api/canvas/shelf", json={"items": oversized_items})
+            assert r_huge.status_code == 422
 
             # Direct service save_shelf also caps defensively at 200
             saved_capped = await canvas_svc.save_shelf(user_a.id, items, db)
@@ -757,3 +771,107 @@ console.log(JSON.stringify({
     assert res["domCountAtOrigin"] == res["statsAtOrigin"]["visibleNodes"]
     assert res["domCountAtOrigin"] < 150
     assert res["statsAfterPan"]["culledNodes"] > 700
+
+
+def test_gate2_facade_string_ids_and_context_menu_regressions() -> None:
+    """Regression coverage for public SemPKMCanvas facade args, frame right-click, empty-canvas New Draft Here, and destroy()."""
+    script = CRAFT_HARNESS_JS + r"""
+(async () => {
+const deleteCalls = [];
+global.apiFetch = async (url, opts) => {
+  if (url === '/browser/edge/delete') {
+    deleteCalls.push(JSON.parse(opts.body));
+    return { ok: true, status: 200, json: async () => ({ event_iri: 'urn:sempkm:event:del-facade' }) };
+  }
+  if (url === '/api/canvas/shelf' && opts && opts.method === 'PUT') {
+    return { ok: true, status: 200, json: async () => JSON.parse(opts.body) };
+  }
+  if (url === '/api/canvas/shelf') {
+    return { ok: true, status: 200, json: async () => ({ items: [] }) };
+  }
+  return { ok: true, status: 200, json: async () => ({ sessions: [], active_session_id: null }) };
+};
+
+const host = createCanvasDom('');
+const inst = window.SemPKMCanvas.mount(host);
+window.SemPKMCanvas.importState({
+  frames: [
+    { id: 'fr-ctx', title: 'Context Frame', mode: 'group', x: 48, y: 48, width: 320, height: 240 },
+  ],
+  nodes: [
+    { id: 'urn:f:s1', uri: 'urn:f:s1', title: 'Src', storage: 'ephemeral', x: 72, y: 96, width: 200, height: 100 },
+    { id: 'urn:f:t1', uri: 'urn:f:t1', title: 'Dst1', x: 400, y: 96, width: 200, height: 100 },
+    { id: 'urn:f:t2', uri: 'urn:f:t2', title: 'Dst2', x: 400, y: 264, width: 200, height: 100 },
+  ],
+  edges: [
+    { id: 'edge-str-1', source: 'urn:f:s1', target: 'urn:f:t1', predicate: 'urn:p:hideMe', label: 'hideMe' },
+    { id: 'edge-str-2', source: 'urn:f:s1', target: 'urn:f:t2', predicate: 'urn:p:delMe', label: 'delMe' },
+  ],
+  viewport: { panX: 0, panY: 0, zoom: 1 },
+});
+
+// 1. Public facade placeFromShelf(shelfId, wx, wy)
+inst.selectNode('urn:f:s1');
+const staged = window.SemPKMCanvas.stageToShelf();
+const shelfId = staged[0].shelfId;
+const placedViaFacade = window.SemPKMCanvas.placeFromShelf(shelfId, 120, 140);
+
+// 2. Public facade hideEdgeOnCanvas(edgeId) & deleteEdgeFromGraph(edgeId) with string IDs
+const hidOk = window.SemPKMCanvas.hideEdgeOnCanvas('edge-str-1');
+const delOk = await window.SemPKMCanvas.deleteEdgeFromGraph('edge-str-2');
+
+// 3. Right-click on frame -> opens frame context menu without ReferenceError
+const frameEl = host.querySelector('.spatial-frame[data-frame-id="fr-ctx"]');
+const vp = host.querySelector('.spatial-canvas-viewport');
+vp.dispatchEvent({ type: 'contextmenu', clientX: 120, clientY: 120, target: frameEl });
+const frameMenu = document.body.querySelector('.spatial-context-menu');
+const frameMenuHasRename = !!(frameMenu && frameMenu.querySelector('[data-ctx-op="frame-rename"]'));
+const frameMenuHasDelete = !!(frameMenu && frameMenu.querySelector('[data-ctx-op="frame-delete"]'));
+
+// 4. Right-click on empty canvas -> click "New Draft Card Here" -> finite non-NaN x/y
+const nodesBeforeDraft = inst.state.nodes.length;
+vp.dispatchEvent({ type: 'contextmenu', clientX: 520, clientY: 360, target: vp });
+const canvasMenu = document.body.querySelector('.spatial-context-menu');
+const newDraftBtn = canvasMenu ? canvasMenu.querySelector('[data-ctx-op="canvas-draft"]') : null;
+if (newDraftBtn) newDraftBtn.click();
+const nodesAfterDraft = inst.state.nodes.length;
+const createdDraft = inst.state.nodes[inst.state.nodes.length - 1];
+
+// 5. Destroy cleans up cullingRafId cleanly
+inst.state.cullingRafId = 123;
+inst.unmount();
+const rafClearedOnDestroy = inst.state.cullingRafId === null;
+
+console.log(JSON.stringify({
+  placedTitle: placedViaFacade && placedViaFacade.title,
+  placedFinite: Boolean(placedViaFacade && Number.isFinite(placedViaFacade.x) && Number.isFinite(placedViaFacade.y)),
+  hidOk,
+  delOk,
+  deleteCalls,
+  remainingEdges: inst.state.edges.length,
+  frameMenuHasRename,
+  frameMenuHasDelete,
+  draftCreated: nodesAfterDraft === nodesBeforeDraft + 1,
+  draftX: createdDraft ? createdDraft.x : null,
+  draftY: createdDraft ? createdDraft.y : null,
+  draftFinite: Boolean(createdDraft && Number.isFinite(createdDraft.x) && Number.isFinite(createdDraft.y)),
+  rafClearedOnDestroy,
+}));
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+    res = _run_node(script)
+    assert res["placedTitle"] == "Src"
+    assert res["placedFinite"] is True
+    assert res["hidOk"] is True
+    assert res["delOk"] is True
+    assert res["deleteCalls"] == [
+        {"subject": "urn:f:s1", "predicate": "urn:p:delMe", "target": "urn:f:t2"}
+    ]
+    assert res["remainingEdges"] == 0
+    assert res["frameMenuHasRename"] is True
+    assert res["frameMenuHasDelete"] is True
+    assert res["draftCreated"] is True
+    assert res["draftFinite"] is True
+    assert res["draftX"] is not None
+    assert res["draftY"] is not None
+    assert res["rafClearedOnDestroy"] is True

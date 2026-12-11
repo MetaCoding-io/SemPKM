@@ -55,7 +55,7 @@ The toolbar spans the top of the canvas tab:
 
 - **Pan:** Click and drag on empty canvas space (left or middle mouse button — right-click never starts a pan), or use two-finger trackpad scroll to pan in any direction. The subtle 24-pixel dot grid and infinite world-transformed SVG edge layer scale and pan in lockstep, so cards and edges placed at negative coordinates or far from the origin never clip.
 - **Zoom:** Hold `Ctrl`/`Cmd` while scrolling (or pinch-to-zoom on a trackpad) to zoom smoothly toward the cursor (30%–250%), or use `-`, `+`, **Fit**, and the **Macro / Meso / Micro** buttons.
-- **Drag cards:** Drag any card to reposition it; positions snap to a 24-pixel grid for clean alignment. Hold **`Alt`** while dragging for free unsnapped placement.
+- **Drag cards:** Drag any card to reposition it; positions snap to a 24-pixel grid for clean alignment. Hold **`Ctrl`/`Cmd`** while dragging to override grid snap for free unsnapped placement, or **`Alt`-drag** to duplicate the card as you drag.
 - **Resize cards:** Hover over a card to grab its right edge, bottom edge, or bottom-right corner handle (24-pixel grid snapping; minimum 160 × 80 px; unresized default width is 260 px).
 
 ### Selection, Multi-Select & Deletion

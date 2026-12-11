@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import select
 
 from app.adaptive.models import SpecProvenanceRecord, VALID_SPEC_KINDS
-from app.rdf.namespaces import SEMPKM_VOCAB
+from app.rdf.namespaces import SEMPKM_VOCAB, SH, USER_TYPES_GRAPH
 from app.sparql.builder import safe_iri, safe_literal
 
 logger = logging.getLogger(__name__)
@@ -506,6 +506,31 @@ class ProvenanceService:
         spec_kind = undo_patch.get("spec_kind")
         spec_id = str(undo_patch.get("spec_id") or "")
         prev = undo_patch.get("previous_spec") or {}
+
+        if op == "delete_user_property":
+            if self._client is not None:
+                prop_n3 = safe_iri(spec_id)
+                graph_n3 = safe_iri(str(undo_patch.get("graph") or USER_TYPES_GRAPH))
+                shape_iri = str(undo_patch.get("shape_iri") or "").strip()
+                if shape_iri:
+                    shape_n3 = safe_iri(shape_iri)
+                    sh_prop_n3 = safe_iri(str(SH.property))
+                    sh_path_n3 = safe_iri(str(SH.path))
+                    delete_shape_prop = (
+                        f"DELETE {{ GRAPH {graph_n3} {{ "
+                        f"{shape_n3} {sh_prop_n3} ?bn . ?bn ?pp ?oo . }} }} "
+                        f"WHERE {{ GRAPH {graph_n3} {{ "
+                        f"{shape_n3} {sh_prop_n3} ?bn . "
+                        f"?bn {sh_path_n3} {prop_n3} ; ?pp ?oo . }} }}"
+                    )
+                    await self._client.update(delete_shape_prop)
+                await self._client.update(
+                    f"DELETE WHERE {{ GRAPH {graph_n3} {{ {prop_n3} ?p ?o . }} }}"
+                )
+                await self._client.update(
+                    f"DELETE WHERE {{ GRAPH {graph_n3} {{ ?s ?p {prop_n3} . }} }}"
+                )
+            return
 
         if spec_kind == "dashboard_spec" and self._dashboard_service is not None:
             if op == "delete":

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class RagIndexRequest(BaseModel):
@@ -43,6 +43,13 @@ class RagAskRequest(BaseModel):
     top_k: int = Field(default=6, ge=1, le=20)
     object_iri: str | None = None
     focus_iris: list[str] = Field(default_factory=list)
+
+    @field_validator("query")
+    @classmethod
+    def _reject_whitespace_only_query(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("query must not be empty or whitespace-only")
+        return v
 
 
 class RagCitationTriple(BaseModel):
@@ -109,6 +116,13 @@ class RagSummarizeRequest(BaseModel):
     title: str = ""
     object_iri: str | None = None
 
+    @field_validator("text")
+    @classmethod
+    def _reject_whitespace_only_text(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("text must not be empty or whitespace-only")
+        return v
+
 
 class RagSummarizeResponse(BaseModel):
     """Response body for POST /api/rag/summarize."""
@@ -124,6 +138,13 @@ class RagExtractRequest(BaseModel):
     text: str = Field(min_length=1, max_length=50000)
     object_iri: str | None = None
     title: str = ""
+
+    @field_validator("text")
+    @classmethod
+    def _reject_whitespace_only_text(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("text must not be empty or whitespace-only")
+        return v
 
 
 class RagExtractProposal(BaseModel):

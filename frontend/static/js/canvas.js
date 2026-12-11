@@ -280,7 +280,20 @@
     duplicateSelection: function (opts, el) { var i = _resolveInstance(el); return i && i.duplicateSelection ? i.duplicateSelection(opts) : []; },
     toggleShelf: function (el) { var i = _resolveInstance(el); return i && i.toggleShelf ? i.toggleShelf() : false; },
     stageToShelf: function (el) { var i = _resolveInstance(el); return i && i.stageToShelf ? i.stageToShelf() : []; },
-    placeFromShelf: function (shelfId, wx, wy, el) { var i = _resolveInstance(el); return i && i.placeFromShelf ? i.placeFromShelf(shelfId, wx, wy) : null; },
+    placeFromShelf: function (shelfId, wx, wy, el) {
+      var worldPos;
+      var targetEl = el;
+      if (wx && typeof wx === 'object' && typeof wx.x === 'number') {
+        worldPos = wx;
+        if (!targetEl && wy) targetEl = wy;
+      } else if (typeof wx === 'number' && typeof wy === 'number') {
+        worldPos = { x: wx, y: wy };
+      } else if (wx && typeof wx !== 'number') {
+        targetEl = wx;
+      }
+      var i = _resolveInstance(targetEl);
+      return i && i.placeFromShelf ? i.placeFromShelf(shelfId, worldPos) : null;
+    },
     getShelfItems: function (el) { var i = _resolveInstance(el); return i && i.getShelfItems ? i.getShelfItems() : []; },
     alignSelection: function (mode, el) { var i = _resolveInstance(el); return i && i.alignSelection ? i.alignSelection(mode) : false; },
     distributeSelection: function (axis, el) { var i = _resolveInstance(el); return i && i.distributeSelection ? i.distributeSelection(axis) : false; },
@@ -298,8 +311,8 @@
     zoomToSelection: function (el) { var i = _resolveInstance(el); return i && i.zoomToSelection ? i.zoomToSelection() : false; },
     toggleOutline: function (el) { var i = _resolveInstance(el); return i && i.toggleOutline ? i.toggleOutline() : false; },
     selectEdge: function (edgeId, el) { var i = _resolveInstance(el); if (i && i.selectEdge) i.selectEdge(edgeId); },
-    hideEdgeOnCanvas: function (edgeId, el) { var i = _resolveInstance(el); return i && i.hideEdgeOnCanvas ? i.hideEdgeOnCanvas(edgeId) : false; },
-    deleteEdgeFromGraph: function (edgeId, el) { var i = _resolveInstance(el); return i && i.deleteEdgeFromGraph ? i.deleteEdgeFromGraph(edgeId) : Promise.resolve(false); },
+    hideEdgeOnCanvas: function (edgeIdOrObj, el) { var i = _resolveInstance(el); return i && i.hideEdgeOnCanvas ? i.hideEdgeOnCanvas(edgeIdOrObj) : false; },
+    deleteEdgeFromGraph: function (edgeIdOrObj, el) { var i = _resolveInstance(el); return i && i.deleteEdgeFromGraph ? i.deleteEdgeFromGraph(edgeIdOrObj) : Promise.resolve(false); },
     getCullingStats: function (el) { var i = _resolveInstance(el); return i && i.getCullingStats ? i.getCullingStats() : null; },
     getActiveInstance: function () { return _resolveInstance(); },
     _getInstances: function () { return _instances; },

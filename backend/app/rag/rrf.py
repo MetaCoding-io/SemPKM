@@ -603,6 +603,11 @@ async def find_semantic_neighbors(
     limit: int = 8,
 ) -> list[dict[str, Any]]:
     """Find top semantic neighbors for ``/suggest-links`` using vector + FTS + graph."""
+    clean_query = (query or "").strip()
+    if object_iri and not clean_query:
+        if not object_iri.startswith(("http://", "https://", "urn:")):
+            return []
+
     rows = list((await db.execute(select(EntityEmbedding))).scalars().all())
     if not rows and indexer is not None:
         try:
