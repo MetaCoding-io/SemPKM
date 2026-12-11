@@ -7,9 +7,9 @@
   "last_synced": "2026-12-11",
   "release": {
     "current_version": "2.8.0",
-    "last_git_tag": "v2.7.0",
-    "github_releases_published": 1,
-    "next_release_action": "Next develop -> main PR after Wave 16 will cut v2.8.0 (bump=minor in .meta/release.json)"
+    "last_git_tag": "v2.8.0",
+    "github_releases_published": 2,
+    "next_release_action": "Next develop -> main PR follows .meta/release.json (patch by default; set bump=minor or target_version=3.0.0 when ready for Wave 17 / Spatial Canvas v3.0)"
   },
   "lanes": {
     "setup-infra": {
