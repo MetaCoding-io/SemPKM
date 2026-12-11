@@ -1,6 +1,6 @@
 # SemPKM Codebase Guide
 
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-11
 
 > **Keeping this file honest:** when a milestone adds a backend module, a top-level
 > directory, a Mental Model, or a Compose stack, update this file in the same change.
@@ -51,6 +51,7 @@ SemPKM/
 ├── .gsd/                          # Historical OpenGSD milestones (M001–M056, complete) & design docs
 ├── docker-compose.yml             # Dev stack (see Docker Stacks below for the others)
 ├── docker-compose.{test,test-ollama,demo,cloud,federation-test}.yml
+├── Dockerfile.cloud               # Self-contained root-context multi-stage Cloud/prod image (baked assets + SERVE_STATIC_ASSETS=true)
 └── Caddyfile.cloud / Caddyfile.demo
 ```
 
@@ -64,14 +65,15 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 
 | Module | Purpose |
 |--------|---------|
-| `main` | App factory, lifespan startup, router registration, deferred starter model/seed orchestration |
-| `config` | Single-source SemVer + git build metadata in `_version.py` (`__version__`, `get_build_info()`) + Pydantic BaseSettings (`env` > `data/.instance-config.json` > defaults) |
+| `main` | App factory, lifespan startup, router registration, conditional in-process Cloud static serving (`cloud_static.py` when `SERVE_STATIC_ASSETS=true` + `StaticAuthCSPMiddleware`), deferred starter model/seed orchestration |
+| `cloud_static` | In-process static asset serving (`/assets/*` with `.gz` + immutable caching, `/css/*`, `/js/*`, `/app-static/*`, favicons, strict-CSP `/login.html`/`/setup.html`/`/invite.html`) with traversal/symlink guards |
+| `config` | Single-source SemVer + git build metadata in `_version.py` (`__version__`, `get_build_info()`) + Pydantic BaseSettings (`env` > `data/.instance-config.json` > defaults, incl. `cloud_sso_public_key`, `cloud_upgrade_url`, `serve_static_assets`, `sse_max_idle_seconds`) |
 | `dependencies` | FastAPI DI functions (pull from `app.state`) |
 | `db` | SQLAlchemy engine, async session, Base model |
 | `rdf` | IRI minting, JSON-LD parsing, namespace definitions |
 | `triplestore` | RDF4J async HTTP client + repository setup |
 | `sparql` | SPARQL passthrough router + `scope_to_current_graph()` |
-| `middleware` | ETag conditional GET for JSON APIs, request timing + admin report |
+| `middleware` | ETag conditional GET for JSON APIs, request timing + admin report (`/api/admin/timing-report`, owner-only `/api/admin/resources`) |
 | `security` | SSRF guard (`validate_outbound_url`), ZIP-bomb and tar validators |
 
 ### Commands and Events
@@ -79,7 +81,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 | Module | Purpose |
 |--------|---------|
 | `commands` | Write command API (`POST /api/commands`, `POST /api/commands/bulk`, `GET /api/commands/body-hash`, `/api/commands/grants/*`, `/api/commands/approvals/*`): non-empty batch validation, optional per-principal `Idempotency-Key` / `idempotency_key` deduplication (`200` `idempotent_replay`, `409 Conflict` on payload mismatch with RDF4J fallback), server-side SHACL-constrained command grants (`commands/grants.py`, `028_agent_grants_and_budgets.py` — command type, target graph, `sh:targetClass` SPARQL check, permitted predicates, reversible effect class, delegator, expiry, atomic SQLite budget decrement, `/api/commands/grants` CRUD & `/api/commands/grants/provenance`), immutable payload & precondition-hash approval substrate (`commands/approvals.py`, `029_agent_approvals_and_llm_activities.py` — canonical SHA-256 `payload_hash`, `precondition_sequence` & target read-set `precondition_hash` returning `409` `stale_precondition` / `payload_hash_mismatch`, `autonomous_reversible` vs `approval_required` autonomy levels, visible `undo_metadata`, human-only approve/reject), configurable service rate-limit tier, router, dispatcher with SHACL property-shape coercion (`ShapesService`) and `@slot:` batch type tracking + same-batch `object.delete` pending-insert pruning, typed handlers (`object.create` with optional deterministic `iri`, `object.upsert`, `object.patch`, `object.delete` with reversible triple snapshot & edge cascade, `body.set` & `body.diff` with optional `expected_hash` / `if_match` SHA-256 optimistic concurrency returning `409 Conflict`, `edge.create`, `edge.patch`), atomic `@slot:` batches |
-| `events` | Event store: immutable named graphs with monotonic `sempkm:sequence` (`xsd:integer`) hydrated on startup + W3C PROV-O dual-write (`prov:Activity`, `prov:wasAssociatedWith`, `prov:actedOnBehalfOf`, `prov:hadPlan`) + current-state materialization, tie-safe `(sequence, event_iri)` cursor pagination and delegated provenance surfacing (`EventQueryService`), diff/undo support, rebuildable SQLite outbox (`events/outbox.py`, `events/outbox_router.py` → `/api/events/outbox/*`, `027_event_outbox.py`), unified multiplexed SSE bus (`events/stream.py` → `/api/events/stream`) |
+| `events` | Event store: immutable named graphs with monotonic `sempkm:sequence` (`xsd:integer`) hydrated on startup + W3C PROV-O dual-write (`prov:Activity`, `prov:wasAssociatedWith`, `prov:actedOnBehalfOf`, `prov:hadPlan`) + current-state materialization, tie-safe `(sequence, event_iri)` cursor pagination and delegated provenance surfacing (`EventQueryService`), diff/undo support, rebuildable SQLite outbox (`events/outbox.py`, `events/outbox_router.py` → `/api/events/outbox/*`, `027_event_outbox.py`), unified multiplexed SSE bus (`events/stream.py` → `/api/events/stream` with opt-in `sse_max_idle_seconds` `server:idle-close` hibernation hook) |
 
 ### Services and Knowledge
 
@@ -97,7 +99,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 
 | Module | Purpose |
 |--------|---------|
-| `auth` | Passwordless magic-link auth, sessions, roles (owner/member), teams, `AgentPrincipal` / `CommandGrant` models, agent Bearer tokens & JWT verification, configurable `slowapi` service rate-limit tier |
+| `auth` | Passwordless magic-link auth, opt-in Ed25519 Cloud SSO (`auth/cloud_sso.py` → `GET /api/auth/cloud-sso`, 60s TTL, `used_magic_tokens` replay guard, Owner Zero-Peek disable toggle `GET/POST /api/auth/cloud-sso/settings`), sessions, roles (owner/member), teams, `AgentPrincipal` / `CommandGrant` models, agent Bearer tokens & JWT verification, configurable `slowapi` service rate-limit tier |
 | `indieauth` | IndieAuth OAuth2 provider (authorization code + PKCE) |
 | `webid` | WebID profile (username, Ed25519 keys, link management, public page) |
 | `federation` | Instance-to-instance Shared Graphs & Collaboration: shared named graphs (`SHARED GRAPHS` / `COLLABORATION`), WebFinger, LDN inbox (`INBOX`), RFC 9421 HTTP Message Signatures, RDF Patch sync via `/api/federation/*` (distinct from Admin SPARQL Remote Endpoints; see [user guide ch. 50](docs/guide/50-federation.md)) |
@@ -120,7 +122,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 | `dashboard` | DashboardSpec CRUD + GridStack dashboard builder/renderer, 12-widget SHACL block-form library (`widgets.py`), `kpi-progress` / `action-bar` / repeatable `form-group` blocks, and lossless Turtle/JSON-LD RDF codec (`rdf_codec.py`) |
 | `workflow` | WorkflowSpec CRUD + step-by-step workflow runner/builder + durable `WorkflowRun` persistence (`workflow_runs` table with `case_id`, `session_id`, `step_events`, `/api/workflow/*/runs*`) |
 | `adaptive` | Self-Adapting UI Phase 0 (`backend/app/adaptive/`): `oracle.py` (`SpecOracle` SPARQL/schema validator + plain-language query reading + `/api/adaptive/validate-spec`), `provenance.py` (`ProvenanceService` spec provenance, Workspace History `/browser/workspace-history` & `/api/adaptive/history/*/revert`, immutable Everything directory `/browser/everything` & `/api/adaptive/everything`), `telemetry.py` (`view_usage_events` `/api/adaptive/telemetry`), `benchmark.py` (deterministic model-edit + honest-refusal benchmark `/api/adaptive/benchmark/evaluate`), `models.py` (`030_adaptive_telemetry_and_workflow_runs.py`) |
-| `apps` | App platform: manifest validation (`AppSettingDef`), subprocess lifecycle manager, scheduler, proxy (`invoke_lifecycle`), tokens, per-app JWT state API (`/api/apps/{app_id}/state`), platform-rendered app settings UI & JSON API (`/admin/apps/{app_id}/settings`, `/api/apps/{app_id}/settings`, `settings_service.py` + `settings-changed` lifecycle/webhook hooks), admin routes |
+| `apps` | App platform: manifest validation (`AppSettingDef`), `AppManager.resolve_contained_app_dir()` path/symlink containment, subprocess lifecycle manager (`uv venv --system-site-packages` + `_sempkm_platform.pth` shared SDK dedup), scheduler, proxy (`invoke_lifecycle`), tokens, per-app JWT state API (`/api/apps/{app_id}/state`), platform-rendered app settings UI & JSON API (`/admin/apps/{app_id}/settings`, `/api/apps/{app_id}/settings`, `settings_service.py` + `settings-changed` lifecycle/webhook hooks), admin routes |
 | `ai` | Recorded schema-constrained `LLMActivity` layer (`backend/app/ai/activity.py`, `backend/app/ai/router.py`, `029_agent_approvals_and_llm_activities.py`, mounted via `app/api/ai.py` at `/api/ai/activities/*`): JSON Schema validation with bounded repair loop & structured refusal, secret redaction, token/latency metering, dual-linked `prov:Activity` ops-log entries, and deterministic `(run_id, activity_key)` replay |
 | `copilot` | AI Copilot chat — natural-language SPARQL generation and execution |
 | `mcp` | Model Context Protocol (MCP) JSON-RPC 2.0 server (`stdio`, `POST /api/mcp`, `GET /api/mcp/sse` + `POST /api/mcp/messages`) exposing 12 typed tools & `sempkm://` resources with role/scope enforcement and read-only SPARQL guard |
@@ -133,7 +135,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 | `favorites` | Starred objects (SQLAlchemy model) |
 | `hypothesis` | Hypothes.is Web & PDF annotation integration (`backend/app/hypothesis/`: async `httpx` client with incremental pagination + SSRF guard, encrypted per-user config in `UserSetting`, offline fixture sync, W3C `oa:Annotation` / `oa:TextQuoteSelector` / `oa:TextPositionSelector` RDF mapping via `object.upsert` + `sempkm:hypothesisId` dedup, URL/DOI/arXiv auto-linking to `res:Paper`/`zk:Source`/`schema:Article`, one-click Promote to Claim/Evidence) |
 | `task_templates` | RDF-backed reusable task template CRUD |
-| `monitoring` | PostHog error middleware (captures 5xx exceptions) |
+| `monitoring` | PostHog error middleware (captures 5xx exceptions) + container-aware cgroup-v2 / `/proc/meminfo` / ZFS-`statvfs` resource telemetry collector (`monitoring/resources.py`) |
 | `health` | Health check endpoint (`GET /api/health`) |
 
 ---
@@ -223,7 +225,7 @@ Playwright specs under `e2e/tests/`, grouped by numbered directory (55+ director
 | `18`–`23` | Federation (UI + two-instance sync), explorer modes, favorites/tags/VFS explorer, comments, ontology viewer, class creation |
 | `24`–`30` | Tag hierarchy, browser extension, ops log, mental models + marketplace, event log, body diff, personas, API surface, app platform |
 | `31`–`47` | Sync apps (Linear, GitHub, Jira, Monday, Asana, Todoist, Google/Outlook/CalDAV calendars), RSS reader, business planning, dashboard blocks, copilot, PPV |
-| `50`–`99` | Hosted demo, browser history, media scheduler, Notion import, Workspace Home & Quick Capture (`61-workspace-home-capture/`), strict CSP (`62-csp-strict/`), Daily Notes (`63-daily-notes/`), PKM Part 2 (`64-pkm-part2/`), Agents Phase 0 (`68-agents-phase0/`), Block Forms & Widgets (`71-block-forms/`), Agents Phase 0.5 (`72-agents-phase05/`), Spatial Canvas v3.0 Hardening (`73-canvas-v3-hardening/`), Adaptive UI Phase 0 (`74-adaptive-phase0/`), PKM Inbox Triage & Slash Commands (`75-pkm-inbox-slash/`), rate limiting |
+| `50`–`99` | Hosted demo, browser history, media scheduler, Notion import, Workspace Home & Quick Capture (`61-workspace-home-capture/`), strict CSP (`62-csp-strict/`), Daily Notes (`63-daily-notes/`), PKM Part 2 (`64-pkm-part2/`), Agents Phase 0 (`68-agents-phase0/`), Block Forms & Widgets (`71-block-forms/`), Agents Phase 0.5 (`72-agents-phase05/`), Spatial Canvas v3.0 Hardening (`73-canvas-v3-hardening/`), Adaptive UI Phase 0 (`74-adaptive-phase0/`), PKM Inbox Triage & Slash Commands (`75-pkm-inbox-slash/`), Cloud Readiness (`76-cloud-app-hardening/`, `77-cloud-static-serving/`, `78-cloud-resource-gauges/`, `79-cloud-sso-zero-peek/`), rate limiting |
 | `screenshots/` | Marketing + guide screenshot capture (`capture.spec.ts`, `canvas-v2-capture.spec.ts`, `walkthrough-capture.spec.ts`) |
 
 **Run:** `cd e2e && npx playwright test --project=chromium` against the test stack (`docker compose -f docker-compose.test.yml up -d --build`, sequential, 1 worker). Federation specs need the federation stack (`--project=federation`).
@@ -243,7 +245,7 @@ Dev stack (`docker-compose.yml`):
 
 **Key volumes:** `rdf4j_data` (triplestore persistence), `sempkm_data` (SQLite + secrets), plus hot-reload bind mounts (see [CLAUDE.md](CLAUDE.md) — Python, templates, CSS, JS, and migrations reload without a rebuild).
 
-Additional self-contained stacks (ports and purposes in the [README](README.md#docker-stacks)): `docker-compose.test.yml` (E2E target with ~10 mock integration APIs; `test-ollama` variant swaps the mock LLM for real Ollama), `demo` (read-only public demo), `cloud` (Caddy TLS overlay), and `federation-test` (two full instances side by side).
+Additional self-contained stacks (ports and purposes in the [README](README.md#docker-stacks)): `docker-compose.test.yml` (E2E target with ~10 mock integration APIs; `test-ollama` variant swaps the mock LLM for real Ollama), `demo` (read-only public demo), `cloud` (Caddy TLS overlay), and `federation-test` (two full instances side by side). For single-image Cloud/production hosting without an nginx sidecar, `Dockerfile.cloud` builds a self-contained multi-arch (`linux/amd64`, `linux/arm64`, published to GHCR by `.github/workflows/publish-release.yml`) image with baked frontend assets, pre-installed `sempkm-app-sdk`, and `SERVE_STATIC_ASSETS=true`.
 
 ---
 
