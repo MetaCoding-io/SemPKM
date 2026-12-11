@@ -26,8 +26,14 @@ from app.triplestore.client import TriplestoreClient
 from app.validation.queue import AsyncValidationQueue
 
 from .client import HypothesisClient
+from .doc_feedback import DocFeedbackService, VALID_FEEDBACK_STATUSES
 from .schemas import (
     DEFAULT_HYPOTHESIS_API_BASE,
+    DocFeedbackRespondRequest,
+    DocFeedbackShareRequest,
+    DocFeedbackShareResponse,
+    DocFeedbackStatusRequest,
+    DocFeedbackStatusResponse,
     HypothesisConfigResponse,
     HypothesisConfigUpdate,
     HypothesisSyncRequest,
@@ -60,6 +66,30 @@ def _build_sync_service(
         label_service=label_service,
         shapes_service=shapes_service,
         validation_queue=validation_queue,
+    )
+
+
+def _build_doc_feedback_service(
+    client: TriplestoreClient,
+    label_service: LabelService | None = None,
+    shapes_service: ShapesService | None = None,
+    validation_queue: AsyncValidationQueue | None = None,
+) -> DocFeedbackService:
+    from app.shell.router import GUIDE_SECTIONS
+
+    guide_files = [
+        item["filename"]
+        for section in GUIDE_SECTIONS
+        if section.get("type") == "chapters"
+        for item in section.get("items", [])
+        if item.get("filename")
+    ]
+    return DocFeedbackService(
+        client=client,
+        label_service=label_service,
+        shapes_service=shapes_service,
+        validation_queue=validation_queue,
+        guide_filenames=guide_files,
     )
 
 
@@ -190,6 +220,113 @@ async def api_promote_annotation(
             user_role=user.role,
             req=payload,
         )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@api_router.post("/docs-feedback/share", response_model=DocFeedbackShareResponse)
+async def api_share_doc_feedback(
+    payload: DocFeedbackShareRequest,
+    user: User = Depends(require_role("owner", "member")),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    label_service: LabelService = Depends(get_label_service),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    validation_queue: AsyncValidationQueue = Depends(get_validation_queue),
+) -> DocFeedbackShareResponse:
+    """Opt-in copy of consented ``urn:sempkm:doc:*`` annotations into a shared graph."""
+    svc = _build_doc_feedback_service(client, label_service, shapes_service, validation_queue)
+    try:
+        result = await svc.share_doc_annotations(
+            user_id=user.id,
+            user_role=user.role,
+            annotation_iris=payload.annotation_iris,
+            share_all_doc_annotations=payload.share_all_doc_annotations,
+            shared_graph_iri=payload.shared_graph_iri,
+            graph_name=payload.graph_name,
+            maintainer_webid=payload.maintainer_webid,
+            notify_maintainer=payload.notify_maintainer,
+        )
+        return DocFeedbackShareResponse(**result)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@api_router.get("/docs-feedback/clusters")
+async def api_list_doc_feedback_clusters(
+    doc_slug: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+    current_commit: str | None = Query(default=None),
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+) -> JSONResponse:
+    """Aggregate and cluster documentation feedback across current and shared graphs."""
+    if status and status not in VALID_FEEDBACK_STATUSES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid status filter {status!r}; expected one of {sorted(VALID_FEEDBACK_STATUSES)}",
+        )
+    svc = _build_doc_feedback_service(client)
+    data = await svc.get_clusters(
+        doc_slug_filter=doc_slug,
+        status_filter=status,
+        current_commit=current_commit,
+    )
+    return JSONResponse(content=data)
+
+
+@api_router.post("/docs-feedback/clusters/{cluster_id}/respond")
+async def api_respond_doc_feedback_cluster(
+    cluster_id: str,
+    payload: DocFeedbackRespondRequest,
+    user: User = Depends(require_role("owner", "member")),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    label_service: LabelService = Depends(get_label_service),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    validation_queue: AsyncValidationQueue = Depends(get_validation_queue),
+) -> JSONResponse:
+    """Record a maintainer ``oa:replying`` annotation on a feedback cluster."""
+    svc = _build_doc_feedback_service(client, label_service, shapes_service, validation_queue)
+    try:
+        res = await svc.respond_to_cluster(
+            cluster_id=cluster_id,
+            body=payload.body,
+            user_id=user.id,
+            user_role=user.role,
+            user_label=user.email or user.display_name,
+            target_annotation_iri=payload.target_annotation_iri,
+            target_graph=payload.target_graph,
+            status=payload.status,
+        )
+        return JSONResponse(content=res, status_code=201)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@api_router.post("/docs-feedback/clusters/{cluster_id}/status", response_model=DocFeedbackStatusResponse)
+async def api_update_doc_feedback_status(
+    cluster_id: str,
+    payload: DocFeedbackStatusRequest,
+    user: User = Depends(require_role("owner", "member")),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    label_service: LabelService = Depends(get_label_service),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    validation_queue: AsyncValidationQueue = Depends(get_validation_queue),
+) -> DocFeedbackStatusResponse:
+    """Transition a feedback cluster status (``open|responded|verify_close|closed``)."""
+    svc = _build_doc_feedback_service(client, label_service, shapes_service, validation_queue)
+    try:
+        res = await svc.update_cluster_status(
+            cluster_id=cluster_id,
+            status=payload.status,
+            user_id=user.id,
+            user_role=user.role,
+            target_graph=payload.target_graph,
+        )
+        return DocFeedbackStatusResponse(**res)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -421,3 +558,188 @@ async def browser_promote_annotation(
         return JSONResponse(content=res.model_dump(), status_code=201)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+async def _render_docs_feedback_dashboard(
+    request: Request,
+    *,
+    user: User,
+    client: TriplestoreClient,
+    doc_slug: str | None = None,
+    status_filter: str | None = None,
+    current_commit: str | None = None,
+    feedback_status: str | None = None,
+    feedback_error: str | None = None,
+) -> HTMLResponse:
+    svc = _build_doc_feedback_service(client)
+    data = await svc.get_clusters(
+        doc_slug_filter=doc_slug,
+        status_filter=status_filter,
+        current_commit=current_commit,
+    )
+    templates = request.app.state.templates
+    ctx = {
+        "request": request,
+        "user": user,
+        "active_page": "docs-feedback",
+        "clusters": data["clusters"],
+        "total_clusters": data["total_clusters"],
+        "total_annotations": data["total_annotations"],
+        "current_commit": data["current_commit"],
+        "doc_slug_filter": doc_slug or "",
+        "status_filter": status_filter or "",
+        "feedback_status": feedback_status,
+        "feedback_error": feedback_error,
+        "valid_statuses": ["open", "responded", "verify_close", "closed"],
+    }
+    if request.headers.get("HX-Request") == "true":
+        return templates.TemplateResponse(
+            request,
+            "browser/doc_feedback_clusters.html",
+            ctx,
+            block_name="content",
+        )
+    return templates.TemplateResponse(
+        request,
+        "browser/doc_feedback_clusters.html",
+        ctx,
+    )
+
+
+@browser_router.get("/docs-feedback", response_class=HTMLResponse)
+async def browser_docs_feedback_dashboard(
+    request: Request,
+    doc_slug: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+    current_commit: str | None = Query(default=None),
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+) -> HTMLResponse:
+    """Render the strict-CSP htmx maintainer docs-feedback triage dashboard."""
+    clean_status = status if status in VALID_FEEDBACK_STATUSES else None
+    return await _render_docs_feedback_dashboard(
+        request,
+        user=user,
+        client=client,
+        doc_slug=doc_slug,
+        status_filter=clean_status,
+        current_commit=current_commit,
+    )
+
+
+@browser_router.post("/docs-feedback/share", response_class=HTMLResponse)
+async def browser_share_doc_feedback(
+    request: Request,
+    user: User = Depends(require_role("owner", "member")),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    label_service: LabelService = Depends(get_label_service),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    validation_queue: AsyncValidationQueue = Depends(get_validation_queue),
+) -> HTMLResponse:
+    """Opt-in share selected/consented doc annotations from the triage dashboard."""
+    form = await request.form()
+    ann_iris = [str(v).strip() for v in form.getlist("annotation_iris") if str(v).strip()]
+    share_all = str(form.get("share_all_doc_annotations") or "").lower() in ("true", "1", "on", "yes")
+    maintainer_webid = str(form.get("maintainer_webid") or "").strip() or None
+    shared_graph_iri = str(form.get("shared_graph_iri") or "").strip() or None
+
+    svc = _build_doc_feedback_service(client, label_service, shapes_service, validation_queue)
+    status_msg = None
+    error_msg = None
+    try:
+        res = await svc.share_doc_annotations(
+            user_id=user.id,
+            user_role=user.role,
+            annotation_iris=ann_iris,
+            share_all_doc_annotations=share_all,
+            shared_graph_iri=shared_graph_iri,
+            maintainer_webid=maintainer_webid,
+            notify_maintainer=bool(maintainer_webid),
+        )
+        status_msg = (
+            f"Shared {res['shared_count']} doc annotation(s) to {res['shared_graph_iri']} "
+            f"(LDN: {res['ldn_status']})."
+        )
+    except Exception as exc:
+        error_msg = str(exc)
+
+    return await _render_docs_feedback_dashboard(
+        request,
+        user=user,
+        client=client,
+        feedback_status=status_msg,
+        feedback_error=error_msg,
+    )
+
+
+@browser_router.post("/docs-feedback/clusters/{cluster_id}/respond", response_class=HTMLResponse)
+async def browser_respond_doc_feedback_cluster(
+    cluster_id: str,
+    request: Request,
+    body: str = Form(default=""),
+    target_annotation_iri: str = Form(default=""),
+    user: User = Depends(require_role("owner", "member")),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    label_service: LabelService = Depends(get_label_service),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    validation_queue: AsyncValidationQueue = Depends(get_validation_queue),
+) -> HTMLResponse:
+    """Record a maintainer reply from the htmx triage dashboard."""
+    svc = _build_doc_feedback_service(client, label_service, shapes_service, validation_queue)
+    status_msg = None
+    error_msg = None
+    try:
+        await svc.respond_to_cluster(
+            cluster_id=cluster_id,
+            body=body,
+            user_id=user.id,
+            user_role=user.role,
+            user_label=user.email or user.display_name,
+            target_annotation_iri=target_annotation_iri or None,
+        )
+        status_msg = f"Recorded maintainer reply on cluster {cluster_id}."
+    except Exception as exc:
+        error_msg = str(exc)
+
+    return await _render_docs_feedback_dashboard(
+        request,
+        user=user,
+        client=client,
+        feedback_status=status_msg,
+        feedback_error=error_msg,
+    )
+
+
+@browser_router.post("/docs-feedback/clusters/{cluster_id}/status", response_class=HTMLResponse)
+async def browser_update_doc_feedback_status(
+    cluster_id: str,
+    request: Request,
+    status: str = Form(...),
+    user: User = Depends(require_role("owner", "member")),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    label_service: LabelService = Depends(get_label_service),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    validation_queue: AsyncValidationQueue = Depends(get_validation_queue),
+) -> HTMLResponse:
+    """Transition cluster workflow status from the htmx triage dashboard."""
+    svc = _build_doc_feedback_service(client, label_service, shapes_service, validation_queue)
+    status_msg = None
+    error_msg = None
+    try:
+        await svc.update_cluster_status(
+            cluster_id=cluster_id,
+            status=status,
+            user_id=user.id,
+            user_role=user.role,
+        )
+        status_msg = f"Updated cluster {cluster_id} status to {status}."
+    except Exception as exc:
+        error_msg = str(exc)
+
+    return await _render_docs_feedback_dashboard(
+        request,
+        user=user,
+        client=client,
+        feedback_status=status_msg,
+        feedback_error=error_msg,
+    )

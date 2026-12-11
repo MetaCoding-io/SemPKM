@@ -183,6 +183,17 @@ Federation accepts data from other machines, so several layers protect your inst
 
 ---
 
+## Beta Documentation Annotation Feedback Loop
+
+SemPKM uses shared graphs and Linked Data Notifications to close the feedback loop between beta documentation readers and maintainers:
+
+1. **Canonical reorg-resilient guide URIs.** Every User Guide page resolves both its numbered filename (`/guide/28-spatial-canvas.md`) and its chapter-number-independent canonical slug (`/guide/spatial-canvas`). Pages emit `<link rel="canonical" href="https://docs.sempkm.metacoding.io/guide/<slug>">`, `<meta name="sempkm-doc-uri" content="urn:sempkm:doc:<slug>">`, and `<meta name="sempkm-docs-commit" content="<git_sha>">` so annotations survive chapter renumbering.
+2. **Selector-first re-anchoring & drift detection.** When Hypothes.is annotations on guide URLs (`localhost:*/guide/...`, `*/docs/guide/...`, or legacy renumbered URLs from `legacy-chapter-map.json`) are synced via `/api/hypothesis/sync`, SemPKM normalizes their target to `urn:sempkm:doc:<slug>` and stamps `urn:sempkm:vocab:docsCommit`. During triage, selectors re-anchor via exact quote + `prefix`/`suffix` disambiguation, then fuzzy `SequenceMatcher` similarity (`>= 0.78`, `fuzzy_reanchored`). Quotes whose similarity drops below `0.78` across a commit change are flagged as `passage_rewritten` (**Passage Rewritten — Verify & Close**).
+3. **Opt-in shared feedback graph.** Nothing leaves your instance by default. When you explicitly consent via `POST /api/hypothesis/docs-feedback/share` (or the triage UI), SemPKM copies **only** your selected `urn:sempkm:doc:*` `oa:Annotation` and selector triples into a dedicated `urn:sempkm:shared:docs-feedback-*` graph — private PKM objects, research links, and local notes are never copied — and optionally dispatches a non-fatal LDN notification to a maintainer WebID.
+4. **Clustered maintainer triage.** `GET /api/hypothesis/docs-feedback/clusters` (and the strict-CSP dashboard at `/browser/hypothesis/docs-feedback`) aggregates documentation annotations across `urn:sempkm:current` and `urn:sempkm:shared:*` graphs, groups overlapping confusion hotspots by `(doc_slug, heading / selector overlap / token Jaccard >= 0.35)`, ranks clusters by distinct reporter count, records maintainer replies (`POST .../respond`, stored as `oa:Annotation` motivated by `oa:replying`), and tracks triage states (`open`, `responded`, `verify_close`, `closed` via `POST .../status`).
+
+---
+
 ## Testing Federation Locally
 
 The repository ships a dedicated Compose stack that runs two complete SemPKM instances (A and B) side by side on a shared Docker network:

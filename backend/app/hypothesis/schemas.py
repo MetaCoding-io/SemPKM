@@ -65,6 +65,7 @@ class HypothesisSyncRequest(BaseModel):
 
     uri: str | None = None
     paper_iri: str | None = None
+    docs_commit: str | None = None
     incremental: bool = True
     force: bool = False
     max_pages: int = Field(default=10, ge=1, le=50)
@@ -113,4 +114,53 @@ class PromoteAnnotationResponse(BaseModel):
     claim_iri: str | None = None
     evidence_iri: str | None = None
     paper_iri: str | None = None
+    event_iri: str
+
+
+class DocFeedbackShareRequest(BaseModel):
+    """Opt-in request to share consented documentation annotations to a shared graph."""
+
+    annotation_iris: list[str] = Field(default_factory=list)
+    share_all_doc_annotations: bool = False
+    shared_graph_iri: str | None = None
+    graph_name: str | None = None
+    maintainer_webid: str | None = None
+    notify_maintainer: bool = False
+
+
+class DocFeedbackShareResponse(BaseModel):
+    """Summary of opt-in documentation annotation sharing."""
+
+    ok: bool = True
+    shared_graph_iri: str
+    shared_count: int = 0
+    annotation_iris: list[str] = Field(default_factory=list)
+    event_iri: str
+    ldn_notified: bool = False
+    ldn_status: str = "skipped"
+    ldn_detail: str | None = None
+
+
+class DocFeedbackRespondRequest(BaseModel):
+    """Maintainer reply payload for a documentation feedback cluster."""
+
+    body: str
+    target_annotation_iri: str | None = None
+    target_graph: str | None = None
+    status: Literal["open", "responded", "verify_close", "closed"] | None = None
+
+
+class DocFeedbackStatusRequest(BaseModel):
+    """Status transition payload for a documentation feedback cluster."""
+
+    status: str
+    target_graph: str | None = None
+
+
+class DocFeedbackStatusResponse(BaseModel):
+    """Result of updating a documentation feedback cluster status."""
+
+    ok: bool = True
+    cluster_id: str
+    status: str
     event_iri: str
