@@ -98,7 +98,7 @@
   </div>
 </div>
 {% if types %}
-{% for type in types %}
+{% macro _render_type_node(type) -%}
 {% set type_icon = type_icons.get(type.iri, {'icon': 'circle', 'color': 'var(--color-text-faint)', 'size': 16}) if type_icons else {'icon': 'circle', 'color': 'var(--color-text-faint)', 'size': 16} %}
 {% set safe_id = type.iri | replace(':', '_') | replace('/', '_') | replace('#', '_') | replace('.', '_') %}
 <div class="tree-node" data-type-iri="{{ type.iri }}" data-testid="nav-section"
@@ -111,9 +111,37 @@
        class="tree-node-icon"
        style="color: {{ type_icon.color }}; width: {{ type_icon.size or 16 }}px; height: {{ type_icon.size or 16 }}px; flex-shrink: 0;"></i>
     <span class="tree-label">{{ type.label }}</span>
+    {% if type.count is defined %}
+    <span class="tree-count-badge{% if type.count == 0 %} tree-count-badge--zero{% endif %}" data-testid="type-count-badge">{{ type.count }}</span>
+    {% endif %}
 </div>
 <div id="children-{{ safe_id }}" class="tree-children"></div>
-{% endfor %}
+{%- endmacro %}
+{% set has_counts = (types | selectattr('count', 'defined') | list | length) == (types | length) %}
+{% if has_counts %}
+  {% set populated_types = types | selectattr('count', 'greaterthan', 0) | list %}
+  {% set empty_types = types | selectattr('count', 'equalto', 0) | list %}
+  {% for type in populated_types %}
+    {{ _render_type_node(type) }}
+  {% endfor %}
+  {% if empty_types %}
+  <details class="explorer-more-types" data-testid="more-types-disclosure">
+    <summary class="explorer-more-types-summary">
+      <span class="tree-toggle">&#9656;</span>
+      <span>More types ({{ empty_types | length }})</span>
+    </summary>
+    <div class="explorer-more-types-list">
+      {% for type in empty_types %}
+        {{ _render_type_node(type) }}
+      {% endfor %}
+    </div>
+  </details>
+  {% endif %}
+{% else %}
+  {% for type in types %}
+    {{ _render_type_node(type) }}
+  {% endfor %}
+{% endif %}
 {% else %}
 <div class="tree-empty">No models installed</div>
 {% endif %}

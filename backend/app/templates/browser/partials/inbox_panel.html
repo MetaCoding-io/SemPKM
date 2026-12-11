@@ -2,6 +2,7 @@
    Loaded via htmx from /api/federation/inbox-partial.
    Shows notification list with per-type action buttons. #}
 
+{% if federation_configured | default(true) %}
 <details class="right-section" data-panel-name="inbox">
     <summary class="right-section-header" draggable="true"
              title="Instance notifications &amp; shared-graph invitations (LDN)">
@@ -17,3 +18,4 @@
         <div class="right-empty">Loading notifications...</div>
     </div>
 </details>
+{% endif %}

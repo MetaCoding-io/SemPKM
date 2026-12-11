@@ -2,6 +2,7 @@
    Loaded via htmx from /api/federation/collab-partial.
    Shows shared graphs with sync status and contact list. #}
 
+{% if federation_configured | default(true) %}
 <details class="right-section" data-panel-name="collaboration">
     <summary class="right-section-header" draggable="true"
              title="Shared Graphs &amp; Instance Collaboration (LDN sync)">
@@ -16,3 +17,4 @@
         <div class="right-empty">Loading collaboration data...</div>
     </div>
 </details>
+{% endif %}

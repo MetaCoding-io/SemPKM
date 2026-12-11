@@ -1064,7 +1064,7 @@ WHERE {{
             # Type chip info
             card_types = types_by_subject.get(iri, [])
             type_iri = card_types[0] if card_types else (spec.target_class or "")
-            type_label = labels.get(type_iri, _local_name(type_iri)) if type_iri else ""
+            type_label = labels.get(type_iri, _humanize_local_name(type_iri)) if type_iri else ""
             if type_label.endswith(" Shape") and len(type_label) > 6:
                 type_label = type_label[:-6]
 
@@ -1090,7 +1090,7 @@ WHERE {{
                 elif p == _dcterms_created and not created_raw:
                     created_raw = v
                 properties.append({
-                    "name": labels.get(p, _local_name(p)),
+                    "name": labels.get(p, _humanize_local_name(p)),
                     "value": v,
                 })
 
@@ -1100,7 +1100,7 @@ WHERE {{
             outbound_relations = []
             for pred, target in outbound_by_subject[iri]:
                 outbound_relations.append({
-                    "predicate_label": labels.get(pred, _local_name(pred)),
+                    "predicate_label": labels.get(pred, _humanize_local_name(pred)),
                     "target_iri": target,
                     "target_label": labels.get(target, _local_name(target)),
                     "direction": "outbound",
@@ -1110,7 +1110,7 @@ WHERE {{
             inbound_relations = []
             for pred, source in inbound_by_subject[iri]:
                 inbound_relations.append({
-                    "predicate_label": labels.get(pred, _local_name(pred)),
+                    "predicate_label": labels.get(pred, _humanize_local_name(pred)),
                     "target_iri": source,
                     "target_label": labels.get(source, _local_name(source)),
                     "direction": "inbound",
@@ -1143,7 +1143,7 @@ WHERE {{
                     # Find the original IRI for this property label
                     prop_iri = ""
                     for p, _ in props_by_subject.get(card["iri"], []):
-                        if labels.get(p, _local_name(p)) == prop_name:
+                        if labels.get(p, _humanize_local_name(p)) == prop_name or labels.get(p, _local_name(p)) == prop_name:
                             prop_iri = p
                             break
                     groupable_props.append({"name": prop_name, "iri": prop_iri})
@@ -1152,13 +1152,17 @@ WHERE {{
         groups = None
         if group_by and cards:
             group_map: dict[str, list[dict]] = {}
-            group_label = labels.get(group_by, _local_name(group_by))
+            group_label = labels.get(group_by, _humanize_local_name(group_by))
             for card in cards:
                 # Find the grouping value from properties
                 group_vals: list[str] = []
                 for prop in card["properties"]:
                     # Match by original IRI or resolved label
-                    if prop["name"] == group_label or prop["name"] == _local_name(group_by):
+                    if (
+                        prop["name"] == group_label
+                        or prop["name"] == _humanize_local_name(group_by)
+                        or prop["name"] == _local_name(group_by)
+                    ):
                         raw = prop["value"]
                         # Split comma-separated values (e.g., tags)
                         if "," in raw:
@@ -3840,7 +3844,7 @@ WHERE {{
         def _pred_display(pred_iri: str) -> str:
             lbl = labels.get(pred_iri, "")
             if not lbl or ":" in lbl:
-                return _local_name(pred_iri)
+                return _humanize_local_name(pred_iri)
             return lbl
 
         # Group outgoing ("See") by predicate label
@@ -4104,7 +4108,7 @@ WHERE {{
             if primary_type:
                 resolved_type = type_labels.get(primary_type, "")
                 if not resolved_type or ":" in resolved_type:
-                    type_label = _local_name(primary_type)
+                    type_label = _humanize_local_name(primary_type)
                 else:
                     type_label = resolved_type
             # Build tooltip properties (resolved labels, short names)
@@ -4113,7 +4117,7 @@ WHERE {{
                 if p_iri not in LABEL_PROPERTIES:
                     resolved_p = pred_labels.get(p_iri, "")
                     if not resolved_p or ":" in resolved_p:
-                        p_name = _local_name(p_iri)
+                        p_name = _humanize_local_name(p_iri)
                     else:
                         p_name = resolved_p
                     props[p_name] = p_val
@@ -4135,7 +4139,7 @@ WHERE {{
             # QName fallbacks contain colons (e.g. "sempkm:model:basic-pkm:hasNote")
             # — use _local_name for a short edge label instead
             if not resolved or ":" in resolved:
-                short_label = _local_name(e["predicate"])
+                short_label = _humanize_local_name(e["predicate"])
             else:
                 short_label = resolved
             edge_key = (e["source"], e["predicate"], e["target"])
@@ -4304,6 +4308,34 @@ def _local_name(iri: str) -> str:
     if ":" in iri:
         return iri.rsplit(":", 1)[-1]
     return iri
+
+
+def _humanize_local_name(iri: str) -> str:
+    """Extract and humanize the local name of an IRI for display fallbacks.
+
+    Examples:
+        - ``hasNote`` -> ``Has note``
+        - ``targetDate`` -> ``Target date``
+        - ``due_date`` -> ``Due date``
+    """
+    local = _local_name(iri)
+    if not local:
+        return local
+    text = re.sub(r"[_\-]+", " ", local)
+    text = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1 \2", text)
+    text = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", text)
+    parts = [p for p in text.split() if p]
+    if not parts:
+        return local
+    words: list[str] = []
+    for idx, part in enumerate(parts):
+        if len(part) > 1 and part.isupper():
+            words.append(part)
+        elif idx == 0:
+            words.append(part[0].upper() + part[1:].lower())
+        else:
+            words.append(part.lower())
+    return " ".join(words)
 
 
 def _var_name_from_iri(iri: str) -> str:

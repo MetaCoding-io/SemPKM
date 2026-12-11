@@ -369,6 +369,9 @@
     if (popover.style.display === 'block') hideNow();
   }, true);
 
+  document.addEventListener('sempkm:tab-activated', hideNow);
+  document.addEventListener('sempkm:tabs-empty', hideNow);
+
   function adjustPosition(pillRect) {
     var pRect = popover.getBoundingClientRect();
     // Position above the pill by default

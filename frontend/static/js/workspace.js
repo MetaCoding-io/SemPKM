@@ -979,6 +979,7 @@
       window.SemPKM.dismissWikilinkCreatePopover();
     }
   }
+  window.SemPKM.dismissReadPopovers = _dismissReadPopovers;
 
   function _refreshObjectTabSections(safeId, objectIri, sections) {
     if (!objectIri) return Promise.resolve();
@@ -5530,12 +5531,19 @@
 
   // Listen for tab lifecycle events dispatched by workspace-layout.js
   document.addEventListener('sempkm:tab-activated', function(e) {
+    // Dismiss transient object-read popovers when switching tabs
+    if (window.SemPKM && typeof window.SemPKM.dismissReadPopovers === 'function') {
+      window.SemPKM.dismissReadPopovers();
+    }
     // Accent bar tracks the FOCUSED tab: on for object tabs, off for settings/views.
     // Panels are contextual — they only make sense when an object is focused.
     setContextualPanelActive(!!(e.detail && e.detail.isObjectTab));
   });
 
   document.addEventListener('sempkm:tabs-empty', function() {
+    if (window.SemPKM && typeof window.SemPKM.dismissReadPopovers === 'function') {
+      window.SemPKM.dismissReadPopovers();
+    }
     setContextualPanelActive(false);
   });
 
@@ -7473,6 +7481,54 @@
     });
   }
 
+  function copyRelationIri(btnEl) {
+    var iri = (btnEl && btnEl.dataset && btnEl.dataset.iri) || '';
+    if (!iri) return;
+
+    function _markCopied() {
+      if (!btnEl) return;
+      if (!btnEl.dataset.origTitle) {
+        btnEl.dataset.origTitle = btnEl.getAttribute('title') || ('Copy IRI: ' + iri);
+      }
+      btnEl.classList.add('is-copied');
+      btnEl.setAttribute('title', 'Copied IRI');
+      btnEl.setAttribute('aria-label', 'Copied IRI');
+      if (btnEl._copyTimer) clearTimeout(btnEl._copyTimer);
+      btnEl._copyTimer = setTimeout(function() {
+        btnEl.classList.remove('is-copied');
+        btnEl.setAttribute('title', btnEl.dataset.origTitle || ('Copy IRI: ' + iri));
+        btnEl.setAttribute('aria-label', 'Copy IRI');
+      }, 1500);
+      if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+        window.SemPKM.showToast('Copied IRI to clipboard', 'success');
+      }
+    }
+
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(iri).then(_markCopied, function() {
+        _fallbackCopyText(iri);
+        _markCopied();
+      });
+    } else {
+      _fallbackCopyText(iri);
+      _markCopied();
+    }
+  }
+
+  function _fallbackCopyText(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    ta.style.pointerEvents = 'none';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (_) {}
+    ta.remove();
+  }
+
+  window.SemPKM.copyRelationIri = copyRelationIri;
   window.SemPKM._submitFormGroup = _submitFormGroup;
   window.SemPKM._fgAddRow = _fgAddRow;
   window.SemPKM._fgRemoveRow = _fgRemoveRow;
