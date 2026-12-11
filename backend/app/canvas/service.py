@@ -14,6 +14,7 @@ from app.canvas.schemas import CanvasDocument, CanvasEdge, CanvasFrame, CanvasNo
 
 _SESSIONS_INDEX_KEY = "canvas.sessions.index"
 _ACTIVE_SESSION_KEY = "canvas.active_session"
+_SHELF_KEY = "canvas.shelf"
 
 
 class RevisionConflictError(Exception):
@@ -453,6 +454,38 @@ class CanvasService:
             return None
 
         return await self.save_session_as(user_id, "My Canvas", document, db)
+
+    # ------------------------------------------------------------------
+    # Cross-Canvas Shelf
+    # ------------------------------------------------------------------
+
+    async def load_shelf(
+        self, user_id: uuid.UUID, db: AsyncSession
+    ) -> list[dict]:
+        """Return staged Cross-Canvas Shelf items for this user."""
+        row = await db.execute(
+            select(UserSetting).where(
+                UserSetting.user_id == user_id,
+                UserSetting.key == _SHELF_KEY,
+            )
+        )
+        setting = row.scalar_one_or_none()
+        if not setting or not setting.value:
+            return []
+        try:
+            parsed = json.loads(setting.value)
+            return parsed if isinstance(parsed, list) else []
+        except Exception:
+            return []
+
+    async def save_shelf(
+        self, user_id: uuid.UUID, items: list[dict], db: AsyncSession
+    ) -> list[dict]:
+        """Persist staged Cross-Canvas Shelf items (capped at 200)."""
+        cleaned = [item for item in items if isinstance(item, dict)][:200]
+        await self._upsert_setting(db, user_id, _SHELF_KEY, json.dumps(cleaned))
+        await db.commit()
+        return cleaned
 
     # ------------------------------------------------------------------
     # Internal helpers

@@ -71,6 +71,10 @@
       state.viewport.style.backgroundPosition = state.translateX + 'px ' + state.translateY + 'px';
     }
     updateLodAndMinimap(state);
+    var nodesMod = (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.nodes) || null;
+    if (nodesMod && typeof nodesMod.scheduleViewportCulling === 'function') {
+      nodesMod.scheduleViewportCulling(state, root.__SemPKMCanvasModules || {});
+    }
   }
 
   function panBy(state, dx, dy) {
@@ -241,6 +245,34 @@
     zoomOut: zoomOut,
     fitView: fitView,
     resetView: fitView,
+    zoomToNodes: function (state, nodeIds) {
+      if (!state || !Array.isArray(nodeIds) || nodeIds.length === 0) return;
+      var idSet = new Set(nodeIds);
+      var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (var i = 0; i < (state.nodes || []).length; i++) {
+        var n = state.nodes[i];
+        if (!n || !idSet.has(n.id)) continue;
+        var el = (state.nodeElements && state.nodeElements.get(n.id)) || (state.embedElements && state.embedElements.get(n.id));
+        var w = n.width !== undefined ? n.width : (el && el.offsetWidth ? el.offsetWidth : DEFAULT_NODE_WIDTH);
+        var h = n.height !== undefined ? n.height : (el && el.offsetHeight ? el.offsetHeight : DEFAULT_NODE_HEIGHT);
+        if (n.x < minX) minX = n.x;
+        if (n.y < minY) minY = n.y;
+        if (n.x + w > maxX) maxX = n.x + w;
+        if (n.y + h > maxY) maxY = n.y + h;
+      }
+      if (!isFinite(minX)) return;
+      var rect = state.viewport && state.viewport.getBoundingClientRect ? state.viewport.getBoundingClientRect() : { width: 900, height: 600 };
+      var vw = rect.width > 0 ? rect.width : 900;
+      var vh = rect.height > 0 ? rect.height : 600;
+      var cw = Math.max(maxX - minX, 1);
+      var ch = Math.max(maxY - minY, 1);
+      var raw = Math.min(Math.max(vw - FIT_PADDING * 2, 100) / cw, Math.max(vh - FIT_PADDING * 2, 100) / ch);
+      state.scale = Math.max(state.minScale, Math.min(FIT_MAX_SCALE, raw));
+      state.translateX = Math.round(vw / 2 - ((minX + maxX) / 2) * state.scale);
+      state.translateY = Math.round(vh / 2 - ((minY + maxY) / 2) * state.scale);
+      applyTransform(state);
+      updateZoomLabel(state);
+    },
   };
 
   root.__SemPKMCanvasModules = root.__SemPKMCanvasModules || {};

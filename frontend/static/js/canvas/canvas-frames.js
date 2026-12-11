@@ -22,6 +22,19 @@
 
   var SVG_REFRESH = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>';
   var SVG_X = '<svg class="spatial-icon spatial-icon-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
+  var SVG_CHEVRON_DOWN = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>';
+  var SVG_PALETTE = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="13.5" cy="6.5" r="1.5"></circle><circle cx="17.5" cy="10.5" r="1.5"></circle><circle cx="8.5" cy="7.5" r="1.5"></circle><circle cx="6.5" cy="12.5" r="1.5"></circle><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3.3 0 6-2.7 6-6 0-4.9-4.5-8.6-10-8.6z"></path></svg>';
+  var FRAME_COLLAPSED_H = 42;
+  var FRAME_COLOR_PRESETS = [
+    { key: '', label: 'Default' },
+    { key: '1', label: 'Red' },
+    { key: '2', label: 'Orange' },
+    { key: '3', label: 'Amber' },
+    { key: '4', label: 'Green' },
+    { key: '5', label: 'Teal' },
+    { key: '6', label: 'Violet' },
+    { key: 'blue', label: 'Blue' },
+  ];
 
   var MODE_BADGES = {
     group: 'GROUP',
@@ -204,18 +217,309 @@
     root.__sempkmActiveCanvasPopover = { el: el, close: closeFn };
   }
 
+  function getFrameEffectiveHeight(frame) {
+    if (!frame) return DEFAULT_FRAME_H;
+    if (frame.collapsed && typeof frame.expandedHeight === 'number' && frame.expandedHeight > FRAME_COLLAPSED_H) {
+      return Number(frame.expandedHeight);
+    }
+    return Number(frame.height || DEFAULT_FRAME_H);
+  }
+
+  function getEnclosedNodes(state, frame) {
+    if (!state || !frame) return [];
+    var fx = Number(frame.x || 0);
+    var fy = Number(frame.y || 0);
+    var fw = Number(frame.width || DEFAULT_FRAME_W);
+    var fh = getFrameEffectiveHeight(frame);
+    var nodes = Array.isArray(state.nodes) ? state.nodes : [];
+    var result = [];
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      if (!n) continue;
+      var el = (state.nodeElements && state.nodeElements.get(n.id))
+        || (state.embedElements && state.embedElements.get(n.id));
+      var nw = n.width !== undefined ? Number(n.width) : (el && el.offsetWidth ? el.offsetWidth : 260);
+      var nh = n.height !== undefined ? Number(n.height) : (el && el.offsetHeight ? el.offsetHeight : 140);
+      var cx = Number(n.x || 0) + nw / 2;
+      var cy = Number(n.y || 0) + nh / 2;
+      if (cx >= fx && cx <= fx + fw && cy >= fy && cy <= fy + fh) {
+        result.push(n);
+      }
+    }
+    return result;
+  }
+
+  function getEnclosedFrames(state, parentFrame) {
+    if (!state || !parentFrame) return [];
+    var fx = Number(parentFrame.x || 0);
+    var fy = Number(parentFrame.y || 0);
+    var fw = Number(parentFrame.width || DEFAULT_FRAME_W);
+    var fh = getFrameEffectiveHeight(parentFrame);
+    var pArea = fw * fh;
+    var frames = Array.isArray(state.frames) ? state.frames : [];
+    var result = [];
+    for (var i = 0; i < frames.length; i++) {
+      var f = frames[i];
+      if (!f || f.id === parentFrame.id) continue;
+      var cw = Number(f.width || DEFAULT_FRAME_W);
+      var ch = getFrameEffectiveHeight(f);
+      if (cw * ch >= pArea) continue;
+      var cx = Number(f.x || 0) + cw / 2;
+      var cy = Number(f.y || 0) + ch / 2;
+      if (cx >= fx && cx <= fx + fw && cy >= fy && cy <= fy + fh) {
+        result.push(f);
+      }
+    }
+    return result;
+  }
+
+  function getCollapsedFrameHiddenNodeIds(state) {
+    var hidden = new Set();
+    var frames = (state && Array.isArray(state.frames)) ? state.frames : [];
+    for (var i = 0; i < frames.length; i++) {
+      var f = frames[i];
+      if (!f || !f.collapsed) continue;
+      var enclosed = getEnclosedNodes(state, f);
+      for (var j = 0; j < enclosed.length; j++) {
+        hidden.add(enclosed[j].id);
+      }
+    }
+    return hidden;
+  }
+
+  function getCollapsedFrameHiddenFrameIds(state) {
+    var hidden = new Set();
+    var frames = (state && Array.isArray(state.frames)) ? state.frames : [];
+    for (var i = 0; i < frames.length; i++) {
+      var f = frames[i];
+      if (!f || !f.collapsed) continue;
+      var childFrames = getEnclosedFrames(state, f);
+      for (var j = 0; j < childFrames.length; j++) {
+        hidden.add(childFrames[j].id);
+      }
+    }
+    return hidden;
+  }
+
+  function toggleFrameCollapse(state, frame, callbacks) {
+    if (!state || !frame) return false;
+    var cb = callbacks || (state && state._frameCallbacks) || {};
+    if (!frame.collapsed) {
+      var currentH = Number(frame.height || DEFAULT_FRAME_H);
+      frame.expandedHeight = currentH > FRAME_COLLAPSED_H ? currentH : DEFAULT_FRAME_H;
+      frame.collapsed = true;
+      frame.height = FRAME_COLLAPSED_H;
+    } else {
+      frame.collapsed = false;
+      frame.height = Number(frame.expandedHeight || DEFAULT_FRAME_H);
+      delete frame.expandedHeight;
+    }
+    if (state.framesLayer) {
+      renderFrames(state, state.framesLayer, cb);
+    }
+    if (typeof cb.onRender === 'function') {
+      cb.onRender();
+    }
+    if (typeof cb.onMutated === 'function') {
+      cb.onMutated(frame.collapsed ? ('Collapsed frame: ' + (frame.title || 'Frame')) : ('Expanded frame: ' + (frame.title || 'Frame')));
+    }
+    return frame.collapsed;
+  }
+
+  function startFrameInlineRename(state, frame, frameEl, callbacks) {
+    if (!frame || !frameEl) return;
+    var cb = callbacks || (state && state._frameCallbacks) || {};
+    var titleEl = frameEl.querySelector('.spatial-frame-title');
+    if (!titleEl) return;
+    if (frameEl.querySelector('.spatial-frame-title-input')) return;
+
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'spatial-frame-title-input';
+    input.value = frame.title || '';
+    input.setAttribute('aria-label', 'Frame title');
+
+    titleEl.style.display = 'none';
+    titleEl.parentNode.insertBefore(input, titleEl.nextSibling);
+
+    var finished = false;
+    function cleanup() {
+      if (input.parentNode) input.parentNode.removeChild(input);
+      titleEl.style.display = '';
+    }
+    function commit() {
+      if (finished) return;
+      finished = true;
+      var nextTitle = (input.value || '').trim();
+      cleanup();
+      if (nextTitle && nextTitle !== frame.title) {
+        frame.title = nextTitle;
+        titleEl.textContent = nextTitle;
+        if (typeof cb.onMutated === 'function') {
+          cb.onMutated('Renamed frame: ' + nextTitle);
+        }
+      }
+    }
+    function cancel() {
+      if (finished) return;
+      finished = true;
+      cleanup();
+    }
+
+    input.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    input.addEventListener('click', function (e) { e.stopPropagation(); });
+    input.addEventListener('keydown', function (e) {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commit();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        cancel();
+      }
+    });
+    input.addEventListener('blur', commit);
+
+    if (typeof input.focus === 'function') {
+      try { input.focus(); } catch (_) {}
+    }
+    if (typeof input.select === 'function') {
+      try { input.select(); } catch (_) {}
+    }
+  }
+
+  function openFrameColorPopover(state, frame, anchorEl, callbacks) {
+    if (!state || !frame) return null;
+    var cb = callbacks || (state && state._frameCallbacks) || {};
+    dismissActivePopover();
+    if (typeof document === 'undefined' || !document.body) return null;
+
+    var popover = document.createElement('div');
+    popover.className = 'spatial-popover spatial-frame-color-popover';
+    popover.setAttribute('role', 'dialog');
+    popover.setAttribute('aria-label', 'Frame color');
+
+    var swatchHtml = FRAME_COLOR_PRESETS.map(function (p) {
+      var active = (frame.color || '') === p.key ? ' is-active' : '';
+      var cssVar = p.key ? resolveFrameColorCss(p.key) : '';
+      var dotStyle = cssVar ? (' style="background:' + escapeHtml(cssVar) + '"') : '';
+      return '<button type="button" class="spatial-color-swatch' + active + '" data-color-key="' + escapeHtml(p.key) + '" title="' + escapeHtml(p.label) + '"><span class="spatial-color-swatch-dot"' + dotStyle + '></span><span class="spatial-color-swatch-label">' + escapeHtml(p.label) + '</span></button>';
+    }).join('');
+
+    var currentHex = (frame.color && /^#[0-9a-f]{3,8}$/i.test(frame.color.trim())) ? frame.color.trim() : '#0f766e';
+    popover.innerHTML = [
+      '<div class="spatial-popover-header">',
+        '<span class="spatial-popover-title">Frame Color</span>',
+        '<button type="button" class="spatial-popover-close" aria-label="Close">', SVG_X, '</button>',
+      '</div>',
+      '<div class="spatial-popover-body">',
+        '<div class="spatial-color-swatch-grid">', swatchHtml, '</div>',
+        '<form class="spatial-color-hex-row">',
+          '<input type="color" class="spatial-color-native" value="', escapeHtml(currentHex.length === 7 ? currentHex : '#0f766e'), '" aria-label="Pick hex color">',
+          '<input type="text" class="spatial-popover-input spatial-color-hex-input" placeholder="#0f766e" value="', escapeHtml(frame.color || ''), '" aria-label="Hex color">',
+          '<button type="submit" class="spatial-popover-btn-primary">Apply</button>',
+        '</form>',
+      '</div>',
+    ].join('');
+
+    positionPopoverNearAnchor(popover, anchorEl);
+    document.body.appendChild(popover);
+
+    function close() {
+      if (popover.parentNode) popover.parentNode.removeChild(popover);
+      document.removeEventListener('pointerdown', onOutside, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+      if (root.__sempkmActiveCanvasPopover && root.__sempkmActiveCanvasPopover.el === popover) {
+        root.__sempkmActiveCanvasPopover = null;
+      }
+    }
+    function onOutside(e) {
+      if (popover.contains && popover.contains(e.target)) return;
+      if (anchorEl && anchorEl.contains && anchorEl.contains(e.target)) return;
+      close();
+    }
+    function onKeyDown(e) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close();
+      }
+    }
+    document.addEventListener('pointerdown', onOutside, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    registerActivePopover(popover, close);
+
+    function applyColor(nextColor) {
+      if (nextColor) {
+        frame.color = nextColor;
+      } else {
+        delete frame.color;
+      }
+      if (state.framesLayer) {
+        renderFrames(state, state.framesLayer, cb);
+      }
+      if (typeof cb.onMutated === 'function') {
+        cb.onMutated('Updated frame color');
+      }
+      close();
+    }
+
+    var closeBtn = popover.querySelector('.spatial-popover-close');
+    if (closeBtn) closeBtn.addEventListener('click', close);
+
+    var grid = popover.querySelector('.spatial-color-swatch-grid');
+    if (grid) {
+      grid.addEventListener('click', function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest('[data-color-key]') : null;
+        if (!btn) return;
+        applyColor(btn.getAttribute('data-color-key') || '');
+      });
+    }
+
+    var nativeColor = popover.querySelector('.spatial-color-native');
+    var hexInput = popover.querySelector('.spatial-color-hex-input');
+    if (nativeColor && hexInput) {
+      nativeColor.addEventListener('input', function () {
+        hexInput.value = nativeColor.value;
+      });
+      hexInput.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape') e.stopPropagation();
+      });
+    }
+    var hexForm = popover.querySelector('.spatial-color-hex-row');
+    if (hexForm) {
+      hexForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var raw = hexInput ? (hexInput.value || '').trim() : '';
+        applyColor(raw);
+      });
+    }
+
+    return popover;
+  }
+
   /**
    * Incrementally render state.frames inside framesLayerEl as glassmorphic Smart Frames.
+   * Sorts frames largest-area-first (and by zIndex) so nested inner frames sit cleanly on top.
    */
   function renderFrames(state, framesLayerEl, callbacks) {
     if (!framesLayerEl || !state) return;
     var cb = callbacks || {};
-    var frames = Array.isArray(state.frames) ? state.frames : [];
+    state._frameCallbacks = cb;
+    var frames = Array.isArray(state.frames) ? state.frames.slice() : [];
+    frames.sort(function (a, b) {
+      var za = Number(a && a.zIndex || 0);
+      var zb = Number(b && b.zIndex || 0);
+      if (za !== zb) return za - zb;
+      var areaA = Number(a && a.width || DEFAULT_FRAME_W) * getFrameEffectiveHeight(a);
+      var areaB = Number(b && b.width || DEFAULT_FRAME_W) * getFrameEffectiveHeight(b);
+      return areaB - areaA;
+    });
 
     if (!state.frameElements || typeof state.frameElements.get !== 'function') {
       state.frameElements = new Map();
     }
 
+    var hiddenChildFrames = getCollapsedFrameHiddenFrameIds(state);
     var activeIds = {};
 
     for (var i = 0; i < frames.length; i++) {
@@ -227,7 +531,7 @@
       var badgeText = MODE_BADGES[mode] || 'GROUP';
       var subtitle = buildFrameSubtitle(frame);
       var w = Number(frame.width || DEFAULT_FRAME_W);
-      var h = Number(frame.height || DEFAULT_FRAME_H);
+      var h = frame.collapsed ? FRAME_COLLAPSED_H : Number(frame.height || DEFAULT_FRAME_H);
 
       var el = state.frameElements.get(frame.id);
       if (!el || el.parentNode !== framesLayerEl) {
@@ -239,11 +543,14 @@
         el.innerHTML = [
           '<header class="spatial-frame-header">',
             '<div class="spatial-frame-header-main">',
-              '<span class="spatial-frame-title"></span>',
+              '<span class="spatial-frame-title" title="Double-click to rename frame"></span>',
               '<span class="spatial-frame-badge"></span>',
+              '<span class="spatial-frame-collapsed-count" hidden></span>',
               '<span class="spatial-frame-subtitle"></span>',
             '</div>',
             '<div class="spatial-frame-actions">',
+              '<button type="button" class="spatial-frame-color-btn" title="Frame color">', SVG_PALETTE, '</button>',
+              '<button type="button" class="spatial-frame-collapse-btn" title="Collapse / expand frame">', SVG_CHEVRON_DOWN, '</button>',
               '<button type="button" class="spatial-frame-refresh-btn" title="Refresh SPARQL Pull">', SVG_REFRESH, '</button>',
               '<button type="button" class="spatial-frame-delete-btn" title="Remove frame">', SVG_X, '</button>',
             '</div>',
@@ -261,16 +568,51 @@
             }
             return null;
           }
+          function latestCb() {
+            return (state && state._frameCallbacks) || cb;
+          }
 
           var header = frameEl.querySelector('.spatial-frame-header');
           if (header) {
             header.addEventListener('pointerdown', function (e) {
-              if (e.target && e.target.closest && e.target.closest('button')) return;
+              if (e.target && e.target.closest && (e.target.closest('button') || e.target.closest('input'))) return;
               var cur = lookupFrame();
               if (!cur) return;
-              if (typeof cb.onFrameDragStart === 'function') {
-                cb.onFrameDragStart(e, cur, frameEl);
+              var curCb = latestCb();
+              if (typeof curCb.onFrameDragStart === 'function') {
+                curCb.onFrameDragStart(e, cur, frameEl);
               }
+            });
+          }
+
+          var titleSpan = frameEl.querySelector('.spatial-frame-title');
+          if (titleSpan) {
+            titleSpan.addEventListener('dblclick', function (e) {
+              e.preventDefault();
+              e.stopPropagation();
+              var cur = lookupFrame();
+              if (!cur) return;
+              startFrameInlineRename(state, cur, frameEl, latestCb());
+            });
+          }
+
+          var colorBtn = frameEl.querySelector('.spatial-frame-color-btn');
+          if (colorBtn) {
+            colorBtn.addEventListener('click', function (e) {
+              e.stopPropagation();
+              var cur = lookupFrame();
+              if (!cur) return;
+              openFrameColorPopover(state, cur, colorBtn, latestCb());
+            });
+          }
+
+          var collapseBtn = frameEl.querySelector('.spatial-frame-collapse-btn');
+          if (collapseBtn) {
+            collapseBtn.addEventListener('click', function (e) {
+              e.stopPropagation();
+              var cur = lookupFrame();
+              if (!cur) return;
+              toggleFrameCollapse(state, cur, latestCb());
             });
           }
 
@@ -280,10 +622,11 @@
               e.stopPropagation();
               var cur = lookupFrame();
               if (!cur) return;
-              if (typeof cb.onRefreshFrame === 'function') {
-                cb.onRefreshFrame(cur);
+              var curCb = latestCb();
+              if (typeof curCb.onRefreshFrame === 'function') {
+                curCb.onRefreshFrame(cur);
               } else {
-                refreshPullFrame(state, cur, cb);
+                refreshPullFrame(state, cur, curCb);
               }
             });
           }
@@ -294,12 +637,13 @@
               e.stopPropagation();
               var cur = lookupFrame();
               if (!cur) return;
-              if (typeof cb.onDeleteFrame === 'function') {
-                cb.onDeleteFrame(cur);
+              var curCb = latestCb();
+              if (typeof curCb.onDeleteFrame === 'function') {
+                curCb.onDeleteFrame(cur);
               } else if (Array.isArray(state.frames)) {
                 state.frames = state.frames.filter(function (item) { return item.id !== frameId; });
-                renderFrames(state, framesLayerEl, cb);
-                if (typeof cb.onMutated === 'function') cb.onMutated('Removed frame');
+                renderFrames(state, framesLayerEl, curCb);
+                if (typeof curCb.onMutated === 'function') curCb.onMutated('Removed frame');
               }
             });
           }
@@ -309,9 +653,10 @@
             resizeHandle.addEventListener('pointerdown', function (e) {
               e.stopPropagation();
               var cur = lookupFrame();
-              if (!cur) return;
-              if (typeof cb.onFrameResizeStart === 'function') {
-                cb.onFrameResizeStart(e, cur, frameEl);
+              if (!cur || cur.collapsed) return;
+              var curCb = latestCb();
+              if (typeof curCb.onFrameResizeStart === 'function') {
+                curCb.onFrameResizeStart(e, cur, frameEl);
               }
             });
           }
@@ -319,16 +664,22 @@
 
         framesLayerEl.appendChild(el);
         state.frameElements.set(frame.id, el);
+      } else {
+        // Keep DOM order aligned with sorted nesting order (outer first, nested inner on top)
+        framesLayerEl.appendChild(el);
       }
 
       // Incremental property & position sync
       el.className = 'spatial-frame spatial-frame--' + mode
-        + (el.classList.contains('is-drop-target') ? ' is-drop-target' : '');
+        + (el.classList.contains('is-drop-target') ? ' is-drop-target' : '')
+        + (frame.collapsed ? ' is-collapsed' : '')
+        + (hiddenChildFrames.has(frame.id) ? ' is-frame-hidden' : '');
       el.dataset.frameMode = mode;
       applyFrameColorStyling(el, frame);
       el.style.transform = 'translate3d(' + Number(frame.x || 0) + 'px, ' + Number(frame.y || 0) + 'px, 0)';
       el.style.width = w + 'px';
       el.style.height = h + 'px';
+      el.style.zIndex = String(typeof frame.zIndex === 'number' ? frame.zIndex : i);
 
       var titleEl = el.querySelector('.spatial-frame-title');
       if (titleEl) {
@@ -340,15 +691,33 @@
         badgeEl.textContent = badgeText;
       }
 
+      var countEl = el.querySelector('.spatial-frame-collapsed-count');
+      if (countEl) {
+        if (frame.collapsed) {
+          var childCount = getEnclosedNodes(state, frame).length;
+          countEl.textContent = childCount + (childCount === 1 ? ' card' : ' cards');
+          countEl.hidden = false;
+        } else {
+          countEl.textContent = '';
+          countEl.hidden = true;
+        }
+      }
+
       var subEl = el.querySelector('.spatial-frame-subtitle');
       if (subEl) {
-        subEl.textContent = subtitle;
-        subEl.hidden = !subtitle;
+        subEl.textContent = frame.collapsed ? '' : subtitle;
+        subEl.hidden = !!frame.collapsed || !subtitle;
+      }
+
+      var collapseBtnEl = el.querySelector('.spatial-frame-collapse-btn');
+      if (collapseBtnEl) {
+        collapseBtnEl.classList.toggle('is-collapsed', !!frame.collapsed);
+        collapseBtnEl.setAttribute('aria-expanded', frame.collapsed ? 'false' : 'true');
       }
 
       var refreshEl = el.querySelector('.spatial-frame-refresh-btn');
       if (refreshEl) {
-        refreshEl.hidden = mode !== 'pull';
+        refreshEl.hidden = mode !== 'pull' || !!frame.collapsed;
       }
     }
 
@@ -362,29 +731,36 @@
   }
 
   /**
-   * Find topmost frame containing (worldX, worldY), preferring 'push' frames if nested.
+   * Find topmost/innermost frame containing (worldX, worldY), preferring nested frames and 'push' frames.
    */
   function findDropTargetFrame(state, worldX, worldY) {
-    var frames = (state && Array.isArray(state.frames)) ? state.frames : [];
-    var topPush = null;
-    var topAny = null;
+    var frames = (state && Array.isArray(state.frames)) ? state.frames.slice() : [];
+    // Sort smallest-area-first so nested inner frames win over outer parent frames
+    frames.sort(function (a, b) {
+      var areaA = Number(a && a.width || DEFAULT_FRAME_W) * getFrameEffectiveHeight(a);
+      var areaB = Number(b && b.width || DEFAULT_FRAME_W) * getFrameEffectiveHeight(b);
+      return areaA - areaB;
+    });
 
-    for (var i = frames.length - 1; i >= 0; i--) {
+    var bestPush = null;
+    var bestAny = null;
+    for (var i = 0; i < frames.length; i++) {
       var f = frames[i];
-      if (!f) continue;
+      if (!f || f.collapsed) continue;
       var fx = Number(f.x || 0);
       var fy = Number(f.y || 0);
       var fw = Number(f.width || DEFAULT_FRAME_W);
       var fh = Number(f.height || DEFAULT_FRAME_H);
       if (worldX >= fx && worldX <= fx + fw && worldY >= fy && worldY <= fy + fh) {
-        if (!topAny) topAny = f;
-        if (f.mode === 'push' && !topPush) {
-          topPush = f;
+        if (!bestAny) bestAny = f;
+        if (f.mode === 'push' && !bestPush) {
+          bestPush = f;
         }
       }
     }
 
-    return topPush || topAny || null;
+    // Prefer innermost frame; if the innermost frame isn't push, still prefer an enclosing push only if same size
+    return bestAny && bestAny.mode === 'push' ? bestAny : (bestPush || bestAny || null);
   }
 
   function buildDropPreviewText(frame, draggedNode) {
@@ -994,12 +1370,20 @@
   var api = {
     DEFAULT_FRAME_W: DEFAULT_FRAME_W,
     DEFAULT_FRAME_H: DEFAULT_FRAME_H,
+    FRAME_COLLAPSED_H: FRAME_COLLAPSED_H,
     renderFrames: renderFrames,
     findDropTargetFrame: findDropTargetFrame,
     highlightDropTarget: highlightDropTarget,
     handleDropIntoFrame: handleDropIntoFrame,
     refreshPullFrame: refreshPullFrame,
     openCreateFramePopover: openCreateFramePopover,
+    getEnclosedNodes: getEnclosedNodes,
+    getEnclosedFrames: getEnclosedFrames,
+    getCollapsedFrameHiddenNodeIds: getCollapsedFrameHiddenNodeIds,
+    getCollapsedFrameHiddenFrameIds: getCollapsedFrameHiddenFrameIds,
+    toggleFrameCollapse: toggleFrameCollapse,
+    startFrameInlineRename: startFrameInlineRename,
+    openFrameColorPopover: openFrameColorPopover,
   };
 
   root.SemPKMCanvasFrames = api;
