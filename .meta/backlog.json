@@ -6,7 +6,7 @@
   "production_branch": "main",
   "last_synced": "2026-12-11",
   "release": {
-    "current_version": "2.7.0",
+    "current_version": "2.8.0",
     "last_git_tag": "v2.7.0",
     "github_releases_published": 1,
     "next_release_action": "Next develop -> main PR after Wave 16 will cut v2.8.0 (bump=minor in .meta/release.json)"
