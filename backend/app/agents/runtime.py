@@ -65,6 +65,7 @@ from app.config import settings
 from app.events.query import EventQueryService
 from app.events.store import EventStore, Operation
 from app.rdf.namespaces import CURRENT_GRAPH
+from app.sparql.builder import safe_iri
 from app.sparql.client import scope_to_current_graph
 from app.triplestore.client import TriplestoreClient
 
@@ -1625,6 +1626,8 @@ def build_task_triage_vertical_slice_tree(
     4. ``SemPKMCommand`` (``act-reversible`` autonomous ``object.patch`` tagging with 1-click Undo)
     5. ``RequestApproval`` (durable approval gate for high-impact ``bpkm:priority`` update)
     """
+    safe_task_iri = safe_iri(task_iri)
+    safe_iri(behavior_iri)
     base = behavior_iri.rstrip("/")
     return {
         "node_iri": f"{base}/node/root-guard",
@@ -1644,9 +1647,9 @@ def build_task_triage_vertical_slice_tree(
                         "params": {
                             "query": (
                                 "SELECT ?title ?priority ?status WHERE { "
-                                f"<{task_iri}> <http://purl.org/dc/terms/title> ?title . "
-                                f"OPTIONAL {{ <{task_iri}> <urn:sempkm:model:basic-pkm:priority> ?priority }} "
-                                f"OPTIONAL {{ <{task_iri}> <urn:sempkm:model:basic-pkm:taskStatus> ?status }} "
+                                f"{safe_task_iri} <http://purl.org/dc/terms/title> ?title . "
+                                f"OPTIONAL {{ {safe_task_iri} <urn:sempkm:model:basic-pkm:priority> ?priority }} "
+                                f"OPTIONAL {{ {safe_task_iri} <urn:sempkm:model:basic-pkm:taskStatus> ?status }} "
                                 "}"
                             ),
                             "output_key": "task_rows",

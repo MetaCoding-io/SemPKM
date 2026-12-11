@@ -539,9 +539,17 @@ class DiscoveryService:
             f"{iri} <{PRED_CHANNEL}> {safe_literal(p['channel'])} .",
             f"{iri} <{PRED_COHORT_WAVE}> {safe_literal(p['cohort_wave'])} .",
             f"{iri} <{PRED_STAGE}> {safe_literal(p['stage'])} .",
-            f"{iri} <{DCTERMS_CREATED}> {safe_literal(p['created_at'], datatype=XSD_DATETIME)} .",
-            f"{iri} <{DCTERMS_MODIFIED}> {safe_literal(p['updated_at'], datatype=XSD_DATETIME)} .",
         ]
+        created_at = str(p.get("created_at") or "").strip()
+        if created_at:
+            lines.append(
+                f"{iri} <{DCTERMS_CREATED}> {safe_literal(created_at, datatype=XSD_DATETIME)} ."
+            )
+        updated_at = str(p.get("updated_at") or "").strip()
+        if updated_at:
+            lines.append(
+                f"{iri} <{DCTERMS_MODIFIED}> {safe_literal(updated_at, datatype=XSD_DATETIME)} ."
+            )
         for tool in p.get("primary_tools", []):
             lines.append(f"{iri} <{PRED_PRIMARY_TOOL}> {safe_literal(tool)} .")
         for tag in p.get("complaint_tags", []):
@@ -765,7 +773,10 @@ SELECT ?p ?int WHERE {{
         if notes is not None:
             updated["notes"] = str(notes).strip()
 
-        updated["updated_at"] = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(timezone.utc).isoformat()
+        if not str(updated.get("created_at") or "").strip():
+            updated["created_at"] = now
+        updated["updated_at"] = now
         iri = safe_iri(updated["iri"])
 
         delete_sparql = (

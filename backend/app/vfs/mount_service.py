@@ -213,6 +213,8 @@ def check_filter_satisfiability(
     resolved_default_type = (
         _resolve_filter_type_iri(default_type) if default_type else None
     )
+    if resolved_default_type:
+        safe_iri(resolved_default_type)
 
     if read_only:
         return FilterSatisfiabilityResult(
@@ -266,14 +268,26 @@ def check_filter_satisfiability(
                 derived_type=resolved_default_type,
             )
 
-        if _WITHIN_RE.match(clause) or _TEMPORAL_CMP_RE.match(clause) or any(op in clause for op in ("<=", ">=", "<", ">")):
+        within_m = _WITHIN_RE.match(clause)
+        if within_m:
+            safe_iri(_resolve_filter_prop_iri(within_m.group(1)))
             return FilterSatisfiabilityResult(
                 satisfiable=False,
                 reason=f"Temporal or range predicate '{clause}' is not a property assignment.",
                 derived_type=resolved_default_type,
             )
 
-        if _REGEX_OP_RE.match(clause) or "~=" in clause:
+        if _TEMPORAL_CMP_RE.match(clause):
+            return FilterSatisfiabilityResult(
+                satisfiable=False,
+                reason=f"Temporal or range predicate '{clause}' is not a property assignment.",
+                derived_type=resolved_default_type,
+            )
+
+        regex_m = _REGEX_OP_RE.match(clause)
+        if regex_m or "~=" in clause:
+            if regex_m and regex_m.group(1).strip().lower() != "body":
+                safe_iri(_resolve_filter_prop_iri(regex_m.group(1)))
             return FilterSatisfiabilityResult(
                 satisfiable=False,
                 reason=f"Pattern-matching predicate '{clause}' is not a property assignment.",
@@ -282,6 +296,12 @@ def check_filter_satisfiability(
 
         kv = _KV_RE.match(clause)
         if not kv:
+            if any(op in clause for op in ("<=", ">=", "<", ">")):
+                return FilterSatisfiabilityResult(
+                    satisfiable=False,
+                    reason=f"Temporal or range predicate '{clause}' is not a property assignment.",
+                    derived_type=resolved_default_type,
+                )
             return FilterSatisfiabilityResult(
                 satisfiable=False,
                 reason=f"Unsupported filter predicate '{clause}' is read-only.",
@@ -290,6 +310,20 @@ def check_filter_satisfiability(
 
         key = kv.group(1).strip()
         val = kv.group(2).strip().strip("\"'")
+        if key.lower() in ("type", "rdf:type", "a"):
+            t_iri = _resolve_filter_type_iri(val)
+            safe_iri(t_iri)
+        else:
+            pred_iri = _resolve_filter_prop_iri(key)
+            safe_iri(pred_iri)
+
+        if any(op in clause for op in ("<=", ">=", "<", ">")):
+            return FilterSatisfiabilityResult(
+                satisfiable=False,
+                reason=f"Temporal or range predicate '{clause}' is not a property assignment.",
+                derived_type=resolved_default_type,
+            )
+
         if not val:
             return FilterSatisfiabilityResult(
                 satisfiable=False,
@@ -298,7 +332,6 @@ def check_filter_satisfiability(
             )
 
         if key.lower() in ("type", "rdf:type", "a"):
-            t_iri = _resolve_filter_type_iri(val)
             explicit_types.add(t_iri)
             if len(explicit_types) > 1:
                 return FilterSatisfiabilityResult(
@@ -334,14 +367,70 @@ def check_filter_satisfiability(
     )
 
 
-def compile_filter_to_sparql(filter_expr: str | None) -> str:
+_MUTATING_SPARQL_RE = re.compile(
+    r"\b(INSERT|DELETE|DROP|CLEAR|LOAD|CREATE|COPY|MOVE|ADD|WITH|USING)\b",
+    re.IGNORECASE,
+)
+
+
+def _validate_raw_sparql_fragment(raw: str) -> None:
+    """Validate raw SPARQL fragment: balanced braces, valid IRIs, read-only only."""
+    depth = 0
+    in_quote: str | None = None
+    in_iri = False
+    i = 0
+    while i < len(raw):
+        ch = raw[i]
+        if in_quote:
+            if ch == "\\" and i + 1 < len(raw):
+                i += 2
+                continue
+            if ch == in_quote:
+                in_quote = None
+            i += 1
+            continue
+        if in_iri:
+            if ch == ">":
+                in_iri = False
+            elif ch in ("\n", "\r", " ", "\t", "<", "{", "}"):
+                raise ValueError("Invalid IRI inside raw SPARQL filter fragment.")
+            i += 1
+            continue
+        if ch in ('"', "'"):
+            in_quote = ch
+        elif ch == "<":
+            in_iri = True
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth < 0:
+                raise ValueError("Unbalanced braces in raw SPARQL filter fragment.")
+        i += 1
+    if in_quote or in_iri or depth != 0:
+        raise ValueError("Unbalanced braces or unclosed string/IRI in raw SPARQL filter fragment.")
+
+    stripped = re.sub(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|<[^>]*>', " ", raw)
+    m = _MUTATING_SPARQL_RE.search(stripped)
+    if m:
+        raise ValueError(f"Mutating SPARQL keyword '{m.group(1)}' is not permitted in filter.")
+
+
+def compile_filter_to_sparql(
+    filter_expr: str | None,
+    *,
+    allow_raw_sparql: bool = False,
+) -> str:
     """Compile a subtree ``filter`` expression into a SPARQL WHERE fragment binding ``?iri``."""
     raw = (filter_expr or "").strip()
     if not raw or raw in ("*", "all"):
         return ""
 
-    # Raw SPARQL passthrough
-    if "{" in raw or "?iri" in raw or "?s " in raw:
+    # Raw SPARQL passthrough (rejected in untrusted/preview flows; validated if enabled)
+    if "{" in raw or "}" in raw or "?iri" in raw or "?s " in raw or "?s." in raw:
+        if not allow_raw_sparql:
+            raise ValueError("Raw SPARQL fragments are not permitted in filter expressions.")
+        _validate_raw_sparql_fragment(raw)
         body = raw.replace("?s ", "?iri ").replace("?s.", "?iri.")
         return f"{{ SELECT ?iri WHERE {{ {body} }} }}"
 
@@ -362,9 +451,9 @@ def compile_filter_to_sparql(filter_expr: str | None) -> str:
             else:
                 delta = timedelta(days=amount)
             cutoff = (datetime.now(UTC) - delta).isoformat()
-            pred_iri = _resolve_filter_prop_iri(prop_key)
+            safe_pred = safe_iri(_resolve_filter_prop_iri(prop_key))
             fragments.append(
-                f'?iri <{pred_iri}> ?_wDate{idx} .\n'
+                f'?iri {safe_pred} ?_wDate{idx} .\n'
                 f'  FILTER(STR(?_wDate{idx}) >= "{sparql_escape_string(cutoff)}")'
             )
             continue
@@ -380,9 +469,9 @@ def compile_filter_to_sparql(filter_expr: str | None) -> str:
                     f'&& REGEX(STR(?_bVal{idx}), "{sparql_escape_string(pat)}", "i"))'
                 )
             else:
-                pred_iri = _resolve_filter_prop_iri(prop_key)
+                safe_pred = safe_iri(_resolve_filter_prop_iri(prop_key))
                 fragments.append(
-                    f'?iri <{pred_iri}> ?_rVal{idx} .\n'
+                    f'?iri {safe_pred} ?_rVal{idx} .\n'
                     f'  FILTER(REGEX(STR(?_rVal{idx}), "{sparql_escape_string(pat)}", "i"))'
                 )
             continue
@@ -392,10 +481,11 @@ def compile_filter_to_sparql(filter_expr: str | None) -> str:
             key, val = kv_m.group(1).strip(), kv_m.group(2).strip().strip("\"'")
             if key.lower() in ("type", "rdf:type", "a"):
                 t_iri = _resolve_filter_type_iri(val)
+                safe_t = safe_iri(t_iri)
                 short = val.rsplit("/", 1)[-1].rsplit("#", 1)[-1].rsplit(":", 1)[-1]
                 fragments.append(
                     f'?iri a ?_fType{idx} .\n'
-                    f'  FILTER(?_fType{idx} = <{t_iri}> || REPLACE(STR(?_fType{idx}), ".*[/:#]", "") = "{sparql_escape_string(short)}")'
+                    f'  FILTER(?_fType{idx} = {safe_t} || REPLACE(STR(?_fType{idx}), ".*[/:#]", "") = "{sparql_escape_string(short)}")'
                 )
             elif key.lower() in ("tag", "tags", "keywords"):
                 fragments.append(
@@ -404,9 +494,9 @@ def compile_filter_to_sparql(filter_expr: str | None) -> str:
                     f'  FILTER(LCASE(STR(?_tVal{idx})) = "{sparql_escape_string(val.lower())}")'
                 )
             else:
-                pred_iri = _resolve_filter_prop_iri(key)
+                safe_pred = safe_iri(_resolve_filter_prop_iri(key))
                 fragments.append(
-                    f'?iri <{pred_iri}> ?_pVal{idx} .\n'
+                    f'?iri {safe_pred} ?_pVal{idx} .\n'
                     f'  FILTER(LCASE(STR(?_pVal{idx})) = "{sparql_escape_string(val.lower())}")'
                 )
             continue

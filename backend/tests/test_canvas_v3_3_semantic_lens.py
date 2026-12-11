@@ -41,7 +41,14 @@ from app.canvas.router import (
     router as canvas_router,
 )
 from app.canvas.schemas import CanvasDocument, CanvasFrame, CanvasNode, CanvasStyleRule
-from app.canvas.service import CanvasService
+from app.canvas.service import (
+    CanvasService,
+    RuleValidationError,
+    _extract_ask_inner_pattern,
+    _extract_prologue,
+    evaluate_canvas_style_rules,
+    validate_readonly_ask_sparql,
+)
 from app.db.base import Base
 from app.db.session import get_db_session
 from app.dependencies import (
@@ -491,6 +498,90 @@ async def test_evaluate_rules_all_conditions_channels_and_sparql_guard() -> None
                 },
             )
             assert bad_iri_resp.status_code == 400
+
+            # Unsafe schemes & non-CURIE values in typeIri / propertyPath rejected with 400
+            for bad_field, bad_val in (
+                ("typeIri", "javascript:alert(1)"),
+                ("propertyPath", "javascript:alert(1)"),
+                ("typeIri", "data:text/html,<script>alert(1)</script>"),
+                ("propertyPath", "status > 1"),
+            ):
+                cond = (
+                    {"kind": "type", bad_field: bad_val}
+                    if bad_field == "typeIri"
+                    else {"kind": "property_test", bad_field: bad_val, "op": "eq", "value": "x"}
+                )
+                unsafe_resp = await client.post(
+                    "/api/canvas/default/evaluate-rules",
+                    json={
+                        "document": doc,
+                        "styleRules": [
+                            {
+                                "id": "r_unsafe",
+                                "name": "Unsafe",
+                                "enabled": True,
+                                "condition": cond,
+                                "channels": {},
+                            }
+                        ],
+                    },
+                )
+                assert unsafe_resp.status_code == 400, f"Expected 400 for {bad_field}={bad_val!r}"
+
+
+def test_ask_unicode_escape_extraction_and_query_form_validation() -> None:
+    """Unicode escapes stay aligned in _extract_ask_inner_pattern/_extract_prologue; non-ASK forms rejected."""
+    escaped_query = r"PREFIX ex: <http://example.org/>\u0020ASK { ?this ex:t\u0061g <urn:ex:urgent> }"
+    assert _extract_prologue(escaped_query) == "PREFIX ex: <http://example.org/>"
+    assert _extract_ask_inner_pattern(escaped_query) == "?this ex:tag <urn:ex:urgent>"
+
+    escaped_kw_query = r"PREFIX ask: <http://example.org/>\u0020\u0041SK { ?this ask:t\u0061g 'yes' }"
+    assert _extract_prologue(escaped_kw_query) == "PREFIX ask: <http://example.org/>"
+    assert _extract_ask_inner_pattern(escaped_kw_query) == "?this ask:tag 'yes'"
+
+    # Valid ASK queries with PREFIX/BASE declarations pass
+    assert validate_readonly_ask_sparql(
+        "PREFIX ask: <http://example.org/> ASK { ?this ask:p ?o }"
+    ).startswith("PREFIX ask:")
+    assert validate_readonly_ask_sparql(
+        "BASE <http://example.org/> ASK WHERE { ?this <p> ?o }"
+    ).startswith("BASE")
+
+    # SELECT/CONSTRUCT/DESCRIBE must be rejected even if ?ask or ask: appears
+    for bad_query in (
+        "SELECT ?ask WHERE { ?s ?p ?ask }",
+        "PREFIX ask: <http://example.org/> SELECT ?s WHERE { ?s ask:p ?o }",
+        "CONSTRUCT { ?s ?p ?ask } WHERE { ?s ?p ?ask }",
+        "DESCRIBE ?ask",
+    ):
+        with pytest.raises(RuleValidationError):
+            validate_readonly_ask_sparql(bad_query)
+
+
+@pytest.mark.asyncio
+async def test_evaluate_rules_rejects_unsafe_type_and_property_refs() -> None:
+    """evaluate_canvas_style_rules rejects unsafe schemes and malformed non-CURIE typeIri/propertyPath."""
+    doc = {"nodes": [], "edges": [], "frames": []}
+    for bad_cond in (
+        {"kind": "type", "typeIri": "javascript:alert(1)"},
+        {"kind": "property_test", "propertyPath": "javascript:alert(1)", "op": "eq", "value": "1"},
+        {"kind": "type", "typeIri": "data:text/plain,hello"},
+        {"kind": "property_test", "propertyPath": "bad <path>", "op": "eq", "value": "1"},
+        {"kind": "property_test", "propertyPath": "bad path", "op": "eq", "value": "1"},
+    ):
+        with pytest.raises(RuleValidationError):
+            await evaluate_canvas_style_rules(
+                doc,
+                style_rules=[
+                    {
+                        "id": "r_bad",
+                        "name": "Bad",
+                        "enabled": True,
+                        "condition": bad_cond,
+                        "channels": {},
+                    }
+                ],
+            )
 
 
 @pytest.mark.asyncio

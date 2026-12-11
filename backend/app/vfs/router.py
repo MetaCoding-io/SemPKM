@@ -21,7 +21,7 @@ from fastapi.responses import JSONResponse, Response
 
 import frontmatter
 
-from app.auth.dependencies import get_current_user, scope_required
+from app.auth.dependencies import get_current_user, require_role, scope_required
 from app.auth.models import User
 from app.dependencies import get_event_store, get_triplestore_client
 from app.events.store import EventStore
@@ -799,7 +799,7 @@ async def vfs_mount_config_preview_subtree(
     frontmatter_mode: str = Form("passthrough"),
     allow_arbitrary_typing: str = Form(""),
     read_only: str = Form(""),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_role("owner", "member")),
     client: TriplestoreClient = Depends(get_triplestore_client),
 ):
     """Strict-CSP htmx endpoint returning live subtree preview HTML fragment."""

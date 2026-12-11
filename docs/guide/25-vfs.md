@@ -265,7 +265,7 @@ Every body-mutating WebDAV `PUT` runs live wiki-link reconciliation (`wikilink_s
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | 401 Unauthorized | Invalid or expired token | Generate a new API token |
-| 403 Forbidden on delete/move/copy | `DELETE`, `MOVE`, and `COPY` are blocked in WebDAV | Manage object lifecycle in SemPKM or via `/api/commands` |
+| 403 Forbidden on copy/move/delete | `COPY` and cross-subtree/cross-mount `MOVE` are always blocked (`403`); on legacy or read-only mounts/subtrees, `DELETE` and `MOVE` are also blocked (on write-through subtrees, `DELETE` deletes globally and within-subtree `MOVE` is supported) | Use within-subtree `MOVE` for renames/reclassification on write-through subtrees, or manage types and lifecycle in SemPKM or via `/api/commands` |
 | 412 Precondition Failed | Stale ETag on `PUT` (`If-Match` mismatch) | Reload the file to fetch the latest ETag and reapply edits |
 | Empty directories | No objects of that type exist | Create objects in the browser first |
 | Stale file listing | Cache has not expired yet | Wait up to 30 seconds, then refresh |

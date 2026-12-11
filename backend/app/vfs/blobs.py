@@ -26,6 +26,7 @@ from rdflib.namespace import RDF
 
 from app.events.store import EventStore, Operation
 from app.rdf.namespaces import COMMON_PREFIXES, CURRENT_GRAPH
+from app.sparql.builder import safe_iri
 
 logger = logging.getLogger(__name__)
 
@@ -217,10 +218,11 @@ def resolve_type_iri(type_spec: str) -> str:
 
 async def get_object_types_async(client: Any, object_iri: str) -> list[str]:
     """Query all rdf:type IRIs for ``object_iri`` in ``CURRENT_GRAPH``."""
+    safe_obj = safe_iri(object_iri)
     sparql = f"""
     SELECT DISTINCT ?type FROM <{CURRENT_GRAPH}>
     WHERE {{
-      <{object_iri}> a ?type .
+      {safe_obj} a ?type .
       FILTER(isIRI(?type))
     }}
     ORDER BY ?type
@@ -241,6 +243,7 @@ async def promote_blob_type_async(
 ) -> dict[str, Any]:
     """Add an additional ``rdf:type`` to a blob object without removing ``bpkm:File``."""
     target_type_iri = resolve_type_iri(target_type)
+    safe_iri(target_type_iri)
     existing_types = await get_object_types_async(client, object_iri)
     if not existing_types:
         raise LookupError(f"Object not found: {object_iri}")
@@ -289,6 +292,7 @@ async def demote_blob_type_async(
 ) -> dict[str, Any]:
     """Remove a higher ``rdf:type`` from a blob object while keeping ``bpkm:File``."""
     target_type_iri = resolve_type_iri(target_type)
+    safe_iri(target_type_iri)
     if target_type_iri == BPKM_FILE:
         raise ValueError("Cannot demote base bpkm:File type from a blob object.")
 

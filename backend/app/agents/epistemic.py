@@ -192,6 +192,8 @@ class EpistemicQuarantineService:
 
         h_iri = hypothesis_iri or f"urn:sempkm:agent:{slug}:hypothesis:{uuid.uuid4()}"
         eff_agent_iri = agent_iri or f"urn:sempkm:agent:{slug}"
+        safe_h_iri = safe_iri(h_iri)
+        safe_q_graph = safe_iri(q_graph)
         now_iso = datetime.now(UTC).isoformat()
         conf_val = max(0.0, min(1.0, float(confidence)))
         prop_val_str = (
@@ -201,29 +203,29 @@ class EpistemicQuarantineService:
         )
 
         triples: list[str] = [
-            f"<{h_iri}> <{RDF_TYPE}> <{HYPOTHESIS_CLASS}> .",
-            f"<{h_iri}> <{DCTERMS_NS}title> {_lit(title)} .",
-            f"<{h_iri}> <{AGENTS_NS}epistemicStatus> {_lit('hypothesis')} .",
-            f"<{h_iri}> <{AGENTS_NS}confidence> {_lit(f'{conf_val:.4f}', XSD_DECIMAL)} .",
-            f"<{h_iri}> <{AGENTS_NS}justification> {_lit(justification)} .",
-            f"<{h_iri}> <{AGENTS_NS}quarantineGraph> {_lit(q_graph, XSD_ANYURI)} .",
-            f"<{h_iri}> <{AGENTS_NS}forAgent> {safe_iri(eff_agent_iri)} .",
-            f"<{h_iri}> <{PROV_NS}wasAssociatedWith> {safe_iri(eff_agent_iri)} .",
-            f"<{h_iri}> <{PROV_NS}wasGeneratedBy> {safe_iri(generated_by)} .",
-            f"<{h_iri}> <{DCTERMS_NS}created> {_lit(now_iso, XSD_DATETIME)} .",
-            f"<{h_iri}> <{AGENTS_NS}commandType> {_lit(command_type)} .",
+            f"{safe_h_iri} <{RDF_TYPE}> <{HYPOTHESIS_CLASS}> .",
+            f"{safe_h_iri} <{DCTERMS_NS}title> {_lit(title)} .",
+            f"{safe_h_iri} <{AGENTS_NS}epistemicStatus> {_lit('hypothesis')} .",
+            f"{safe_h_iri} <{AGENTS_NS}confidence> {_lit(f'{conf_val:.4f}', XSD_DECIMAL)} .",
+            f"{safe_h_iri} <{AGENTS_NS}justification> {_lit(justification)} .",
+            f"{safe_h_iri} <{AGENTS_NS}quarantineGraph> {_lit(q_graph, XSD_ANYURI)} .",
+            f"{safe_h_iri} <{AGENTS_NS}forAgent> {safe_iri(eff_agent_iri)} .",
+            f"{safe_h_iri} <{PROV_NS}wasAssociatedWith> {safe_iri(eff_agent_iri)} .",
+            f"{safe_h_iri} <{PROV_NS}wasGeneratedBy> {safe_iri(generated_by)} .",
+            f"{safe_h_iri} <{DCTERMS_NS}created> {_lit(now_iso, XSD_DATETIME)} .",
+            f"{safe_h_iri} <{AGENTS_NS}commandType> {_lit(command_type)} .",
         ]
         if subject_iri:
-            triples.append(f"<{h_iri}> <{AGENTS_NS}subjectIri> {safe_iri(subject_iri)} .")
+            triples.append(f"{safe_h_iri} <{AGENTS_NS}subjectIri> {safe_iri(subject_iri)} .")
         if predicate_iri:
-            triples.append(f"<{h_iri}> <{AGENTS_NS}predicateIri> {safe_iri(predicate_iri)} .")
+            triples.append(f"{safe_h_iri} <{AGENTS_NS}predicateIri> {safe_iri(predicate_iri)} .")
         if proposed_value is not None:
-            triples.append(f"<{h_iri}> <{AGENTS_NS}proposedValue> {_lit(prop_val_str)} .")
+            triples.append(f"{safe_h_iri} <{AGENTS_NS}proposedValue> {_lit(prop_val_str)} .")
         if target_type:
-            triples.append(f"<{h_iri}> <{AGENTS_NS}targetType> {safe_iri(target_type)} .")
+            triples.append(f"{safe_h_iri} <{AGENTS_NS}targetType> {safe_iri(target_type)} .")
 
         sparql = (
-            f"INSERT DATA {{\n  GRAPH <{q_graph}> {{\n    "
+            f"INSERT DATA {{\n  GRAPH {safe_q_graph} {{\n    "
             + "\n    ".join(triples)
             + "\n  }\n}"
         )
@@ -257,7 +259,7 @@ class EpistemicQuarantineService:
         """List hypotheses strictly from ``urn:sempkm:agent:*:hypotheses`` graphs."""
         if agent_id:
             q_graph = hypothesis_graph_iri(agent_id)
-            graph_filter = f"FILTER(?g = <{q_graph}>)"
+            graph_filter = f"FILTER(?g = {safe_iri(q_graph)})"
         else:
             graph_filter = (
                 'FILTER(STRSTARTS(STR(?g), "urn:sempkm:agent:") '
@@ -423,22 +425,25 @@ LIMIT {int(limit)}
 
         # Update status in quarantine graph
         now_iso = datetime.now(UTC).isoformat()
+        safe_q_graph = safe_iri(rec.quarantine_graph)
+        safe_h_iri = safe_iri(rec.hypothesis_iri)
+        safe_event_iri = safe_iri(str(event_res.event_iri))
         update_sparql = f"""DELETE {{
-  GRAPH <{rec.quarantine_graph}> {{
-    <{rec.hypothesis_iri}> <{AGENTS_NS}epistemicStatus> ?oldStatus .
+  GRAPH {safe_q_graph} {{
+    {safe_h_iri} <{AGENTS_NS}epistemicStatus> ?oldStatus .
   }}
 }}
 INSERT {{
-  GRAPH <{rec.quarantine_graph}> {{
-    <{rec.hypothesis_iri}> <{AGENTS_NS}epistemicStatus> {_lit('promoted')} ;
-      <{AGENTS_NS}promotedEventIri> <{event_res.event_iri}> ;
+  GRAPH {safe_q_graph} {{
+    {safe_h_iri} <{AGENTS_NS}epistemicStatus> {_lit('promoted')} ;
+      <{AGENTS_NS}promotedEventIri> {safe_event_iri} ;
       <{AGENTS_NS}promotedBy> {safe_iri(user_iri)} ;
       <{AGENTS_NS}promotedAt> {_lit(now_iso, XSD_DATETIME)} .
   }}
 }}
 WHERE {{
-  GRAPH <{rec.quarantine_graph}> {{
-    <{rec.hypothesis_iri}> <{AGENTS_NS}epistemicStatus> ?oldStatus .
+  GRAPH {safe_q_graph} {{
+    {safe_h_iri} <{AGENTS_NS}epistemicStatus> ?oldStatus .
   }}
 }}"""
         await self._client.update(update_sparql)
@@ -470,8 +475,10 @@ WHERE {{
             )
 
         now_iso = datetime.now(UTC).isoformat()
+        safe_q_graph = safe_iri(rec.quarantine_graph)
+        safe_h_iri = safe_iri(rec.hypothesis_iri)
         retracted_triples = (
-            f"<{rec.hypothesis_iri}> <{AGENTS_NS}epistemicStatus> {_lit('retracted')} ;\n"
+            f"{safe_h_iri} <{AGENTS_NS}epistemicStatus> {_lit('retracted')} ;\n"
             f"      <{AGENTS_NS}retractedAt> {_lit(now_iso, XSD_DATETIME)}"
         )
         if reason:
@@ -481,18 +488,18 @@ WHERE {{
         retracted_triples += " ."
 
         update_sparql = f"""DELETE {{
-  GRAPH <{rec.quarantine_graph}> {{
-    <{rec.hypothesis_iri}> <{AGENTS_NS}epistemicStatus> ?oldStatus .
+  GRAPH {safe_q_graph} {{
+    {safe_h_iri} <{AGENTS_NS}epistemicStatus> ?oldStatus .
   }}
 }}
 INSERT {{
-  GRAPH <{rec.quarantine_graph}> {{
+  GRAPH {safe_q_graph} {{
     {retracted_triples}
   }}
 }}
 WHERE {{
-  GRAPH <{rec.quarantine_graph}> {{
-    <{rec.hypothesis_iri}> <{AGENTS_NS}epistemicStatus> ?oldStatus .
+  GRAPH {safe_q_graph} {{
+    {safe_h_iri} <{AGENTS_NS}epistemicStatus> ?oldStatus .
   }}
 }}"""
         await self._client.update(update_sparql)

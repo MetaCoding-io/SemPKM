@@ -29,7 +29,7 @@ from app.agents.runtime import (
     ShadowGateError,
     build_task_triage_vertical_slice_tree,
 )
-from app.auth.dependencies import get_current_user, require_role_or_api
+from app.auth.dependencies import get_current_user, require_role, require_role_or_api
 from app.auth.models import User
 from app.commands.approvals import (
     CommandApproval,
@@ -41,6 +41,7 @@ from app.dependencies import get_label_service, get_shapes_service, get_triplest
 from app.events.store import EventStore
 from app.services.labels import LabelService
 from app.services.shapes import ShapesService
+from app.sparql.builder import safe_iri
 from app.triplestore.client import TriplestoreClient
 
 logger = logging.getLogger(__name__)
@@ -233,14 +234,24 @@ async def deploy_behavior(
     client: TriplestoreClient = Depends(get_triplestore_client),
     db: AsyncSession = Depends(get_db_session),
 ):
+    try:
+        safe_iri(body.behavior_iri)
+        if body.task_iri is not None:
+            safe_iri(body.task_iri)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     tree = body.tree
     if tree is None and body.preset == "task_triage":
         if not body.task_iri:
             raise HTTPException(status_code=400, detail="task_iri is required for preset='task_triage'")
-        tree = build_task_triage_vertical_slice_tree(
-            task_iri=body.task_iri,
-            behavior_iri=body.behavior_iri,
-        )
+        try:
+            tree = build_task_triage_vertical_slice_tree(
+                task_iri=body.task_iri,
+                behavior_iri=body.behavior_iri,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     if tree is None:
         raise HTTPException(status_code=422, detail="Behavior 'tree' (or 'preset') is required")
 
@@ -483,7 +494,7 @@ async def write_quarantined_hypothesis(
             target_type=body.target_type,
             target_graph_override=body.target_graph_override,
         )
-    except EpistemicQuarantineError as exc:
+    except (EpistemicQuarantineError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return rec.to_dict()
 
@@ -678,7 +689,7 @@ async def agent_studio_home(
 async def agent_studio_toggle_control(
     request: Request,
     action: str = Form("toggle_kill_switch"),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_role("owner", "member")),
     client: TriplestoreClient = Depends(get_triplestore_client),
     db: AsyncSession = Depends(get_db_session),
 ):
@@ -726,7 +737,7 @@ async def agent_studio_run_behavior(
     deployment_id: str,
     request: Request,
     shadow: str = Form("true"),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_role("owner", "member")),
     client: TriplestoreClient = Depends(get_triplestore_client),
     shapes_service: ShapesService = Depends(get_shapes_service),
     label_service: LabelService = Depends(get_label_service),
@@ -757,7 +768,7 @@ async def agent_studio_run_behavior(
 async def agent_studio_resume_run(
     run_id: str,
     request: Request,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_role("owner", "member")),
     client: TriplestoreClient = Depends(get_triplestore_client),
     shapes_service: ShapesService = Depends(get_shapes_service),
     label_service: LabelService = Depends(get_label_service),
@@ -784,7 +795,7 @@ async def agent_studio_resume_run(
 async def agent_studio_cancel_run(
     run_id: str,
     request: Request,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_role("owner", "member")),
     client: TriplestoreClient = Depends(get_triplestore_client),
     db: AsyncSession = Depends(get_db_session),
 ):
@@ -808,7 +819,7 @@ async def agent_studio_undo_run(
     run_id: str,
     request: Request,
     event_iri: str = Form(""),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_role("owner", "member")),
     client: TriplestoreClient = Depends(get_triplestore_client),
     label_service: LabelService = Depends(get_label_service),
     db: AsyncSession = Depends(get_db_session),
@@ -838,7 +849,7 @@ async def agent_studio_undo_run(
 async def agent_studio_approve_and_resume(
     approval_id: str,
     request: Request,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_role("owner", "member")),
     client: TriplestoreClient = Depends(get_triplestore_client),
     shapes_service: ShapesService = Depends(get_shapes_service),
     label_service: LabelService = Depends(get_label_service),
@@ -892,7 +903,7 @@ async def agent_studio_approve_and_resume(
 async def agent_studio_reject_approval(
     approval_id: str,
     request: Request,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_role("owner", "member")),
     client: TriplestoreClient = Depends(get_triplestore_client),
     db: AsyncSession = Depends(get_db_session),
 ):
@@ -906,6 +917,8 @@ async def agent_studio_reject_approval(
         ).scalar_one_or_none()
         if approval is None:
             raise ValueError("Approval not found")
+        if user.role != "owner" and f"urn:sempkm:user:{user.id}" != approval.delegator_user_iri:
+            raise ValueError("Only owner or delegator can reject")
         now = _utcnow()
         approval.status = "rejected"
         approval.approving_user_id = user.id
@@ -937,7 +950,7 @@ async def agent_studio_promote_hypothesis(
     request: Request,
     hypothesis_iri: str = Form(...),
     agent_id: str = Form(""),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_role("owner", "member")),
     client: TriplestoreClient = Depends(get_triplestore_client),
     shapes_service: ShapesService = Depends(get_shapes_service),
     db: AsyncSession = Depends(get_db_session),
@@ -969,7 +982,7 @@ async def agent_studio_retract_hypothesis(
     request: Request,
     hypothesis_iri: str = Form(...),
     agent_id: str = Form(""),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_role("owner", "member")),
     client: TriplestoreClient = Depends(get_triplestore_client),
     db: AsyncSession = Depends(get_db_session),
 ):

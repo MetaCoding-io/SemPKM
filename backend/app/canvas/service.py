@@ -787,8 +787,24 @@ _RULE_SPARQL_MUTATION_RE = re.compile(
     r"\b(INSERT|DELETE|DROP|CLEAR|LOAD|CREATE|MOVE|COPY|ADD)\b",
     re.IGNORECASE,
 )
-_RULE_SPARQL_ASK_RE = re.compile(r"\bASK\b", re.IGNORECASE)
+_RULE_SPARQL_ASK_RE = re.compile(
+    r"^\s*(?:(?:PREFIX\s+[A-Za-z0-9_.-]*:\s*<[^>]*>|BASE\s*<[^>]*>)\s*)*(ASK)(?=\s|\{)",
+    re.IGNORECASE | re.DOTALL,
+)
 _RELATIVE_AGE_RE = re.compile(r"^NOW\s*-\s*(\d+)\s*([DHM])$", re.IGNORECASE)
+_RULE_CURIE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]*:[A-Za-z0-9_.-]+$")
+_RULE_UNSAFE_SCHEMES = frozenset({
+    "javascript",
+    "data",
+    "vbscript",
+    "file",
+    "blob",
+    "about",
+    "ftp",
+    "mailto",
+    "tel",
+})
+_RULE_FORBIDDEN_CHARS_RE = re.compile(r'[<>"\\{}\s]')
 
 
 class RuleValidationError(ValueError):
@@ -840,7 +856,7 @@ def _extract_ask_inner_pattern(query: str) -> str | None:
     ask_match = _RULE_SPARQL_ASK_RE.search(stripped)
     if not ask_match:
         return None
-    open_idx = stripped.find("{", ask_match.end())
+    open_idx = stripped.find("{", ask_match.end(1))
     if open_idx == -1:
         return None
     depth = 0
@@ -856,7 +872,7 @@ def _extract_ask_inner_pattern(query: str) -> str | None:
                 break
     if close_idx == -1:
         return None
-    return query[open_idx + 1 : close_idx].strip()
+    return decoded[open_idx + 1 : close_idx].strip()
 
 
 def _extract_prologue(query: str) -> str:
@@ -866,7 +882,29 @@ def _extract_prologue(query: str) -> str:
     ask_match = _RULE_SPARQL_ASK_RE.search(stripped)
     if not ask_match:
         return ""
-    return query[: ask_match.start()].strip()
+    return decoded[: ask_match.start(1)].strip()
+
+
+def _validate_rule_iri_or_path(raw_value: Any, field_name: str) -> None:
+    """Validate rule ``typeIri`` / ``propertyPath`` values against injection and unsafe schemes."""
+    if raw_value is None:
+        return
+    raw = str(raw_value).strip()
+    if not raw:
+        return
+    if _RULE_FORBIDDEN_CHARS_RE.search(raw):
+        try:
+            safe_iri(raw)
+        except ValueError as exc:
+            raise RuleValidationError(f"Invalid {field_name} in rule: {raw}") from exc
+    if ":" in raw:
+        scheme_or_prefix = raw.split(":", 1)[0].lower()
+        is_explicit_iri = raw.lower().startswith(("http://", "https://", "urn:")) or "://" in raw
+        if is_explicit_iri or scheme_or_prefix in _RULE_UNSAFE_SCHEMES or not _RULE_CURIE_RE.match(raw):
+            try:
+                safe_iri(raw)
+            except ValueError as exc:
+                raise RuleValidationError(f"Invalid {field_name} in rule: {raw}") from exc
 
 
 def _resolve_rule_iri(raw: str | None, prefix_registry: Any = None) -> str | None:
@@ -1049,21 +1087,10 @@ async def evaluate_canvas_style_rules(
         kind = str(cond.get("kind") or "").strip()
         if kind == "sparql_ask":
             validate_readonly_ask_sparql(str(cond.get("sparql") or ""), user_role=user_role)
-        if cond.get("typeIri") and ":" in str(cond["typeIri"]):
-            # Validate explicit IRI shapes with safe_iri when full IRI is supplied
-            raw_ti = str(cond["typeIri"]).strip()
-            if raw_ti.startswith(("http://", "https://", "urn:")):
-                try:
-                    safe_iri(raw_ti)
-                except ValueError as exc:
-                    raise RuleValidationError(f"Invalid typeIri in rule: {raw_ti}") from exc
-        if cond.get("propertyPath"):
-            raw_pp = str(cond["propertyPath"]).strip()
-            if raw_pp.startswith(("http://", "https://", "urn:")):
-                try:
-                    safe_iri(raw_pp)
-                except ValueError as exc:
-                    raise RuleValidationError(f"Invalid propertyPath in rule: {raw_pp}") from exc
+        _validate_rule_iri_or_path(cond.get("typeIri"), "typeIri")
+        _validate_rule_iri_or_path(cond.get("type"), "typeIri")
+        _validate_rule_iri_or_path(cond.get("propertyPath"), "propertyPath")
+        _validate_rule_iri_or_path(cond.get("property"), "propertyPath")
 
         rule_id = str(raw_rule.get("id") or f"rule_{idx + 1}")
         rule_name = str(raw_rule.get("name") or rule_id)
@@ -1217,7 +1244,8 @@ async def evaluate_canvas_style_rules(
             inner = _extract_ask_inner_pattern(ask_text)
             prologue = _extract_prologue(ask_text)
             values_clause = " ".join(safe_iri(iri) for iri in rdf_node_iris)
-            var_name = "?this" if "?this" in ask_text else ("?s" if "?s" in ask_text else None)
+            pattern_text = inner if inner is not None else ask_text
+            var_name = "?this" if "?this" in pattern_text else ("?s" if "?s" in pattern_text else None)
             try:
                 if inner is not None and var_name is not None:
                     select_raw = (

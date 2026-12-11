@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import re
 import uuid
+import warnings
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import FastAPI
+from fastapi.routing import APIRoute
 from httpx import ASGITransport, AsyncClient
 from jinja2_fragments.fastapi import Jinja2Blocks
 from rdflib import Dataset, Literal, URIRef
@@ -25,7 +28,14 @@ from app.dependencies import (
 from app.hypothesis import hypothesis_api_router, hypothesis_browser_router
 from app.hypothesis.discovery import (
     BETA_DISCOVERY_GRAPH,
+    BETA_PARTICIPANT_TYPE,
     CANONICAL_COMPLAINT_TAGS,
+    PRED_CHANNEL,
+    PRED_COHORT_WAVE,
+    PRED_HANDLE,
+    PRED_PARTICIPANT_ID,
+    PRED_STAGE,
+    DiscoveryService,
     get_corpus_summary,
     normalize_complaint_tags,
 )
@@ -414,3 +424,91 @@ async def test_discovery_hub_strict_csp_ui_and_recruiting_page_hygiene():
     assert not inline_re.findall(recruiting_html), inline_re.findall(recruiting_html)
     assert "v2.7.0+" in recruiting_html
     assert "Hypothes.is" in recruiting_html
+
+
+# ---------------------------------------------------------------------------
+# 4. Gate 2 Regressions: Unique Route Registrations & Empty created_at Guard
+# ---------------------------------------------------------------------------
+
+
+def test_discovery_routers_have_no_duplicate_routes_or_operation_ids():
+    for router_name, router, expected_discovery_count in (
+        ("api_router", hypothesis_api_router, 7),
+        ("browser_router", hypothesis_browser_router, 4),
+    ):
+        all_keys: list[tuple[str, tuple[str, ...]]] = []
+        discovery_keys: list[tuple[str, tuple[str, ...]]] = []
+        for route in router.routes:
+            if not isinstance(route, APIRoute):
+                continue
+            key = (route.path, tuple(sorted(route.methods or ())))
+            all_keys.append(key)
+            if "/discovery" in route.path:
+                discovery_keys.append(key)
+
+        assert len(all_keys) == len(set(all_keys)), f"Duplicate routes in {router_name}: {all_keys}"
+        assert len(discovery_keys) == expected_discovery_count
+        assert len(discovery_keys) == len(set(discovery_keys))
+
+    app = FastAPI()
+    app.include_router(hypothesis_api_router)
+    app.include_router(hypothesis_browser_router)
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        schema = app.openapi()
+
+    dup_warnings = [w for w in caught if "Duplicate Operation ID" in str(w.message)]
+    assert dup_warnings == [], [str(w.message) for w in dup_warnings]
+
+    operation_ids: list[str] = []
+    for path_item in schema.get("paths", {}).values():
+        for op in path_item.values():
+            if isinstance(op, dict) and "operationId" in op:
+                operation_ids.append(op["operationId"])
+    assert len(operation_ids) == len(set(operation_ids))
+
+
+@pytest.mark.asyncio
+async def test_update_participant_handles_missing_and_empty_created_at():
+    ts = InMemoryTriplestoreClient()
+    disc_g = URIRef(BETA_DISCOVERY_GRAPH)
+
+    # Participant 1: no dcterms:created triple at all
+    pid1 = "p-legacy0001"
+    p1_iri = URIRef(f"urn:sempkm:beta-discovery:participant:{pid1}")
+    ts.dataset.add((p1_iri, RDF.type, URIRef(BETA_PARTICIPANT_TYPE), disc_g))
+    ts.dataset.add((p1_iri, URIRef(PRED_PARTICIPANT_ID), Literal(pid1), disc_g))
+    ts.dataset.add((p1_iri, URIRef(PRED_HANDLE), Literal("legacy_missing_created"), disc_g))
+    ts.dataset.add((p1_iri, URIRef(PRED_CHANNEL), Literal("direct"), disc_g))
+    ts.dataset.add((p1_iri, URIRef(PRED_COHORT_WAVE), Literal("wave-1"), disc_g))
+    ts.dataset.add((p1_iri, URIRef(PRED_STAGE), Literal("recruited"), disc_g))
+
+    # Participant 2: explicit empty string dcterms:created literal
+    pid2 = "p-legacy0002"
+    p2_iri = URIRef(f"urn:sempkm:beta-discovery:participant:{pid2}")
+    ts.dataset.add((p2_iri, RDF.type, URIRef(BETA_PARTICIPANT_TYPE), disc_g))
+    ts.dataset.add((p2_iri, URIRef(PRED_PARTICIPANT_ID), Literal(pid2), disc_g))
+    ts.dataset.add((p2_iri, URIRef(PRED_HANDLE), Literal("legacy_empty_created"), disc_g))
+    ts.dataset.add((p2_iri, URIRef(PRED_CHANNEL), Literal("direct"), disc_g))
+    ts.dataset.add((p2_iri, URIRef(PRED_COHORT_WAVE), Literal("wave-1"), disc_g))
+    ts.dataset.add((p2_iri, URIRef(PRED_STAGE), Literal("recruited"), disc_g))
+    ts.dataset.add((p2_iri, DCTERMS.created, Literal(""), disc_g))
+
+    svc = DiscoveryService(ts)
+
+    updated1 = await svc.update_participant(pid1, stage="screened")
+    assert updated1["stage"] == "screened"
+    assert updated1["created_at"]
+    datetime.fromisoformat(updated1["created_at"])
+    datetime.fromisoformat(updated1["updated_at"])
+
+    updated2 = await svc.update_participant(pid2, notes="Backfilled timestamp")
+    assert updated2["notes"] == "Backfilled timestamp"
+    assert updated2["created_at"]
+    datetime.fromisoformat(updated2["created_at"])
+
+    fetched = await svc.get_participant(pid1)
+    assert fetched is not None
+    assert fetched["stage"] == "screened"
+    assert fetched["created_at"] == updated1["created_at"]

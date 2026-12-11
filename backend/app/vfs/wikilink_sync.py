@@ -34,18 +34,19 @@ from app.vfs.blobs import BPKM_NS, NFO_FILE_NAME, DCTERMS_FORMAT
 
 logger = logging.getLogger(__name__)
 
-# Reused from app.obsidian.executor / scanner.py: excludes ![[embeds]]
+# Reused from app.obsidian.executor / scanner.py: excludes ![[embeds]] and \[[escaped]]
 WIKILINK_FULL_RE = re.compile(
-    r"(?<!!)\[\[([^\]\|#]+)(?:#[^\]\|]*)?\s*(?:\|([^\]]*))?\]\]"
+    r"(?<![!\\])\[\[([^\]\|#]+)(?:#[^\]\|]*)?\s*(?:\|([^\]]*))?\]\]"
 )
 
-# Sibling regex matching ![[embeds]] (images, PDFs, transcluded notes)
+# Sibling regex matching ![[embeds]] (images, PDFs, transcluded notes), excluding \![[escaped]]
 EMBED_RE = re.compile(
-    r"!\[\[([^\]\|#]+)(?:#[^\]\|]*)?\s*(?:\|([^\]]*))?\]\]"
+    r"(?<!\\)!\[\[([^\]\|#]+)(?:#[^\]\|]*)?\s*(?:\|([^\]]*))?\]\]"
 )
 
-# Fenced code blocks to strip before link/embed extraction
+# Fenced code blocks and inline code spans to strip/preserve before link/embed extraction
 CODE_BLOCK_RE = re.compile(r"```[\s\S]*?```", re.MULTILINE)
+INLINE_CODE_RE = re.compile(r"(`+)[^\n]*?\1")
 
 DCTERMS_REFERENCES = "http://purl.org/dc/terms/references"
 BPKM_EMBEDS = f"{BPKM_NS}embeds"
@@ -75,6 +76,7 @@ def extract_wikilinks_and_embeds(body: str) -> tuple[list[str], list[str]]:
     if not body:
         return [], []
     clean_body = CODE_BLOCK_RE.sub("", body)
+    clean_body = INLINE_CODE_RE.sub("", clean_body)
 
     links: list[str] = []
     seen_links: set[str] = set()
@@ -378,7 +380,7 @@ async def reconcile_unresolved_refs_for_new_object_async(
     temp_client, active_store = _get_commit_client(event_store, loop_local=loop_local)
     query_client = _pick_query_client(temp_client, client, event_store)
     if query_client is None:
-        return []
+        return 0
 
     try:
         lower_literals = ", ".join(f'"{sparql_escape_string(t.lower())}"' for t in clean_titles)
@@ -502,11 +504,12 @@ def rewrite_wikilinks_for_rename(body: str, old_title: str, new_title: str) -> s
         return f"\x00CODEBLOCK_{idx}\x00"
 
     masked = CODE_BLOCK_RE.sub(_stash_code, body)
+    masked = INLINE_CODE_RE.sub(_stash_code, masked)
 
     escaped_old = re.escape(old_title.strip())
-    # Match both [[old...]] and ![[old...]]
+    # Match both [[old...]] and ![[old...]], skipping escaped \[[ / \![[ / !\[[
     pattern = re.compile(
-        rf"(!?\[\[){escaped_old}(\s*(?:#[^\]\|]*)?\s*(?:\|[^\]]*)?\]\])",
+        rf"((?<![!\\])!?\[\[){escaped_old}(\s*(?:#[^\]\|]*)?\s*(?:\|[^\]]*)?\]\])",
         re.IGNORECASE,
     )
 
@@ -543,7 +546,7 @@ async def propagate_title_rename_async(
     temp_client, active_store = _get_commit_client(event_store, loop_local=loop_local)
     query_client = _pick_query_client(temp_client, client, event_store)
     if query_client is None:
-        return []
+        return 0
 
     try:
         safe_target = safe_iri(target_iri)

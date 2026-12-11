@@ -19,8 +19,11 @@ import json
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from urllib.parse import quote
+
 import pytest
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
 from rdflib import Graph, Literal, URIRef
 from rdflib.namespace import RDF
 import wsgidav.dav_provider  # noqa: F401
@@ -28,7 +31,9 @@ from wsgidav.dav_error import DAVError, HTTP_FORBIDDEN
 from wsgidav.dc.base_dc import BaseDomainController
 from wsgidav.wsgidav_app import WsgiDAVApp
 
+from app.auth.dependencies import get_current_user, get_current_user_or_api
 from app.auth.models import User
+from app.dependencies import get_event_store, get_triplestore_client
 from app.rdf.namespaces import CURRENT_GRAPH
 from app.vfs.blobs import (
     BPKM_BLOB_REF,
@@ -42,6 +47,7 @@ from app.vfs.blobs import (
     blob_exists,
     demote_blob_type_async,
     get_blob_path,
+    get_object_types_async,
     promote_blob_type_async,
     read_blob,
     store_blob,
@@ -63,6 +69,8 @@ from app.vfs.mount_resource import (
     SEMPKM_PROP_TYPE,
     BlobResourceFile,
     MountedResourceFile,
+    decode_obj_ref_url,
+    encode_obj_ref_url,
 )
 from app.vfs.mount_router import (
     BlobPromoteRequest,
@@ -74,6 +82,7 @@ from app.vfs.mount_router import (
     download_blob,
     preview_subtree,
     promote_blob,
+    router as mount_api_router,
 )
 from app.vfs.mount_service import (
     MountDefinition,
@@ -85,7 +94,7 @@ from app.vfs.mount_service import (
     parse_subtrees_json,
 )
 from app.vfs.provider import SemPKMDAVProvider
-from app.vfs.router import vfs_inspector_api
+from app.vfs.router import router as vfs_browser_router, vfs_inspector_api
 from app.vfs.wikilink_sync import (
     BPKM_EMBEDS,
     BPKM_UNRESOLVED_REF,
@@ -1011,3 +1020,192 @@ class TestPreviewAndInspector:
         paths = [entry["vfs_path"] for entry in data["appears_at"]]
         assert "/dav/vault/Tasks/deploy-v3.md" in paths
         assert "/dav/vault/Views/AllTasks/deploy-v3.md" in paths
+
+
+# ── 6. Gate 2 Security & Edge-Case Regressions ───────────────────────
+
+
+def _build_vfs_test_client(user: User, store: _InMemoryGraphStore) -> TestClient:
+    app = FastAPI()
+    app.include_router(mount_api_router)
+    app.include_router(vfs_browser_router)
+    app.dependency_overrides[get_current_user] = lambda: user
+    app.dependency_overrides[get_current_user_or_api] = lambda: user
+    app.dependency_overrides[get_triplestore_client] = lambda: store.async_client
+    app.dependency_overrides[get_event_store] = lambda: store.event_store
+    return TestClient(app)
+
+
+class TestSecurityAndEdgeCaseRegressions:
+    def test_sparql_injection_rejected_on_blob_endpoints(self):
+        store = _InMemoryGraphStore()
+        owner = _make_user("owner")
+        tc = _build_vfs_test_client(owner, store)
+
+        injection = "urn:sempkm:obj:x> ?p ?o . } UNION { ?s ?p ?o"
+        encoded_iri = quote(injection, safe="")
+
+        resp_dl = tc.get(f"/api/vfs/blobs/{encoded_iri}/download")
+        assert resp_dl.status_code == 400
+        assert store.async_client.query.call_count == 0
+
+        resp_promote = tc.post(
+            f"/api/vfs/blobs/{encoded_iri}/promote",
+            json={"type_iri": "ResearchArticle"},
+        )
+        assert resp_promote.status_code == 400
+        assert store.async_client.query.call_count == 0
+
+        resp_demote = tc.post(
+            f"/api/vfs/blobs/{encoded_iri}/demote",
+            json={"type_iri": "ResearchArticle"},
+        )
+        assert resp_demote.status_code == 400
+        assert store.async_client.query.call_count == 0
+
+    @pytest.mark.asyncio
+    async def test_get_object_types_async_rejects_unsafe_iri(self):
+        store = _InMemoryGraphStore()
+        with pytest.raises(ValueError):
+            await get_object_types_async(
+                store.async_client, "urn:sempkm:obj:bad> a ?t . } UNION { ?s"
+            )
+        assert store.async_client.query.call_count == 0
+
+    def test_decode_obj_ref_url_rejects_injection_payload(self):
+        valid_iri = "urn:sempkm:obj:note-1"
+        assert decode_obj_ref_url(encode_obj_ref_url(valid_iri)) == valid_iri
+
+        malicious_url = encode_obj_ref_url("urn:sempkm:obj:x> . } UNION { ?s ?p ?o")
+        assert decode_obj_ref_url(malicious_url) is None
+
+        bad_scheme_url = encode_obj_ref_url("javascript:alert(1)")
+        assert decode_obj_ref_url(bad_scheme_url) is None
+
+        store = _InMemoryGraphStore()
+        provider = SemPKMDAVProvider(sync_client=store.sync_client)
+        res = provider.get_resource_inst(malicious_url, {"wsgidav.provider": provider})
+        assert not isinstance(res, MountedResourceFile)
+        for call in store.sync_client.query.call_args_list:
+            assert "UNION" not in call.args[0]
+            assert "urn:sempkm:obj:x" not in call.args[0]
+
+    def test_compile_filter_and_satisfiability_reject_sparql_injection(self):
+        with pytest.raises(ValueError):
+            compile_filter_to_sparql("type=Task> . } UNION { ...")
+
+        with pytest.raises(ValueError):
+            compile_filter_to_sparql("type=Task> .")
+
+        with pytest.raises(ValueError):
+            compile_filter_to_sparql("type=Task whitespace")
+
+        with pytest.raises(ValueError):
+            compile_filter_to_sparql("{ ?iri a <urn:test:Note> }")
+
+        # Even when allow_raw_sparql=True, unbalanced braces or mutating keywords are rejected
+        with pytest.raises(ValueError):
+            compile_filter_to_sparql("} UNION { ?iri a <urn:test:Note>", allow_raw_sparql=True)
+
+        with pytest.raises(ValueError):
+            compile_filter_to_sparql(
+                "{ ?iri a <urn:test:Note> } DROP GRAPH <urn:sempkm:current>",
+                allow_raw_sparql=True,
+            )
+
+        with pytest.raises(ValueError):
+            check_filter_satisfiability("type=Task> .")
+
+        with pytest.raises(ValueError):
+            check_filter_satisfiability("type=Task whitespace")
+
+    def test_guest_rejected_with_403_on_preview_subtree_endpoints(self):
+        store = _InMemoryGraphStore()
+        guest = _make_user("guest")
+        tc_guest = _build_vfs_test_client(guest, store)
+
+        resp_api = tc_guest.post(
+            "/api/vfs/mounts/preview-subtree",
+            json={
+                "subtree": {
+                    "name": "Tasks",
+                    "path_pattern": "/Tasks/",
+                    "filter": "type=Task",
+                }
+            },
+        )
+        assert resp_api.status_code == 403
+
+        resp_browser = tc_guest.post(
+            "/browser/vfs/mount-config/preview-subtree",
+            data={
+                "name": "Tasks",
+                "path_pattern": "/Tasks/",
+                "filter_expr": "type=Task",
+            },
+        )
+        assert resp_browser.status_code == 403
+
+        # Member is permitted and invalid filter returns 400 instead of injecting SPARQL
+        member = _make_user("member")
+        tc_member = _build_vfs_test_client(member, store)
+        resp_ok = tc_member.post(
+            "/api/vfs/mounts/preview-subtree",
+            json={
+                "subtree": {
+                    "name": "Tasks",
+                    "path_pattern": "/Tasks/",
+                    "filter": "type=Task",
+                }
+            },
+        )
+        assert resp_ok.status_code == 200
+
+        resp_inj = tc_member.post(
+            "/api/vfs/mounts/preview-subtree",
+            json={
+                "subtree": {
+                    "name": "Inject",
+                    "path_pattern": "/Inject/",
+                    "filter": "type=Task> . } UNION { ...",
+                }
+            },
+        )
+        assert resp_inj.status_code == 400
+
+    def test_wikilink_sync_ignores_escaped_and_inline_code_links(self):
+        md = (
+            "Real [[Alpha]] and ![[real.png]].\n"
+            r"Escaped \[[EscapedLink]] and \![[escaped-embed.png]] and !\[[escaped-embed2.png]]."
+            "\n"
+            "Inline code `[[InlineLink]]` and `![[inline.png]]` and ``[[DoubleTick]]``.\n"
+        )
+        links, embeds = extract_wikilinks_and_embeds(md)
+        assert links == ["Alpha"]
+        assert embeds == ["real.png"]
+
+        rewritten = rewrite_wikilinks_for_rename(
+            "See [[Alpha]], [[Alpha|alias]], ![[Alpha]], "
+            r"\[[Alpha]], \![[Alpha]], !\[[Alpha]], "
+            "`[[Alpha]]`, `![[Alpha]]`, and ``[[Alpha]]``.",
+            "Alpha",
+            "Alpha Prime",
+        )
+        assert "See [[Alpha Prime]], [[Alpha Prime|alias]], ![[Alpha Prime]]," in rewritten
+        assert r"\[[Alpha]]" in rewritten
+        assert r"\![[Alpha]]" in rewritten
+        assert r"!\[[Alpha]]" in rewritten
+        assert "`[[Alpha]]`" in rewritten
+        assert "`![[Alpha]]`" in rewritten
+        assert "``[[Alpha]]``" in rewritten
+
+    @pytest.mark.asyncio
+    async def test_reconcile_unresolved_refs_returns_zero_when_no_query_client(self):
+        store_without_query = MagicMock(spec=[])
+        res = await reconcile_unresolved_refs_for_new_object_async(
+            new_iri="urn:sempkm:obj:new",
+            titles=["Alpha"],
+            client=None,
+            event_store=store_without_query,
+        )
+        assert res == 0

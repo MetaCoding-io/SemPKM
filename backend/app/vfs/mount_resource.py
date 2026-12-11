@@ -43,6 +43,7 @@ from wsgidav.dav_error import (
 import frontmatter
 
 from app.services.shapes import PropertyShape
+from app.sparql.builder import safe_iri
 from app.triplestore.sync_client import SyncTriplestoreClient
 from app.rdf.namespaces import CURRENT_GRAPH
 from app.vfs.blobs import (
@@ -131,7 +132,9 @@ def decode_obj_ref_url(path: str) -> str | None:
         return None
     padded = token + "=" * (-len(token) % 4)
     try:
-        return base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
+        decoded = base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
+        safe_iri(decoded)
+        return decoded
     except Exception:
         return None
 

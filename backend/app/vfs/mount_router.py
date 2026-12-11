@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.auth.dependencies import get_current_user, require_role_or_api, scope_required
+from app.auth.dependencies import get_current_user, require_role, require_role_or_api, scope_required
 from app.auth.models import User
 from app.dependencies import get_event_store, get_triplestore_client
 from app.events.store import EventStore
@@ -1384,7 +1384,7 @@ async def compute_subtree_preview(
 @router.post("/mounts/preview-subtree")
 async def preview_subtree(
     body: SubtreePreviewRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_role("owner", "member")),
     client: TriplestoreClient = Depends(get_triplestore_client),
 ):
     """Live preview for a single subtree: satisfiability, sample, overlaps, collisions."""
@@ -1399,7 +1399,10 @@ async def preview_subtree(
         if existing and existing.subtrees:
             others = [s for s in existing.subtrees if s.name != spec.name]
 
-    data = await compute_subtree_preview(spec, client, other_subtrees=others)
+    try:
+        data = await compute_subtree_preview(spec, client, other_subtrees=others)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
     return JSONResponse(data)
 
 
@@ -1415,6 +1418,10 @@ async def promote_blob(
     from app.vfs.blobs import promote_blob_type_async
 
     decoded_iri = unquote(iri)
+    try:
+        safe_iri(decoded_iri)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
     try:
         result = await promote_blob_type_async(
             object_iri=decoded_iri,
@@ -1444,6 +1451,10 @@ async def demote_blob(
     from app.vfs.blobs import demote_blob_type_async
 
     decoded_iri = unquote(iri)
+    try:
+        safe_iri(decoded_iri)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
     try:
         result = await demote_blob_type_async(
             object_iri=decoded_iri,
@@ -1519,11 +1530,16 @@ async def download_blob(
             },
         )
 
+    try:
+        safe_obj = safe_iri(decoded)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
     res = await client.query(
         f"""
         SELECT ?p ?o FROM <{CURRENT_GRAPH}>
         WHERE {{
-          <{decoded}> ?p ?o .
+          {safe_obj} ?p ?o .
           VALUES ?p {{
             <{BPKM_BLOB_REF}>
             <{NFO_HAS_HASH}>

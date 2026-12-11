@@ -826,3 +826,176 @@ async def test_agent_studio_and_api_routes_csp_clean(
         # Zero inline event handlers
         assert "onclick=" not in body.lower()
         assert "hx-on:" not in body.lower()
+
+
+async def test_guest_forbidden_on_mutating_browser_routes_and_reject_requires_owner_or_delegator(
+    db_engine, db_session: AsyncSession, owner_user: User
+):
+    client = InMemoryTriplestoreClient()
+    guest_user = User(
+        id=uuid.uuid4(),
+        email="guest@example.com",
+        role="guest",
+        display_name="Guest",
+    )
+    other_member = User(
+        id=uuid.uuid4(),
+        email="member@example.com",
+        role="member",
+        display_name="Other Member",
+    )
+    db_session.add_all([guest_user, other_member])
+
+    approval_id = uuid.uuid4()
+    approval = CommandApproval(
+        id=approval_id,
+        approval_iri=f"urn:sempkm:approval:{approval_id}",
+        requesting_principal="urn:sempkm:agent:studio-bot",
+        delegator_user_iri=f"urn:sempkm:user:{owner_user.id}",
+        behavior_iri="urn:sempkm:behavior:studio-demo",
+        autonomy_level="propose",
+        payload_json="[]",
+        payload_hash="0" * 64,
+        precondition_hash="0" * 64,
+        status="pending",
+    )
+    db_session.add(approval)
+    await db_session.commit()
+
+    templates_dir = Path(__file__).resolve().parents[1] / "app" / "templates"
+    templates = Jinja2Blocks(directory=str(templates_dir))
+    templates.env.filters["asset_url"] = lambda name: f"/static/{name}"
+
+    active_user = {"user": guest_user}
+
+    app = FastAPI()
+    app.state.templates = templates
+    app.state.prefix_registry = None
+    app.include_router(agents_api_router)
+    app.include_router(agents_browser_router)
+
+    factory = async_sessionmaker(db_engine, expire_on_commit=False)
+
+    async def _override_db():
+        async with factory() as s:
+            yield s
+
+    app.dependency_overrides[get_db_session] = _override_db
+    app.dependency_overrides[get_triplestore_client] = lambda: client
+    app.dependency_overrides[get_current_user] = lambda: active_user["user"]
+    app.dependency_overrides[get_current_user_or_api] = lambda: active_user["user"]
+    app.dependency_overrides[get_shapes_service] = lambda: None
+    app.dependency_overrides[get_label_service] = lambda: None
+
+    dep_id = str(uuid.uuid4())
+    run_id = str(uuid.uuid4())
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        # Guest can view GET /browser/agents
+        get_resp = await ac.get("/browser/agents")
+        assert get_resp.status_code == 200
+
+        # Guest MUST get 403 on all 9 mutating /browser/agents/* POST endpoints
+        mutating_posts = [
+            ("/browser/agents/control", {"action": "activate_kill_switch"}),
+            (f"/browser/agents/behaviors/{dep_id}/run", {"shadow": "true"}),
+            (f"/browser/agents/runs/{run_id}/resume", {}),
+            (f"/browser/agents/runs/{run_id}/cancel", {}),
+            (f"/browser/agents/runs/{run_id}/undo", {"event_iri": ""}),
+            (f"/browser/agents/approvals/{approval_id}/approve", {}),
+            (f"/browser/agents/approvals/{approval_id}/reject", {}),
+            (
+                "/browser/agents/hypotheses/promote",
+                {"hypothesis_iri": "urn:sempkm:agent:bot:hypothesis:1", "agent_id": "bot"},
+            ),
+            (
+                "/browser/agents/hypotheses/retract",
+                {"hypothesis_iri": "urn:sempkm:agent:bot:hypothesis:1", "agent_id": "bot"},
+            ),
+        ]
+        for url, form_data in mutating_posts:
+            resp = await ac.post(url, data=form_data)
+            assert resp.status_code == 403, f"Expected 403 for guest POST {url}, got {resp.status_code}"
+
+        # Non-delegator member cannot reject an approval owned by owner_user
+        active_user["user"] = other_member
+        reject_resp = await ac.post(f"/browser/agents/approvals/{approval_id}/reject", data={})
+        assert reject_resp.status_code == 200
+        assert "Only owner or delegator can reject" in reject_resp.text
+
+    # Confirm approval remained pending in DB
+    await db_session.refresh(approval)
+    assert approval.status == "pending"
+
+
+async def test_sparql_injection_rejected_by_safe_iri_across_agents(
+    db_engine, db_session: AsyncSession, owner_user: User
+):
+    crafted_iris = [
+        "urn:x> } FROM <urn:other> WHERE { ?s ?p ?o",
+        "not-a-valid-iri",
+        "javascript:alert(1)",
+        "https://example.org/Task/1> . <urn:evil:1",
+    ]
+    for bad_iri in crafted_iris:
+        with pytest.raises(ValueError):
+            build_task_triage_vertical_slice_tree(task_iri=bad_iri)
+        with pytest.raises(ValueError):
+            build_task_triage_vertical_slice_tree(
+                task_iri="https://example.org/data/Task/t-1",
+                behavior_iri=bad_iri,
+            )
+
+    client = InMemoryTriplestoreClient()
+    svc = EpistemicQuarantineService(client)
+    for bad_iri in crafted_iris:
+        with pytest.raises(ValueError):
+            await svc.write_hypothesis(
+                agent_id="triage-bot",
+                title="Injected hypothesis",
+                confidence=0.5,
+                justification="test",
+                generated_by="urn:sempkm:agent-run:1",
+                hypothesis_iri=bad_iri,
+            )
+
+    app = FastAPI()
+    app.include_router(agents_api_router)
+    factory = async_sessionmaker(db_engine, expire_on_commit=False)
+
+    async def _override_db():
+        async with factory() as s:
+            yield s
+
+    app.dependency_overrides[get_db_session] = _override_db
+    app.dependency_overrides[get_triplestore_client] = lambda: client
+    app.dependency_overrides[get_current_user_or_api] = lambda: owner_user
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        for bad_iri in crafted_iris:
+            resp = await ac.post(
+                "/api/agents/behaviors",
+                json={
+                    "behavior_iri": "urn:sempkm:behavior:inj-test",
+                    "version": "1.0.0",
+                    "agent_iri": "urn:sempkm:agent:inj-bot",
+                    "name": "Injection Test",
+                    "preset": "task_triage",
+                    "task_iri": bad_iri,
+                },
+            )
+            assert resp.status_code == 400, f"Expected 400 for task_iri={bad_iri!r}, got {resp.status_code}"
+
+            resp2 = await ac.post(
+                "/api/agents/behaviors",
+                json={
+                    "behavior_iri": bad_iri,
+                    "version": "1.0.0",
+                    "agent_iri": "urn:sempkm:agent:inj-bot",
+                    "name": "Injection Test",
+                    "preset": "task_triage",
+                    "task_iri": "https://example.org/data/Task/t-1",
+                },
+            )
+            assert resp2.status_code == 400, f"Expected 400 for behavior_iri={bad_iri!r}, got {resp2.status_code}"
+
