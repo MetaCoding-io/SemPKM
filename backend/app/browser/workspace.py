@@ -113,15 +113,83 @@ async def _resolve_scope_query_text(client, scope_query: str | None) -> str | No
 # Explorer mode handlers
 # ---------------------------------------------------------------------------
 
+async def _get_types_with_counts(
+    client,
+    shapes_service: ShapesService,
+    label_service: LabelService | None = None,
+) -> list[dict]:
+    """Return visible types enriched with per-type instance counts in CURRENT_GRAPH."""
+    types = await shapes_service.get_types(
+        exclude_iris=get_hidden_types(),
+        label_service=label_service,
+    )
+    if not types or client is None:
+        return [{**t, "count": 0} for t in types]
+
+    counts: dict[str, int] = {}
+    sparql = f"""PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+SELECT ?type (COUNT(DISTINCT ?obj) AS ?cnt) WHERE {{
+  GRAPH <{CURRENT_GRAPH}> {{
+    ?obj rdf:type ?type .
+  }}
+}}
+GROUP BY ?type"""
+    try:
+        result = await client.query(sparql)
+        for b in result.get("results", {}).get("bindings", []):
+            type_iri = b.get("type", {}).get("value", "")
+            raw_cnt = b.get("cnt", {}).get("value", "")
+            if type_iri and raw_cnt:
+                try:
+                    counts[type_iri] = int(raw_cnt)
+                except (TypeError, ValueError):
+                    pass
+    except Exception:
+        logger.debug("Failed to query per-type instance counts", exc_info=True)
+
+    return [{**t, "count": counts.get(t["iri"], 0)} for t in types]
+
+
+async def _is_federation_configured(client, user: User | None) -> bool:
+    """Return True when WebID federation, shared graphs, or inbox items are configured/active."""
+    if user is not None:
+        if getattr(user, "webid_published", False):
+            return True
+        if getattr(user, "webid_url", None):
+            return True
+        if getattr(user, "public_key_pem", None):
+            return True
+
+    if client is None:
+        return False
+
+    sparql = """ASK {
+  { GRAPH <urn:sempkm:federation> { ?s ?p ?o } }
+  UNION
+  { GRAPH <urn:sempkm:inbox> { ?n ?np ?no } }
+}"""
+    try:
+        res = await client.query(sparql)
+        return bool(res.get("boolean", False))
+    except Exception:
+        logger.debug("Failed to check federation configuration", exc_info=True)
+        return False
+
+
 async def _handle_by_type(
     request: Request,
     shapes_service: ShapesService,
     icon_svc: IconService,
+    label_service: LabelService | None = None,
     **_kwargs,
 ) -> HTMLResponse:
     """Render the nav tree grouped by RDF type (default explorer mode)."""
     templates = request.app.state.templates
-    types = await shapes_service.get_types(exclude_iris=get_hidden_types())
+    app_state = getattr(getattr(request, "app", None), "state", None)
+    client = getattr(app_state, "triplestore_client", None)
+    types = await _get_types_with_counts(
+        client, shapes_service, label_service=label_service
+    )
     type_icons = icon_svc.get_icon_map(context="tree")
 
     return templates.TemplateResponse(
@@ -605,6 +673,7 @@ async def workspace(
     user: User = Depends(get_current_user),
     shapes_service: ShapesService = Depends(get_shapes_service),
     icon_svc: IconService = Depends(get_icon_service),
+    label_service: LabelService = Depends(get_label_service),
 ):
     """Render the IDE-style workspace with three-column layout.
 
@@ -612,14 +681,20 @@ async def workspace(
     tree. Full page for direct navigation, content block only for htmx.
     """
     templates = request.app.state.templates
-    types = await shapes_service.get_types(exclude_iris=get_hidden_types())
+    app_state = getattr(getattr(request, "app", None), "state", None)
+    client = getattr(app_state, "triplestore_client", None)
+    types = await _get_types_with_counts(
+        client, shapes_service, label_service=label_service
+    )
     type_icons = icon_svc.get_icon_map(context="tree")
+    federation_configured = await _is_federation_configured(client, user)
     from app.config import settings
 
     context = {
         "request": request,
         "types": types,
         "type_icons": type_icons,
+        "federation_configured": federation_configured,
         "active_page": "browser",
         "user": user,
         "base_namespace": settings.base_namespace,
@@ -639,13 +714,16 @@ async def nav_tree(
     user: User = Depends(get_current_user),
     shapes_service: ShapesService = Depends(get_shapes_service),
     icon_svc: IconService = Depends(get_icon_service),
+    label_service: LabelService = Depends(get_label_service),
 ):
     """Return the nav tree partial (type nodes only, collapsed).
 
     Used by refreshNavTree() in workspace.js to reload the OBJECTS section.
     Delegates to the by-type handler for consistency.
     """
-    return await _handle_by_type(request, shapes_service, icon_svc)
+    return await _handle_by_type(
+        request, shapes_service, icon_svc, label_service=label_service
+    )
 
 
 @workspace_router.get("/explorer/tree")

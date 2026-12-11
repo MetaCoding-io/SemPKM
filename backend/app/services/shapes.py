@@ -18,9 +18,11 @@ from datetime import datetime, timezone
 from cachetools import TTLCache
 from rdflib import Graph, URIRef, Literal
 from rdflib.collection import Collection
-from rdflib.namespace import RDF, RDFS, SH, XSD
+from rdflib.namespace import RDF, RDFS, SH, SKOS, XSD
 
 from app.models.registry import MODELS_GRAPH, SEMPKM_NS
+from app.rdf.namespaces import CURRENT_GRAPH
+from app.services.labels import LabelService, humanize_iri, strip_shape_suffix
 from app.triplestore.client import TriplestoreClient
 
 logger = logging.getLogger(__name__)
@@ -84,6 +86,7 @@ class NodeShapeForm:
     properties: list[PropertyShape] = field(default_factory=list)
     helptext: str | None = None
     body_template: str | None = None
+    target_class_label: str | None = None
 
 
 class ShapesService:
@@ -94,13 +97,22 @@ class ShapesService:
     with all property shape attributes needed for form generation.
     """
 
-    def __init__(self, client: TriplestoreClient, ttl: int = 600) -> None:
+    def __init__(
+        self,
+        client: TriplestoreClient,
+        ttl: int = 600,
+        label_service: LabelService | None = None,
+    ) -> None:
         self._client = client
+        self._label_service = label_service
         self._shapes_graph_cache: TTLCache[str, Graph] = TTLCache(
             maxsize=1, ttl=ttl
         )
         self._form_cache: TTLCache[str, NodeShapeForm | None] = TTLCache(
             maxsize=64, ttl=ttl
+        )
+        self._class_label_cache: TTLCache[str, str] = TTLCache(
+            maxsize=128, ttl=ttl
         )
 
     def clear_cache(self) -> None:
@@ -112,6 +124,7 @@ class ShapesService:
         """
         self._shapes_graph_cache.clear()
         self._form_cache.clear()
+        self._class_label_cache.clear()
         logger.debug("shapes caches cleared")
 
     async def _fetch_shapes_graph(self) -> Graph:
@@ -193,6 +206,22 @@ WHERE {{ ?s ?p ?o }}"""
 
         # Get label: sh:name first, then rdfs:label, then local name
         label = self._resolve_label(graph, shape_node)
+        target_class_uri = target_classes[0]
+        target_class_label: str | None = None
+        if isinstance(target_class_uri, URIRef):
+            for pred in (SKOS.prefLabel, RDFS.label):
+                vals = list(graph.objects(target_class_uri, pred))
+                if vals:
+                    preferred = next(
+                        (
+                            str(v)
+                            for v in vals
+                            if getattr(v, "language", None) in (None, "", "en")
+                        ),
+                        str(vals[0]),
+                    )
+                    target_class_label = strip_shape_suffix(preferred)
+                    break
 
         # Extract property groups referenced by this shape's properties
         groups_map: dict[str, PropertyGroup] = {}
@@ -246,6 +275,7 @@ WHERE {{ ?s ?p ?o }}"""
             properties=properties,
             helptext=helptext,
             body_template=body_template,
+            target_class_label=target_class_label,
         )
 
     def _extract_property_shape(
@@ -401,7 +431,106 @@ WHERE {{ ?s ?p ?o }}"""
             return iri.rsplit("/", 1)[-1]
         return iri
 
-    async def get_node_shapes(self) -> list[NodeShapeForm]:
+    async def _resolve_target_class_labels(
+        self,
+        forms: list[NodeShapeForm],
+        label_service: LabelService | None = None,
+    ) -> None:
+        """Populate ``target_class_label`` on each form from ontology/LabelService.
+
+        Resolves ``skos:prefLabel`` / ``rdfs:label`` on ``form.target_class``
+        across installed model ontology graphs, user-types, and ``LabelService``,
+        falling back cleanly to ``strip_shape_suffix(form.label)``.
+        """
+        if not forms:
+            return
+
+        unresolved: list[NodeShapeForm] = []
+        for form in forms:
+            if form.target_class_label:
+                self._class_label_cache[form.target_class] = form.target_class_label
+                continue
+            cached = self._class_label_cache.get(form.target_class)
+            if cached:
+                form.target_class_label = cached
+            else:
+                unresolved.append(form)
+
+        if not unresolved:
+            return
+
+        resolved: dict[str, str] = {}
+        class_iris = list({form.target_class for form in unresolved if form.target_class})
+
+        # 1. Query installed model ontology graphs, user-types, and current graph
+        if class_iris:
+            try:
+                model_sparql = f"""SELECT ?modelId WHERE {{
+  GRAPH <{MODELS_GRAPH}> {{
+    ?model a <{SEMPKM_NS}MentalModel> ;
+           <{SEMPKM_NS}modelId> ?modelId .
+  }}
+}}"""
+                model_res = await self._client.query(model_sparql)
+                bindings = model_res.get("results", {}).get("bindings", [])
+                from_graphs = [
+                    f"FROM <urn:sempkm:model:{b['modelId']['value']}:ontology>"
+                    for b in bindings
+                    if b.get("modelId", {}).get("value")
+                ]
+                from_graphs.append("FROM <urn:sempkm:user-types>")
+                from_graphs.append(f"FROM <{CURRENT_GRAPH}>")
+                values_clause = " ".join(f"(<{iri}>)" for iri in class_iris)
+                label_sparql = (
+                    "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\n"
+                    "PREFIX skos: <http://www.w3.org/2004/02/skos/core#>\n"
+                    "SELECT ?cls (COALESCE(?pref, ?rdfs) AS ?label)\n"
+                    + "\n".join(from_graphs)
+                    + "\nWHERE {\n"
+                    f"  VALUES (?cls) {{ {values_clause} }}\n"
+                    '  OPTIONAL { ?cls skos:prefLabel ?pref . FILTER(!ISLITERAL(?pref) || LANG(?pref) = "" || LANGMATCHES(LANG(?pref), "en")) }\n'
+                    '  OPTIONAL { ?cls rdfs:label ?rdfs . FILTER(!ISLITERAL(?rdfs) || LANG(?rdfs) = "" || LANGMATCHES(LANG(?rdfs), "en")) }\n'
+                    "}"
+                )
+                label_res = await self._client.query(label_sparql)
+                for b in label_res.get("results", {}).get("bindings", []):
+                    cls_iri = b.get("cls", {}).get("value", "")
+                    lbl = b.get("label", {}).get("value", "").strip()
+                    if cls_iri and lbl and cls_iri not in resolved:
+                        resolved[cls_iri] = strip_shape_suffix(lbl)
+            except Exception:
+                logger.debug(
+                    "Ontology target_class label lookup failed; falling back",
+                    exc_info=True,
+                )
+
+        # 2. Query LabelService for any remaining class IRIs
+        svc = label_service or self._label_service
+        remaining_iris = [iri for iri in class_iris if iri not in resolved]
+        if svc is not None and remaining_iris:
+            try:
+                svc_labels = await svc.resolve_batch(remaining_iris)
+                for iri, lbl in svc_labels.items():
+                    clean = lbl.strip() if isinstance(lbl, str) else ""
+                    if clean and clean != iri and clean != humanize_iri(iri):
+                        resolved[iri] = strip_shape_suffix(clean)
+            except Exception:
+                logger.debug(
+                    "LabelService target_class label lookup failed; falling back",
+                    exc_info=True,
+                )
+
+        # 3. Assign resolved labels or strip_shape_suffix(form.label) fallback
+        for form in unresolved:
+            fallback = strip_shape_suffix(form.label) or humanize_iri(form.target_class)
+            label_val = resolved.get(form.target_class) or fallback
+            form.target_class_label = label_val
+            if form.target_class and label_val:
+                self._class_label_cache[form.target_class] = label_val
+
+    async def get_node_shapes(
+        self, label_service: LabelService | None = None
+    ) -> list[NodeShapeForm]:
         """Query all NodeShapes from installed model shapes graphs.
 
         Fetches the complete shapes graph via SPARQL CONSTRUCT, then
@@ -423,10 +552,15 @@ WHERE {{ ?s ?p ?o }}"""
             if form is not None:
                 forms.append(form)
 
+        await self._resolve_target_class_labels(forms, label_service=label_service)
         logger.info("Extracted %d node shape forms", len(forms))
         return forms
 
-    async def get_form_for_type(self, type_iri: str) -> NodeShapeForm | None:
+    async def get_form_for_type(
+        self,
+        type_iri: str,
+        label_service: LabelService | None = None,
+    ) -> NodeShapeForm | None:
         """Get form metadata for a specific target class.
 
         Results are cached per type_iri with the same TTL as the shapes
@@ -450,7 +584,7 @@ WHERE {{ ?s ?p ?o }}"""
 
         logger.debug("form cache MISS for %s", type_iri)
 
-        forms = await self.get_node_shapes()
+        forms = await self.get_node_shapes(label_service=label_service)
         for form in forms:
             if form.target_class == type_iri:
                 if not form.properties:
@@ -659,7 +793,11 @@ WHERE {{ ?s ?p ?o }}"""
             )
             return {}
 
-    async def get_types(self, exclude_iris: set[str] | None = None) -> list[dict]:
+    async def get_types(
+        self,
+        exclude_iris: set[str] | None = None,
+        label_service: LabelService | None = None,
+    ) -> list[dict]:
         """Return list of available types for the type picker.
 
         Each entry contains the targetClass IRI and a human-readable label.
@@ -667,13 +805,18 @@ WHERE {{ ?s ?p ?o }}"""
         Args:
             exclude_iris: Optional set of type IRIs to omit from results
                 (used to hide internal/bookkeeping types from the browser).
+            label_service: Optional LabelService override for target class
+                label resolution.
 
         Returns:
             List of dicts with 'iri' and 'label' keys.
         """
-        forms = await self.get_node_shapes()
+        forms = await self.get_node_shapes(label_service=label_service)
         types = [
-            {"iri": form.target_class, "label": form.label.removesuffix(" Shape")}
+            {
+                "iri": form.target_class,
+                "label": form.target_class_label or strip_shape_suffix(form.label),
+            }
             for form in forms
         ]
         if exclude_iris:

@@ -23,13 +23,14 @@
 <div class="form-message form-error">{{ error_message }}</div>
 {% endif %}
 
+{% set form_type_label = form.target_class_label or (form.label | replace(' Shape', '')) %}
 <div class="object-form-container" data-testid="object-form" data-form-uid="{{ form_uid }}">
     <div class="form-title-row">
         <h2 class="form-title">
             {% if mode == 'create' %}
-            Create {{ form.label | replace(' Shape', '') }}
+            Create {{ form_type_label }}
             {% else %}
-            Edit {{ form.label | replace(' Shape', '') }}
+            Edit {{ form_type_label }}
             {% endif %}
         </h2>
         <button type="button" class="btn btn-sm collapse-toggle" data-action="toggle-all-sections"
@@ -161,7 +162,7 @@
             </summary>
             <div class="form-group-content">
                 <small class="field-help">
-                    Starter Markdown body applied when creating {{ form.label | replace(' Shape', '') }} objects without an explicit body.
+                    Starter Markdown body applied when creating {{ form_type_label }} objects without an explicit body.
                     Supported placeholders: <code>{{ '{{date}}' }}</code>, <code>{{ '{{datetime}}' }}</code>, <code>{{ '{{title}}' }}</code>.
                 </small>
                 <textarea class="form-input form-textarea body-template-override-input"
@@ -195,7 +196,7 @@
 
         <div class="form-actions">
             <button type="submit" class="btn btn-primary" id="form-submit-{{ form_uid }}" data-testid="save-button">
-                Create {{ form.label | replace(' Shape', '') }}
+                Create {{ form_type_label }}
             </button>
             <span id="form-spinner-{{ form_uid }}" class="htmx-indicator form-spinner">Saving...</span>
         </div>

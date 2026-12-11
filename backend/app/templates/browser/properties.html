@@ -18,7 +18,7 @@
     <div class="relations-section-title">Outbound</div>
     {% for predicate, targets in outbound_grouped.items() %}
     <details class="relation-group" {% if targets | length <= 5 %}open{% endif %}>
-      <summary class="relation-predicate">
+      <summary class="relation-predicate"{% if targets %} title="{{ targets[0].predicate_iri | e }}"{% endif %}>
         <span class="relation-pred-chevron">&#9656;</span>
         <span class="relation-pred-label">{{ predicate }}</span>
         <span class="relation-pred-count">{{ targets | length }}</span>
@@ -38,11 +38,26 @@
         {% elif obj.source == "mirrored" %}
         <span class="mirrored-badge" title="Mirrored from external SPARQL endpoint">mirrored</span>
         {% endif %}
-        <button class="relation-open-btn panel-btn"
-                data-action="open-tab" data-stop-propagation="true" data-iri="{{ obj.iri }}" data-label="{{ obj.label }}"
-                title="Open in tab" aria-label="Open {{ obj.label }} in tab">
-          <i data-lucide="external-link"></i>
-        </button>
+        <span class="relation-item-actions">
+          <button type="button"
+                  class="relation-copy-btn panel-btn"
+                  data-action="call"
+                  data-fn="copyRelationIri"
+                  data-pass-el="true"
+                  data-stop-propagation="true"
+                  data-iri="{{ obj.iri | e }}"
+                  data-testid="relation-copy-iri-btn"
+                  title="Copy IRI: {{ obj.iri | e }}"
+                  aria-label="Copy IRI for {{ obj.label | e }}">
+            <i data-lucide="copy"></i>
+          </button>
+          <button type="button"
+                  class="relation-open-btn panel-btn"
+                  data-action="open-tab" data-stop-propagation="true" data-iri="{{ obj.iri }}" data-label="{{ obj.label }}"
+                  title="Open in tab" aria-label="Open {{ obj.label }} in tab">
+            <i data-lucide="external-link"></i>
+          </button>
+        </span>
       </div>
       <div class="relation-detail" style="display:none"></div>
       {% endfor %}
@@ -56,7 +71,7 @@
     <div class="relations-section-title">Inbound</div>
     {% for predicate, sources in inbound_grouped.items() %}
     <details class="relation-group" {% if sources | length <= 5 %}open{% endif %}>
-      <summary class="relation-predicate">
+      <summary class="relation-predicate"{% if sources %} title="{{ sources[0].predicate_iri | e }}"{% endif %}>
         <span class="relation-pred-chevron">&#9656;</span>
         <span class="relation-pred-label">{{ predicate }}</span>
         <span class="relation-pred-count">{{ sources | length }}</span>
@@ -76,11 +91,26 @@
         {% elif obj.source == "mirrored" %}
         <span class="mirrored-badge" title="Mirrored from external SPARQL endpoint">mirrored</span>
         {% endif %}
-        <button class="relation-open-btn panel-btn"
-                data-action="open-tab" data-stop-propagation="true" data-iri="{{ obj.iri }}" data-label="{{ obj.label }}"
-                title="Open in tab" aria-label="Open {{ obj.label }} in tab">
-          <i data-lucide="external-link"></i>
-        </button>
+        <span class="relation-item-actions">
+          <button type="button"
+                  class="relation-copy-btn panel-btn"
+                  data-action="call"
+                  data-fn="copyRelationIri"
+                  data-pass-el="true"
+                  data-stop-propagation="true"
+                  data-iri="{{ obj.iri | e }}"
+                  data-testid="relation-copy-iri-btn"
+                  title="Copy IRI: {{ obj.iri | e }}"
+                  aria-label="Copy IRI for {{ obj.label | e }}">
+            <i data-lucide="copy"></i>
+          </button>
+          <button type="button"
+                  class="relation-open-btn panel-btn"
+                  data-action="open-tab" data-stop-propagation="true" data-iri="{{ obj.iri }}" data-label="{{ obj.label }}"
+                  title="Open in tab" aria-label="Open {{ obj.label }} in tab">
+            <i data-lucide="external-link"></i>
+          </button>
+        </span>
       </div>
       <div class="relation-detail" style="display:none"></div>
       {% endfor %}

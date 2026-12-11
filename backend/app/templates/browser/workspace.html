@@ -313,8 +313,10 @@
                          hx-swap="innerHTML"></div>
                 </details>
             </div>
+            {% if federation_configured | default(false) %}
             {% include "browser/partials/inbox_panel.html" %}
             {% include "browser/partials/collaboration_panel.html" %}
+            {% endif %}
         </div>
     </div>
 </div>

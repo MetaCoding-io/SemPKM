@@ -2796,8 +2796,15 @@ tr:hover .rbox-edit-btn {
    Edge Detail — expandable provenance panel below relation items
    ============================================ */
 
-.relation-item .relation-open-btn {
+.relation-item-actions {
     margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+}
+.relation-item .relation-copy-btn,
+.relation-item .relation-open-btn {
     opacity: 0;
     transition: opacity 0.15s;
     background: none;
@@ -2807,10 +2814,24 @@ tr:hover .rbox-edit-btn {
     color: var(--color-text-muted);
     display: flex;
     align-items: center;
+    border-radius: var(--radius-sm);
 }
-.relation-item:hover .relation-open-btn {
+.relation-item:hover .relation-copy-btn,
+.relation-item:focus-within .relation-copy-btn,
+.relation-item .relation-copy-btn.is-copied,
+.relation-item:hover .relation-open-btn,
+.relation-item:focus-within .relation-open-btn {
     opacity: 1;
 }
+.relation-item .relation-copy-btn:hover,
+.relation-item .relation-open-btn:hover {
+    color: var(--color-text);
+    background: var(--color-surface-hover);
+}
+.relation-item .relation-copy-btn.is-copied {
+    color: var(--color-success);
+}
+.relation-copy-btn svg,
 .relation-open-btn svg {
     width: 12px;
     height: 12px;
@@ -10295,4 +10316,129 @@ tr:hover .rbox-edit-btn {
 .kpi-threshold-inputs {
     display: flex;
     gap: 6px;
+}
+
+/* ============================================================
+   UI Tightening Pass — Explorer Type Counts, Event Verbs, App Tab Parity
+   ============================================================ */
+
+.tree-count-badge {
+    margin-left: auto;
+    padding: 1px 6px;
+    border-radius: var(--radius-pill);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--color-text-muted);
+    background: var(--color-surface-recessed);
+    border: 1px solid var(--color-border-subtle);
+    flex-shrink: 0;
+}
+
+.tree-count-badge--zero {
+    opacity: 0.7;
+}
+
+.explorer-more-types {
+    margin-top: 4px;
+    border-top: 1px solid var(--color-border-subtle);
+    padding-top: 4px;
+}
+
+.explorer-more-types-summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    font-size: var(--font-size-xs);
+    font-weight: 500;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+    border-radius: var(--radius-sm);
+}
+
+.explorer-more-types-summary::-webkit-details-marker {
+    display: none;
+}
+
+.explorer-more-types-summary:hover {
+    color: var(--color-text);
+    background: var(--color-surface-hover);
+}
+
+.explorer-more-types[open] > .explorer-more-types-summary .tree-toggle {
+    transform: rotate(90deg);
+}
+
+.explorer-more-types-list {
+    padding-left: 4px;
+}
+
+.event-op-edge-delete,
+.event-op-object-delete {
+    background: var(--color-error-bg);
+    color: var(--color-error);
+    border: 1px solid var(--color-error-border);
+}
+
+.event-op-event-undo {
+    background: var(--color-warning-bg);
+    color: var(--color-warning);
+    border: 1px solid var(--color-warning-border);
+}
+
+.app-properties-disclosure {
+    margin-bottom: var(--spacing-sm);
+}
+
+.properties-disclosure {
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-recessed);
+}
+
+.properties-disclosure-summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    list-style: none;
+}
+
+.properties-disclosure-summary::-webkit-details-marker {
+    display: none;
+}
+
+.properties-disclosure[open] > .properties-disclosure-summary .properties-disclosure-chevron {
+    transform: rotate(90deg);
+}
+
+.properties-disclosure-chevron {
+    width: 14px;
+    height: 14px;
+    transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.properties-disclosure-body {
+    padding: 6px 10px 10px;
+    border-top: 1px solid var(--color-border-subtle);
+}
+
+.body-fallback {
+    display: none;
+    width: 100%;
+    height: 100%;
+    min-height: 160px;
+    border: 1px solid var(--color-border);
+    border-top: none;
+    padding: 10px;
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    resize: vertical;
 }

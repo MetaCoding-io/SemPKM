@@ -1,18 +1,20 @@
-{# Object tab with app renderer override: loads app fragments for read (and optionally edit) face.
+{# Object tab with app renderer override: loads app fragments on a flat Click-to-Edit
+   surface + slide-over Properties disclosure/sheet matching standard object_tab.html.
    Preserves platform toolbar chrome (label, type badge, favorite, mode toggle).
    Accepts all context from get_object() plus: renderer_app_id, read_fragment, edit_fragment,
    has_custom_edit, renderer_label.
 #}
 
 {% set safe_id = object_iri | urlencode | replace('%', '_') %}
-<div class="object-tab" data-object-iri="{{ object_iri }}" data-renderer-app="{{ renderer_app_id }}">
-  {# Toolbar: identical to object_tab.html #}
+<div class="object-tab" data-object-iri="{{ object_iri }}" data-safe-id="{{ safe_id }}" data-renderer-app="{{ renderer_app_id }}">
+  {# Toolbar: aligned with object_tab.html #}
   <div class="object-toolbar">
     <span class="object-toolbar-title">{{ object_label }}</span>
     {% if object_type_label %}
-    <span class="object-toolbar-type" title="{{ object_iri }}" data-iri="{{ object_iri }}"
+    <span class="object-toolbar-type" role="button" tabindex="0" title="Click to copy IRI: {{ object_iri }}" aria-label="Object type {{ object_type_label }}, click to copy IRI" data-iri="{{ object_iri }}"
+          data-kbd-click="true"
           style="--type-color: {{ type_icon.color if type_icon else '' }}">
-      {% if type_icon %}<i data-lucide="{{ type_icon.icon }}"></i>{% endif %}{{ object_type_label }}
+      {% if type_icon %}<i data-lucide="{{ type_icon.icon }}"></i>{% endif %}<span class="object-toolbar-type-label">{{ object_type_label }}</span>
     </span>
     {% endif %}
     <span class="object-toolbar-renderer-badge" title="Rendered by {{ renderer_label }}">
@@ -23,6 +25,7 @@
       <button class="star-btn{% if is_favorite %} is-favorited{% endif %}"
               id="star-btn-{{ safe_id }}"
               data-action="toggle-favorite" data-iri="{{ object_iri }}"
+              aria-pressed="{{ 'true' if is_favorite else 'false' }}"
               title="{{ 'Remove from favorites' if is_favorite else 'Add to favorites' }}">
         <i data-lucide="star"></i>
       </button>
@@ -33,55 +36,112 @@
         <i data-lucide="refresh-cw"></i>
       </button>
 
-      <button class="btn btn-sm mode-toggle" id="mode-toggle-{{ safe_id }}"
+      {% if property_count is defined and property_count > 0 %}
+      <button class="btn btn-sm properties-toggle-badge"
+              id="props-toggle-{{ safe_id }}"
+              data-object-iri="{{ object_iri }}"
+              data-iri="{{ object_iri }}"
+              data-safe-id="{{ safe_id }}"
+              data-has-body="true"
+              data-property-count="{{ property_count }}"
+              aria-expanded="false"
+              data-action="toggle-properties"
+              title="Show or hide object metadata ({{ property_count }} propert{{ 'y' if property_count == 1 else 'ies' }})">
+        <span class="props-badge-icon" aria-hidden="true"><i data-lucide="chevron-right"></i></span>
+        <span class="props-badge-action">Show</span> {{ property_count }} propert{{ 'y' if property_count == 1 else 'ies' }}
+      </button>
+      {% endif %}
+
+      {% if form %}
+      <button type="button"
+              class="btn btn-sm btn-secondary edit-properties-btn"
+              id="edit-props-btn-{{ safe_id }}"
+              data-action="call"
+              data-fn="togglePropertiesSheet"
+              data-arg0="{{ safe_id }}"
+              data-arg1="{{ object_iri }}"
+              data-testid="edit-properties-btn"
+              aria-expanded="false"
+              aria-controls="props-sheet-{{ safe_id }}"
+              title="Edit structured SHACL properties">
+        <i data-lucide="sliders-horizontal"></i>
+        <span class="edit-properties-label">Edit Properties</span>
+      </button>
+      {% endif %}
+
+      <button class="btn btn-sm btn-secondary mode-toggle" id="mode-toggle-{{ safe_id }}"
               data-action="toggle-object-mode" data-safe-id="{{ safe_id }}" data-iri="{{ object_iri }}"
-              title="Toggle Edit (Alt+E)">
-        Edit
-      </button>
-      <button class="btn btn-sm btn-save" id="save-btn-{{ safe_id }}"
-              data-action="save-current-object" title="Save (Alt+S)" style="display: none;">
-        Save
-      </button>
+              aria-pressed="{{ 'true' if mode == 'edit' else 'false' }}"
+              title="Toggle Edit (Alt+E)">{{ 'Cancel' if mode == 'edit' else 'Edit' }}</button>
+      <button class="btn btn-sm btn-primary btn-save" id="save-btn-{{ safe_id }}"
+              data-action="save-current-object" title="Save (Alt+S)"{% if mode != 'edit' %} hidden{% endif %}>Save</button>
     </div>
   </div>
 
-  {# Flip container: read face (front) and edit face (back) #}
-  <div class="object-flip-container" id="flip-{{ safe_id }}" data-mode="{{ mode }}" data-edit-initialized="false">
-    <div class="object-flip-inner" id="flip-inner-{{ safe_id }}">
-      <!-- Read face: app-rendered fragment -->
-      <div class="object-face object-face-read">
-        <div class="app-renderer-content"
-             hx-get="{{ read_fragment }}"
-             hx-trigger="load"
-             hx-swap="innerHTML">
-          <div class="app-renderer-loading">Loading…</div>
+  {# Flat stage below toolbar: Click-to-Edit surface + Properties disclosure/sheet #}
+  <div class="object-stage">
+    <div class="object-surface" id="object-surface-{{ safe_id }}" data-mode="{{ mode }}" data-edit-initialized="false">
+      {% if form and read_values is defined %}
+      <div class="properties-collapsible app-properties-disclosure" id="read-props-{{ safe_id }}">
+        <div class="properties-inner">
+          <details class="properties-disclosure" data-testid="app-properties-disclosure">
+            <summary class="properties-disclosure-summary">
+              <i data-lucide="chevron-right" class="properties-disclosure-chevron"></i>
+              <span>Properties</span>
+              {% if property_count is defined %}<span class="tree-count-badge">{{ property_count }}</span>{% endif %}
+            </summary>
+            <div class="properties-disclosure-body">
+              <table class="properties-table">
+                <tbody>
+                  {% for prop in form.properties %}
+                    {% set prop_vals = read_values.get(prop.path, []) %}
+                    {% if prop_vals %}
+                    <tr>
+                      <th>{{ prop.name }}</th>
+                      <td>
+                        {% for item in prop_vals %}
+                        <span class="prop-value-item">{{ ref_labels.get(item.value, item.value) if ref_labels else item.value }}</span>{% if not loop.last %}, {% endif %}
+                        {% endfor %}
+                      </td>
+                    </tr>
+                    {% endif %}
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </details>
         </div>
       </div>
-      <!-- Edit face: custom app edit or SHACL fallback -->
-      <div class="object-face object-face-edit">
-        {% if has_custom_edit %}
-        <div class="app-renderer-content"
-             hx-get="{{ edit_fragment }}"
-             hx-trigger="load"
-             hx-swap="innerHTML">
-          <div class="app-renderer-loading">Loading editor…</div>
-        </div>
-        {% else %}
-        {# Fallback to platform SHACL edit form + body editor #}
-        <div class="properties-collapsible" id="edit-props-{{ safe_id }}">
-          <div class="properties-inner">
-            <div class="object-form-section" id="form-section-{{ safe_id }}">
-              {% if form %}
-              {% include "forms/object_form.html" %}
-              {% else %}
-              <div class="form-empty">
-                <p>No form schema available for this object type.</p>
-              </div>
-              {% endif %}
-            </div>
+      {% endif %}
+
+      <div class="object-body-region"
+           id="body-region-{{ safe_id }}"
+           data-object-iri="{{ object_iri }}"
+           data-safe-id="{{ safe_id }}"
+           data-editing="{{ 'true' if mode == 'edit' else 'false' }}">
+        <!-- Read region: app-rendered fragment -->
+        <div class="object-body-read object-body-clickable"
+             id="body-read-{{ safe_id }}"
+             data-testid="object-body-read"
+             title="Click to edit"{% if mode == 'edit' %} hidden{% endif %}>
+          <div class="app-renderer-content"
+               hx-get="{{ read_fragment }}"
+               hx-trigger="load"
+               hx-swap="innerHTML">
+            <div class="app-renderer-loading">Loading…</div>
           </div>
         </div>
-        <div class="object-editor-section" id="editor-section-{{ safe_id }}">
+
+        <!-- Edit region: custom app edit or SHACL + CodeMirror fallback -->
+        <div class="object-editor-section" id="editor-section-{{ safe_id }}"{% if mode != 'edit' %} hidden{% endif %}>
+          {% if has_custom_edit %}
+          <div class="app-renderer-content"
+               hx-get="{{ edit_fragment }}"
+               hx-trigger="load"
+               hx-swap="innerHTML">
+            <div class="app-renderer-loading">Loading editor…</div>
+          </div>
+          {% else %}
           <div class="editor-toolbar" role="toolbar" aria-label="Markdown formatting">
             <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="bold" title="Bold (Ctrl+B)" aria-label="Bold"><i data-lucide="bold"></i></button>
             <button type="button" class="editor-btn" data-action="editor-action" data-editor-cmd="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i data-lucide="italic"></i></button>
@@ -109,27 +169,70 @@
           <textarea class="body-fallback" id="body-fallback-{{ safe_id }}"
                     data-object-iri="{{ object_iri }}"
                     data-body-predicate="{{ body_predicate | default('urn:sempkm:body') }}">{{ body_text | e }}</textarea>
+          {% endif %}
         </div>
-        {% endif %}
       </div>
     </div>
+
+    {% if form %}
+    <div class="properties-sheet-backdrop"
+         id="props-sheet-backdrop-{{ safe_id }}"
+         data-action="call"
+         data-fn="closePropertiesSheet"
+         data-arg0="{{ safe_id }}"
+         data-arg1="{{ object_iri }}"
+         hidden></div>
+    <aside class="properties-sheet"
+           id="props-sheet-{{ safe_id }}"
+           role="dialog"
+           aria-modal="false"
+           aria-label="Edit Properties: {{ object_label }}"
+           data-object-iri="{{ object_iri }}"
+           data-safe-id="{{ safe_id }}"
+           data-testid="properties-sheet"
+           hidden
+           inert>
+      <div class="properties-sheet-header">
+        <div class="properties-sheet-title-group">
+          <span class="properties-sheet-eyebrow">Properties</span>
+          <h3 class="properties-sheet-title">{{ object_label }}</h3>
+        </div>
+        <button type="button"
+                class="properties-sheet-close"
+                data-action="call"
+                data-fn="closePropertiesSheet"
+                data-arg0="{{ safe_id }}"
+                data-arg1="{{ object_iri }}"
+                aria-label="Close properties panel"
+                title="Close (Esc)">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="properties-sheet-body">
+        <div class="object-form-section" id="form-section-{{ safe_id }}">
+          {% include "forms/object_form.html" %}
+        </div>
+      </div>
+      <div class="properties-sheet-footer">
+        <button type="button"
+                class="btn btn-ghost properties-sheet-cancel"
+                data-action="call"
+                data-fn="closePropertiesSheet"
+                data-arg0="{{ safe_id }}"
+                data-arg1="{{ object_iri }}"
+                data-testid="properties-cancel-btn">Cancel</button>
+        <button type="button"
+                class="btn btn-primary properties-sheet-save"
+                data-action="call"
+                data-fn="savePropertiesSheet"
+                data-arg0="{{ safe_id }}"
+                data-arg1="{{ object_iri }}"
+                data-testid="properties-save-btn">Save</button>
+      </div>
+    </aside>
+    {% endif %}
   </div>
 </div>
-
-<style>
-  .body-fallback {
-    display: none;
-    width: 100%;
-    height: 100%;
-    min-height: 160px;
-    border: 1px solid var(--color-border, #e0e0e0);
-    border-top: none;
-    padding: 10px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-    font-size: 0.85rem;
-    resize: vertical;
-  }
-</style>
 
 <script>
   (function() {
@@ -171,9 +274,9 @@
 
     // Store deferred initialization function for edit mode
     window['_initEditMode_' + safeId] = function() {
-      var flipContainer = document.getElementById('flip-' + safeId);
-      if (!flipContainer || flipContainer.dataset.editInitialized === 'true') return;
-      flipContainer.dataset.editInitialized = 'true';
+      var surface = document.getElementById('object-surface-' + safeId);
+      if (!surface || surface.dataset.editInitialized === 'true') return;
+      surface.dataset.editInitialized = 'true';
 
       function initBodyEditor() {
         var container = document.getElementById(containerId);
@@ -237,12 +340,6 @@
     };
 
     {% if mode == 'edit' %}
-    var flipInner = document.getElementById('flip-inner-' + safeId);
-    if (flipInner) flipInner.classList.add('flipped');
-    var toggleBtn = document.getElementById('mode-toggle-' + safeId);
-    if (toggleBtn) { toggleBtn.textContent = 'Cancel'; }
-    var saveBtn = document.getElementById('save-btn-' + safeId);
-    if (saveBtn) saveBtn.style.display = '';
     window['_initEditMode_' + safeId]();
     {% endif %}
   })();

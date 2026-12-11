@@ -94,7 +94,24 @@
       <div class="event-row">
         {% set ops = event.operation_type.split(',') %}
         {% set primary_op = ops[0].strip() %}
-        <span class="event-op-badge event-op-{{ primary_op | replace('.', '-') }}">{{ primary_op }}{% if ops | length > 1 %} <span class="event-op-compound">+{{ ops | length - 1 }}</span>{% endif %}</span>
+        {% set op_verb_map = {
+          'object.create': 'Created',
+          'object.patch': 'Updated',
+          'body.set': 'Edited body',
+          'body.diff': 'Edited body',
+          'edge.create': 'Linked',
+          'edge.delete': 'Unlinked',
+          'edge.patch': 'Updated link',
+          'object.delete': 'Deleted',
+          'event.undo': 'Reverted',
+          'model.install': 'Installed model',
+          'model.uninstall': 'Removed model',
+          'model.refresh': 'Refreshed model',
+          'model.upgrade': 'Upgraded model',
+          'seed.install': 'Seeded data'
+        } %}
+        {% set op_verb = op_verb_map.get(primary_op, primary_op | replace('.', ' ') | replace('_', ' ') | capitalize) %}
+        <span class="event-op-badge event-op-{{ primary_op | replace('.', '-') }}" title="{{ event.operation_type }}" data-operation-type="{{ event.operation_type }}">{{ op_verb }}{% if ops | length > 1 %} <span class="event-op-compound">+{{ ops | length - 1 }}</span>{% endif %}</span>
         <span class="event-affected">
           {% for iri in event.affected_iris[:1] %}
             {% set label = labels.get(iri, iri.split(':')[-1] if ':' in iri else iri) %}
