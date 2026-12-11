@@ -20,7 +20,8 @@ TEMPLATES_DIR = REPO_ROOT / "backend" / "app" / "templates"
 def test_version_single_source_matches_config_pyproject_and_lock():
     parsed = Version(__version__)
     assert str(parsed) == __version__
-    assert __version__ == "2.7.0"
+    assert re.fullmatch(r"\d+\.\d+\.\d+", __version__)
+    assert parsed >= Version("2.7.0")
     assert settings.app_version == __version__
 
     pyproject = tomllib.loads(PYPROJECT_PATH.read_text(encoding="utf-8"))

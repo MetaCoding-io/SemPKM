@@ -80,7 +80,7 @@ def test_get_build_info_release_vs_dev_channels(tmp_path: Path, monkeypatch: pyt
     monkeypatch.delenv("SEMPKM_GIT_SHA", raising=False)
     monkeypatch.delenv("SEMPKM_COMMITS_AHEAD", raising=False)
 
-    assert settings.app_version == __version__ == "2.7.0"
+    assert settings.app_version == __version__
 
     rel_meta = tmp_path / "release_meta.json"
     rel_meta.write_text(
@@ -134,11 +134,12 @@ def test_github_release_workflows_valid_yaml_and_cli_check():
     assert "gh release create" in pub_yaml_text
 
     proc = subprocess.run(
-        [sys.executable, str(PREPARE_SCRIPT), "--base-ref", "main", "--check"],
+        [sys.executable, str(PREPARE_SCRIPT), "--base-ref", "origin/main", "--check"],
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,
         check=False,
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "Target: v2.7.0" in proc.stdout
+    assert f"Current: v{__version__}" in proc.stdout
+    assert "Target: v" in proc.stdout
