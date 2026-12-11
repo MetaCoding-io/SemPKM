@@ -905,16 +905,16 @@
     {
       "id": "res-wc",
       "priority": "P3",
-      "status": "open",
+      "status": "in_progress",
       "source": "Research",
-      "ref": "docs/research/web-components-for-mental-models.md",
-      "gh_issue": null,
+      "ref": "GH #151 · docs/research/web-components-for-mental-models.md",
+      "gh_issue": 151,
       "area": "Models / RDF",
       "lane": "views-graph",
-      "branch": null,
+      "branch": "agent/web-components-w17",
       "title": "Web Components / Custom Renderers packaged inside Mental Models",
       "note": "Allow Mental Models to ship encapsulated custom view renderers cleanly.",
-      "next_action": "Future extensibility epic"
+      "next_action": "In progress on agent/web-components-w17 (Slot 3)"
     },
     {
       "id": "app-right-pane-tpl",
@@ -1311,16 +1311,16 @@
     {
       "id": "canvas-v3-4-formalize-trails",
       "priority": "P3",
-      "status": "open",
+      "status": "in_progress",
       "source": "Research",
-      "ref": "docs/research/spatial-canvas-ng.md NG-4",
-      "gh_issue": null,
+      "ref": "GH #149 · docs/research/spatial-canvas-ng.md NG-4",
+      "gh_issue": 149,
       "area": "Views / Graph",
       "lane": "views-graph",
-      "branch": null,
+      "branch": "agent/views-graph-w17",
       "title": "Spatial Canvas v3.0 Formalize & Narrate (v3.0-4 / Pillars D & E): Trails, Linearize, Snapshots, Structure Lens & Embeds",
       "note": "RDF Trail presentations + Linearize to Markdown + outline-to-tree, named Snapshots + since-last-visit diff, Structure Lens spatial cluster detector, border-overlap tentative membership, batch promote, draft property extraction, assert-vs-graph diff, Discourse Pack, and canvas dashboard/note embeds + card deep links.",
-      "next_action": "Schedule after v3.0-3"
+      "next_action": "In progress on agent/views-graph-w17 (Slot 1)"
     },
     {
       "id": "canvas-v3-5-sources-ai-ink",
@@ -1367,16 +1367,16 @@
     {
       "id": "academic-v3-and-domain-models",
       "priority": "P3",
-      "status": "open",
+      "status": "in_progress",
       "source": "Research",
-      "ref": "academic-workspace.md + personal-finance + notebook-sync",
-      "gh_issue": null,
+      "ref": "GH #150 · academic-workspace.md + personal-finance + notebook-sync",
+      "gh_issue": 150,
       "area": "Research / PKM",
       "lane": "research-pkm",
-      "branch": null,
+      "branch": "agent/research-pkm-w17",
       "title": "Academic Workspace v3 (Zotero/BibTeX, Literature Matrix, LaTeX Draft-from-Graph) & Domain Models (Personal Finance, Notebook Sync)",
       "note": "Zotero/BibTeX/CSL-JSON sync, Literature Matrix & Citation Network views, Draft-from-Graph Markdown/LaTeX/Quarto export, Nanopublications/ORCID, plus optional personal-finance (GIST/REA + Sankey/Waterfall/CSV) and notebook-sync (Bullet Journal VLM + Digital Twin) models.",
-      "next_action": "Future domain expansion epics"
+      "next_action": "In progress on agent/research-pkm-w17 (Slot 2)"
     },
     {
       "id": "beta-doc-annotations-loop",

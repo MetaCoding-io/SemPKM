@@ -10,8 +10,8 @@
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
 | **Platform Version & Releases** | **v2.8.0** (last tag: `v2.8.0`, GH Releases: `2`, next PR: `bump=patch`) | Next develop -> main PR follows .meta/release.json (patch by default; set bump=minor or target_version=3.0.0 when ready for Wave 17 / Spatial Canvas v3.0) |
-| **Active Backlog Items** | **7** open · **0** in progress · **97** done | P0: 0, P1: 1, P2: 0, P3: 6 |
-| **Tracked Open GitHub Issues** | **0** | Just-in-time issues opened when dispatching unfiled items |
+| **Active Backlog Items** | **7** open · **3** in progress · **97** done | P0: 0, P1: 1, P2: 0, P3: 6 |
+| **Tracked Open GitHub Issues** | **3** | Just-in-time issues opened when dispatching unfiled items |
 | **TOUR.md Walkthrough** | **64 / 204** (31%) | 140 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
 | **Last Synced** | `2026-12-11` | Integration: `develop` · Prod: `main` |
@@ -27,8 +27,8 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | `backend-rdf` | 🟢 Free | backend/app/services/validation.py, backend/app/models/, models/, importers | 0 | — |
 | `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 0 | — |
 | `workspace-shell` | 🟢 Free | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 0 | — |
-| `views-graph` | 🟢 Free | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 4 | `P3` docs/research/spatial-canvas-ng.md NG-4: Spatial Canvas v3.0 Formalize & Narrate (v3.0-4 / Pillars ; `P3` docs/research/spatial-canvas-ng.md NG-5: Spatial Canvas v3.0 Sources, Narrow AI Instruments & Later |
-| `research-pkm` | 🟢 Free | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 1 | `P3` academic-workspace.md + personal-finance + notebook-sync: Academic Workspace v3 (Zotero/BibTeX, Literature Matrix, L |
+| `views-graph` | 🟡 Busy (GH #151 · docs/research/web-components-for-mental-models.md, GH #149 · docs/research/spatial-canvas-ng.md NG-4) | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 4 | `P3` docs/research/spatial-canvas-ng.md NG-5: Spatial Canvas v3.0 Sources, Narrow AI Instruments & Later |
+| `research-pkm` | 🟡 Busy (GH #150 · academic-workspace.md + personal-finance + notebook-sync) | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 1 | — |
 | `vfs-sync` | 🟢 Free | backend/app/vfs/ | 0 | — |
 | `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 0 | — |
 | `docs-hygiene` | 🟢 Free | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 1 | `P1` TOUR Pre-flight, Sec 1–23: Complete interactive walkthrough checks across TOUR.md (in |
@@ -55,10 +55,10 @@ _No active items._
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
-| ⚪ Open | `academic-workspace.md + personal-finance + notebook-sync` | `research-pkm` | **Academic Workspace v3 (Zotero/BibTeX, Literature Matrix, LaTeX Draft-from-Graph) & Domain Models (Personal Finance, Notebook Sync)** | Future domain expansion epics |
-| ⚪ Open | `docs/research/spatial-canvas-ng.md NG-4` | `views-graph` | **Spatial Canvas v3.0 Formalize & Narrate (v3.0-4 / Pillars D & E): Trails, Linearize, Snapshots, Structure Lens & Embeds** | Schedule after v3.0-3 |
+| 🟡 In Progress | [GH #150 · academic-workspace.md + personal-finance + notebook-sync](https://github.com/MetaCoding-io/SemPKM/issues/150) | `research-pkm` | **Academic Workspace v3 (Zotero/BibTeX, Literature Matrix, LaTeX Draft-from-Graph) & Domain Models (Personal Finance, Notebook Sync)** | In progress on agent/research-pkm-w17 (Slot 2) |
+| 🟡 In Progress | [GH #149 · docs/research/spatial-canvas-ng.md NG-4](https://github.com/MetaCoding-io/SemPKM/issues/149) | `views-graph` | **Spatial Canvas v3.0 Formalize & Narrate (v3.0-4 / Pillars D & E): Trails, Linearize, Snapshots, Structure Lens & Embeds** | In progress on agent/views-graph-w17 (Slot 1) |
+| 🟡 In Progress | [GH #151 · docs/research/web-components-for-mental-models.md](https://github.com/MetaCoding-io/SemPKM/issues/151) | `views-graph` | **Web Components / Custom Renderers packaged inside Mental Models** | In progress on agent/web-components-w17 (Slot 3) |
 | ⚪ Open | `docs/research/spatial-canvas-ng.md NG-5` | `views-graph` | **Spatial Canvas v3.0 Sources, Narrow AI Instruments & Later (v3.0-5 / Pillar F)** | Schedule after v3.0-4 |
-| ⚪ Open | `docs/research/web-components-for-mental-models.md` | `views-graph` | **Web Components / Custom Renderers packaged inside Mental Models** | Future extensibility epic |
 | ⏸ Deferred | `backend/app/federation/ · docs/guide/50-federation.md` | `cloud-readiness` | **Outbound-only 'Cloud Companion' federation pairing for private behind-NAT local SemPKM instances (split-privacy hybrid mode)** | Postponed per user direction — revisit when pairing private behind-NAT local instances with SemPKMCloud |
 | ⏸ Deferred | `reports/Memory palace mode design research.md` | `views-graph` | **2D Memory Palace Mode (models/palace/ + apps/palace/ furnished rooms, locus pinning & recall walks)** | Deferred (lowest priority — revisit after core roadmap) |
 
