@@ -387,6 +387,56 @@ BASE_NAMESPACE=https://knowledge.acme.com/data/
 BASE_NAMESPACE=https://knowledge-staging.acme.com/data/
 ```
 
+## Self-Contained Cloud Image (`Dockerfile.cloud`)
+
+For single-container cloud deployments (such as SemPKMCloud, Fly.io, Cloud Run, or Kubernetes without a separate Nginx sidecar), SemPKM provides a root-context multi-stage `Dockerfile.cloud`.
+
+### What `Dockerfile.cloud` Bakes In
+
+1. **Stage 1 (`frontend-builder` on `node:20-alpine`):** Installs frontend dependencies and runs `node build.js` to produce content-hashed ESBuild bundles, `.gz` pre-compressed siblings, and `manifest.json`.
+2. **Stage 2 (`runtime` on `python:3.12-slim`):** Installs Python dependencies via `uv sync --frozen --no-dev --no-editable`, pre-installs the App SDK into `/app/.venv`, runs as non-root user `sempkm` (UID `1000`), and bakes all read-only runtime directories (`/app/config`, `/app/models`, `/app/ontologies`, `/app/docs/guide`, `/app/apps`, `/app/frontend_assets`, `/app/frontend_static`) directly into the image alongside `ENV SERVE_STATIC_ASSETS=true`.
+
+### In-Process Static Asset Serving (`SERVE_STATIC_ASSETS`)
+
+When `SERVE_STATIC_ASSETS=true`, FastAPI serves static assets directly (`backend/app/cloud_static.py`) with header parity matching `frontend/nginx.conf`:
+
+- `/assets/*` — serves content-hashed bundles with `Cache-Control: public, max-age=31536000, immutable` and automatic pre-compressed `.gz` negotiation (`Accept-Encoding: gzip`).
+- `/css/*` and `/js/*` — serves raw static CSS/JS with `Cache-Control: no-store, no-cache, must-revalidate`.
+- `/app-static/*` — serves installed app static assets from `/app/data/apps-static` with `nosniff` and `X-Frame-Options: DENY`.
+- `/favicon.svg`, `/favicon-active.svg`, `/favicon.png`, `/apple-touch-icon.png`, `/favicon.ico` — cached for 24 hours (`max-age=86400`).
+- `/login.html`, `/setup.html`, `/invite.html` — served with `Cache-Control: no-cache` and strict `script-src 'self'` Content-Security-Policy (no `'nonce-'` or `'unsafe-inline'`).
+
+### Building and Running Locally
+
+Build from the repository root (not `backend/`):
+
+```bash
+docker build -f Dockerfile.cloud -t sempkm-cloud:local .
+```
+
+Run the self-contained container alongside your triplestore (or external PostgreSQL) with a persistent `/app/data` volume:
+
+```bash
+docker run -d \
+  --name sempkm-cloud \
+  -p 8000:8000 \
+  -v sempkm_data:/app/data \
+  -e SECRET_KEY=your-generated-key \
+  -e TRIPLESTORE_URL=http://triplestore:8080/rdf4j-server \
+  -e APP_BASE_URL=https://sempkm.example.com \
+  sempkm-cloud:local
+```
+
+### Multi-Arch GHCR Release Images
+
+Releases on `main` automatically build and publish multi-architecture (`linux/amd64` and `linux/arm64`) cloud images to GitHub Container Registry via `.github/workflows/publish-release.yml`:
+
+```bash
+docker pull ghcr.io/<owner>/sempkm:latest
+# Or pin a specific release version:
+docker pull ghcr.io/<owner>/sempkm:v2.7.0
+```
+
 ## Production Checklist
 
 Before going live, verify each item:

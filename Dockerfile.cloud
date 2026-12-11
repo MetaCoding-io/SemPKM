@@ -1,0 +1,84 @@
+# Self-contained single-container SemPKM Cloud image (root build context).
+# Combines the built frontend assets, static auth/JS/CSS files, and the
+# FastAPI backend into one image with SERVE_STATIC_ASSETS=true.
+
+# ── Stage 1: Build optimized frontend bundles ──
+FROM node:20-alpine AS frontend-builder
+WORKDIR /build
+
+# Install dependencies (cached unless package*.json change)
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+# Copy frontend sources and run esbuild pipeline
+COPY frontend/build.js ./
+COPY frontend/static/ ./static/
+COPY frontend/src/ ./src/
+RUN node build.js
+
+# ── Stage 2: Python 3.12 runtime ──
+FROM python:3.12-slim AS runtime
+
+# Install uv from official image
+COPY --from=ghcr.io/astral-sh/uv:0.9 /uv /uvx /bin/
+
+# Install curl for container healthcheck
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# uv settings: compile bytecode for faster startup, copy mode for Docker layers
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
+
+WORKDIR /app
+
+# Create non-root user for runtime security
+RUN groupadd -r sempkm && useradd -r -u 1000 -g sempkm sempkm
+
+# Put the venv on PATH so uvicorn/alembic are available without activation
+ENV PATH="/app/.venv/bin:$PATH"
+
+# Create persistent data directory for SQLite, secrets, and installed apps
+RUN mkdir -p /app/data && chown -R sempkm:sempkm /app/data
+VOLUME /app/data
+
+# Copy dependency definition and lockfile
+COPY backend/pyproject.toml backend/uv.lock ./
+
+# Install dependencies from lockfile (frozen = no resolution, no-dev = skip dev deps)
+RUN uv sync --frozen --no-dev --no-editable
+
+# Bake and pre-install the App SDK into /app/.venv for per-app venv deduplication
+COPY backend/sdk/ /app/backend/sdk/
+RUN uv pip install --no-cache --no-deps /app/backend/sdk
+
+# Copy Alembic migration configuration and scripts
+COPY backend/alembic.ini ./alembic.ini
+COPY backend/migrations/ ./migrations/
+
+# Copy application code
+COPY backend/app/ ./app/
+
+# Copy entrypoint script (ensures data subdirectories exist on startup)
+COPY backend/docker-entrypoint.sh /app/docker-entrypoint.sh
+RUN chmod +x /app/docker-entrypoint.sh
+
+# Bake read-only runtime data directories
+COPY config/ ./config/
+COPY models/ ./models/
+COPY backend/ontologies/ ./ontologies/
+COPY docs/guide/ ./docs/guide/
+COPY apps/ ./apps/
+
+# Bake built frontend assets and raw static files for in-process serving
+COPY --from=frontend-builder /build/dist/ ./frontend_assets/
+COPY frontend/static/ ./frontend_static/
+
+ENV SERVE_STATIC_ASSETS=true
+
+EXPOSE 8000
+
+# Switch to non-root user for runtime
+USER sempkm
+
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

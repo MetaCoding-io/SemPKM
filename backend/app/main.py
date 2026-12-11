@@ -48,6 +48,11 @@ from app.context.zone_router import router as context_zones_router
 from app.context.notification_router import router as notification_router
 from app.debug.router import router as debug_router
 from app.middleware.csp import CSPMiddleware
+from app.cloud_static import (
+    StaticAuthCSPMiddleware,
+    register_cloud_static_routes,
+    should_serve_static_assets,
+)
 from app.middleware.etag import ConditionalGetMiddleware
 from app.middleware.timing import TimingMiddleware, timing_router
 from app.auth.service import AuthService
@@ -862,6 +867,11 @@ app.add_middleware(_WellKnownCORSMiddleware)
 # Strict CSP middleware with per-request nonces for inline scripts.
 app.add_middleware(CSPMiddleware)
 
+# When serving baked static assets in-process, restore strict script-src 'self'
+# on static auth HTML pages outside CSPMiddleware without buffering streams.
+if should_serve_static_assets():
+    app.add_middleware(StaticAuthCSPMiddleware)
+
 # ETag conditional GET middleware — added before TimingMiddleware so timing
 # wraps ETag processing and captures total time including 304 responses.
 app.add_middleware(ConditionalGetMiddleware)
@@ -926,6 +936,9 @@ app.include_router(rdf_import_router)
 app.include_router(canvas_router)
 app.include_router(debug_router)
 app.include_router(shell_router)
+
+if should_serve_static_assets():
+    register_cloud_static_routes(app)
 
 from fastapi.staticfiles import StaticFiles
 
