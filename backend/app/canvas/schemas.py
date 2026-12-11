@@ -76,6 +76,10 @@ class CanvasNode(BaseModel):
     style: dict[str, Any] | None = None
     mimeType: str | None = None
     attachmentId: str | None = None
+    tentativeFrameIds: list[str] | None = None
+    extractedProperties: list[dict[str, Any]] | None = None
+    pinned: bool | None = None
+    discourseRole: str | None = None
 
 
 class CanvasEdge(BaseModel):
@@ -148,6 +152,9 @@ class CanvasDocument(BaseModel):
     legend: dict[str, Any] | None = None
     cardFields: dict[str, Any] | None = None
     edgeFilter: dict[str, Any] | None = None
+    trails: list[dict[str, Any]] | None = None
+    patterns: list[dict[str, Any]] | None = None
+    focusQuestion: dict[str, Any] | str | None = None
 
 
 class CanvasPutBody(BaseModel):
@@ -681,3 +688,372 @@ class NodesPropertiesResponse(BaseModel):
 
     propertiesByIri: dict[str, list[NodePropertyEntry]] = Field(default_factory=dict)
     availablePropertiesByType: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
+
+
+# ------------------------------------------------------------------
+# Spatial Canvas v3.0-4 Formalize & Narrate (Pillars D & E / NG-4)
+# ------------------------------------------------------------------
+
+
+class StructureLensRequest(BaseModel):
+    """Request payload for POST /api/canvas/{canvas_id}/structure-lens."""
+
+    model_config = ConfigDict(extra="allow")
+
+    document: dict[str, Any] | None = None
+
+
+class StructureCandidate(BaseModel):
+    """A spatially detected structure candidate (list, stack, or proximity cluster)."""
+
+    id: str
+    kind: Literal["vertical_stack", "horizontal_stack", "spatial_list", "proximity_cluster"]
+    label: str
+    nodeIds: list[str] = Field(default_factory=list)
+    bounds: dict[str, float] = Field(default_factory=dict)
+    suggestedFrameTitle: str = ""
+    suggestedPredicate: str | None = None
+    suggestedPredicateLabel: str | None = None
+    proposedEdges: list[dict[str, Any]] = Field(default_factory=list)
+    suggestedActions: list[str] = Field(default_factory=list)
+
+
+class StructureLensResponse(BaseModel):
+    """Response payload for POST /api/canvas/{canvas_id}/structure-lens."""
+
+    canvas_id: str
+    candidates: list[StructureCandidate] = Field(default_factory=list)
+    summary: dict[str, int] = Field(default_factory=dict)
+
+
+class StructureAcceptRequest(BaseModel):
+    """Commit a detected structure candidate as a frame, ordering, and/or atomic edge batch."""
+
+    candidateId: str | None = None
+    action: Literal["frame", "ordering", "edge.create", "all"] = "all"
+    nodeIds: list[str] = Field(default_factory=list)
+    bounds: dict[str, float] | None = None
+    frameTitle: str | None = None
+    predicate: str | None = None
+    edges: list[dict[str, Any]] = Field(default_factory=list)
+    document: dict[str, Any] | None = None
+
+
+class StructureAcceptResponse(BaseModel):
+    """Response payload for POST /api/canvas/{canvas_id}/structure-lens/accept."""
+
+    canvas_id: str
+    action: str
+    frame: dict[str, Any] | None = None
+    ordering: list[str] = Field(default_factory=list)
+    createdEdges: list[dict[str, Any]] = Field(default_factory=list)
+    event_iri: str | None = None
+
+
+class BatchPromoteRequest(BaseModel):
+    """Request payload for POST /api/canvas/{canvas_id}/batch-promote."""
+
+    nodeIds: list[str] | None = None
+    frameId: str | None = None
+    typeIri: str = Field(..., min_length=1)
+    defaultProperties: dict[str, Any] = Field(default_factory=dict)
+    upgradeEdges: bool = True
+    document: dict[str, Any] | None = None
+
+
+class BatchPromoteResultEntry(BaseModel):
+    """Single promoted node mapping returned by batch-promote."""
+
+    nodeId: str
+    iri: str
+    title: str
+    typeIri: str
+
+
+class BatchPromoteResponse(BaseModel):
+    """Response payload for POST /api/canvas/{canvas_id}/batch-promote."""
+
+    canvas_id: str
+    event_iri: str | None = None
+    count: int = 0
+    promoted: list[BatchPromoteResultEntry] = Field(default_factory=list)
+    upgradedEdges: int = 0
+
+
+class ExtractPropertyRequest(BaseModel):
+    """Request payload for POST /api/canvas/{canvas_id}/extract-property."""
+
+    nodeId: str = Field(..., min_length=1)
+    selectedText: str = Field(..., min_length=1, max_length=2000)
+    propertyPath: str = Field(..., min_length=1)
+    propertyLabel: str | None = None
+    datatype: str | None = None
+    value: str | None = None
+
+
+class ExtractedPropertyChip(BaseModel):
+    """Typed property chip extracted onto a draft card without full promotion."""
+
+    path: str
+    label: str
+    value: str
+    datatype: str = "xsd:string"
+    extractedFromText: str
+
+
+class ExtractPropertyResponse(BaseModel):
+    """Response payload for POST /api/canvas/{canvas_id}/extract-property."""
+
+    canvas_id: str
+    nodeId: str
+    promoted: bool = False
+    chip: ExtractedPropertyChip
+    extractedProperties: list[ExtractedPropertyChip] = Field(default_factory=list)
+
+
+class GraphDiffItem(BaseModel):
+    """A single implication on the canvas not yet asserted in urn:sempkm:current."""
+
+    id: str
+    diffKind: Literal["unpromoted_node", "untyped_edge", "tentative_frame_assertion"]
+    title: str
+    detail: str = ""
+    nodeId: str | None = None
+    edgeId: str | None = None
+    frameId: str | None = None
+    source: str | None = None
+    target: str | None = None
+    suggestedTypeIri: str | None = None
+    suggestedPredicate: str | None = None
+    propertyPath: str | None = None
+    propertyLabel: str | None = None
+    propertyValue: str | None = None
+    status: str = "pending"
+
+
+class GraphDiffRequest(BaseModel):
+    """Optional live canvas document for POST /api/canvas/{canvas_id}/graph-diff."""
+
+    document: dict[str, Any] | None = None
+
+
+class GraphDiffResponse(BaseModel):
+    """Response payload for GET/POST /api/canvas/{canvas_id}/graph-diff."""
+
+    canvas_id: str
+    totalCount: int = 0
+    counts: dict[str, int] = Field(default_factory=dict)
+    items: list[GraphDiffItem] = Field(default_factory=list)
+
+
+class GraphDiffCommitRequest(BaseModel):
+    """Selective commit of Assert-vs-Graph diff items."""
+
+    itemIds: list[str] = Field(default_factory=list)
+    document: dict[str, Any] | None = None
+    defaultTypeIri: str = "urn:sempkm:model:basic-pkm:Note"
+    defaultPredicate: str = "http://purl.org/dc/terms/references"
+
+
+class GraphDiffCommitResponse(BaseModel):
+    """Response payload for POST /api/canvas/{canvas_id}/graph-diff/commit."""
+
+    canvas_id: str
+    committedCount: int = 0
+    event_iri: str | None = None
+    promoted: list[BatchPromoteResultEntry] = Field(default_factory=list)
+    upgradedEdgeIds: list[str] = Field(default_factory=list)
+    assertedMembers: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class DiscoursePresetRequest(BaseModel):
+    """Request payload for POST /api/canvas/presets/discourse."""
+
+    name: str = Field(default="Discourse Synthesis", min_length=1, max_length=100)
+    focusQuestion: str = Field(
+        default="What is the core question this synthesis addresses?",
+        min_length=1,
+        max_length=500,
+    )
+
+
+class DiscoursePresetResponse(BaseModel):
+    """Response payload for POST /api/canvas/presets/discourse."""
+
+    session_id: str
+    name: str
+    revision: int = 1
+    document: dict[str, Any] = Field(default_factory=dict)
+
+
+class PatternDetectRequest(BaseModel):
+    """Request payload for POST /api/canvas/{canvas_id}/patterns/detect."""
+
+    document: dict[str, Any] | None = None
+
+
+class PatternDetectResponse(BaseModel):
+    """Response payload for POST /api/canvas/{canvas_id}/patterns/detect."""
+
+    canvas_id: str
+    patterns: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class TrailStop(BaseModel):
+    """A single ordered stop on a Narrative Trail."""
+
+    model_config = ConfigDict(extra="allow")
+
+    id: str = Field(..., min_length=1, max_length=120)
+    targetNodeOrFrameId: str = Field(..., min_length=1)
+    targetType: Literal["node", "frame"] = "node"
+    viewport: dict[str, Any] = Field(default_factory=lambda: {"x": 0, "y": 0, "zoom": 1})
+    narration: str = ""
+    branchToTrailId: str | None = None
+    branchLabel: str | None = None
+
+
+class CanvasTrail(BaseModel):
+    """A named, ordered, branching Narrative Trail persisted in canvas + RDF."""
+
+    model_config = ConfigDict(extra="allow")
+
+    id: str = Field(..., min_length=1, max_length=120)
+    title: str = Field(..., min_length=1, max_length=160)
+    description: str = ""
+    stops: list[TrailStop] = Field(default_factory=list)
+    createdAt: str | None = None
+    updatedAt: str | None = None
+    rdfIri: str | None = None
+
+
+class TrailCreateRequest(BaseModel):
+    """Request payload for POST /api/canvas/{canvas_id}/trails."""
+
+    id: str | None = None
+    title: str = Field(..., min_length=1, max_length=160)
+    description: str = ""
+    stops: list[TrailStop] = Field(default_factory=list)
+
+
+class TrailUpdateRequest(BaseModel):
+    """Request payload for PATCH /api/canvas/{canvas_id}/trails/{trail_id}."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=160)
+    description: str | None = None
+    stops: list[TrailStop] | None = None
+
+
+class TrailListResponse(BaseModel):
+    """Response payload for GET /api/canvas/{canvas_id}/trails."""
+
+    canvas_id: str
+    trails: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class TrailMutationResponse(BaseModel):
+    """Response payload for trail create/update/delete."""
+
+    canvas_id: str
+    trail: dict[str, Any] | None = None
+    trails: list[dict[str, Any]] = Field(default_factory=list)
+    revision: int | None = None
+    rdfSynced: bool = False
+
+
+class LinearizeRequest(BaseModel):
+    """Request payload for POST /api/canvas/{canvas_id}/linearize."""
+
+    sourceType: Literal["trail", "frame", "selection", "canvas"] = "canvas"
+    trailId: str | None = None
+    frameId: str | None = None
+    nodeIds: list[str] | None = None
+    title: str | None = None
+    saveAsDraftNote: bool = False
+    noteTypeIri: str = "urn:sempkm:model:basic-pkm:Note"
+    document: dict[str, Any] | None = None
+
+
+class LinearizeResponse(BaseModel):
+    """Response payload for POST /api/canvas/{canvas_id}/linearize."""
+
+    canvas_id: str
+    title: str
+    markdown: str
+    itemCount: int = 0
+    backReferences: list[dict[str, str]] = Field(default_factory=list)
+    savedNoteIri: str | None = None
+    event_iri: str | None = None
+
+
+class OutlineToTreeRequest(BaseModel):
+    """Request payload for POST /api/canvas/{canvas_id}/outline-to-tree."""
+
+    markdown: str = Field(..., min_length=1, max_length=50000)
+    originX: float = 96
+    originY: float = 96
+    edgeKind: Literal["annotation", "mindmap-branch"] = "annotation"
+
+
+class OutlineToTreeResponse(BaseModel):
+    """Response payload for POST /api/canvas/{canvas_id}/outline-to-tree."""
+
+    canvas_id: str
+    nodes: list[dict[str, Any]] = Field(default_factory=list)
+    edges: list[dict[str, Any]] = Field(default_factory=list)
+    rootIds: list[str] = Field(default_factory=list)
+
+
+class SnapshotCreateRequest(BaseModel):
+    """Request payload for POST /api/canvas/{canvas_id}/snapshots."""
+
+    name: str = Field(..., min_length=1, max_length=120)
+    document: dict[str, Any] | None = None
+
+
+class SnapshotSummary(BaseModel):
+    """Immutable canvas snapshot summary."""
+
+    id: str
+    name: str
+    created_at: str
+    revision: int = 0
+    node_count: int = 0
+    edge_count: int = 0
+
+
+class SnapshotListResponse(BaseModel):
+    """Response payload for GET /api/canvas/{canvas_id}/snapshots."""
+
+    canvas_id: str
+    snapshots: list[SnapshotSummary] = Field(default_factory=list)
+
+
+class SnapshotCreateResponse(BaseModel):
+    """Response payload for POST /api/canvas/{canvas_id}/snapshots."""
+
+    canvas_id: str
+    snapshot: SnapshotSummary
+
+
+class SnapshotRestoreResponse(BaseModel):
+    """Response payload for GET/POST /api/canvas/{canvas_id}/snapshots/{snap_id}/restore."""
+
+    canvas_id: str
+    snapshot: SnapshotSummary
+    document: dict[str, Any] = Field(default_factory=dict)
+    previous_document: dict[str, Any] | None = None
+    revision: int | None = None
+
+
+class SinceLastVisitResponse(BaseModel):
+    """Response payload for GET /api/canvas/{canvas_id}/since-last-visit."""
+
+    canvas_id: str
+    hasBaseline: bool = False
+    visitedAt: str | None = None
+    addedNodeIds: list[str] = Field(default_factory=list)
+    removedNodeIds: list[str] = Field(default_factory=list)
+    movedNodes: list[dict[str, Any]] = Field(default_factory=list)
+    promotedNodeIds: list[str] = Field(default_factory=list)
+    summary: dict[str, int] = Field(default_factory=dict)

@@ -1325,6 +1325,11 @@
       if (node.storage !== 'ephemeral' && node.nodeType !== 'embed') {
         items.push({ id: 'node-card-fields', label: 'Configure Card Fields…' });
       }
+      if (node.storage === 'ephemeral' || node.nodeType === 'shape' || node.nodeType === 'sticky' || node.nodeType === 'mindmap' || node.nodeType === 'draft') {
+        items.push({ id: 'node-extract-prop', label: 'Extract Property Chip…' });
+        items.push({ id: 'node-batch-promote', label: 'Batch Promote to RDF…' });
+      }
+      items.push({ id: 'node-copy-deeplink', label: 'Copy Deep Link' });
       if (node.nodeType === 'shape') {
         items.push({ id: 'node-shape-cycle', label: 'Next Shape (' + (node.shape || 'rounded') + ')' });
       }
@@ -1364,6 +1369,11 @@
       if (frame.mode === 'pull') {
         items.push({ id: 'frame-refresh', label: 'Refresh SPARQL Pull' });
       }
+      items.push(
+        { id: 'frame-batch-promote', label: 'Batch Promote Contents…' },
+        { id: 'frame-linearize', label: 'Linearize Frame to Markdown…' },
+        { id: 'frame-copy-deeplink', label: 'Copy Frame Deep Link' }
+      );
       items.push(
         { divider: true },
         { id: 'frame-delete', label: 'Delete Frame', danger: true }
@@ -1490,6 +1500,28 @@
             lMod.openLensPanel(state, nodeElRef || state.viewport, ctx, 'fields');
           }
         }
+        else if (op === 'node-extract-prop') {
+          var fModEx = root.SemPKMCanvasFormalize || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.formalize);
+          if (fModEx && typeof fModEx.openExtractPropertyDialog === 'function') {
+            var exNodeEl = state.nodeElements && state.nodeElements.get(targetInfo.node.id);
+            fModEx.openExtractPropertyDialog(state, targetInfo.node, '', exNodeEl || state.viewport, ctx);
+          }
+        }
+        else if (op === 'node-batch-promote') {
+          var fModBp = root.SemPKMCanvasFormalize || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.formalize);
+          if (fModBp && typeof fModBp.openBatchPromoteDialog === 'function') {
+            var bpNodeEl = state.nodeElements && state.nodeElements.get(targetInfo.node.id);
+            fModBp.openBatchPromoteDialog(state, bpNodeEl || state.viewport, ctx);
+          }
+        }
+        else if (op === 'node-copy-deeplink') {
+          var cid = state.currentSessionId || state.canvasId || 'default';
+          var link = (typeof window !== 'undefined' ? window.location.origin : '') + '/browser/?canvas=' + encodeURIComponent(cid) + '&node=' + encodeURIComponent(targetInfo.node.id);
+          if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(link).catch(function () {});
+          }
+          if (ctx && typeof ctx.setStatus === 'function') ctx.setStatus('Copied card deep link');
+        }
         else if (op === 'layout-hier' || op === 'layout-radial') {
           var lMod2 = root.SemPKMCanvasLens || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.lens);
           if (lMod2 && typeof lMod2.autoLayoutSubgraph === 'function') {
@@ -1542,6 +1574,26 @@
         }
         else if (op === 'frame-collapse' && framesMod) framesMod.toggleFrameCollapse(state, fr, ctx.frameCallbacks);
         else if (op === 'frame-refresh' && framesMod) framesMod.refreshPullFrame(state, fr, ctx.frameCallbacks);
+        else if (op === 'frame-batch-promote') {
+          var fModFrBp = root.SemPKMCanvasFormalize || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.formalize);
+          if (fModFrBp && typeof fModFrBp.openBatchPromoteDialog === 'function') {
+            fModFrBp.openBatchPromoteDialog(state, frameEl || state.viewport, ctx, fr.id);
+          }
+        }
+        else if (op === 'frame-linearize') {
+          var fModFrLin = root.SemPKMCanvasFormalize || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.formalize);
+          if (fModFrLin && typeof fModFrLin.openFormalizePanel === 'function') {
+            fModFrLin.openFormalizePanel(state, frameEl || state.viewport, ctx, 'linearize');
+          }
+        }
+        else if (op === 'frame-copy-deeplink') {
+          var cidFr = state.currentSessionId || state.canvasId || 'default';
+          var linkFr = (typeof window !== 'undefined' ? window.location.origin : '') + '/browser/?canvas=' + encodeURIComponent(cidFr) + '&frame=' + encodeURIComponent(fr.id);
+          if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(linkFr).catch(function () {});
+          }
+          if (ctx && typeof ctx.setStatus === 'function') ctx.setStatus('Copied frame deep link');
+        }
         else if (op === 'frame-delete' && ctx.frameCallbacks && ctx.frameCallbacks.onDeleteFrame) ctx.frameCallbacks.onDeleteFrame(fr);
         return;
       }

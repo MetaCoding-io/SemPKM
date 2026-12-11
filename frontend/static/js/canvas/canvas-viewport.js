@@ -58,6 +58,7 @@
     if (state.framesLayer) state.framesLayer.style.transform = t;
     if (state.layer) state.layer.style.transform = t;
     if (state.embedLayer) state.embedLayer.style.transform = t;
+    if (state.structureLayer) state.structureLayer.style.transform = t;
     if (state.svgWorldG) {
       state.svgWorldG.setAttribute(
         'transform',
