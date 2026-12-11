@@ -10,8 +10,8 @@
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
 | **Platform Version & Releases** | **v2.7.0** (last tag: `v2.6`, GH Releases: `0`, next PR: `bump=minor`) | Cut annotated tag v2.7.0 & publish first GitHub Release on next develop -> main promotion (v3.0.0 reserved for Spatial Canvas v3.0 + Adaptive UI) |
-| **Active Backlog Items** | **16** open · **0** in progress · **88** done | P0: 0, P1: 2, P2: 5, P3: 9 |
-| **Tracked Open GitHub Issues** | **0** | Just-in-time issues opened when dispatching unfiled items |
+| **Active Backlog Items** | **16** open · **4** in progress · **88** done | P0: 0, P1: 2, P2: 5, P3: 9 |
+| **Tracked Open GitHub Issues** | **4** | Just-in-time issues opened when dispatching unfiled items |
 | **TOUR.md Walkthrough** | **64 / 204** (31%) | 140 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
 | **Last Synced** | `2026-12-11` | Integration: `develop` · Prod: `main` |
@@ -26,13 +26,13 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | `app-sdk` | 🟢 Free | backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/ | 0 | — |
 | `backend-rdf` | 🟢 Free | backend/app/services/validation.py, backend/app/models/, models/, importers | 0 | — |
 | `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 0 | — |
-| `workspace-shell` | 🟢 Free | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 1 | `P2` docs/research/holons-comparison.md: Holonic Parameterized Views (?focus) & Stackable Workspace |
-| `views-graph` | 🟢 Free | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 6 | `P2` docs/research/spatial-canvas-ng.md NG-2: Spatial Canvas v3.0 Freeform Vocabulary (v3.0-2 / Pillar B; `P2` docs/research/spatial-canvas-ng.md NG-3: Spatial Canvas v3.0 Semantic Lens (v3.0-3 / Pillar C): Dat |
+| `workspace-shell` | 🟡 Busy (GH #141 · docs/research/holons-comparison.md) | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 1 | — |
+| `views-graph` | 🟡 Busy (GH #140 · docs/research/spatial-canvas-ng.md NG-2) | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 6 | `P2` docs/research/spatial-canvas-ng.md NG-3: Spatial Canvas v3.0 Semantic Lens (v3.0-3 / Pillar C): Dat; `P3` docs/research/spatial-canvas-ng.md NG-4: Spatial Canvas v3.0 Formalize & Narrate (v3.0-4 / Pillars  |
 | `research-pkm` | 🟢 Free | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 1 | `P3` academic-workspace.md + personal-finance + notebook-sync: Academic Workspace v3 (Zotero/BibTeX, Literature Matrix, L |
 | `vfs-sync` | 🟢 Free | backend/app/vfs/ | 1 | `P3` .gsd/research/VFS-WRITE-THROUGH-DESIGN.md: VFS Write-Through v3: Multi-subtree MountSpec, WebDAV PUT- |
-| `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 2 | `P2` docs/research/adaptive-interface-mockups.html #4,#5: Self-Adapting UI Phase 2: Weekly Sunday Digest & Mined Rou; `P3` SEMANTIC-AGENTS-EPIC §17.1 Steps 7–10: Semantic Agents Epic A Runtime: Epistemic quarantine, mode |
+| `agents-ai` | 🟡 Busy (GH #139 · docs/research/adaptive-interface-mockups.html #4,#5) | MCP server, PROV-O alignment, agent runtime, AI Copilot | 2 | `P3` SEMANTIC-AGENTS-EPIC §17.1 Steps 7–10: Semantic Agents Epic A Runtime: Epistemic quarantine, mode |
 | `docs-hygiene` | 🟢 Free | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 1 | `P1` TOUR Pre-flight, Sec 1–23: Complete interactive walkthrough checks across TOUR.md (in |
-| `beta-community` | 🟢 Free | Beta doc annotations feedback loop, user onboarding/research, .marketing/ discovery & community | 2 | `P2` docs/guide/ + GH #121 (oa:Annotation) + Ch. 50 Shared Graphs: Beta Docs Annotation Feedback Loop (Hypothes.is + Shared G; `P3` .marketing/README.md + docs/research/structured-pkm/index.html: Beta Cohort Onboarding & Customer Discovery Loop (.marketi |
+| `beta-community` | 🟡 Busy (GH #142 · docs/guide/ + GH #121 (oa:Annotation) + Ch. 50 Shared Graphs) | Beta doc annotations feedback loop, user onboarding/research, .marketing/ discovery & community | 2 | `P3` .marketing/README.md + docs/research/structured-pkm/index.html: Beta Cohort Onboarding & Customer Discovery Loop (.marketi |
 | `cloud-readiness` | 🟢 Free | Dockerfile.cloud / packaging, GHCR image publishing, AppManager path sandbox & venv dedup, Cloud SSO & idle SSE hooks | 1 | — |
 
 ## Prioritized Backlog
@@ -52,11 +52,11 @@ _No active items._
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
-| ⚪ Open | `docs/research/adaptive-interface-mockups.html #4,#5` | `agents-ai` | **Self-Adapting UI Phase 2: Weekly Sunday Digest & Mined Routine-to-Workflow Proposals** | Queue for Wave 14 after Self-Adapting UI Phase 1 |
-| ⚪ Open | `docs/guide/ + GH #121 (oa:Annotation) + Ch. 50 Shared Graphs` | `beta-community` | **Beta Docs Annotation Feedback Loop (Hypothes.is + Shared Graphs -> Clustered Triage -> Respond/Close)** | Design stable doc canonical URIs + opt-in annotation graph sharing + cluster triage view before opening external beta |
-| ⚪ Open | `docs/research/spatial-canvas-ng.md NG-2` | `views-graph` | **Spatial Canvas v3.0 Freeform Vocabulary (v3.0-2 / Pillar B): Shapes as proto-types, untyped arrows, media nodes & PNG/SVG/Mermaid** | Queue for Wave 14 after v3.0-1 Craft |
+| 🟡 In Progress | [GH #139 · docs/research/adaptive-interface-mockups.html #4,#5](https://github.com/MetaCoding-io/SemPKM/issues/139) | `agents-ai` | **Self-Adapting UI Phase 2: Weekly Sunday Digest & Mined Routine-to-Workflow Proposals** | Queue for Wave 14 after Self-Adapting UI Phase 1 |
+| 🟡 In Progress | [GH #142 · docs/guide/ + GH #121 (oa:Annotation) + Ch. 50 Shared Graphs](https://github.com/MetaCoding-io/SemPKM/issues/142) | `beta-community` | **Beta Docs Annotation Feedback Loop (Hypothes.is + Shared Graphs -> Clustered Triage -> Respond/Close)** | Design stable doc canonical URIs + opt-in annotation graph sharing + cluster triage view before opening external beta |
+| 🟡 In Progress | [GH #140 · docs/research/spatial-canvas-ng.md NG-2](https://github.com/MetaCoding-io/SemPKM/issues/140) | `views-graph` | **Spatial Canvas v3.0 Freeform Vocabulary (v3.0-2 / Pillar B): Shapes as proto-types, untyped arrows, media nodes & PNG/SVG/Mermaid** | Queue for Wave 14 after v3.0-1 Craft |
+| 🟡 In Progress | [GH #141 · docs/research/holons-comparison.md](https://github.com/MetaCoding-io/SemPKM/issues/141) | `workspace-shell` | **Holonic Parameterized Views (?focus) & Stackable Workspace Lens Breadcrumb + Model Personas** | Queue for Wave 13 (workspace-shell lane) |
 | ⚪ Open | `docs/research/spatial-canvas-ng.md NG-3` | `views-graph` | **Spatial Canvas v3.0 Semantic Lens (v3.0-3 / Pillar C): Data-driven style rules + auto-legend, live frame policies & frame layouts** | Queue after v3.0-1 & v3.0-2 |
-| ⚪ Open | `docs/research/holons-comparison.md` | `workspace-shell` | **Holonic Parameterized Views (?focus) & Stackable Workspace Lens Breadcrumb + Model Personas** | Queue for Wave 13 (workspace-shell lane) |
 
 ### P3 — Next Scheduled Milestones & Strategic Bets (9)
 
