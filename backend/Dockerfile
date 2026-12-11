@@ -29,6 +29,10 @@ COPY pyproject.toml uv.lock ./
 # Install dependencies from lockfile (frozen = no resolution, no-dev = skip dev deps)
 RUN uv sync --frozen --no-dev --no-editable
 
+# Copy and pre-install SemPKM App SDK into /app/.venv so per-app venvs inherit it
+COPY sdk/ /app/backend/sdk/
+RUN uv pip install --no-cache --no-deps /app/backend/sdk
+
 # Copy Alembic migration configuration and scripts
 COPY alembic.ini .
 COPY migrations/ migrations/

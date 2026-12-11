@@ -20,11 +20,18 @@ Navigate to **Admin > Applications** to see the apps management interface. The p
 
 To install an app:
 
-1. Enter the **absolute path** to the app's directory in the install form (e.g., `/app/apps/my-app`).
+1. Enter either the app's **ID slug** (e.g., `my-app`) or its **absolute path** directly inside the platform's apps directory (e.g., `/app/apps/my-app`) in the install form.
 2. Click **Install**.
-3. The platform validates the directory contains a valid `manifest.yaml`, reads the manifest, registers the app, and starts it.
+3. The platform verifies directory containment (`AppManager.resolve_contained_app_dir`), validates that the directory contains a valid contained `manifest.yaml`, reads the manifest, prepares the app's virtual environment, registers the app, and starts it.
 
-If validation fails (missing manifest, invalid fields), an error message appears at the top of the page.
+If validation fails (missing manifest, invalid fields, or a path outside the apps directory), a generic error message appears at the top of the page without exposing internal host filesystem paths.
+
+#### Path Containment and Shared SDK Runtime
+
+For multi-tenant and SaaS security as well as disk efficiency:
+
+- **Strict directory & symlink containment:** Both `POST /admin/apps/install` and `AppManager.install()` enforce `resolve_contained_app_dir()`, ensuring the target directory is a direct child of the configured apps root (`/app/apps`). Path traversal (`../`), nested subdirectories, arbitrary paths outside `/app/apps` (such as `/app/data/...`), and symlinks on the app directory, `manifest.yaml`, or `backend.requirements` that escape the contained app directory are rejected.
+- **Deduplicated per-app virtual environments:** Each installed app receives an isolated virtual environment created with `uv venv --system-site-packages` and `--no-cache` package installation. In container images (`backend/Dockerfile`), `sempkm-app-sdk` and shared platform dependencies (`fastapi`, `uvicorn`, `httpx`, `PyJWT`, `jinja2`) are pre-installed in `/app/.venv` and bridged into each app's venv via `_sempkm_platform.pth` in its `site-packages/` directory—eliminating ~78 MB of duplicate dependency copies per app while still installing any app-specific `requirements.txt` packages. In development environments without a pre-installed platform SDK, the installer automatically falls back to installing the local SDK into the app venv.
 
 ### App Status and Monitoring
 

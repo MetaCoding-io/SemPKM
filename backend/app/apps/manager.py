@@ -15,12 +15,16 @@ import collections
 import hashlib
 import logging
 import os
+import re
 import shutil
+import sys
+import sysconfig
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import httpx
+import yaml
 from packaging.specifiers import SpecifierSet
 from packaging.version import Version
 from app.apps.manifest import parse_app_manifest
@@ -48,6 +52,9 @@ _LOG_BUFFER_SIZE = 100
 
 # Default health-check timeout in seconds.
 _HEALTH_TIMEOUT = 30
+
+# Valid app_id slug pattern for shorthand install inputs.
+_APP_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,62}$")
 
 
 class AppManager:
@@ -89,10 +96,171 @@ class AppManager:
         return self._tokens.get(app_id)
 
     # ──────────────────────────────────────────────
+    # Path containment & venv helpers
+    # ──────────────────────────────────────────────
+
+    def resolve_contained_app_dir(self, raw_path: str | Path) -> Path:
+        """Resolve *raw_path* to a verified direct child directory of ``self._apps_dir``.
+
+        Accepts either a valid ``app_id`` slug (``^[a-z0-9][a-z0-9_-]{0,62}$``)
+        resolved under ``self._apps_dir``, or a filesystem path targeting a
+        direct child directory of ``self._apps_dir``.
+
+        Also validates symlink containment for ``manifest.yaml`` and
+        ``manifest.backend.requirements`` so symlinks or ``..`` segments
+        cannot escape the contained app directory.
+
+        Raises ``ValueError`` with a generic, non-leaking message on any
+        containment or validation failure.
+        """
+        if not isinstance(raw_path, (str, Path)):
+            raise ValueError("Invalid app path")
+
+        raw_str = os.fspath(raw_path)
+        stripped = raw_str.strip()
+        if not stripped or "\x00" in raw_str:
+            raise ValueError("Invalid app path")
+
+        try:
+            apps_root = self._apps_dir.resolve(strict=True)
+        except (OSError, FileNotFoundError) as exc:
+            raise ValueError("Apps directory is not accessible") from exc
+
+        if not apps_root.is_dir():
+            raise ValueError("Apps directory is not accessible")
+
+        if "/" not in stripped and "\\" not in stripped and _APP_SLUG_RE.fullmatch(stripped):
+            candidate_path = self._apps_dir / stripped
+        else:
+            candidate_path = Path(stripped)
+
+        try:
+            candidate = candidate_path.resolve(strict=True)
+        except (OSError, FileNotFoundError) as exc:
+            raise ValueError("Invalid app path") from exc
+
+        if candidate == apps_root:
+            raise ValueError("Invalid app path")
+        if not candidate.is_dir():
+            raise ValueError("Invalid app path")
+        if not candidate.is_relative_to(apps_root):
+            raise ValueError("Invalid app path")
+        if candidate.parent != apps_root:
+            raise ValueError("Invalid app path")
+
+        manifest_path = self._validate_manifest_path(candidate)
+        try:
+            manifest = parse_app_manifest(str(manifest_path))
+        except yaml.YAMLError as exc:
+            raise ValueError("Invalid app manifest") from exc
+
+        self._validate_requirements_path(candidate, manifest.backend.requirements)
+        return candidate
+
+    @staticmethod
+    def _validate_manifest_path(app_dir: Path) -> Path:
+        """Verify ``manifest.yaml`` exists inside *app_dir* without escaping via symlink."""
+        manifest_candidate = app_dir / "manifest.yaml"
+        try:
+            manifest_resolved = manifest_candidate.resolve(strict=True)
+        except (OSError, FileNotFoundError) as exc:
+            raise ValueError("Invalid app manifest path") from exc
+
+        if not manifest_resolved.is_relative_to(app_dir) or not manifest_resolved.is_file():
+            raise ValueError("Invalid app manifest path")
+
+        return manifest_resolved
+
+    @staticmethod
+    def _validate_requirements_path(app_dir: Path, requirements_rel: str) -> Path:
+        """Verify ``manifest.backend.requirements`` stays contained within *app_dir*."""
+        if not requirements_rel or "\x00" in requirements_rel:
+            raise ValueError("Invalid requirements path")
+
+        req_rel = Path(requirements_rel)
+        if req_rel.is_absolute():
+            raise ValueError("Invalid requirements path")
+
+        req_candidate = app_dir / req_rel
+        try:
+            req_unresolved = req_candidate.resolve(strict=False)
+        except OSError as exc:
+            raise ValueError("Invalid requirements path") from exc
+
+        if not req_unresolved.is_relative_to(app_dir):
+            raise ValueError("Invalid requirements path")
+
+        if req_candidate.exists() or req_candidate.is_symlink():
+            try:
+                req_resolved = req_candidate.resolve(strict=True)
+            except (OSError, FileNotFoundError) as exc:
+                raise ValueError("Invalid requirements path") from exc
+            if not req_resolved.is_relative_to(app_dir):
+                raise ValueError("Invalid requirements path")
+
+        return req_candidate
+
+    @staticmethod
+    def _find_venv_site_packages(venv_path: Path) -> Path:
+        """Locate the ``site-packages`` directory inside *venv_path*."""
+        lib_dir = venv_path / "lib"
+        if lib_dir.is_dir():
+            matches = sorted(lib_dir.glob("python*/site-packages"))
+            if matches:
+                return matches[0]
+        return lib_dir / f"python{sys.version_info.major}.{sys.version_info.minor}" / "site-packages"
+
+    def _write_platform_pth_bridge(self, venv_path: Path) -> Path | None:
+        """Bridge the platform ``/app/.venv`` site-packages into *venv_path* via ``.pth``.
+
+        ``uv venv --system-site-packages`` exposes ``sys.base_prefix`` rather
+        than the running virtualenv (``/app/.venv``). When ``sempkm_app_sdk``
+        is pre-installed in the platform interpreter's site-packages, write a
+        ``_sempkm_platform.pth`` file so app venvs inherit it and its shared
+        dependencies without duplicating ~78 MB per app.
+        """
+        purelib = sysconfig.get_path("purelib")
+        platlib = sysconfig.get_path("platlib")
+        has_sdk = any(
+            p and (Path(p) / "sempkm_app_sdk").is_dir()
+            for p in (purelib, platlib)
+        )
+        if not has_sdk:
+            return None
+
+        bridge_paths: list[str] = []
+        for p in (purelib, platlib):
+            if p and p not in bridge_paths:
+                bridge_paths.append(p)
+
+        site_packages = self._find_venv_site_packages(venv_path)
+        site_packages.mkdir(parents=True, exist_ok=True)
+        pth_path = site_packages / "_sempkm_platform.pth"
+        pth_path.write_text("\n".join(bridge_paths) + "\n", encoding="utf-8")
+        return pth_path
+
+    async def _is_sdk_importable(self, venv_python: Path) -> bool:
+        """Return True if ``sempkm_app_sdk`` can be imported by *venv_python*."""
+        if not venv_python.exists():
+            return False
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                str(venv_python),
+                "-c",
+                "import sempkm_app_sdk",
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+            rc = await proc.wait()
+            return rc == 0
+        except OSError:
+            return False
+
+    # ──────────────────────────────────────────────
     # Install
     # ──────────────────────────────────────────────
 
-    async def install(self, app_dir: Path) -> dict[str, Any]:
+    async def install(self, app_dir: Path | str) -> dict[str, Any]:
         """Install an app from *app_dir* (contains ``manifest.yaml``).
 
         Creates a venv, installs deps, persists an ``AppInstance`` row,
@@ -100,8 +268,13 @@ class AppManager:
 
         Returns a status dict with ``app_id``, ``status``, and ``version``.
         """
-        manifest_path = app_dir / "manifest.yaml"
-        manifest = parse_app_manifest(str(manifest_path))
+        app_dir = self.resolve_contained_app_dir(app_dir)
+        manifest_path = self._validate_manifest_path(app_dir)
+        try:
+            manifest = parse_app_manifest(str(manifest_path))
+        except yaml.YAMLError as exc:
+            raise ValueError("Invalid app manifest") from exc
+        req_file = self._validate_requirements_path(app_dir, manifest.backend.requirements)
         app_id = manifest.appId
 
         # Platform compatibility check
@@ -122,23 +295,29 @@ class AppManager:
             app_data = self._data_dir / app_id
             app_data.mkdir(parents=True, exist_ok=True)
             venv_path = app_data / "venv"
+            venv_python = venv_path / "bin" / "python"
 
-            await self._run_uv(["venv", str(venv_path)])
+            await self._run_uv(["venv", "--system-site-packages", str(venv_path)])
+            self._write_platform_pth_bridge(venv_path)
 
-            # Install Python deps
-            req_file = app_dir / manifest.backend.requirements
-            await self._run_uv([
-                "pip", "install",
-                "-r", str(req_file),
-                "--python", str(venv_path / "bin" / "python"),
-            ])
+            # Install app-specific Python deps (if requirements file exists)
+            if req_file.is_file():
+                await self._run_uv([
+                    "pip", "install", "--no-cache",
+                    "-r", str(req_file),
+                    "--python", str(venv_python),
+                ])
 
-            # Install the SDK package into the app venv
-            await self._run_uv([
-                "pip", "install",
-                "/app/backend/sdk",
-                "--python", str(venv_path / "bin" / "python"),
-            ])
+            # Fallback for dev/worktree environments where base image lacks pre-installed SDK
+            if not await self._is_sdk_importable(venv_python):
+                sdk_path = Path("/app/backend/sdk")
+                if not sdk_path.is_dir():
+                    sdk_path = Path(__file__).resolve().parents[2] / "sdk"
+                await self._run_uv([
+                    "pip", "install", "--no-cache",
+                    str(sdk_path),
+                    "--python", str(venv_python),
+                ])
 
             # Copy frontend static assets for nginx serving
             self._copy_static_assets(app_id, app_dir)
