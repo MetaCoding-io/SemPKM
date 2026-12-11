@@ -1,0 +1,91 @@
+{% extends "base_embed.html" %}
+
+{% block title %}{{ canvas_title | default('Spatial Canvas Embed') }} — SemPKM{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ 'canvas.css' | asset_url }}">
+{% endblock %}
+
+{% block content %}
+{% set _cid = canvas_id | default('default', true) %}
+{% set _sid = '' if _cid == 'default' else _cid %}
+<div class="canvas-embed-shell" data-testid="canvas-embed-shell" data-embed-mode="{{ 'interactive' if interactive else 'readonly' }}">
+  <div class="canvas-embed-bar" role="toolbar" aria-label="Embedded spatial canvas controls">
+    <div class="canvas-embed-bar-left">
+      <i data-lucide="layout-dashboard"></i>
+      <strong class="canvas-embed-title">{{ canvas_title | default('Spatial Canvas') }}</strong>
+      <span class="canvas-embed-mode-pill">{{ 'Interactive' if interactive else 'Read-Only' }}</span>
+    </div>
+    <div class="canvas-embed-bar-actions">
+      <button type="button" class="canvas-tb-btn" data-action="canvas" data-canvas-op="zoomOut" title="Zoom out" aria-label="Zoom out">-</button>
+      <span class="canvas-page-zoom" data-role="canvas-zoom">100%</span>
+      <button type="button" class="canvas-tb-btn" data-action="canvas" data-canvas-op="zoomIn" title="Zoom in" aria-label="Zoom in">+</button>
+      <button type="button" class="canvas-tb-btn" data-action="canvas" data-canvas-op="fitView" title="Fit canvas">Fit</button>
+      <button type="button" class="canvas-tb-btn" data-role="canvas-embed-play-trail" data-action="canvas" data-canvas-op="playFirstTrail" hidden title="Play narrative trail">Play Trail</button>
+      <a class="canvas-tb-btn" href="/browser/?canvas={{ _cid }}{% if focus_node %}&node={{ focus_node | urlencode }}{% endif %}{% if focus_frame %}&frame={{ focus_frame | urlencode }}{% endif %}" target="_top" title="Open in workspace">Open</a>
+    </div>
+  </div>
+
+  <sempkm-island
+    island="spatial-canvas"
+    class="spatial-canvas-island canvas-embed-island"
+    data-props='{{ {
+      "sessionId": _sid,
+      "canvasId": _cid,
+      "embedMode": ("interactive" if interactive else "readonly"),
+      "initialDocument": canvas_document,
+      "focusNodeId": focus_node,
+      "focusFrameId": focus_frame,
+      "focusTrailId": focus_trail
+    } | tojson }}'>
+    <div class="canvas-page canvas-page--embed" data-testid="spatial-canvas-page">
+      <div id="spatial-canvas-root-embed-{{ _cid }}"
+           class="spatial-canvas-root spatial-canvas-root--embed"
+           data-canvas-id="{{ _cid }}"
+           data-session-id="{{ _sid }}"
+           data-embed-mode="{{ 'interactive' if interactive else 'readonly' }}"
+           data-focus-node="{{ focus_node | default('', true) }}"
+           data-focus-frame="{{ focus_frame | default('', true) }}"
+           data-focus-trail="{{ focus_trail | default('', true) }}"
+           data-lod="meso">
+        <div class="spatial-canvas-viewport">
+          <div class="spatial-frames-layer"></div>
+          <div class="spatial-canvas-layer"></div>
+          <div class="spatial-canvas-embed-layer"></div>
+          <div class="spatial-marquee-rect" hidden></div>
+          <div class="spatial-minimap" data-role="canvas-minimap" aria-label="Canvas minimap"></div>
+        </div>
+      </div>
+      <div data-role="canvas-status" class="canvas-page-status" aria-live="polite"></div>
+    </div>
+  </sempkm-island>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ 'canvas.js' | asset_url }}"></script>
+<script>
+(function () {
+  if (window.SemPKMCanvas && typeof window.SemPKMCanvas.mount === 'function') {
+    var island = document.querySelector('sempkm-island[island="spatial-canvas"]');
+    if (island) {
+      var props = {};
+      try { props = JSON.parse(island.getAttribute('data-props') || '{}'); } catch (_) {}
+      Promise.resolve(window.SemPKMCanvas.mount(island)).then(function (inst) {
+        if (!inst) return;
+        if (props.initialDocument && typeof inst.importState === 'function') {
+          inst.importState(props.initialDocument);
+        }
+        if (typeof inst.focusDeepLinkTarget === 'function') {
+          inst.focusDeepLinkTarget({
+            nodeId: props.focusNodeId || '',
+            frameId: props.focusFrameId || '',
+            trailId: props.focusTrailId || '',
+          });
+        }
+      });
+    }
+  }
+})();
+</script>
+{% endblock %}

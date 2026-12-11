@@ -153,6 +153,12 @@
       || null;
   }
 
+  function getFormalizeMod() {
+    return (root && root.SemPKMCanvasFormalize)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.formalize)
+      || null;
+  }
+
   function applyLensNodeVisuals(state, article, node) {
     if (!article || !node) return;
     var lensStyles = (state && state._lensNodeStyles && state._lensNodeStyles[node.id]) || null;
@@ -274,6 +280,11 @@
       } else if (parkedBar && parkedBar.parentNode) {
         parkedBar.parentNode.removeChild(parkedBar);
       }
+    }
+
+    var formalizeMod = getFormalizeMod();
+    if (formalizeMod && typeof formalizeMod.applyFormalizeNodeVisuals === 'function') {
+      formalizeMod.applyFormalizeNodeVisuals(state, article, node);
     }
   }
 
@@ -1677,6 +1688,15 @@
         } else if (Array.isArray(node.shaclChips)) {
           chips = node.shaclChips;
         }
+      } else if (Array.isArray(node.extractedProperties) && node.extractedProperties.length > 0) {
+        chips = node.extractedProperties.map(function (ep) {
+          return {
+            label: ep.label || 'Property',
+            value: ep.value || '',
+            path: ep.path || '',
+            extracted: true,
+          };
+        });
       }
       if (chips.length > 0) {
         chipsEl.style.display = '';

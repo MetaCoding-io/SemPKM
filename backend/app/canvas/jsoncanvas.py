@@ -111,6 +111,10 @@ _NODE_SEMPKM_KEYS = (
     "chipFields",
     "ghostedInFrames",
     "parkedInFrameId",
+    "tentativeFrameIds",
+    "extractedProperties",
+    "pinned",
+    "discourseRole",
 )
 
 _EDGE_SEMPKM_KEYS = (
@@ -186,6 +190,9 @@ _DOC_SEMPKM_KEYS = (
     "legend",
     "cardFields",
     "edgeFilter",
+    "trails",
+    "patterns",
+    "focusQuestion",
 )
 
 _INTERNAL_DOC_KEYS = {

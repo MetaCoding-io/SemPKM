@@ -28,8 +28,53 @@
     '/js/canvas/canvas-craft.js',
     '/js/canvas/canvas-vocab.js',
     '/js/canvas/canvas-lens.js',
+    '/js/canvas/canvas-formalize.js',
     '/js/canvas/canvas-engine.js',
   ];
+
+  // Capture canvas deep-link params (?canvas=<id>&node=<node_id>&frame=<frame_id>&trail=<trail_id>)
+  // synchronously before workspace-layout.js overwrites window.location.search via replaceState.
+  (function captureCanvasDeepLink() {
+    if (typeof window === 'undefined' || !window.location || !window.location.search) return;
+    try {
+      var sp = new URLSearchParams(window.location.search);
+      var rawCanvas = sp.get('canvas');
+      var rawNode = sp.get('node');
+      var rawFrame = sp.get('frame');
+      var rawTrail = sp.get('trail');
+      if (!rawCanvas && !rawNode && !rawFrame && !rawTrail) return;
+
+      var resolvedCanvasId = rawCanvas ? String(rawCanvas).trim() : '';
+      if (resolvedCanvasId.indexOf('urn:sempkm:canvas:') === 0) {
+        var parts = resolvedCanvasId.split(':');
+        resolvedCanvasId = parts[parts.length - 1] || 'default';
+      }
+      root.__sempkmCanvasDeepLink = {
+        canvasId: resolvedCanvasId || 'default',
+        nodeId: rawNode ? String(rawNode) : '',
+        frameId: rawFrame ? String(rawFrame) : '',
+        trailId: rawTrail ? String(rawTrail) : '',
+      };
+
+      var openDeepLinkedCanvas = function () {
+        var dl = root.__sempkmCanvasDeepLink;
+        if (!dl) return;
+        if (root.SemPKM && typeof root.SemPKM.openCanvasTab === 'function' && root.SemPKM._dockview) {
+          var sid = dl.canvasId && dl.canvasId !== 'default' ? dl.canvasId : '';
+          root.SemPKM.openCanvasTab(sid);
+          return;
+        }
+        setTimeout(openDeepLinkedCanvas, 60);
+      };
+      if (typeof document !== 'undefined') {
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', function () { setTimeout(openDeepLinkedCanvas, 30); }, { once: true });
+        } else {
+          setTimeout(openDeepLinkedCanvas, 30);
+        }
+      }
+    } catch (_) {}
+  })();
 
   var _instances = new Map(); // rootEl -> instance
   var _activeInstance = null;
@@ -363,6 +408,79 @@
     autoLayoutSubgraph: function (opts, el) {
       var i = _resolveInstance(el);
       return i && i.autoLayoutSubgraph ? i.autoLayoutSubgraph(opts) : null;
+    },
+    // Pillar D & E Formalize & Narrate APIs
+    toggleStructureLens: function (enabled, el) {
+      var i = _resolveInstance(el);
+      return i && i.toggleStructureLens ? i.toggleStructureLens(enabled) : Promise.resolve([]);
+    },
+    acceptStructureCandidate: function (candidateId, action, el) {
+      var i = _resolveInstance(el);
+      return i && i.acceptStructureCandidate ? i.acceptStructureCandidate(candidateId, action) : Promise.resolve(null);
+    },
+    confirmTentativeAssert: function (nodeId, el) {
+      var i = _resolveInstance(el);
+      return i && i.confirmTentativeAssert ? i.confirmTentativeAssert(nodeId) : Promise.resolve(false);
+    },
+    batchPromote: function (opts, el) {
+      var i = _resolveInstance(el);
+      return i && i.batchPromote ? i.batchPromote(opts) : Promise.resolve(null);
+    },
+    extractPropertyToChip: function (opts, el) {
+      var i = _resolveInstance(el);
+      return i && i.extractPropertyToChip ? i.extractPropertyToChip(opts) : Promise.resolve(null);
+    },
+    openFormalizePanel: function (tab, el) {
+      var i = _resolveInstance(el);
+      return i && i.openFormalizePanel ? i.openFormalizePanel(tab) : null;
+    },
+    createDiscourseCanvas: function (opts, el) {
+      var i = _resolveInstance(el);
+      return i && i.createDiscourseCanvas ? i.createDiscourseCanvas(opts) : Promise.resolve(null);
+    },
+    playTrail: function (trailId, startIndex, el) {
+      var i = _resolveInstance(el);
+      return i && i.playTrail ? i.playTrail(trailId, startIndex) : false;
+    },
+    playFirstTrail: function (el) {
+      var i = _resolveInstance(el);
+      return i && i.playFirstTrail ? i.playFirstTrail() : false;
+    },
+    stepTrail: function (delta, el) {
+      var i = _resolveInstance(el);
+      return i && i.stepTrail ? i.stepTrail(delta) : false;
+    },
+    stopTrailPlayer: function (el) {
+      var i = _resolveInstance(el);
+      return i && i.stopTrailPlayer ? i.stopTrailPlayer() : false;
+    },
+    saveTrail: function (trailPayload, el) {
+      var i = _resolveInstance(el);
+      return i && i.saveTrail ? i.saveTrail(trailPayload) : Promise.resolve([]);
+    },
+    linearizeToMarkdown: function (opts, el) {
+      var i = _resolveInstance(el);
+      return i && i.linearizeToMarkdown ? i.linearizeToMarkdown(opts) : Promise.resolve(null);
+    },
+    importOutlineToTree: function (markdown, opts, el) {
+      var i = _resolveInstance(el);
+      return i && i.importOutlineToTree ? i.importOutlineToTree(markdown, opts) : Promise.resolve(null);
+    },
+    createSnapshot: function (name, el) {
+      var i = _resolveInstance(el);
+      return i && i.createSnapshot ? i.createSnapshot(name) : Promise.resolve(null);
+    },
+    restoreSnapshot: function (snapId, el) {
+      var i = _resolveInstance(el);
+      return i && i.restoreSnapshot ? i.restoreSnapshot(snapId) : Promise.resolve(null);
+    },
+    toggleSinceLastVisit: function (enabled, el) {
+      var i = _resolveInstance(el);
+      return i && i.toggleSinceLastVisit ? i.toggleSinceLastVisit(enabled) : Promise.resolve(null);
+    },
+    focusDeepLinkTarget: function (target, el) {
+      var i = _resolveInstance(el);
+      return i && i.focusDeepLinkTarget ? i.focusDeepLinkTarget(target) : false;
     },
     getActiveInstance: function () { return _resolveInstance(); },
     _getInstances: function () { return _instances; },

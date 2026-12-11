@@ -27,10 +27,22 @@ CANVAS_IRI_PREFIX = "urn:sempkm:canvas:"
 SEMPKM_CANVAS_TYPE = "urn:sempkm:Canvas"
 SEMPKM_REFERENCES_OBJECT = "urn:sempkm:referencesObject"
 
+SEMPKM_TRAIL_TYPE = "urn:sempkm:vocab:Trail"
+SEMPKM_TRAIL_STOP_TYPE = "urn:sempkm:vocab:TrailStop"
+SEMPKM_HAS_TRAIL = "urn:sempkm:vocab:hasTrail"
+SEMPKM_HAS_STOP = "urn:sempkm:vocab:hasStop"
+SEMPKM_STOP_ORDER = "urn:sempkm:vocab:stopOrder"
+SEMPKM_STOP_TARGET = "urn:sempkm:vocab:stopTarget"
+SEMPKM_STOP_NARRATION = "urn:sempkm:vocab:narration"
+SEMPKM_STOP_VIEWPORT = "urn:sempkm:vocab:viewport"
+SEMPKM_BRANCH_TO_TRAIL = "urn:sempkm:vocab:branchToTrail"
+
 RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
 DCTERMS_TITLE = "http://purl.org/dc/terms/title"
+DCTERMS_DESCRIPTION = "http://purl.org/dc/terms/description"
 DCTERMS_MODIFIED = "http://purl.org/dc/terms/modified"
 XSD_DATETIME = "http://www.w3.org/2001/XMLSchema#dateTime"
+XSD_INTEGER = "http://www.w3.org/2001/XMLSchema#integer"
 
 _SAFE_SESSION_ID_RE = re.compile(r"[^a-zA-Z0-9._:-]+")
 _NON_RDF_NODE_TYPES = {
@@ -236,6 +248,130 @@ def build_delete_canvas_sparql(session_id: str, *, user_id: Any = None) -> str:
     return primary_delete
 
 
+def trail_resource_iri(
+    session_id: str,
+    trail_id: str,
+    user_id: Any = None,
+) -> str:
+    """Return the canonical ``urn:sempkm:canvas:{user_id}:{session_id}:trail:{trail_id}`` IRI."""
+    base = canvas_resource_iri(session_id, user_id=user_id)
+    safe_trail = _sanitize_iri_segment(trail_id, "trail")
+    return f"{base}:trail:{safe_trail}"
+
+
+def build_sync_trails_sparql(
+    session_id: str,
+    document: dict[str, Any] | None,
+    *,
+    user_id: Any = None,
+) -> str:
+    """Build a SPARQL 1.1 UPDATE syncing ``urn:sempkm:vocab:Trail`` resources for a canvas."""
+    import json as _json
+
+    c_iri = canvas_resource_iri(session_id, user_id=user_id)
+    trail_prefix = f"{c_iri}:trail:"
+    raw_trails = (
+        document.get("trails")
+        if isinstance(document, dict) and isinstance(document.get("trails"), list)
+        else []
+    )
+
+    insert_lines: list[str] = []
+    for raw_trail in raw_trails:
+        if not isinstance(raw_trail, dict):
+            continue
+        t_id = str(raw_trail.get("id") or "").strip()
+        if not t_id:
+            continue
+        t_iri = trail_resource_iri(session_id, t_id, user_id=user_id)
+        t_title = _escape_sparql_string(str(raw_trail.get("title") or "Untitled Trail").strip()[:200])
+        t_desc = _escape_sparql_string(str(raw_trail.get("description") or "").strip()[:1000])
+        insert_lines.append(f"      <{c_iri}> <{SEMPKM_HAS_TRAIL}> <{t_iri}> .")
+        insert_lines.append(f"      <{t_iri}> <{RDF_TYPE}> <{SEMPKM_TRAIL_TYPE}> .")
+        insert_lines.append(f'      <{t_iri}> <{DCTERMS_TITLE}> "{t_title}" .')
+        if t_desc:
+            insert_lines.append(f'      <{t_iri}> <{DCTERMS_DESCRIPTION}> "{t_desc}" .')
+
+        raw_stops = raw_trail.get("stops") if isinstance(raw_trail.get("stops"), list) else []
+        for idx, stop in enumerate(raw_stops):
+            if not isinstance(stop, dict):
+                continue
+            s_id = _sanitize_iri_segment(str(stop.get("id") or f"stop_{idx + 1}"), f"stop_{idx + 1}")
+            s_iri = f"{t_iri}:stop:{s_id}"
+            target_id = _escape_sparql_string(str(stop.get("targetNodeOrFrameId") or ""))
+            narration = _escape_sparql_string(str(stop.get("narration") or "")[:4000])
+            vp_json = _escape_sparql_string(
+                _json.dumps(stop.get("viewport") if isinstance(stop.get("viewport"), dict) else {"x": 0, "y": 0, "zoom": 1}, separators=(",", ":"))
+            )
+            insert_lines.append(f"      <{t_iri}> <{SEMPKM_HAS_STOP}> <{s_iri}> .")
+            insert_lines.append(f"      <{s_iri}> <{RDF_TYPE}> <{SEMPKM_TRAIL_STOP_TYPE}> .")
+            insert_lines.append(f'      <{s_iri}> <{SEMPKM_STOP_ORDER}> "{idx}"^^<{XSD_INTEGER}> .')
+            insert_lines.append(f'      <{s_iri}> <{SEMPKM_STOP_TARGET}> "{target_id}" .')
+            insert_lines.append(f'      <{s_iri}> <{SEMPKM_STOP_VIEWPORT}> "{vp_json}" .')
+            if narration:
+                insert_lines.append(f'      <{s_iri}> <{SEMPKM_STOP_NARRATION}> "{narration}" .')
+            branch_id = str(stop.get("branchToTrailId") or "").strip()
+            if branch_id:
+                branch_iri = trail_resource_iri(session_id, branch_id, user_id=user_id)
+                insert_lines.append(f"      <{s_iri}> <{SEMPKM_BRANCH_TO_TRAIL}> <{branch_iri}> .")
+
+    insert_block = "\n".join(insert_lines)
+    delete_stmt = (
+        f"DELETE {{\n"
+        f"  GRAPH <{CURRENT_GRAPH}> {{\n"
+        f"    <{c_iri}> <{SEMPKM_HAS_TRAIL}> ?oldTrail .\n"
+        f"    ?trailRes ?tp ?to .\n"
+        f"  }}\n"
+        f"}}\n"
+        f"WHERE {{\n"
+        f"  OPTIONAL {{\n"
+        f"    GRAPH <{CURRENT_GRAPH}> {{\n"
+        f"      <{c_iri}> <{SEMPKM_HAS_TRAIL}> ?oldTrail .\n"
+        f"    }}\n"
+        f"  }}\n"
+        f"  OPTIONAL {{\n"
+        f"    GRAPH <{CURRENT_GRAPH}> {{\n"
+        f"      ?trailRes ?tp ?to .\n"
+        f'      FILTER(STRSTARTS(STR(?trailRes), "{_escape_sparql_string(trail_prefix)}"))\n'
+        f"    }}\n"
+        f"  }}\n"
+        f"}}"
+    )
+    if not insert_block:
+        return delete_stmt
+    return (
+        f"{delete_stmt} ;\n"
+        f"INSERT DATA {{\n"
+        f"  GRAPH <{CURRENT_GRAPH}> {{\n"
+        f"{insert_block}\n"
+        f"  }}\n"
+        f"}}"
+    )
+
+
+async def sync_trails_to_rdf(
+    triplestore_client: Any,
+    session_id: str,
+    document: dict[str, Any] | None,
+    *,
+    user_id: Any = None,
+) -> bool:
+    """Best-effort sync of canvas Narrative Trails to ``urn:sempkm:current``."""
+    if triplestore_client is None or not hasattr(triplestore_client, "update"):
+        return False
+    try:
+        sparql = build_sync_trails_sparql(session_id, document, user_id=user_id)
+        await triplestore_client.update(sparql)
+        return True
+    except Exception:
+        logger.warning(
+            "canvas.rdf_sync.trails_upsert_failed: session_id=%s",
+            session_id,
+            exc_info=True,
+        )
+        return False
+
+
 async def sync_canvas_to_rdf(
     triplestore_client: Any,
     session_id: str,
@@ -255,6 +391,8 @@ async def sync_canvas_to_rdf(
     try:
         sparql = build_sync_canvas_sparql(session_id, name, document, user_id=user_id)
         await triplestore_client.update(sparql)
+        if isinstance(document, dict) and isinstance(document.get("trails"), list):
+            await sync_trails_to_rdf(triplestore_client, session_id, document, user_id=user_id)
         return True
     except Exception:
         logger.warning(
@@ -278,6 +416,7 @@ async def delete_canvas_from_rdf(
     try:
         sparql = build_delete_canvas_sparql(session_id, user_id=user_id)
         await triplestore_client.update(sparql)
+        await sync_trails_to_rdf(triplestore_client, session_id, {"trails": []}, user_id=user_id)
         return True
     except Exception:
         logger.warning(

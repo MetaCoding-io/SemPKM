@@ -427,6 +427,31 @@ Spatial Canvas v3.0-3 turns the knowledge graph into a live visual lens over you
 
 ---
 
+## Spatial Canvas v3.0-4 Formalize & Narrate (`NG-4`)
+
+Spatial Canvas v3.0-4 bridges informal spatial thinking with structured knowledge and shareable narratives through **Incremental Formalization (Pillar D)** and **Time, Narrative & Reach (Pillar E)**:
+
+### Incremental Formalization (`Structure` & `Formalize`)
+
+- **Structure Lens (`Structure` toolbar button / `POST /api/canvas/{canvas_id}/structure-lens`):** Analyzes card coordinates to detect **Vertical Stacks / Spatial Lists**, **Horizontal Stacks**, and **Proximity Clusters** without writing any RDF until you accept. Detected groups render as dashed candidate overlays with one-click **+ Frame**, **Accept All** (creating frames, ordering, and an atomic `edge.create` EventStore batch via `POST /api/canvas/{canvas_id}/structure-lens/accept`), or **Dismiss** controls.
+- **Tentative Membership:** Dragging a card so it partially overlaps a **Drop-to-Assert** (`push`) frame's border marks it as a dashed **Tentative Border Candidate** without writing any RDF triple. Drop the card fully inside the frame — or click **Confirm Assert** on the card — to commit the assertion.
+- **Batch Promote & Extract Property (`POST /api/canvas/{canvas_id}/batch-promote`, `POST /api/canvas/{canvas_id}/extract-property`):**
+  - **Batch Promote:** Select multiple draft/shape cards or a frame's contents (via **Formalize → Batch Promote…** or right-click menu) to promote them together with a shared RDF type and default properties in one undoable EventStore batch.
+  - **Extract Property Chip:** Extract selected text from a draft card into a typed property chip (`xsd:string`, `xsd:date`, `xsd:integer`, `xsd:anyURI`) on the card without promoting the whole card. Extracted chips carry forward automatically if the card is later promoted.
+- **Assert-vs-Graph Diff (`Formalize → Graph Diff` / `GET /api/canvas/{canvas_id}/graph-diff`):** Lists everything the canvas currently implies (unpromoted drafts/shapes, untyped annotation arrows between RDF objects, and tentative/unasserted Drop-to-Assert frame members) that `urn:sempkm:current` does not yet hold, with checkboxes for selective atomic commit.
+- **Discourse Pack Starter & Stamp Recurring Pattern (`POST /api/canvas/presets/discourse`):** One-click **New Discourse Synthesis Canvas** preset pre-seeding a pinned **Focus Question** banner, a **Parking Lot** frame, Discourse proto-type shapes (**Question**, **Claim**, **Evidence**, **Source**), and **supports / opposes / informs** annotation arrow presets. Repeating any subgraph motif automatically surfaces **Stamp Recurring Pattern** to clone the arrangement cleanly.
+
+### Narrative Trails, Linearize, Snapshots, Embeds & Deep Links
+
+- **Named RDF Trails & Presentation Player (`Trails` toolbar button / `POST/GET/PATCH/DELETE /api/canvas/{canvas_id}/trails`):** Author ordered narrative stops (`targetNodeOrFrameId`, `viewport`, `narration`, optional `branchToTrailId`) persisted both in the canvas document and synced as `urn:sempkm:vocab:Trail` / `urn:sempkm:vocab:TrailStop` RDF resources in `urn:sempkm:current`. Cards display clickable **Trail Badges** showing which trails pass through them, and the **Presentation Player** supports `ArrowLeft` / `ArrowRight` / `Escape` navigation, smooth viewport pan/zoom, narration bar, and branching trail links.
+- **Linearize & Outline-to-Tree (`POST /api/canvas/{canvas_id}/linearize`, `POST /api/canvas/{canvas_id}/outline-to-tree`):**
+  - **Linearize:** Export any Trail, Frame, selection, or whole canvas to structured Markdown with `[[wikilink]]` and IRI back-references, with one-click **Save Note** to create an RDF Note directly.
+  - **Outline-to-Tree:** Paste an indented Markdown outline (via `Ctrl+V` or `/outline` / **Formalize → Linearize / Outline**) to spawn a tidy hierarchical mind-map tree of draft cards and annotation arrows on the 24 px grid.
+- **Named Snapshots & Since-Last-Visit Diff (`Snapshots` toolbar button / `POST/GET /api/canvas/{canvas_id}/snapshots`, `POST/GET /api/canvas/{canvas_id}/snapshots/{snap_id}/restore`):** Capture named immutable snapshots, restore any snapshot with single-step `Ctrl+Z` undo, and toggle **Highlight Since Last Visit** (`GET /api/canvas/{canvas_id}/since-last-visit`) to inspect added, moved, and promoted cards.
+- **Canvas Embeds & Deep Links:** Embed any canvas in read-only or interactive mode via `GET /api/canvas/{canvas_id}/embed` (or same-origin iframe route `GET /browser/canvas/{canvas_id}/embed`, rendered by `canvas_embed.html` under strict CSP), and open deep links such as `/browser/?canvas=<id>&node=<node_id>` or `/browser/?canvas=<id>&frame=<frame_id>` to open, focus, and highlight the target card or frame automatically.
+
+---
+
 ## Dark Mode
 
 Spatial Canvas 2.1, its curved SVG edges, glassmorphic Smart Frames, 3D card faces, floating popovers, minimap, htmx Live Blocks, and `?embed=1` iframes all adapt automatically to SemPKM's **Dark** and **Light** themes.

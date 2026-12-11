@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
@@ -22,6 +23,7 @@ from app.canvas.schemas import (
     CanvasLens,
     CanvasNode,
     CanvasStyleRule,
+    CanvasTrail,
 )
 from app.rdf.namespaces import CURRENT_GRAPH, INFERRED_GRAPH, VALIDATIONS_GRAPH
 from app.sparql.builder import safe_iri
@@ -97,6 +99,14 @@ class CanvasService:
         return f"canvas.{canvas_id}.meta"
 
     @staticmethod
+    def _snapshots_key(canvas_id: str) -> str:
+        return f"canvas.{canvas_id}.snapshots"
+
+    @staticmethod
+    def _last_visit_key(canvas_id: str) -> str:
+        return f"canvas.{canvas_id}.last_visit"
+
+    @staticmethod
     def validate_document(document: dict) -> CanvasDocument:
         """Validate a canvas document and its Stage 3 nodes, edges, and frames.
 
@@ -122,6 +132,10 @@ class CanvasService:
             for lens in doc.lenses:
                 if isinstance(lens, dict):
                     CanvasLens.model_validate(lens)
+        if doc.trails:
+            for trail in doc.trails:
+                if isinstance(trail, dict):
+                    CanvasTrail.model_validate(trail)
         return doc
 
     async def load_document_with_meta(
@@ -469,8 +483,13 @@ class CanvasService:
         sessions = [s for s in sessions if s.get("id") != session_id]
         await self._upsert_setting(db, user_id, _SESSIONS_INDEX_KEY, json.dumps(sessions))
 
-        # Delete document and meta rows
-        for key in (self._doc_key(session_id), self._meta_key(session_id)):
+        # Delete document, meta, snapshots, and last_visit rows
+        for key in (
+            self._doc_key(session_id),
+            self._meta_key(session_id),
+            self._snapshots_key(session_id),
+            self._last_visit_key(session_id),
+        ):
             await db.execute(
                 sa_delete(UserSetting).where(
                     UserSetting.user_id == user_id,
@@ -551,6 +570,183 @@ class CanvasService:
         await self._upsert_setting(db, user_id, _SHELF_KEY, json.dumps(cleaned))
         await db.commit()
         return cleaned
+
+    # ------------------------------------------------------------------
+    # Named Immutable Snapshots & Since-Last-Visit Diff (NG-4 / Pillar E)
+    # ------------------------------------------------------------------
+
+    async def _load_snapshots_raw(
+        self, user_id: uuid.UUID, canvas_id: str, db: AsyncSession
+    ) -> list[dict[str, Any]]:
+        row = await db.execute(
+            select(UserSetting).where(
+                UserSetting.user_id == user_id,
+                UserSetting.key == self._snapshots_key(canvas_id),
+            )
+        )
+        setting = row.scalar_one_or_none()
+        if not setting or not setting.value:
+            return []
+        try:
+            parsed = json.loads(setting.value)
+            return [s for s in parsed if isinstance(s, dict)] if isinstance(parsed, list) else []
+        except Exception:
+            return []
+
+    async def list_snapshots(
+        self, user_id: uuid.UUID, canvas_id: str, db: AsyncSession
+    ) -> list[dict[str, Any]]:
+        """List immutable snapshot summaries (newest first)."""
+        snaps = await self._load_snapshots_raw(user_id, canvas_id, db)
+        return [
+            {
+                "id": str(s.get("id") or ""),
+                "name": str(s.get("name") or "Snapshot"),
+                "created_at": str(s.get("created_at") or ""),
+                "revision": int(s.get("revision") or 0),
+                "node_count": int(s.get("node_count") or 0),
+                "edge_count": int(s.get("edge_count") or 0),
+            }
+            for s in snaps
+            if s.get("id")
+        ]
+
+    async def create_snapshot(
+        self,
+        user_id: uuid.UUID,
+        canvas_id: str,
+        name: str,
+        document: dict[str, Any],
+        db: AsyncSession,
+        *,
+        revision: int = 0,
+    ) -> dict[str, Any]:
+        """Capture an immutable named snapshot for *canvas_id*."""
+        cleaned_name = (name or "").strip()[:120] or "Snapshot"
+        snap_id = f"snap_{uuid.uuid4().hex[:10]}"
+        created_at = datetime.now(tz=timezone.utc).isoformat()
+        doc_copy = copy.deepcopy(document if isinstance(document, dict) else {"nodes": [], "edges": [], "viewport": {"x": 0, "y": 0, "zoom": 1}})
+        nodes = doc_copy.get("nodes") if isinstance(doc_copy.get("nodes"), list) else []
+        edges = doc_copy.get("edges") if isinstance(doc_copy.get("edges"), list) else []
+        entry = {
+            "id": snap_id,
+            "name": cleaned_name,
+            "created_at": created_at,
+            "revision": int(revision or 0),
+            "node_count": len(nodes),
+            "edge_count": len(edges),
+            "document": doc_copy,
+        }
+        snaps = await self._load_snapshots_raw(user_id, canvas_id, db)
+        snaps.insert(0, entry)
+        snaps = snaps[:50]
+        await self._upsert_setting(
+            db, user_id, self._snapshots_key(canvas_id), json.dumps(snaps)
+        )
+        await db.commit()
+        return {
+            "id": snap_id,
+            "name": cleaned_name,
+            "created_at": created_at,
+            "revision": int(revision or 0),
+            "node_count": len(nodes),
+            "edge_count": len(edges),
+        }
+
+    async def get_snapshot(
+        self, user_id: uuid.UUID, canvas_id: str, snap_id: str, db: AsyncSession
+    ) -> dict[str, Any] | None:
+        """Return a stored immutable snapshot dict (including document) or None."""
+        snaps = await self._load_snapshots_raw(user_id, canvas_id, db)
+        for s in snaps:
+            if s.get("id") == snap_id:
+                return copy.deepcopy(s)
+        return None
+
+    async def restore_snapshot(
+        self, user_id: uuid.UUID, canvas_id: str, snap_id: str, db: AsyncSession
+    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], int] | None:
+        """Restore *snap_id* as the active canvas document, returning (summary, restored_doc, prev_doc, new_rev)."""
+        snap = await self.get_snapshot(user_id, canvas_id, snap_id, db)
+        if snap is None:
+            return None
+        prev_doc, _, _ = await self.load_document_with_meta(user_id, canvas_id, db)
+        restored_doc = copy.deepcopy(
+            snap.get("document") if isinstance(snap.get("document"), dict) else {"nodes": [], "edges": [], "viewport": {"x": 0, "y": 0, "zoom": 1}}
+        )
+        _, new_rev = await self.save_document_with_meta(user_id, canvas_id, restored_doc, db)
+        summary = {
+            "id": str(snap.get("id") or snap_id),
+            "name": str(snap.get("name") or "Snapshot"),
+            "created_at": str(snap.get("created_at") or ""),
+            "revision": int(snap.get("revision") or 0),
+            "node_count": int(snap.get("node_count") or 0),
+            "edge_count": int(snap.get("edge_count") or 0),
+        }
+        return summary, restored_doc, prev_doc, new_rev
+
+    async def record_visit(
+        self, user_id: uuid.UUID, canvas_id: str, document: dict[str, Any], db: AsyncSession
+    ) -> str:
+        """Record a visit baseline snapshot for Since-Last-Visit diff."""
+        visited_at = datetime.now(tz=timezone.utc).isoformat()
+        payload = {
+            "visited_at": visited_at,
+            "document": copy.deepcopy(document if isinstance(document, dict) else {"nodes": [], "edges": []}),
+        }
+        await self._upsert_setting(
+            db, user_id, self._last_visit_key(canvas_id), json.dumps(payload)
+        )
+        await db.commit()
+        return visited_at
+
+    async def compute_since_last_visit(
+        self,
+        user_id: uuid.UUID,
+        canvas_id: str,
+        current_document: dict[str, Any],
+        db: AsyncSession,
+        *,
+        baseline_snapshot_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Compute added/removed/moved/promoted cards compared to last visit or snapshot."""
+        baseline_doc: dict[str, Any] | None = None
+        visited_at: str | None = None
+
+        if baseline_snapshot_id:
+            snap = await self.get_snapshot(user_id, canvas_id, baseline_snapshot_id, db)
+            if snap and isinstance(snap.get("document"), dict):
+                baseline_doc = snap["document"]
+                visited_at = str(snap.get("created_at") or "")
+        else:
+            row = await db.execute(
+                select(UserSetting).where(
+                    UserSetting.user_id == user_id,
+                    UserSetting.key == self._last_visit_key(canvas_id),
+                )
+            )
+            setting = row.scalar_one_or_none()
+            if setting and setting.value:
+                try:
+                    parsed = json.loads(setting.value)
+                    if isinstance(parsed, dict) and isinstance(parsed.get("document"), dict):
+                        baseline_doc = parsed["document"]
+                        visited_at = str(parsed.get("visited_at") or "")
+                except Exception:
+                    baseline_doc = None
+
+        if baseline_doc is None:
+            return {
+                "hasBaseline": False,
+                "visitedAt": None,
+                "addedNodeIds": [],
+                "removedNodeIds": [],
+                "movedNodes": [],
+                "promotedNodeIds": [],
+                "summary": {"added": 0, "removed": 0, "moved": 0, "promoted": 0},
+            }
+
+        return compute_document_visit_diff(baseline_doc, current_document, visited_at=visited_at)
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -1512,4 +1708,1090 @@ async def evaluate_canvas_style_rules(
         "edgeStyles": edge_styles,
         "ruleResults": rule_results,
         "legend": legend,
+    }
+
+
+# ----------------------------------------------------------------------
+# Spatial Canvas v3.0-4 Formalize & Narrate Helpers (Pillars D & E)
+# ----------------------------------------------------------------------
+
+_DEFAULT_CARD_W = 260.0
+_DEFAULT_CARD_H = 140.0
+
+
+def _snap24(val: float) -> float:
+    return float(round(val / 24.0) * 24)
+
+
+def _node_bbox(node: dict[str, Any]) -> tuple[float, float, float, float]:
+    x = float(node.get("x") or 0.0)
+    y = float(node.get("y") or 0.0)
+    w = float(node.get("width") or _DEFAULT_CARD_W)
+    h = float(node.get("height") or _DEFAULT_CARD_H)
+    return x, y, w, h
+
+
+def _is_ephemeral_node(node: dict[str, Any]) -> bool:
+    storage = str(node.get("storage") or "").strip().lower()
+    node_type = str(node.get("nodeType") or "").strip().lower()
+    if storage == "ephemeral":
+        return True
+    if node_type in ("shape", "text", "sticky", "mindmap", "file", "link", "image"):
+        return not bool(str(node.get("uri") or "").strip())
+    return not bool(str(node.get("uri") or "").strip()) and not (
+        str(node.get("id") or "").startswith(("http://", "https://", "urn:"))
+    )
+
+
+def classify_frame_overlap(node: dict[str, Any], frame: dict[str, Any]) -> str:
+    """Return ``'inside'``, ``'tentative'`` (partially overlapping border), or ``'outside'``."""
+    nx, ny, nw, nh = _node_bbox(node)
+    fx = float(frame.get("x") or 0.0)
+    fy = float(frame.get("y") or 0.0)
+    fw = float(frame.get("width") or 420.0)
+    fh = (
+        float(frame["expandedHeight"])
+        if frame.get("collapsed") and isinstance(frame.get("expandedHeight"), (int, float))
+        else float(frame.get("height") or 300.0)
+    )
+    if frame.get("collapsed"):
+        return "outside"
+
+    intersects = not (nx + nw <= fx or nx >= fx + fw or ny + nh <= fy or ny >= fy + fh)
+    if not intersects:
+        return "outside"
+    fully_inside = nx >= fx and (nx + nw) <= (fx + fw) and ny >= fy and (ny + nh) <= (fy + fh)
+    return "inside" if fully_inside else "tentative"
+
+
+def compute_document_visit_diff(
+    baseline_doc: dict[str, Any],
+    current_doc: dict[str, Any],
+    *,
+    visited_at: str | None = None,
+) -> dict[str, Any]:
+    """Compute added, removed, moved, and promoted cards between *baseline_doc* and *current_doc*."""
+    base_nodes = {
+        str(n["id"]): n
+        for n in (baseline_doc.get("nodes") or [])
+        if isinstance(n, dict) and n.get("id")
+    }
+    curr_nodes = {
+        str(n["id"]): n
+        for n in (current_doc.get("nodes") or [])
+        if isinstance(n, dict) and n.get("id")
+    }
+
+    added: list[str] = []
+    removed: list[str] = []
+    moved: list[dict[str, Any]] = []
+    promoted: list[str] = []
+
+    # Track detachedFromUri / promotedFromId to recognize in-place draft->RDF promotion
+    promoted_source_ids: set[str] = set()
+    for cid, cnode in curr_nodes.items():
+        orig_draft_id = str(cnode.get("promotedFromId") or "").strip()
+        if orig_draft_id and orig_draft_id in base_nodes:
+            promoted_source_ids.add(orig_draft_id)
+            promoted.append(cid)
+            continue
+        if cid in base_nodes:
+            bnode = base_nodes[cid]
+            if _is_ephemeral_node(bnode) and not _is_ephemeral_node(cnode):
+                promoted.append(cid)
+            bx, by = float(bnode.get("x") or 0), float(bnode.get("y") or 0)
+            cx, cy = float(cnode.get("x") or 0), float(cnode.get("y") or 0)
+            if abs(cx - bx) > 4.0 or abs(cy - by) > 4.0:
+                moved.append({"id": cid, "from": {"x": bx, "y": by}, "to": {"x": cx, "y": cy}})
+        else:
+            # Check if same coordinates/title as an ephemeral node that disappeared when promoted
+            cx, cy = float(cnode.get("x") or 0), float(cnode.get("y") or 0)
+            matched_promo = False
+            if not _is_ephemeral_node(cnode):
+                for bid, bnode in base_nodes.items():
+                    if bid in curr_nodes or bid in promoted_source_ids:
+                        continue
+                    if _is_ephemeral_node(bnode):
+                        bx, by = float(bnode.get("x") or 0), float(bnode.get("y") or 0)
+                        if abs(cx - bx) <= 24.0 and abs(cy - by) <= 24.0:
+                            promoted_source_ids.add(bid)
+                            promoted.append(cid)
+                            matched_promo = True
+                            break
+            if not matched_promo:
+                added.append(cid)
+
+    for bid in base_nodes:
+        if bid not in curr_nodes and bid not in promoted_source_ids:
+            removed.append(bid)
+
+    return {
+        "hasBaseline": True,
+        "visitedAt": visited_at,
+        "addedNodeIds": added,
+        "removedNodeIds": removed,
+        "movedNodes": moved,
+        "promotedNodeIds": promoted,
+        "summary": {
+            "added": len(added),
+            "removed": len(removed),
+            "moved": len(moved),
+            "promoted": len(promoted),
+        },
+    }
+
+
+def detect_canvas_structures(document: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Detect spatial lists, vertical/horizontal stacks, and proximity clusters from coordinates.
+
+    Pure read-only analysis: never mutates *document* and writes zero RDF.
+    """
+    doc = document if isinstance(document, dict) else {}
+    nodes = [
+        n for n in (doc.get("nodes") or [])
+        if isinstance(n, dict) and n.get("id") and not n.get("pinned")
+    ]
+    edges = [e for e in (doc.get("edges") or []) if isinstance(e, dict)]
+    if len(nodes) < 2:
+        return []
+
+    existing_edge_pairs = {
+        (str(e.get("source") or ""), str(e.get("target") or ""))
+        for e in edges
+    }
+    node_by_id = {str(n["id"]): n for n in nodes}
+
+    def _compute_bounds(member_nodes: list[dict[str, Any]]) -> dict[str, float]:
+        min_x = min(_node_bbox(n)[0] for n in member_nodes)
+        min_y = min(_node_bbox(n)[1] for n in member_nodes)
+        max_x = max(_node_bbox(n)[0] + _node_bbox(n)[2] for n in member_nodes)
+        max_y = max(_node_bbox(n)[1] + _node_bbox(n)[3] for n in member_nodes)
+        return {
+            "x": _snap24(min_x - 24.0),
+            "y": _snap24(min_y - 48.0),
+            "width": _snap24((max_x - min_x) + 48.0),
+            "height": _snap24((max_y - min_y) + 72.0),
+        }
+
+    def _proposed_edges_for_sequence(ordered_ids: list[str]) -> list[dict[str, Any]]:
+        proposed: list[dict[str, Any]] = []
+        for idx in range(len(ordered_ids) - 1):
+            src = ordered_ids[idx]
+            tgt = ordered_ids[idx + 1]
+            if (src, tgt) in existing_edge_pairs or (tgt, src) in existing_edge_pairs:
+                continue
+            src_node = node_by_id[src]
+            tgt_node = node_by_id[tgt]
+            both_rdf = not _is_ephemeral_node(src_node) and not _is_ephemeral_node(tgt_node)
+            proposed.append({
+                "source": src,
+                "target": tgt,
+                "predicate": "http://purl.org/dc/terms/references" if both_rdf else None,
+                "label": "next" if not both_rdf else "references",
+                "edgeKind": "rdf-asserted" if both_rdf else "annotation",
+            })
+        return proposed
+
+    candidates: list[dict[str, Any]] = []
+    consumed_for_clusters: set[str] = set()
+
+    # 1. Vertical stacks / spatial lists (x-aligned >= 2 nodes with bounded y-gap)
+    sorted_by_x = sorted(nodes, key=lambda n: (_node_bbox(n)[0], _node_bbox(n)[1]))
+    used_v: set[str] = set()
+    v_idx = 0
+    for anchor in sorted_by_x:
+        aid = str(anchor["id"])
+        if aid in used_v:
+            continue
+        ax, ay, aw, _ = _node_bbox(anchor)
+        acx = ax + aw / 2.0
+        col_members = [anchor]
+        for other in sorted_by_x:
+            oid = str(other["id"])
+            if oid == aid or oid in used_v:
+                continue
+            ox, _, ow, _ = _node_bbox(other)
+            ocx = ox + ow / 2.0
+            if abs(ox - ax) <= 48.0 or abs(ocx - acx) <= 48.0:
+                col_members.append(other)
+        col_members.sort(key=lambda n: _node_bbox(n)[1])
+
+        # Split into contiguous vertical runs where gap_y <= 120px
+        run: list[dict[str, Any]] = [col_members[0]]
+        for nxt in col_members[1:]:
+            _, py, _, ph = _node_bbox(run[-1])
+            _, ny, _, _ = _node_bbox(nxt)
+            gap = ny - (py + ph)
+            if -24.0 <= gap <= 120.0:
+                run.append(nxt)
+            else:
+                if len(run) >= 3 or (len(run) == 2 and (ny - (py + ph)) <= 72.0):
+                    pass
+                if len(run) >= 3:
+                    v_idx += 1
+                    ids = [str(n["id"]) for n in run]
+                    used_v.update(ids)
+                    consumed_for_clusters.update(ids)
+                    kind = "spatial_list" if len(run) >= 4 else "vertical_stack"
+                    proposed = _proposed_edges_for_sequence(ids)
+                    candidates.append({
+                        "id": f"struct_v_{v_idx}",
+                        "kind": kind,
+                        "label": f"{'Spatial List' if kind == 'spatial_list' else 'Vertical Stack'} ({len(run)} cards)",
+                        "nodeIds": ids,
+                        "bounds": _compute_bounds(run),
+                        "suggestedFrameTitle": f"List Group {v_idx}",
+                        "suggestedPredicate": "http://purl.org/dc/terms/references",
+                        "suggestedPredicateLabel": "references",
+                        "proposedEdges": proposed,
+                        "suggestedActions": ["frame", "ordering"] + (["edge.create"] if proposed else []),
+                    })
+                run = [nxt]
+        if len(run) >= 3:
+            v_idx += 1
+            ids = [str(n["id"]) for n in run]
+            used_v.update(ids)
+            consumed_for_clusters.update(ids)
+            kind = "spatial_list" if len(run) >= 4 else "vertical_stack"
+            proposed = _proposed_edges_for_sequence(ids)
+            candidates.append({
+                "id": f"struct_v_{v_idx}",
+                "kind": kind,
+                "label": f"{'Spatial List' if kind == 'spatial_list' else 'Vertical Stack'} ({len(run)} cards)",
+                "nodeIds": ids,
+                "bounds": _compute_bounds(run),
+                "suggestedFrameTitle": f"List Group {v_idx}",
+                "suggestedPredicate": "http://purl.org/dc/terms/references",
+                "suggestedPredicateLabel": "references",
+                "proposedEdges": proposed,
+                "suggestedActions": ["frame", "ordering"] + (["edge.create"] if proposed else []),
+            })
+
+    # 2. Horizontal stacks (y-aligned >= 3 nodes with bounded x-gap)
+    sorted_by_y = sorted(nodes, key=lambda n: (_node_bbox(n)[1], _node_bbox(n)[0]))
+    used_h: set[str] = set()
+    h_idx = 0
+    for anchor in sorted_by_y:
+        aid = str(anchor["id"])
+        if aid in used_h or aid in used_v:
+            continue
+        _, ay, _, ah = _node_bbox(anchor)
+        acy = ay + ah / 2.0
+        row_members = [anchor]
+        for other in sorted_by_y:
+            oid = str(other["id"])
+            if oid == aid or oid in used_h or oid in used_v:
+                continue
+            _, oy, _, oh = _node_bbox(other)
+            ocy = oy + oh / 2.0
+            if abs(oy - ay) <= 48.0 or abs(ocy - acy) <= 48.0:
+                row_members.append(other)
+        row_members.sort(key=lambda n: _node_bbox(n)[0])
+
+        run = [row_members[0]]
+        for nxt in row_members[1:]:
+            px, _, pw, _ = _node_bbox(run[-1])
+            nx, _, _, _ = _node_bbox(nxt)
+            gap = nx - (px + pw)
+            if -24.0 <= gap <= 144.0:
+                run.append(nxt)
+            else:
+                if len(run) >= 3:
+                    h_idx += 1
+                    ids = [str(n["id"]) for n in run]
+                    used_h.update(ids)
+                    consumed_for_clusters.update(ids)
+                    proposed = _proposed_edges_for_sequence(ids)
+                    candidates.append({
+                        "id": f"struct_h_{h_idx}",
+                        "kind": "horizontal_stack",
+                        "label": f"Horizontal Stack ({len(run)} cards)",
+                        "nodeIds": ids,
+                        "bounds": _compute_bounds(run),
+                        "suggestedFrameTitle": f"Row Stack {h_idx}",
+                        "suggestedPredicate": "http://purl.org/dc/terms/references",
+                        "suggestedPredicateLabel": "references",
+                        "proposedEdges": proposed,
+                        "suggestedActions": ["frame", "ordering"] + (["edge.create"] if proposed else []),
+                    })
+                run = [nxt]
+        if len(run) >= 3:
+            h_idx += 1
+            ids = [str(n["id"]) for n in run]
+            used_h.update(ids)
+            consumed_for_clusters.update(ids)
+            proposed = _proposed_edges_for_sequence(ids)
+            candidates.append({
+                "id": f"struct_h_{h_idx}",
+                "kind": "horizontal_stack",
+                "label": f"Horizontal Stack ({len(run)} cards)",
+                "nodeIds": ids,
+                "bounds": _compute_bounds(run),
+                "suggestedFrameTitle": f"Row Stack {h_idx}",
+                "suggestedPredicate": "http://purl.org/dc/terms/references",
+                "suggestedPredicateLabel": "references",
+                "proposedEdges": proposed,
+                "suggestedActions": ["frame", "ordering"] + (["edge.create"] if proposed else []),
+            })
+
+    # 3. Proximity clusters (connected components with bbox gap <= 144px)
+    remaining = [n for n in nodes if str(n["id"]) not in consumed_for_clusters]
+    visited_c: set[str] = set()
+    c_idx = 0
+
+    def _bbox_gap(a: dict[str, Any], b: dict[str, Any]) -> float:
+        ax, ay, aw, ah = _node_bbox(a)
+        bx, by, bw, bh = _node_bbox(b)
+        dx = max(0.0, max(ax - (bx + bw), bx - (ax + aw)))
+        dy = max(0.0, max(ay - (by + bh), by - (ay + ah)))
+        return (dx * dx + dy * dy) ** 0.5
+
+    for seed in remaining:
+        sid = str(seed["id"])
+        if sid in visited_c:
+            continue
+        comp: list[dict[str, Any]] = []
+        queue = [seed]
+        visited_c.add(sid)
+        while queue:
+            cur = queue.pop(0)
+            comp.append(cur)
+            for cand in remaining:
+                cid = str(cand["id"])
+                if cid in visited_c:
+                    continue
+                if _bbox_gap(cur, cand) <= 144.0:
+                    visited_c.add(cid)
+                    queue.append(cand)
+        if len(comp) >= 2:
+            c_idx += 1
+            comp.sort(key=lambda n: (_node_bbox(n)[1], _node_bbox(n)[0]))
+            ids = [str(n["id"]) for n in comp]
+            proposed = _proposed_edges_for_sequence(ids)
+            candidates.append({
+                "id": f"struct_cluster_{c_idx}",
+                "kind": "proximity_cluster",
+                "label": f"Proximity Cluster ({len(comp)} cards)",
+                "nodeIds": ids,
+                "bounds": _compute_bounds(comp),
+                "suggestedFrameTitle": f"Cluster {c_idx}",
+                "suggestedPredicate": "http://www.w3.org/2004/02/skos/core#related",
+                "suggestedPredicateLabel": "related",
+                "proposedEdges": proposed,
+                "suggestedActions": ["frame"] + (["edge.create"] if proposed else []),
+            })
+
+    return candidates
+
+
+async def compute_canvas_graph_diff(
+    document: dict[str, Any] | None,
+    *,
+    client: Any = None,
+) -> dict[str, Any]:
+    """Compute Assert-vs-Graph diff: everything the canvas implies not yet in ``urn:sempkm:current``."""
+    doc = document if isinstance(document, dict) else {}
+    nodes = [n for n in (doc.get("nodes") or []) if isinstance(n, dict) and n.get("id")]
+    edges = [e for e in (doc.get("edges") or []) if isinstance(e, dict)]
+    frames = [f for f in (doc.get("frames") or []) if isinstance(f, dict)]
+
+    node_by_id = {str(n["id"]): n for n in nodes}
+    items: list[dict[str, Any]] = []
+
+    # 1. Unpromoted shapes/drafts/stickies
+    for n in nodes:
+        nid = str(n["id"])
+        nt = str(n.get("nodeType") or "").strip().lower()
+        if nt in ("ai-convo", "portal", "embed", "htmx-embed"):
+            continue
+        if _is_ephemeral_node(n):
+            shape_name = str(n.get("shape") or "").strip().lower()
+            suggested_type = "urn:sempkm:model:basic-pkm:Note"
+            for s_name, _, fallback_lbl, _, _ in PROTO_SHAPE_HEURISTICS:
+                if s_name == shape_name:
+                    suggested_type = f"urn:sempkm:model:basic-pkm:{fallback_lbl}"
+                    break
+            d_role = str(n.get("discourseRole") or "").strip().lower()
+            if d_role in ("question", "claim", "evidence", "source"):
+                suggested_type = f"urn:sempkm:vocab:{d_role.capitalize()}"
+            items.append({
+                "id": f"diff_node:{nid}",
+                "diffKind": "unpromoted_node",
+                "title": str(n.get("title") or "Untitled Draft"),
+                "detail": f"Unpromoted {nt or 'draft'}" + (f" ({shape_name})" if shape_name else ""),
+                "nodeId": nid,
+                "suggestedTypeIri": suggested_type,
+                "status": "unpromoted",
+            })
+
+    # 2. Untyped annotation arrows between two RDF objects
+    for idx, e in enumerate(edges):
+        eid = str(e.get("id") or f"edge_{idx}")
+        src = str(e.get("source") or "")
+        tgt = str(e.get("target") or "")
+        ek = str(e.get("edgeKind") or "").strip().lower()
+        pred = str(e.get("predicate") or "").strip()
+        if (ek == "annotation" or not pred) and src in node_by_id and tgt in node_by_id:
+            src_node = node_by_id[src]
+            tgt_node = node_by_id[tgt]
+            if not _is_ephemeral_node(src_node) and not _is_ephemeral_node(tgt_node):
+                lbl = str(e.get("label") or "").strip()
+                lbl_lower = lbl.lower()
+                sugg_pred = "http://purl.org/dc/terms/references"
+                if "support" in lbl_lower:
+                    sugg_pred = "urn:sempkm:vocab:supports"
+                elif "oppose" in lbl_lower or "contradict" in lbl_lower or "refute" in lbl_lower:
+                    sugg_pred = "urn:sempkm:vocab:opposes"
+                elif "inform" in lbl_lower:
+                    sugg_pred = "urn:sempkm:vocab:informs"
+                elif "relat" in lbl_lower:
+                    sugg_pred = "http://www.w3.org/2004/02/skos/core#related"
+                items.append({
+                    "id": f"diff_edge:{eid}",
+                    "diffKind": "untyped_edge",
+                    "title": f"{src_node.get('title') or src} -> {tgt_node.get('title') or tgt}",
+                    "detail": f"Untyped annotation arrow" + (f' ("{lbl}")' if lbl else ""),
+                    "edgeId": eid,
+                    "source": str(src_node.get("uri") or src),
+                    "target": str(tgt_node.get("uri") or tgt),
+                    "suggestedPredicate": sugg_pred,
+                    "status": "untyped",
+                })
+
+    # 3. Tentative or unasserted Drop-to-Assert frame assertions
+    push_frames = [f for f in frames if str(f.get("mode") or "") == "push"]
+    rdf_check_pairs: list[tuple[dict[str, Any], dict[str, Any], str, str, str]] = []
+    for frame in push_frames:
+        fid = str(frame.get("id") or "")
+        ac = frame.get("assertConfig") if isinstance(frame.get("assertConfig"), dict) else {}
+        prop_path = str(ac.get("property") or "").strip()
+        prop_val = str(ac.get("value") if ac.get("value") is not None else "").strip()
+        prop_label = str(ac.get("propertyLabel") or humanize_path(prop_path)) if prop_path else ""
+        if not prop_path:
+            continue
+        for node in nodes:
+            overlap = classify_frame_overlap(node, frame)
+            if overlap == "outside":
+                continue
+            nid = str(node["id"])
+            if _is_ephemeral_node(node):
+                if overlap == "tentative":
+                    items.append({
+                        "id": f"diff_frame:{fid}:{nid}",
+                        "diffKind": "tentative_frame_assertion",
+                        "title": f"{node.get('title') or nid} in {frame.get('title') or fid}",
+                        "detail": f"Border candidate for {prop_label} = \"{prop_val}\" (promote + assert)",
+                        "nodeId": nid,
+                        "frameId": fid,
+                        "propertyPath": prop_path,
+                        "propertyLabel": prop_label,
+                        "propertyValue": prop_val,
+                        "status": "tentative",
+                    })
+                continue
+            iri = str(node.get("uri") or nid)
+            rdf_check_pairs.append((node, frame, iri, prop_path, prop_val))
+
+    existing_triples: set[tuple[str, str, str]] = set()
+    if client is not None and rdf_check_pairs:
+        check_iris = list(dict.fromkeys(iri for _, _, iri, _, _ in rdf_check_pairs))
+        valid_iris = []
+        for iri in check_iris:
+            try:
+                safe_iri(iri)
+                valid_iris.append(iri)
+            except ValueError:
+                pass
+        if valid_iris:
+            values_clause = " ".join(safe_iri(i) for i in valid_iris)
+            q = f"""
+            SELECT ?s ?p ?o WHERE {{
+              VALUES ?s {{ {values_clause} }}
+              GRAPH <{CURRENT_GRAPH}> {{ ?s ?p ?o . }}
+            }}
+            """
+            try:
+                res = await client.query(q)
+                for row in res.get("results", {}).get("bindings", []):
+                    s_v = row.get("s", {}).get("value", "")
+                    p_v = row.get("p", {}).get("value", "")
+                    o_v = row.get("o", {}).get("value", "")
+                    if s_v and p_v:
+                        existing_triples.add((s_v, p_v, o_v))
+            except Exception:
+                pass
+
+    for node, frame, iri, prop_path, prop_val in rdf_check_pairs:
+        fid = str(frame.get("id") or "")
+        nid = str(node["id"])
+        ac = frame.get("assertConfig") if isinstance(frame.get("assertConfig"), dict) else {}
+        prop_label = str(ac.get("propertyLabel") or humanize_path(prop_path))
+        overlap = classify_frame_overlap(node, frame)
+        has_in_graph = (iri, prop_path, prop_val) in existing_triples
+        if not has_in_graph:
+            items.append({
+                "id": f"diff_frame:{fid}:{nid}",
+                "diffKind": "tentative_frame_assertion",
+                "title": f"{node.get('title') or nid} -> {prop_label} = \"{prop_val}\"",
+                "detail": (
+                    f"Tentative border overlap in {frame.get('title') or fid}"
+                    if overlap == "tentative"
+                    else f"Inside {frame.get('title') or fid} (not yet in graph)"
+                ),
+                "nodeId": nid,
+                "frameId": fid,
+                "propertyPath": prop_path,
+                "propertyLabel": prop_label,
+                "propertyValue": prop_val,
+                "status": "tentative" if overlap == "tentative" else "unasserted",
+            })
+
+    counts = {
+        "unpromotedNodes": sum(1 for i in items if i["diffKind"] == "unpromoted_node"),
+        "untypedEdges": sum(1 for i in items if i["diffKind"] == "untyped_edge"),
+        "tentativeAssertions": sum(1 for i in items if i["diffKind"] == "tentative_frame_assertion"),
+    }
+    return {
+        "totalCount": len(items),
+        "counts": counts,
+        "items": items,
+    }
+
+
+def humanize_path(path: str) -> str:
+    if not path:
+        return "Property"
+    return _local_name_ci(path).replace("_", " ").replace("-", " ").title()
+
+
+def build_discourse_synthesis_document(
+    focus_question: str = "What is the core question this synthesis addresses?",
+) -> dict[str, Any]:
+    """Create a Discourse Synthesis Canvas starter document with Focus Question, Parking Lot, and Discourse Pack."""
+    fq = (focus_question or "").strip() or "What is the core question this synthesis addresses?"
+    discourse_pack = {
+        "protoShapes": [
+            {"role": "question", "label": "Question", "shape": "ellipse", "color": "6", "typeIri": "urn:sempkm:vocab:Question"},
+            {"role": "claim", "label": "Claim", "shape": "rounded", "color": "5", "typeIri": "urn:sempkm:vocab:Claim"},
+            {"role": "evidence", "label": "Evidence", "shape": "rectangle", "color": "4", "typeIri": "urn:sempkm:vocab:Evidence"},
+            {"role": "source", "label": "Source", "shape": "document", "color": "2", "typeIri": "urn:sempkm:vocab:Source"},
+        ],
+        "arrowPresets": [
+            {"id": "supports", "label": "supports", "color": "#10b981", "predicate": "urn:sempkm:vocab:supports"},
+            {"id": "opposes", "label": "opposes", "color": "#ef4444", "predicate": "urn:sempkm:vocab:opposes"},
+            {"id": "informs", "label": "informs", "color": "#3b82f6", "predicate": "urn:sempkm:vocab:informs"},
+        ],
+    }
+    nodes = [
+        {
+            "id": "discourse_focus_question",
+            "title": "Focus Question",
+            "uri": "",
+            "x": 48,
+            "y": 24,
+            "width": 720,
+            "height": 96,
+            "markdown": f"**Focus Question:** {fq}",
+            "collapsed": False,
+            "storage": "ephemeral",
+            "nodeType": "shape",
+            "shape": "rounded",
+            "color": "blue",
+            "locked": True,
+            "pinned": True,
+            "discourseRole": "focus-question",
+        },
+        {
+            "id": "discourse_q_1",
+            "title": "Key Sub-Question",
+            "uri": "",
+            "x": 48,
+            "y": 168,
+            "width": 240,
+            "height": 120,
+            "markdown": fq,
+            "collapsed": False,
+            "storage": "ephemeral",
+            "nodeType": "shape",
+            "shape": "ellipse",
+            "color": "6",
+            "discourseRole": "question",
+        },
+        {
+            "id": "discourse_claim_1",
+            "title": "Working Claim",
+            "uri": "",
+            "x": 384,
+            "y": 168,
+            "width": 240,
+            "height": 120,
+            "markdown": "Synthesized claim answering the question",
+            "collapsed": False,
+            "storage": "ephemeral",
+            "nodeType": "shape",
+            "shape": "rounded",
+            "color": "5",
+            "discourseRole": "claim",
+        },
+        {
+            "id": "discourse_evidence_1",
+            "title": "Supporting Evidence",
+            "uri": "",
+            "x": 384,
+            "y": 336,
+            "width": 240,
+            "height": 120,
+            "markdown": "Empirical observation or quote",
+            "collapsed": False,
+            "storage": "ephemeral",
+            "nodeType": "shape",
+            "shape": "rectangle",
+            "color": "4",
+            "discourseRole": "evidence",
+        },
+        {
+            "id": "discourse_source_1",
+            "title": "Primary Source",
+            "uri": "",
+            "x": 48,
+            "y": 336,
+            "width": 240,
+            "height": 120,
+            "markdown": "Paper, note, or interview reference",
+            "collapsed": False,
+            "storage": "ephemeral",
+            "nodeType": "shape",
+            "shape": "document",
+            "color": "2",
+            "discourseRole": "source",
+        },
+    ]
+    edges = [
+        {
+            "id": "discourse_e_1",
+            "source": "discourse_claim_1",
+            "target": "discourse_q_1",
+            "label": "informs",
+            "predicate": None,
+            "edgeKind": "annotation",
+            "color": "#3b82f6",
+        },
+        {
+            "id": "discourse_e_2",
+            "source": "discourse_evidence_1",
+            "target": "discourse_claim_1",
+            "label": "supports",
+            "predicate": None,
+            "edgeKind": "annotation",
+            "color": "#10b981",
+        },
+        {
+            "id": "discourse_e_3",
+            "source": "discourse_source_1",
+            "target": "discourse_evidence_1",
+            "label": "informs",
+            "predicate": None,
+            "edgeKind": "annotation",
+            "color": "#3b82f6",
+        },
+    ]
+    frames = [
+        {
+            "id": "frame_parking_lot",
+            "title": "Parking Lot",
+            "mode": "group",
+            "x": 48,
+            "y": 504,
+            "width": 720,
+            "height": 216,
+            "color": "3",
+        }
+    ]
+    return {
+        "schemaVersion": "2.0",
+        "nodes": nodes,
+        "edges": edges,
+        "frames": frames,
+        "viewport": {"x": 0, "y": 0, "zoom": 1},
+        "focusQuestion": fq,
+        "metadata": {"discoursePack": discourse_pack},
+    }
+
+
+def detect_recurring_patterns(document: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Detect recurring local subgraph motifs (e.g., Claim + 2 Evidence cards) for Stamp Recurring Pattern."""
+    doc = document if isinstance(document, dict) else {}
+    nodes = [n for n in (doc.get("nodes") or []) if isinstance(n, dict) and n.get("id")]
+    edges = [e for e in (doc.get("edges") or []) if isinstance(e, dict)]
+    node_by_id = {str(n["id"]): n for n in nodes}
+
+    def _node_sig(n: dict[str, Any]) -> str:
+        role = str(n.get("discourseRole") or "").strip().lower()
+        if role:
+            return role
+        t = str(n.get("typeLabel") or n.get("shape") or n.get("nodeType") or "card").strip().lower()
+        return t
+
+    # Group incoming/outgoing star motifs around each hub node
+    incident: dict[str, list[tuple[str, str, str]]] = {nid: [] for nid in node_by_id}
+    for e in edges:
+        src = str(e.get("source") or "")
+        tgt = str(e.get("target") or "")
+        if src not in node_by_id or tgt not in node_by_id:
+            continue
+        lbl = str(e.get("label") or _local_name_ci(str(e.get("predicate") or "")) or "link").strip().lower()
+        incident[tgt].append(("in", lbl, src))
+        incident[src].append(("out", lbl, tgt))
+
+    motif_groups: dict[tuple, list[dict[str, Any]]] = {}
+    for hub_id, rels in incident.items():
+        if len(rels) < 2:
+            continue
+        hub = node_by_id[hub_id]
+        hub_sig = _node_sig(hub)
+        sat_sigs = tuple(
+            sorted((direction, lbl, _node_sig(node_by_id[other_id])) for direction, lbl, other_id in rels)
+        )
+        key = (hub_sig, sat_sigs)
+        motif_groups.setdefault(key, []).append({
+            "hub": hub,
+            "rels": rels,
+        })
+
+    patterns: list[dict[str, Any]] = []
+    p_idx = 0
+    for (hub_sig, sat_sigs), occurrences in motif_groups.items():
+        if len(occurrences) < 2:
+            continue
+        p_idx += 1
+        sample = occurrences[0]
+        hub = sample["hub"]
+        hx = float(hub.get("x") or 0)
+        hy = float(hub.get("y") or 0)
+        tmpl_nodes = [
+            {
+                "ref": "hub",
+                "title": f"New {hub_sig.capitalize()}",
+                "dx": 0,
+                "dy": 0,
+                "shape": hub.get("shape"),
+                "color": hub.get("color"),
+                "nodeType": hub.get("nodeType") or "draft",
+                "discourseRole": hub.get("discourseRole"),
+            }
+        ]
+        tmpl_edges = []
+        for s_idx, (direction, lbl, other_id) in enumerate(sample["rels"], start=1):
+            other = node_by_id[other_id]
+            ox = float(other.get("x") or 0)
+            oy = float(other.get("y") or 0)
+            o_sig = _node_sig(other)
+            ref = f"sat_{s_idx}"
+            tmpl_nodes.append({
+                "ref": ref,
+                "title": f"{o_sig.capitalize()} {s_idx}",
+                "dx": _snap24(ox - hx),
+                "dy": _snap24(oy - hy),
+                "shape": other.get("shape"),
+                "color": other.get("color"),
+                "nodeType": other.get("nodeType") or "draft",
+                "discourseRole": other.get("discourseRole"),
+            })
+            tmpl_edges.append({
+                "sourceRef": ref if direction == "in" else "hub",
+                "targetRef": "hub" if direction == "in" else ref,
+                "label": lbl,
+            })
+
+        sat_desc = ", ".join(f"{cnt}x {sig}" for sig, cnt in _count_satellites(sat_sigs))
+        patterns.append({
+            "id": f"pattern_{p_idx}",
+            "name": f"{hub_sig.capitalize()} + {sat_desc}",
+            "occurrences": len(occurrences),
+            "nodes": tmpl_nodes,
+            "edges": tmpl_edges,
+        })
+
+    # Include any user-saved explicit patterns stored in document
+    for saved in (doc.get("patterns") or []):
+        if isinstance(saved, dict) and saved.get("id"):
+            patterns.append(saved)
+
+    return patterns
+
+
+def _count_satellites(sat_sigs: tuple) -> list[tuple[str, int]]:
+    counts: dict[str, int] = {}
+    for _, _, o_sig in sat_sigs:
+        counts[o_sig] = counts.get(o_sig, 0) + 1
+    return list(counts.items())
+
+
+def linearize_canvas_to_markdown(
+    document: dict[str, Any] | None,
+    *,
+    source_type: str = "canvas",
+    trail_id: str | None = None,
+    frame_id: str | None = None,
+    node_ids: list[str] | None = None,
+    title: str | None = None,
+) -> dict[str, Any]:
+    """Linearize a Trail, Frame, selection, or canvas into structured Markdown with [[wikilink]] / IRI refs."""
+    doc = document if isinstance(document, dict) else {}
+    nodes = [n for n in (doc.get("nodes") or []) if isinstance(n, dict) and n.get("id")]
+    edges = [e for e in (doc.get("edges") or []) if isinstance(e, dict)]
+    frames = [f for f in (doc.get("frames") or []) if isinstance(f, dict)]
+    trails = [t for t in (doc.get("trails") or []) if isinstance(t, dict)]
+
+    node_by_id = {str(n["id"]): n for n in nodes}
+    frame_by_id = {str(f["id"]): f for f in frames}
+    back_refs: list[dict[str, str]] = []
+    seen_refs: set[str] = set()
+
+    def _record_ref(n: dict[str, Any]) -> str:
+        n_title = str(n.get("title") or n.get("id") or "Untitled").strip()
+        n_iri = str(n.get("uri") or "").strip()
+        ref_key = f"{n['id']}|{n_iri}"
+        if ref_key not in seen_refs:
+            seen_refs.add(ref_key)
+            back_refs.append({"id": str(n["id"]), "title": n_title, "iri": n_iri})
+        if n_iri:
+            return f"[[{n_title}]] (`{n_iri}`)"
+        return f"[[{n_title}]]"
+
+    lines: list[str] = []
+    out_title = (title or "").strip()
+    item_count = 0
+
+    if source_type == "trail" and trail_id:
+        trail = next((t for t in trails if t.get("id") == trail_id), None)
+        out_title = out_title or (str(trail.get("title") or "Narrative Trail") if trail else "Narrative Trail")
+        lines.append(f"# {out_title}")
+        if trail and trail.get("description"):
+            lines.append("")
+            lines.append(str(trail["description"]).strip())
+        stops = trail.get("stops") if (trail and isinstance(trail.get("stops"), list)) else []
+        for idx, stop in enumerate(stops, start=1):
+            if not isinstance(stop, dict):
+                continue
+            tid = str(stop.get("targetNodeOrFrameId") or "")
+            narration = str(stop.get("narration") or "").strip()
+            target_node = node_by_id.get(tid)
+            target_frame = frame_by_id.get(tid)
+            item_count += 1
+            if target_node:
+                ref_str = _record_ref(target_node)
+                lines.append("")
+                lines.append(f"## {idx}. {target_node.get('title') or tid}")
+                lines.append(f"Reference: {ref_str}")
+                if narration:
+                    lines.append("")
+                    lines.append(f"> {narration}")
+                body = str(target_node.get("markdown") or "").strip()
+                if body:
+                    lines.append("")
+                    lines.append(body)
+            elif target_frame:
+                lines.append("")
+                lines.append(f"## {idx}. Frame: {target_frame.get('title') or tid}")
+                if narration:
+                    lines.append("")
+                    lines.append(f"> {narration}")
+                enclosed = [n for n in nodes if classify_frame_overlap(n, target_frame) != "outside"]
+                for en in sorted(enclosed, key=lambda x: (float(x.get("y") or 0), float(x.get("x") or 0))):
+                    lines.append(f"- {_record_ref(en)}")
+            else:
+                lines.append("")
+                lines.append(f"## {idx}. {tid}")
+                if narration:
+                    lines.append(f"> {narration}")
+    else:
+        selected_nodes: list[dict[str, Any]] = []
+        if source_type == "frame" and frame_id and frame_id in frame_by_id:
+            fr = frame_by_id[frame_id]
+            out_title = out_title or str(fr.get("title") or "Frame Export")
+            selected_nodes = [n for n in nodes if classify_frame_overlap(n, fr) != "outside"]
+        elif source_type == "selection" and node_ids:
+            wanted = set(node_ids)
+            selected_nodes = [n for n in nodes if str(n["id"]) in wanted]
+            out_title = out_title or "Canvas Selection"
+        else:
+            selected_nodes = list(nodes)
+            out_title = out_title or "Canvas Outline"
+
+        selected_ids = {str(n["id"]) for n in selected_nodes}
+        # Build hierarchy using parentId or directed edges within selected_nodes
+        children_map: dict[str, list[str]] = {nid: [] for nid in selected_ids}
+        has_parent: set[str] = set()
+        for n in selected_nodes:
+            nid = str(n["id"])
+            pid = str(n.get("parentId") or "").strip()
+            if pid and pid in selected_ids and pid != nid:
+                children_map[pid].append(nid)
+                has_parent.add(nid)
+        for e in edges:
+            src = str(e.get("source") or "")
+            tgt = str(e.get("target") or "")
+            if src in selected_ids and tgt in selected_ids and src != tgt and tgt not in has_parent:
+                if tgt not in children_map[src]:
+                    children_map[src].append(tgt)
+                    has_parent.add(tgt)
+
+        roots = [
+            n for n in selected_nodes
+            if str(n["id"]) not in has_parent
+        ]
+        if not roots:
+            roots = list(selected_nodes)
+        roots.sort(key=lambda n: (float(n.get("y") or 0), float(n.get("x") or 0)))
+
+        lines.append(f"# {out_title}")
+        visited: set[str] = set()
+
+        def _emit_tree(nid: str, depth: int) -> None:
+            nonlocal item_count
+            if nid in visited or nid not in node_by_id:
+                return
+            visited.add(nid)
+            item_count += 1
+            n = node_by_id[nid]
+            ref_str = _record_ref(n)
+            indent = "  " * depth
+            if depth == 0:
+                lines.append("")
+                lines.append(f"## {n.get('title') or nid}")
+                lines.append(f"Reference: {ref_str}")
+                body = str(n.get("markdown") or "").strip()
+                if body:
+                    lines.append("")
+                    lines.append(body)
+            else:
+                lines.append(f"{indent}- {ref_str}")
+                body = str(n.get("markdown") or "").strip()
+                if body:
+                    first_line = body.splitlines()[0].strip()
+                    if first_line and first_line != str(n.get("title") or "").strip():
+                        lines.append(f"{indent}  {first_line}")
+            child_ids = sorted(
+                children_map.get(nid, []),
+                key=lambda cid: (float(node_by_id[cid].get("y") or 0), float(node_by_id[cid].get("x") or 0)),
+            )
+            for cid in child_ids:
+                _emit_tree(cid, depth + 1)
+
+        for r in roots:
+            _emit_tree(str(r["id"]), 0)
+        for n in sorted(selected_nodes, key=lambda x: (float(x.get("y") or 0), float(x.get("x") or 0))):
+            if str(n["id"]) not in visited:
+                _emit_tree(str(n["id"]), 0)
+
+    return {
+        "title": out_title or "Canvas Export",
+        "markdown": "\n".join(lines).strip() + "\n",
+        "itemCount": item_count,
+        "backReferences": back_refs,
+    }
+
+
+def parse_outline_to_tree(
+    markdown: str,
+    *,
+    origin_x: float = 96.0,
+    origin_y: float = 96.0,
+    edge_kind: str = "annotation",
+) -> dict[str, Any]:
+    """Parse an indented Markdown outline or heading tree into draft cards + annotation arrows."""
+    raw_lines = [ln.rstrip() for ln in (markdown or "").splitlines() if ln.strip()]
+    parsed_items: list[dict[str, Any]] = []
+
+    list_re = re.compile(r"^(\s*)(?:[-*+]|\d+[.)])\s+(.+)$")
+    heading_re = re.compile(r"^(#{1,6})\s+(.+)$")
+
+    for ln in raw_lines:
+        hm = heading_re.match(ln)
+        if hm:
+            level = len(hm.group(1)) - 1
+            parsed_items.append({"level": level, "title": hm.group(2).strip()})
+            continue
+        lm = list_re.match(ln)
+        if lm:
+            raw_indent = lm.group(1).replace("\t", "  ")
+            level = len(raw_indent) // 2
+            parsed_items.append({"level": level, "title": lm.group(2).strip()})
+            continue
+        parsed_items.append({"level": 0, "title": ln.strip()})
+
+    if not parsed_items:
+        return {"nodes": [], "edges": [], "rootIds": []}
+
+    # Normalize indentation levels to contiguous depths via stack
+    nodes: list[dict[str, Any]] = []
+    edges: list[dict[str, Any]] = []
+    root_ids: list[str] = []
+    stack: list[tuple[int, dict[str, Any]]] = []
+    children_by_id: dict[str, list[dict[str, Any]]] = {}
+
+    batch_uid = uuid.uuid4().hex[:6]
+    for idx, item in enumerate(parsed_items, start=1):
+        nid = f"outline_{batch_uid}_{idx}"
+        raw_lvl = item["level"]
+        while stack and stack[-1][0] >= raw_lvl:
+            stack.pop()
+        parent_node = stack[-1][1] if stack else None
+        depth = len(stack)
+        node: dict[str, Any] = {
+            "id": nid,
+            "title": item["title"][:200],
+            "uri": "",
+            "x": _snap24(origin_x + depth * 312.0),
+            "y": _snap24(origin_y),
+            "markdown": "",
+            "collapsed": False,
+            "storage": "ephemeral",
+            "nodeType": "draft",
+        }
+        if parent_node is not None:
+            node["parentId"] = parent_node["id"]
+            children_by_id.setdefault(parent_node["id"], []).append(node)
+            edges.append({
+                "id": f"outline_e_{batch_uid}_{idx}",
+                "source": parent_node["id"],
+                "target": nid,
+                "label": "",
+                "predicate": None,
+                "edgeKind": edge_kind or "annotation",
+            })
+        else:
+            root_ids.append(nid)
+        children_by_id.setdefault(nid, [])
+        nodes.append(node)
+        stack.append((raw_lvl, node))
+
+    # Compute tidy non-overlapping Y coordinates bottom-up
+    row_cursor = float(origin_y)
+    visited_pos: set[str] = set()
+
+    def _place_y(n: dict[str, Any]) -> float:
+        nonlocal row_cursor
+        nid = n["id"]
+        if nid in visited_pos:
+            return float(n["y"])
+        visited_pos.add(nid)
+        ch = children_by_id.get(nid, [])
+        if not ch:
+            n["y"] = _snap24(row_cursor)
+            row_cursor += 168.0
+            return float(n["y"])
+        child_ys = [_place_y(c) for c in ch]
+        n["y"] = _snap24((child_ys[0] + child_ys[-1]) / 2.0)
+        return float(n["y"])
+
+    node_by_id = {n["id"]: n for n in nodes}
+    for rid in root_ids:
+        _place_y(node_by_id[rid])
+
+    return {
+        "nodes": nodes,
+        "edges": edges,
+        "rootIds": root_ids,
     }

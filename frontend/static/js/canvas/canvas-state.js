@@ -211,6 +211,20 @@
       _lensLegendEntries: [],
       _nodePropertiesByIri: {},
       _availablePropertiesByType: {},
+      // NG-4 Formalize & Narrate (Pillars D & E)
+      trails: [],
+      patterns: [],
+      focusQuestion: null,
+      structureLensActive: false,
+      structureCandidates: [],
+      structureOverlayLayer: null,
+      activeTrailId: null,
+      activeTrailStopIndex: 0,
+      trailBranchStack: [],
+      sinceLastVisitActive: false,
+      sinceLastVisitDiff: null,
+      deepLinkHighlightId: null,
+      embedMode: null,
     };
   }
 
@@ -393,6 +407,16 @@
           serialized.ghostedInFrames = n.ghostedInFrames.map(String);
         }
         if (n.parkedInFrameId) serialized.parkedInFrameId = String(n.parkedInFrameId);
+        // NG-4 Formalize & Narrate fields (omitted when unset)
+        if (Array.isArray(n.tentativeFrameIds) && n.tentativeFrameIds.length > 0) {
+          serialized.tentativeFrameIds = n.tentativeFrameIds.map(String);
+        }
+        if (Array.isArray(n.extractedProperties) && n.extractedProperties.length > 0) {
+          serialized.extractedProperties = deepClone(n.extractedProperties);
+        }
+        if (n.pinned) serialized.pinned = true;
+        if (n.discourseRole) serialized.discourseRole = String(n.discourseRole);
+        if (n.promotedFromId) serialized.promotedFromId = String(n.promotedFromId);
         return serialized;
       }),
       edges: state.edges.map(function (e) {
@@ -470,6 +494,15 @@
       if (hasHiddenPreds || hasFlagOff) {
         doc.edgeFilter = deepClone(ef);
       }
+    }
+    if (Array.isArray(state.trails) && state.trails.length > 0) {
+      doc.trails = deepClone(state.trails);
+    }
+    if (Array.isArray(state.patterns) && state.patterns.length > 0) {
+      doc.patterns = deepClone(state.patterns);
+    }
+    if (state.focusQuestion) {
+      doc.focusQuestion = deepClone(state.focusQuestion);
     }
     return doc;
   }
@@ -584,6 +617,15 @@
           node.ghostedInFrames = n.ghostedInFrames.map(String);
         }
         if (n.parkedInFrameId) node.parkedInFrameId = String(n.parkedInFrameId);
+        if (Array.isArray(n.tentativeFrameIds) && n.tentativeFrameIds.length > 0) {
+          node.tentativeFrameIds = n.tentativeFrameIds.map(String);
+        }
+        if (Array.isArray(n.extractedProperties) && n.extractedProperties.length > 0) {
+          node.extractedProperties = deepClone(n.extractedProperties);
+        }
+        if (n.pinned) node.pinned = true;
+        if (n.discourseRole) node.discourseRole = String(n.discourseRole);
+        if (n.promotedFromId) node.promotedFromId = String(n.promotedFromId);
         dedupedNodes.push(node);
       }
       state.nodes = dedupedNodes;
@@ -668,6 +710,9 @@
     state.legend = (doc.legend && typeof doc.legend === 'object') ? deepClone(doc.legend) : null;
     state.cardFields = (doc.cardFields && typeof doc.cardFields === 'object') ? deepClone(doc.cardFields) : null;
     state.edgeFilter = (doc.edgeFilter && typeof doc.edgeFilter === 'object') ? deepClone(doc.edgeFilter) : null;
+    state.trails = Array.isArray(doc.trails) ? deepClone(doc.trails) : [];
+    state.patterns = Array.isArray(doc.patterns) ? deepClone(doc.patterns) : [];
+    state.focusQuestion = doc.focusQuestion !== undefined ? deepClone(doc.focusQuestion) : null;
     return true;
   }
 
