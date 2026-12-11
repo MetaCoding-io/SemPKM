@@ -9,10 +9,10 @@
 | Metric | Value | Notes |
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
-| **Platform Version & Releases** | **v2.7.0** (last tag: `v2.6`, GH Releases: `0`, next PR: `bump=minor`) | Cut annotated tag v2.7.0 & publish first GitHub Release on next develop -> main promotion (v3.0.0 reserved for Spatial Canvas v3.0 + Adaptive UI) |
+| **Platform Version & Releases** | **v2.7.0** (last tag: `v2.6`, GH Releases: `0`, next PR: `bump=patch`) | Cut annotated tag v2.7.0 & publish first GitHub Release on next develop -> main promotion (v3.0.0 reserved for Spatial Canvas v3.0 + Adaptive UI) |
 | **Active Backlog Items** | **12** open · **0** in progress · **92** done | P0: 0, P1: 2, P2: 1, P3: 9 |
 | **Tracked Open GitHub Issues** | **0** | Just-in-time issues opened when dispatching unfiled items |
-| **TOUR.md Walkthrough** | **64 / 204** (31%) | 140 unchecked across remaining sections |
+| **TOUR.md Walkthrough** | **60 / 204** (29%) | 144 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
 | **Last Synced** | `2026-12-11` | Integration: `develop` · Prod: `main` |
 
@@ -168,8 +168,8 @@ _No active items._
 | Section | Done | Open | Progress |
 |---|---:|---:|---:|
 | Pre-flight | 0 | 4 | 0% |
-| 1. Mental Model Management | 11 | 2 | 85% |
-| 2. Object CRUD | 14 | 4 | 78% |
+| 1. Mental Model Management | 8 | 5 | 62% |
+| 2. Object CRUD | 13 | 5 | 72% |
 | 3. Workspace & Navigation | 14 | 8 | 64% |
 | 4. Views & Data Browsing | 11 | 6 | 65% |
 | 5. Business Planning Renderers | 5 | 3 | 62% |
