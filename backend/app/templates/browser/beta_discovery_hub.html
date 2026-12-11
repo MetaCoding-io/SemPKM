@@ -1,0 +1,688 @@
+{% extends "base.html" %}
+{% block page_css %}
+<link rel="stylesheet" href="{{ 'workspace.css' | asset_url }}">
+{% endblock %}
+{% block title %}Beta Customer Discovery Hub — SemPKM{% endblock %}
+
+{% block content %}
+<style>
+  .bd-hub {
+    max-width: 1140px;
+    margin: 0 auto;
+    padding: 1.5rem;
+    color: var(--color-text);
+  }
+  .bd-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .bd-title {
+    margin: 0 0 0.25rem 0;
+    font-size: 1.4rem;
+  }
+  .bd-subtitle {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 0.9rem;
+  }
+  .bd-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .bd-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: var(--color-surface-recessed);
+    border: 1px solid var(--color-border);
+    color: var(--color-text);
+  }
+  .bd-pill--success {
+    background: var(--color-success-bg);
+    border-color: var(--color-success-border);
+    color: var(--color-success-text);
+  }
+  .bd-pill--warning {
+    background: var(--color-warning-bg);
+    border-color: var(--color-warning-border);
+    color: var(--color-warning-text);
+  }
+  .bd-pill--info {
+    background: var(--color-info-bg);
+    border-color: var(--color-info-border);
+    color: var(--color-info-text);
+  }
+  .bd-banner {
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    margin-bottom: 1rem;
+    font-size: 0.9rem;
+  }
+  .bd-banner--success {
+    background: var(--color-success-bg);
+    border: 1px solid var(--color-success-border);
+    color: var(--color-success-text);
+  }
+  .bd-banner--error {
+    background: var(--color-error-bg);
+    border: 1px solid var(--color-error-border);
+    color: var(--color-error-text);
+  }
+  .bd-panel {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.25rem;
+  }
+  .bd-panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+  }
+  .bd-panel-title {
+    margin: 0;
+    font-size: 1.02rem;
+    font-weight: 600;
+  }
+  .bd-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+    margin-bottom: 1.25rem;
+  }
+  .bd-funnel {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.65rem;
+    margin-top: 0.75rem;
+  }
+  .bd-funnel-step {
+    background: var(--color-surface-raised);
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    padding: 0.65rem 0.75rem;
+    text-align: center;
+  }
+  .bd-funnel-count {
+    font-size: 1.35rem;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  .bd-funnel-label {
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-top: 0.2rem;
+  }
+  .bd-progress-track {
+    width: 100%;
+    height: 10px;
+    border-radius: 999px;
+    background: var(--color-surface-recessed);
+    border: 1px solid var(--color-border);
+    overflow: hidden;
+    margin: 0.5rem 0;
+  }
+  .bd-progress-fill {
+    height: 100%;
+    background: var(--color-accent);
+  }
+  .bd-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+  .bd-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+  .bd-field--full {
+    grid-column: 1 / -1;
+  }
+  .bd-field label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+  }
+  .bd-input,
+  .bd-select,
+  .bd-textarea {
+    padding: 0.45rem 0.65rem;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: 0.88rem;
+  }
+  .bd-textarea {
+    width: 100%;
+    min-height: 68px;
+    resize: vertical;
+  }
+  .bd-chip-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.2rem;
+  }
+  .bd-chip {
+    position: relative;
+    display: inline-flex;
+  }
+  .bd-chip input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+  }
+  .bd-chip-label {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    background: var(--color-surface-recessed);
+    border: 1px solid var(--color-border);
+    color: var(--color-text);
+    cursor: pointer;
+    user-select: none;
+  }
+  .bd-chip input:checked + .bd-chip-label {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+  .bd-chip input:focus-visible + .bd-chip-label {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  .bd-table-wrap {
+    overflow-x: auto;
+  }
+  .bd-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+  }
+  .bd-table th,
+  .bd-table td {
+    text-align: left;
+    padding: 0.55rem 0.65rem;
+    border-bottom: 1px solid var(--color-border);
+    vertical-align: top;
+  }
+  .bd-table th {
+    font-size: 0.76rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-text-muted);
+  }
+  .bd-inline-form {
+    display: flex;
+    gap: 0.4rem;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .bd-card-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  .bd-card {
+    background: var(--color-surface-raised);
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    padding: 0.75rem 0.95rem;
+  }
+  .bd-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    font-size: 0.8rem;
+    color: var(--color-text-muted);
+    margin-bottom: 0.4rem;
+  }
+  .bd-quote {
+    border-left: 3px solid var(--color-accent);
+    padding: 0.4rem 0.7rem;
+    margin: 0.45rem 0;
+    background: var(--color-surface);
+    border-radius: 0 6px 6px 0;
+    font-size: 0.86rem;
+  }
+  .bd-criteria-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+  }
+  @media (max-width: 900px) {
+    .bd-grid-2,
+    .bd-funnel {
+      grid-template-columns: 1fr;
+    }
+    .bd-form-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<div id="beta-discovery-hub"
+     class="bd-hub"
+     data-testid="beta-discovery-hub">
+
+  <div class="bd-header">
+    <div>
+      <h2 class="bd-title">Beta Customer Discovery &amp; Cohort Hub</h2>
+      <p class="bd-subtitle">
+        Wave 1 beachhead validation against the {{ corpus.total_discussions }}-discussion PKM complaint corpus in <code>{{ summary.graph_iri }}</code>.
+      </p>
+    </div>
+    <div class="bd-header-actions">
+      <span class="bd-pill {% if summary.validation.target_met %}bd-pill--success{% else %}bd-pill--info{% endif %}"
+            data-testid="discovery-wave1-progress">
+        Wave 1 Interviews: {{ summary.validation.wave1_interviews_completed }} / {{ summary.validation.wave1_interview_target }}
+      </span>
+      <span class="bd-pill" data-testid="discovery-total-participants">
+        Participants: {{ summary.total_participants }}
+      </span>
+      <span class="bd-pill" data-testid="discovery-avg-evidence">
+        Avg Evidence: {{ summary.validation.average_evidence_score }}/5
+      </span>
+      <a href="/browser/hypothesis/docs-feedback"
+         class="btn btn-sm btn-secondary"
+         data-testid="discovery-docs-feedback-link">
+        Docs Feedback Triage ({{ summary.docs_feedback_summary.open_cluster_count }} open)
+      </a>
+    </div>
+  </div>
+
+  {% if discovery_status %}
+  <div class="bd-banner bd-banner--success" role="status" data-testid="discovery-status-banner">
+    {{ discovery_status }}
+  </div>
+  {% endif %}
+  {% if discovery_error %}
+  <div class="bd-banner bd-banner--error" role="alert" data-testid="discovery-error-banner">
+    {{ discovery_error }}
+  </div>
+  {% endif %}
+
+  <section class="bd-panel" data-testid="discovery-validation-panel">
+    <div class="bd-panel-head">
+      <h3 class="bd-panel-title">Wave 1 Validation Progress &amp; Cohort Funnel</h3>
+      <span class="bd-subtitle">
+        {{ summary.validation.progress_pct }}% toward Wave 1 target ({{ summary.validation.wave1_interview_target }} interviews)
+      </span>
+    </div>
+    <div class="bd-progress-track" aria-label="Wave 1 interview progress">
+      <div class="bd-progress-fill" style="width: {{ summary.validation.progress_pct }}%;"></div>
+    </div>
+    <div class="bd-criteria-row">
+      <span class="bd-pill {% if summary.validation.criteria.five_wave1_interviews %}bd-pill--success{% endif %}">
+        5 Wave-1 Interviews: {{ 'Met' if summary.validation.criteria.five_wave1_interviews else 'In Progress' }}
+      </span>
+      <span class="bd-pill {% if summary.validation.criteria.avg_evidence_ge_3_5 %}bd-pill--success{% endif %}">
+        Avg Evidence &ge; 3.5: {{ summary.validation.average_evidence_score }}
+      </span>
+      <span class="bd-pill {% if summary.validation.criteria.has_counter_signal_simplifier %}bd-pill--success{% endif %}">
+        Simplifier Counter-Signal: {{ 'Included' if summary.validation.criteria.has_counter_signal_simplifier else 'Needed' }}
+      </span>
+      <span class="bd-pill {% if summary.validation.criteria.has_active_beta_testers %}bd-pill--success{% endif %}">
+        Active Beta Testers: {{ summary.funnel.active_beta + summary.funnel.graduated }}
+      </span>
+    </div>
+    <div class="bd-funnel" data-testid="discovery-funnel">
+      {% for st in valid_stages %}
+      <div class="bd-funnel-step" data-stage="{{ st }}">
+        <div class="bd-funnel-count" data-testid="funnel-count-{{ st }}">{{ summary.funnel[st] }}</div>
+        <div class="bd-funnel-label">{{ st.replace('_', ' ') }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <div class="bd-grid-2">
+    <section class="bd-panel">
+      <div class="bd-panel-head">
+        <h3 class="bd-panel-title">Add Beta Cohort Participant</h3>
+      </div>
+      <form hx-post="/browser/hypothesis/discovery/participants"
+            hx-target="#beta-discovery-hub"
+            hx-swap="outerHTML"
+            data-testid="discovery-participant-form">
+        <div class="bd-form-grid">
+          <div class="bd-field">
+            <label for="bd-p-handle">Handle</label>
+            <input id="bd-p-handle" type="text" name="handle" class="bd-input" placeholder="e.g. ChuckHaas" required>
+          </div>
+          <div class="bd-field">
+            <label for="bd-p-channel">Channel</label>
+            <input id="bd-p-channel" type="text" name="channel" class="bd-input" value="Obsidian Forum" placeholder="Reddit, Forum, Docs Feedback">
+          </div>
+          <div class="bd-field">
+            <label for="bd-p-wave">Cohort Wave</label>
+            <input id="bd-p-wave" type="text" name="cohort_wave" class="bd-input" value="wave-1">
+          </div>
+          <div class="bd-field">
+            <label for="bd-p-stage">Pipeline Stage</label>
+            <select id="bd-p-stage" name="stage" class="bd-select">
+              {% for st in valid_stages %}
+              <option value="{{ st }}">{{ st }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="bd-field bd-field--full">
+            <label for="bd-p-tools">Primary Tools (comma-separated)</label>
+            <input id="bd-p-tools" type="text" name="primary_tools" class="bd-input" placeholder="Obsidian, Dataview, Bases">
+          </div>
+          <div class="bd-field bd-field--full">
+            <label for="bd-p-webid">Docs Feedback WebID / Hypothes.is Account (optional)</label>
+            <input id="bd-p-webid" type="text" name="doc_feedback_webid" class="bd-input" placeholder="acct:alice@hypothes.is or https://.../users/alice#me">
+          </div>
+          <div class="bd-field bd-field--full">
+            <label>Initial Complaint Tags</label>
+            <div class="bd-chip-group">
+              {% for tag in canonical_tags %}
+              <label class="bd-chip">
+                <input type="checkbox" name="complaint_tags" value="{{ tag }}">
+                <span class="bd-chip-label">{{ tag }}</span>
+              </label>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="bd-field bd-field--full">
+            <label for="bd-p-notes">Recruiting Context / Notes</label>
+            <textarea id="bd-p-notes" name="notes" class="bd-textarea" placeholder="Outreach context, counter-signal status, or domain notes..."></textarea>
+          </div>
+        </div>
+        <div style="margin-top: 0.75rem;">
+          <button type="submit" class="btn btn-sm btn-primary" data-testid="discovery-participant-submit">
+            Add Participant
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <section class="bd-panel">
+      <div class="bd-panel-head">
+        <h3 class="bd-panel-title">Capture Discovery Interview Notes</h3>
+      </div>
+      <form hx-post="/browser/hypothesis/discovery/interviews"
+            hx-target="#beta-discovery-hub"
+            hx-swap="outerHTML"
+            data-testid="discovery-interview-form">
+        <div class="bd-form-grid">
+          <div class="bd-field">
+            <label for="bd-i-participant">Participant</label>
+            <select id="bd-i-participant" name="participant_id" class="bd-select" required>
+              <option value="">Select participant…</option>
+              {% for p in all_participants %}
+              <option value="{{ p.id }}">{{ p.handle }} ({{ p.stage }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="bd-field">
+            <label for="bd-i-date">Interview Date</label>
+            <input id="bd-i-date" type="date" name="date" class="bd-input" value="2026-12-11" required>
+          </div>
+          <div class="bd-field">
+            <label for="bd-i-score">Evidence Score (1–5)</label>
+            <select id="bd-i-score" name="evidence_score" class="bd-select" required>
+              <option value="5">5 — Strong behavioral proof (built scripts/migrated)</option>
+              <option value="4" selected>4 — Concrete recent pain &amp; workaround</option>
+              <option value="3">3 — Moderate / recurring annoyance</option>
+              <option value="2">2 — Weak / abstract preference</option>
+              <option value="1">1 — Counter-signal / no need for structure</option>
+            </select>
+          </div>
+          <div class="bd-field">
+            <label for="bd-i-resonance">Message Resonance</label>
+            <input id="bd-i-resonance" type="text" name="message_resonance" class="bd-input" placeholder="e.g. Schema A: strong; VFS E: essential">
+          </div>
+          <div class="bd-field bd-field--full">
+            <label>Observed Pain Taxonomy Tags</label>
+            <div class="bd-chip-group">
+              {% for tag in canonical_tags %}
+              <label class="bd-chip" data-testid="interview-pain-tag-chip" data-tag="{{ tag }}">
+                <input type="checkbox" name="pain_tags" value="{{ tag }}">
+                <span class="bd-chip-label">{{ tag }}</span>
+              </label>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="bd-field bd-field--full">
+            <label for="bd-i-quotes">Key Verbatim Quotes</label>
+            <textarea id="bd-i-quotes" name="key_quotes" class="bd-textarea" placeholder="Exact participant phrases worth preserving..."></textarea>
+          </div>
+          <div class="bd-field bd-field--full">
+            <label for="bd-i-followup">Follow-Up Action</label>
+            <input id="bd-i-followup" type="text" name="follow_up_action" class="bd-input" placeholder="e.g. Invite to active_beta with sample vault import">
+          </div>
+        </div>
+        <div style="margin-top: 0.75rem;">
+          <button type="submit" class="btn btn-sm btn-primary" data-testid="discovery-interview-submit">
+            Save Interview Note
+          </button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <section class="bd-panel" data-testid="discovery-cohort-section">
+    <div class="bd-panel-head">
+      <h3 class="bd-panel-title">Cohort Pipeline</h3>
+      <form hx-get="/browser/hypothesis/discovery"
+            hx-target="#beta-discovery-hub"
+            hx-swap="outerHTML"
+            class="bd-inline-form"
+            data-testid="discovery-filter-form">
+        <select name="stage" class="bd-select" aria-label="Filter by stage">
+          <option value="">All stages</option>
+          {% for st in valid_stages %}
+          <option value="{{ st }}"{% if stage_filter == st %} selected{% endif %}>{{ st }}</option>
+          {% endfor %}
+        </select>
+        <input type="text" name="cohort_wave" value="{{ wave_filter }}" placeholder="Wave (e.g. wave-1)" class="bd-input">
+        <button type="submit" class="btn btn-sm btn-secondary">Filter</button>
+      </form>
+    </div>
+
+    {% if participants %}
+    <div class="bd-table-wrap">
+      <table class="bd-table" data-testid="discovery-cohort-table">
+        <thead>
+          <tr>
+            <th>Handle</th>
+            <th>Channel / Wave</th>
+            <th>Stage</th>
+            <th>Primary Tools</th>
+            <th>Complaint Tags</th>
+            <th>Docs Feedback Link</th>
+            <th>Interviews</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in participants %}
+          <tr data-testid="discovery-participant-row" data-participant-id="{{ p.id }}" data-handle="{{ p.handle }}">
+            <td><strong>{{ p.handle }}</strong>{% if p.notes %}<div class="bd-subtitle">{{ p.notes | truncate(80, true, '…') }}</div>{% endif %}</td>
+            <td>{{ p.channel }}<div class="bd-subtitle">{{ p.cohort_wave }}</div></td>
+            <td>
+              <form hx-post="/browser/hypothesis/discovery/participants/{{ p.id }}/stage"
+                    hx-target="#beta-discovery-hub"
+                    hx-swap="outerHTML"
+                    class="bd-inline-form"
+                    data-testid="participant-stage-form">
+                <select name="stage" class="bd-select" aria-label="Stage for {{ p.handle }}">
+                  {% for st in valid_stages %}
+                  <option value="{{ st }}"{% if p.stage == st %} selected{% endif %}>{{ st }}</option>
+                  {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-sm btn-secondary" data-testid="participant-stage-submit">Update</button>
+              </form>
+            </td>
+            <td>{{ p.primary_tools | join(', ') if p.primary_tools else '—' }}</td>
+            <td>
+              <div class="bd-chip-group">
+                {% for tag in p.complaint_tags %}
+                <span class="bd-pill">{{ tag }}</span>
+                {% endfor %}
+              </div>
+            </td>
+            <td>
+              {% if p.doc_feedback_webid %}
+              <code>{{ p.doc_feedback_webid }}</code>
+              {% else %}
+              <span class="bd-subtitle">Not linked</span>
+              {% endif %}
+            </td>
+            <td><span class="bd-pill">{{ p.interview_count }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="bd-subtitle" data-testid="discovery-cohort-empty">
+      No beta cohort participants recorded yet.
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="bd-panel" data-testid="discovery-corpus-comparison">
+    <div class="bd-panel-head">
+      <h3 class="bd-panel-title">Corpus Comparison &amp; Evidence-Weighted Pain Taxonomy</h3>
+      <span class="bd-subtitle">Source: {{ corpus.source }} ({{ corpus.total_discussions }} coded discussions)</span>
+    </div>
+    <p class="bd-subtitle" style="margin-bottom: 0.75rem;">
+      {{ corpus.purposive_note }}
+    </p>
+    <div class="bd-table-wrap">
+      <table class="bd-table">
+        <thead>
+          <tr>
+            <th>Canonical Tag</th>
+            <th>Corpus Count</th>
+            <th>Primary Code</th>
+            <th>Interview Weighted Score</th>
+            <th>Mentions</th>
+            <th>Positioning Hypothesis</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in summary.top_pain_tags %}
+          <tr data-testid="taxonomy-row" data-tag="{{ row.tag }}">
+            <td><strong>{{ row.tag }}</strong></td>
+            <td>{{ row.corpus_count }}</td>
+            <td>{{ row.primary_count }}</td>
+            <td><span class="bd-pill {% if row.weighted_score > 0 %}bd-pill--info{% endif %}" data-testid="taxonomy-weighted-score">{{ row.weighted_score }}</span></td>
+            <td>{{ row.interview_count }}</td>
+            <td>{{ row.positioning_hypothesis }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="bd-grid-2">
+    <section class="bd-panel" data-testid="discovery-interviews-list">
+      <div class="bd-panel-head">
+        <h3 class="bd-panel-title">Recorded Discovery Interviews ({{ interviews | length }})</h3>
+      </div>
+      {% if interviews %}
+      <div class="bd-card-list">
+        {% for iv in interviews %}
+        <article class="bd-card" data-testid="discovery-interview-card" data-interview-id="{{ iv.id }}">
+          <div class="bd-card-meta">
+            <strong>{{ iv.participant_handle or iv.participant_id }}</strong>
+            <span>{{ iv.date }}</span>
+            <span class="bd-pill {% if iv.evidence_score >= 4 %}bd-pill--success{% elif iv.evidence_score <= 2 %}bd-pill--warning{% else %}bd-pill--info{% endif %}"
+                  data-testid="interview-evidence-badge">
+              Evidence: {{ iv.evidence_score }}/5
+            </span>
+          </div>
+          {% if iv.pain_tags %}
+          <div class="bd-chip-group" style="margin-bottom: 0.45rem;">
+            {% for tag in iv.pain_tags %}
+            <span class="bd-pill">{{ tag }}</span>
+            {% endfor %}
+          </div>
+          {% endif %}
+          {% if iv.key_quotes %}
+          <blockquote class="bd-quote">{{ iv.key_quotes }}</blockquote>
+          {% endif %}
+          {% if iv.message_resonance %}
+          <div class="bd-subtitle"><strong>Resonance:</strong> {{ iv.message_resonance }}</div>
+          {% endif %}
+          {% if iv.follow_up_action %}
+          <div class="bd-subtitle"><strong>Follow-up:</strong> {{ iv.follow_up_action }}</div>
+          {% endif %}
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="bd-subtitle" data-testid="discovery-interviews-empty">
+        No interviews recorded yet. Capture your first Wave 1 interview note above.
+      </div>
+      {% endif %}
+    </section>
+
+    <section class="bd-panel" data-testid="discovery-docs-clusters-panel">
+      <div class="bd-panel-head">
+        <h3 class="bd-panel-title">Live Docs Feedback Confusion Clusters</h3>
+        <a href="/browser/hypothesis/docs-feedback" class="btn btn-sm btn-secondary">
+          Open Triage Dashboard &rarr;
+        </a>
+      </div>
+      <div class="bd-criteria-row" style="margin-top: 0; margin-bottom: 0.75rem;">
+        <span class="bd-pill">Open: {{ summary.docs_feedback_summary.open_cluster_count }}</span>
+        <span class="bd-pill">Active: {{ summary.docs_feedback_summary.active_cluster_count }}</span>
+        <span class="bd-pill">Total Annotations: {{ summary.docs_feedback_summary.total_annotations }}</span>
+        <span class="bd-pill">Cohort Cross-Linked: {{ summary.docs_feedback_summary.matched_participant_count }}</span>
+      </div>
+      {% if summary.docs_feedback_summary.open_clusters %}
+      <div class="bd-card-list">
+        {% for c in summary.docs_feedback_summary.open_clusters %}
+        <article class="bd-card" data-testid="discovery-docs-cluster-item" data-cluster-id="{{ c.cluster_id }}">
+          <div class="bd-card-meta">
+            <a href="/guide/{{ c.doc_slug }}"><strong>{{ c.doc_slug }}</strong></a>
+            <span>&mdash; {{ c.heading }}</span>
+            <span class="bd-pill">{{ c.reporter_count }} reporter{{ 's' if c.reporter_count != 1 else '' }}</span>
+            <span class="bd-pill">{{ c.status }}</span>
+          </div>
+          {% if c.sample_quote %}
+          <blockquote class="bd-quote">{{ c.sample_quote }}</blockquote>
+          {% endif %}
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="bd-subtitle" data-testid="discovery-docs-clusters-empty">
+        No open documentation confusion clusters yet. Beta testers can opt in via <a href="/browser/hypothesis/docs-feedback">Docs Feedback Triage</a>.
+      </div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}
