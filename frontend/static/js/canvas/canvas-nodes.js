@@ -100,6 +100,47 @@
     }
   }
 
+  function applyCraftNodeState(article, node) {
+    if (!article || !node) return;
+    if (article.style) {
+      if (typeof node.zIndex === 'number' && isFinite(node.zIndex) && node.zIndex !== 0) {
+        article.style.zIndex = String(Math.round(node.zIndex));
+      } else {
+        article.style.zIndex = '';
+      }
+    }
+    if (article.classList) {
+      article.classList.toggle('is-locked', !!node.locked);
+      article.classList.toggle('is-grouped', !!node.groupId);
+    }
+    if (article.setAttribute && article.removeAttribute) {
+      if (node.locked) article.setAttribute('data-locked', 'true');
+      else article.removeAttribute('data-locked');
+      if (node.groupId) article.setAttribute('data-group-id', String(node.groupId));
+      else article.removeAttribute('data-group-id');
+    }
+    var header = article.querySelector ? article.querySelector('.spatial-node-header') : null;
+    if (header) {
+      var lockBadge = header.querySelector('.spatial-node-lock-badge');
+      if (node.locked) {
+        if (!lockBadge) {
+          lockBadge = document.createElement('span');
+          lockBadge.className = 'spatial-node-lock-badge';
+          lockBadge.setAttribute('title', 'Locked');
+          lockBadge.textContent = '\ud83d\udd12';
+          var titleEl = header.querySelector('.spatial-node-title');
+          if (titleEl && titleEl.nextSibling) {
+            header.insertBefore(lockBadge, titleEl.nextSibling);
+          } else {
+            header.appendChild(lockBadge);
+          }
+        }
+      } else if (lockBadge && lockBadge.parentNode) {
+        lockBadge.parentNode.removeChild(lockBadge);
+      }
+    }
+  }
+
   function isSafeMediaUrl(url) {
     if (!url || typeof url !== 'string') return false;
     var trimmed = url.trim();
@@ -182,31 +223,46 @@
   }
 
   function getHiddenNodeIdsSafe(state) {
+    var hidden = new Set();
     var mmMod = getMindmapMod();
     if (mmMod && typeof mmMod.getHiddenNodeIds === 'function') {
       try {
         var set = mmMod.getHiddenNodeIds(state);
-        if (set && typeof set.has === 'function') return set;
-      } catch (_) {}
-    }
-    var hidden = new Set();
-    var nodes = state.nodes || [];
-    var byId = Object.create(null);
-    for (var i = 0; i < nodes.length; i++) byId[nodes[i].id] = nodes[i];
-    for (var j = 0; j < nodes.length; j++) {
-      var cur = nodes[j];
-      var seen = Object.create(null);
-      var pid = cur.parentId;
-      while (pid && !seen[pid]) {
-        seen[pid] = true;
-        var parent = byId[pid];
-        if (!parent) break;
-        if (parent.collapsed) {
-          hidden.add(cur.id);
-          break;
+        if (set && typeof set.forEach === 'function') {
+          set.forEach(function (id) { hidden.add(id); });
         }
-        pid = parent.parentId;
+      } catch (_) {}
+    } else {
+      var nodes = state.nodes || [];
+      var byId = Object.create(null);
+      for (var i = 0; i < nodes.length; i++) byId[nodes[i].id] = nodes[i];
+      for (var j = 0; j < nodes.length; j++) {
+        var cur = nodes[j];
+        var seen = Object.create(null);
+        var pid = cur.parentId;
+        while (pid && !seen[pid]) {
+          seen[pid] = true;
+          var parent = byId[pid];
+          if (!parent) break;
+          if (parent.collapsed) {
+            hidden.add(cur.id);
+            break;
+          }
+          pid = parent.parentId;
+        }
       }
+    }
+
+    var framesMod = (root && root.SemPKMCanvasFrames)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.frames)
+      || null;
+    if (framesMod && typeof framesMod.getCollapsedFrameHiddenNodeIds === 'function') {
+      try {
+        var fSet = framesMod.getCollapsedFrameHiddenNodeIds(state);
+        if (fSet && typeof fSet.forEach === 'function') {
+          fSet.forEach(function (id) { hidden.add(id); });
+        }
+      } catch (_) {}
     }
     return hidden;
   }
@@ -843,6 +899,7 @@
     article.classList.toggle('is-multi-selected', isMultiSelected);
     article.classList.toggle('spatial-convo-streaming', isStreaming);
     applyNodeColorStyling(article, node, opts.deps);
+    applyCraftNodeState(article, node);
     if (article.setAttribute) {
       article.setAttribute('data-node-type', 'ai-convo');
       article.setAttribute('data-storage', 'ephemeral');
@@ -923,6 +980,7 @@
     article.classList.toggle('spatial-node-selected', isSelected);
     article.classList.toggle('is-multi-selected', isMultiSelected);
     applyNodeColorStyling(article, node, opts.deps);
+    applyCraftNodeState(article, node);
     if (article.setAttribute) {
       article.setAttribute('data-node-type', 'portal');
       article.setAttribute('data-storage', 'ephemeral');
@@ -978,6 +1036,7 @@
     article.classList.toggle('spatial-node-selected', isSelected);
     article.classList.toggle('is-multi-selected', isMultiSelected);
     applyNodeColorStyling(article, node, opts.deps);
+    applyCraftNodeState(article, node);
     if (article.setAttribute) {
       article.setAttribute('data-node-type', 'htmx-embed');
       article.setAttribute('data-storage', node.storage || 'ephemeral');
@@ -1087,6 +1146,7 @@
       }
     }
     applyNodeColorStyling(article, node, opts.deps);
+    applyCraftNodeState(article, node);
 
     var chevronBtn = article.querySelector('.spatial-node-chevron');
     if (chevronBtn) chevronBtn.classList.toggle('is-open', isOpen);
@@ -1358,7 +1418,7 @@
     }
     state.wikiLinkTitleMap = nextWikiMap;
 
-    // Compute collapsed branch descendants to hide cleanly
+    // Compute collapsed branch descendants + collapsed frame children to hide cleanly
     var hiddenIds = getHiddenNodeIdsSafe(state);
     var resizeObserver = ensureNodeResizeObserver(state, deps);
     var onFlipSettled = (deps && deps.edges && typeof deps.edges.scheduleEdgeUpdate === 'function')
@@ -1368,14 +1428,72 @@
       }
       : null;
 
-    // Track active regular node IDs for orphan pruning
+    var CULL_NODE_THRESHOLD = 40;
+    var cullingActive = (state.cullingEnabled === true)
+      || (state.cullingEnabled !== false && ((state.nodes && state.nodes.length > CULL_NODE_THRESHOLD) || !!state.forceCulling));
+    var vpWorld = null;
+    if (cullingActive && state.viewport) {
+      var scale = (typeof state.scale === 'number' && state.scale > 0) ? state.scale : 1;
+      var vpRect = state.viewport.getBoundingClientRect
+        ? state.viewport.getBoundingClientRect()
+        : { width: 900, height: 600 };
+      var vw = vpRect.width > 0 ? vpRect.width : 900;
+      var vh = vpRect.height > 0 ? vpRect.height : 600;
+      var pad = Math.max(240, 240 / Math.max(0.2, scale));
+      vpWorld = {
+        minX: (-state.translateX / scale) - pad,
+        minY: (-state.translateY / scale) - pad,
+        maxX: ((-state.translateX + vw) / scale) + pad,
+        maxY: ((-state.translateY + vh) / scale) + pad,
+      };
+    }
+
+    function isNodeMustMount(n) {
+      if (!n) return false;
+      if (state.selectedNodeId === n.id || state.editingNodeId === n.id || state.nodeDragId === n.id || state.resizingNodeId === n.id) {
+        return true;
+      }
+      if (state.selectedNodeIds && state.selectedNodeIds.has(n.id)) return true;
+      if (!vpWorld) return true;
+      var sizeCache = state.nodeSizeCache || {};
+      var cached = sizeCache[n.id];
+      var nw = (n.width !== undefined && n.width !== null) ? Number(n.width) : (cached ? cached.w : 260);
+      var nh = (n.height !== undefined && n.height !== null) ? Number(n.height) : (cached ? cached.h : 160);
+      var nx = Number(n.x || 0);
+      var ny = Number(n.y || 0);
+      return !(nx + nw < vpWorld.minX || nx > vpWorld.maxX || ny + nh < vpWorld.minY || ny > vpWorld.maxY);
+    }
+
+    // Track active visible regular node IDs for orphan + off-screen culling
     var activeRegularIds = {};
+    var totalRegularCount = 0;
+    var mountedRegularCount = 0;
+    var culledRegularCount = 0;
+    if (!state.nodeSizeCache) state.nodeSizeCache = {};
+
     for (var i = 0; i < state.nodes.length; i++) {
       var node = state.nodes[i];
       if (node.nodeType === 'embed') continue;
-      activeRegularIds[node.id] = true;
+      totalRegularCount++;
 
       var existingEl = state.nodeElements.get(node.id);
+      if (cullingActive && !isNodeMustMount(node)) {
+        culledRegularCount++;
+        if (existingEl) {
+          if (existingEl.offsetWidth && existingEl.offsetHeight) {
+            state.nodeSizeCache[node.id] = { w: existingEl.offsetWidth, h: existingEl.offsetHeight };
+          }
+          cancelFlipPending(state, node.id);
+          unobserveNodeElement(state, existingEl);
+          if (existingEl.parentNode) existingEl.parentNode.removeChild(existingEl);
+          state.nodeElements.delete(node.id);
+        }
+        continue;
+      }
+
+      activeRegularIds[node.id] = true;
+      mountedRegularCount++;
+
       var desiredKind = getNodeRenderKind(node);
       var isNew = false;
       if (!existingEl || existingEl.parentNode !== state.layer || (existingEl.dataset && existingEl.dataset.renderKind && existingEl.dataset.renderKind !== desiredKind)) {
@@ -1401,9 +1519,19 @@
         convoCallbacks: options && options.convoCallbacks ? options.convoCallbacks : null,
         portalCallbacks: options && options.portalCallbacks ? options.portalCallbacks : null,
       });
+      if (existingEl.offsetWidth && existingEl.offsetHeight) {
+        state.nodeSizeCache[node.id] = { w: existingEl.offsetWidth, h: existingEl.offsetHeight };
+      }
     }
 
-    // Remove orphaned regular node DOM elements tracked in nodeElements
+    if (!state.cullingStats) state.cullingStats = {};
+    state.cullingStats.enabled = cullingActive;
+    state.cullingStats.totalNodes = totalRegularCount;
+    state.cullingStats.mountedNodes = mountedRegularCount;
+    state.cullingStats.visibleNodes = mountedRegularCount;
+    state.cullingStats.culledNodes = culledRegularCount;
+
+    // Remove orphaned or culled regular node DOM elements tracked in nodeElements
     state.nodeElements.forEach(function (el, id) {
       if (!activeRegularIds[id]) {
         cancelFlipPending(state, id);
@@ -1447,6 +1575,23 @@
     }
   }
 
+  function scheduleViewportCulling(state, deps) {
+    if (!state || !state.mounted) return;
+    var CULL_NODE_THRESHOLD = 40;
+    var cullingActive = (state.cullingEnabled === true)
+      || (state.cullingEnabled !== false && ((state.nodes && state.nodes.length > CULL_NODE_THRESHOLD) || !!state.forceCulling));
+    if (!cullingActive) return;
+    if (state.cullingRafId !== null) return;
+    var raf = typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame
+      : function (cb) { return setTimeout(cb, 0); };
+    state.cullingRafId = raf(function () {
+      state.cullingRafId = null;
+      if (!state.mounted) return;
+      renderAll(state, deps, state._lastRenderOpts || {});
+    });
+  }
+
   var api = {
     WIKILINK_RE: WIKILINK_RE,
     FLIP_SAFETY_MS: FLIP_SAFETY_MS,
@@ -1468,6 +1613,7 @@
     updateNodePositionFast: updateNodePositionFast,
     updateNodeSizeFast: updateNodeSizeFast,
     renderAll: renderAll,
+    scheduleViewportCulling: scheduleViewportCulling,
   };
 
   root.__SemPKMCanvasModules = root.__SemPKMCanvasModules || {};

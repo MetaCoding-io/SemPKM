@@ -33,6 +33,10 @@ The toolbar spans the top of the canvas tab:
 | **AI Convo** | Create a new **AI Convo Note** (`✨ AI Convo` / `/convo`). |
 | **Frame** | Open the **New Smart Frame** popover (`Group`, `SPARQL Pull`, or `Drop-to-Assert`). |
 | **Tidy** | Auto-arrange ephemeral mind-map trees into a clean horizontal hierarchy without moving RDF cards or Smart Frames. |
+| **Arrange** | Align (`left`/`center`/`right`/`top`/`middle`/`bottom`), distribute (`horizontal`/`vertical`), **Tidy Selection**, `zIndex` ordering, lock/unlock, and `Ctrl+G` grouping. |
+| **Find** | Open the in-canvas Find bar (`Ctrl+F` / `Cmd+F`) to match card titles and bodies, step Next/Prev, and zoom to selection. |
+| **Outline** | Toggle the floating Outline panel listing all frames (including nested frames) and cards for instant jump navigation. |
+| **Shelf** | Toggle the **Cross-Canvas Shelf** drawer to stage cards and place copies across different canvas sessions. |
 | **Macro / Meso / Micro** | Jump directly to the **Macro** (`42%`), **Meso** (`75%`), or **Micro** (`105%`) semantic zoom tier. |
 | **Minimap toggle** | Show or hide the floating interactive SVG minimap. |
 | **`-` / `100%` / `+`** | Zoom out, inspect the current zoom percentage, or zoom in (30%–250%). |
@@ -326,6 +330,40 @@ Every time you create, save, rename, or import a canvas session, SemPKM synchron
 - Backlinks: `urn:sempkm:referencesObject <object_iri>` for every RDF object currently placed on the canvas
 
 Deleting a canvas session cleans up its RDF triples automatically. Because canvases participate in the knowledge graph directly, any object placed on a canvas automatically surfaces that canvas under **Inbound Relations** in the right-hand Details panel and is queryable via SPARQL.
+
+---
+
+## Spatial Canvas v3.0 Craft
+
+Spatial Canvas v3.0 Craft brings studio-grade canvas ergonomics across edges, clipboard workflows, alignment, frames, navigation, and scale:
+
+### Selectable, Routable & Editable Edges
+
+- **Click-to-select edges:** Every edge renders a wide transparent hit-test path (`stroke-width >= 16`) so edges can be selected cleanly (`selectedEdgeIds`) even on curved or zoomed-out boards.
+- **Routing modes & draggable waypoints:** Switch any edge per-edge between **Curved**, **Straight**, and **Elbow** (orthogonal) routing via right-click context menu. Drag the midpoint `+` handle to add waypoints, drag existing waypoint handles to adjust paths, and switch arrowheads between **None**, **End arrow**, and **Both ends**.
+- **Inline label editor & draggable `labelOffset`:** Double-click any edge path (or choose **Edit Label** from the context menu) to edit its label inline; drag the edge label pill along the path to reposition its normalized `labelOffset` (`0..1`).
+- **Floating anchor reconnection:** Drag an edge's start or end handle onto another card to reconnect it cleanly with nearest-side floating anchors.
+- **Two-mode edge delete:** Pressing `Delete` on a selected edge or choosing delete opens a safe two-choice prompt:
+  1. **Hide on this canvas** *(default)* — Adds the edge to the canvas's `hiddenEdges` set (or removes an ephemeral/annotation edge) without modifying RDF triples.
+  2. **Remove relationship from graph** — For persisted RDF edges, calls `POST /browser/edge/delete` to record an undoable EventStore deletion.
+
+### Clipboard, Duplicate & Cross-Canvas Shelf
+
+- **Standard shortcuts:** `Ctrl/Cmd+A` (select all), `Ctrl/Cmd+C` (copy), `Ctrl/Cmd+X` (cut), `Ctrl/Cmd+V` (paste), `Ctrl/Cmd+D` (duplicate), and **`Alt`-drag** on any card to duplicate as you drag (`Ctrl/Cmd`-drag temporarily overrides 24 px grid snap).
+- **Rich paste:** Pasting plain text onto the canvas creates an Ephemeral Draft card; pasting an `http(s)://` URL creates a link card; pasting an image creates an image card.
+- **Cross-Canvas Shelf:** Click **Shelf** in the toolbar (or right-click a card → **Send to Cross-Canvas Shelf**) to open the persistent Shelf drawer (`GET`/`PUT /api/canvas/shelf`). Stage cards from one canvas and place copies onto any other canvas session.
+
+### Context Menus, Smart Guides & Arrange Tools
+
+- **Strict-CSP Context Menus:** Right-click on empty canvas, cards, edges, or frames for context-aware actions (create draft/sticky/frame, duplicate, copy/cut/paste, lock/unlock, bring forward/send backward, group/ungroup, routing/arrowheads/delete edge, frame color/collapse/rename).
+- **Smart Alignment Guides:** Dragging cards renders live SVG edge/center alignment snap lines and equal-spacing dimension pills relative to sibling cards.
+- **Arrange, Lock & Group:** Use **Arrange** in the toolbar or context menu to align (`left`, `center`, `right`, `top`, `middle`, `bottom`), distribute (`horizontal`, `vertical`), run minimal-movement **Tidy Selection**, adjust card `zIndex` (**Bring Forward** / **Send Backward**), toggle `locked` protection, or group/ungroup selected cards with **`Ctrl+G`** (`Ctrl+Shift+G` to ungroup).
+
+### Frame Polish, Find/Outline & 1,000-Card Off-Screen Culling
+
+- **Frame polish:** Double-click a frame's title to rename it inline, click its color swatch button to pick from presets or any custom `#RRGGBB` hex color, click the collapse chevron to collapse/expand without losing child card coordinates, and nest sub-frames inside parent frames cleanly.
+- **`Ctrl+F` Find Bar & Outline Panel:** Press `Ctrl/Cmd+F` to search card titles and Markdown bodies, jump Next/Prev, and zoom directly to matching cards. Click **Outline** to browse frames (showing hierarchy) and cards in a filterable sidebar.
+- **Viewport AABB Off-Screen Culling:** On large boards (more than 40 cards), off-screen card DOM nodes and non-visible edges outside the viewport AABB (+ margin) are culled cleanly during pan/zoom with incremental edge updates for connected endpoints, keeping 1,000-card canvases responsive.
 
 ---
 

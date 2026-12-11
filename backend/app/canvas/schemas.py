@@ -56,6 +56,9 @@ class CanvasNode(BaseModel):
     subpath: str | None = None
     url: str | None = None
     imageSrc: str | None = None
+    zIndex: int | None = None
+    locked: bool | None = None
+    groupId: str | None = None
 
 
 class CanvasEdge(BaseModel):
@@ -76,6 +79,10 @@ class CanvasEdge(BaseModel):
     fromEnd: str | None = None
     toEnd: str | None = None
     color: str | None = None
+    routing: Literal["curved", "straight", "elbow"] | None = None
+    waypoints: list[dict[str, float]] | None = None
+    labelOffset: float | None = Field(default=None, ge=0.0, le=1.0)
+    arrowheads: Literal["none", "end", "both"] | None = None
 
 
 class CanvasFrame(BaseModel):
@@ -94,6 +101,9 @@ class CanvasFrame(BaseModel):
     queryConfig: dict[str, Any] | None = None
     assertConfig: dict[str, Any] | None = None
     collapsed: bool | None = None
+    expandedHeight: float | None = None
+    parentFrameId: str | None = None
+    zIndex: int | None = None
 
 
 class CanvasDocument(BaseModel):
@@ -106,6 +116,8 @@ class CanvasDocument(BaseModel):
     viewport: dict[str, Any] = Field(default_factory=lambda: {"x": 0, "y": 0, "zoom": 1})
     expandProvenance: dict[str, Any] | None = None
     frames: list[dict[str, Any]] | None = None
+    hiddenEdges: list[str] | None = None
+    groups: list[dict[str, Any]] | None = None
     schemaVersion: str | None = None
     revision: int | None = None
 
@@ -455,3 +467,9 @@ class JsonCanvasImportResponse(BaseModel):
     node_count: int = 0
     edge_count: int = 0
     frame_count: int = 0
+
+
+class CanvasShelfPayload(BaseModel):
+    """Cross-Canvas Shelf items staged for reuse across canvases."""
+
+    items: list[dict[str, Any]] = Field(default_factory=list, max_length=200)

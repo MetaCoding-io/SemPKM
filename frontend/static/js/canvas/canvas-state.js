@@ -106,11 +106,29 @@
       currentSessionId: sessionId || null,
       selectedNodeId: null,
       selectedNodeIds: new Set(),
+      selectedEdgeId: null,
+      selectedEdgeIds: new Set(),
+      hiddenEdges: new Set(),
       editingNodeId: null,
+      editingEdgeId: null,
       lod: 'meso',
       minimapVisible: true,
       portDrag: null,
+      edgeEndpointDrag: null,
+      edgeWaypointDrag: null,
+      edgeLabelDrag: null,
       marquee: null,
+      // Craft UI & Culling state
+      findOpen: false,
+      findQuery: '',
+      findMatches: [],
+      findMatchIndex: -1,
+      outlineOpen: false,
+      shelfOpen: false,
+      nodeSizeCache: {},
+      cullingEnabled: 'auto',
+      cullingRafId: null,
+      cullingStats: null,
       // Multi-select drag initial positions
       multiDragInitialPositions: null,
       // Smart Frame drag/resize/drop-target state
@@ -222,9 +240,37 @@
     };
     if (f.color) obj.color = f.color;
     if (f.collapsed) obj.collapsed = true;
+    if (f.collapsed && typeof f.expandedHeight === 'number') obj.expandedHeight = Number(f.expandedHeight);
+    if (f.parentFrameId) obj.parentFrameId = String(f.parentFrameId);
+    if (typeof f.zIndex === 'number' && f.zIndex !== 0) obj.zIndex = Math.round(f.zIndex);
     if (f.queryConfig) obj.queryConfig = deepClone(f.queryConfig);
     if (f.assertConfig) obj.assertConfig = deepClone(f.assertConfig);
     return obj;
+  }
+
+  function canonicalEdgeKey(edge) {
+    if (!edge) return '';
+    if (edge.predicate) {
+      return normalizeIri(edge.source) + '|' + normalizeIri(edge.predicate) + '|' + normalizeIri(edge.target);
+    }
+    return String(edge.id || (edge.source + '->' + edge.target));
+  }
+
+  function isEdgeHidden(state, edge) {
+    if (!state || !state.hiddenEdges || state.hiddenEdges.size === 0 || !edge) return false;
+    if (edge.id && state.hiddenEdges.has(String(edge.id))) return true;
+    var canon = canonicalEdgeKey(edge);
+    return !!(canon && state.hiddenEdges.has(canon));
+  }
+
+  function hideEdge(state, edge) {
+    if (!state || !edge) return;
+    if (!state.hiddenEdges || typeof state.hiddenEdges.add !== 'function') {
+      state.hiddenEdges = new Set();
+    }
+    if (edge.id) state.hiddenEdges.add(String(edge.id));
+    var canon = canonicalEdgeKey(edge);
+    if (canon) state.hiddenEdges.add(canon);
   }
 
   function nodesSpatialOrder(state) {
@@ -292,6 +338,12 @@
         if (n.typeLabel) serialized.typeLabel = n.typeLabel;
         if (n.typeIcon) serialized.typeIcon = n.typeIcon;
         if (n.typeColor) serialized.typeColor = n.typeColor;
+        // Craft v3.0-1 fields (omitted when default/unset)
+        if (typeof n.zIndex === 'number' && isFinite(n.zIndex) && n.zIndex !== 0) {
+          serialized.zIndex = Math.round(n.zIndex);
+        }
+        if (n.locked) serialized.locked = true;
+        if (n.groupId) serialized.groupId = String(n.groupId);
         return serialized;
       }),
       edges: state.edges.map(function (e) {
@@ -311,6 +363,16 @@
         if (e.fromEnd) edgeObj.fromEnd = String(e.fromEnd);
         if (e.toEnd) edgeObj.toEnd = String(e.toEnd);
         if (e.color) edgeObj.color = String(e.color);
+        if (e.routing) edgeObj.routing = String(e.routing);
+        if (Array.isArray(e.waypoints) && e.waypoints.length > 0) {
+          edgeObj.waypoints = e.waypoints.map(function (wp) {
+            return { x: Number(wp.x || 0), y: Number(wp.y || 0) };
+          });
+        }
+        if (typeof e.labelOffset === 'number' && isFinite(e.labelOffset) && Math.abs(e.labelOffset - 0.5) > 0.001) {
+          edgeObj.labelOffset = Math.max(0, Math.min(1, Number(e.labelOffset)));
+        }
+        if (e.arrowheads) edgeObj.arrowheads = String(e.arrowheads);
         return edgeObj;
       }),
       viewport: {
@@ -322,6 +384,9 @@
     };
     if (Array.isArray(state.frames) && state.frames.length > 0) {
       doc.frames = state.frames.map(serializeFrame);
+    }
+    if (state.hiddenEdges && state.hiddenEdges.size > 0) {
+      doc.hiddenEdges = Array.from(state.hiddenEdges);
     }
     return doc;
   }
@@ -410,6 +475,11 @@
         if (typeLabel) node.typeLabel = String(typeLabel);
         if (typeIcon) node.typeIcon = String(typeIcon);
         if (typeColor) node.typeColor = String(typeColor);
+        if (typeof n.zIndex === 'number' && isFinite(n.zIndex) && n.zIndex !== 0) {
+          node.zIndex = Math.round(n.zIndex);
+        }
+        if (n.locked) node.locked = true;
+        if (n.groupId) node.groupId = String(n.groupId);
         dedupedNodes.push(node);
       }
       state.nodes = dedupedNodes;
@@ -432,6 +502,16 @@
         if (e.fromEnd) edge.fromEnd = String(e.fromEnd);
         if (e.toEnd) edge.toEnd = String(e.toEnd);
         if (e.color) edge.color = String(e.color);
+        if (e.routing) edge.routing = String(e.routing);
+        if (Array.isArray(e.waypoints) && e.waypoints.length > 0) {
+          edge.waypoints = e.waypoints.map(function (wp) {
+            return { x: Number(wp.x || 0), y: Number(wp.y || 0) };
+          });
+        }
+        if (typeof e.labelOffset === 'number' && isFinite(e.labelOffset)) {
+          edge.labelOffset = Math.max(0, Math.min(1, Number(e.labelOffset)));
+        }
+        if (e.arrowheads) edge.arrowheads = String(e.arrowheads);
         return edge;
       });
     }
@@ -448,12 +528,20 @@
         };
         if (f.color) frame.color = String(f.color);
         if (f.collapsed) frame.collapsed = true;
+        if (typeof f.expandedHeight === 'number') frame.expandedHeight = Number(f.expandedHeight);
+        if (f.parentFrameId) frame.parentFrameId = String(f.parentFrameId);
+        if (typeof f.zIndex === 'number' && f.zIndex !== 0) frame.zIndex = Math.round(f.zIndex);
         if (f.queryConfig) frame.queryConfig = deepClone(f.queryConfig);
         if (f.assertConfig) frame.assertConfig = deepClone(f.assertConfig);
         return frame;
       });
     } else {
       state.frames = [];
+    }
+    if (Array.isArray(doc.hiddenEdges)) {
+      state.hiddenEdges = new Set(doc.hiddenEdges.map(String));
+    } else {
+      state.hiddenEdges = new Set();
     }
     if (doc.viewport && typeof doc.viewport === 'object') {
       state.translateX = Number(doc.viewport.x || 0);
@@ -482,6 +570,7 @@
       nodes: doc.nodes,
       edges: doc.edges,
       frames: doc.frames || [],
+      hiddenEdges: doc.hiddenEdges || [],
       expandProvenance: doc.expandProvenance,
     });
   }
@@ -596,6 +685,9 @@
     findNode: findNode,
     findNodeByIri: findNodeByIri,
     findFrame: findFrame,
+    canonicalEdgeKey: canonicalEdgeKey,
+    isEdgeHidden: isEdgeHidden,
+    hideEdge: hideEdge,
     nodesSpatialOrder: nodesSpatialOrder,
     getDocument: getDocument,
     normalizeDocument: normalizeDocument,

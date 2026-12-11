@@ -31,6 +31,7 @@ from app.canvas.schemas import (
     BatchEdgesResponse,
     CanvasPutBody,
     CanvasResponse,
+    CanvasShelfPayload,
     ConvoTurnRequest,
     ExpandFacetGroup,
     ExpandFacetItem,
@@ -836,6 +837,34 @@ async def activate_canvas_session(
     """Set a session as the active canvas session."""
     await service.set_active_session(user.id, session_id, db)
     return {"active_session_id": session_id}
+
+
+# ------------------------------------------------------------------
+# Cross-Canvas Shelf
+# ------------------------------------------------------------------
+
+
+@api_router.get("/shelf", response_model=CanvasShelfPayload)
+async def get_canvas_shelf(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+):
+    """Return staged Cross-Canvas Shelf items for the authenticated user."""
+    items = await service.load_shelf(user.id, db)
+    return CanvasShelfPayload(items=items)
+
+
+@api_router.put("/shelf", response_model=CanvasShelfPayload)
+async def put_canvas_shelf(
+    body: CanvasShelfPayload,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+):
+    """Persist staged Cross-Canvas Shelf items for the authenticated user."""
+    items = await service.save_shelf(user.id, body.items, db)
+    return CanvasShelfPayload(items=items)
 
 
 # ------------------------------------------------------------------
