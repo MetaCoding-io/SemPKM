@@ -27,6 +27,7 @@
     '/js/canvas/canvas-interop.js',
     '/js/canvas/canvas-craft.js',
     '/js/canvas/canvas-vocab.js',
+    '/js/canvas/canvas-lens.js',
     '/js/canvas/canvas-engine.js',
   ];
 
@@ -333,6 +334,35 @@
     upgradeAnnotationEdge: function (edgeId, screenX, screenY, el) {
       var i = _resolveInstance(el);
       return i && i.upgradeAnnotationEdge ? i.upgradeAnnotationEdge(edgeId, screenX, screenY) : false;
+    },
+    // Pillar C Semantic Lens, Card Fields, Edge Filters, Frame Layouts & Subgraph Auto-Layout APIs
+    toggleLens: function (lensName, enabled, el) {
+      var i = _resolveInstance(el);
+      return i && i.toggleLens ? i.toggleLens(lensName, enabled) : false;
+    },
+    evaluateRules: function (el) {
+      var i = _resolveInstance(el);
+      return i && i.evaluateRules ? i.evaluateRules() : Promise.resolve(null);
+    },
+    openLensPanel: function (tab, el) {
+      var i = _resolveInstance(el);
+      return i && i.openLensPanel ? i.openLensPanel(tab) : null;
+    },
+    setEdgeFilter: function (patch, el) {
+      var i = _resolveInstance(el);
+      if (i && i.setEdgeFilter) i.setEdgeFilter(patch);
+    },
+    togglePredicateFilter: function (predicateIri, visible, el) {
+      var i = _resolveInstance(el);
+      if (i && i.togglePredicateFilter) i.togglePredicateFilter(predicateIri, visible);
+    },
+    applyFrameLayout: function (frameIdOrObj, layoutName, opts, el) {
+      var i = _resolveInstance(el);
+      return i && i.applyFrameLayout ? i.applyFrameLayout(frameIdOrObj, layoutName, opts) : null;
+    },
+    autoLayoutSubgraph: function (opts, el) {
+      var i = _resolveInstance(el);
+      return i && i.autoLayoutSubgraph ? i.autoLayoutSubgraph(opts) : null;
     },
     getActiveInstance: function () { return _resolveInstance(); },
     _getInstances: function () { return _instances; },

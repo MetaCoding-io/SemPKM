@@ -1,0 +1,343 @@
+{
+  "@context": {
+    "sh": "http://www.w3.org/ns/shacl#",
+    "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "prov": "http://www.w3.org/ns/prov#",
+    "agents": "urn:sempkm:model:agents:",
+    "sempkm": "urn:sempkm:"
+  },
+  "@graph": [
+    {
+      "@id": "agents:AgentIdentityGroup",
+      "@type": "sh:PropertyGroup",
+      "rdfs:label": "Identity & Delegation",
+      "sh:order": 1
+    },
+    {
+      "@id": "agents:ExecutionGroup",
+      "@type": "sh:PropertyGroup",
+      "rdfs:label": "Execution & Governance",
+      "sh:order": 2
+    },
+    {
+      "@id": "agents:EpistemicGroup",
+      "@type": "sh:PropertyGroup",
+      "rdfs:label": "Epistemic & Provenance",
+      "sh:order": 3
+    },
+
+    {
+      "@id": "agents:AgentShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": { "@id": "agents:Agent" },
+      "rdfs:label": "Agent Shape",
+      "sh:property": [
+        {
+          "sh:path": { "@id": "dcterms:title" },
+          "sh:name": "Name",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 1,
+          "sh:group": { "@id": "agents:AgentIdentityGroup" }
+        },
+        {
+          "sh:path": { "@id": "agents:agentStatus" },
+          "sh:name": "Status",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["active", "paused", "disabled"] },
+          "sh:defaultValue": "active",
+          "sh:maxCount": 1,
+          "sh:order": 2,
+          "sh:group": { "@id": "agents:AgentIdentityGroup" }
+        },
+        {
+          "sh:path": { "@id": "agents:autonomyLevel" },
+          "sh:name": "Default Autonomy Level",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["observe", "propose", "act-reversible", "act"] },
+          "sh:defaultValue": "propose",
+          "sh:maxCount": 1,
+          "sh:order": 3,
+          "sh:group": { "@id": "agents:ExecutionGroup" }
+        },
+        {
+          "sh:path": { "@id": "prov:actedOnBehalfOf" },
+          "sh:name": "Delegator",
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:order": 4,
+          "sh:group": { "@id": "agents:AgentIdentityGroup" }
+        }
+      ]
+    },
+
+    {
+      "@id": "agents:BehaviorSpecShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": { "@id": "agents:BehaviorSpec" },
+      "rdfs:label": "Behavior Spec Shape",
+      "sh:property": [
+        {
+          "sh:path": { "@id": "dcterms:title" },
+          "sh:name": "Title",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 1,
+          "sh:group": { "@id": "agents:ExecutionGroup" }
+        },
+        {
+          "sh:path": { "@id": "agents:behaviorVersion" },
+          "sh:name": "Version",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 2,
+          "sh:group": { "@id": "agents:ExecutionGroup" }
+        },
+        {
+          "sh:path": { "@id": "agents:autonomyLevel" },
+          "sh:name": "Autonomy Level",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["observe", "propose", "act-reversible", "act"] },
+          "sh:defaultValue": "propose",
+          "sh:maxCount": 1,
+          "sh:order": 3,
+          "sh:group": { "@id": "agents:ExecutionGroup" }
+        },
+        {
+          "sh:path": { "@id": "agents:irHash" },
+          "sh:name": "IR Hash",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:maxCount": 1,
+          "sh:order": 4,
+          "sh:group": { "@id": "agents:ExecutionGroup" }
+        },
+        {
+          "sh:path": { "@id": "agents:shadowVerified" },
+          "sh:name": "Shadow Verified",
+          "sh:datatype": { "@id": "xsd:boolean" },
+          "sh:defaultValue": false,
+          "sh:maxCount": 1,
+          "sh:order": 5,
+          "sh:group": { "@id": "agents:ExecutionGroup" }
+        },
+        {
+          "sh:path": { "@id": "agents:forAgent" },
+          "sh:name": "Agent",
+          "sh:class": { "@id": "agents:Agent" },
+          "sh:maxCount": 1,
+          "sh:order": 6,
+          "sh:group": { "@id": "agents:AgentIdentityGroup" }
+        }
+      ]
+    },
+
+    {
+      "@id": "agents:BehaviorRunShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": { "@id": "agents:BehaviorRun" },
+      "rdfs:label": "Behavior Run Shape",
+      "sh:property": [
+        {
+          "sh:path": { "@id": "agents:runState" },
+          "sh:name": "Run State",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["ready", "running", "suspended", "blocked", "completed", "failed", "cancelled"] },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 1,
+          "sh:group": { "@id": "agents:ExecutionGroup" }
+        },
+        {
+          "sh:path": { "@id": "agents:irHash" },
+          "sh:name": "Pinned IR Hash",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 2,
+          "sh:group": { "@id": "agents:ExecutionGroup" }
+        },
+        {
+          "sh:path": { "@id": "agents:handlerVersion" },
+          "sh:name": "Pinned Handler Version",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:maxCount": 1,
+          "sh:order": 3,
+          "sh:group": { "@id": "agents:ExecutionGroup" }
+        },
+        {
+          "sh:path": { "@id": "agents:cursorPath" },
+          "sh:name": "Cursor Path",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:maxCount": 1,
+          "sh:order": 4,
+          "sh:group": { "@id": "agents:ExecutionGroup" }
+        },
+        {
+          "sh:path": { "@id": "agents:usesBehavior" },
+          "sh:name": "Behavior Spec",
+          "sh:class": { "@id": "agents:BehaviorSpec" },
+          "sh:maxCount": 1,
+          "sh:order": 5,
+          "sh:group": { "@id": "agents:ExecutionGroup" }
+        }
+      ]
+    },
+
+    {
+      "@id": "agents:NodeRunShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": { "@id": "agents:NodeRun" },
+      "rdfs:label": "Node Run Shape",
+      "sh:property": [
+        {
+          "sh:path": { "@id": "agents:nodeStatus" },
+          "sh:name": "Node Status",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["success", "failure", "running", "suspended", "error"] },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 1,
+          "sh:group": { "@id": "agents:ExecutionGroup" }
+        },
+        {
+          "sh:path": { "@id": "agents:activityKey" },
+          "sh:name": "Activity Key",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:maxCount": 1,
+          "sh:order": 2,
+          "sh:group": { "@id": "agents:ExecutionGroup" }
+        }
+      ]
+    },
+
+    {
+      "@id": "agents:ImpasseShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": { "@id": "agents:Impasse" },
+      "rdfs:label": "Impasse Shape",
+      "sh:property": [
+        {
+          "sh:path": { "@id": "agents:impasseReason" },
+          "sh:name": "Impasse Reason",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 1,
+          "sh:group": { "@id": "agents:EpistemicGroup" }
+        }
+      ]
+    },
+
+    {
+      "@id": "agents:UncertaintySignalShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": { "@id": "agents:UncertaintySignal" },
+      "rdfs:label": "Uncertainty Signal Shape",
+      "sh:property": [
+        {
+          "sh:path": { "@id": "agents:uncertaintyRoute" },
+          "sh:name": "Recommended Route",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["clarify", "research", "review", "audit", "policy"] },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 1,
+          "sh:group": { "@id": "agents:EpistemicGroup" }
+        },
+        {
+          "sh:path": { "@id": "agents:justification" },
+          "sh:name": "Justification",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:maxCount": 1,
+          "sh:order": 2,
+          "sh:group": { "@id": "agents:EpistemicGroup" }
+        }
+      ]
+    },
+
+    {
+      "@id": "agents:ApprovalShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": { "@id": "agents:Approval" },
+      "rdfs:label": "Approval Shape",
+      "sh:property": [
+        {
+          "sh:path": { "@id": "agents:approvalStatus" },
+          "sh:name": "Approval Status",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["pending", "approved", "rejected", "expired", "stale", "executed"] },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 1,
+          "sh:group": { "@id": "agents:ExecutionGroup" }
+        },
+        {
+          "sh:path": { "@id": "agents:payloadHash" },
+          "sh:name": "Payload Hash",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 2,
+          "sh:group": { "@id": "agents:ExecutionGroup" }
+        }
+      ]
+    },
+
+    {
+      "@id": "agents:HypothesisShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": { "@id": "agents:Hypothesis" },
+      "rdfs:label": "Hypothesis Shape",
+      "sh:property": [
+        {
+          "sh:path": { "@id": "dcterms:title" },
+          "sh:name": "Claim Summary",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 1,
+          "sh:group": { "@id": "agents:EpistemicGroup" }
+        },
+        {
+          "sh:path": { "@id": "agents:epistemicStatus" },
+          "sh:name": "Epistemic Status",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["hypothesis", "promoted", "retracted"] },
+          "sh:defaultValue": "hypothesis",
+          "sh:maxCount": 1,
+          "sh:order": 2,
+          "sh:group": { "@id": "agents:EpistemicGroup" }
+        },
+        {
+          "sh:path": { "@id": "agents:confidence" },
+          "sh:name": "Confidence",
+          "sh:datatype": { "@id": "xsd:decimal" },
+          "sh:maxCount": 1,
+          "sh:order": 3,
+          "sh:group": { "@id": "agents:EpistemicGroup" }
+        },
+        {
+          "sh:path": { "@id": "agents:justification" },
+          "sh:name": "Justification",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:maxCount": 1,
+          "sh:order": 4,
+          "sh:group": { "@id": "agents:EpistemicGroup" }
+        },
+        {
+          "sh:path": { "@id": "agents:quarantineGraph" },
+          "sh:name": "Quarantine Graph",
+          "sh:datatype": { "@id": "xsd:anyURI" },
+          "sh:maxCount": 1,
+          "sh:order": 5,
+          "sh:group": { "@id": "agents:EpistemicGroup" }
+        }
+      ]
+    }
+  ]
+}

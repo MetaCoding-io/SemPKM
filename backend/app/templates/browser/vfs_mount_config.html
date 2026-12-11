@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+
+{% block title %}SemPKM - Multi-Subtree Mount Config{% endblock %}
+
+{% block layout_class %}workspace-layout{% endblock %}
+
+{% block page_css %}
+<link rel="stylesheet" href="{{ 'vfs-mounts.css' | asset_url }}">
+{% endblock page_css %}
+
+{% block content %}
+{% block mount_config_panel %}
+<div class="vfs-mount-config-page" id="vfs-mount-config-page" data-testid="vfs-mount-config">
+  <div class="vfs-mount-config-header">
+    <h2>Multi-Subtree Mount Config &amp; Live Preview</h2>
+    <p class="settings-description">
+      Design a multi-subtree WebDAV mount with filter satisfiability, frontmatter drift modes,
+      blob support, overlap analysis, and slug collision warnings.
+    </p>
+  </div>
+
+  <div class="vfs-subtree-preview-builder" data-testid="subtree-live-preview-builder">
+    <h3>Subtree Filter Live Preview</h3>
+    <form id="subtree-preview-form"
+          hx-post="/browser/vfs/mount-config/preview-subtree"
+          hx-target="#subtree-preview-result"
+          hx-swap="outerHTML"
+          hx-trigger="submit, input changed delay:350ms from:find input, change from:find select">
+      <div class="mount-form-row">
+        <label class="mount-form-label" for="subtree-name">Subtree Name</label>
+        <input type="text" id="subtree-name" name="name" class="settings-text-input"
+               value="Tasks" placeholder="e.g. Tasks" required data-testid="subtree-name-input">
+      </div>
+      <div class="mount-form-row">
+        <label class="mount-form-label" for="subtree-path-pattern">Path Pattern</label>
+        <input type="text" id="subtree-path-pattern" name="path_pattern" class="settings-text-input"
+               value="/Tasks/" placeholder="/Tasks/ or /Daily/{YYYY}/{MM}/" required data-testid="subtree-pattern-input">
+      </div>
+      <div class="mount-form-row">
+        <label class="mount-form-label" for="subtree-filter">Filter Expression</label>
+        <input type="text" id="subtree-filter" name="filter_expr" class="settings-text-input"
+               value="type=Task" placeholder="type=Task AND priority=high, tag=urgent, modified within 7d"
+               data-testid="subtree-filter-input">
+      </div>
+      <div class="mount-form-row">
+        <label class="mount-form-label" for="subtree-default-type">Default Type</label>
+        <input type="text" id="subtree-default-type" name="default_type" class="settings-text-input"
+               value="Task" placeholder="Task, Note, bpkm:DailyNote">
+      </div>
+      <div class="mount-form-row">
+        <label class="mount-form-label">Accepts</label>
+        <div class="mount-type-filter-container">
+          <label><input type="checkbox" name="accepts" value="markdown" checked> Markdown (.md)</label>
+          <label><input type="checkbox" name="accepts" value="blob"> Binary Blobs</label>
+        </div>
+      </div>
+      <div class="mount-form-row">
+        <label class="mount-form-label" for="subtree-fm-mode">Frontmatter Mode</label>
+        <select id="subtree-fm-mode" name="frontmatter_mode" class="settings-select">
+          <option value="passthrough" selected>passthrough (preserve unknown keys as JSON)</option>
+          <option value="strict">strict (reject unknown keys with 422)</option>
+          <option value="promote">promote (auto-create bpkm:&lt;camelCaseKey&gt;)</option>
+        </select>
+      </div>
+      <div class="mount-form-row">
+        <label class="mount-checkbox-label">
+          <input type="checkbox" name="allow_arbitrary_typing" value="true">
+          <span>Allow arbitrary <code>type:</code> override in frontmatter</span>
+        </label>
+      </div>
+      <div class="mount-form-row">
+        <label class="mount-checkbox-label">
+          <input type="checkbox" name="read_only" value="true">
+          <span>Mark subtree read-only</span>
+        </label>
+      </div>
+      <div class="mount-form-actions">
+        <button type="submit" class="btn-primary" data-testid="subtree-preview-submit">Preview Subtree</button>
+        <a href="/browser/vfs/inspector" class="btn-secondary">Open VFS Inspector</a>
+        <a href="/browser/vfs" class="btn-secondary">Back to VFS Browser</a>
+      </div>
+    </form>
+
+    {% block subtree_preview_result %}
+    <div id="subtree-preview-result" class="mount-preview" data-testid="subtree-preview-result">
+      {% if error_msg %}
+      <div class="mount-form-error" role="alert">{{ error_msg }}</div>
+      {% endif %}
+
+      {% if preview %}
+      <div class="vfs-preview-status" data-testid="subtree-satisfiability-badge">
+        {% if preview.satisfiable %}
+        <span class="mount-list-badge" title="{{ preview.satisfiability_reason }}">
+          &#x2705; Creation enabled &mdash; {{ preview.satisfiability_reason }}
+        </span>
+        {% else %}
+        <span class="mount-list-badge mount-list-badge--readonly" title="{{ preview.satisfiability_reason }}">
+          &#x26A0;&#xFE0F; Read-only subtree &mdash; {{ preview.satisfiability_reason }}
+        </span>
+        {% endif %}
+        {% if preview.is_date_subtree %}
+        <span class="mount-list-badge mount-list-badge--template">Date-strategy (MKCOL enabled)</span>
+        {% endif %}
+      </div>
+
+      <div class="vfs-preview-meta">
+        <strong>Matches:</strong> {{ preview.total_matches }} object(s) &middot;
+        <strong>Accepts:</strong> {{ preview.accepts | join(', ') }} &middot;
+        <strong>Frontmatter:</strong> <code>{{ preview.frontmatter_mode }}</code>
+      </div>
+
+      {% if preview.overlaps %}
+      <div class="vfs-preview-overlaps" data-testid="subtree-overlaps">
+        <strong>Sibling Overlaps:</strong>
+        {% for ov in preview.overlaps %}
+        <span class="mount-list-badge">{{ ov.subtree_name }}: {{ ov.overlap_count }} shared</span>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% if preview.slug_collisions %}
+      <div class="vfs-preview-collisions" data-testid="subtree-slug-collisions">
+        <strong>Slug Collisions (hash dedup applied):</strong>
+        <ul>
+          {% for col in preview.slug_collisions %}
+          <li><code>{{ col.base_path }}</code> ({{ col.count }} objects) &rarr; {{ col.resolved_paths | join(', ') }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+
+      {% if preview.sample_matches %}
+      <div class="vfs-preview-samples" data-testid="subtree-sample-matches">
+        <strong>What matches (sample):</strong>
+        <ul>
+          {% for m in preview.sample_matches %}
+          <li>
+            <code>{{ m.projected_path }}</code>
+            &mdash; {{ m.label }}
+            (<a href="/browser/vfs/inspector?iri={{ m.iri | urlencode }}">inspect</a>)
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% else %}
+      <p class="mount-list-empty">No objects currently match this filter.</p>
+      {% endif %}
+
+      {% if preview.path_preview_tree %}
+      <div class="vfs-preview-tree-block" data-testid="subtree-path-tree">
+        <strong>Path Preview Tree:</strong>
+        <ul>
+          {% for node in preview.path_preview_tree %}
+          <li><code>{{ node.name }}</code> ({{ node.file_count }} files)</li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+      {% else %}
+      <span class="mount-preview-label">Live Subtree Preview</span>
+      <p class="settings-description">Edit any field above or click <strong>Preview Subtree</strong> to test filter satisfiability and matching objects.</p>
+      {% endif %}
+    </div>
+    {% endblock subtree_preview_result %}
+  </div>
+</div>
+{% endblock mount_config_panel %}
+{% endblock %}

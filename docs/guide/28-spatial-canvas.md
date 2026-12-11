@@ -391,6 +391,42 @@ Spatial Canvas v3.0-2 extends the canvas with Excalidraw-grade freeform diagramm
 
 ---
 
+## Spatial Canvas v3.0-3 Semantic Lens (`NG-3`)
+
+Spatial Canvas v3.0-3 turns the knowledge graph into a live visual lens over your board — styling cards and edges from data, configuring card property and progress chips, filtering edges non-destructively, managing live query frame policies, and laying out frames or arbitrary subgraphs in one undoable step.
+
+### Data-Driven Style Rules, Auto-Legend & Named Lenses
+
+- **Named Lenses (`Lenses` toolbar button):** Toggle built-in Lenses — **By Status**, **Stale**, and **Validation Alerts** — or define custom rule sets grouped under any lens name. Active lenses show live match counts per lens and per rule.
+- **Conditional Style Rules (`POST /api/canvas/{canvas_id}/evaluate-rules`):** Rules evaluate server-side (and locally for instant feedback) across six condition types:
+  - `type` — Matches cards of a given `rdf:type` IRI or type label.
+  - `property_test` — Compares RDF/SHACL or card properties using `eq`, `neq`, `gt`, `lt`, `contains`, or `missing` (including relative age expressions such as `NOW-30D` for staleness).
+  - `degree` — Tests a card's connection count (`any`, `in`, or `out` edges).
+  - `frame_membership` — Matches cards enclosed inside a target Smart Frame.
+  - `shacl_violation` — Queries the latest SHACL validation run (`urn:sempkm:validations`) for objects with `Violation`, `Warning`, or `Info` alerts.
+  - `sparql_ask` — Evaluates read-only SPARQL `ASK` patterns safely (mutating keywords such as `INSERT`, `DELETE`, `DROP`, `CLEAR`, `LOAD`, `CREATE`, `MOVE`, `COPY`, and `ADD` are rejected with HTTP 400).
+- **Visual Channels & Auto-Generated Legend:** Each matching rule applies non-destructive overrides across `fill`, `border`, `badge`, `icon`, `shape`, `opacity`, and `edgeStyle` (`solid`, `dashed`, `dotted`, `bold`, `muted`). An **auto-generated Legend** overlay (`state.legend`) appears on the canvas reflecting all active rules, swatches, and live match counts, and persists with the canvas document and JSON Canvas round-trips.
+
+### Configurable Card Property/Progress Chips & Predicate Edge Filters
+
+- **Card Fields (`Lenses → Card Fields` or card context menu → `Configure Card Fields…`):** Choose which SHACL/RDF properties render as compact chips **per type** (`cardFields.perType`) or **per card** (`cardFields.perCard`), hydrated via `POST /api/canvas/nodes-properties`.
+- **Inline Progress Bar Chips:** Numeric properties in `0..1` or `0..100` (such as completion/progress fields, or any field marked with the **Bar** toggle) render as inline progress bar chips directly on the card face.
+- **Predicate & Provenance Edge Filters (`Edges` toolbar button):** Show or hide edges non-destructively without deleting any canvas or graph data:
+  - Independent toggles for **Asserted**, **Inferred**, **Inverse**, **Annotation**, and **Mirrored** edges.
+  - Per-predicate checkboxes for every predicate IRI present on the board.
+
+### Live SPARQL Frame Policies, Frame Layouts & Subgraph Auto-Layout
+
+- **Live SPARQL Frame Refresh Policies (`automatic` | `manual` | `frozen`):**
+  - **Automatic** — Re-evaluates the frame query on canvas load and command mutations while preserving user-owned card positions.
+  - **Manual** — Refreshes on demand via the frame's refresh button.
+  - **Frozen** — Locks the frame against query refreshes until switched back to `manual` or `automatic`.
+  - **Parking Strip & Ghost-Out Affordance:** Newly matching objects arrive in the frame's top **Parking Strip** (`New match` pill with one-click **Place** or drag-to-place) instead of overwriting existing card coordinates. Cards that stop matching a live query **ghost out** with explicit **Keep** and **Dismiss** buttons instead of silently vanishing.
+- **Frame Layouts (`Layout` button on frame header or frame context menu):** Switch any frame between **Free**, **Grid**, **Kanban** (columns grouped by a configurable property such as `status`), **Table**, and **Timeline** (horizontal axis ordered by a date property such as `dcterms:created`).
+- **Subgraph Auto-Layout (`Layout` toolbar button, `Arrange` menu, or right-click menu):** Arrange any selected subgraph, connected component, or frame contents using **Hierarchical (Layered)** or **Radial Brain** layout on the 24 px grid as a single undoable (`Ctrl+Z`) operation.
+
+---
+
 ## Dark Mode
 
 Spatial Canvas 2.1, its curved SVG edges, glassmorphic Smart Frames, 3D card faces, floating popovers, minimap, htmx Live Blocks, and `?embed=1` iframes all adapt automatically to SemPKM's **Dark** and **Light** themes.

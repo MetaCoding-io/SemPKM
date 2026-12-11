@@ -172,14 +172,100 @@ WebDAV writes (`PUT`) enforce role, token-scope, and mount-level authorization:
 - **Role check:** Only `owner` and `member` accounts can write via WebDAV. `guest` accounts receive **HTTP `403 Forbidden`** on all mutating WebDAV methods (`PUT`, `DELETE`, `MKCOL`, `MOVE`, `COPY`), and cannot create, update, or delete custom mounts.
 - **API token scopes:** Tokens created with read-only scopes (such as `objects:read`) cannot write via WebDAV (`403 Forbidden`). Tokens with `*`, `objects:write`, `webdav:write`, or `vfs:write` permit `PUT` write-back (`object.patch` / `body.set`).
 - **Read-only mounts & system projections:** Custom mounts marked **Read-only** (`read_only: true`), model-derived mounts (`source: "model"`), and system/schema directories reject mutating WebDAV operations with **HTTP `403 Forbidden`**.
-- **Blocked structural operations:** File deletion, directory creation, moving/renaming, and server-side copying (`DELETE`, `MKCOL`, `MOVE`, `COPY`) return **HTTP `403 Forbidden`** across WebDAV mounts. Create, rename, or delete objects from the SemPKM web interface or the [Command API](18-command-api.md).
+- **Legacy single-strategy mounts vs. multi-subtree write-through mounts:** Legacy single-strategy mounts preserve read-only lifecycle guards (`DELETE`, `MKCOL`, `MOVE`, `COPY` return `403 Forbidden`). Multi-subtree mounts (`subtrees` configured, or `write_through: true`) unlock full WebDAV write-through lifecycle operations as described below.
+
+## Multi-Subtree Mounts & Write-Through VFS (v3)
+
+A multi-subtree `MountSpec` lets you combine multiple filter-driven subtrees inside a single WebDAV mount (such as an Obsidian vault with `/Tasks/`, `/Daily/{YYYY}/{MM}/`, `/Notes/{tag}/`, `/Attachments/{ext}/`, and read-only `/Views/`). An object appears in **every** subtree whose filter it matches simultaneously, sharing the same `ETag` and `LOCK` state across all paths.
+
+### `SubtreeSpec` Configuration
+
+Each entry in `MountSpec.subtrees` accepts:
+
+| Field | Description |
+|-------|-------------|
+| `name` | Display identifier for the subtree (e.g. `"Tasks"`) |
+| `path_pattern` | Relative folder/file pattern (e.g. `"/Tasks/"`, `"/Daily/{YYYY}/{MM}/"`, `"/Notes/{tag}/"`, `"/Attachments/{ext}/"`) |
+| `filter` | Filter expression (`"*"`, `"type=Task"`, `"type=Task AND priority=high"`, `"tag=urgent"`, `"modified within 7d"`, `"body matches ^TODO"`) |
+| `default_type` | Default `rdf:type` assigned when creating new Markdown files |
+| `accepts` | Allowed content types: `["markdown"]`, `["blob"]`, or `["markdown", "blob"]` |
+| `frontmatter_mode` | Unknown YAML frontmatter handling: `strict`, `passthrough` (default), or `promote` |
+| `allow_arbitrary_typing` | Whether frontmatter `type:` can override the subtree's type rule (`false` by default) |
+
+### Filter Satisfiability
+
+Creation (`PUT` of a new file) is gated by `check_filter_satisfiability(filter)`:
+
+- **Satisfiable filters** (`type=Task`, `type=Task AND priority=high`, `tag=urgent`, `*`) enable file creation and automatically derive the `rdf:type` and initial properties for `object.create`.
+- **Non-satisfiable filters** (temporal predicates like `modified within 7d`, regex predicates like `body matches ...`, disjunctions `OR`, negations, or raw SPARQL fragments) mark the subtree read-only for creation (`403 Forbidden` on new-file `PUT`), while reads and edits to existing files continue to work.
+
+### WebDAV Write Operations & `LOCK`
+
+On multi-subtree write-through mounts:
+
+| Method | Behavior |
+|--------|----------|
+| `PUT` (existing path) | Updates properties (`object.patch`) and body (`body.set`), enforcing `If-Match` and active `LOCK` ETags |
+| `PUT` (new `.md` in satisfiable subtree) | Creates a new object (`object.create`) with `default_type` + filter/path-derived properties |
+| `PUT` (new `.md` in non-satisfiable subtree) | Returns `403 Forbidden` with an explanatory message |
+| `PUT` (non-markdown file) | Stores binary blob content-addressed on disk and creates `bpkm:File` (or `415 Unsupported Media Type` on markdown-only subtrees) |
+| `MKCOL` | Allowed for date-strategy subtrees (`{YYYY}/{MM}`); returns `403 Forbidden` otherwise |
+| `DELETE` | Deletes the underlying RDF object globally across all paths |
+| `MOVE` (within same subtree) | Allowed for slug/title renames (triggering title rename propagation) and date/tag folder reclassification |
+| `MOVE` (cross-subtree / cross-mount) | Returns `403 Forbidden` — change object types/semantics via the workspace UI |
+| `COPY` | Returns `403 Forbidden` — copying objects is a semantic operation |
+| `LOCK` / `UNLOCK` | Acquires cross-path locks keyed by canonical object IRI (`get_ref_url`) and mapped to ETag optimistic concurrency (`412 Precondition Failed` if the object mutated while locked) |
+
+### Frontmatter Drift Modes
+
+Per subtree (`frontmatter_mode`), unknown YAML frontmatter keys are handled as:
+
+- **`strict`** — Rejects unknown frontmatter keys with `422 Unprocessable Entity` (ideal for fixed-schema subtrees such as DailyNotes).
+- **`passthrough`** *(default)* — Stores unknown keys as a JSON literal in `bpkm:extraFrontmatter` and round-trips them cleanly on read.
+- **`promote`** — Automatically maps unknown keys to `bpkm:<camelCaseKey>` RDF properties.
+
+### Custom `PROPFIND` Properties & `DAV:displayname`
+
+Every mounted resource exposes custom live properties in the `sempkm:` (`urn:sempkm:`) namespace alongside type-icon prefixed `DAV:displayname` values:
+
+- `sempkm:objectIri` — Canonical RDF IRI (allows clients to deduplicate multi-path objects)
+- `sempkm:type` — List of `rdf:type` IRIs
+- `sempkm:tags` — Current tag values
+- `sempkm:appearsAt` — All `/dav/...` paths where this object projects
+- `sempkm:backlinkCount` — Count of incoming `dcterms:references` edges
+- `sempkm:isBlob` — `"true"` if the resource is a `bpkm:File` binary blob
+- `sempkm:promotedTypes` — Additional `rdf:type` IRIs beyond `bpkm:File`
+
+## Content-Addressed Blob Storage & Multi-Type Promotion
+
+Non-markdown files dropped into subtrees whose `accepts` includes `"blob"` are hashed with SHA-256 and stored content-addressed on disk under `<blobs_dir>/<sha256[0:2]>/<sha256>` (e.g., `/app/data/blobs/ab/abcd...`). In the knowledge graph, they are always created strictly as `bpkm:File` with `nfo:fileName`, `dcterms:format`, `nfo:fileSize`, `nfo:hasHash`, and `bpkm:blobRef`.
+
+You can promote any `bpkm:File` to additional higher-order types without losing its blob plumbing or `bpkm:File` base type:
+
+- `POST /api/vfs/blobs/{iri}/promote` (`{"type_iri": "..."}`) — Adds a higher `rdf:type` while preserving `bpkm:File`.
+- `POST /api/vfs/blobs/{iri}/demote` (`{"type_iri": "..."}`) — Removes a higher `rdf:type` (refusing to remove `bpkm:File`).
+- `GET /api/vfs/blobs/{iri}/download` — Streams the raw stored bytes with `Content-Disposition` and `X-Content-Type-Options: nosniff`.
+
+## Wiki-Link Sync & Title Rename Propagation
+
+Every body-mutating WebDAV `PUT` runs live wiki-link reconciliation (`wikilink_sync.py`):
+
+1. **Wiki-links (`[[Target]]`, `[[Target|alias]]`, `[[Target#heading]]`)** are resolved in batch against object titles/labels/filenames and reconciled into `dcterms:references` edges (duplicates collapsed).
+2. **Embeds (`![[image.png]]`, `![[note]]`)** are reconciled into `foaf:depiction` for image assets and `bpkm:embeds` for general embeds.
+3. **Unresolved targets** are parked in the multi-valued `bpkm:unresolvedRef` property and automatically promoted to edges via **late reconciliation** when a matching object or blob is later created.
+4. **Rename propagation:** When an object's `dcterms:title` changes (`Foo` → `Bar`) via frontmatter edit or within-subtree `MOVE`, all referencing notes discovered via `dcterms:references` / embeds have their `[[Foo]]` / `[[Foo|alias]]` links rewritten to `[[Bar]]` / `[[Bar|alias]]` with `"auto: title rename"` provenance.
+
+## Mount Config Live Preview & VFS Inspector
+
+- **Live Subtree Preview (`POST /api/vfs/mounts/preview-subtree` & `/browser/vfs/mount-config`):** Evaluates filter satisfiability inline, returns 5–10 matching sample objects, computes sibling subtree overlap counts, and flags slug collisions with deterministic hash suffixes.
+- **VFS Inspector (`GET /api/vfs/inspector?iri=...` & `/browser/vfs/inspector`):** Shows an object's canonical IRI (with copy button), all `rdf:type` values, every `/dav/...` path it projects to across all mounts, backlink counts, and blob download / type-promotion controls.
 
 ## Troubleshooting
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | 401 Unauthorized | Invalid or expired token | Generate a new API token |
-| 403 Forbidden on delete/move/copy | `DELETE`, `MOVE`, and `COPY` are blocked in WebDAV | Manage object lifecycle in SemPKM or via `/api/commands` |
+| 403 Forbidden on copy/move/delete | `COPY` and cross-subtree/cross-mount `MOVE` are always blocked (`403`); on legacy or read-only mounts/subtrees, `DELETE` and `MOVE` are also blocked (on write-through subtrees, `DELETE` deletes globally and within-subtree `MOVE` is supported) | Use within-subtree `MOVE` for renames/reclassification on write-through subtrees, or manage types and lifecycle in SemPKM or via `/api/commands` |
 | 412 Precondition Failed | Stale ETag on `PUT` (`If-Match` mismatch) | Reload the file to fetch the latest ETag and reapply edits |
 | Empty directories | No objects of that type exist | Create objects in the browser first |
 | Stale file listing | Cache has not expired yet | Wait up to 30 seconds, then refresh |

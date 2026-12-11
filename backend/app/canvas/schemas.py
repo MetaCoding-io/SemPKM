@@ -43,6 +43,9 @@ class CanvasNode(BaseModel):
     color: str | None = None
     detachedFromUri: str | None = None
     shaclChips: list[dict[str, Any]] | None = None
+    chipFields: list[str] | None = None
+    ghostedInFrames: list[str] | None = None
+    parkedInFrameId: str | None = None
     embedConfig: dict[str, Any] | None = None
     typeIri: str | None = None
     typeLabel: str | None = None
@@ -118,6 +121,12 @@ class CanvasFrame(BaseModel):
     expandedHeight: float | None = None
     parentFrameId: str | None = None
     zIndex: int | None = None
+    refreshPolicy: Literal["automatic", "manual", "frozen"] | None = None
+    layout: Literal["free", "grid", "kanban", "table", "timeline"] | None = None
+    layoutConfig: dict[str, Any] | None = None
+    parkingStripIds: list[str] | None = None
+    ghostedNodeIds: list[str] | None = None
+    keptNodeIds: list[str] | None = None
 
 
 class CanvasDocument(BaseModel):
@@ -134,6 +143,11 @@ class CanvasDocument(BaseModel):
     groups: list[dict[str, Any]] | None = None
     schemaVersion: str | None = None
     revision: int | None = None
+    styleRules: list[dict[str, Any]] | None = None
+    lenses: list[dict[str, Any]] | None = None
+    legend: dict[str, Any] | None = None
+    cardFields: dict[str, Any] | None = None
+    edgeFilter: dict[str, Any] | None = None
 
 
 class CanvasPutBody(BaseModel):
@@ -538,3 +552,132 @@ class AttachmentUploadResponse(BaseModel):
     mimeType: str
     sizeBytes: int
     url: str
+
+
+# ------------------------------------------------------------------
+# Spatial Canvas v3.0-3 Semantic Lens (Pillar C / NG-3) schemas
+# ------------------------------------------------------------------
+
+
+class StyleRuleCondition(BaseModel):
+    """Condition predicate for a data-driven canvas style rule."""
+
+    model_config = ConfigDict(extra="allow")
+
+    kind: Literal[
+        "type",
+        "property_test",
+        "degree",
+        "frame_membership",
+        "shacl_violation",
+        "sparql_ask",
+    ]
+    typeIri: str | None = None
+    propertyPath: str | None = None
+    op: str | None = None
+    value: Any = None
+    threshold: int | None = None
+    direction: Literal["any", "in", "out"] | None = None
+    frameId: str | None = None
+    frameTitle: str | None = None
+    severity: Literal["any", "Violation", "Warning", "Info"] | None = None
+    sparql: str | None = None
+
+
+class StyleRuleChannels(BaseModel):
+    """Visual styling channels applied when a style rule matches."""
+
+    model_config = ConfigDict(extra="allow")
+
+    fill: str | None = None
+    border: str | None = None
+    badge: str | None = None
+    icon: str | None = None
+    shape: str | None = None
+    opacity: float | None = Field(default=None, ge=0.0, le=1.0)
+    edgeStyle: Literal["solid", "dashed", "dotted", "bold", "muted"] | None = None
+
+
+class CanvasStyleRule(BaseModel):
+    """A named, togglable data-driven conditional formatting rule."""
+
+    model_config = ConfigDict(extra="allow")
+
+    id: str = Field(..., min_length=1, max_length=120)
+    name: str = Field(..., min_length=1, max_length=160)
+    lensName: str | None = None
+    enabled: bool = True
+    target: Literal["node", "edge", "both"] = "node"
+    condition: StyleRuleCondition
+    channels: StyleRuleChannels = Field(default_factory=StyleRuleChannels)
+    priority: int = 0
+
+
+class CanvasLens(BaseModel):
+    """A named lens grouping/activating one or more style rules or filters."""
+
+    model_config = ConfigDict(extra="allow")
+
+    id: str = Field(..., min_length=1, max_length=120)
+    name: str = Field(..., min_length=1, max_length=120)
+    enabled: bool = False
+    description: str | None = None
+    ruleIds: list[str] = Field(default_factory=list)
+    builtIn: bool | None = None
+
+
+class EvaluateRulesRequest(BaseModel):
+    """Request payload for POST /api/canvas/{canvas_id}/evaluate-rules."""
+
+    model_config = ConfigDict(extra="allow")
+
+    document: dict[str, Any] | None = None
+    styleRules: list[dict[str, Any]] | None = None
+    activeLensNames: list[str] | None = None
+
+
+class RuleMatchSummary(BaseModel):
+    """Evaluation summary and live match count for a single style rule."""
+
+    ruleId: str
+    name: str
+    lensName: str | None = None
+    enabled: bool = True
+    matchCount: int = 0
+    matchedNodeIds: list[str] = Field(default_factory=list)
+    matchedEdgeIds: list[str] = Field(default_factory=list)
+    error: str | None = None
+
+
+class EvaluateRulesResponse(BaseModel):
+    """Response payload for POST /api/canvas/{canvas_id}/evaluate-rules."""
+
+    canvas_id: str
+    nodeStyles: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    edgeStyles: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    ruleResults: list[RuleMatchSummary] = Field(default_factory=list)
+    legend: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class NodesPropertiesRequest(BaseModel):
+    """Request payload for POST /api/canvas/nodes-properties."""
+
+    iris: list[str] = Field(default_factory=list, max_length=200)
+
+
+class NodePropertyEntry(BaseModel):
+    """Compact property entry for configurable card chips & progress bars."""
+
+    path: str
+    label: str
+    value: str
+    datatype: str | None = None
+    numericValue: float | None = None
+    source: Literal["current", "inferred"] = "current"
+
+
+class NodesPropertiesResponse(BaseModel):
+    """Response payload for POST /api/canvas/nodes-properties."""
+
+    propertiesByIri: dict[str, list[NodePropertyEntry]] = Field(default_factory=dict)
+    availablePropertiesByType: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)

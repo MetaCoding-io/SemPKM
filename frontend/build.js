@@ -475,6 +475,7 @@ async function build() {
     'canvas-interop.js',
     'canvas-craft.js',
     'canvas-vocab.js',
+    'canvas-lens.js',
     'canvas-engine.js',
   ];
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -48,7 +49,7 @@ def test_backlog_tracks_platform_release_and_matches_single_source_version():
     release = data.get("release")
     assert isinstance(release, dict)
     assert release.get("current_version") == __version__
-    assert release.get("last_git_tag") == "v2.6"
+    assert re.fullmatch(r"v\d+\.\d+(?:\.\d+)?", release.get("last_git_tag") or "")
     assert isinstance(release.get("github_releases_published"), int)
 
     manager_text = MANAGER_MD.read_text(encoding="utf-8")

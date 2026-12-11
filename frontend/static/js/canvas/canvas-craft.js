@@ -1322,6 +1322,9 @@
         { divider: true },
         { id: 'node-lock', label: node.locked ? 'Unlock Card' : 'Lock Card' }
       );
+      if (node.storage !== 'ephemeral' && node.nodeType !== 'embed') {
+        items.push({ id: 'node-card-fields', label: 'Configure Card Fields…' });
+      }
       if (node.nodeType === 'shape') {
         items.push({ id: 'node-shape-cycle', label: 'Next Shape (' + (node.shape || 'rounded') + ')' });
       }
@@ -1331,7 +1334,9 @@
           { id: 'align-left', label: 'Align Left' },
           { id: 'align-center', label: 'Align Center' },
           { id: 'align-top', label: 'Align Top' },
-          { id: 'tidy-sel', label: 'Tidy Selection' }
+          { id: 'tidy-sel', label: 'Tidy Selection' },
+          { id: 'layout-hier', label: 'Auto-Layout: Hierarchical' },
+          { id: 'layout-radial', label: 'Auto-Layout: Radial Brain' }
         );
       }
       if (multiCount >= 3) {
@@ -1352,6 +1357,8 @@
       items.push(
         { id: 'frame-rename', label: 'Rename Frame' },
         { id: 'frame-color', label: 'Frame Color…' },
+        { id: 'frame-layout', label: 'Frame Layout & Policy…' },
+        { id: 'frame-auto-layout', label: 'Auto-Layout Frame Subgraph' },
         { id: 'frame-collapse', label: frame.collapsed ? 'Expand Frame' : 'Collapse Frame' }
       );
       if (frame.mode === 'pull') {
@@ -1476,6 +1483,19 @@
         else if (op === 'z-backward') changeZIndex(state, stateMod, 'backward', ctx);
         else if (op === 'z-back') changeZIndex(state, stateMod, 'back', ctx);
         else if (op === 'node-lock') toggleLockSelection(state, stateMod, ctx);
+        else if (op === 'node-card-fields') {
+          var lMod = root.SemPKMCanvasLens || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.lens);
+          if (lMod && typeof lMod.openLensPanel === 'function') {
+            var nodeElRef = state.nodeElements && state.nodeElements.get(targetInfo.node.id);
+            lMod.openLensPanel(state, nodeElRef || state.viewport, ctx, 'fields');
+          }
+        }
+        else if (op === 'layout-hier' || op === 'layout-radial') {
+          var lMod2 = root.SemPKMCanvasLens || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.lens);
+          if (lMod2 && typeof lMod2.autoLayoutSubgraph === 'function') {
+            lMod2.autoLayoutSubgraph(state, { algorithm: op === 'layout-radial' ? 'radial' : 'hierarchical' }, ctx);
+          }
+        }
         else if (op === 'node-shape-cycle' && targetInfo.node) {
           var vMod = root.SemPKMCanvasVocab || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.vocab);
           if (vMod && Array.isArray(vMod.SHAPE_DEFINITIONS)) {
@@ -1497,6 +1517,12 @@
         else if (op === 'dist-h') distributeSelection(state, stateMod, 'horizontal', ctx);
         else if (op === 'dist-v') distributeSelection(state, stateMod, 'vertical', ctx);
         else if (op === 'tidy-sel') tidySelection(state, stateMod, ctx);
+      else if (op === 'layout-hier' || op === 'layout-radial') {
+        var lModArr = root.SemPKMCanvasLens || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.lens);
+        if (lModArr && typeof lModArr.autoLayoutSubgraph === 'function') {
+          lModArr.autoLayoutSubgraph(state, { algorithm: op === 'layout-radial' ? 'radial' : 'hierarchical' }, ctx);
+        }
+      }
         else if (op === 'node-delete' && ctx.deleteSelection) ctx.deleteSelection();
         return;
       }
@@ -1507,6 +1533,13 @@
         var frameEl = state.frameElements && state.frameElements.get(fr.id);
         if (op === 'frame-rename' && framesMod && frameEl) framesMod.startFrameInlineRename(state, fr, frameEl, ctx.frameCallbacks);
         else if (op === 'frame-color' && framesMod) framesMod.openFrameColorPopover(state, fr, frameEl || state.viewport, ctx.frameCallbacks);
+        else if (op === 'frame-layout' && framesMod && typeof framesMod.openFrameLayoutPopover === 'function') framesMod.openFrameLayoutPopover(state, fr, frameEl || state.viewport, ctx.frameCallbacks);
+        else if (op === 'frame-auto-layout') {
+          var lModFr = root.SemPKMCanvasLens || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.lens);
+          if (lModFr && typeof lModFr.autoLayoutSubgraph === 'function') {
+            lModFr.autoLayoutSubgraph(state, { frame: fr, algorithm: 'hierarchical' }, ctx);
+          }
+        }
         else if (op === 'frame-collapse' && framesMod) framesMod.toggleFrameCollapse(state, fr, ctx.frameCallbacks);
         else if (op === 'frame-refresh' && framesMod) framesMod.refreshPullFrame(state, fr, ctx.frameCallbacks);
         else if (op === 'frame-delete' && ctx.frameCallbacks && ctx.frameCallbacks.onDeleteFrame) ctx.frameCallbacks.onDeleteFrame(fr);
@@ -1582,6 +1615,8 @@
         '<button type="button" class="spatial-popover-item" data-arr-op="dist-h"><span class="spatial-popover-item-label">Distribute Horizontally</span></button>',
         '<button type="button" class="spatial-popover-item" data-arr-op="dist-v"><span class="spatial-popover-item-label">Distribute Vertically</span></button>',
         '<button type="button" class="spatial-popover-item" data-arr-op="tidy-sel"><span class="spatial-popover-item-label">Tidy Selection</span></button>',
+        '<button type="button" class="spatial-popover-item" data-arr-op="layout-hier"><span class="spatial-popover-item-label">Auto-Layout: Hierarchical</span></button>',
+        '<button type="button" class="spatial-popover-item" data-arr-op="layout-radial"><span class="spatial-popover-item-label">Auto-Layout: Radial Brain</span></button>',
         '<div class="spatial-popover-divider"></div>',
         '<button type="button" class="spatial-popover-item" data-arr-op="z-front"><span class="spatial-popover-item-label">Bring to Front</span></button>',
         '<button type="button" class="spatial-popover-item" data-arr-op="z-back"><span class="spatial-popover-item-label">Send to Back</span></button>',
@@ -1622,6 +1657,12 @@
       else if (op === 'dist-h') distributeSelection(state, stateMod, 'horizontal', ctx);
       else if (op === 'dist-v') distributeSelection(state, stateMod, 'vertical', ctx);
       else if (op === 'tidy-sel') tidySelection(state, stateMod, ctx);
+      else if (op === 'layout-hier' || op === 'layout-radial') {
+        var lModArr = root.SemPKMCanvasLens || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.lens);
+        if (lModArr && typeof lModArr.autoLayoutSubgraph === 'function') {
+          lModArr.autoLayoutSubgraph(state, { algorithm: op === 'layout-radial' ? 'radial' : 'hierarchical' }, ctx);
+        }
+      }
       else if (op === 'z-front') changeZIndex(state, stateMod, 'front', ctx);
       else if (op === 'z-back') changeZIndex(state, stateMod, 'back', ctx);
       else if (op === 'lock') toggleLockSelection(state, stateMod, ctx);
