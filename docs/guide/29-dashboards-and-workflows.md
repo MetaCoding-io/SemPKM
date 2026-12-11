@@ -539,6 +539,28 @@ SemPKM builds model-backed views on request without mutating your existing works
 - **Non-moving suggestion card (`GET /api/adaptive/suggestions`):** Mines recent `EventStore` edits and `view_usage_events` telemetry to propose at most **one** additive `ViewSpec` in the Details sidebar without shifting existing tabs or panels.
 - **Evidence & control:** Includes a **Why?** disclosure listing the concrete `{timestamp, summary, event_iri}` evidence, **Preview** (dashed-amber Dockview preview tab), **Keep**, and **Dismiss** (`POST /api/adaptive/suggestions/{suggestion_id}/dismiss`, persisted per user in `user_settings`).
 
+## Weekly Sunday Digest & Mined Routine-to-Workflow
+
+### Weekly Sunday Digest
+
+Instead of rearranging your dashboards moment to moment, SemPKM synthesizes a weekly review batch (`GET /api/adaptive/digest` and `/browser/adaptive/digest`) from `view_usage_events` telemetry, manual SPARQL query history, and `EventStore` edit frequencies:
+
+- **Three proposal kinds:**
+  - `add-block`: Recommends embedding views repeatedly opened in morning or weekday sessions (`view-embed`).
+  - `demote-block`: Flags dashboard blocks untouched for 30+ days, explicitly noting **"It stays reachable under Everything"** (`/browser/everything`).
+  - `add-stat-block`: Turns frequently run manual SPARQL queries into `stat-card` KPI blocks.
+- **Off by default:** Every proposal starts unchecked (`selected: false`). Nothing changes until you toggle individual proposals on and click **Apply Selected** (`POST /api/adaptive/digest/apply`), or dismiss the batch (`POST /api/adaptive/digest/dismiss`).
+- **Validated & reversible:** Each applied change is checked by `SpecOracle`, stamped in `ProvenanceService` with `actor="ai_sunday_digest"`, and can be undone in one click from **Workspace History** (`/browser/workspace-history`) while demoted items remain accessible under **Everything**.
+- **Unobtrusive badge:** When unreviewed proposals are ready, a compact **Digest** badge appears in the sidebar context indicator without shifting your workspace layout.
+
+### Mined Routines & BPMN 2.0 / SemanticSeams Export
+
+SemPKM discovers repeated multi-step habits using classical sequential pattern mining over `EventStore`, `view_usage_events`, and `workflow_runs`:
+
+- **Session segmentation & mining (`GET /api/adaptive/routines`):** Activity events are grouped into sittings separated by `> 30` minute idle gaps, mining ordered 2–5 step sequences that occur in at least 3 sittings (`support >= 3`) and mapping each step strictly to `view`, `dashboard`, or `form`.
+- **Inspect & accept (`GET /browser/adaptive/routines/{routine_id}`, `POST /api/adaptive/routines/{routine_id}/accept`):** Preview the discovered sequence as an inline SVG process diagram, then accept it to create a persisted `WorkflowSpec` stamped in `ProvenanceService` (or dismiss it via `POST /api/adaptive/routines/{routine_id}/dismiss`).
+- **BPMN 2.0 XML & RDF/Turtle Export (`GET /api/adaptive/workflows/{workflow_id}/export-bpmn`):** Export any workflow (or preview it at `/browser/adaptive/workflows/{workflow_id}/preview`) as valid BPMN 2.0 XML (`?format=bpmn`, `bpmn:definitions` / `bpmn:process` / `bpmn:startEvent` / `bpmn:userTask` / `bpmn:sequenceFlow` / `bpmn:endEvent`) or RDF/Turtle (`?format=turtle`) annotated with SemanticSeams `seam:completedOn` attributes and latest `WorkflowRun` completion timestamps.
+
 ---
 
 **Previous:** [Chapter 28: Spatial Canvas](28-spatial-canvas.md) | **Next:** [Chapter 30: App Platform](30-app-platform.md)

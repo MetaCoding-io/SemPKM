@@ -51,6 +51,7 @@
     // ── DOM references ──────────────────────────────────────────
     var _el = null;
     var _sse = null;
+    var _digestState = null;
 
     // ── Rendering ───────────────────────────────────────────────
 
@@ -87,6 +88,7 @@
             _el.innerHTML =
                 '<i data-lucide="radar"></i>' +
                 '<span class="context-status">Context unknown</span>';
+            _renderDigestBadge();
             _refreshIcons();
             return;
         }
@@ -117,6 +119,7 @@
             _el.innerHTML =
                 '<i data-lucide="radar"></i>' +
                 '<span class="context-status">Context unknown</span>';
+            _renderDigestBadge();
             _refreshIcons();
             return;
         }
@@ -128,6 +131,7 @@
             '<span class="context-chips">' +
             chips.join(_sep()) +
             '</span>';
+        _renderDigestBadge();
         _refreshIcons();
     }
 
@@ -439,13 +443,127 @@
             });
     }
 
+    function _renderDigestBadge() {
+        if (!_el) return;
+        var existing = _el.querySelector('#adaptive-digest-badge');
+        if (!_digestState || !_digestState.has_unreviewed) {
+            if (existing) existing.remove();
+            return;
+        }
+        var count = Array.isArray(_digestState.proposals)
+            ? _digestState.proposals.filter(function (p) { return !p.applied && !p.dismissed; }).length
+            : 0;
+        if (count <= 0) {
+            if (existing) existing.remove();
+            return;
+        }
+        if (!existing) {
+            existing = document.createElement('button');
+            existing.type = 'button';
+            existing.id = 'adaptive-digest-badge';
+            existing.className = 'adaptive-digest-badge';
+            existing.setAttribute('data-adaptive-action', 'open-digest');
+            existing.setAttribute('data-testid', 'adaptive-digest-badge');
+            existing.setAttribute('title', 'Weekly workspace digest proposals ready for review');
+            _el.appendChild(existing);
+        }
+        existing.innerHTML = 'Digest <span class="adaptive-digest-badge-count">' + count + '</span>';
+    }
+
+    function _loadDigestBadge() {
+        _fetchJson('/api/adaptive/digest')
+            .then(function (data) {
+                _digestState = data || null;
+                _renderDigestBadge();
+            })
+            .catch(function () {
+                // Fail silently when unauthenticated or offline
+            });
+    }
+
+    function _openAdaptiveSpecialTab(tabKey, specialType, panelTitle, fallbackUrl) {
+        var dv = window.SemPKM && window.SemPKM._dockview;
+        if (!dv || !dv.api) {
+            window.location.href = fallbackUrl;
+            return;
+        }
+        var existing = dv.panels.find(function (p) { return p.id === tabKey; });
+        if (existing) {
+            existing.api.setActive();
+            if (existing.view && existing.view.content && existing.view.content.element && typeof htmx !== 'undefined') {
+                htmx.ajax('GET', fallbackUrl, {
+                    target: existing.view.content.element,
+                    swap: 'innerHTML'
+                });
+            }
+            return;
+        }
+        if (!window.SemPKM._tabMeta) window.SemPKM._tabMeta = {};
+        window.SemPKM._tabMeta[tabKey] = {
+            label: panelTitle,
+            dirty: false,
+            typeIcon: 'sparkles'
+        };
+        dv.api.addPanel({
+            id: tabKey,
+            component: 'special-panel',
+            params: {
+                specialType: specialType,
+                isView: false,
+                isSpecial: true
+            },
+            title: panelTitle
+        });
+    }
+
+    function _reloadAdaptiveUrl(shell, url) {
+        if (!shell) return;
+        var target = shell.parentElement || shell;
+        fetch(url, {
+            credentials: 'same-origin',
+            headers: { 'HX-Request': 'true' }
+        })
+            .then(function (r) { return r.text(); })
+            .then(function (html) {
+                target.innerHTML = html;
+            })
+            .catch(function (err) {
+                console.warn('[adaptive] reload failed:', err);
+            });
+    }
+
     function _bindAdaptiveActions() {
         if (!window.SemPKM) window.SemPKM = {};
         window.SemPKM.openAdaptivePreviewTab = _openAdaptivePreviewTab;
         window.SemPKM.refreshSuggestionStrip = _loadSuggestionStrip;
+        window.SemPKM.refreshDigestBadge = _loadDigestBadge;
+        window.SemPKM.openAdaptiveDigestTab = function () {
+            _openAdaptiveSpecialTab('adaptive-digest', 'adaptive/digest', 'Weekly Digest', '/browser/adaptive/digest');
+        };
 
         if (window.SemPKM._adaptiveDelegatedBound) return;
         window.SemPKM._adaptiveDelegatedBound = true;
+
+        document.addEventListener('change', function (e) {
+            var chk = e.target && e.target.closest ? e.target.closest('[data-adaptive-action="toggle-digest-proposal"]') : null;
+            if (!chk) return;
+            var card = chk.closest('.adaptive-digest-card');
+            if (card) {
+                var badge = card.querySelector('.adaptive-digest-state-badge');
+                if (badge) {
+                    badge.textContent = chk.checked ? 'Accept' : 'Off';
+                    badge.classList.toggle('adaptive-badge--ok', chk.checked);
+                }
+            }
+            var shell = chk.closest('.adaptive-digest-shell') || document;
+            var checkedCount = shell.querySelectorAll('.adaptive-digest-checkbox:checked').length;
+            var applyBtn = shell.querySelector('[data-adaptive-action="apply-digest"]');
+            if (applyBtn) {
+                applyBtn.textContent = checkedCount > 0
+                    ? ('Apply ' + checkedCount + ' change' + (checkedCount === 1 ? '' : 's'))
+                    : 'Apply Selected';
+            }
+        });
 
         document.addEventListener('click', function (e) {
             var btn = e.target && e.target.closest ? e.target.closest('[data-adaptive-action]') : null;
@@ -453,6 +571,155 @@
             var action = btn.getAttribute('data-adaptive-action');
             var proposalId = btn.getAttribute('data-proposal-id');
             var shell = btn.closest('.adaptive-preview-shell');
+
+            if (action === 'open-digest') {
+                e.preventDefault();
+                _openAdaptiveSpecialTab('adaptive-digest', 'adaptive/digest', 'Weekly Digest', '/browser/adaptive/digest');
+                return;
+            }
+
+            if (action === 'open-routine-preview') {
+                e.preventDefault();
+                var rid = btn.getAttribute('data-routine-id');
+                if (!rid) return;
+                var rlabel = btn.getAttribute('data-label') || 'Routine';
+                _openAdaptiveSpecialTab(
+                    'adaptive-routine:' + rid,
+                    'adaptive/routines/' + encodeURIComponent(rid),
+                    rlabel + ' · preview',
+                    '/browser/adaptive/routines/' + encodeURIComponent(rid)
+                );
+                return;
+            }
+
+            if (action === 'open-workflow-preview') {
+                e.preventDefault();
+                var wfid = btn.getAttribute('data-workflow-id');
+                if (!wfid) return;
+                var wlabel = btn.getAttribute('data-label') || 'Workflow';
+                _openAdaptiveSpecialTab(
+                    'adaptive-workflow-preview:' + wfid,
+                    'adaptive/workflows/' + encodeURIComponent(wfid) + '/preview',
+                    wlabel + ' · BPMN',
+                    '/browser/adaptive/workflows/' + encodeURIComponent(wfid) + '/preview'
+                );
+                return;
+            }
+
+            if (action === 'open-workflow-runner') {
+                e.preventDefault();
+                var runWfId = btn.getAttribute('data-workflow-id');
+                if (!runWfId) return;
+                var runLabel = btn.getAttribute('data-label') || 'Workflow';
+                if (window.SemPKM && typeof window.SemPKM.openWorkflowTab === 'function') {
+                    window.SemPKM.openWorkflowTab(runWfId, runLabel);
+                } else {
+                    window.location.href = '/browser/workflow/' + encodeURIComponent(runWfId) + '/run';
+                }
+                return;
+            }
+
+            if (action === 'apply-digest') {
+                e.preventDefault();
+                var dShell = btn.closest('.adaptive-digest-shell') || document;
+                var selectedBoxes = dShell.querySelectorAll('.adaptive-digest-checkbox:checked');
+                var selectedIds = [];
+                selectedBoxes.forEach(function (box) {
+                    var pid = box.getAttribute('data-proposal-id') || box.value;
+                    if (pid) selectedIds.push(pid);
+                });
+                if (selectedIds.length === 0) {
+                    if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+                        window.SemPKM.showToast('Select at least one proposal to apply', 'info');
+                    }
+                    return;
+                }
+                btn.disabled = true;
+                _fetchJson('/api/adaptive/digest/apply', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ proposal_ids: selectedIds })
+                }).then(function (res) {
+                    _loadDigestBadge();
+                    _reloadAdaptiveUrl(dShell, '/browser/adaptive/digest');
+                    if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+                        window.SemPKM.showToast('Applied ' + (res.applied_count || selectedIds.length) + ' workspace change(s)', 'success');
+                    }
+                }).catch(function () {
+                    btn.disabled = false;
+                });
+                return;
+            }
+
+            if (action === 'dismiss-digest') {
+                e.preventDefault();
+                var dimShell = btn.closest('.adaptive-digest-shell');
+                btn.disabled = true;
+                _fetchJson('/api/adaptive/digest/dismiss', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({})
+                }).then(function () {
+                    _loadDigestBadge();
+                    _reloadAdaptiveUrl(dimShell, '/browser/adaptive/digest');
+                }).catch(function () {
+                    btn.disabled = false;
+                });
+                return;
+            }
+
+            if (action === 'accept-routine') {
+                e.preventDefault();
+                var acceptRid = btn.getAttribute('data-routine-id');
+                if (!acceptRid) return;
+                var rShell = btn.closest('#adaptive-routine-preview-shell');
+                var digShell = btn.closest('.adaptive-digest-shell');
+                btn.disabled = true;
+                _fetchJson('/api/adaptive/routines/' + encodeURIComponent(acceptRid) + '/accept', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({})
+                }).then(function (res) {
+                    if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+                        window.SemPKM.showToast('Routine added to Workflows', 'success');
+                    }
+                    if (rShell && res && res.workflow_id) {
+                        _reloadAdaptiveUrl(
+                            rShell,
+                            '/browser/adaptive/workflows/' + encodeURIComponent(res.workflow_id) + '/preview'
+                        );
+                    } else if (digShell) {
+                        _reloadAdaptiveUrl(digShell, '/browser/adaptive/digest');
+                    }
+                }).catch(function () {
+                    btn.disabled = false;
+                });
+                return;
+            }
+
+            if (action === 'dismiss-routine') {
+                e.preventDefault();
+                var disRid = btn.getAttribute('data-routine-id');
+                if (!disRid) return;
+                var disCard = btn.closest('.adaptive-digest-card');
+                var disRShell = btn.closest('#adaptive-routine-preview-shell');
+                var disDigShell = btn.closest('.adaptive-digest-shell');
+                btn.disabled = true;
+                _fetchJson('/api/adaptive/routines/' + encodeURIComponent(disRid) + '/dismiss', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({})
+                }).then(function () {
+                    if (disCard && disDigShell) {
+                        _reloadAdaptiveUrl(disDigShell, '/browser/adaptive/digest');
+                    } else if (disRShell) {
+                        _reloadAdaptiveUrl(disRShell, '/browser/adaptive/digest');
+                    }
+                }).catch(function () {
+                    btn.disabled = false;
+                });
+                return;
+            }
 
             if (action === 'toggle-why') {
                 e.preventDefault();
@@ -605,6 +872,7 @@
     function _init() {
         _bindAdaptiveActions();
         _loadSuggestionStrip();
+        _loadDigestBadge();
 
         _el = document.getElementById('context-indicator');
         if (!_el) return;

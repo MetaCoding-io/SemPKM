@@ -8,9 +8,11 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from app.adaptive.benchmark import DEFAULT_BENCHMARK_CORPUS, evaluate_benchmark
+from app.adaptive.digest import DigestService
+from app.adaptive.mining import RoutineMiningService, export_workflow_bpmn, render_bpmn_svg
 from app.adaptive.oracle import SpecOracle
 from app.adaptive.proposals import ProposalService
 from app.adaptive.provenance import ProvenanceAccessError, ProvenanceService
@@ -18,9 +20,13 @@ from app.adaptive.schemas import (
     ApproveSchemaDiffRequest,
     BenchmarkEvaluateRequest,
     CreateProposalRequest,
+    DigestApplyRequest,
+    DigestDismissRequest,
     KeepProposalRequest,
     ProvenanceStampRequest,
     RefineProposalRequest,
+    RoutineAcceptRequest,
+    RoutineDismissRequest,
     TelemetryIngestRequest,
     ValidateSpecRequest,
 )
@@ -81,6 +87,38 @@ def _get_proposals(request: Request) -> ProposalService:
         telemetry_service=_get_telemetry(request),
         shapes_service=getattr(request.app.state, "shapes_service", None),
         ontology_service=getattr(request.app.state, "ontology_service", None),
+        view_spec_service=getattr(request.app.state, "view_spec_service", None),
+        dashboard_service=getattr(request.app.state, "dashboard_service", None),
+        triplestore_client=getattr(request.app.state, "triplestore_client", None),
+    )
+
+
+def _get_digest(request: Request) -> DigestService:
+    svc = getattr(request.app.state, "digest_service", None)
+    if svc is not None:
+        return svc
+    return DigestService(
+        session_factory=getattr(request.app.state, "async_session_factory", None),
+        oracle=_get_oracle(request),
+        provenance_service=_get_provenance(request),
+        telemetry_service=_get_telemetry(request),
+        dashboard_service=getattr(request.app.state, "dashboard_service", None),
+        view_spec_service=getattr(request.app.state, "view_spec_service", None),
+        query_service=getattr(request.app.state, "query_service", None),
+        triplestore_client=getattr(request.app.state, "triplestore_client", None),
+    )
+
+
+def _get_mining(request: Request) -> RoutineMiningService:
+    svc = getattr(request.app.state, "routine_mining_service", None)
+    if svc is not None:
+        return svc
+    return RoutineMiningService(
+        session_factory=getattr(request.app.state, "async_session_factory", None),
+        oracle=_get_oracle(request),
+        provenance_service=_get_provenance(request),
+        telemetry_service=_get_telemetry(request),
+        workflow_service=getattr(request.app.state, "workflow_service", None),
         view_spec_service=getattr(request.app.state, "view_spec_service", None),
         dashboard_service=getattr(request.app.state, "dashboard_service", None),
         triplestore_client=getattr(request.app.state, "triplestore_client", None),
@@ -810,4 +848,270 @@ async def adaptive_suggestion_strip_partial(
         request,
         "browser/adaptive_suggestion_strip.html",
         {"request": request, "user": user, "suggestion": suggestion},
+    )
+
+
+# ---------------------------------------------------------------------------
+# 7. Phase 2: Weekly Sunday Digest & Mined Routine-to-Workflow
+# ---------------------------------------------------------------------------
+
+
+@api_router.get("/digest")
+async def get_weekly_digest(
+    request: Request,
+    lookback_days: int = Query(default=7, ge=1, le=90),
+    refresh: bool = Query(default=False),
+    user: User = Depends(get_current_user_or_api),
+):
+    """Return the Weekly Sunday Digest batch (all proposals Off by default)."""
+    svc = _get_digest(request)
+    digest = await svc.get_digest(user.id, lookback_days=lookback_days, refresh=refresh)
+    return JSONResponse(content=digest)
+
+
+@api_router.post("/digest/apply")
+async def apply_weekly_digest(
+    request: Request,
+    body: DigestApplyRequest,
+    user: User = Depends(get_current_user_or_api),
+):
+    """Apply user-selected digest proposals via SpecOracle & ProvenanceService."""
+    svc = _get_digest(request)
+    try:
+        result = await svc.apply_digest(
+            user.id,
+            body.proposal_ids,
+            lookback_days=body.lookback_days or 7,
+        )
+    except ProvenanceAccessError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return JSONResponse(content=result)
+
+
+@api_router.post("/digest/dismiss")
+async def dismiss_weekly_digest(
+    request: Request,
+    body: DigestDismissRequest | None = None,
+    user: User = Depends(get_current_user_or_api),
+):
+    """Persist per-user dismissal of digest proposal(s)."""
+    svc = _get_digest(request)
+    result = await svc.dismiss_digest(
+        user.id,
+        proposal_ids=body.proposal_ids if body else None,
+    )
+    return JSONResponse(content=result)
+
+
+@api_router.get("/routines")
+async def list_mined_routines(
+    request: Request,
+    min_support: int = Query(default=3, ge=1, le=50),
+    lookback_days: int = Query(default=30, ge=1, le=180),
+    include_dismissed: bool = Query(default=False),
+    user: User = Depends(get_current_user_or_api),
+):
+    """List mined candidate sequential routines for the current user."""
+    svc = _get_mining(request)
+    routines = await svc.mine_routines(
+        user.id,
+        min_support=min_support,
+        lookback_days=lookback_days,
+        include_dismissed=include_dismissed,
+    )
+    return JSONResponse(content={"routines": routines})
+
+
+@api_router.post("/routines/{routine_id}/accept")
+async def accept_mined_routine(
+    request: Request,
+    routine_id: str,
+    body: RoutineAcceptRequest | None = None,
+    user: User = Depends(get_current_user_or_api),
+):
+    """Accept a mined routine and create a persisted WorkflowSpec stamped in ProvenanceService."""
+    svc = _get_mining(request)
+    try:
+        result = await svc.accept_routine(
+            user.id,
+            routine_id,
+            name=body.name if body else None,
+            description=body.description if body else None,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return JSONResponse(content=result, status_code=201)
+
+
+@api_router.post("/routines/{routine_id}/dismiss")
+async def dismiss_mined_routine(
+    request: Request,
+    routine_id: str,
+    body: RoutineDismissRequest | None = None,
+    user: User = Depends(get_current_user_or_api),
+):
+    """Persist per-user dismissal of a mined routine."""
+    svc = _get_mining(request)
+    result = await svc.dismiss_routine(user.id, routine_id)
+    return JSONResponse(content=result)
+
+
+@api_router.get("/workflows/{workflow_id}/export-bpmn")
+async def export_adaptive_workflow_bpmn(
+    request: Request,
+    workflow_id: str,
+    format: str = Query(default="bpmn", pattern="^(bpmn|turtle)$"),
+    user: User = Depends(get_current_user_or_api),
+):
+    """Export a user's WorkflowSpec as BPMN 2.0 XML or RDF/Turtle with seam:completedOn."""
+    wf_svc = getattr(request.app.state, "workflow_service", None)
+    if wf_svc is None:
+        raise HTTPException(status_code=503, detail="WorkflowService is not available")
+    try:
+        wid = uuid.UUID(workflow_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid workflow ID")
+
+    wf = await wf_svc.get(wid)
+    if wf is None or wf.user_id != str(user.id):
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    runs = []
+    if hasattr(wf_svc, "list_runs"):
+        try:
+            runs = await wf_svc.list_runs(user.id, workflow_id=wid, limit=20)
+        except Exception:
+            runs = []
+
+    payload, media_type = export_workflow_bpmn(wf, runs, export_format=format)
+    ext = "ttl" if format == "turtle" else "bpmn"
+    return Response(
+        content=payload,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="workflow-{workflow_id}.{ext}"'
+        },
+    )
+
+
+@browser_router.get("/adaptive/digest")
+async def adaptive_digest_page(
+    request: Request,
+    lookback_days: int = Query(default=7, ge=1, le=90),
+    refresh: bool = Query(default=False),
+    user: User = Depends(get_current_user),
+):
+    """Render the Weekly Sunday Digest & Mined Routines htmx page/partial."""
+    templates = request.app.state.templates
+    digest_svc = _get_digest(request)
+    mining_svc = _get_mining(request)
+
+    digest = await digest_svc.get_digest(
+        user.id, lookback_days=lookback_days, refresh=refresh
+    )
+    routines = await mining_svc.mine_routines(user.id)
+
+    workflows = []
+    wf_svc = getattr(request.app.state, "workflow_service", None)
+    if wf_svc is not None:
+        try:
+            workflows = await wf_svc.list_for_user(user.id)
+        except Exception:
+            workflows = []
+
+    context: dict[str, Any] = {
+        "request": request,
+        "user": user,
+        "active_page": "adaptive-digest",
+        "digest": digest,
+        "proposals": digest.get("proposals", []),
+        "routines": routines,
+        "workflows": workflows,
+    }
+    if request.headers.get("HX-Request") == "true":
+        return templates.TemplateResponse(
+            request, "browser/adaptive_digest.html", context, block_name="content"
+        )
+    return templates.TemplateResponse(
+        request, "browser/adaptive_digest.html", context
+    )
+
+
+@browser_router.get("/adaptive/routines/{routine_id}")
+async def adaptive_routine_preview_page(
+    request: Request,
+    routine_id: str,
+    user: User = Depends(get_current_user),
+):
+    """Render inline SVG BPMN process flow preview for a mined routine."""
+    templates = request.app.state.templates
+    mining_svc = _get_mining(request)
+    routine = await mining_svc.get_routine(user.id, routine_id)
+    if routine is None:
+        raise HTTPException(status_code=404, detail="Routine not found")
+
+    context: dict[str, Any] = {
+        "request": request,
+        "user": user,
+        "mode": "routine",
+        "routine": routine,
+        "workflow": None,
+        "title": routine.get("name", "Mined Routine"),
+        "description": routine.get("description", ""),
+        "steps": routine.get("steps", []),
+        "svg_preview": routine.get("svg_preview", ""),
+    }
+    if request.headers.get("HX-Request") == "true":
+        return templates.TemplateResponse(
+            request, "browser/adaptive_routine_preview.html", context, block_name="content"
+        )
+    return templates.TemplateResponse(
+        request, "browser/adaptive_routine_preview.html", context
+    )
+
+
+@browser_router.get("/adaptive/workflows/{workflow_id}/preview")
+async def adaptive_workflow_preview_page(
+    request: Request,
+    workflow_id: str,
+    user: User = Depends(get_current_user),
+):
+    """Render inline SVG BPMN process flow preview for a saved WorkflowSpec."""
+    wf_svc = getattr(request.app.state, "workflow_service", None)
+    if wf_svc is None:
+        raise HTTPException(status_code=503, detail="WorkflowService is not available")
+    try:
+        wid = uuid.UUID(workflow_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid workflow ID")
+
+    wf = await wf_svc.get(wid)
+    if wf is None or wf.user_id != str(user.id):
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    templates = request.app.state.templates
+    svg_preview = render_bpmn_svg(wf.name, wf.steps)
+    context: dict[str, Any] = {
+        "request": request,
+        "user": user,
+        "mode": "workflow",
+        "routine": None,
+        "workflow": wf,
+        "title": wf.name,
+        "description": wf.description,
+        "steps": wf.steps,
+        "svg_preview": svg_preview,
+    }
+    if request.headers.get("HX-Request") == "true":
+        return templates.TemplateResponse(
+            request, "browser/adaptive_routine_preview.html", context, block_name="content"
+        )
+    return templates.TemplateResponse(
+        request, "browser/adaptive_routine_preview.html", context
     )

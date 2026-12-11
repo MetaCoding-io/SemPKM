@@ -110,6 +110,20 @@ class WorkflowService:
             spec = result.scalar_one_or_none()
             return self._to_data(spec) if spec else None
 
+    async def get_for_user(
+        self, workflow_id: uuid.UUID, user_id: uuid.UUID
+    ) -> WorkflowData | None:
+        """Get a workflow by ID only if owned by *user_id*."""
+        async with self._session_factory() as session:
+            result = await session.execute(
+                select(WorkflowSpec).where(
+                    WorkflowSpec.id == workflow_id,
+                    WorkflowSpec.user_id == user_id,
+                )
+            )
+            spec = result.scalar_one_or_none()
+            return self._to_data(spec) if spec else None
+
     async def list_for_user(self, user_id: uuid.UUID) -> list[WorkflowData]:
         """List all workflows owned by a user."""
         async with self._session_factory() as session:

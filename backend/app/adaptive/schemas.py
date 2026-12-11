@@ -153,3 +153,26 @@ class ApproveSchemaDiffRequest(BaseModel):
     property_name: str | None = None
     datatype_iri: str | None = None
     description: str | None = None
+
+
+# ---------------------------------------------------------------------------
+# Adaptive UI Phase 2: Weekly Sunday Digest & Mined Routine-to-Workflow
+# ---------------------------------------------------------------------------
+
+
+class DigestApplyRequest(BaseModel):
+    proposal_ids: list[str] = Field(default_factory=list)
+    lookback_days: int | None = Field(default=None, ge=1, le=90)
+
+
+class DigestDismissRequest(BaseModel):
+    proposal_ids: list[str] | None = None
+
+
+class RoutineAcceptRequest(BaseModel):
+    name: str | None = Field(default=None, max_length=255)
+    description: str | None = Field(default=None, max_length=2000)
+
+
+class RoutineDismissRequest(BaseModel):
+    reason: str | None = Field(default=None, max_length=500)
