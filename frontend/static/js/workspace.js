@@ -1699,10 +1699,10 @@
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       if (document.querySelector('dialog[open]')) return;
-      if (!e.target || typeof e.target.closest !== 'function') return;
+      var hasClosest = e.target && typeof e.target.closest === 'function';
 
       // Escape inside Edit Properties sheet (unless an autocomplete dropdown is open)
-      var openSheet = e.target.closest('.properties-sheet.is-open');
+      var openSheet = hasClosest ? e.target.closest('.properties-sheet.is-open') : null;
       if (openSheet) {
         var openDropdown = openSheet.querySelector('.suggestions-dropdown:not(:empty)');
         if (openDropdown) {
@@ -1716,7 +1716,7 @@
       }
 
       // Escape inside History sheet
-      var openHistorySheet = e.target.closest('.history-sheet.is-open');
+      var openHistorySheet = hasClosest ? e.target.closest('.history-sheet.is-open') : null;
       if (openHistorySheet) {
         e.preventDefault();
         closeHistorySheet(openHistorySheet.dataset.safeId || '', openHistorySheet.dataset.objectIri || '');
@@ -1724,7 +1724,7 @@
       }
 
       // Escape inside inline body editor toolbar/fallback (CM6 Escape is handled in editor.js)
-      var bodyEditor = e.target.closest('.object-body-editor');
+      var bodyEditor = hasClosest ? e.target.closest('.object-body-editor') : null;
       if (bodyEditor && !e.target.closest('.cm-editor')) {
         var region = bodyEditor.closest('.object-body-region');
         if (region && region.dataset.editing === 'true') {
@@ -1735,11 +1735,13 @@
       }
 
       // Escape at workspace level pops the top lens breadcrumb
+      var lensBar = document.getElementById('workspace-lens-bar');
+      var hasVisibleLens = _lensStack.length > 0 || !!(lensBar && !lensBar.hidden);
       if (
-        _lensStack.length > 0 &&
+        hasVisibleLens &&
         !document.querySelector('ninja-keys[opened]') &&
         !document.querySelector('.properties-sheet.is-open, .history-sheet.is-open') &&
-        !e.target.closest('input, textarea, select, [contenteditable="true"], .cm-editor')
+        (!hasClosest || !e.target.closest('input, textarea, select, [contenteditable="true"], .cm-editor'))
       ) {
         e.preventDefault();
         popLens();
@@ -4417,6 +4419,7 @@
     initPersonas();
 
     // --- Initialize Holon / Workspace Lens stack & tab pills ---
+    _hydrateLensStackFromDom();
     loadLensStack();
     if (window.SemPKM._dockview && !window.SemPKM._lensDockviewBound) {
       window.SemPKM._lensDockviewBound = true;
@@ -5808,6 +5811,22 @@
       refreshNavTree();
     }
     return refreshLensClosure();
+  }
+
+  function _hydrateLensStackFromDom() {
+    if (_lensStack && _lensStack.length > 0) return;
+    var bar = document.getElementById('workspace-lens-bar');
+    if (!bar || bar.hidden) return;
+    var hydrated = [];
+    bar.querySelectorAll('.lens-crumb[data-iri]').forEach(function (el) {
+      var iri = el.getAttribute('data-iri') || '';
+      if (iri) {
+        hydrated.push({ iri: iri, label: (el.textContent || '').trim() || iri });
+      }
+    });
+    if (hydrated.length > 0) {
+      _lensStack = hydrated;
+    }
   }
 
   function loadLensStack() {

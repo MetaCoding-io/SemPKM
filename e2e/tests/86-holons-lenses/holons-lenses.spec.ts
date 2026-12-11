@@ -186,7 +186,8 @@ test.describe('Holons, Lenses, View Picker, and Home-Dashboard Personas', () => 
       await expect(ownerPage.locator('[data-testid="workspace-lens-bar"]')).toBeVisible({ timeout: 10000 });
       await expect(ownerPage.locator('[data-testid="workspace-lens-bar"]')).toContainText(parentTitle);
 
-      // Press Escape to pop the lens (blur any focused control first)
+      // Wait for client lens stack hydration, then press Escape to pop the lens
+      await ownerPage.waitForFunction(() => Boolean((window as any).SemPKM?.getActiveLens?.()));
       await ownerPage.evaluate(() => {
         const active = document.activeElement as HTMLElement | null;
         if (active && typeof active.blur === 'function') active.blur();

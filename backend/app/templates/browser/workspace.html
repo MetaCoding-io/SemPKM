@@ -215,7 +215,7 @@
                 {% if loop.last %}
                 <span class="lens-crumb lens-crumb-active" data-iri="{{ crumb.iri }}">{{ crumb.label }}</span>
                 {% else %}
-                <button type="button" class="lens-crumb" data-action="lens-pop-to" data-index="{{ loop.index }}">{{ crumb.label }}</button>
+                <button type="button" class="lens-crumb" data-action="lens-pop-to" data-index="{{ loop.index }}" data-iri="{{ crumb.iri }}">{{ crumb.label }}</button>
                 {% endif %}
                 {% endfor %}
             </nav>
