@@ -21,6 +21,7 @@
   var FRAME_SIDE_PAD = 24;
 
   var SVG_REFRESH = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>';
+  var SVG_LAYOUT = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect></svg>';
   var SVG_X = '<svg class="spatial-icon spatial-icon-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
   var SVG_CHEVRON_DOWN = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>';
   var SVG_PALETTE = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="13.5" cy="6.5" r="1.5"></circle><circle cx="17.5" cy="10.5" r="1.5"></circle><circle cx="8.5" cy="7.5" r="1.5"></circle><circle cx="6.5" cy="12.5" r="1.5"></circle><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3.3 0 6-2.7 6-6 0-4.9-4.5-8.6-10-8.6z"></path></svg>';
@@ -545,16 +546,19 @@
             '<div class="spatial-frame-header-main">',
               '<span class="spatial-frame-title" title="Double-click to rename frame"></span>',
               '<span class="spatial-frame-badge"></span>',
+              '<span class="spatial-frame-policy-pill" hidden></span>',
               '<span class="spatial-frame-collapsed-count" hidden></span>',
               '<span class="spatial-frame-subtitle"></span>',
             '</div>',
             '<div class="spatial-frame-actions">',
+              '<button type="button" class="spatial-frame-layout-btn" title="Frame layout &amp; refresh policy">', SVG_LAYOUT, '</button>',
               '<button type="button" class="spatial-frame-color-btn" title="Frame color">', SVG_PALETTE, '</button>',
               '<button type="button" class="spatial-frame-collapse-btn" title="Collapse / expand frame">', SVG_CHEVRON_DOWN, '</button>',
               '<button type="button" class="spatial-frame-refresh-btn" title="Refresh SPARQL Pull">', SVG_REFRESH, '</button>',
               '<button type="button" class="spatial-frame-delete-btn" title="Remove frame">', SVG_X, '</button>',
             '</div>',
           '</header>',
+          '<div class="spatial-frame-layout-overlay" hidden></div>',
           '<div class="spatial-frame-drop-preview" hidden></div>',
           '<div class="spatial-frame-resize-handle" title="Resize frame"></div>',
         ].join('');
@@ -593,6 +597,16 @@
               var cur = lookupFrame();
               if (!cur) return;
               startFrameInlineRename(state, cur, frameEl, latestCb());
+            });
+          }
+
+          var layoutBtn = frameEl.querySelector('.spatial-frame-layout-btn');
+          if (layoutBtn) {
+            layoutBtn.addEventListener('click', function (e) {
+              e.stopPropagation();
+              var cur = lookupFrame();
+              if (!cur) return;
+              openFrameLayoutPopover(state, cur, layoutBtn, latestCb());
             });
           }
 
@@ -691,6 +705,68 @@
         badgeEl.textContent = badgeText;
       }
 
+      var policyPillEl = el.querySelector('.spatial-frame-policy-pill');
+      if (policyPillEl) {
+        var policyParts = [];
+        if (mode === 'pull' && frame.refreshPolicy && frame.refreshPolicy !== 'manual') {
+          policyParts.push(frame.refreshPolicy.toUpperCase());
+        }
+        if (frame.layout && frame.layout !== 'free') {
+          policyParts.push(frame.layout.toUpperCase());
+        }
+        if (policyParts.length > 0 && !frame.collapsed) {
+          policyPillEl.textContent = policyParts.join(' · ');
+          policyPillEl.hidden = false;
+        } else {
+          policyPillEl.textContent = '';
+          policyPillEl.hidden = true;
+        }
+      }
+
+      var layoutOverlayEl = el.querySelector('.spatial-frame-layout-overlay');
+      if (layoutOverlayEl) {
+        if (frame.collapsed) {
+          layoutOverlayEl.hidden = true;
+          layoutOverlayEl.innerHTML = '';
+        } else {
+          var overlayHtml = [];
+          var parkedCount = Array.isArray(frame.parkingStripIds) ? frame.parkingStripIds.length : 0;
+          if (parkedCount > 0) {
+            overlayHtml.push('<div class="spatial-frame-parking-strip">Parking Strip (' + parkedCount + ' new)</div>');
+          }
+          var lMeta = frame._layoutMeta;
+          if (lMeta && lMeta.kind === 'kanban' && Array.isArray(lMeta.columns)) {
+            overlayHtml.push('<div class="spatial-frame-kanban-cols">');
+            for (var kci = 0; kci < lMeta.columns.length; kci++) {
+              var col = lMeta.columns[kci];
+              overlayHtml.push(
+                '<div class="spatial-frame-kanban-col" style="left:' + Number(col.x || 0) + 'px;width:' + Number(col.width || 276) + 'px">'
+                + '<span class="spatial-frame-kanban-col-title">' + escapeHtml(col.label) + '</span>'
+                + '<span class="spatial-frame-kanban-col-count">' + Number(col.count || 0) + '</span>'
+                + '</div>'
+              );
+            }
+            overlayHtml.push('</div>');
+          } else if (lMeta && lMeta.kind === 'table') {
+            overlayHtml.push('<div class="spatial-frame-table-head"><span>Card</span><span>Properties</span></div>');
+          } else if (lMeta && lMeta.kind === 'timeline' && Array.isArray(lMeta.ticks)) {
+            overlayHtml.push('<div class="spatial-frame-timeline-axis">');
+            for (var tti = 0; tti < lMeta.ticks.length; tti++) {
+              var tk = lMeta.ticks[tti];
+              overlayHtml.push('<span class="spatial-frame-timeline-tick" style="left:' + Number(tk.x || 0) + 'px">' + escapeHtml(tk.label) + '</span>');
+            }
+            overlayHtml.push('</div>');
+          }
+          if (overlayHtml.length > 0) {
+            layoutOverlayEl.innerHTML = overlayHtml.join('');
+            layoutOverlayEl.hidden = false;
+          } else {
+            layoutOverlayEl.innerHTML = '';
+            layoutOverlayEl.hidden = true;
+          }
+        }
+      }
+
       var countEl = el.querySelector('.spatial-frame-collapsed-count');
       if (countEl) {
         if (frame.collapsed) {
@@ -718,6 +794,10 @@
       var refreshEl = el.querySelector('.spatial-frame-refresh-btn');
       if (refreshEl) {
         refreshEl.hidden = mode !== 'pull' || !!frame.collapsed;
+        refreshEl.disabled = frame.refreshPolicy === 'frozen';
+        refreshEl.title = frame.refreshPolicy === 'frozen'
+          ? 'Frame is frozen (change policy to refresh)'
+          : 'Refresh SPARQL Pull';
       }
     }
 
@@ -900,6 +980,9 @@
     if (!state || !frame) {
       return Promise.resolve({ added: 0, updated: 0, total: 0 });
     }
+    if (frame.refreshPolicy === 'frozen' && !cb.force) {
+      return Promise.resolve({ added: 0, updated: 0, total: 0, frozen: true });
+    }
 
     var q = frame.queryConfig || {};
     var body = {
@@ -938,7 +1021,22 @@
           }
         }
 
-        // Count how many existing nodes already sit inside this frame to avoid stacking
+        // Snapshot previously enclosed nodes before adding new ones so user positions stay intact
+        var prevEnclosed = getEnclosedNodes(state, frame).filter(function (n) {
+          return n && n.storage !== 'ephemeral' && n.nodeType !== 'embed';
+        });
+        var hadExistingInFrame = prevEnclosed.length > 0;
+        var prevTrackedSet = Object.create(null);
+        for (var pei = 0; pei < prevEnclosed.length; pei++) {
+          prevTrackedSet[normalizeIri(prevEnclosed[pei].id)] = prevEnclosed[pei];
+        }
+        if (Array.isArray(frame.lastMatchedIds)) {
+          for (var lmi = 0; lmi < frame.lastMatchedIds.length; lmi++) {
+            var lm = normalizeIri(frame.lastMatchedIds[lmi]);
+            if (lm && existingById[lm]) prevTrackedSet[lm] = existingById[lm];
+          }
+        }
+
         var fx = Number(frame.x || 0);
         var fy = Number(frame.y || 0);
         var fw = Number(frame.width || DEFAULT_FRAME_W);
@@ -947,11 +1045,14 @@
         var placedIndex = 0;
         var added = 0;
         var updated = 0;
+        var matchedIriSet = Object.create(null);
+        var newlyParkedIds = [];
 
         for (var i = 0; i < returnedNodes.length; i++) {
           var item = returnedNodes[i];
           var normItemId = item ? normalizeIri(item.id || item.iri) : '';
           if (!item || !normItemId) continue;
+          matchedIriSet[normItemId] = true;
 
           var existing = existingById[normItemId];
           if (existing) {
@@ -961,14 +1062,26 @@
             if (item.typeIcon) existing.typeIcon = item.typeIcon;
             if (item.typeColor) existing.typeColor = item.typeColor;
             if (Array.isArray(item.shaclChips)) existing.shaclChips = item.shaclChips;
+            // Clear ghost state if this node matches again
+            if (Array.isArray(existing.ghostedInFrames)) {
+              existing.ghostedInFrames = existing.ghostedInFrames.filter(function (fid) { return fid !== frame.id; });
+              if (existing.ghostedInFrames.length === 0) delete existing.ghostedInFrames;
+            }
             updated++;
             continue;
           }
 
-          var col = placedIndex % 2;
-          var row = Math.floor(placedIndex / 2);
-          var nx = snap(fx + FRAME_SIDE_PAD + col * CARD_COL_W);
-          var ny = snap(fy + FRAME_HEADER_PAD + row * CARD_ROW_H);
+          var nx, ny;
+          if (hadExistingInFrame) {
+            // Parking strip along top of frame so user-owned board positions never get overwritten
+            nx = snap(fx + FRAME_SIDE_PAD + placedIndex * CARD_COL_W);
+            ny = snap(fy + FRAME_HEADER_PAD);
+          } else {
+            var col = placedIndex % 2;
+            var row = Math.floor(placedIndex / 2);
+            nx = snap(fx + FRAME_SIDE_PAD + col * CARD_COL_W);
+            ny = snap(fy + FRAME_HEADER_PAD + row * CARD_ROW_H);
+          }
           placedIndex++;
 
           var newNode = {
@@ -980,6 +1093,10 @@
             markdown: String(item.markdown || ''),
             collapsed: false,
           };
+          if (hadExistingInFrame) {
+            newNode.parkedInFrameId = frame.id;
+            newlyParkedIds.push(normItemId);
+          }
           if (item.typeIri) newNode.typeIri = item.typeIri;
           if (item.typeLabel) newNode.typeLabel = item.typeLabel;
           if (item.typeIcon) newNode.typeIcon = item.typeIcon;
@@ -993,13 +1110,51 @@
           added++;
         }
 
-        // Expand frame dimensions cleanly so newly placed 2-column grid fits inside bounds
+        // Track parking strip IDs on frame (removing any manually moved/unparked)
+        var nextParked = Array.isArray(frame.parkingStripIds)
+          ? frame.parkingStripIds.filter(function (pid) {
+            var pn = existingById[normalizeIri(pid)];
+            return pn && pn.parkedInFrameId === frame.id;
+          })
+          : [];
+        for (var npi = 0; npi < newlyParkedIds.length; npi++) {
+          if (nextParked.indexOf(newlyParkedIds[npi]) === -1) nextParked.push(newlyParkedIds[npi]);
+        }
+        frame.parkingStripIds = nextParked;
+
+        // Ghost out cards that stopped matching instead of silently deleting them
+        var keptSet = Object.create(null);
+        if (Array.isArray(frame.keptNodeIds)) {
+          for (var ksi = 0; ksi < frame.keptNodeIds.length; ksi++) keptSet[frame.keptNodeIds[ksi]] = true;
+        }
+        var nextGhosted = [];
+        var trackedKeys = Object.keys(prevTrackedSet);
+        for (var tki = 0; tki < trackedKeys.length; tki++) {
+          var tIri = trackedKeys[tki];
+          var tNode = prevTrackedSet[tIri];
+          if (!tNode) continue;
+          if (!matchedIriSet[tIri] && !keptSet[tNode.id]) {
+            nextGhosted.push(tNode.id);
+            var gList = Array.isArray(tNode.ghostedInFrames) ? tNode.ghostedInFrames.slice() : [];
+            if (gList.indexOf(frame.id) === -1) gList.push(frame.id);
+            tNode.ghostedInFrames = gList;
+          }
+        }
+        frame.ghostedNodeIds = nextGhosted;
+        frame.lastMatchedIds = Object.keys(matchedIriSet);
+
+        // Expand frame dimensions cleanly so newly placed cards fit inside bounds
         if (placedIndex > 0) {
-          var rows = Math.ceil(placedIndex / 2);
-          var minNeededW = FRAME_SIDE_PAD * 2 + (placedIndex > 1 ? CARD_COL_W * 2 - 24 : 260);
-          var minNeededH = FRAME_HEADER_PAD + rows * CARD_ROW_H + 24;
-          if (fw < minNeededW) frame.width = snap(minNeededW);
-          if (fh < minNeededH) frame.height = snap(minNeededH);
+          if (hadExistingInFrame) {
+            var stripMinW = FRAME_SIDE_PAD * 2 + placedIndex * CARD_COL_W - 24;
+            if (fw < stripMinW) frame.width = snap(stripMinW);
+          } else {
+            var rows = Math.ceil(placedIndex / 2);
+            var minNeededW = FRAME_SIDE_PAD * 2 + (placedIndex > 1 ? CARD_COL_W * 2 - 24 : 260);
+            var minNeededH = FRAME_HEADER_PAD + rows * CARD_ROW_H + 24;
+            if (fw < minNeededW) frame.width = snap(minNeededW);
+            if (fh < minNeededH) frame.height = snap(minNeededH);
+          }
         }
 
         // Hydrate edges among RDF nodes on canvas
@@ -1168,7 +1323,25 @@
             '<span>Custom SPARQL (optional SELECT)</span>',
             '<textarea name="sparql" class="spatial-popover-textarea" rows="3" placeholder="SELECT ?s WHERE { ?s a ?type }"></textarea>',
           '</label>',
+          '<label class="spatial-popover-field">',
+            '<span>Refresh Policy</span>',
+            '<select name="refreshPolicy" class="spatial-popover-select">',
+              '<option value="manual">Manual</option>',
+              '<option value="automatic">Automatic</option>',
+              '<option value="frozen">Frozen</option>',
+            '</select>',
+          '</label>',
         '</div>',
+        '<label class="spatial-popover-field">',
+          '<span>Layout</span>',
+          '<select name="layout" class="spatial-popover-select">',
+            '<option value="free">Free</option>',
+            '<option value="grid">Grid</option>',
+            '<option value="kanban">Kanban Columns</option>',
+            '<option value="table">Table</option>',
+            '<option value="timeline">Timeline Axis</option>',
+          '</select>',
+        '</label>',
         '<div class="spatial-popover-actions">',
           '<button type="button" class="spatial-popover-btn-secondary" data-action="cancel">Cancel</button>',
           '<button type="submit" class="spatial-popover-btn-primary">Create Frame</button>',
@@ -1188,6 +1361,8 @@
     var valueSelect = popover.querySelector('select[name="valueSelect"]');
     var valueInput = popover.querySelector('input[name="valueInput"]');
     var sparqlInput = popover.querySelector('textarea[name="sparql"]');
+    var policySelect = popover.querySelector('select[name="refreshPolicy"]');
+    var layoutSelect = popover.querySelector('select[name="layout"]');
 
     function close() {
       if (popover.parentNode) popover.parentNode.removeChild(popover);
@@ -1326,6 +1501,10 @@
           sparql: (sparqlInput.value || '').trim() || null,
           limit: 20,
         };
+        var selPolicy = policySelect ? policySelect.value : 'manual';
+        if (selPolicy && selPolicy !== 'manual') {
+          frameObj.refreshPolicy = selPolicy;
+        }
       } else if (activeMode === 'push') {
         frameObj.assertConfig = {
           typeIri: typeSelect.value || null,
@@ -1334,6 +1513,10 @@
           propertyLabel: propPath ? propLabel : null,
           value: propValue || '',
         };
+      }
+      var selLayout = layoutSelect ? layoutSelect.value : 'free';
+      if (selLayout && selLayout !== 'free') {
+        frameObj.layout = selLayout;
       }
 
       close();
@@ -1367,6 +1550,207 @@
     return popover;
   }
 
+  function keepGhostedCard(state, nodeId, callbacks) {
+    if (!state || !nodeId) return false;
+    var cb = callbacks || (state && state._frameCallbacks) || {};
+    var node = (state.nodes || []).find(function (n) { return n && n.id === nodeId; });
+    if (!node) return false;
+    var gFrames = Array.isArray(node.ghostedInFrames) ? node.ghostedInFrames.slice() : [];
+    delete node.ghostedInFrames;
+    var frames = Array.isArray(state.frames) ? state.frames : [];
+    for (var fi = 0; fi < frames.length; fi++) {
+      var f = frames[fi];
+      if (!f) continue;
+      if (gFrames.indexOf(f.id) !== -1 || (Array.isArray(f.ghostedNodeIds) && f.ghostedNodeIds.indexOf(nodeId) !== -1)) {
+        if (Array.isArray(f.ghostedNodeIds)) {
+          f.ghostedNodeIds = f.ghostedNodeIds.filter(function (id) { return id !== nodeId; });
+        }
+        if (!Array.isArray(f.keptNodeIds)) f.keptNodeIds = [];
+        if (f.keptNodeIds.indexOf(nodeId) === -1) f.keptNodeIds.push(nodeId);
+      }
+    }
+    if (typeof cb.onMutated === 'function') cb.onMutated('Kept card on board');
+    return true;
+  }
+
+  function dismissGhostedCard(state, nodeId, callbacks) {
+    if (!state || !nodeId) return false;
+    var cb = callbacks || (state && state._frameCallbacks) || {};
+    var before = (state.nodes || []).length;
+    state.nodes = (state.nodes || []).filter(function (n) { return n && n.id !== nodeId; });
+    state.edges = (state.edges || []).filter(function (e) { return e && e.source !== nodeId && e.target !== nodeId; });
+    var frames = Array.isArray(state.frames) ? state.frames : [];
+    for (var fi = 0; fi < frames.length; fi++) {
+      var f = frames[fi];
+      if (!f) continue;
+      if (Array.isArray(f.ghostedNodeIds)) {
+        f.ghostedNodeIds = f.ghostedNodeIds.filter(function (id) { return id !== nodeId; });
+      }
+      if (Array.isArray(f.parkingStripIds)) {
+        f.parkingStripIds = f.parkingStripIds.filter(function (id) { return id !== nodeId; });
+      }
+    }
+    if ((state.nodes || []).length !== before) {
+      if (typeof cb.onMutated === 'function') cb.onMutated('Dismissed ghosted card');
+      return true;
+    }
+    return false;
+  }
+
+  function unparkCard(state, nodeId, callbacks) {
+    if (!state || !nodeId) return false;
+    var cb = callbacks || (state && state._frameCallbacks) || {};
+    var node = (state.nodes || []).find(function (n) { return n && n.id === nodeId; });
+    if (!node || !node.parkedInFrameId) return false;
+    var frameId = node.parkedInFrameId;
+    delete node.parkedInFrameId;
+    var frame = (state.frames || []).find(function (f) { return f && f.id === frameId; });
+    if (frame && Array.isArray(frame.parkingStripIds)) {
+      frame.parkingStripIds = frame.parkingStripIds.filter(function (id) { return id !== nodeId; });
+    }
+    if (typeof cb.onMutated === 'function') cb.onMutated('Placed card from parking strip');
+    return true;
+  }
+
+  function openFrameLayoutPopover(state, frame, anchorEl, callbacks) {
+    if (!state || !frame || typeof document === 'undefined' || !document.body) return null;
+    var cb = callbacks || (state && state._frameCallbacks) || {};
+    dismissActivePopover();
+
+    var popover = document.createElement('div');
+    popover.className = 'spatial-popover spatial-frame-layout-popover';
+    popover.setAttribute('role', 'dialog');
+    popover.setAttribute('aria-label', 'Frame Layout and Policy');
+
+    var curLayout = frame.layout || 'free';
+    var curPolicy = frame.refreshPolicy || 'manual';
+    var curGroupProp = (frame.layoutConfig && frame.layoutConfig.groupByProperty) || 'status';
+    var curDateProp = (frame.layoutConfig && frame.layoutConfig.dateProperty) || 'http://purl.org/dc/terms/created';
+
+    var policyHtml = frame.mode === 'pull'
+      ? [
+          '<label class="spatial-popover-field">',
+            '<span>Refresh Policy</span>',
+            '<select name="refreshPolicy" class="spatial-popover-select">',
+              '<option value="automatic"', (curPolicy === 'automatic' ? ' selected' : ''), '>Automatic (Parking Strip + Ghost)</option>',
+              '<option value="manual"', (curPolicy === 'manual' ? ' selected' : ''), '>Manual</option>',
+              '<option value="frozen"', (curPolicy === 'frozen' ? ' selected' : ''), '>Frozen</option>',
+            '</select>',
+          '</label>',
+        ].join('')
+      : '';
+
+    popover.innerHTML = [
+      '<div class="spatial-popover-header">',
+        '<span class="spatial-popover-title">Frame Layout &amp; Policy</span>',
+        '<button type="button" class="spatial-popover-close" aria-label="Close">', SVG_X, '</button>',
+      '</div>',
+      '<form class="spatial-popover-form">',
+        policyHtml,
+        '<label class="spatial-popover-field">',
+          '<span>Frame Layout</span>',
+          '<select name="layout" class="spatial-popover-select">',
+            '<option value="free"', (curLayout === 'free' ? ' selected' : ''), '>Free</option>',
+            '<option value="grid"', (curLayout === 'grid' ? ' selected' : ''), '>Grid</option>',
+            '<option value="kanban"', (curLayout === 'kanban' ? ' selected' : ''), '>Kanban Columns</option>',
+            '<option value="table"', (curLayout === 'table' ? ' selected' : ''), '>Table</option>',
+            '<option value="timeline"', (curLayout === 'timeline' ? ' selected' : ''), '>Timeline Axis</option>',
+          '</select>',
+        '</label>',
+        '<label class="spatial-popover-field" data-role="kanban-prop-field"', (curLayout === 'kanban' ? '' : ' hidden'), '>',
+          '<span>Kanban Group Property</span>',
+          '<input type="text" name="groupByProperty" class="spatial-popover-input" value="', escapeHtml(curGroupProp), '">',
+        '</label>',
+        '<label class="spatial-popover-field" data-role="timeline-prop-field"', (curLayout === 'timeline' ? '' : ' hidden'), '>',
+          '<span>Timeline Date Property</span>',
+          '<input type="text" name="dateProperty" class="spatial-popover-input" value="', escapeHtml(curDateProp), '">',
+        '</label>',
+        '<div class="spatial-popover-actions">',
+          '<button type="button" class="spatial-popover-btn-secondary" data-action="auto-layout-frame">Auto-Layout Subgraph</button>',
+          '<button type="submit" class="spatial-popover-btn-primary">Apply</button>',
+        '</div>',
+      '</form>',
+    ].join('');
+
+    positionPopoverNearAnchor(popover, anchorEl);
+    document.body.appendChild(popover);
+
+    function close() {
+      if (popover.parentNode) popover.parentNode.removeChild(popover);
+      document.removeEventListener('pointerdown', onOutside, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+      if (root.__sempkmActiveCanvasPopover && root.__sempkmActiveCanvasPopover.el === popover) {
+        root.__sempkmActiveCanvasPopover = null;
+      }
+    }
+    function onOutside(e) {
+      if (popover.contains && popover.contains(e.target)) return;
+      if (anchorEl && anchorEl.contains && anchorEl.contains(e.target)) return;
+      close();
+    }
+    function onKeyDown(e) {
+      if (e.key === 'Escape') { e.preventDefault(); close(); }
+    }
+    document.addEventListener('pointerdown', onOutside, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    registerActivePopover(popover, close);
+
+    popover.querySelector('.spatial-popover-close').addEventListener('click', close);
+    var layoutSel = popover.querySelector('select[name="layout"]');
+    var kanbanField = popover.querySelector('[data-role="kanban-prop-field"]');
+    var timelineField = popover.querySelector('[data-role="timeline-prop-field"]');
+    if (layoutSel) {
+      layoutSel.addEventListener('change', function () {
+        if (kanbanField) kanbanField.hidden = layoutSel.value !== 'kanban';
+        if (timelineField) timelineField.hidden = layoutSel.value !== 'timeline';
+      });
+    }
+
+    var autoBtn = popover.querySelector('[data-action="auto-layout-frame"]');
+    if (autoBtn) {
+      autoBtn.addEventListener('click', function () {
+        close();
+        var lensMod = (root && root.SemPKMCanvasLens) || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.lens) || null;
+        if (lensMod && typeof lensMod.autoLayoutSubgraph === 'function') {
+          lensMod.autoLayoutSubgraph(state, { frame: frame, algorithm: 'hierarchical' }, {
+            commitMutation: cb.onMutated,
+            render: cb.onRender,
+          });
+        }
+      });
+    }
+
+    var form = popover.querySelector('.spatial-popover-form');
+    if (form) {
+      form.addEventListener('keydown', function (e) { e.stopPropagation(); });
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var polEl = popover.querySelector('select[name="refreshPolicy"]');
+        if (polEl && frame.mode === 'pull') {
+          frame.refreshPolicy = polEl.value;
+        }
+        var nextLayout = layoutSel ? layoutSel.value : 'free';
+        var groupProp = (popover.querySelector('input[name="groupByProperty"]') || {}).value || 'status';
+        var dateProp = (popover.querySelector('input[name="dateProperty"]') || {}).value || 'http://purl.org/dc/terms/created';
+        close();
+        var lensMod = (root && root.SemPKMCanvasLens) || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.lens) || null;
+        if (lensMod && typeof lensMod.applyFrameLayout === 'function') {
+          lensMod.applyFrameLayout(state, frame, nextLayout, {
+            groupByProperty: groupProp.trim(),
+            dateProperty: dateProp.trim(),
+          }, {
+            commitMutation: cb.onMutated,
+            render: cb.onRender,
+          });
+        } else {
+          frame.layout = nextLayout;
+          if (typeof cb.onMutated === 'function') cb.onMutated('Updated frame settings');
+        }
+      });
+    }
+    return popover;
+  }
+
   var api = {
     DEFAULT_FRAME_W: DEFAULT_FRAME_W,
     DEFAULT_FRAME_H: DEFAULT_FRAME_H,
@@ -1384,6 +1768,10 @@
     toggleFrameCollapse: toggleFrameCollapse,
     startFrameInlineRename: startFrameInlineRename,
     openFrameColorPopover: openFrameColorPopover,
+    openFrameLayoutPopover: openFrameLayoutPopover,
+    keepGhostedCard: keepGhostedCard,
+    dismissGhostedCard: dismissGhostedCard,
+    unparkCard: unparkCard,
   };
 
   root.SemPKMCanvasFrames = api;

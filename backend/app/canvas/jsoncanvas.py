@@ -108,6 +108,9 @@ _NODE_SEMPKM_KEYS = (
     "zIndex",
     "locked",
     "groupId",
+    "chipFields",
+    "ghostedInFrames",
+    "parkedInFrameId",
 )
 
 _EDGE_SEMPKM_KEYS = (
@@ -131,6 +134,12 @@ _FRAME_SEMPKM_KEYS = (
     "parentFrameId",
     "zIndex",
     "locked",
+    "refreshPolicy",
+    "layout",
+    "layoutConfig",
+    "parkingStripIds",
+    "ghostedNodeIds",
+    "keptNodeIds",
 )
 
 # Known internal SemPKM keys (anything else on node/edge/frame/doc is treated as an
@@ -171,6 +180,14 @@ _INTERNAL_FRAME_KEYS = {
     "styleAttributes",
     *_FRAME_SEMPKM_KEYS,
 }
+_DOC_SEMPKM_KEYS = (
+    "styleRules",
+    "lenses",
+    "legend",
+    "cardFields",
+    "edgeFilter",
+)
+
 _INTERNAL_DOC_KEYS = {
     "nodes",
     "edges",
@@ -182,6 +199,7 @@ _INTERNAL_DOC_KEYS = {
     "schemaVersion",
     "revision",
     "metadata",
+    *_DOC_SEMPKM_KEYS,
 }
 
 _KNOWN_JC_NODE_KEYS = {
@@ -607,6 +625,9 @@ def canvas_document_to_jsoncanvas(
         doc_meta["viewport"] = doc["viewport"]
     if doc.get("schemaVersion"):
         doc_meta["schemaVersion"] = doc["schemaVersion"]
+    for key in _DOC_SEMPKM_KEYS:
+        if doc.get(key) is not None:
+            doc_meta[key] = copy.deepcopy(doc[key])
     if doc_meta:
         result["sempkm"] = doc_meta
 
@@ -679,7 +700,21 @@ def jsoncanvas_to_canvas_document(
             }
             if raw.get("color"):
                 frame["color"] = str(raw["color"])
-            for key in ("queryConfig", "assertConfig", "collapsed", "expandedHeight", "parentFrameId", "zIndex", "locked"):
+            for key in (
+                "queryConfig",
+                "assertConfig",
+                "collapsed",
+                "expandedHeight",
+                "parentFrameId",
+                "zIndex",
+                "locked",
+                "refreshPolicy",
+                "layout",
+                "layoutConfig",
+                "parkingStripIds",
+                "ghostedNodeIds",
+                "keptNodeIds",
+            ):
                 if sempkm_meta.get(key) is not None:
                     frame[key] = sempkm_meta[key]
             _apply_import_node_style_attributes(raw, frame)
@@ -862,6 +897,9 @@ def jsoncanvas_to_canvas_document(
     }
     if frames:
         document["frames"] = frames
+    for key in _DOC_SEMPKM_KEYS:
+        if top_meta.get(key) is not None:
+            document[key] = copy.deepcopy(top_meta[key])
     if isinstance(json_canvas.get("metadata"), dict):
         document["metadata"] = copy.deepcopy(json_canvas["metadata"])
     _preserve_unknown_keys(json_canvas, document, _KNOWN_JC_TOP_KEYS)

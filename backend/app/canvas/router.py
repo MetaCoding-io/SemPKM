@@ -7,6 +7,7 @@ import inspect
 import json
 import logging
 import re
+from typing import Any
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -37,6 +38,8 @@ from app.canvas.schemas import (
     CanvasResponse,
     CanvasShelfPayload,
     ConvoTurnRequest,
+    EvaluateRulesRequest,
+    EvaluateRulesResponse,
     ExpandFacetGroup,
     ExpandFacetItem,
     ExpandFacetsResponse,
@@ -45,14 +48,18 @@ from app.canvas.schemas import (
     JsonCanvasImportRequest,
     JsonCanvasImportResponse,
     NodeMetaEntry,
+    NodePropertyEntry,
     NodesMetaRequest,
     NodesMetaResponse,
+    NodesPropertiesRequest,
+    NodesPropertiesResponse,
     PredicateSuggestion,
     PromotionEdgeSuggestion,
     PromotionPropertySuggestion,
     PromotionTypeOption,
     ProtoShapeEntry,
     ProtoShapesResponse,
+    RuleMatchSummary,
     SessionCreateBody,
     SessionListResponse,
     SessionRenameBody,
@@ -78,6 +85,8 @@ from app.canvas.service import (
     AttachmentValidationError,
     CanvasService,
     RevisionConflictError,
+    RuleValidationError,
+    evaluate_canvas_style_rules,
     load_canvas_attachment,
     save_canvas_attachment,
 )
@@ -93,6 +102,7 @@ from app.services.icons import IconService
 from app.services.labels import LabelService, humanize_iri, strip_shape_suffix
 from app.services.prefixes import PrefixRegistry
 from app.services.shapes import NodeShapeForm, PropertyShape, ShapesService
+from app.sparql.builder import safe_iri
 from app.sparql.client import (
     _strip_sparql_strings,
     check_member_query_safety,
@@ -2963,6 +2973,208 @@ async def get_canvas_attachment(
         content=blob_path.read_bytes(),
         media_type=mime_type,
         headers=headers,
+    )
+
+
+# ------------------------------------------------------------------
+# Spatial Canvas v3.0-3 Semantic Lens (Pillar C / NG-3) endpoints
+# ------------------------------------------------------------------
+
+
+@api_router.post("/nodes-properties", response_model=NodesPropertiesResponse)
+async def get_nodes_properties_batch(
+    body: NodesPropertiesRequest,
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+    shapes_service: ShapesService | None = Depends(get_optional_shapes_service),
+    label_service: LabelService | None = Depends(get_optional_label_service),
+):
+    """Batch-fetch scalar properties and SHACL field metadata for configurable card chips."""
+    valid_iris: list[str] = []
+    seen_iris: set[str] = set()
+    for raw in body.iris:
+        cleaned = (raw or "").strip()
+        if not cleaned or cleaned in seen_iris:
+            continue
+        try:
+            safe_iri(cleaned)
+        except ValueError:
+            continue
+        seen_iris.add(cleaned)
+        valid_iris.append(cleaned)
+
+    if not valid_iris:
+        return NodesPropertiesResponse(propertiesByIri={}, availablePropertiesByType={})
+
+    type_by_iri: dict[str, str | None] = {iri: None for iri in valid_iris}
+    raw_props_by_iri: dict[str, dict[str, list[tuple[str, str]]]] = {iri: {} for iri in valid_iris}
+    ref_iris: list[str] = []
+    pred_iris: list[str] = []
+
+    if client is not None:
+        values_clause = " ".join(safe_iri(iri) for iri in valid_iris)
+        sparql = f"""
+        SELECT ?s ?p ?o ?src WHERE {{
+          VALUES ?s {{ {values_clause} }}
+          {{
+            GRAPH <{CURRENT_GRAPH}> {{ ?s ?p ?o . }}
+            BIND("current" AS ?src)
+          }}
+          UNION
+          {{
+            GRAPH <{INFERRED_GRAPH}> {{ ?s ?p ?o . }}
+            BIND("inferred" AS ?src)
+          }}
+        }}
+        """
+        type_cands: dict[str, list[tuple[str, str]]] = {iri: [] for iri in valid_iris}
+        try:
+            res = await client.query(sparql)
+            for row in res.get("results", {}).get("bindings", []):
+                s_val = row.get("s", {}).get("value", "")
+                p_val = row.get("p", {}).get("value", "")
+                o_cell = row.get("o", {})
+                o_val = o_cell.get("value", "")
+                o_type = o_cell.get("type", "literal")
+                src_val = row.get("src", {}).get("value", "current") or "current"
+                if s_val not in raw_props_by_iri or not p_val or not o_val:
+                    continue
+                if p_val == RDF_TYPE and o_type == "uri":
+                    type_cands[s_val].append((src_val, o_val))
+                    continue
+                if p_val in _SKIP_PREDICATES:
+                    continue
+                raw_props_by_iri[s_val].setdefault(p_val, []).append((o_val, src_val))
+                if p_val not in pred_iris:
+                    pred_iris.append(p_val)
+                if o_type == "uri" and _is_valid_iri(o_val) and o_val not in ref_iris:
+                    ref_iris.append(o_val)
+            for iri in valid_iris:
+                type_by_iri[iri] = _select_primary_type(type_cands[iri])
+        except Exception:
+            logger.warning("Failed batch property query for /api/canvas/nodes-properties", exc_info=True)
+
+    forms_by_type: dict[str, NodeShapeForm | None] = {}
+    if shapes_service is not None:
+        for t_iri in set(type_by_iri.values()):
+            if t_iri:
+                try:
+                    forms_by_type[t_iri] = await shapes_service.get_form_for_type(t_iri)
+                except Exception:
+                    forms_by_type[t_iri] = None
+
+    resolved_labels: dict[str, str] = {}
+    to_resolve = list(dict.fromkeys(pred_iris + ref_iris))
+    if to_resolve and label_service is not None:
+        try:
+            resolved_labels = await label_service.resolve_batch(to_resolve)
+        except Exception:
+            resolved_labels = {}
+
+    available_by_type: dict[str, list[dict[str, Any]]] = {}
+    for t_iri, form in forms_by_type.items():
+        if not form:
+            continue
+        entries_for_type: list[dict[str, Any]] = []
+        for prop in form.properties:
+            if prop.path in _SKIP_PREDICATES or _is_body_property(prop):
+                continue
+            entries_for_type.append({
+                "path": prop.path,
+                "label": _clean_predicate_label(prop.path, prop.name),
+                "datatype": prop.datatype,
+            })
+        available_by_type[t_iri] = entries_for_type
+
+    props_out: dict[str, list[NodePropertyEntry]] = {}
+    for iri in valid_iris:
+        t_iri = type_by_iri.get(iri)
+        form = forms_by_type.get(t_iri) if t_iri else None
+        prop_meta_by_path: dict[str, PropertyShape] = {}
+        if form:
+            for prop in form.properties:
+                prop_meta_by_path[prop.path] = prop
+
+        node_entries: list[NodePropertyEntry] = []
+        for pred_path, val_tuples in raw_props_by_iri[iri].items():
+            shape_prop = prop_meta_by_path.get(pred_path)
+            p_label = (
+                _clean_predicate_label(pred_path, shape_prop.name)
+                if shape_prop
+                else _clean_predicate_label(pred_path, resolved_labels.get(pred_path))
+            )
+            display_vals = [
+                resolved_labels.get(v, v) if v in resolved_labels else v
+                for v, _ in val_tuples
+            ]
+            joined_val = ", ".join(display_vals[:3])
+            num_val: float | None = None
+            if len(val_tuples) == 1:
+                try:
+                    num_val = float(val_tuples[0][0])
+                except (TypeError, ValueError):
+                    num_val = None
+            src = "inferred" if all(s == "inferred" for _, s in val_tuples) else "current"
+            node_entries.append(
+                NodePropertyEntry(
+                    path=pred_path,
+                    label=p_label,
+                    value=joined_val,
+                    datatype=shape_prop.datatype if shape_prop else None,
+                    numericValue=num_val,
+                    source=src,
+                )
+            )
+            if t_iri and t_iri not in available_by_type:
+                available_by_type.setdefault(t_iri, [])
+            if t_iri and not any(x["path"] == pred_path for x in available_by_type[t_iri]):
+                available_by_type[t_iri].append({
+                    "path": pred_path,
+                    "label": p_label,
+                    "datatype": shape_prop.datatype if shape_prop else None,
+                })
+        props_out[iri] = node_entries
+
+    return NodesPropertiesResponse(
+        propertiesByIri=props_out,
+        availablePropertiesByType=available_by_type,
+    )
+
+
+@api_router.post("/{canvas_id}/evaluate-rules", response_model=EvaluateRulesResponse)
+async def evaluate_canvas_rules(
+    canvas_id: str,
+    body: EvaluateRulesRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+    prefix_registry: PrefixRegistry = Depends(get_canvas_prefix_registry),
+):
+    """Evaluate data-driven style rules & named lenses server-side for a canvas."""
+    if body.document is not None:
+        doc = body.document
+    else:
+        doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+
+    try:
+        result = await evaluate_canvas_style_rules(
+            doc,
+            style_rules=body.styleRules,
+            active_lens_names=body.activeLensNames,
+            client=client,
+            prefix_registry=prefix_registry,
+            user_role=user.role,
+        )
+    except RuleValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return EvaluateRulesResponse(
+        canvas_id=canvas_id,
+        nodeStyles=result["nodeStyles"],
+        edgeStyles=result["edgeStyles"],
+        ruleResults=[RuleMatchSummary(**r) for r in result["ruleResults"]],
+        legend=result["legend"],
     )
 
 

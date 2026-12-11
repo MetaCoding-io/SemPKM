@@ -147,6 +147,136 @@
       || null;
   }
 
+  function getLensMod() {
+    return (root && root.SemPKMCanvasLens)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.lens)
+      || null;
+  }
+
+  function applyLensNodeVisuals(state, article, node) {
+    if (!article || !node) return;
+    var lensStyles = (state && state._lensNodeStyles && state._lensNodeStyles[node.id]) || null;
+
+    if (lensStyles && lensStyles.fill) {
+      article.style.setProperty('--lens-fill', String(lensStyles.fill));
+      article.classList.add('has-lens-fill');
+    } else {
+      article.style.removeProperty('--lens-fill');
+      article.classList.remove('has-lens-fill');
+    }
+
+    if (lensStyles && lensStyles.border) {
+      article.style.setProperty('--lens-border', String(lensStyles.border));
+      article.classList.add('has-lens-border');
+    } else {
+      article.style.removeProperty('--lens-border');
+      article.classList.remove('has-lens-border');
+    }
+
+    if (lensStyles && typeof lensStyles.opacity === 'number' && isFinite(lensStyles.opacity)) {
+      article.style.opacity = String(lensStyles.opacity);
+    } else {
+      article.style.opacity = '';
+    }
+
+    if (lensStyles && lensStyles.shape) {
+      article.setAttribute('data-lens-shape', String(lensStyles.shape));
+    } else {
+      article.removeAttribute('data-lens-shape');
+    }
+
+    // Header badge / icon for active lens rules
+    var header = article.querySelector ? article.querySelector('.spatial-node-header') : null;
+    if (header) {
+      var badgeEl = header.querySelector('.spatial-lens-badge');
+      var badges = (lensStyles && Array.isArray(lensStyles.badges) && lensStyles.badges.length > 0)
+        ? lensStyles.badges
+        : (lensStyles && lensStyles.badge ? [lensStyles.badge] : []);
+      if (badges.length > 0) {
+        if (!badgeEl) {
+          badgeEl = document.createElement('span');
+          badgeEl.className = 'spatial-lens-badge';
+          var delBtn = header.querySelector('.spatial-node-delete');
+          if (delBtn && delBtn.parentNode === header) {
+            header.insertBefore(badgeEl, delBtn);
+          } else {
+            header.appendChild(badgeEl);
+          }
+        }
+        badgeEl.textContent = badges.join(' · ');
+        if (lensStyles.border) badgeEl.style.borderColor = String(lensStyles.border);
+        else badgeEl.style.borderColor = '';
+      } else if (badgeEl && badgeEl.parentNode) {
+        badgeEl.parentNode.removeChild(badgeEl);
+      }
+
+      var iconEl = header.querySelector('.spatial-lens-icon');
+      if (lensStyles && lensStyles.icon) {
+        if (!iconEl) {
+          iconEl = document.createElement('span');
+          iconEl.className = 'spatial-lens-icon';
+          var titleEl = header.querySelector('.spatial-node-title');
+          if (titleEl && titleEl.parentNode === header) {
+            header.insertBefore(iconEl, titleEl);
+          } else {
+            header.appendChild(iconEl);
+          }
+        }
+        var iconName = String(lensStyles.icon);
+        if (iconEl.getAttribute('data-lens-icon') !== iconName) {
+          iconEl.setAttribute('data-lens-icon', iconName);
+          iconEl.innerHTML = '<i data-lucide="' + escapeHtml(iconName) + '"></i>';
+          if (typeof window !== 'undefined' && window.lucide && typeof window.lucide.createIcons === 'function') {
+            try { window.lucide.createIcons({ root: iconEl }); } catch (_) {}
+          }
+        }
+      } else if (iconEl && iconEl.parentNode) {
+        iconEl.parentNode.removeChild(iconEl);
+      }
+    }
+
+    // Live frame parking strip & ghost-out affordances
+    var isParked = !!node.parkedInFrameId;
+    var isGhosted = Array.isArray(node.ghostedInFrames) && node.ghostedInFrames.length > 0;
+    article.classList.toggle('is-parked-card', isParked);
+    article.classList.toggle('is-frame-ghosted', isGhosted);
+    if (isParked) article.setAttribute('data-parked-frame-id', String(node.parkedInFrameId));
+    else article.removeAttribute('data-parked-frame-id');
+
+    var frontFace = article.querySelector ? article.querySelector('.card-face-front') : null;
+    if (frontFace) {
+      var ghostBar = frontFace.querySelector('.spatial-ghost-affordance');
+      if (isGhosted) {
+        if (!ghostBar) {
+          ghostBar = document.createElement('div');
+          ghostBar.className = 'spatial-ghost-affordance';
+          ghostBar.innerHTML = [
+            '<span class="spatial-ghost-text">No longer matches frame query</span>',
+            '<div class="spatial-ghost-actions">',
+              '<button type="button" class="spatial-ghost-btn" data-action="keep-ghosted-card" data-node-id="', escapeHtml(node.id), '">Keep</button>',
+              '<button type="button" class="spatial-ghost-btn spatial-ghost-btn--dismiss" data-action="dismiss-ghosted-card" data-node-id="', escapeHtml(node.id), '">Dismiss</button>',
+            '</div>',
+          ].join('');
+          frontFace.insertBefore(ghostBar, frontFace.firstChild);
+        }
+      } else if (ghostBar && ghostBar.parentNode) {
+        ghostBar.parentNode.removeChild(ghostBar);
+      }
+
+      var parkedBar = frontFace.querySelector('.spatial-parked-pill');
+      if (isParked && !isGhosted) {
+        if (!parkedBar) {
+          parkedBar = document.createElement('div');
+          parkedBar.className = 'spatial-parked-pill';
+          parkedBar.innerHTML = '<span>New match (Parking Strip)</span><button type="button" class="spatial-parked-place-btn" data-action="unpark-card" data-node-id="' + escapeHtml(node.id) + '">Place</button>';
+          frontFace.insertBefore(parkedBar, frontFace.firstChild);
+        }
+      } else if (parkedBar && parkedBar.parentNode) {
+        parkedBar.parentNode.removeChild(parkedBar);
+      }
+    }
+  }
+
   function isSafeHrefUrl(url) {
     if (!url || typeof url !== 'string') return false;
     var trimmed = url.trim();
@@ -923,6 +1053,7 @@
 
     applyNodeColorStyling(article, node, opts && opts.deps);
     applyCraftNodeState(article, node);
+    applyLensNodeVisuals(state, article, node);
 
     var svgHost = article.querySelector('.spatial-shape-svg-host');
     if (svgHost) {
@@ -1041,6 +1172,7 @@
 
     applyNodeColorStyling(article, node, opts && opts.deps);
     applyCraftNodeState(article, node);
+    applyLensNodeVisuals(state, article, node);
 
     var textBody = article.querySelector('.spatial-text-body');
     if (textBody) {
@@ -1437,6 +1569,7 @@
     }
     applyNodeColorStyling(article, node, opts.deps);
     applyCraftNodeState(article, node);
+    applyLensNodeVisuals(state, article, node);
 
     var chevronBtn = article.querySelector('.spatial-node-chevron');
     if (chevronBtn) chevronBtn.classList.toggle('is-open', isOpen);
@@ -1533,27 +1666,54 @@
     }
 
     // Compact SHACL property chips (Meso & Micro view on RDF cards)
+    // Supports configurable per-type/per-card fields & numeric 0..100 / 0..1 progress bars
     var chipsEl = article.querySelector('.spatial-shacl-chips');
     if (chipsEl) {
-      var chips = (!isEphemeral && Array.isArray(node.shaclChips)) ? node.shaclChips : [];
+      var lensMod = getLensMod();
+      var chips = [];
+      if (!isEphemeral) {
+        if (lensMod && typeof lensMod.getRenderableCardChips === 'function') {
+          chips = lensMod.getRenderableCardChips(state, node);
+        } else if (Array.isArray(node.shaclChips)) {
+          chips = node.shaclChips;
+        }
+      }
       if (chips.length > 0) {
         chipsEl.style.display = '';
-        var chipsSig = JSON.stringify(chips);
+        var progKeySig = (state.cardFields && Array.isArray(state.cardFields.progressProperties))
+          ? state.cardFields.progressProperties.join(',')
+          : '';
+        var chipsSig = JSON.stringify(chips) + '|' + progKeySig;
         if (article._renderedChipsSig !== chipsSig) {
           var chipHtml = [];
-          var limit = Math.min(chips.length, 4);
+          var limit = Math.min(chips.length, 6);
           for (var ci = 0; ci < limit; ci++) {
             var c = chips[ci];
             if (!c) continue;
             var cLabel = c.label || c.name || '';
             var cVal = c.value != null ? String(c.value) : '';
             if (!cLabel && !cVal) continue;
-            chipHtml.push(
-              '<span class="spatial-shacl-chip" title="', escapeHtml(cLabel + (cVal ? ': ' + cVal : '')), '">',
-                cLabel ? ('<span class="spatial-shacl-chip-key">' + escapeHtml(cLabel) + '</span>') : '',
-                cVal ? ('<span class="spatial-shacl-chip-val">' + escapeHtml(cVal) + '</span>') : '',
-              '</span>'
-            );
+            var pct = (lensMod && typeof lensMod.computeProgressChipPercent === 'function')
+              ? lensMod.computeProgressChipPercent(c, state)
+              : null;
+            if (pct !== null && typeof pct === 'number') {
+              chipHtml.push(
+                '<span class="spatial-shacl-chip spatial-shacl-chip--progress" title="', escapeHtml(cLabel + ': ' + pct + '%'), '">',
+                  cLabel ? ('<span class="spatial-shacl-chip-key">' + escapeHtml(cLabel) + '</span>') : '',
+                  '<span class="spatial-chip-progress-track" role="progressbar" aria-valuenow="', pct, '" aria-valuemin="0" aria-valuemax="100">',
+                    '<span class="spatial-chip-progress-fill" style="width:', pct, '%"></span>',
+                  '</span>',
+                  '<span class="spatial-shacl-chip-val">', pct, '%</span>',
+                '</span>'
+              );
+            } else {
+              chipHtml.push(
+                '<span class="spatial-shacl-chip" title="', escapeHtml(cLabel + (cVal ? ': ' + cVal : '')), '">',
+                  cLabel ? ('<span class="spatial-shacl-chip-key">' + escapeHtml(cLabel) + '</span>') : '',
+                  cVal ? ('<span class="spatial-shacl-chip-val">' + escapeHtml(cVal) + '</span>') : '',
+                '</span>'
+              );
+            }
           }
           chipsEl.innerHTML = chipHtml.join('');
           article._renderedChipsSig = chipsSig;
