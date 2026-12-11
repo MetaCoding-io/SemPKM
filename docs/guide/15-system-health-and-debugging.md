@@ -540,6 +540,42 @@ Lists all saved filter presets. From here you can:
 
 > **Tip:** If your Lint Dashboard feels cluttered after installing a new Mental Model (with its own data quality rules), visit Lint Settings to see which rules are active, suppress any that aren't relevant, and save the configuration as a preset for easy restoration.
 
+## Admin Performance & Resource Telemetry
+
+Instance owners can monitor container capacity, host resource utilization, and endpoint timing percentiles from **Admin Portal > Performance** (`/admin/performance`).
+
+### Container & Host Resource Gauges
+
+The top of the Performance Dashboard displays live **CPU**, **Memory**, and **Storage** gauges with source pills (`cgroup v2` vs `host`) and status badges (`ok`, `warning`, `critical`):
+
+- **CPU** — Reads cgroup v2 `cpu.max` (quota/period) to compute allocated vCPUs and `cpu.stat` (`usage_usec`, `nr_periods`, `nr_throttled`) to calculate non-blocking delta CPU utilization and throttling ratio. When running without a cgroup CPU quota (`max`) or outside cgroups, it falls back to `os.cpu_count()` (`host`).
+- **Memory** — Reads cgroup v2 `memory.current`, `memory.max`, and `memory.events` (`oom`, `oom_kill`, `high`). When `memory.max` is `max` or cgroup files are unavailable, it falls back to `/proc/meminfo` (`MemTotal`, `MemAvailable`) (`host`).
+- **Storage** — Calls `os.statvfs()` on the SemPKM data directory (`/app/data` or `./data`) so container volume limits and ZFS `refquota` allocations are reported accurately instead of the underlying host storage pool. Each gauge also shows a bounded breakdown of SQLite database files (`sempkm.db*`), installed app virtual environments (`apps/`), and the RDF4J triplestore triple count (when reachable).
+
+### Headroom Status Thresholds & Upgrade CTA
+
+Each resource gauge is classified using standard utilization thresholds:
+
+| Status | Utilization | Behavior |
+|---|---|---|
+| `ok` | `< 80%` | Normal operation |
+| `warning` | `80% – 89.9%` | Triggers the dashboard headroom warning banner |
+| `critical` | `>= 90%` | Triggers the dashboard headroom warning banner |
+
+The `headroom_warning` banner is also raised if cgroup memory reports any `oom_kill` events (`> 0`) or if CPU throttling exceeds `10%` of periods.
+
+For managed cloud deployments, setting the `CLOUD_UPGRADE_URL` environment variable (to a valid `http://` or `https://` URL; unsafe schemes such as `javascript:` or `data:` are ignored) displays a **"Request More Headroom (Upgrade CPU / RAM / Storage)"** action button on the Performance Dashboard. When `CLOUD_UPGRADE_URL` is unset (the default for self-hosted deployments), no upgrade button is shown.
+
+### Resource Telemetry API (`GET /api/admin/resources`)
+
+The same telemetry snapshot is exposed as an owner-only JSON endpoint:
+
+```
+GET /api/admin/resources
+```
+
+Requires an authenticated **owner** session (unauthenticated callers receive `401`; non-owners receive `403`). Returns a JSON object containing `cpu`, `memory`, `storage`, `headroom_warning`, `upgrade_url`, and `collected_at`.
+
 ## Troubleshooting Common Issues
 
 ### Triplestore Shows "Down"
