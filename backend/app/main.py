@@ -43,6 +43,7 @@ from app.task_templates.router import api_router as templates_api_router, browse
 from app.persona.router import browser_router as persona_browser_router, api_router as persona_api_router
 from app.rag.router import router as rag_router
 from app.adaptive.router import api_router as adaptive_api_router, browser_router as adaptive_browser_router
+from app.agents.router import agents_api_router, agents_browser_router
 from app.context.router import router as context_router
 from app.context.rules_router import router as context_rules_router
 from app.context.zone_router import router as context_zones_router
@@ -973,6 +974,8 @@ app.include_router(hypothesis_api_router)
 app.include_router(hypothesis_browser_router)
 app.include_router(adaptive_api_router)
 app.include_router(adaptive_browser_router)
+app.include_router(agents_api_router)
+app.include_router(agents_browser_router)
 app.include_router(browser_router)
 app.include_router(obsidian_router)
 app.include_router(notion_router)

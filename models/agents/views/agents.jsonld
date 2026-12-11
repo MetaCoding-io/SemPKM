@@ -1,0 +1,52 @@
+{
+  "@context": {
+    "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "agents": "urn:sempkm:model:agents:",
+    "sempkm": "urn:sempkm:vocab:"
+  },
+  "@graph": [
+    {
+      "@id": "agents:view-agent-table",
+      "@type": "sempkm:ViewSpec",
+      "rdfs:label": "Agents Table",
+      "sempkm:targetClass": { "@id": "agents:Agent" },
+      "sempkm:rendererType": "table",
+      "sempkm:sparqlQuery": "SELECT ?s ?title ?agentStatus ?autonomyLevel WHERE { ?s a <urn:sempkm:model:agents:Agent> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:agents:agentStatus> ?agentStatus } . OPTIONAL { ?s <urn:sempkm:model:agents:autonomyLevel> ?autonomyLevel } }",
+      "sempkm:columns": "title,agentStatus,autonomyLevel",
+      "sempkm:sortDefault": "title"
+    },
+    {
+      "@id": "agents:view-behavior-table",
+      "@type": "sempkm:ViewSpec",
+      "rdfs:label": "Behavior Specs Table",
+      "sempkm:targetClass": { "@id": "agents:BehaviorSpec" },
+      "sempkm:rendererType": "table",
+      "sempkm:sparqlQuery": "SELECT ?s ?title ?behaviorVersion ?autonomyLevel ?shadowVerified WHERE { ?s a <urn:sempkm:model:agents:BehaviorSpec> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:agents:behaviorVersion> ?behaviorVersion } . OPTIONAL { ?s <urn:sempkm:model:agents:autonomyLevel> ?autonomyLevel } . OPTIONAL { ?s <urn:sempkm:model:agents:shadowVerified> ?shadowVerified } }",
+      "sempkm:columns": "title,behaviorVersion,autonomyLevel,shadowVerified",
+      "sempkm:sortDefault": "title"
+    },
+    {
+      "@id": "agents:view-run-table",
+      "@type": "sempkm:ViewSpec",
+      "rdfs:label": "Behavior Runs Table",
+      "sempkm:targetClass": { "@id": "agents:BehaviorRun" },
+      "sempkm:rendererType": "table",
+      "sempkm:sparqlQuery": "SELECT ?s ?runState ?irHash ?cursorPath WHERE { ?s a <urn:sempkm:model:agents:BehaviorRun> ; <urn:sempkm:model:agents:runState> ?runState . OPTIONAL { ?s <urn:sempkm:model:agents:irHash> ?irHash } . OPTIONAL { ?s <urn:sempkm:model:agents:cursorPath> ?cursorPath } }",
+      "sempkm:columns": "runState,irHash,cursorPath",
+      "sempkm:sortDefault": "runState"
+    },
+    {
+      "@id": "agents:view-hypothesis-table",
+      "@type": "sempkm:ViewSpec",
+      "rdfs:label": "Quarantined Hypotheses Table",
+      "sempkm:targetClass": { "@id": "agents:Hypothesis" },
+      "sempkm:rendererType": "table",
+      "sempkm:sparqlQuery": "SELECT ?s ?title ?epistemicStatus ?confidence ?justification WHERE { GRAPH ?g { ?s a <urn:sempkm:model:agents:Hypothesis> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:agents:epistemicStatus> ?epistemicStatus } . OPTIONAL { ?s <urn:sempkm:model:agents:confidence> ?confidence } . OPTIONAL { ?s <urn:sempkm:model:agents:justification> ?justification } } FILTER(STRSTARTS(STR(?g), \"urn:sempkm:agent:\") && STRENDS(STR(?g), \":hypotheses\")) }",
+      "sempkm:columns": "title,epistemicStatus,confidence,justification",
+      "sempkm:sortDefault": "title"
+    }
+  ]
+}

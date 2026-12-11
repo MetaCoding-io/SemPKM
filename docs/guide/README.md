@@ -35,6 +35,7 @@ setup to advanced topics like SPARQL queries and creating your own Mental Models
 - [Pillars, Pipelines & Vaults](model-ppv.md)
 - [RSS Feeds](model-rss-feeds.md)
 - [Media Scheduler](model-media-scheduler.md)
+- [Semantic Agents](model-agents.md)
 
 ## Part IV: Administration
 

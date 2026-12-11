@@ -1,0 +1,260 @@
+{
+  "@context": {
+    "owl": "http://www.w3.org/2002/07/owl#",
+    "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "prov": "http://www.w3.org/ns/prov#",
+    "agents": "urn:sempkm:model:agents:"
+  },
+  "@graph": [
+    {
+      "@id": "agents:ontology",
+      "@type": "owl:Ontology",
+      "rdfs:label": "Semantic Agents Ontology",
+      "dcterms:description": "Core Epic A ontology for SemPKM Semantic Agents aligned with PROV-O: Agent, BehaviorSpec, BehaviorRun, NodeRun, Impasse, UncertaintySignal, Approval, and quarantined Hypothesis."
+    },
+    {
+      "@id": "agents:Agent",
+      "@type": "owl:Class",
+      "rdfs:label": "Agent",
+      "rdfs:comment": "A persistent software agent principal acting on behalf of a human owner.",
+      "rdfs:subClassOf": { "@id": "prov:Agent" }
+    },
+    {
+      "@id": "agents:BehaviorSpec",
+      "@type": "owl:Class",
+      "rdfs:label": "Behavior Spec",
+      "rdfs:comment": "A versioned, skolemised behavior tree specification compiled to a validated IR.",
+      "rdfs:subClassOf": { "@id": "prov:Plan" }
+    },
+    {
+      "@id": "agents:BehaviorRun",
+      "@type": "owl:Class",
+      "rdfs:label": "Behavior Run",
+      "rdfs:comment": "A durable execution of a pinned BehaviorSpec IR hash and handler version.",
+      "rdfs:subClassOf": { "@id": "prov:Activity" }
+    },
+    {
+      "@id": "agents:NodeRun",
+      "@type": "owl:Class",
+      "rdfs:label": "Node Run",
+      "rdfs:comment": "An individual control or recorded activity node evaluation within a BehaviorRun.",
+      "rdfs:subClassOf": { "@id": "prov:Activity" }
+    },
+    {
+      "@id": "agents:Impasse",
+      "@type": "owl:Class",
+      "rdfs:label": "Impasse",
+      "rdfs:comment": "An inspectable inability to choose or safely execute a next action."
+    },
+    {
+      "@id": "agents:UncertaintySignal",
+      "@type": "owl:Class",
+      "rdfs:label": "Uncertainty Signal",
+      "rdfs:comment": "An explicit signal reporting epistemic or decision uncertainty with evidence and escalation route."
+    },
+    {
+      "@id": "agents:Approval",
+      "@type": "owl:Class",
+      "rdfs:label": "Approval",
+      "rdfs:comment": "A durable human approval binding an immutable command payload hash and precondition hash."
+    },
+    {
+      "@id": "agents:Hypothesis",
+      "@type": "owl:Class",
+      "rdfs:label": "Hypothesis",
+      "rdfs:comment": "An unconfirmed agent claim stored exclusively in an agent epistemic quarantine graph until promoted or retracted."
+    },
+
+    {
+      "@id": "agents:autonomyLevel",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Autonomy Level",
+      "rdfs:comment": "Allowed autonomy level: observe, propose, act-reversible, or act.",
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "agents:agentStatus",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Agent Status",
+      "rdfs:comment": "Operational status of the agent (active, paused, disabled).",
+      "rdfs:domain": { "@id": "agents:Agent" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "agents:behaviorVersion",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Behavior Version",
+      "rdfs:comment": "Semantic version identifier for an immutable BehaviorSpec.",
+      "rdfs:domain": { "@id": "agents:BehaviorSpec" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "agents:irHash",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "IR Hash",
+      "rdfs:comment": "SHA-256 hash of the compiled BehaviorSpec intermediate representation.",
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "agents:handlerVersion",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Handler Version",
+      "rdfs:comment": "Pinned runtime handler version required by a BehaviorSpec or BehaviorRun.",
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "agents:shadowVerified",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Shadow Verified",
+      "rdfs:comment": "Whether this BehaviorSpec version has completed at least one shadow run.",
+      "rdfs:domain": { "@id": "agents:BehaviorSpec" },
+      "rdfs:range": { "@id": "xsd:boolean" }
+    },
+    {
+      "@id": "agents:runState",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Run State",
+      "rdfs:comment": "Current durable lifecycle state: ready, running, suspended, blocked, completed, failed, or cancelled.",
+      "rdfs:domain": { "@id": "agents:BehaviorRun" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "agents:cursorPath",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Cursor Path",
+      "rdfs:comment": "Durable tree path cursor of a BehaviorRun.",
+      "rdfs:domain": { "@id": "agents:BehaviorRun" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "agents:nodeStatus",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Node Status",
+      "rdfs:comment": "Outcome status of a NodeRun: success, failure, running, suspended, or error.",
+      "rdfs:domain": { "@id": "agents:NodeRun" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "agents:activityKey",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Activity Key",
+      "rdfs:comment": "Deterministic key used to memoize and replay recorded activities.",
+      "rdfs:domain": { "@id": "agents:NodeRun" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "agents:impasseReason",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Impasse Reason",
+      "rdfs:comment": "Structured classification or explanation of why execution blocked.",
+      "rdfs:domain": { "@id": "agents:Impasse" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "agents:uncertaintyRoute",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Uncertainty Route",
+      "rdfs:comment": "Recommended escalation route: clarify, research, review, audit, or policy.",
+      "rdfs:domain": { "@id": "agents:UncertaintySignal" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "agents:confidence",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Confidence",
+      "rdfs:comment": "Model confidence score or qualitative class paired with justification.",
+      "rdfs:range": { "@id": "xsd:decimal" }
+    },
+    {
+      "@id": "agents:justification",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Justification",
+      "rdfs:comment": "Human-inspectable rationale and evidence supporting a hypothesis or uncertainty signal.",
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "agents:epistemicStatus",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Epistemic Status",
+      "rdfs:comment": "Epistemic status of a Hypothesis: hypothesis, promoted, or retracted.",
+      "rdfs:domain": { "@id": "agents:Hypothesis" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "agents:quarantineGraph",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Quarantine Graph",
+      "rdfs:comment": "Named graph IRI holding quarantined hypotheses for an agent.",
+      "rdfs:domain": { "@id": "agents:Hypothesis" },
+      "rdfs:range": { "@id": "xsd:anyURI" }
+    },
+    {
+      "@id": "agents:approvalStatus",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Approval Status",
+      "rdfs:comment": "Approval status: pending, approved, rejected, expired, stale, or executed.",
+      "rdfs:domain": { "@id": "agents:Approval" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "agents:payloadHash",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Payload Hash",
+      "rdfs:comment": "SHA-256 hash of the canonical proposed command payload.",
+      "rdfs:domain": { "@id": "agents:Approval" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+
+    {
+      "@id": "agents:forAgent",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "For Agent",
+      "rdfs:comment": "Links a BehaviorSpec, BehaviorRun, Approval, or Hypothesis to its owning Agent.",
+      "rdfs:range": { "@id": "agents:Agent" }
+    },
+    {
+      "@id": "agents:usesBehavior",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Uses Behavior",
+      "rdfs:comment": "Links a BehaviorRun to the pinned BehaviorSpec plan.",
+      "rdfs:domain": { "@id": "agents:BehaviorRun" },
+      "rdfs:range": { "@id": "agents:BehaviorSpec" },
+      "rdfs:subPropertyOf": { "@id": "prov:hadPlan" }
+    },
+    {
+      "@id": "agents:hasNodeRun",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Has Node Run",
+      "rdfs:comment": "Links a BehaviorRun to its NodeRun trace entries.",
+      "rdfs:domain": { "@id": "agents:BehaviorRun" },
+      "rdfs:range": { "@id": "agents:NodeRun" }
+    },
+    {
+      "@id": "agents:hasImpasse",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Has Impasse",
+      "rdfs:comment": "Links a BehaviorRun to an Impasse encountered during execution.",
+      "rdfs:domain": { "@id": "agents:BehaviorRun" },
+      "rdfs:range": { "@id": "agents:Impasse" }
+    },
+    {
+      "@id": "agents:hasUncertaintySignal",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Has Uncertainty Signal",
+      "rdfs:comment": "Links a BehaviorRun to an emitted UncertaintySignal.",
+      "rdfs:domain": { "@id": "agents:BehaviorRun" },
+      "rdfs:range": { "@id": "agents:UncertaintySignal" }
+    },
+    {
+      "@id": "agents:hasApproval",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Has Approval",
+      "rdfs:comment": "Links a BehaviorRun to a pending or completed human Approval gate.",
+      "rdfs:domain": { "@id": "agents:BehaviorRun" },
+      "rdfs:range": { "@id": "agents:Approval" }
+    }
+  ]
+}

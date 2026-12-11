@@ -142,6 +142,7 @@ GUIDE_SECTIONS: list[dict] = [
             {"filename": "model-ppv.md", "title": "Pillars, Pipelines & Vaults", "icon": "compass"},
             {"filename": "model-rss-feeds.md", "title": "RSS Feeds", "icon": "rss"},
             {"filename": "model-media-scheduler.md", "title": "Media Scheduler", "icon": "radio"},
+            {"filename": "model-agents.md", "title": "Semantic Agents", "icon": "bot"},
         ],
     },
     {
