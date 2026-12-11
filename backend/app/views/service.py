@@ -28,7 +28,7 @@ from app.services.labels import LabelService
 from app.services.shapes import NodeShapeForm, PropertyShape, ShapesService
 from app.sparql.builder import safe_iri
 from app.sparql.client import scope_to_current_graph, inject_prefixes
-from app.sparql.query_service import QueryService
+from app.sparql.query_service import QueryService, inject_lens_scope, substitute_bindings
 from app.sparql.utils import escape_sparql_regex
 from app.triplestore.client import TriplestoreClient
 from app.rdf.namespaces import CURRENT_GRAPH
@@ -66,6 +66,68 @@ class ViewSpec:
     card_title: str = ""
     card_subtitle: str = ""
     source_model: str = ""  # model ID or "user"
+    parameters: list[str] = field(default_factory=list)
+
+
+def resolve_primary_subject_var(sparql_query: str) -> str:
+    """Return the primary subject variable name (without '?') for a SPARQL query."""
+    vars_found = _extract_select_var_names(sparql_query)
+    if vars_found:
+        return vars_found[0]
+    return "s"
+
+
+def apply_view_bindings(
+    spec: ViewSpec,
+    *,
+    focus_iri: str | None = None,
+    lens_iri: str | None = None,
+) -> ViewSpec:
+    """Return a copy of *spec* with ?focus and/or ?lens bindings applied."""
+    focus_val = focus_iri.strip() if isinstance(focus_iri, str) and focus_iri.strip() else None
+    lens_val = lens_iri.strip() if isinstance(lens_iri, str) and lens_iri.strip() else None
+    if not focus_val and not lens_val:
+        return spec
+
+    # Always validate IRIs eagerly, even when spec.sparql_query is empty
+    if focus_val:
+        safe_iri(focus_val)
+    if lens_val:
+        safe_iri(lens_val)
+
+    if not spec.sparql_query:
+        return spec
+
+    query = spec.sparql_query
+    bindings: dict[str, str] = {}
+    if focus_val:
+        bindings["focus"] = focus_val
+    if lens_val and (
+        "lens" in (spec.parameters or [])
+        or re.search(r"\?lens\b", query)
+    ):
+        bindings["lens"] = lens_val
+
+    if bindings:
+        query = substitute_bindings(query, bindings)
+
+    if lens_val:
+        subj_var = resolve_primary_subject_var(spec.sparql_query)
+        query = inject_lens_scope(query, lens_val, subject_var=subj_var)
+
+    return ViewSpec(
+        spec_iri=spec.spec_iri,
+        label=spec.label,
+        target_class=spec.target_class,
+        renderer_type=spec.renderer_type,
+        sparql_query=query,
+        columns=list(spec.columns),
+        sort_default=spec.sort_default,
+        card_title=spec.card_title,
+        card_subtitle=spec.card_subtitle,
+        source_model=spec.source_model,
+        parameters=list(spec.parameters),
+    )
 
 
 def _extract_select_var_names(sparql_query: str) -> list[str]:
@@ -172,7 +234,7 @@ class ViewSpecService:
         values_entries = " ".join(safe_iri(iri) for iri in graph_to_model)
 
         # 3. Query view spec properties using GRAPH ?g pattern
-        specs_sparql = f"""SELECT ?g ?spec ?label ?targetClass ?renderer ?query ?columns ?sortDefault ?cardTitle ?cardSubtitle
+        specs_sparql = f"""SELECT ?g ?spec ?label ?targetClass ?renderer ?query ?columns ?sortDefault ?cardTitle ?cardSubtitle ?param
 WHERE {{
   VALUES ?g {{ {values_entries} }}
   GRAPH ?g {{
@@ -185,6 +247,7 @@ WHERE {{
     OPTIONAL {{ ?spec <{SEMPKM_VOCAB}sortDefault> ?sortDefault }}
     OPTIONAL {{ ?spec <{SEMPKM_VOCAB}cardTitle> ?cardTitle }}
     OPTIONAL {{ ?spec <{SEMPKM_VOCAB}cardSubtitle> ?cardSubtitle }}
+    OPTIONAL {{ ?spec <{SEMPKM_VOCAB}parameter> ?param }}
   }}
 }}"""
 
@@ -196,25 +259,35 @@ WHERE {{
 
         specs_bindings = result.get("results", {}).get("bindings", [])
 
-        specs: list[ViewSpec] = []
+        specs_by_iri: dict[str, ViewSpec] = {}
         for b in specs_bindings:
             spec_iri = b["spec"]["value"]
-            columns_str = b.get("columns", {}).get("value", "")
-            columns = [c.strip() for c in columns_str.split(",") if c.strip()] if columns_str else []
-            g_value = b.get("g", {}).get("value", "")
+            if spec_iri not in specs_by_iri:
+                columns_str = b.get("columns", {}).get("value", "")
+                columns = [c.strip() for c in columns_str.split(",") if c.strip()] if columns_str else []
+                g_value = b.get("g", {}).get("value", "")
 
-            specs.append(ViewSpec(
-                spec_iri=spec_iri,
-                label=b.get("label", {}).get("value", _local_name(spec_iri)),
-                target_class=b.get("targetClass", {}).get("value", ""),
-                renderer_type=b.get("renderer", {}).get("value", "table"),
-                sparql_query=b.get("query", {}).get("value", ""),
-                columns=columns,
-                sort_default=b.get("sortDefault", {}).get("value", ""),
-                card_title=b.get("cardTitle", {}).get("value", ""),
-                card_subtitle=b.get("cardSubtitle", {}).get("value", ""),
-                source_model=graph_to_model.get(g_value, ""),
-            ))
+                specs_by_iri[spec_iri] = ViewSpec(
+                    spec_iri=spec_iri,
+                    label=b.get("label", {}).get("value", _local_name(spec_iri)),
+                    target_class=b.get("targetClass", {}).get("value", ""),
+                    renderer_type=b.get("renderer", {}).get("value", "table"),
+                    sparql_query=b.get("query", {}).get("value", ""),
+                    columns=columns,
+                    sort_default=b.get("sortDefault", {}).get("value", ""),
+                    card_title=b.get("cardTitle", {}).get("value", ""),
+                    card_subtitle=b.get("cardSubtitle", {}).get("value", ""),
+                    source_model=graph_to_model.get(g_value, ""),
+                    parameters=[],
+                )
+            p_val = b.get("param", {}).get("value", "")
+            if p_val:
+                for p_part in p_val.split(","):
+                    cleaned = p_part.strip().lstrip("?")
+                    if cleaned and cleaned not in specs_by_iri[spec_iri].parameters:
+                        specs_by_iri[spec_iri].parameters.append(cleaned)
+
+        specs = list(specs_by_iri.values())
 
         self._specs_cache[cache_key] = specs
         logger.info(
@@ -565,11 +638,12 @@ WHERE {{
                     return ViewSpec(
                         spec_iri=f"urn:sempkm:user-view:{pv.id}",
                         label=pv.display_label,
-                        target_class="",
+                        target_class=pv.type_filter or "",
                         renderer_type=pv.renderer_type,
                         sparql_query=pv.query_text,
                         columns=columns,
                         source_model="user",
+                        parameters=list(pv.parameters),
                     )
             return None
 
@@ -617,13 +691,49 @@ WHERE {{
             specs.append(ViewSpec(
                 spec_iri=f"urn:sempkm:user-view:{pv.id}",
                 label=pv.display_label,
-                target_class="",
+                target_class=pv.type_filter or "",
                 renderer_type=pv.renderer_type,
                 sparql_query=pv.query_text,
                 columns=columns,
                 source_model="user",
+                parameters=list(pv.parameters),
             ))
         return specs
+
+    async def get_compatible_views_for_object(
+        self,
+        type_iris: list[str],
+        user_id: uuid.UUID | None = None,
+    ) -> list[ViewSpec]:
+        """Return parameterized ViewSpecs (model or user-promoted) compatible with an object."""
+        type_set = set(type_iris or [])
+        candidates: list[ViewSpec] = []
+        try:
+            candidates.extend(await self.get_all_view_specs())
+        except Exception:
+            logger.debug("Failed loading model view specs for object", exc_info=True)
+        if user_id and self._query_service:
+            try:
+                candidates.extend(await self.get_user_promoted_view_specs(user_id))
+            except Exception:
+                logger.debug("Failed loading user promoted views for object", exc_info=True)
+
+        compatible: list[ViewSpec] = []
+        seen: set[str] = set()
+        for spec in candidates:
+            if spec.spec_iri in seen:
+                continue
+            params = set(spec.parameters or [])
+            has_param = bool(params & {"focus", "lens"}) or bool(
+                spec.sparql_query and re.search(r"\?(?:focus|lens)\b", spec.sparql_query)
+            )
+            if not has_param:
+                continue
+            if spec.target_class and spec.target_class not in type_set:
+                continue
+            seen.add(spec.spec_iri)
+            compatible.append(spec)
+        return compatible
 
     async def execute_table_query(
         self,
@@ -633,6 +743,8 @@ WHERE {{
         sort_col: str = "",
         sort_dir: str = "asc",
         filter_text: str = "",
+        focus_iri: str | None = None,
+        lens_iri: str | None = None,
     ) -> dict:
         """Execute a view spec's SPARQL query with pagination and sorting.
 
@@ -661,6 +773,9 @@ WHERE {{
                 "total_pages": 0,
                 "columns": spec.columns,
             }
+
+        if focus_iri or lens_iri:
+            spec = apply_view_bindings(spec, focus_iri=focus_iri, lens_iri=lens_iri)
 
         # Scope the query to the current graph
         scoped_query = scope_to_current_graph(spec.sparql_query)
@@ -692,12 +807,15 @@ WHERE {{
                 match_parts.append(f'REGEX(STR(?s), "{escaped}", "i")')
             filter_clause = f'FILTER({" || ".join(match_parts)})'
 
-        # Build count query -- user views count all rows, model views count distinct ?s
+        select_var_names = _extract_select_var_names(spec.sparql_query)
+        primary_var = "s" if (not select_var_names or "s" in select_var_names) else select_var_names[0]
+
+        # Build count query -- user views count all rows, model views count distinct primary subject
         count_where = where_body
         if filter_clause:
             count_where = where_body + "\n  " + filter_clause
 
-        count_expr = "COUNT(*)" if spec.source_model == "user" else "COUNT(DISTINCT ?s)"
+        count_expr = "COUNT(*)" if spec.source_model == "user" else f"COUNT(DISTINCT ?{primary_var})"
         count_query = f"""SELECT ({count_expr} AS ?total)
 {from_clause}
 WHERE {{
@@ -764,11 +882,13 @@ OFFSET {offset}"""
                 row: dict[str, str] = {}
                 for col in spec.columns:
                     row[col] = b.get(col, {}).get("value", "")
+                if "s" not in row and primary_var in row:
+                    row["s"] = row[primary_var]
                 rows.append(row)
         else:
             seen_subjects: set[str] = set()
             for b in data_bindings:
-                subject = b.get("s", {}).get("value", "")
+                subject = b.get(primary_var, {}).get("value", "") or b.get("s", {}).get("value", "")
                 if not subject or subject == "urn:sempkm:current" or subject in seen_subjects:
                     continue
                 seen_subjects.add(subject)
@@ -794,6 +914,8 @@ OFFSET {offset}"""
         page_size: int = 12,
         filter_text: str = "",
         group_by: str | None = None,
+        focus_iri: str | None = None,
+        lens_iri: str | None = None,
     ) -> dict:
         """Execute a view spec's SPARQL query for card rendering.
 
@@ -824,6 +946,9 @@ OFFSET {offset}"""
                 "columns": spec.columns,
             }
 
+        if focus_iri or lens_iri:
+            spec = apply_view_bindings(spec, focus_iri=focus_iri, lens_iri=lens_iri)
+
         scoped_query = scope_to_current_graph(spec.sparql_query)
         where_body = _extract_where_body(scoped_query)
         from_clause = _extract_from_clause(scoped_query)
@@ -853,12 +978,15 @@ OFFSET {offset}"""
                 match_parts.append(f'REGEX(STR(?s), "{escaped}", "i")')
             filter_clause = f'FILTER({" || ".join(match_parts)})'
 
+        select_var_names = _extract_select_var_names(spec.sparql_query)
+        primary_var = "s" if (not select_var_names or "s" in select_var_names) else select_var_names[0]
+
         count_where = where_body
         if filter_clause:
             count_where = where_body + "\n  " + filter_clause
 
         # Count query
-        count_query = f"""SELECT (COUNT(DISTINCT ?s) AS ?total)
+        count_query = f"""SELECT (COUNT(DISTINCT ?{primary_var}) AS ?total)
 {from_clause}
 WHERE {{
   {count_where}
@@ -887,7 +1015,8 @@ WHERE {{
         if filter_clause:
             data_where = where_body + "\n  " + filter_clause
 
-        subjects_query = f"""SELECT DISTINCT ?s
+        subj_select = "?s" if primary_var == "s" else f"(?{primary_var} AS ?s)"
+        subjects_query = f"""SELECT DISTINCT {subj_select}
 {from_clause}
 WHERE {{
   {data_where}
@@ -1195,7 +1324,12 @@ WHERE {{
             "columns": groupable_props,
         }
 
-    async def execute_graph_query(self, spec: ViewSpec) -> dict:
+    async def execute_graph_query(
+        self,
+        spec: ViewSpec,
+        focus_iri: str | None = None,
+        lens_iri: str | None = None,
+    ) -> dict:
         """Execute a view spec's SPARQL CONSTRUCT query for graph visualization.
 
         Scopes the query to both current and inferred graphs, executes as
@@ -1212,6 +1346,9 @@ WHERE {{
         """
         if not spec.sparql_query:
             return {"nodes": [], "edges": [], "type_colors": {}}
+
+        if focus_iri or lens_iri:
+            spec = apply_view_bindings(spec, focus_iri=focus_iri, lens_iri=lens_iri)
 
         # scope_to_current_graph now includes FROM <urn:sempkm:inferred> by default
         scoped_query = scope_to_current_graph(spec.sparql_query)

@@ -12,10 +12,12 @@ Resource IRI patterns:
 """
 
 import logging
+import re
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
+from app.sparql.builder import safe_iri
 from app.triplestore.client import TriplestoreClient
 from app.rdf.namespaces import QUERIES_GRAPH
 
@@ -46,6 +48,9 @@ PRED_TYPE_FILTER = VOCAB + "typeFilter"
 PRED_SCOPE_QUERY = VOCAB + "scopeQueryId"
 PRED_EXECUTED_BY = "http://www.w3.org/ns/prov#wasAssociatedWith"  # was VOCAB + "executedBy"
 PRED_SOURCE = VOCAB + "source"
+PRED_PARAMETER = VOCAB + "parameter"
+
+_PARAM_NAME_RE = re.compile(r"^[A-Za-z_]\w*$")
 
 MAX_HISTORY_ENTRIES = 100
 VALID_RENDERERS = {"table", "card", "graph", "graph-3d"}
@@ -109,6 +114,7 @@ class SavedQueryData:
     owner_id: str | None = None
     source: str | None = None
     readonly: bool = False
+    parameters: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -139,6 +145,168 @@ class PromotedViewData:
     query_text: str = ""
     type_filter: str = ""
     scope_query_id: str = ""
+    parameters: list[str] = field(default_factory=list)
+
+
+def normalize_parameters(parameters: list[str] | None) -> list[str]:
+    """Validate and deduplicate SPARQL query parameter names."""
+    if not parameters:
+        return []
+    seen: set[str] = set()
+    normalized: list[str] = []
+    for raw in parameters:
+        name = str(raw).strip()
+        if name.startswith("?"):
+            name = name[1:]
+        if not name or not _PARAM_NAME_RE.match(name):
+            raise ValueError(f"Invalid SPARQL parameter name: {raw!r}")
+        if name not in seen:
+            seen.add(name)
+            normalized.append(name)
+    return normalized
+
+
+def _find_outer_where_open_brace(query_text: str) -> int:
+    """Locate the index of '{' opening the outer WHERE clause in a SPARQL query.
+
+    Skips comments (#...), quoted strings ('...', \"...\", '''...''', \"\"\"...\"\"\"),
+    angle-bracket IRIs (<...>), and braces inside CONSTRUCT templates.
+    Returns -1 if no outer WHERE { ... } is found.
+    """
+    n = len(query_text)
+    i = 0
+    depth = 0
+    while i < n:
+        ch = query_text[i]
+        # Line comment
+        if ch == "#":
+            nl = query_text.find("\n", i)
+            i = n if nl == -1 else nl + 1
+            continue
+        # Triple-quoted strings
+        if query_text[i : i + 3] in ("'''", '"""'):
+            quote = query_text[i : i + 3]
+            i += 3
+            while i < n:
+                if query_text[i] == "\\":
+                    i += 2
+                    continue
+                if query_text[i : i + 3] == quote:
+                    i += 3
+                    break
+                i += 1
+            continue
+        # Single-quoted / double-quoted strings
+        if ch in ("'", '"'):
+            quote = ch
+            i += 1
+            while i < n:
+                if query_text[i] == "\\":
+                    i += 2
+                    continue
+                if query_text[i] == quote:
+                    i += 1
+                    break
+                i += 1
+            continue
+        # Angle-bracket IRI (only when not whitespace/operator — safe to scan to > or newline)
+        if ch == "<":
+            j = i + 1
+            while j < n and query_text[j] not in (">", "\n", "\r", " ", "\t"):
+                j += 1
+            if j < n and query_text[j] == ">":
+                i = j + 1
+                continue
+        if ch == "{":
+            depth += 1
+            i += 1
+            continue
+        if ch == "}":
+            if depth > 0:
+                depth -= 1
+            i += 1
+            continue
+        # Check for WHERE keyword at depth 0
+        if depth == 0 and (ch == "W" or ch == "w"):
+            prev_ok = i == 0 or not (query_text[i - 1].isalnum() or query_text[i - 1] == "_")
+            if prev_ok and query_text[i : i + 5].upper() == "WHERE":
+                after = i + 5
+                if after == n or not (query_text[after].isalnum() or query_text[after] == "_"):
+                    # Skip whitespace and comments until '{'
+                    k = after
+                    while k < n:
+                        if query_text[k].isspace():
+                            k += 1
+                        elif query_text[k] == "#":
+                            nl = query_text.find("\n", k)
+                            k = n if nl == -1 else nl + 1
+                        else:
+                            break
+                    if k < n and query_text[k] == "{":
+                        return k
+        i += 1
+    return -1
+
+
+def substitute_bindings(query_text: str, bindings: dict[str, str]) -> str:
+    """Inject VALUES ?var { <iri> } clauses inside the outer WHERE { ... } block.
+
+    Validates every variable name against ^[A-Za-z_]\\w*$ and every bound IRI
+    via safe_iri(). Variables not referenced in ``query_text`` are skipped.
+    Raises ValueError on invalid parameter names, malformed IRIs, or queries
+    without an outer WHERE { ... } block.
+    """
+    if not bindings:
+        return query_text
+
+    validated: list[tuple[str, str]] = []
+    for var_name, iri in bindings.items():
+        if not var_name or not _PARAM_NAME_RE.match(var_name):
+            raise ValueError(f"Invalid SPARQL parameter name: {var_name!r}")
+        safe = safe_iri(iri)
+        if re.search(rf"\?{re.escape(var_name)}\b", query_text):
+            validated.append((var_name, safe))
+
+    if not validated:
+        return query_text
+
+    brace_idx = _find_outer_where_open_brace(query_text)
+    if brace_idx == -1:
+        raise ValueError("Could not find outer WHERE { ... } block in SPARQL query")
+
+    values_clause = "\n  ".join(
+        f"VALUES ?{var_name} {{ {safe} }}" for var_name, safe in validated
+    )
+    return (
+        query_text[: brace_idx + 1]
+        + "\n  "
+        + values_clause
+        + query_text[brace_idx + 1 :]
+    )
+
+
+def inject_lens_scope(
+    query_text: str,
+    lens_iri: str,
+    subject_var: str = "s",
+) -> str:
+    """Inject dcterms:isPartOf* descendant scoping for ?<subject_var> against <lens_iri>."""
+    if not lens_iri:
+        return query_text
+    clean_var = subject_var.lstrip("?") if isinstance(subject_var, str) else ""
+    if not clean_var or not _PARAM_NAME_RE.match(clean_var):
+        raise ValueError(f"Invalid SPARQL subject variable name: {subject_var!r}")
+    safe = safe_iri(lens_iri)
+    brace_idx = _find_outer_where_open_brace(query_text)
+    if brace_idx == -1:
+        raise ValueError("Could not find outer WHERE { ... } block in SPARQL query")
+    triple = f"?{clean_var} <http://purl.org/dc/terms/isPartOf>* {safe} ."
+    return (
+        query_text[: brace_idx + 1]
+        + "\n  "
+        + triple
+        + query_text[brace_idx + 1 :]
+    )
 
 
 class QueryService:
@@ -156,11 +324,13 @@ class QueryService:
         query_text: str,
         description: str | None = None,
         query_id: uuid.UUID | None = None,
+        parameters: list[str] | None = None,
     ) -> SavedQueryData:
         qid = query_id or uuid.uuid4()
         iri = _query_iri(qid)
         user = _user_iri(user_id)
         now = _now_iso()
+        norm_params = normalize_parameters(parameters)
 
         triples = [
             f"<{iri}> a <{TYPE_SAVED_QUERY}> .",
@@ -172,6 +342,8 @@ class QueryService:
         ]
         if description:
             triples.append(f"<{iri}> <{DCTERMS_DESCRIPTION}> {_lit(description)} .")
+        for p in norm_params:
+            triples.append(f"<{iri}> <{PRED_PARAMETER}> {_lit(p)} .")
 
         body = "\n  ".join(triples)
         sparql = f"INSERT DATA {{\n  {_graph(body)}\n}}"
@@ -182,6 +354,7 @@ class QueryService:
             id=str(qid), name=name, description=description,
             query_text=query_text, created_at=now, updated_at=now,
             owner_id=str(user_id),
+            parameters=norm_params,
         )
 
     async def get_query(
@@ -193,7 +366,7 @@ class QueryService:
             owner_filter = f"  <{iri}> <{PRED_OWNER}> <{_user_iri(user_id)}> .\n"
 
         sparql = (
-            "SELECT ?name ?desc ?text ?created ?modified ?owner ?source WHERE {\n"
+            "SELECT ?name ?desc ?text ?created ?modified ?owner ?source ?param WHERE {\n"
             f"  {_graph(f'<{iri}> a <{TYPE_SAVED_QUERY}> .' + chr(10) + owner_filter + chr(10).join([
                 f'  <{iri}> <{RDFS_LABEL}> ?name .',
                 f'  <{iri}> <{PRED_QUERY_TEXT}> ?text .',
@@ -202,6 +375,7 @@ class QueryService:
                 f'  OPTIONAL {{ <{iri}> <{DCTERMS_MODIFIED}> ?modified }}',
                 f'  OPTIONAL {{ <{iri}> <{PRED_OWNER}> ?owner }}',
                 f'  OPTIONAL {{ <{iri}> <{PRED_SOURCE}> ?source }}',
+                f'  OPTIONAL {{ <{iri}> <{PRED_PARAMETER}> ?param }}',
             ]))}\n"
             "}"
         )
@@ -212,6 +386,11 @@ class QueryService:
 
         b = bindings[0]
         source = b.get("source", {}).get("value")
+        params: list[str] = []
+        for row in bindings:
+            p_val = row.get("param", {}).get("value")
+            if p_val and p_val not in params:
+                params.append(p_val)
         return SavedQueryData(
             id=str(query_id),
             name=b["name"]["value"],
@@ -222,12 +401,13 @@ class QueryService:
             owner_id=_extract_user_uuid(b.get("owner", {}).get("value", "")),
             source=source,
             readonly=source is not None,
+            parameters=params,
         )
 
     async def list_user_queries(self, user_id: uuid.UUID) -> list[SavedQueryData]:
         user = _user_iri(user_id)
         sparql = (
-            "SELECT ?query ?name ?desc ?text ?created ?modified WHERE {\n"
+            "SELECT ?query ?name ?desc ?text ?created ?modified ?param WHERE {\n"
             f"  GRAPH <{QUERIES_GRAPH}> {{\n"
             f"    ?query a <{TYPE_SAVED_QUERY}> .\n"
             f"    ?query <{PRED_OWNER}> <{user}> .\n"
@@ -236,6 +416,7 @@ class QueryService:
             f"    OPTIONAL {{ ?query <{DCTERMS_DESCRIPTION}> ?desc }}\n"
             f"    OPTIONAL {{ ?query <{DCTERMS_CREATED}> ?created }}\n"
             f"    OPTIONAL {{ ?query <{DCTERMS_MODIFIED}> ?modified }}\n"
+            f"    OPTIONAL {{ ?query <{PRED_PARAMETER}> ?param }}\n"
             f"    FILTER NOT EXISTS {{ ?query <{PRED_SOURCE}> ?src }}\n"
             "  }\n"
             "}\n"
@@ -243,18 +424,24 @@ class QueryService:
         )
         result = await self._client.query(sparql)
         bindings = result.get("results", {}).get("bindings", [])
-        return [
-            SavedQueryData(
-                id=_extract_query_uuid(b["query"]["value"]),
-                name=b["name"]["value"],
-                description=b.get("desc", {}).get("value"),
-                query_text=b["text"]["value"],
-                created_at=b.get("created", {}).get("value", ""),
-                updated_at=b.get("modified", {}).get("value", ""),
-                owner_id=str(user_id),
-            )
-            for b in bindings
-        ]
+        grouped: dict[str, SavedQueryData] = {}
+        for b in bindings:
+            qid = _extract_query_uuid(b["query"]["value"])
+            if qid not in grouped:
+                grouped[qid] = SavedQueryData(
+                    id=qid,
+                    name=b["name"]["value"],
+                    description=b.get("desc", {}).get("value"),
+                    query_text=b["text"]["value"],
+                    created_at=b.get("created", {}).get("value", ""),
+                    updated_at=b.get("modified", {}).get("value", ""),
+                    owner_id=str(user_id),
+                    parameters=[],
+                )
+            p_val = b.get("param", {}).get("value")
+            if p_val and p_val not in grouped[qid].parameters:
+                grouped[qid].parameters.append(p_val)
+        return list(grouped.values())
 
     async def update_query(
         self,
@@ -263,6 +450,7 @@ class QueryService:
         name: str | None = None,
         description: str | None = None,
         query_text: str | None = None,
+        parameters: list[str] | None = None,
     ) -> SavedQueryData | None:
         current = await self.get_query(query_id, user_id)
         if current is None or current.readonly:
@@ -276,6 +464,11 @@ class QueryService:
         new_name = name if name is not None else current.name
         new_desc = description if description is not None else current.description
         new_text = query_text if query_text is not None else current.query_text
+        new_params = (
+            normalize_parameters(parameters)
+            if parameters is not None
+            else list(current.parameters)
+        )
 
         # Delete old mutable values
         del_sparql = (
@@ -285,6 +478,7 @@ class QueryService:
             f"    <{iri}> <{DCTERMS_DESCRIPTION}> ?d .\n"
             f"    <{iri}> <{PRED_QUERY_TEXT}> ?t .\n"
             f"    <{iri}> <{DCTERMS_MODIFIED}> ?m .\n"
+            f"    <{iri}> <{PRED_PARAMETER}> ?p .\n"
             "  }\n"
             "} WHERE {\n"
             f"  GRAPH <{QUERIES_GRAPH}> {{\n"
@@ -292,6 +486,7 @@ class QueryService:
             f"    OPTIONAL {{ <{iri}> <{DCTERMS_DESCRIPTION}> ?d }}\n"
             f"    OPTIONAL {{ <{iri}> <{PRED_QUERY_TEXT}> ?t }}\n"
             f"    OPTIONAL {{ <{iri}> <{DCTERMS_MODIFIED}> ?m }}\n"
+            f"    OPTIONAL {{ <{iri}> <{PRED_PARAMETER}> ?p }}\n"
             "  }\n"
             "}"
         )
@@ -305,6 +500,8 @@ class QueryService:
         ]
         if new_desc:
             ins_triples.append(f"<{iri}> <{DCTERMS_DESCRIPTION}> {_lit(new_desc)} .")
+        for p in new_params:
+            ins_triples.append(f"<{iri}> <{PRED_PARAMETER}> {_lit(p)} .")
 
         body = "\n    ".join(ins_triples)
         ins_sparql = f"INSERT DATA {{\n  GRAPH <{QUERIES_GRAPH}> {{\n    {body}\n  }}\n}}"
@@ -440,6 +637,7 @@ class QueryService:
             name=f"Copy of {source.name}",
             query_text=source.query_text,
             description=source.description,
+            parameters=source.parameters,
         )
 
     # ---------- Query history ----------
@@ -625,6 +823,7 @@ class QueryService:
             id=str(view_id), query_id=str(query_id),
             display_label=display_label, renderer_type=renderer_type,
             query_text=current.query_text,
+            parameters=list(current.parameters),
         )
 
     async def save_promoted_view(
@@ -754,13 +953,13 @@ class QueryService:
     async def list_promoted_views(self, user_id: uuid.UUID) -> list[PromotedViewData]:
         user = _user_iri(user_id)
         sparql = (
-            "SELECT ?view ?query ?label ?renderer ?text ?typeFilter ?scopeQuery WHERE {\n"
+            "SELECT ?view ?query ?label ?renderer ?text ?typeFilter ?scopeQuery ?param WHERE {\n"
             f"  GRAPH <{QUERIES_GRAPH}> {{\n"
             f"    ?view a <{TYPE_PROMOTED_VIEW}> .\n"
             f"    ?view <{PRED_OWNER}> <{user}> .\n"
             f"    ?view <{RDFS_LABEL}> ?label .\n"
             f"    ?view <{PRED_RENDERER_TYPE}> ?renderer .\n"
-            f"    OPTIONAL {{ ?view <{PRED_FROM_QUERY}> ?query . ?query <{PRED_QUERY_TEXT}> ?text . }}\n"
+            f"    OPTIONAL {{ ?view <{PRED_FROM_QUERY}> ?query . ?query <{PRED_QUERY_TEXT}> ?text . OPTIONAL {{ ?query <{PRED_PARAMETER}> ?param . }} }}\n"
             f"    OPTIONAL {{ ?view <{PRED_TYPE_FILTER}> ?typeFilter . }}\n"
             f"    OPTIONAL {{ ?view <{PRED_SCOPE_QUERY}> ?scopeQuery . }}\n"
             "  }\n"
@@ -768,18 +967,24 @@ class QueryService:
         )
         result = await self._client.query(sparql)
         bindings = result.get("results", {}).get("bindings", [])
-        return [
-            PromotedViewData(
-                id=_extract_view_uuid(b["view"]["value"]),
-                query_id=_extract_query_uuid(b["query"]["value"]) if "query" in b else "",
-                display_label=b["label"]["value"],
-                renderer_type=b["renderer"]["value"],
-                query_text=b.get("text", {}).get("value", ""),
-                type_filter=b.get("typeFilter", {}).get("value", ""),
-                scope_query_id=b.get("scopeQuery", {}).get("value", ""),
-            )
-            for b in bindings
-        ]
+        grouped: dict[str, PromotedViewData] = {}
+        for b in bindings:
+            vid = _extract_view_uuid(b["view"]["value"])
+            if vid not in grouped:
+                grouped[vid] = PromotedViewData(
+                    id=vid,
+                    query_id=_extract_query_uuid(b["query"]["value"]) if "query" in b else "",
+                    display_label=b["label"]["value"],
+                    renderer_type=b["renderer"]["value"],
+                    query_text=b.get("text", {}).get("value", ""),
+                    type_filter=b.get("typeFilter", {}).get("value", ""),
+                    scope_query_id=b.get("scopeQuery", {}).get("value", ""),
+                    parameters=[],
+                )
+            p_val = b.get("param", {}).get("value")
+            if p_val and p_val not in grouped[vid].parameters:
+                grouped[vid].parameters.append(p_val)
+        return list(grouped.values())
 
     # ---------- Model queries ----------
 
@@ -803,30 +1008,37 @@ class QueryService:
             for b in model_bindings
         )
         sparql = (
-            f"SELECT ?query ?name ?desc ?text ?source\n{from_clauses}\n"
+            f"SELECT ?query ?name ?desc ?text ?source ?param\n{from_clauses}\n"
             "WHERE {\n"
             f"  ?query a <{TYPE_SAVED_QUERY}> .\n"
             f"  ?query <{RDFS_LABEL}> ?name .\n"
             f"  ?query <{PRED_QUERY_TEXT}> ?text .\n"
             f"  ?query <{PRED_SOURCE}> ?source .\n"
             f"  OPTIONAL {{ ?query <{DCTERMS_DESCRIPTION}> ?desc }}\n"
+            f"  OPTIONAL {{ ?query <{PRED_PARAMETER}> ?param }}\n"
             "}\n"
             "ORDER BY ?name"
         )
         result = await self._client.query(sparql)
         bindings = result.get("results", {}).get("bindings", [])
-        return [
-            SavedQueryData(
-                id=_extract_query_uuid(b["query"]["value"]),
-                name=b["name"]["value"],
-                description=b.get("desc", {}).get("value"),
-                query_text=b["text"]["value"],
-                created_at="", updated_at="",
-                source=b.get("source", {}).get("value"),
-                readonly=True,
-            )
-            for b in bindings
-        ]
+        grouped: dict[str, SavedQueryData] = {}
+        for b in bindings:
+            qid = _extract_query_uuid(b["query"]["value"])
+            if qid not in grouped:
+                grouped[qid] = SavedQueryData(
+                    id=qid,
+                    name=b["name"]["value"],
+                    description=b.get("desc", {}).get("value"),
+                    query_text=b["text"]["value"],
+                    created_at="", updated_at="",
+                    source=b.get("source", {}).get("value"),
+                    readonly=True,
+                    parameters=[],
+                )
+            p_val = b.get("param", {}).get("value")
+            if p_val and p_val not in grouped[qid].parameters:
+                grouped[qid].parameters.append(p_val)
+        return list(grouped.values())
 
     async def list_all_queries(self, user_id: uuid.UUID) -> list[SavedQueryData]:
         """List user queries + model queries (model queries marked readonly)."""

@@ -533,6 +533,31 @@ For a deeper look at what Mental Models contain and how they shape your experien
 
 > **Looking for freeform exploration?** The views described in this chapter show pre-defined collections of objects. If you want to build a custom visual map by hand -- dragging objects onto a canvas, expanding neighborhoods, and saving named sessions -- see [Chapter 28: Spatial Canvas](28-spatial-canvas.md).
 
+## Holons, Lenses, and the Object-Tab View Picker
+
+SemPKM supports **Holon-style scoping** so any container object (such as a Project, Initiative, or Note collection) can act both as an inspectable object and as a temporary **workspace lens**.
+
+### Stackable Workspace Lenses
+
+When an object either belongs to a type marked `sempkm:focusable true` in its Mental Model or already has incoming `dcterms:isPartOf` children, its object tab toolbar displays a **Focus** button (`aperture` icon):
+
+1. Click **Focus** to push that object onto your persisted **Workspace Lens** stack (`UserSetting`: `workspace.lens_stack`).
+2. A compact breadcrumb bar (`Home › Parent › Active Focus`) appears above the editor tabs. Click any ancestor crumb to jump back up the stack, click **Exit lens**, or press **Escape** (when no modal, sheet, or text editor has focus) to pop the top lens.
+3. While a lens `<iri>` is active:
+   - The **Explorer** (By Type, Hierarchy, By Tag, and custom explorer configurations) filters counts and objects to the transitive `dcterms:isPartOf*` closure under the active lens.
+   - **Command-palette Search (`Alt+K`)** scopes full-text results to `&lens=<iri>` unless you toggle **Search everywhere ON** in the palette.
+   - **New Object forms** automatically pre-fill `dcterms:isPartOf` with the active lens IRI when the target type accepts it.
+   - Open object tabs whose IRI falls outside the active lens closure display an **Outside lens** badge pill so cross-context tabs stay visible without ambiguity.
+
+### Parameterized Views & Object-Tab View Picker
+
+Saved queries and `ViewSpec` definitions can declare named parameters via `sempkm:parameter` (such as `"focus"` or `"lens"`) and reference `?focus` / `?lens` inside their SPARQL text. All view renderers and data endpoints forward `?focus=<iri>` and `?lens=<iri>` query parameters (validated with `safe_iri()`) and preserve them across sorting and pagination.
+
+Every object tab toolbar also includes a **View Picker** dropdown beside the **Edit** toggle:
+
+- **Markdown / Properties** (default) shows the object's reading/editing surface and SHACL properties.
+- Any compatible parameterized `ViewSpec` (whose `targetClass` matches the object's type or is untyped and declares `focus`) renders inline inside a sibling lens container via `?focus=<object-iri>`, leaving your open Markdown editor state untouched when you switch back.
+
 ---
 
 **Previous:** [Chapter 6: Edges and Relationships](06-edges-and-relationships.md) | **Next:** [Chapter 8: Keyboard Shortcuts and Command Palette](08-keyboard-shortcuts.md)

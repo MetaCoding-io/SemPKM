@@ -17,6 +17,7 @@ import uuid
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
+from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,20 +35,40 @@ from app.services.labels import LabelService
 from app.services.prefixes import PrefixRegistry
 from app.services.search import SearchService
 from app.federation.service import FederationService
+from app.sparql.builder import safe_iri
 from app.sparql.client import check_member_query_safety, inject_prefixes, scope_to_current_graph
-from app.sparql.query_service import QueryService
+from app.sparql.query_service import QueryService, normalize_parameters
 from app.sparql.schemas import (
     QueryHistoryOut,
-    SavedQueryCreate,
-    SavedQueryOut,
-    SavedQueryUpdate,
+    SavedQueryCreate as _BaseSavedQueryCreate,
+    SavedQueryOut as _BaseSavedQueryOut,
+    SavedQueryUpdate as _BaseSavedQueryUpdate,
     ShareableUserOut,
     SharedQueryOut,
     ShareUpdateRequest,
     VocabularyItem,
     VocabularyOut,
 )
+from app.rdf.namespaces import CURRENT_GRAPH
 from app.triplestore.client import TriplestoreClient
+
+
+class SavedQueryCreate(_BaseSavedQueryCreate):
+    """Saved query creation payload extended with optional parameter declarations."""
+
+    parameters: list[str] = Field(default_factory=list)
+
+
+class SavedQueryUpdate(_BaseSavedQueryUpdate):
+    """Saved query update payload extended with optional parameter declarations."""
+
+    parameters: list[str] | None = None
+
+
+class SavedQueryOut(_BaseSavedQueryOut):
+    """Saved query response extended with declared parameter names."""
+
+    parameters: list[str] = Field(default_factory=list)
 
 logger = logging.getLogger(__name__)
 
@@ -542,6 +563,7 @@ async def saved_query_list(
             query_text=e.query_text,
             created_at=e.created_at,
             updated_at=e.updated_at,
+            parameters=list(e.parameters),
         )
         for e in entries
     ]
@@ -584,6 +606,7 @@ async def saved_query_list(
                 "query_text": e.query_text,
                 "source": e.source,
                 "readonly": True,
+                "parameters": list(e.parameters),
             }
             for e in model_entries
         ],
@@ -598,11 +621,16 @@ async def saved_query_create(
 ) -> SavedQueryOut:
     """Create a new saved SPARQL query."""
     _enforce_sparql_role(user, "", False)
+    try:
+        norm_params = normalize_parameters(body.parameters)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     saved = await query_service.save_query(
         user_id=user.id,
         name=body.name,
         query_text=body.query_text,
         description=body.description,
+        parameters=norm_params,
     )
     return SavedQueryOut(
         id=uuid.UUID(saved.id),
@@ -611,6 +639,7 @@ async def saved_query_create(
         query_text=saved.query_text,
         created_at=saved.created_at,
         updated_at=saved.updated_at,
+        parameters=list(saved.parameters),
     )
 
 
@@ -623,12 +652,19 @@ async def saved_query_update(
 ) -> SavedQueryOut:
     """Update a saved SPARQL query. Only updates provided fields."""
     _enforce_sparql_role(user, "", False)
+    norm_params: list[str] | None = None
+    if body.parameters is not None:
+        try:
+            norm_params = normalize_parameters(body.parameters)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
     updated = await query_service.update_query(
         query_id=query_id,
         user_id=user.id,
         name=body.name,
         description=body.description,
         query_text=body.query_text,
+        parameters=norm_params,
     )
     if updated is None:
         raise HTTPException(status_code=404, detail="Saved query not found")
@@ -639,6 +675,7 @@ async def saved_query_update(
         query_text=updated.query_text,
         created_at=updated.created_at,
         updated_at=updated.updated_at,
+        parameters=list(updated.parameters),
     )
 
 
@@ -722,6 +759,7 @@ async def fork_shared_query(
         query_text=forked.query_text,
         created_at=forked.created_at,
         updated_at=forked.updated_at,
+        parameters=list(forked.parameters),
     )
 
 
@@ -931,8 +969,10 @@ async def search_knowledge_base(
     q: str = Query(..., min_length=2, description="Search query (minimum 2 characters)"),
     limit: int = Query(20, ge=1, le=100, description="Maximum results to return"),
     fuzzy: bool = Query(False, description="Enable fuzzy (typo-tolerant) matching for tokens >=5 chars"),
+    lens: str | None = Query(None, description="Optional lens IRI to scope search to dcterms:isPartOf* descendants"),
     user: User = Depends(get_current_user_or_api),
     search_service: SearchService = Depends(get_search_service),
+    client: TriplestoreClient = Depends(get_triplestore_client),
 ) -> JSONResponse:
     """Full-text keyword search across the current knowledge base.
 
@@ -942,14 +982,59 @@ async def search_knowledge_base(
     When fuzzy=true, tokens with 5+ characters receive ~1 edit-distance expansion
     for typo tolerance. Short tokens (<5 chars) always use exact match.
 
+    When lens=<iri> is provided, results are filtered to objects in the
+    dcterms:isPartOf* descendant closure of <iri>.
+
     Returns:
         JSON: {"results": [{"iri", "type", "label", "snippet", "score"}], "count": N,
-               "query": q, "fuzzy": bool}
+               "query": q, "fuzzy": bool, "lens": str | None}
     """
-    results = await search_service.search(query=q, limit=limit, fuzzy=fuzzy)
+    lens_iri = lens.strip() if isinstance(lens, str) and lens.strip() else None
+    safe_lens = None
+    if lens_iri:
+        try:
+            safe_lens = safe_iri(lens_iri)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid lens IRI")
+
+    fetch_limit = max(limit * 5, 50) if safe_lens else limit
+    results = await search_service.search(query=q, limit=fetch_limit, fuzzy=fuzzy)
+
+    if safe_lens and results:
+        candidate_iris: list[str] = []
+        for r in results:
+            try:
+                candidate_iris.append(safe_iri(r.iri))
+            except ValueError:
+                continue
+        if candidate_iris:
+            values_str = " ".join(candidate_iris)
+            scope_sparql = (
+                "SELECT DISTINCT ?s WHERE {\n"
+                f"  GRAPH <{CURRENT_GRAPH}> {{\n"
+                f"    VALUES ?s {{ {values_str} }}\n"
+                f"    ?s <http://purl.org/dc/terms/isPartOf>* {safe_lens} .\n"
+                "  }\n"
+                "}"
+            )
+            try:
+                scope_res = await client.query(scope_sparql)
+                allowed = {
+                    b["s"]["value"]
+                    for b in scope_res.get("results", {}).get("bindings", [])
+                    if b.get("s", {}).get("value")
+                }
+                results = [r for r in results if r.iri in allowed]
+            except Exception:
+                logger.warning("Failed to scope search results by lens %s", lens_iri, exc_info=True)
+        else:
+            results = []
+        results = results[:limit]
+
     return JSONResponse(content={
         "query": q,
         "fuzzy": fuzzy,
+        "lens": lens_iri,
         "count": len(results),
         "results": [
             {
