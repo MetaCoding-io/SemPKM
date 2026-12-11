@@ -5669,6 +5669,252 @@
     setContextualPanelActive(false);
   });
 
+  // --- Holon Lens & Object-Tab View Picker ---
+
+  function getActiveLens() {
+    if (!_lensStack || _lensStack.length === 0) return '';
+    return _lensStack[_lensStack.length - 1].iri || '';
+  }
+
+  function renderLensBar() {
+    var bar = document.getElementById('workspace-lens-bar');
+    if (!bar) return;
+    if (!_lensStack || _lensStack.length === 0) {
+      bar.hidden = true;
+      return;
+    }
+    var nav = bar.querySelector('.lens-breadcrumbs');
+    if (nav) {
+      nav.innerHTML = '';
+      var homeBtn = document.createElement('button');
+      homeBtn.type = 'button';
+      homeBtn.className = 'lens-crumb lens-crumb-home';
+      homeBtn.setAttribute('data-action', 'lens-home');
+      homeBtn.title = 'Return to unfiltered workspace';
+      homeBtn.textContent = 'Home';
+      nav.appendChild(homeBtn);
+
+      _lensStack.forEach(function (crumb, idx) {
+        var sep = document.createElement('span');
+        sep.className = 'lens-sep';
+        sep.setAttribute('aria-hidden', 'true');
+        sep.innerHTML = '&rsaquo;';
+        nav.appendChild(sep);
+
+        if (idx === _lensStack.length - 1) {
+          var activeSpan = document.createElement('span');
+          activeSpan.className = 'lens-crumb lens-crumb-active';
+          activeSpan.setAttribute('data-iri', crumb.iri);
+          activeSpan.textContent = crumb.label || crumb.iri;
+          nav.appendChild(activeSpan);
+        } else {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'lens-crumb';
+          btn.setAttribute('data-action', 'lens-pop-to');
+          btn.setAttribute('data-index', String(idx + 1));
+          btn.textContent = crumb.label || crumb.iri;
+          nav.appendChild(btn);
+        }
+      });
+    }
+    bar.hidden = false;
+    if (typeof lucide !== 'undefined' && lucide.createIcons) {
+      lucide.createIcons({ root: bar });
+    }
+  }
+
+  function _isObjectPanel(panel) {
+    if (!panel || !panel.id) return false;
+    var id = panel.id;
+    return (
+      id.indexOf('view:') !== 0 &&
+      id.indexOf('special:') !== 0 &&
+      id.indexOf('dashboard:') !== 0 &&
+      id.indexOf('workflow:') !== 0 &&
+      id.indexOf('catalog:') !== 0 &&
+      id.indexOf('app-page:') !== 0 &&
+      id.indexOf('app-view:') !== 0 &&
+      id.indexOf('generic-view:') !== 0 &&
+      id.indexOf('__new-object-') !== 0
+    );
+  }
+
+  function syncTabLensPills() {
+    var dv = window.SemPKM._dockview;
+    if (!dv || !Array.isArray(dv.panels)) return;
+    var hasActiveLens = _lensStack && _lensStack.length > 0 && _lensClosureSet !== null;
+
+    dv.panels.forEach(function (panel) {
+      var tabObj = panel && panel.view && panel.view.tab;
+      var rawEl = tabObj && tabObj.element;
+      if (!rawEl) return;
+      var tabEl = rawEl.classList && rawEl.classList.contains('dv-default-tab')
+        ? rawEl
+        : (rawEl.querySelector ? rawEl.querySelector('.dv-default-tab') : null);
+      if (!tabEl) tabEl = rawEl;
+
+      var existingPill = tabEl.querySelector('.tab-outside-lens-pill');
+      var outside = hasActiveLens && _isObjectPanel(panel) && !_lensClosureSet.has(panel.id);
+
+      if (outside) {
+        tabEl.classList.add('tab-outside-lens');
+        if (!existingPill) {
+          var pill = document.createElement('span');
+          pill.className = 'tab-outside-lens-pill';
+          pill.title = 'Outside active workspace lens';
+          pill.textContent = 'Outside lens';
+          var actionEl = tabEl.querySelector('.dv-default-tab-action');
+          if (actionEl && actionEl.parentNode === tabEl) {
+            tabEl.insertBefore(pill, actionEl);
+          } else {
+            tabEl.appendChild(pill);
+          }
+        }
+      } else {
+        tabEl.classList.remove('tab-outside-lens');
+        if (existingPill) existingPill.remove();
+      }
+    });
+  }
+
+  function refreshLensClosure() {
+    var activeLens = getActiveLens();
+    if (!activeLens) {
+      _lensClosureSet = null;
+      syncTabLensPills();
+      return Promise.resolve();
+    }
+    return apiFetch('/browser/lens/closure?lens=' + encodeURIComponent(activeLens), {
+      credentials: 'same-origin',
+      silent: true
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        var iris = Array.isArray(data && data.iris) ? data.iris : [];
+        _lensClosureSet = new Set(iris);
+        syncTabLensPills();
+      })
+      .catch(function () {
+        _lensClosureSet = null;
+        syncTabLensPills();
+      });
+  }
+
+  function _applyLensResponse(data, shouldRefreshTree) {
+    _lensStack = Array.isArray(data && data.stack) ? data.stack : [];
+    renderLensBar();
+    if (shouldRefreshTree) {
+      refreshNavTree();
+    }
+    return refreshLensClosure();
+  }
+
+  function loadLensStack() {
+    return apiFetch('/browser/lens', { credentials: 'same-origin', silent: true })
+      .then(function (r) { return r.ok ? r.json() : { stack: [] }; })
+      .then(function (data) {
+        return _applyLensResponse(data, false);
+      })
+      .catch(function () {
+        _lensStack = [];
+        renderLensBar();
+      });
+  }
+
+  function enterLens(iri, label) {
+    if (!iri) return Promise.resolve();
+    return apiFetch('/browser/lens', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ iri: iri, label: label || '' }),
+      silent: true
+    })
+      .then(function (r) {
+        if (!r.ok) throw new Error('Failed to enter lens');
+        return r.json();
+      })
+      .then(function (data) {
+        return _applyLensResponse(data, true);
+      })
+      .catch(function (err) {
+        console.warn('SemPKM: enterLens failed:', err && err.message ? err.message : err);
+      });
+  }
+
+  function popLens() {
+    return apiFetch('/browser/lens', {
+      method: 'DELETE',
+      credentials: 'same-origin',
+      silent: true
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        return _applyLensResponse(data, true);
+      })
+      .catch(function () {});
+  }
+
+  function popLensTo(keepCount) {
+    var url = (!keepCount || keepCount <= 0)
+      ? '/browser/lens?all=1'
+      : '/browser/lens?keep=' + encodeURIComponent(String(keepCount));
+    return apiFetch(url, {
+      method: 'DELETE',
+      credentials: 'same-origin',
+      silent: true
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        return _applyLensResponse(data, true);
+      })
+      .catch(function () {});
+  }
+
+  function exitLens() {
+    return popLensTo(0);
+  }
+
+  function switchObjectView(selectEl) {
+    if (!selectEl) return;
+    var safeId = selectEl.dataset.safeId || '';
+    var tab = selectEl.closest('.object-tab');
+    var surface = (tab && tab.querySelector('.object-surface')) || document.getElementById('object-surface-' + safeId);
+    var lensView = (tab && tab.querySelector('.object-lens-view')) || document.getElementById('object-lens-view-' + safeId);
+    if (!surface || !lensView) return;
+
+    var url = selectEl.value || '';
+    if (!url) {
+      lensView.hidden = true;
+      lensView.innerHTML = '';
+      surface.hidden = false;
+      return;
+    }
+
+    var activeLens = getActiveLens();
+    if (activeLens && url.indexOf('lens=') === -1) {
+      url += (url.indexOf('?') === -1 ? '?' : '&') + 'lens=' + encodeURIComponent(activeLens);
+    }
+
+    surface.hidden = true;
+    lensView.hidden = false;
+    lensView.innerHTML = '<div class="editor-empty"><p>Loading view...</p></div>';
+    if (typeof htmx !== 'undefined') {
+      htmx.ajax('GET', url, { target: lensView, swap: 'innerHTML' }).catch(function () {
+        lensView.innerHTML = '<div class="editor-empty"><p>Failed to load view.</p></div>';
+      });
+    }
+  }
+
+  window.SemPKM.getActiveLens = getActiveLens;
+  window.SemPKM.loadLensStack = loadLensStack;
+  window.SemPKM.enterLens = enterLens;
+  window.SemPKM.popLens = popLens;
+  window.SemPKM.popLensTo = popLensTo;
+  window.SemPKM.exitLens = exitLens;
+  window.SemPKM.switchObjectView = switchObjectView;
+
   window.SemPKM.setContextualPanelActive = setContextualPanelActive;
 
 })();
@@ -7649,252 +7895,6 @@
     try { document.execCommand('copy'); } catch (_) {}
     ta.remove();
   }
-
-  // --- Holon Lens & Object-Tab View Picker ---
-
-  function getActiveLens() {
-    if (!_lensStack || _lensStack.length === 0) return '';
-    return _lensStack[_lensStack.length - 1].iri || '';
-  }
-
-  function renderLensBar() {
-    var bar = document.getElementById('workspace-lens-bar');
-    if (!bar) return;
-    if (!_lensStack || _lensStack.length === 0) {
-      bar.hidden = true;
-      return;
-    }
-    var nav = bar.querySelector('.lens-breadcrumbs');
-    if (nav) {
-      nav.innerHTML = '';
-      var homeBtn = document.createElement('button');
-      homeBtn.type = 'button';
-      homeBtn.className = 'lens-crumb lens-crumb-home';
-      homeBtn.setAttribute('data-action', 'lens-home');
-      homeBtn.title = 'Return to unfiltered workspace';
-      homeBtn.textContent = 'Home';
-      nav.appendChild(homeBtn);
-
-      _lensStack.forEach(function (crumb, idx) {
-        var sep = document.createElement('span');
-        sep.className = 'lens-sep';
-        sep.setAttribute('aria-hidden', 'true');
-        sep.innerHTML = '&rsaquo;';
-        nav.appendChild(sep);
-
-        if (idx === _lensStack.length - 1) {
-          var activeSpan = document.createElement('span');
-          activeSpan.className = 'lens-crumb lens-crumb-active';
-          activeSpan.setAttribute('data-iri', crumb.iri);
-          activeSpan.textContent = crumb.label || crumb.iri;
-          nav.appendChild(activeSpan);
-        } else {
-          var btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'lens-crumb';
-          btn.setAttribute('data-action', 'lens-pop-to');
-          btn.setAttribute('data-index', String(idx + 1));
-          btn.textContent = crumb.label || crumb.iri;
-          nav.appendChild(btn);
-        }
-      });
-    }
-    bar.hidden = false;
-    if (typeof lucide !== 'undefined' && lucide.createIcons) {
-      lucide.createIcons({ root: bar });
-    }
-  }
-
-  function _isObjectPanel(panel) {
-    if (!panel || !panel.id) return false;
-    var id = panel.id;
-    return (
-      id.indexOf('view:') !== 0 &&
-      id.indexOf('special:') !== 0 &&
-      id.indexOf('dashboard:') !== 0 &&
-      id.indexOf('workflow:') !== 0 &&
-      id.indexOf('catalog:') !== 0 &&
-      id.indexOf('app-page:') !== 0 &&
-      id.indexOf('app-view:') !== 0 &&
-      id.indexOf('generic-view:') !== 0 &&
-      id.indexOf('__new-object-') !== 0
-    );
-  }
-
-  function syncTabLensPills() {
-    var dv = window.SemPKM._dockview;
-    if (!dv || !Array.isArray(dv.panels)) return;
-    var hasActiveLens = _lensStack && _lensStack.length > 0 && _lensClosureSet !== null;
-
-    dv.panels.forEach(function (panel) {
-      var tabObj = panel && panel.view && panel.view.tab;
-      var rawEl = tabObj && tabObj.element;
-      if (!rawEl) return;
-      var tabEl = rawEl.classList && rawEl.classList.contains('dv-default-tab')
-        ? rawEl
-        : (rawEl.querySelector ? rawEl.querySelector('.dv-default-tab') : null);
-      if (!tabEl) tabEl = rawEl;
-
-      var existingPill = tabEl.querySelector('.tab-outside-lens-pill');
-      var outside = hasActiveLens && _isObjectPanel(panel) && !_lensClosureSet.has(panel.id);
-
-      if (outside) {
-        tabEl.classList.add('tab-outside-lens');
-        if (!existingPill) {
-          var pill = document.createElement('span');
-          pill.className = 'tab-outside-lens-pill';
-          pill.title = 'Outside active workspace lens';
-          pill.textContent = 'Outside lens';
-          var actionEl = tabEl.querySelector('.dv-default-tab-action');
-          if (actionEl && actionEl.parentNode === tabEl) {
-            tabEl.insertBefore(pill, actionEl);
-          } else {
-            tabEl.appendChild(pill);
-          }
-        }
-      } else {
-        tabEl.classList.remove('tab-outside-lens');
-        if (existingPill) existingPill.remove();
-      }
-    });
-  }
-
-  function refreshLensClosure() {
-    var activeLens = getActiveLens();
-    if (!activeLens) {
-      _lensClosureSet = null;
-      syncTabLensPills();
-      return Promise.resolve();
-    }
-    return apiFetch('/browser/lens/closure?lens=' + encodeURIComponent(activeLens), {
-      credentials: 'same-origin',
-      silent: true
-    })
-      .then(function (r) { return r.json(); })
-      .then(function (data) {
-        var iris = Array.isArray(data && data.iris) ? data.iris : [];
-        _lensClosureSet = new Set(iris);
-        syncTabLensPills();
-      })
-      .catch(function () {
-        _lensClosureSet = null;
-        syncTabLensPills();
-      });
-  }
-
-  function _applyLensResponse(data, shouldRefreshTree) {
-    _lensStack = Array.isArray(data && data.stack) ? data.stack : [];
-    renderLensBar();
-    if (shouldRefreshTree) {
-      refreshNavTree();
-    }
-    return refreshLensClosure();
-  }
-
-  function loadLensStack() {
-    return apiFetch('/browser/lens', { credentials: 'same-origin', silent: true })
-      .then(function (r) { return r.ok ? r.json() : { stack: [] }; })
-      .then(function (data) {
-        return _applyLensResponse(data, false);
-      })
-      .catch(function () {
-        _lensStack = [];
-        renderLensBar();
-      });
-  }
-
-  function enterLens(iri, label) {
-    if (!iri) return Promise.resolve();
-    return apiFetch('/browser/lens', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ iri: iri, label: label || '' }),
-      silent: true
-    })
-      .then(function (r) {
-        if (!r.ok) throw new Error('Failed to enter lens');
-        return r.json();
-      })
-      .then(function (data) {
-        return _applyLensResponse(data, true);
-      })
-      .catch(function (err) {
-        console.warn('SemPKM: enterLens failed:', err && err.message ? err.message : err);
-      });
-  }
-
-  function popLens() {
-    return apiFetch('/browser/lens', {
-      method: 'DELETE',
-      credentials: 'same-origin',
-      silent: true
-    })
-      .then(function (r) { return r.json(); })
-      .then(function (data) {
-        return _applyLensResponse(data, true);
-      })
-      .catch(function () {});
-  }
-
-  function popLensTo(keepCount) {
-    var url = (!keepCount || keepCount <= 0)
-      ? '/browser/lens?all=1'
-      : '/browser/lens?keep=' + encodeURIComponent(String(keepCount));
-    return apiFetch(url, {
-      method: 'DELETE',
-      credentials: 'same-origin',
-      silent: true
-    })
-      .then(function (r) { return r.json(); })
-      .then(function (data) {
-        return _applyLensResponse(data, true);
-      })
-      .catch(function () {});
-  }
-
-  function exitLens() {
-    return popLensTo(0);
-  }
-
-  function switchObjectView(selectEl) {
-    if (!selectEl) return;
-    var safeId = selectEl.dataset.safeId || '';
-    var tab = selectEl.closest('.object-tab');
-    var surface = (tab && tab.querySelector('.object-surface')) || document.getElementById('object-surface-' + safeId);
-    var lensView = (tab && tab.querySelector('.object-lens-view')) || document.getElementById('object-lens-view-' + safeId);
-    if (!surface || !lensView) return;
-
-    var url = selectEl.value || '';
-    if (!url) {
-      lensView.hidden = true;
-      lensView.innerHTML = '';
-      surface.hidden = false;
-      return;
-    }
-
-    var activeLens = getActiveLens();
-    if (activeLens && url.indexOf('lens=') === -1) {
-      url += (url.indexOf('?') === -1 ? '?' : '&') + 'lens=' + encodeURIComponent(activeLens);
-    }
-
-    surface.hidden = true;
-    lensView.hidden = false;
-    lensView.innerHTML = '<div class="editor-empty"><p>Loading view...</p></div>';
-    if (typeof htmx !== 'undefined') {
-      htmx.ajax('GET', url, { target: lensView, swap: 'innerHTML' }).catch(function () {
-        lensView.innerHTML = '<div class="editor-empty"><p>Failed to load view.</p></div>';
-      });
-    }
-  }
-
-  window.SemPKM.getActiveLens = getActiveLens;
-  window.SemPKM.loadLensStack = loadLensStack;
-  window.SemPKM.enterLens = enterLens;
-  window.SemPKM.popLens = popLens;
-  window.SemPKM.popLensTo = popLensTo;
-  window.SemPKM.exitLens = exitLens;
-  window.SemPKM.switchObjectView = switchObjectView;
 
   window.SemPKM.copyRelationIri = copyRelationIri;
   window.SemPKM._submitFormGroup = _submitFormGroup;

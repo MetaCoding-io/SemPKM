@@ -130,9 +130,10 @@ test.describe('Holons, Lenses, View Picker, and Home-Dashboard Personas', () => 
         { pIri: parentIri, pLabel: parentTitle, oIri: outsideIri, oLabel: outsideTitle },
       );
 
-      const picker = ownerPage.locator('[data-testid="object-view-picker"]').last();
+      const parentTab = ownerPage.locator(`.object-tab[data-object-iri="${parentIri}"]`);
+      const picker = parentTab.locator('[data-testid="object-view-picker"]');
       await expect(picker).toBeVisible({ timeout: 10000 });
-      const focusBtn = ownerPage.locator('[data-testid="enter-lens-btn"]').last();
+      const focusBtn = parentTab.locator('[data-testid="enter-lens-btn"]');
       await expect(focusBtn).toBeVisible({ timeout: 10000 });
 
       // 4. Switch object-tab View Picker to the promoted parameterized view and back
@@ -143,7 +144,7 @@ test.describe('Holons, Lenses, View Picker, and Home-Dashboard Personas', () => 
       expect(optionValue).toContain('focus=');
 
       await picker.selectOption(optionValue);
-      const lensView = ownerPage.locator('[data-testid="object-lens-view"]').last();
+      const lensView = parentTab.locator('[data-testid="object-lens-view"]');
       await expect(lensView).toBeVisible({ timeout: 10000 });
       await expect(lensView).toContainText(childTitle, { timeout: 10000 });
       await expect(lensView).not.toContainText(outsideTitle);
@@ -151,7 +152,7 @@ test.describe('Holons, Lenses, View Picker, and Home-Dashboard Personas', () => 
       // Switch back to Markdown / Properties and verify surface + editor section survive
       await picker.selectOption('');
       await expect(lensView).toBeHidden({ timeout: 5000 });
-      const surface = ownerPage.locator('.object-surface').last();
+      const surface = parentTab.locator('.object-surface');
       await expect(surface).toBeVisible();
       await expect(surface.locator('.object-body-region')).toBeAttached();
 
@@ -185,8 +186,11 @@ test.describe('Holons, Lenses, View Picker, and Home-Dashboard Personas', () => 
       await expect(ownerPage.locator('[data-testid="workspace-lens-bar"]')).toBeVisible({ timeout: 10000 });
       await expect(ownerPage.locator('[data-testid="workspace-lens-bar"]')).toContainText(parentTitle);
 
-      // Press Escape to pop the lens
-      await ownerPage.locator('#editor-pane').click({ position: { x: 10, y: 10 } });
+      // Press Escape to pop the lens (blur any focused control first)
+      await ownerPage.evaluate(() => {
+        const active = document.activeElement as HTMLElement | null;
+        if (active && typeof active.blur === 'function') active.blur();
+      });
       await ownerPage.keyboard.press('Escape');
       await expect(ownerPage.locator('[data-testid="workspace-lens-bar"]')).toBeHidden({ timeout: 10000 });
       await expect(ownerPage.locator('.tab-outside-lens-pill')).toHaveCount(0);
