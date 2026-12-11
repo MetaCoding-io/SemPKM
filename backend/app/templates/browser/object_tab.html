@@ -147,6 +147,33 @@
       </button>
       {% endif %}
 
+      {% if is_focusable %}
+      <button type="button"
+              class="btn btn-sm btn-secondary object-focus-btn"
+              id="focus-btn-{{ safe_id }}"
+              data-action="enter-lens"
+              data-iri="{{ object_iri }}"
+              data-label="{{ object_label }}"
+              data-testid="enter-lens-btn"
+              title="Focus workspace on {{ object_label }}">
+        <i data-lucide="aperture"></i>
+        <span class="object-focus-label">Focus</span>
+      </button>
+      {% endif %}
+
+      <select class="object-view-picker"
+              id="object-view-picker-{{ safe_id }}"
+              data-change-action="object-view-select"
+              data-safe-id="{{ safe_id }}"
+              data-object-iri="{{ object_iri }}"
+              data-testid="object-view-picker"
+              aria-label="Object view">
+        <option value="">Markdown / Properties</option>
+        {% for v in available_views | default([]) %}
+        <option value="{{ v.url }}" data-renderer="{{ v.renderer }}" data-spec-iri="{{ v.spec_iri }}">{{ v.label }}</option>
+        {% endfor %}
+      </select>
+
       <button class="btn btn-sm btn-secondary mode-toggle" id="mode-toggle-{{ safe_id }}"
               data-action="toggle-object-mode"
               data-safe-id="{{ safe_id }}"
@@ -159,11 +186,12 @@
     </div>
   </div>
 
-  {# Stage below toolbar: flat reading/writing surface + scoped slide-over Edit Properties sheet #}
+  {# Stage below toolbar: flat reading/writing surface + sibling object lens view + scoped slide-over Edit Properties sheet #}
   <div class="object-stage">
     <div class="object-surface" id="object-surface-{{ safe_id }}" data-mode="{{ mode }}" data-edit-initialized="false">
       {% include "browser/object_read.html" %}
     </div>
+    <div class="object-lens-view group-editor-area" id="object-lens-view-{{ safe_id }}" data-testid="object-lens-view" hidden></div>
 
     {% if form %}
     <div class="properties-sheet-backdrop"

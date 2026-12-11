@@ -1,16 +1,20 @@
 """Workspace sub-router — layout, navigation tree, icons, and views."""
 
+import json
 import logging
 import re
 import uuid
 from typing import Callable
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user, require_role
-from app.auth.models import User
+from app.auth.models import User, UserSetting
+from app.db.session import get_db_session
 from app.dependencies import (
     get_label_service,
     get_query_service,
@@ -110,6 +114,131 @@ async def _resolve_scope_query_text(client, scope_query: str | None) -> str | No
 
 
 # ---------------------------------------------------------------------------
+# Workspace Lens Stack helpers (UserSetting key: "workspace.lens_stack")
+# ---------------------------------------------------------------------------
+
+_LENS_STACK_SETTING_KEY = "workspace.lens_stack"
+_DCTERMS_IS_PART_OF = "http://purl.org/dc/terms/isPartOf"
+
+
+async def _load_lens_stack(db: AsyncSession, user_id: uuid.UUID) -> list[dict[str, str]]:
+    """Load the persisted lens breadcrumb stack for a user."""
+    try:
+        res = await db.execute(
+            select(UserSetting.value).where(
+                UserSetting.user_id == user_id,
+                UserSetting.key == _LENS_STACK_SETTING_KEY,
+            )
+        )
+        raw = res.scalar_one_or_none()
+        if not isinstance(raw, str) or not raw.strip():
+            return []
+        parsed = json.loads(raw)
+        if not isinstance(parsed, list):
+            return []
+        stack: list[dict[str, str]] = []
+        for entry in parsed:
+            if not isinstance(entry, dict):
+                continue
+            iri = entry.get("iri")
+            label = entry.get("label")
+            if isinstance(iri, str) and _validate_iri(iri):
+                stack.append({
+                    "iri": iri,
+                    "label": label if isinstance(label, str) and label else iri,
+                })
+        return stack
+    except Exception:
+        logger.debug("Failed to load lens stack for user %s", user_id, exc_info=True)
+        return []
+
+
+async def _save_lens_stack(
+    db: AsyncSession, user_id: uuid.UUID, stack: list[dict[str, str]]
+) -> None:
+    """Persist the lens breadcrumb stack for a user."""
+    payload = json.dumps(stack)
+    res = await db.execute(
+        select(UserSetting).where(
+            UserSetting.user_id == user_id,
+            UserSetting.key == _LENS_STACK_SETTING_KEY,
+        )
+    )
+    existing = res.scalar_one_or_none()
+    if existing is None:
+        db.add(UserSetting(user_id=user_id, key=_LENS_STACK_SETTING_KEY, value=payload))
+    else:
+        existing.value = payload
+    await db.commit()
+
+
+async def _resolve_active_lens_iri(
+    request: Request | None,
+    explicit_lens: str | None,
+    user: User | None,
+    db: AsyncSession | None = None,
+) -> str:
+    """Resolve effective lens IRI from explicit query param or persisted lens stack.
+
+    - ``explicit_lens == ""`` (or ``?lens=`` empty) explicitly clears filtering.
+    - Non-empty invalid IRI raises HTTPException(400).
+    - ``explicit_lens is None`` falls back to the active UserSetting lens stack
+      when a real DB session and UUID user are available.
+    """
+    if isinstance(explicit_lens, str):
+        val = explicit_lens.strip()
+        if not val:
+            return ""
+        if not _validate_iri(val):
+            raise HTTPException(status_code=400, detail="Invalid lens IRI")
+        return val
+
+    if request is not None:
+        qp = getattr(request, "query_params", None)
+        if qp is not None and "lens" in qp:
+            raw_q = qp.get("lens")
+            if isinstance(raw_q, str):
+                val = raw_q.strip()
+                if not val:
+                    return ""
+                if not _validate_iri(val):
+                    raise HTTPException(status_code=400, detail="Invalid lens IRI")
+                return val
+
+    if (
+        user is not None
+        and isinstance(getattr(user, "id", None), uuid.UUID)
+        and isinstance(db, AsyncSession)
+    ):
+        stack = await _load_lens_stack(db, user.id)
+        if stack:
+            return stack[-1]["iri"]
+    return ""
+
+
+def _inject_explorer_config_lens(sparql: str, lens_iri: str) -> str:
+    """Inject dcterms:isPartOf* lens scoping triple into explorer config SPARQL."""
+    if not lens_iri:
+        return sparql
+    lens_triple = f"?iri <{_DCTERMS_IS_PART_OF}>* <{lens_iri}> ."
+    updated = re.sub(
+        r"(\?iri\s+a\s+\?typeIri\s*\.)",
+        rf"\1\n      {lens_triple}",
+        sparql,
+        count=1,
+    )
+    if updated != sparql:
+        return updated
+    return re.sub(
+        r"(WHERE\s*\{)",
+        rf"\1\n      {lens_triple}",
+        sparql,
+        count=1,
+        flags=re.IGNORECASE,
+    )
+
+
+# ---------------------------------------------------------------------------
 # Explorer mode handlers
 # ---------------------------------------------------------------------------
 
@@ -117,6 +246,7 @@ async def _get_types_with_counts(
     client,
     shapes_service: ShapesService,
     label_service: LabelService | None = None,
+    lens_iri: str = "",
 ) -> list[dict]:
     """Return visible types enriched with per-type instance counts in CURRENT_GRAPH."""
     types = await shapes_service.get_types(
@@ -127,10 +257,15 @@ async def _get_types_with_counts(
         return [{**t, "count": 0} for t in types]
 
     counts: dict[str, int] = {}
+    lens_clause = (
+        f"\n    ?obj <{_DCTERMS_IS_PART_OF}>* <{lens_iri}> ."
+        if isinstance(lens_iri, str) and lens_iri
+        else ""
+    )
     sparql = f"""PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 SELECT ?type (COUNT(DISTINCT ?obj) AS ?cnt) WHERE {{
   GRAPH <{CURRENT_GRAPH}> {{
-    ?obj rdf:type ?type .
+    ?obj rdf:type ?type .{lens_clause}
   }}
 }}
 GROUP BY ?type"""
@@ -187,6 +322,7 @@ async def _handle_by_type(
     shapes_service: ShapesService,
     icon_svc: IconService,
     label_service: LabelService | None = None,
+    lens_iri: str = "",
     **_kwargs,
 ) -> HTMLResponse:
     """Render the nav tree grouped by RDF type (default explorer mode)."""
@@ -194,7 +330,7 @@ async def _handle_by_type(
     app_state = getattr(getattr(request, "app", None), "state", None)
     client = getattr(app_state, "triplestore_client", None)
     types = await _get_types_with_counts(
-        client, shapes_service, label_service=label_service
+        client, shapes_service, label_service=label_service, lens_iri=lens_iri
     )
     type_icons = icon_svc.get_icon_map(context="tree")
 
@@ -209,13 +345,25 @@ async def _handle_hierarchy(
     request: Request,
     label_service: LabelService,
     icon_svc: IconService,
+    lens_iri: str = "",
     **_kwargs,
 ) -> HTMLResponse:
-    """Render hierarchy tree with root objects (no dcterms:isPartOf parent)."""
+    """Render hierarchy tree with root objects (no dcterms:isPartOf parent, or direct children of active lens)."""
     templates = request.app.state.templates
     client = request.app.state.triplestore_client
 
-    sparql = f"""
+    if isinstance(lens_iri, str) and lens_iri:
+        sparql = f"""
+    PREFIX dcterms: <http://purl.org/dc/terms/>
+    SELECT ?obj ?type WHERE {{
+      GRAPH <{CURRENT_GRAPH}> {{
+        ?obj a ?type .
+        ?obj dcterms:isPartOf <{lens_iri}> .
+      }}
+    }}
+    """
+    else:
+        sparql = f"""
     PREFIX dcterms: <http://purl.org/dc/terms/>
     SELECT ?obj ?type WHERE {{
       GRAPH <{CURRENT_GRAPH}> {{
@@ -266,11 +414,18 @@ async def _handle_by_tag(
     request: Request,
     label_service: LabelService,
     icon_svc: IconService,
+    lens_iri: str = "",
     **_kwargs,
 ) -> HTMLResponse:
     """Render the explorer tree grouped by tag values across bpkm:tags and schema:keywords."""
     templates = request.app.state.templates
     client = request.app.state.triplestore_client
+
+    lens_clause = (
+        f"\n      ?iri <{_DCTERMS_IS_PART_OF}>* <{lens_iri}> ."
+        if isinstance(lens_iri, str) and lens_iri
+        else ""
+    )
 
     sparql = f"""
     SELECT ?tagValue (COUNT(DISTINCT ?iri) AS ?count)
@@ -278,7 +433,7 @@ async def _handle_by_tag(
     WHERE {{
       {{ ?iri <urn:sempkm:model:basic-pkm:tags> ?tagValue }}
       UNION
-      {{ ?iri <https://schema.org/keywords> ?tagValue }}
+      {{ ?iri <https://schema.org/keywords> ?tagValue }}{lens_clause}
     }}
     GROUP BY ?tagValue
     ORDER BY ?tagValue
@@ -676,10 +831,12 @@ async def icons_data(
 @workspace_router.get("/")
 async def workspace(
     request: Request,
+    lens: str | None = None,
     user: User = Depends(get_current_user),
     shapes_service: ShapesService = Depends(get_shapes_service),
     icon_svc: IconService = Depends(get_icon_service),
     label_service: LabelService = Depends(get_label_service),
+    db: AsyncSession = Depends(get_db_session),
 ):
     """Render the IDE-style workspace with three-column layout.
 
@@ -689,8 +846,12 @@ async def workspace(
     templates = request.app.state.templates
     app_state = getattr(getattr(request, "app", None), "state", None)
     client = getattr(app_state, "triplestore_client", None)
+    lens_iri = await _resolve_active_lens_iri(request, lens, user, db)
+    lens_stack: list[dict[str, str]] = []
+    if isinstance(getattr(user, "id", None), uuid.UUID) and isinstance(db, AsyncSession):
+        lens_stack = await _load_lens_stack(db, user.id)
     types = await _get_types_with_counts(
-        client, shapes_service, label_service=label_service
+        client, shapes_service, label_service=label_service, lens_iri=lens_iri
     )
     type_icons = icon_svc.get_icon_map(context="tree")
     federation_configured = await _is_federation_configured(client, user)
@@ -705,6 +866,8 @@ async def workspace(
         "user": user,
         "base_namespace": settings.base_namespace,
         "demo_mode": settings.demo_mode,
+        "lens_stack": lens_stack,
+        "active_lens_iri": lens_iri,
     }
 
     if _is_htmx_request(request):
@@ -717,18 +880,21 @@ async def workspace(
 @workspace_router.get("/nav-tree")
 async def nav_tree(
     request: Request,
+    lens: str | None = None,
     user: User = Depends(get_current_user),
     shapes_service: ShapesService = Depends(get_shapes_service),
     icon_svc: IconService = Depends(get_icon_service),
     label_service: LabelService = Depends(get_label_service),
+    db: AsyncSession = Depends(get_db_session),
 ):
     """Return the nav tree partial (type nodes only, collapsed).
 
     Used by refreshNavTree() in workspace.js to reload the OBJECTS section.
     Delegates to the by-type handler for consistency.
     """
+    lens_iri = await _resolve_active_lens_iri(request, lens, user, db)
     return await _handle_by_type(
-        request, shapes_service, icon_svc, label_service=label_service
+        request, shapes_service, icon_svc, label_service=label_service, lens_iri=lens_iri
     )
 
 
@@ -736,10 +902,12 @@ async def nav_tree(
 async def explorer_tree(
     request: Request,
     mode: str = "by-type",
+    lens: str | None = None,
     user: User = Depends(get_current_user),
     shapes_service: ShapesService = Depends(get_shapes_service),
     icon_svc: IconService = Depends(get_icon_service),
     label_service: LabelService = Depends(get_label_service),
+    db: AsyncSession = Depends(get_db_session),
 ):
     """Return explorer tree content for the requested mode.
 
@@ -769,12 +937,14 @@ async def explorer_tree(
             detail=f"Unknown explorer mode: {mode}",
         )
 
-    logger.debug("Explorer tree requested: mode=%s", mode)
+    lens_iri = await _resolve_active_lens_iri(request, lens, user, db)
+    logger.debug("Explorer tree requested: mode=%s lens=%s", mode, lens_iri or None)
     return await handler(
         request=request,
         shapes_service=shapes_service,
         icon_svc=icon_svc,
         label_service=label_service,
+        lens_iri=lens_iri,
     )
 
 
@@ -782,10 +952,12 @@ async def explorer_tree(
 async def tree_children(
     request: Request,
     type_iri: str,
+    lens: str | None = None,
     user: User = Depends(get_current_user),
     shapes_service: ShapesService = Depends(get_shapes_service),
     label_service: LabelService = Depends(get_label_service),
     icon_svc: IconService = Depends(get_icon_service),
+    db: AsyncSession = Depends(get_db_session),
 ):
     """Load objects of a given type for the navigation tree.
 
@@ -799,11 +971,18 @@ async def tree_children(
     if not _validate_iri(decoded_iri):
         raise HTTPException(status_code=400, detail="Invalid IRI")
 
+    lens_iri = await _resolve_active_lens_iri(request, lens, user, db)
+    lens_clause = (
+        f"\n        ?obj <{_DCTERMS_IS_PART_OF}>* <{lens_iri}> ."
+        if lens_iri
+        else ""
+    )
+
     sparql = f"""
     PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
     SELECT ?obj WHERE {{
       GRAPH <{CURRENT_GRAPH}> {{
-        ?obj rdf:type <{decoded_iri}> .
+        ?obj rdf:type <{decoded_iri}> .{lens_clause}
       }}
     }}
     """
@@ -896,9 +1075,11 @@ async def explorer_config_tree(
     group_by: str | None = None,
     sort_by: str = "label",
     sort_order: str = "asc",
+    lens: str | None = None,
     user: User = Depends(get_current_user),
     label_service: LabelService = Depends(get_label_service),
     icon_svc: IconService = Depends(get_icon_service),
+    db: AsyncSession = Depends(get_db_session),
 ):
     """Return a config-driven explorer tree as an htmx partial.
 
@@ -907,6 +1088,7 @@ async def explorer_config_tree(
     """
     templates = request.app.state.templates
     client = request.app.state.triplestore_client
+    lens_iri = await _resolve_active_lens_iri(request, lens, user, db)
 
     config = ExplorerConfig(
         type_filter=type_filter,
@@ -925,11 +1107,14 @@ async def explorer_config_tree(
         params_parts.append(f"sort_by={sort_by}")
     if sort_order:
         params_parts.append(f"sort_order={sort_order}")
+    if lens_iri:
+        params_parts.append(f"lens={quote(lens_iri, safe='')}")
     config_params = "&".join(params_parts)
 
     # ── Grouped mode ──
     folders_sparql = build_group_folders_query(config)
     if folders_sparql is not None:
+        folders_sparql = _inject_explorer_config_lens(folders_sparql, lens_iri)
         bindings = await _execute_sparql_select(client, folders_sparql)
         folders = [
             {
@@ -947,7 +1132,7 @@ async def explorer_config_tree(
         )
 
     # ── Flat mode ──
-    sparql = build_explorer_query(config)
+    sparql = _inject_explorer_config_lens(build_explorer_query(config), lens_iri)
     bindings = await _execute_sparql_select(client, sparql)
     objects = _bindings_to_objects(bindings, {}, icon_svc)
     return templates.TemplateResponse(
@@ -965,9 +1150,11 @@ async def explorer_config_children(
     group_by: str | None = None,
     sort_by: str = "label",
     sort_order: str = "asc",
+    lens: str | None = None,
     user: User = Depends(get_current_user),
     label_service: LabelService = Depends(get_label_service),
     icon_svc: IconService = Depends(get_icon_service),
+    db: AsyncSession = Depends(get_db_session),
 ):
     """Return sorted object leaf nodes within a specific group folder.
 
@@ -976,6 +1163,7 @@ async def explorer_config_children(
     """
     templates = request.app.state.templates
     client = request.app.state.triplestore_client
+    lens_iri = await _resolve_active_lens_iri(request, lens, user, db)
 
     config = ExplorerConfig(
         type_filter=type_filter,
@@ -984,7 +1172,7 @@ async def explorer_config_children(
         sort_order=sort_order,
     )
 
-    sparql = build_explorer_query(config)
+    sparql = _inject_explorer_config_lens(build_explorer_query(config), lens_iri)
     bindings = await _execute_sparql_select(client, sparql)
 
     # Filter bindings to those matching the requested group_value
@@ -1077,9 +1265,11 @@ async def tag_children(
     request: Request,
     tag: str | None = None,
     prefix: str | None = None,
+    lens: str | None = None,
     user: User = Depends(get_current_user),
     label_service: LabelService = Depends(get_label_service),
     icon_svc: IconService = Depends(get_icon_service),
+    db: AsyncSession = Depends(get_db_session),
 ):
     """Return sub-folders or objects for a tag tree node.
 
@@ -1100,6 +1290,12 @@ async def tag_children(
 
     templates = request.app.state.templates
     client = request.app.state.triplestore_client
+    lens_iri = await _resolve_active_lens_iri(request, lens, user, db)
+    lens_clause = (
+        f"\n      ?iri <{_DCTERMS_IS_PART_OF}>* <{lens_iri}> ."
+        if lens_iri
+        else ""
+    )
 
     # ── Prefix mode: sub-folder expansion ──
     if prefix is not None:
@@ -1117,7 +1313,7 @@ async def tag_children(
           UNION
           {{
             ?iri <https://schema.org/keywords> ?tagValue .
-          }}
+          }}{lens_clause}
           FILTER(
             STRSTARTS(?tagValue, "{escaped_prefix}/")
             || ?tagValue = "{escaped_prefix}"
@@ -1159,7 +1355,7 @@ async def tag_children(
               UNION
               {{
                 ?iri <https://schema.org/keywords> "{escaped_tag}" .
-              }}
+              }}{lens_clause}
               ?iri a ?typeIri .
               {_LABEL_OPTIONALS}
               BIND({_LABEL_COALESCE} AS ?label)
@@ -1199,7 +1395,7 @@ async def tag_children(
       UNION
       {{
         ?iri <https://schema.org/keywords> "{escaped_tag}" .
-      }}
+      }}{lens_clause}
       ?iri a ?typeIri .
       {_LABEL_OPTIONALS}
       BIND({_LABEL_COALESCE} AS ?label)
@@ -1714,3 +1910,129 @@ async def delete_explorer_config(
         raise HTTPException(status_code=404, detail="Config not found or is a preset")
 
     return JSONResponse(content={"deleted": True})
+
+
+# ---------------------------------------------------------------------------
+# Workspace Lens Stack endpoints (/browser/lens*)
+# ---------------------------------------------------------------------------
+
+
+@workspace_router.get("/lens")
+async def get_lens_stack(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+):
+    """Return the user's persisted lens breadcrumb stack."""
+    stack = await _load_lens_stack(db, user.id)
+    return JSONResponse(content={
+        "stack": stack,
+        "active": stack[-1] if stack else None,
+    })
+
+
+@workspace_router.post("/lens")
+async def push_lens(
+    request: Request,
+    user: User = Depends(get_current_user),
+    label_service: LabelService = Depends(get_label_service),
+    db: AsyncSession = Depends(get_db_session),
+):
+    """Push (or jump to) an object IRI onto the user's lens breadcrumb stack."""
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON body")
+
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Expected JSON object")
+
+    raw_iri = body.get("iri", "")
+    iri = raw_iri.strip() if isinstance(raw_iri, str) else ""
+    if not iri or not _validate_iri(iri):
+        raise HTTPException(status_code=400, detail="Invalid lens IRI")
+
+    raw_label = body.get("label")
+    label = raw_label.strip() if isinstance(raw_label, str) and raw_label.strip() else ""
+    if not label:
+        try:
+            resolved = await label_service.resolve_batch([iri])
+            label = resolved.get(iri, iri)
+        except Exception:
+            label = iri
+
+    stack = await _load_lens_stack(db, user.id)
+    existing_idx = next((idx for idx, item in enumerate(stack) if item["iri"] == iri), None)
+    if existing_idx is not None:
+        stack = stack[: existing_idx + 1]
+        stack[-1] = {"iri": iri, "label": label}
+    else:
+        stack.append({"iri": iri, "label": label})
+
+    await _save_lens_stack(db, user.id, stack)
+    return JSONResponse(content={
+        "stack": stack,
+        "active": stack[-1],
+    })
+
+
+@workspace_router.delete("/lens")
+async def pop_lens(
+    all: int = 0,
+    keep: int | None = None,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+):
+    """Pop the top lens item, truncate to ``keep`` items, or clear all."""
+    stack = await _load_lens_stack(db, user.id)
+    if all:
+        stack = []
+    elif keep is not None:
+        if keep <= 0:
+            stack = []
+        else:
+            stack = stack[:keep]
+    elif stack:
+        stack = stack[:-1]
+
+    await _save_lens_stack(db, user.id, stack)
+    return JSONResponse(content={
+        "stack": stack,
+        "active": stack[-1] if stack else None,
+    })
+
+
+@workspace_router.get("/lens/closure")
+async def get_lens_closure(
+    lens: str | None = None,
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    db: AsyncSession = Depends(get_db_session),
+):
+    """Return all IRIs in the transitive dcterms:isPartOf* closure of the active lens."""
+    if isinstance(lens, str):
+        lens_iri = lens.strip()
+        if lens_iri and not _validate_iri(lens_iri):
+            raise HTTPException(status_code=400, detail="Invalid lens IRI")
+    else:
+        stack = await _load_lens_stack(db, user.id)
+        lens_iri = stack[-1]["iri"] if stack else ""
+
+    if not lens_iri:
+        return JSONResponse(content={"lens": None, "iris": []})
+
+    sparql = f"""
+    SELECT DISTINCT ?s WHERE {{
+      GRAPH <{CURRENT_GRAPH}> {{
+        ?s <{_DCTERMS_IS_PART_OF}>* <{lens_iri}> .
+      }}
+    }}
+    """
+    try:
+        result = await client.query(sparql)
+        bindings = result.get("results", {}).get("bindings", [])
+        iris = [b["s"]["value"] for b in bindings if b.get("s", {}).get("value")]
+    except Exception:
+        logger.warning("Failed to query lens closure for %s", lens_iri, exc_info=True)
+        iris = [lens_iri]
+
+    return JSONResponse(content={"lens": lens_iri, "iris": iris})

@@ -203,6 +203,26 @@
     </div>
 
     <div class="workspace-pane editor-column" id="editor-pane" data-testid="editor-area">
+        <div class="workspace-lens-bar"
+             id="workspace-lens-bar"
+             data-testid="workspace-lens-bar"
+             {% if not lens_stack %}hidden{% endif %}>
+            <span class="lens-bar-icon" aria-hidden="true"><i data-lucide="aperture"></i></span>
+            <nav class="lens-breadcrumbs" aria-label="Active workspace lens">
+                <button type="button" class="lens-crumb lens-crumb-home" data-action="lens-home" title="Return to unfiltered workspace">Home</button>
+                {% for crumb in lens_stack | default([]) %}
+                <span class="lens-sep" aria-hidden="true">&rsaquo;</span>
+                {% if loop.last %}
+                <span class="lens-crumb lens-crumb-active" data-iri="{{ crumb.iri }}">{{ crumb.label }}</span>
+                {% else %}
+                <button type="button" class="lens-crumb" data-action="lens-pop-to" data-index="{{ loop.index }}">{{ crumb.label }}</button>
+                {% endif %}
+                {% endfor %}
+            </nav>
+            <button type="button" class="btn btn-xs lens-exit-btn" data-action="exit-lens" data-testid="lens-exit-btn" title="Exit lens (Esc)">
+                Exit lens
+            </button>
+        </div>
         <div class="editor-groups-container" id="editor-groups-container">
             <!-- dockview creates all internal DOM via workspace-layout.js initWorkspaceLayout() -->
         </div>

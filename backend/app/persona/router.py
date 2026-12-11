@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse
 
 from app.auth.dependencies import get_current_user
 from app.auth.models import User
-from app.persona.service import PersonaService
+from app.persona.service import _UNSET, PersonaService
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +52,8 @@ async def list_personas(
             "name": p.name,
             "is_active": p.is_active,
             "created_at": p.created_at,
+            "home_dashboard_id": p.home_dashboard_id,
+            "source_model": p.source_model,
         }
         for p in personas
     ])
@@ -75,6 +77,8 @@ async def create_persona(
         layout_json=body.get("layout_json", ""),
         sidebar_positions_json=body.get("sidebar_positions_json", ""),
         explorer_mode=body.get("explorer_mode", "by-type"),
+        home_dashboard_id=body.get("home_dashboard_id"),
+        source_model=body.get("source_model"),
     )
 
     # Auto-activate newly created persona
@@ -91,6 +95,8 @@ async def create_persona(
             "layout_json": persona.layout_json,
             "sidebar_positions_json": persona.sidebar_positions_json,
             "explorer_mode": persona.explorer_mode,
+            "home_dashboard_id": persona.home_dashboard_id,
+            "source_model": persona.source_model,
             "created_at": persona.created_at,
         },
         status_code=201,
@@ -116,6 +122,8 @@ async def get_persona(
         "layout_json": persona.layout_json,
         "sidebar_positions_json": persona.sidebar_positions_json,
         "explorer_mode": persona.explorer_mode,
+        "home_dashboard_id": persona.home_dashboard_id,
+        "source_model": persona.source_model,
         "created_at": persona.created_at,
         "updated_at": persona.updated_at,
     })
@@ -127,14 +135,21 @@ async def update_persona(
     request: Request,
     user: User = Depends(get_current_user),
 ):
-    """Update a persona's name."""
+    """Update a persona's name or home dashboard."""
     service = _get_persona_service(request)
     body = await request.json()
-    name = body.get("name", "").strip()
-    if not name:
+    updates = {}
+    if "name" in body:
+        name = body.get("name", "").strip()
+        if not name:
+            raise HTTPException(status_code=400, detail="Name is required")
+        updates["name"] = name
+    if "home_dashboard_id" in body:
+        updates["home_dashboard_id"] = body.get("home_dashboard_id")
+    if not updates:
         raise HTTPException(status_code=400, detail="Name is required")
 
-    result = await service.update(persona_id, user.id, name=name)
+    result = await service.update(persona_id, user.id, **updates)
     if not result:
         raise HTTPException(status_code=404, detail="Persona not found")
 
@@ -142,6 +157,8 @@ async def update_persona(
         "id": result.id,
         "name": result.name,
         "is_active": result.is_active,
+        "home_dashboard_id": result.home_dashboard_id,
+        "source_model": result.source_model,
         "updated_at": result.updated_at,
     })
 
@@ -181,6 +198,8 @@ async def activate_persona(
         "layout_json": result.layout_json,
         "sidebar_positions_json": result.sidebar_positions_json,
         "explorer_mode": result.explorer_mode,
+        "home_dashboard_id": result.home_dashboard_id,
+        "source_model": result.source_model,
     })
 
 
@@ -200,6 +219,7 @@ async def save_persona_state(
         layout_json=body.get("layout_json"),
         sidebar_positions_json=body.get("sidebar_positions_json"),
         explorer_mode=body.get("explorer_mode"),
+        home_dashboard_id=body["home_dashboard_id"] if "home_dashboard_id" in body else _UNSET,
     )
     if not result:
         raise HTTPException(status_code=404, detail="Persona not found")
@@ -211,6 +231,8 @@ async def save_persona_state(
         "layout_json": result.layout_json,
         "sidebar_positions_json": result.sidebar_positions_json,
         "explorer_mode": result.explorer_mode,
+        "home_dashboard_id": result.home_dashboard_id,
+        "source_model": result.source_model,
     })
 
 
