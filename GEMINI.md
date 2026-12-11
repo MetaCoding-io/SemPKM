@@ -71,7 +71,7 @@ When implementing features, bug fixes, refactors, or browser/E2E verification:
 - **Parallel-safe rule (zero backlog merge conflicts):**
   - Worker agents in isolated worktrees (`../SemPKM-<slug>`) MUST **NOT** edit `.meta/backlog.json`, `.meta/MANAGER.md`, or `.meta/dashboard.html` on their feature branch.
   - Only the manager / merge step on `develop` updates `.meta/backlog.json` and re-renders `MANAGER.md` + `dashboard.html`.
-- **Lane discipline:** Each backlog item belongs to a `lane` (`setup-infra`, `app-sdk`, `backend-rdf`, `shacl-forms`, `workspace-shell`, `views-graph`, `research-pkm`, `vfs-sync`, `agents-ai`, `docs-hygiene`, `beta-community`). Run at most **one active agent worktree per lane** at a time so parallel sessions never collide on shared files.
+- **Lane discipline:** Each backlog item belongs to a `lane` (`setup-infra`, `app-sdk`, `backend-rdf`, `shacl-forms`, `workspace-shell`, `views-graph`, `research-pkm`, `vfs-sync`, `agents-ai`, `docs-hygiene`, `beta-community`, `cloud-readiness`). Run at most **one active agent worktree per lane** at a time so parallel sessions never collide on shared files.
 - **Just-in-time GitHub Issues:**
   - Before starting work on an unfiled backlog item, open a GitHub issue (`gh issue create`), link its issue number in `.meta/backlog.json` on `develop`, and mark the issue `status:in-progress` with a comment naming the worktree/branch (`agent/<slug>`).
   - After merging verified work into `develop`, close the GitHub issue with a structured summary (**What changed**, **Branch & merge commit**, **Docs updated**, **Tests & E2E verification**).
