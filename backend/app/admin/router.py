@@ -175,11 +175,14 @@ async def admin_performance(request: Request, user: User = Depends(require_role(
     Shows top-10 slowest endpoints with p50/p95/p99 bar chart and detail table.
     """
     from app.middleware.timing import get_timing_report, _timing_stats, _collection_start
+    from app.monitoring.resources import collect_resource_snapshot
 
     report = get_timing_report(top_n=10)
     total_requests = sum(len(v) for v in _timing_stats.values())
     collection_seconds = time.monotonic() - _collection_start
     unique_endpoints = len(_timing_stats)
+    triplestore_client = getattr(request.app.state, "triplestore_client", None)
+    resources = await collect_resource_snapshot(triplestore_client=triplestore_client)
 
     context = {
         "request": request,
@@ -187,6 +190,7 @@ async def admin_performance(request: Request, user: User = Depends(require_role(
         "total_requests": total_requests,
         "collection_period_seconds": round(collection_seconds, 2),
         "unique_endpoints": unique_endpoints,
+        "resources": resources,
         "user": user,
     }
     if _is_htmx_request(request):

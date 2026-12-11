@@ -164,15 +164,32 @@ npx playwright test <path-to-new-or-affected-spec.spec.ts> --project=chromium --
 
 ---
 
-## Step 6 — Promoting `develop` to `main` (`colossus` Production)
+## Step 6 — Promoting `develop` to `main` (`colossus` Production, PR Release Automation & GitHub Release)
 
-Only perform this step when the user explicitly requests a release to `main` / `colossus`:
+Only perform or initiate a release to `main` / `colossus` when explicitly requested by the user.
 
+### Automated PR Workflow (Preferred)
+1. **Declare bump intent on `develop`** (before or as waves finish):
+   ```bash
+   python3 scripts/prepare_release.py --set-bump minor    # monotonic: major > minor > patch
+   # or set an explicit target (e.g., Spatial Canvas v3.0):
+   python3 scripts/prepare_release.py --set-version 3.0.0
+   ```
+   *(Meanwhile `scripts/stamp_build_meta.py` keeps local `develop` / worktrees stamped as `vX.Y.Z-dev.<N>+<sha>` via `.githooks/post-*` and `scripts/worktree.py`, without dirtying tracked files.)*
+2. **Push `develop` and open/update the `develop` -> `main` PR:**
+   - `.github/workflows/prepare-release.yml` runs `scripts/prepare_release.py --base-ref origin/main --apply`, verifies `uv lock --check` + `render_backlog.py --check` + unit tests, commits any `chore(release): prepare vX.Y.Z` update onto `develop`, and posts a sticky release-preview comment on the PR.
+3. **Merge the PR into `main` on GitHub:**
+   - `.github/workflows/publish-release.yml` idempotently cuts annotated git tag `vX.Y.Z` on `main` and publishes the GitHub Release (`gh release create --generate-notes`).
+   - Then update `.meta/backlog.json` `release` (`last_git_tag`, `github_releases_published`) on `develop` and run `python3 scripts/render_backlog.py`.
+
+### Manual CLI Fallback (Local Release Without GitHub PR)
 ```bash
 cd /home/james/Code/SemPKM
-git checkout main
-git pull --ff-only origin main
-git merge --no-ff develop -m "Release: promote develop to main for colossus"
-git push origin main
+python3 scripts/prepare_release.py --base-ref origin/main --apply
+git checkout main && git pull --ff-only origin main
+git merge --no-ff develop -m "Release vX.Y.Z: promote develop to main for colossus"
+git tag -a vX.Y.Z -m "SemPKM vX.Y.Z"
+git push origin main --follow-tags
+gh release create vX.Y.Z --target main --title "SemPKM vX.Y.Z" --generate-notes
 git checkout develop
 ```

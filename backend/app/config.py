@@ -11,6 +11,8 @@ import os
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app._version import __version__
+
 _config_logger = logging.getLogger(__name__)
 
 
@@ -24,7 +26,7 @@ class Settings(BaseSettings):
     triplestore_url: str = "http://triplestore:8080/rdf4j-server"
     repository_id: str = "sempkm"
     base_namespace: str = "https://example.org/data/"
-    app_version: str = "2.6.0"
+    app_version: str = __version__
 
     # SQL database (SQLite for local, PostgreSQL for cloud)
     database_url: str = "sqlite+aiosqlite:///./data/sempkm.db"
@@ -99,6 +101,12 @@ class Settings(BaseSettings):
     # OpenTelemetry tracing (optional — app works without Jaeger)
     otel_enabled: bool = False
     otel_exporter_endpoint: str = "http://jaeger:4318/v1/traces"
+
+    # SemPKMCloud SaaS settings (all opt-in; self-hosted defaults unchanged)
+    cloud_sso_public_key: str = ""
+    cloud_upgrade_url: str = ""
+    serve_static_assets: bool = False
+    sse_max_idle_seconds: int = 0
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

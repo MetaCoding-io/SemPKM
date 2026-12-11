@@ -81,6 +81,18 @@
       || null;
   }
 
+  function getCraftMod() {
+    return (root && root.SemPKMCanvasCraft)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.craft)
+      || null;
+  }
+
+  function getVocabMod() {
+    return (root && root.SemPKMCanvasVocab)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.vocab)
+      || null;
+  }
+
   function createCanvasInstance(hostEl, props, ctx, deps) {
     var stateMod = deps.state;
     var viewportMod = deps.viewport;
@@ -196,6 +208,7 @@
         saved: 'Saved',
         saving: 'Saving…',
         unsaved: 'Unsaved',
+        conflict: 'Conflict',
         error: 'Save failed',
       };
       var effective = status || st.saveStatus || 'idle';
@@ -222,12 +235,21 @@
         convoCallbacks: buildConvoCallbacks(),
         portalCallbacks: buildPortalCallbacks(),
       }, options || {});
+      state._lastRenderOpts = renderOpts;
       nodesMod.renderAll(state, deps, renderOpts);
       renderFramesLayer();
       if (viewportMod && typeof viewportMod.updateLodAndMinimap === 'function') {
         viewportMod.updateLodAndMinimap(state);
       }
       updateHistoryButtons();
+      var craftMod = getCraftMod();
+      if (craftMod && state.outlineOpen && typeof craftMod.renderOutlinePanel === 'function') {
+        craftMod.renderOutlinePanel(state, stateMod, buildCraftCtx());
+      }
+      var vocabMod = getVocabMod();
+      if (vocabMod && typeof vocabMod.renderProtoProposalBanner === 'function') {
+        vocabMod.renderProtoProposalBanner(state, buildVocabCtx());
+      }
     }
 
     function commitMutation(statusMsg, options) {
@@ -255,6 +277,229 @@
         state.selectedNodeIds.clear();
         syncMultiSelectDom();
       }
+    }
+
+    function findEdgeById(edgeId) {
+      if (!edgeId || !Array.isArray(state.edges)) return null;
+      for (var i = 0; i < state.edges.length; i++) {
+        if (state.edges[i] && state.edges[i].id === edgeId) return state.edges[i];
+      }
+      return null;
+    }
+
+    function clearEdgeSelection(skipRender) {
+      var hadEdge = !!(state.selectedEdgeId || (state.selectedEdgeIds && state.selectedEdgeIds.size > 0));
+      state.selectedEdgeId = null;
+      if (state.selectedEdgeIds) state.selectedEdgeIds.clear();
+      if (hadEdge && !skipRender && edgesMod && typeof edgesMod.renderEdges === 'function') {
+        edgesMod.renderEdges(state, deps);
+      }
+    }
+
+    function selectEdge(edgeId, additive) {
+      if (!edgeId) {
+        clearEdgeSelection();
+        return;
+      }
+      if (!additive) {
+        clearMultiSelection();
+        if (state.selectedNodeId) selectNode(null);
+        if (state.selectedEdgeIds) state.selectedEdgeIds.clear();
+        state.selectedEdgeId = edgeId;
+        if (state.selectedEdgeIds) state.selectedEdgeIds.add(edgeId);
+      } else {
+        if (!state.selectedEdgeIds) state.selectedEdgeIds = new Set();
+        if (state.selectedEdgeIds.has(edgeId)) {
+          state.selectedEdgeIds.delete(edgeId);
+          if (state.selectedEdgeId === edgeId) {
+            state.selectedEdgeId = state.selectedEdgeIds.size > 0 ? Array.from(state.selectedEdgeIds)[0] : null;
+          }
+        } else {
+          state.selectedEdgeIds.add(edgeId);
+          state.selectedEdgeId = edgeId;
+        }
+      }
+      focusViewport();
+      if (edgesMod && typeof edgesMod.renderEdges === 'function') {
+        edgesMod.renderEdges(state, deps);
+      }
+    }
+
+    function deleteSelectedNodes() {
+      if (state.selectedNodeIds && state.selectedNodeIds.size > 1) {
+        var removeSet = new Set(state.selectedNodeIds);
+        state.nodes = state.nodes.filter(function (n) { return !removeSet.has(n.id); });
+        state.edges = state.edges.filter(function (e) { return !removeSet.has(e.source) && !removeSet.has(e.target); });
+        state.selectedNodeIds.clear();
+        state.selectedNodeId = null;
+        commitMutation('Removed ' + removeSet.size + ' cards');
+        syncWorkspaceSelection(null);
+        return true;
+      }
+      if (state.selectedNodeId) {
+        return removeNode(state.selectedNodeId);
+      }
+      return false;
+    }
+
+    function buildCraftCtx() {
+      return {
+        commitMutation: commitMutation,
+        render: render,
+        syncMultiSelectDom: syncMultiSelectDom,
+        syncWorkspaceSelection: syncWorkspaceSelection,
+        selectNode: selectNode,
+        setStatus: setStatus,
+        getViewportCenterWorld: getViewportCenterWorld,
+        enterInlineEdit: enterInlineEdit,
+        flipNode: flipNode,
+        deleteSelection: deleteSelectedNodes,
+        createDraft: function (opts) { return createDraftNode(opts); },
+        createSticky: function (opts) { return createStickyNode(opts); },
+        createShape: function (opts) { return createShapeCard(opts); },
+        createTextNode: function (opts) { return createBareTextCard(opts); },
+        createAiConvo: function (opts) { return createAiConvoNode(opts); },
+        upgradeAnnotationEdge: upgradeAnnotationEdge,
+        openCreateFramePopover: openCreateFramePopover,
+        fitView: function () { viewportMod.fitView(state); },
+        frameCallbacks: buildFrameCallbacks(),
+      };
+    }
+
+    function createShapeCard(opts) {
+      var vocabMod = getVocabMod();
+      if (!vocabMod || typeof vocabMod.createShapeNode !== 'function') return null;
+      var o = Object.assign({}, opts || {});
+      if (typeof o.x !== 'number' || typeof o.y !== 'number') {
+        var center = getViewportCenterWorld();
+        var spot = findFreeSpot(Math.max(48, center.x - 96), Math.max(48, center.y - 48));
+        o.x = spot.x;
+        o.y = spot.y;
+      }
+      var created = vocabMod.createShapeNode(state, o);
+      clearMultiSelection();
+      commitMutation('Added ' + (created.shape || 'shape') + ' shape');
+      selectNode(created.id);
+      return created;
+    }
+
+    function createBareTextCard(opts) {
+      var vocabMod = getVocabMod();
+      if (!vocabMod || typeof vocabMod.createTextNode !== 'function') return null;
+      var o = Object.assign({}, opts || {});
+      if (typeof o.x !== 'number' || typeof o.y !== 'number') {
+        var center = getViewportCenterWorld();
+        var spot = findFreeSpot(Math.max(48, center.x - 108), Math.max(48, center.y - 36));
+        o.x = spot.x;
+        o.y = spot.y;
+      }
+      var created = vocabMod.createTextNode(state, o);
+      clearMultiSelection();
+      commitMutation('Added bare text node');
+      selectNode(created.id);
+      return created;
+    }
+
+    function createLinkCard(opts) {
+      var vocabMod = getVocabMod();
+      if (!vocabMod || typeof vocabMod.createLinkNode !== 'function') return null;
+      var o = Object.assign({}, opts || {});
+      if (typeof o.x !== 'number' || typeof o.y !== 'number') {
+        var center = getViewportCenterWorld();
+        var spot = findFreeSpot(Math.max(48, center.x - 132), Math.max(48, center.y - 72));
+        o.x = spot.x;
+        o.y = spot.y;
+      }
+      var created = vocabMod.createLinkNode(state, o);
+      clearMultiSelection();
+      commitMutation('Added link card');
+      selectNode(created.id);
+      return created;
+    }
+
+    function createFileCard(opts) {
+      var vocabMod = getVocabMod();
+      if (!vocabMod || typeof vocabMod.createFileNode !== 'function') return null;
+      var o = Object.assign({}, opts || {});
+      if (typeof o.x !== 'number' || typeof o.y !== 'number') {
+        var center = getViewportCenterWorld();
+        var spot = findFreeSpot(Math.max(48, center.x - 132), Math.max(48, center.y - 84));
+        o.x = spot.x;
+        o.y = spot.y;
+      }
+      var created = vocabMod.createFileNode(state, o);
+      clearMultiSelection();
+      commitMutation('Added file card');
+      selectNode(created.id);
+      return created;
+    }
+
+    function createImageCard(opts) {
+      var vocabMod = getVocabMod();
+      if (!vocabMod || typeof vocabMod.createImageNode !== 'function') return null;
+      var o = Object.assign({}, opts || {});
+      if (typeof o.x !== 'number' || typeof o.y !== 'number') {
+        var center = getViewportCenterWorld();
+        var spot = findFreeSpot(Math.max(48, center.x - 144), Math.max(48, center.y - 108));
+        o.x = spot.x;
+        o.y = spot.y;
+      }
+      var created = vocabMod.createImageNode(state, o);
+      clearMultiSelection();
+      commitMutation('Added image card');
+      selectNode(created.id);
+      return created;
+    }
+
+    function upgradeAnnotationEdge(edgeId, screenX, screenY) {
+      var edge = findEdgeById(edgeId);
+      if (!edge || !edgesMod || typeof edgesMod.canUpgradeAnnotationEdge !== 'function') return false;
+      if (!edgesMod.canUpgradeAnnotationEdge(state, edge, stateMod)) return false;
+      var srcNode = stateMod.findNode(state, edge.source);
+      var tgtNode = stateMod.findNode(state, edge.target);
+      var promoteMod = getPromoteMod();
+      if (!srcNode || !tgtNode || !promoteMod || typeof promoteMod.openPredicatePicker !== 'function') return false;
+      var sx = typeof screenX === 'number' ? screenX : 360;
+      var sy = typeof screenY === 'number' ? screenY : 240;
+      if (typeof screenX !== 'number' && state.viewport && state.viewport.getBoundingClientRect) {
+        var rect = state.viewport.getBoundingClientRect();
+        sx = Math.round(rect.left + rect.width / 2);
+        sy = Math.round(rect.top + rect.height / 2);
+      }
+      promoteMod.openPredicatePicker(state, srcNode, tgtNode, sx, sy, {
+        edgeToUpgrade: edge,
+        label: edge.label || '',
+        onEdgeUpgraded: function (upgraded, meta) {
+          var evIri = meta && meta.eventIri ? meta.eventIri : (upgraded && upgraded.createdEventIri ? upgraded.createdEventIri : null);
+          commitMutation('Upgraded annotation arrow', evIri ? { eventIri: evIri } : undefined);
+        },
+      });
+      return true;
+    }
+
+    function snapNodeCoords(x, y) {
+      return {
+        x: stateMod.snapToGrid(x),
+        y: stateMod.snapToGrid(y),
+      };
+    }
+
+    function buildVocabCtx() {
+      return {
+        commitMutation: commitMutation,
+        render: render,
+        setStatus: setStatus,
+        selectNode: selectNode,
+        clearMultiSelection: clearMultiSelection,
+        getViewportCenterWorld: getViewportCenterWorld,
+        findFreeSpot: findFreeSpot,
+        snapNodeCoords: snapNodeCoords,
+        enterInlineEdit: enterInlineEdit,
+        exportJsonCanvas: exportJsonCanvas,
+        openImportDialog: openImportDialog,
+        upgradeAnnotationEdge: upgradeAnnotationEdge,
+        stateMod: stateMod,
+      };
     }
 
     function syncWorkspaceSelection(nodeId) {
@@ -308,6 +553,7 @@
     }
 
     function selectNode(nodeId) {
+      if (nodeId) clearEdgeSelection();
       if (state.selectedNodeId === nodeId) return;
       state.selectedNodeId = nodeId;
       // Fast class toggle on affected DOM elements (zero innerHTML rebuild)
@@ -378,8 +624,11 @@
       return updated;
     }
 
+    var NODES_META_CHUNK_SIZE = 200;
+    var BATCH_EDGES_CHUNK_SIZE = 100;
+
     function hydrateNodesMeta(iris) {
-      if (!Array.isArray(iris) || iris.length === 0) return;
+      if (!Array.isArray(iris) || iris.length === 0) return Promise.resolve();
       var toFetch = [];
       for (var i = 0; i < iris.length; i++) {
         var rawIri = iris[i];
@@ -391,56 +640,68 @@
         state.nodeMetaRequested[iri] = true;
         toFetch.push(iri);
       }
-      if (toFetch.length === 0) return;
+      if (toFetch.length === 0) return Promise.resolve();
 
-      function releaseRequested() {
-        for (var ri = 0; ri < toFetch.length; ri++) {
-          delete state.nodeMetaRequested[toFetch[ri]];
+      function releaseChunkRequested(chunk) {
+        for (var ri = 0; ri < chunk.length; ri++) {
+          delete state.nodeMetaRequested[chunk[ri]];
         }
       }
 
+      var chunks = [];
+      for (var ci = 0; ci < toFetch.length; ci += NODES_META_CHUNK_SIZE) {
+        chunks.push(toFetch.slice(ci, ci + NODES_META_CHUNK_SIZE));
+      }
+
       var fetcher = getApiFetch();
-      fetcher('/api/canvas/nodes-meta', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ iris: toFetch }),
-        silent: true,
-      })
-        .then(function (r) {
-          if (!r || !r.ok) {
-            releaseRequested();
+      return Promise.all(chunks.map(function (chunk) {
+        return fetcher('/api/canvas/nodes-meta', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ iris: chunk }),
+          silent: true,
+        })
+          .then(function (r) {
+            if (!r || !r.ok) {
+              releaseChunkRequested(chunk);
+              return null;
+            }
+            return r.json();
+          })
+          .catch(function () {
+            releaseChunkRequested(chunk);
             return null;
-          }
-          return r.json();
-        })
-        .catch(function () {
-          releaseRequested();
-          return null;
-        })
-        .then(function (data) {
-          if (!data || typeof data !== 'object' || !state.mounted) return;
-          var map = data.meta || data.nodes || data.items || data;
+          });
+      }))
+        .then(function (responses) {
+          if (!state.mounted) return;
           var changed = false;
 
-          if (Array.isArray(map)) {
-            for (var ai = 0; ai < map.length; ai++) {
-              var item = map[ai];
-              var itemIri = item && (item.iri || item.id);
-              if (!itemIri) continue;
-              var metaObj = extractNodeMeta(item);
-              var n = stateMod.findNodeByIri ? stateMod.findNodeByIri(state, itemIri) : stateMod.findNode(state, itemIri);
-              if (n && applyNodeMeta(n, metaObj)) {
-                changed = true;
+          for (var rIdx = 0; rIdx < responses.length; rIdx++) {
+            var data = responses[rIdx];
+            if (!data || typeof data !== 'object') continue;
+            var map = data.meta || data.nodes || data.items || data;
+
+            if (Array.isArray(map)) {
+              for (var ai = 0; ai < map.length; ai++) {
+                var item = map[ai];
+                var itemIri = item && (item.iri || item.id);
+                if (!itemIri) continue;
+                var metaObj = extractNodeMeta(item);
+                var n = stateMod.findNodeByIri ? stateMod.findNodeByIri(state, itemIri) : stateMod.findNode(state, itemIri);
+                if (n && applyNodeMeta(n, metaObj)) {
+                  changed = true;
+                }
               }
-            }
-          } else if (map && typeof map === 'object') {
-            var keys = Object.keys(map);
-            for (var ki = 0; ki < keys.length; ki++) {
-              var k = keys[ki];
-              var meta = extractNodeMeta(map[k]);
-              var targetNode = stateMod.findNodeByIri ? stateMod.findNodeByIri(state, k) : stateMod.findNode(state, k);
-              if (targetNode && applyNodeMeta(targetNode, meta)) {
-                changed = true;
+            } else if (map && typeof map === 'object') {
+              var keys = Object.keys(map);
+              for (var ki = 0; ki < keys.length; ki++) {
+                var k = keys[ki];
+                var meta = extractNodeMeta(map[k]);
+                var targetNode = stateMod.findNodeByIri ? stateMod.findNodeByIri(state, k) : stateMod.findNode(state, k);
+                if (targetNode && applyNodeMeta(targetNode, meta)) {
+                  changed = true;
+                }
               }
             }
           }
@@ -453,9 +714,7 @@
             stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
           }
         })
-        .catch(function () {
-          releaseRequested();
-        });
+        .catch(function () {});
     }
 
     function fetchNodeBody(iri) {
@@ -502,45 +761,80 @@
         });
     }
 
+    function buildBatchEdgeChunks(iris) {
+      if (!Array.isArray(iris) || iris.length === 0) return [];
+      if (iris.length <= BATCH_EDGES_CHUNK_SIZE) return [iris];
+      var half = Math.floor(BATCH_EDGES_CHUNK_SIZE / 2);
+      var blocks = [];
+      for (var bi = 0; bi < iris.length; bi += half) {
+        blocks.push(iris.slice(bi, bi + half));
+      }
+      var chunks = [];
+      for (var b1 = 0; b1 < blocks.length; b1++) {
+        for (var b2 = b1 + 1; b2 < blocks.length; b2++) {
+          chunks.push(blocks[b1].concat(blocks[b2]));
+        }
+      }
+      return chunks;
+    }
+
     function fetchBulkEdges(opts) {
       var options = opts || {};
       var allIris = [];
+      var seenIris = Object.create(null);
       for (var i = 0; i < state.nodes.length; i++) {
-        if (state.nodes[i].nodeType !== 'embed' && looksLikeIri(state.nodes[i].id)) {
-          allIris.push(state.nodes[i].id);
+        var node = state.nodes[i];
+        if (node.nodeType !== 'embed' && node.storage !== 'ephemeral' && looksLikeIri(node.id) && !seenIris[node.id]) {
+          seenIris[node.id] = true;
+          allIris.push(node.id);
         }
       }
-      if (allIris.length < 2) return;
+      if (allIris.length < 2) return Promise.resolve();
 
-      getApiFetch()('/api/canvas/batch-edges', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ iris: allIris }),
-        silent: true,
-      })
-        .then(function (r) { return r && r.json ? r.json() : null; })
-        .catch(function () { return null; })
-        .then(function (data) {
-          if (!data || !Array.isArray(data.edges) || !state.mounted) return;
+      var chunks = buildBatchEdgeChunks(allIris);
+      var fetcher = getApiFetch();
+
+      return Promise.all(chunks.map(function (chunk) {
+        return fetcher('/api/canvas/batch-edges', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ iris: chunk }),
+          silent: true,
+        })
+          .then(function (r) { return (r && r.ok && r.json) ? r.json() : null; })
+          .catch(function () { return null; });
+      }))
+        .then(function (responses) {
+          if (!state.mounted || !Array.isArray(responses)) return;
           var existingEdgeIds = {};
           state.edges.forEach(function (e) { existingEdgeIds[e.id] = true; });
           var added = false;
-          data.edges.forEach(function (edge) {
-            var edgeId = edge.source + '|' + edge.predicate + '|' + edge.target;
-            if (existingEdgeIds[edgeId]) return;
-            var edgeObj = {
-              id: edgeId,
-              source: edge.source,
-              target: edge.target,
-              label: edge.predicate_label || edge.predicate,
-            };
-            if (edge.inferred) edgeObj.inferred = true;
-            if (edge.mirrored) edgeObj.mirrored = true;
-            if (edge.predicate) edgeObj.predicate = edge.predicate;
-            state.edges.push(edgeObj);
-            existingEdgeIds[edgeId] = true;
-            added = true;
-          });
+
+          for (var ri = 0; ri < responses.length; ri++) {
+            var data = responses[ri];
+            if (!data || !Array.isArray(data.edges)) continue;
+            data.edges.forEach(function (edge) {
+              if (!edge || !edge.source || !edge.target) return;
+              var edgeId = edge.source + '|' + edge.predicate + '|' + edge.target;
+              if (existingEdgeIds[edgeId]) return;
+              var edgeObj = {
+                id: edgeId,
+                source: edge.source,
+                target: edge.target,
+                label: edge.predicate_label || edge.predicate,
+              };
+              if (edge.inferred) edgeObj.inferred = true;
+              if (edge.mirrored) edgeObj.mirrored = true;
+              if (edge.predicate) edgeObj.predicate = edge.predicate;
+              if (stateMod && typeof stateMod.isEdgeHidden === 'function' && stateMod.isEdgeHidden(state, edgeObj)) {
+                return;
+              }
+              state.edges.push(edgeObj);
+              existingEdgeIds[edgeId] = true;
+              added = true;
+            });
+          }
+
           if (added) {
             if (options.mergeHistory && state.undoStack.length > 0) {
               state.undoStack[state.undoStack.length - 1] = stateMod.createHistorySnapshot(state);
@@ -1159,6 +1453,7 @@
       var baseX = stateMod.snapToGrid(Number(convoNode.x || 0) + convoW + 96);
       var baseY = Number(convoNode.y || 0);
       var mmMod = getMindmapMod();
+      var tempToReal = Object.create(null);
       var spawned = [];
 
       for (var i = 0; i < rawItems.length; i++) {
@@ -1195,6 +1490,7 @@
         }
         if (!created) continue;
         if (created.uri === undefined) created.uri = '';
+        if (item.tempId) tempToReal[item.tempId] = created.id;
         state.edges.push({
           id: 'syn_' + convoNode.id + '->' + created.id,
           source: convoNode.id,
@@ -1203,6 +1499,42 @@
           label: item.edgeLabel || op.edgeLabel || 'synthesized',
         });
         spawned.push(created);
+      }
+
+      if (Array.isArray(op.edges)) {
+        for (var ei = 0; ei < op.edges.length; ei++) {
+          var es = op.edges[ei];
+          if (!es) continue;
+          var rawFrom = String(es.from || es.source || '').trim();
+          var rawTo = String(es.to || es.target || '').trim();
+          var rawFromLower = rawFrom.toLowerCase();
+          var fromId = (rawFromLower === 'root' || rawFromLower === 'convo')
+            ? convoNode.id
+            : (tempToReal[rawFrom] || rawFrom);
+          var toId = tempToReal[rawTo] || rawTo;
+          if (!fromId || !toId || fromId === toId) continue;
+
+          var existingEdge = null;
+          for (var exi = 0; exi < state.edges.length; exi++) {
+            if (state.edges[exi].source === fromId && state.edges[exi].target === toId) {
+              existingEdge = state.edges[exi];
+              break;
+            }
+          }
+          if (existingEdge) {
+            if (es.label) existingEdge.label = String(es.label);
+            if (es.edgeKind) existingEdge.edgeKind = es.edgeKind;
+            continue;
+          }
+
+          state.edges.push({
+            id: 'syn_e_' + fromId + '->' + toId + '_' + ei,
+            source: fromId,
+            target: toId,
+            edgeKind: es.edgeKind || 'synthesized',
+            label: String(es.label || ''),
+          });
+        }
       }
 
       if (spawned.length > 0) {
@@ -1480,15 +1812,30 @@
             '<span class="spatial-popover-item-title">Export .canvas</span>',
             '<span class="spatial-popover-badge">JSON Canvas 1.0</span>',
           '</button>',
+          '<button type="button" class="spatial-popover-item" data-io-action="export-svg" role="menuitem">',
+            '<span class="spatial-popover-item-title">Export SVG (.svg)</span>',
+            '<span class="spatial-popover-badge">Vector</span>',
+          '</button>',
+          '<button type="button" class="spatial-popover-item" data-io-action="export-png" role="menuitem">',
+            '<span class="spatial-popover-item-title">Export PNG (.png)</span>',
+            '<span class="spatial-popover-badge">Image</span>',
+          '</button>',
           '<button type="button" class="spatial-popover-item" data-io-action="import" role="menuitem">',
             '<span class="spatial-popover-item-title">Import .canvas…</span>',
             '<span class="spatial-popover-badge">Obsidian</span>',
+          '</button>',
+          '<button type="button" class="spatial-popover-item" data-io-action="mermaid" role="menuitem">',
+            '<span class="spatial-popover-item-title">Paste Mermaid Diagram…</span>',
+            '<span class="spatial-popover-badge">flowchart</span>',
           '</button>',
           '<div class="spatial-popover-divider"></div>',
           '<button type="button" class="spatial-popover-item" data-io-action="portal" role="menuitem">',
             '<span class="spatial-popover-item-title">Insert Canvas Portal…</span>',
             '<span class="spatial-popover-badge">/portal</span>',
           '</button>',
+        '</div>',
+        '<div class="spatial-interop-compat-note" data-role="jsoncanvas-compat-note">',
+          'External JSON Canvas readers ignore SemPKM semantic fields &amp; Smart Frames while keeping cards, shapes, and colors.',
         '</div>',
       ].join('');
 
@@ -1504,8 +1851,19 @@
           close();
           if (action === 'export') {
             exportJsonCanvas();
+          } else if (action === 'export-svg') {
+            var vModSvg = getVocabMod();
+            if (vModSvg && typeof vModSvg.exportSvg === 'function') vModSvg.exportSvg(state, { scope: 'all' });
+          } else if (action === 'export-png') {
+            var vModPng = getVocabMod();
+            if (vModPng && typeof vModPng.exportPng === 'function') vModPng.exportPng(state, { scope: 'all' });
           } else if (action === 'import') {
             openImportDialog();
+          } else if (action === 'mermaid') {
+            var vModMer = getVocabMod();
+            if (vModMer && typeof vModMer.openMermaidPasteDialog === 'function') {
+              vModMer.openMermaidPasteDialog(state, buildVocabCtx());
+            }
           } else if (action === 'portal') {
             openPortalPicker(anchor);
           }
@@ -1934,22 +2292,38 @@
           state.frameDragInitialX = frame.x;
           state.frameDragInitialY = frame.y;
           state.frameDragMoved = false;
-          // Capture enclosed cards so dragging a frame moves its contents (hold Alt to move shell only)
+          // Capture enclosed cards & nested frames so dragging a frame moves its contents (hold Alt to move shell only)
+          var framesModDrag = getFramesMod();
           var enclosed = [];
-          var fw = frame.width || 420;
-          var fh = frame.height || 300;
-          for (var i = 0; i < state.nodes.length; i++) {
-            var n = state.nodes[i];
-            var el = state.nodeElements.get(n.id) || state.embedElements.get(n.id);
-            var nw = n.width !== undefined ? n.width : (el && el.offsetWidth ? el.offsetWidth : 260);
-            var nh = n.height !== undefined ? n.height : (el && el.offsetHeight ? el.offsetHeight : 140);
-            var cx = n.x + nw / 2;
-            var cy = n.y + nh / 2;
-            if (cx >= frame.x && cx <= frame.x + fw && cy >= frame.y && cy <= frame.y + fh) {
-              enclosed.push({ id: n.id, x: n.x, y: n.y });
+          if (framesModDrag && typeof framesModDrag.getEnclosedNodes === 'function') {
+            var encNodes = framesModDrag.getEnclosedNodes(state, frame);
+            for (var eni = 0; eni < encNodes.length; eni++) {
+              enclosed.push({ id: encNodes[eni].id, x: encNodes[eni].x, y: encNodes[eni].y });
+            }
+          } else {
+            var fw = frame.width || 420;
+            var fh = frame.height || 300;
+            for (var i = 0; i < state.nodes.length; i++) {
+              var n = state.nodes[i];
+              var el = state.nodeElements.get(n.id) || state.embedElements.get(n.id);
+              var nw = n.width !== undefined ? n.width : (el && el.offsetWidth ? el.offsetWidth : 260);
+              var nh = n.height !== undefined ? n.height : (el && el.offsetHeight ? el.offsetHeight : 140);
+              var cx = n.x + nw / 2;
+              var cy = n.y + nh / 2;
+              if (cx >= frame.x && cx <= frame.x + fw && cy >= frame.y && cy <= frame.y + fh) {
+                enclosed.push({ id: n.id, x: n.x, y: n.y });
+              }
             }
           }
           state.frameDragEnclosedNodes = enclosed;
+          var enclosedFrames = [];
+          if (framesModDrag && typeof framesModDrag.getEnclosedFrames === 'function') {
+            var encF = framesModDrag.getEnclosedFrames(state, frame);
+            for (var efi = 0; efi < encF.length; efi++) {
+              enclosedFrames.push({ id: encF[efi].id, x: encF[efi].x, y: encF[efi].y });
+            }
+          }
+          state.frameDragEnclosedFrames = enclosedFrames;
         },
         onFrameResizeStart: function (arg1, arg2) {
           var event = (arg1 && typeof arg1.clientX === 'number') ? arg1 : arg2;
@@ -2240,6 +2614,9 @@
             if (edge.inferred) edgeObj.inferred = true;
             if (edge.mirrored) edgeObj.mirrored = true;
             edgeObj.predicate = predicate;
+            if (stateMod && typeof stateMod.isEdgeHidden === 'function' && stateMod.isEdgeHidden(state, edgeObj)) {
+              return;
+            }
             state.edges.push(edgeObj);
             existingEdgeIds[edgeId] = true;
           });
@@ -2482,6 +2859,48 @@
         || (payload && payload.iri) || '';
       var label = (dataTransfer && dataTransfer.getData && dataTransfer.getData('text/label'))
         || (payload && payload.label) || '';
+      if (!iri && dataTransfer && dataTransfer.files && dataTransfer.files.length > 0) {
+        var vocabMod = getVocabMod();
+        if (vocabMod && typeof vocabMod.uploadAttachment === 'function') {
+          var droppedWorld = viewportMod.screenToWorld(state, clientX, clientY);
+          Array.prototype.slice.call(dataTransfer.files).forEach(function (file, idx) {
+            vocabMod.uploadAttachment(file, { filename: file.name })
+              .then(function (saved) {
+                var isImg = String(saved.mimeType || '').indexOf('image/') === 0;
+                var px = droppedWorld.x - 132 + idx * 36;
+                var py = droppedWorld.y - 84 + idx * 36;
+                if (isImg) {
+                  createImageCard({
+                    attachmentId: saved.attachmentId,
+                    mimeType: saved.mimeType,
+                    imageSrc: saved.url,
+                    file: saved.filename,
+                    fileSize: saved.sizeBytes,
+                    title: saved.filename,
+                    x: px,
+                    y: py,
+                  });
+                } else {
+                  createFileCard({
+                    attachmentId: saved.attachmentId,
+                    mimeType: saved.mimeType,
+                    file: saved.url,
+                    fileSize: saved.sizeBytes,
+                    title: saved.filename,
+                    x: px,
+                    y: py,
+                  });
+                }
+              })
+              .catch(function (err) {
+                if (root.SemPKM && typeof root.SemPKM.showToast === 'function') {
+                  root.SemPKM.showToast((err && err.message) ? err.message : 'File upload failed', { type: 'error' });
+                }
+              });
+          });
+          return;
+        }
+      }
       addNodeFromDrag(iri, label, clientX, clientY);
     }
 
@@ -2526,20 +2945,39 @@
 
     function onWheel(event) {
       notifyActive();
+      var deltaScale = event.deltaMode === 1 ? 16 : (event.deltaMode === 2 ? 300 : 1);
+      var dx = Number(event.deltaX || 0) * deltaScale;
+      var dy = Number(event.deltaY || 0) * deltaScale;
+
+      if (event.ctrlKey || event.metaKey) {
+        event.preventDefault();
+        var factor = Math.abs(dy) >= 40
+          ? (dy > 0 ? 0.92 : 1.08)
+          : Math.max(0.82, Math.min(1.22, Math.exp(-dy * 0.008)));
+        viewportMod.zoomAtPoint(state, event.clientX, event.clientY, factor);
+        return;
+      }
+
       // Allow smooth vertical reading inside scrollable Meso/Micro card bodies & AI Convo threads
-      if (!event.ctrlKey && !event.metaKey && event.target && event.target.closest) {
+      if (event.target && event.target.closest) {
         var scrollableMd = event.target.closest('.spatial-node-markdown, .spatial-node-properties-slot, .spatial-convo-thread, .spatial-htmx-embed-body');
         if (scrollableMd && scrollableMd.scrollHeight > scrollableMd.clientHeight + 2) {
           var atTop = scrollableMd.scrollTop <= 0;
           var atBottom = scrollableMd.scrollTop + scrollableMd.clientHeight >= scrollableMd.scrollHeight - 1;
-          if ((event.deltaY < 0 && !atTop) || (event.deltaY > 0 && !atBottom)) {
+          if ((dy < 0 && !atTop) || (dy > 0 && !atBottom)) {
             return;
           }
         }
       }
+
       event.preventDefault();
-      var factor = event.deltaY > 0 ? 0.92 : 1.08;
-      viewportMod.zoomAtPoint(state, event.clientX, event.clientY, factor);
+      if (typeof viewportMod.panBy === 'function') {
+        viewportMod.panBy(state, -dx, -dy);
+      } else {
+        state.translateX -= dx;
+        state.translateY -= dy;
+        viewportMod.applyTransform(state);
+      }
     }
 
     function findNodeAtWorldPoint(worldX, worldY, excludeId, margin) {
@@ -2591,13 +3029,48 @@
     function onViewportDblClick(event) {
       notifyActive();
       var target = event.target;
+      if (target && target.closest) {
+        var wpHandle = target.closest('.spatial-edge-waypoint-handle');
+        if (wpHandle) {
+          var wpEdgeId = wpHandle.getAttribute('data-edge-id');
+          var wpIdx = parseInt(wpHandle.getAttribute('data-wp-idx'), 10);
+          var wpEdge = findEdgeById(wpEdgeId);
+          if (wpEdge && Array.isArray(wpEdge.waypoints) && !isNaN(wpIdx) && wpIdx >= 0 && wpIdx < wpEdge.waypoints.length) {
+            event.preventDefault();
+            event.stopPropagation();
+            wpEdge.waypoints.splice(wpIdx, 1);
+            if (wpEdge.waypoints.length === 0) delete wpEdge.waypoints;
+            commitMutation('Removed edge waypoint');
+          }
+          return;
+        }
+        var edgeHit = target.closest('.spatial-edge-hit, .spatial-edge-label, .spatial-edge-pill, .spatial-edge-add-wp-handle');
+        if (edgeHit) {
+          var eId = edgeHit.getAttribute('data-edge-id');
+          var edgeObj = findEdgeById(eId);
+          if (edgeObj) {
+            event.preventDefault();
+            event.stopPropagation();
+            selectEdge(edgeObj.id);
+            var craftModDbl = getCraftMod();
+            if (craftModDbl && typeof craftModDbl.openEdgeLabelEditor === 'function') {
+              craftModDbl.openEdgeLabelEditor(state, edgeObj, event.clientX, event.clientY, buildCraftCtx());
+            }
+          }
+          return;
+        }
+      }
       if (target && target.closest && (
         target.closest('.spatial-node') ||
         target.closest('.spatial-frame-header') ||
         target.closest('.spatial-frame-resize') ||
+        target.closest('.spatial-frame-resize-handle') ||
         target.closest('.spatial-minimap') ||
         target.closest('.spatial-popover') ||
-        target.closest('.spatial-ghost-node')
+        target.closest('.spatial-ghost-node') ||
+        target.closest('.spatial-find-bar') ||
+        target.closest('.spatial-outline-panel') ||
+        target.closest('.spatial-shelf-drawer')
       )) {
         return;
       }
@@ -2617,12 +3090,134 @@
       state.lastPointerClientY = event.clientY;
       var target = event.target;
 
-      // Ignore clicks inside floating popovers or minimap (they manage their own interaction)
+      // Never allow right-click (button === 2) or non-primary/non-middle buttons to pan or drag
+      if (event.button === 2 || (event.button !== undefined && event.button !== 0 && event.button !== 1)) {
+        return;
+      }
+
+      // Middle-click (button === 1) pans viewport cleanly without disturbing selection
+      if (event.button === 1) {
+        if (target && target.closest && (
+          target.closest('.spatial-popover') ||
+          target.closest('.spatial-minimap')
+        )) {
+          return;
+        }
+        event.preventDefault();
+        focusViewport();
+        state.isPanning = true;
+        state.panStartX = event.clientX;
+        state.panStartY = event.clientY;
+        state.viewport.classList.add('is-panning');
+        return;
+      }
+
+      // Ignore clicks inside floating popovers, minimap, or Craft drawers/bars
       if (target && target.closest && (
         target.closest('.spatial-popover') ||
-        target.closest('.spatial-minimap')
+        target.closest('.spatial-minimap') ||
+        target.closest('.spatial-find-bar') ||
+        target.closest('.spatial-outline-panel') ||
+        target.closest('.spatial-shelf-drawer')
       )) {
         return;
+      }
+
+      // Interactive SVG Edge Endpoint Reconnect Handle
+      var endpointHandle = target && target.closest ? target.closest('.spatial-edge-endpoint-handle') : null;
+      if (endpointHandle) {
+        event.preventDefault();
+        event.stopPropagation();
+        var epEdgeId = endpointHandle.getAttribute('data-edge-id');
+        var epEnd = endpointHandle.getAttribute('data-end') || 'target';
+        var epEdge = findEdgeById(epEdgeId);
+        var epGeom = state._lastEdgeGeom && state._lastEdgeGeom[epEdgeId];
+        if (epEdge && epGeom) {
+          var fixedX = epEnd === 'source' ? epGeom.x2 : epGeom.x1;
+          var fixedY = epEnd === 'source' ? epGeom.y2 : epGeom.y1;
+          var curX = epEnd === 'source' ? epGeom.x1 : epGeom.x2;
+          var curY = epEnd === 'source' ? epGeom.y1 : epGeom.y2;
+          state.edgeEndpointDrag = {
+            edgeId: epEdgeId,
+            end: epEnd,
+            fixedNodeId: epEnd === 'source' ? epEdge.target : epEdge.source,
+            fixedX: fixedX,
+            fixedY: fixedY,
+            currentX: curX,
+            currentY: curY,
+            hoverTargetId: null,
+          };
+          if (state.viewport) state.viewport.classList.add('is-port-dragging');
+        }
+        return;
+      }
+
+      // Interactive SVG Edge Waypoint Handle
+      var wpHandleEl = target && target.closest ? target.closest('.spatial-edge-waypoint-handle') : null;
+      if (wpHandleEl) {
+        event.preventDefault();
+        event.stopPropagation();
+        var whEdgeId = wpHandleEl.getAttribute('data-edge-id');
+        var whIdx = parseInt(wpHandleEl.getAttribute('data-wp-idx'), 10);
+        if (findEdgeById(whEdgeId) && !isNaN(whIdx)) {
+          state.edgeWaypointDrag = { edgeId: whEdgeId, idx: whIdx };
+        }
+        return;
+      }
+
+      // Interactive SVG Edge Add-Waypoint Midpoint Handle
+      var addWpHandle = target && target.closest ? target.closest('.spatial-edge-add-wp-handle') : null;
+      if (addWpHandle) {
+        event.preventDefault();
+        event.stopPropagation();
+        var awEdgeId = addWpHandle.getAttribute('data-edge-id');
+        var awEdge = findEdgeById(awEdgeId);
+        if (awEdge) {
+          if (!Array.isArray(awEdge.waypoints)) awEdge.waypoints = [];
+          var awX = Number(addWpHandle.getAttribute('data-wp-x') || 0);
+          var awY = Number(addWpHandle.getAttribute('data-wp-y') || 0);
+          awEdge.waypoints.push({ x: awX, y: awY });
+          state.edgeWaypointDrag = { edgeId: awEdgeId, idx: awEdge.waypoints.length - 1 };
+          edgesMod.renderEdges(state, deps);
+        }
+        return;
+      }
+
+      // Interactive SVG Annotation Upgrade Pill
+      var upgradePill = target && target.closest ? target.closest('.spatial-edge-upgrade-pill, [data-action="upgrade-annotation"]') : null;
+      if (upgradePill && upgradePill.getAttribute('data-edge-id')) {
+        event.preventDefault();
+        event.stopPropagation();
+        upgradeAnnotationEdge(upgradePill.getAttribute('data-edge-id'), event.clientX, event.clientY);
+        return;
+      }
+
+      // Interactive SVG Edge Label / Pill (select + drag along path 0..1)
+      var edgeLabelHit = target && target.closest ? target.closest('.spatial-edge-label, .spatial-edge-pill') : null;
+      if (edgeLabelHit && edgeLabelHit.getAttribute('data-edge-id')) {
+        var elEdgeId = edgeLabelHit.getAttribute('data-edge-id');
+        if (findEdgeById(elEdgeId)) {
+          event.stopPropagation();
+          selectEdge(elEdgeId, !!event.shiftKey);
+          state.edgeLabelDrag = {
+            edgeId: elEdgeId,
+            startClientX: event.clientX,
+            startClientY: event.clientY,
+            moved: false,
+          };
+          return;
+        }
+      }
+
+      // Interactive SVG Edge Wide Hit-Test Path
+      var edgeHitEl = target && target.closest ? target.closest('.spatial-edge-hit') : null;
+      if (edgeHitEl) {
+        var hitEdgeId = edgeHitEl.getAttribute('data-edge-id');
+        if (hitEdgeId && findEdgeById(hitEdgeId)) {
+          event.stopPropagation();
+          selectEdge(hitEdgeId, !!event.shiftKey);
+          return;
+        }
       }
 
       // Never start drag or trigger right-pane sync when clicking Delete (×)
@@ -2731,6 +3326,12 @@
         var rNodeId = rNodeEl.dataset.nodeId;
         var rModel = stateMod.findNode(state, rNodeId);
         if (!rModel) return;
+        if (rModel.locked) {
+          focusViewport();
+          selectNode(rNodeId);
+          setStatus('Card is locked');
+          return;
+        }
 
         var handleType = 'corner';
         if (resizeHandle.classList.contains('spatial-node-resize-handle-right')) handleType = 'right';
@@ -2775,6 +3376,21 @@
         var model = stateMod.findNode(state, nodeId);
         if (!model) return;
 
+        // Grouped card click: select all cards sharing groupId together
+        if (model.groupId && state.selectedNodeIds.size === 0) {
+          for (var gmi = 0; gmi < state.nodes.length; gmi++) {
+            if (state.nodes[gmi] && state.nodes[gmi].groupId === model.groupId) {
+              state.selectedNodeIds.add(state.nodes[gmi].id);
+            }
+          }
+          syncMultiSelectDom();
+        }
+
+        if (model.locked) {
+          setStatus('Card is locked');
+          return;
+        }
+
         var world = viewportMod.screenToWorld(state, event.clientX, event.clientY);
         state.nodeDragId = nodeId;
         state.nodeDragOffsetX = world.x - model.x;
@@ -2784,13 +3400,14 @@
         state.nodeDragInitialModelX = model.x;
         state.nodeDragInitialModelY = model.y;
         state.nodeDragMoved = false;
+        state.nodeDragAltDup = !!event.altKey;
 
         // Snapshot initial positions of all multi-selected cards for 60fps group drag
         if (state.selectedNodeIds.size > 1 && state.selectedNodeIds.has(nodeId)) {
           var initList = [];
           state.selectedNodeIds.forEach(function (sid) {
             var sn = stateMod.findNode(state, sid);
-            if (sn) {
+            if (sn && !sn.locked) {
               initList.push({ id: sid, x: sn.x, y: sn.y });
               var sEl = state.nodeElements.get(sid) || state.embedElements.get(sid);
               if (sEl) sEl.classList.add('dragging');
@@ -2820,6 +3437,7 @@
           currentWorldY: mWorld.y,
         };
         clearMultiSelection();
+        clearEdgeSelection();
         if (state.selectedNodeId) selectNode(null);
         if (state.marqueeEl) {
           state.marqueeEl.hidden = false;
@@ -2832,6 +3450,7 @@
       // Clicking canvas background deselects, moves focus to viewport, and begins pan
       focusViewport();
       clearMultiSelection();
+      clearEdgeSelection();
       if (state.selectedNodeId) {
         selectNode(null);
       }
@@ -2844,6 +3463,74 @@
     function onPointerMove(event) {
       state.lastPointerClientX = event.clientX;
       state.lastPointerClientY = event.clientY;
+
+      // 0a. Edge Endpoint Reconnect Drag
+      if (state.edgeEndpointDrag) {
+        var epDrag = state.edgeEndpointDrag;
+        var epWorld = viewportMod.screenToWorld(state, event.clientX, event.clientY);
+        var epHit = findNodeAtWorldPoint(epWorld.x, epWorld.y, null, 14);
+        var prevEpTarget = epDrag.hoverTargetId;
+        epDrag.hoverTargetId = epHit ? epHit.id : null;
+        if (prevEpTarget !== epDrag.hoverTargetId) {
+          clearPortDropHighlights();
+          if (epHit) {
+            var epHitEl = state.nodeElements.get(epHit.id);
+            if (epHitEl) epHitEl.classList.add('is-port-drop-target');
+          }
+        }
+        var epCurX = epWorld.x;
+        var epCurY = epWorld.y;
+        if (epHit) {
+          var epBoxes = edgesMod.collectNodeBoxes(state);
+          var epBox = epBoxes[epHit.id];
+          if (epBox && typeof edgesMod.computeNearestSideAnchor === 'function') {
+            var epAnchor = edgesMod.computeNearestSideAnchor(epBox, epWorld);
+            epCurX = epAnchor.x;
+            epCurY = epAnchor.y;
+          }
+        }
+        state.portDrag = {
+          startX: epDrag.fixedX,
+          startY: epDrag.fixedY,
+          nx: 0,
+          ny: 0,
+          currentX: epCurX,
+          currentY: epCurY,
+        };
+        edgesMod.renderPortPreview(state);
+        state.portDrag = null;
+        return;
+      }
+
+      // 0b. Edge Waypoint Drag
+      if (state.edgeWaypointDrag) {
+        var wpDrag = state.edgeWaypointDrag;
+        var wpEdge = findEdgeById(wpDrag.edgeId);
+        if (wpEdge && Array.isArray(wpEdge.waypoints) && wpEdge.waypoints[wpDrag.idx]) {
+          var wpWorld = viewportMod.screenToWorld(state, event.clientX, event.clientY);
+          var wpSnap = !(event.ctrlKey || event.metaKey);
+          wpEdge.waypoints[wpDrag.idx].x = wpSnap ? stateMod.snapToGrid(wpWorld.x) : Math.round(wpWorld.x);
+          wpEdge.waypoints[wpDrag.idx].y = wpSnap ? stateMod.snapToGrid(wpWorld.y) : Math.round(wpWorld.y);
+          edgesMod.scheduleEdgeUpdate(state, deps);
+        }
+        return;
+      }
+
+      // 0c. Edge Label Offset Drag along path (0..1)
+      if (state.edgeLabelDrag) {
+        var ld = state.edgeLabelDrag;
+        var lDist = Math.hypot(event.clientX - ld.startClientX, event.clientY - ld.startClientY);
+        if (!ld.moved && lDist < 3) return;
+        ld.moved = true;
+        var lEdge = findEdgeById(ld.edgeId);
+        var lGeom = state._lastEdgeGeom && state._lastEdgeGeom[ld.edgeId];
+        if (lEdge && lGeom && lGeom.sampleGeom && typeof edgesMod.projectPointToEdgeT === 'function') {
+          var lWorld = viewportMod.screenToWorld(state, event.clientX, event.clientY);
+          lEdge.labelOffset = Math.round(edgesMod.projectPointToEdgeT(lGeom.sampleGeom, lWorld) * 100) / 100;
+          edgesMod.scheduleEdgeUpdate(state, deps);
+        }
+        return;
+      }
 
       // 1. Magnetic Port Drag-to-Connect preview wire
       if (state.portDrag) {
@@ -2940,17 +3627,32 @@
         df.y = nextFy;
         renderFramesLayer();
 
-        // Move enclosed cards alongside frame unless Alt is held (Alt moves frame shell only)
-        if (!event.altKey && Array.isArray(state.frameDragEnclosedNodes) && state.frameDragEnclosedNodes.length > 0) {
-          for (var ei = 0; ei < state.frameDragEnclosedNodes.length; ei++) {
-            var enc = state.frameDragEnclosedNodes[ei];
-            var encNode = stateMod.findNode(state, enc.id);
-            if (!encNode) continue;
-            encNode.x = enc.x + deltaFx;
-            encNode.y = enc.y + deltaFy;
-            nodesMod.updateNodePositionFast(state, enc.id, encNode.x, encNode.y);
+        // Move enclosed cards & nested child frames alongside frame unless Alt is held (Alt moves frame shell only)
+        if (!event.altKey) {
+          var movedEnclosed = false;
+          if (Array.isArray(state.frameDragEnclosedNodes) && state.frameDragEnclosedNodes.length > 0) {
+            for (var ei = 0; ei < state.frameDragEnclosedNodes.length; ei++) {
+              var enc = state.frameDragEnclosedNodes[ei];
+              var encNode = stateMod.findNode(state, enc.id);
+              if (!encNode) continue;
+              encNode.x = enc.x + deltaFx;
+              encNode.y = enc.y + deltaFy;
+              nodesMod.updateNodePositionFast(state, enc.id, encNode.x, encNode.y);
+            }
+            movedEnclosed = true;
           }
-          edgesMod.scheduleEdgeUpdate(state, deps);
+          if (Array.isArray(state.frameDragEnclosedFrames) && state.frameDragEnclosedFrames.length > 0) {
+            for (var efi = 0; efi < state.frameDragEnclosedFrames.length; efi++) {
+              var encF = state.frameDragEnclosedFrames[efi];
+              var childF = stateMod.findFrame(state, encF.id);
+              if (!childF) continue;
+              childF.x = encF.x + deltaFx;
+              childF.y = encF.y + deltaFy;
+            }
+            renderFramesLayer();
+            movedEnclosed = true;
+          }
+          if (movedEnclosed) edgesMod.scheduleEdgeUpdate(state, deps);
         }
         return;
       }
@@ -2974,19 +3676,79 @@
         return;
       }
 
-      // 6. Card Drag (Single or Multi-Select Group) + Smart Frame Drop Target Highlight
+      // 6. Card Drag (Single or Multi-Select Group) + Alt-Drag Duplicate + Smart Guides
       if (state.nodeDragId) {
         var dNode = stateMod.findNode(state, state.nodeDragId);
         if (!dNode) return;
         var moveDist = Math.hypot(event.clientX - state.nodeDragStartX, event.clientY - state.nodeDragStartY);
         if (!state.nodeDragMoved && moveDist < 4) return;
+
+        // Alt-drag duplicate on first movement threshold
+        if (!state.nodeDragMoved && state.nodeDragAltDup) {
+          state.nodeDragAltDup = false;
+          var craftModDup = getCraftMod();
+          if (craftModDup && typeof craftModDup.duplicateSelection === 'function') {
+            var prevEl = state.nodeElements.get(state.nodeDragId) || state.embedElements.get(state.nodeDragId);
+            if (prevEl) prevEl.classList.remove('dragging');
+            if (Array.isArray(state.multiDragInitialPositions)) {
+              state.multiDragInitialPositions.forEach(function (p) {
+                var pel = state.nodeElements.get(p.id) || state.embedElements.get(p.id);
+                if (pel) pel.classList.remove('dragging');
+              });
+            }
+            var cloned = craftModDup.duplicateSelection(state, stateMod, {
+              commitMutation: null,
+            }, { offsetX: 0, offsetY: 0 });
+            if (cloned && cloned.length > 0) {
+              render();
+              dNode = cloned[0];
+              state.nodeDragId = dNode.id;
+              state.nodeDragInitialModelX = dNode.x;
+              state.nodeDragInitialModelY = dNode.y;
+              if (cloned.length > 1) {
+                state.multiDragInitialPositions = cloned.map(function (c) {
+                  var cel = state.nodeElements.get(c.id) || state.embedElements.get(c.id);
+                  if (cel) cel.classList.add('dragging');
+                  return { id: c.id, x: c.x, y: c.y };
+                });
+              } else {
+                state.multiDragInitialPositions = null;
+                var newEl = state.nodeElements.get(dNode.id) || state.embedElements.get(dNode.id);
+                if (newEl) newEl.classList.add('dragging');
+              }
+              state.nodeDragDuplicated = true;
+            }
+          }
+        }
+
         state.nodeDragMoved = true;
 
         var world = viewportMod.screenToWorld(state, event.clientX, event.clientY);
         var rawX = world.x - state.nodeDragOffsetX;
         var rawY = world.y - state.nodeDragOffsetY;
-        var snappedX = event.altKey ? Math.round(rawX) : stateMod.snapToGrid(rawX);
-        var snappedY = event.altKey ? Math.round(rawY) : stateMod.snapToGrid(rawY);
+        var snapOverride = !!(event.ctrlKey || event.metaKey);
+        var snappedX = snapOverride ? Math.round(rawX) : stateMod.snapToGrid(rawX);
+        var snappedY = snapOverride ? Math.round(rawY) : stateMod.snapToGrid(rawY);
+
+        // Live Smart Alignment Guides & Equal-Spacing Snap
+        var craftModGuides = getCraftMod();
+        if (craftModGuides && typeof craftModGuides.computeAndRenderGuides === 'function') {
+          var draggedIdSet = new Set([dNode.id]);
+          if (Array.isArray(state.multiDragInitialPositions)) {
+            for (var msi = 0; msi < state.multiDragInitialPositions.length; msi++) {
+              draggedIdSet.add(state.multiDragInitialPositions[msi].id);
+            }
+          }
+          var dElForGuide = state.nodeElements.get(dNode.id) || state.embedElements.get(dNode.id);
+          var dwGuide = dNode.width !== undefined ? dNode.width : (dElForGuide && dElForGuide.offsetWidth ? dElForGuide.offsetWidth : 260);
+          var dhGuide = dNode.height !== undefined ? dNode.height : (dElForGuide && dElForGuide.offsetHeight ? dElForGuide.offsetHeight : 140);
+          var guideRes = craftModGuides.computeAndRenderGuides(state, draggedIdSet, snappedX, snappedY, dwGuide, dhGuide, !snapOverride);
+          if (guideRes) {
+            snappedX = guideRes.x;
+            snappedY = guideRes.y;
+          }
+        }
+
         var deltaX = snappedX - state.nodeDragInitialModelX;
         var deltaY = snappedY - state.nodeDragInitialModelY;
 
@@ -3030,6 +3792,56 @@
     }
 
     function onPointerUp(event) {
+      // 0a. Finish Edge Endpoint Reconnect Drag
+      if (state.edgeEndpointDrag) {
+        var epDrag = state.edgeEndpointDrag;
+        state.edgeEndpointDrag = null;
+        if (state.viewport) state.viewport.classList.remove('is-port-dragging');
+        clearPortDropHighlights();
+        edgesMod.renderPortPreview(state);
+
+        var epEdge = findEdgeById(epDrag.edgeId);
+        if (epEdge && event && typeof event.clientX === 'number') {
+          var epUpWorld = viewportMod.screenToWorld(state, event.clientX, event.clientY);
+          var epTargetNode = findNodeAtWorldPoint(epUpWorld.x, epUpWorld.y, null, 14);
+          if (epTargetNode) {
+            var epBoxes = edgesMod.collectNodeBoxes(state);
+            var epBox = epBoxes[epTargetNode.id];
+            var anchor = (epBox && typeof edgesMod.computeNearestSideAnchor === 'function')
+              ? edgesMod.computeNearestSideAnchor(epBox, epUpWorld)
+              : null;
+            if (epDrag.end === 'source') {
+              if (epTargetNode.id !== epEdge.target) epEdge.source = epTargetNode.id;
+              if (anchor) epEdge.fromSide = anchor.side;
+            } else {
+              if (epTargetNode.id !== epEdge.source) epEdge.target = epTargetNode.id;
+              if (anchor) epEdge.toSide = anchor.side;
+            }
+            commitMutation('Reconnected edge');
+          }
+        }
+        return;
+      }
+
+      // 0b. Finish Edge Waypoint Drag
+      if (state.edgeWaypointDrag) {
+        state.edgeWaypointDrag = null;
+        edgesMod.cancelEdgeUpdate(state);
+        commitMutation('Updated edge waypoint');
+        return;
+      }
+
+      // 0c. Finish Edge Label Drag
+      if (state.edgeLabelDrag) {
+        var ldMoved = state.edgeLabelDrag.moved;
+        state.edgeLabelDrag = null;
+        if (ldMoved) {
+          edgesMod.cancelEdgeUpdate(state);
+          commitMutation('Moved edge label');
+        }
+        return;
+      }
+
       // 1. Finish Magnetic Port Drag-to-Connect
       if (state.portDrag) {
         var drag = state.portDrag;
@@ -3063,7 +3875,7 @@
                 && srcNode.nodeType !== 'portal' && tgtNode.nodeType !== 'portal'
                 && srcNode.nodeType !== 'htmx-embed' && tgtNode.nodeType !== 'htmx-embed';
               var promoteMod = getPromoteMod();
-              if (bothRdf && promoteMod && typeof promoteMod.openPredicatePicker === 'function') {
+              if (bothRdf && !state.annotationArrowMode && !event.altKey && promoteMod && typeof promoteMod.openPredicatePicker === 'function') {
                 promoteMod.openPredicatePicker(state, srcNode, tgtNode, sx, sy, {
                   onEdgeCreated: function (edge, meta) {
                     if (edge && !state.edges.some(function (e) { return e.id === edge.id; })) {
@@ -3073,6 +3885,20 @@
                     commitMutation('Connected cards', edgeEventIri ? { eventIri: edgeEventIri } : undefined);
                   },
                 });
+              } else if (state.annotationArrowMode || bothRdf || srcNode.nodeType === 'shape' || tgtNode.nodeType === 'shape' || srcNode.nodeType === 'text' || tgtNode.nodeType === 'text') {
+                var annEdge = {
+                  id: 'ann_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+                  source: srcNode.id,
+                  target: tgtNode.id,
+                  edgeKind: 'annotation',
+                  predicate: null,
+                  label: '',
+                  arrowheads: 'end',
+                  toEnd: 'arrow',
+                };
+                state.edges.push(annEdge);
+                selectEdge(annEdge.id);
+                commitMutation('Added annotation arrow');
               } else {
                 state.edges.push({
                   id: 'eph-link|' + srcNode.id + '|' + tgtNode.id + '|' + Date.now().toString(36),
@@ -3213,6 +4039,7 @@
         var movedFrame = state.frameDragMoved;
         state.frameDragId = null;
         state.frameDragEnclosedNodes = null;
+        state.frameDragEnclosedFrames = null;
         state.frameDragMoved = false;
         if (movedFrame) {
           edgesMod.cancelEdgeUpdate(state);
@@ -3254,6 +4081,14 @@
         }
         state.nodeDragId = null;
         state.multiDragInitialPositions = null;
+        state.nodeDragAltDup = false;
+        var wasDuplicated = !!state.nodeDragDuplicated;
+        state.nodeDragDuplicated = false;
+
+        var craftModUp = getCraftMod();
+        if (craftModUp && typeof craftModUp.clearGuides === 'function') {
+          craftModUp.clearGuides(state);
+        }
 
         var framesMod = getFramesMod();
         if (framesMod && typeof framesMod.highlightDropTarget === 'function' && state.framesLayer) {
@@ -3264,9 +4099,10 @@
         if (state.nodeDragMoved) {
           edgesMod.cancelEdgeUpdate(state);
           edgesMod.renderEdges(state, deps);
-          if (draggedModel && (draggedModel.x !== state.nodeDragInitialModelX || draggedModel.y !== state.nodeDragInitialModelY)) {
+          if (wasDuplicated || (draggedModel && (draggedModel.x !== state.nodeDragInitialModelX || draggedModel.y !== state.nodeDragInitialModelY))) {
             stateMod.pushHistory(state);
             updateHistoryButtons();
+            if (wasDuplicated) setStatus('Duplicated card(s)');
             if (viewportMod && typeof viewportMod.updateLodAndMinimap === 'function') {
               viewportMod.updateLodAndMinimap(state);
             }
@@ -3973,6 +4809,7 @@
 
       var key = event.key;
       var mod = event.ctrlKey || event.metaKey;
+      var craftMod = getCraftMod();
 
       // Ctrl+S / Cmd+S — save canvas
       if ((key === 's' || key === 'S') && mod) {
@@ -3997,6 +4834,88 @@
         return;
       }
 
+      // Ctrl+A / Cmd+A — select all cards
+      if ((key === 'a' || key === 'A') && mod && !event.altKey) {
+        if (craftMod && typeof craftMod.selectAllNodes === 'function') {
+          event.preventDefault();
+          craftMod.selectAllNodes(state, buildCraftCtx());
+          return;
+        }
+      }
+
+      // Ctrl+C / Cmd+C — copy selected cards
+      if ((key === 'c' || key === 'C') && mod && !event.altKey) {
+        if (craftMod && typeof craftMod.copySelection === 'function') {
+          event.preventDefault();
+          craftMod.copySelection(state, stateMod, buildCraftCtx());
+          return;
+        }
+      }
+
+      // Ctrl+X / Cmd+X — cut selected cards
+      if ((key === 'x' || key === 'X') && mod && !event.altKey) {
+        if (craftMod && typeof craftMod.cutSelection === 'function') {
+          event.preventDefault();
+          craftMod.cutSelection(state, stateMod, buildCraftCtx());
+          return;
+        }
+      }
+
+      // Ctrl+V / Cmd+V — paste fallback (native paste event handles browser clipboard first)
+      if ((key === 'v' || key === 'V') && mod && !event.altKey) {
+        if (craftMod && typeof craftMod.pasteFromClipboard === 'function') {
+          if (state._pendingPasteTimer) {
+            clearTimeout(state._pendingPasteTimer);
+          }
+          state._pendingPasteTimer = setTimeout(function () {
+            state._pendingPasteTimer = null;
+            if (Date.now() - (state._lastPasteEventAt || 0) < 120) return;
+            var wp = { x: 0, y: 0 };
+            if (state.viewport && typeof state.lastPointerClientX === 'number' && typeof state.lastPointerClientY === 'number') {
+              wp = viewportMod.screenToWorld(state, state.lastPointerClientX, state.lastPointerClientY);
+            } else if (state.viewport) {
+              var rect = state.viewport.getBoundingClientRect ? state.viewport.getBoundingClientRect() : null;
+              if (rect) {
+                wp = viewportMod.screenToWorld(state, rect.left + rect.width / 2, rect.top + rect.height / 2);
+              }
+            }
+            craftMod.pasteFromClipboard(state, stateMod, buildCraftCtx(), { worldPos: wp });
+          }, 25);
+          return;
+        }
+      }
+
+      // Ctrl+D / Cmd+D — duplicate selection
+      if ((key === 'd' || key === 'D') && mod && !event.altKey) {
+        if (craftMod && typeof craftMod.duplicateSelection === 'function') {
+          event.preventDefault();
+          craftMod.duplicateSelection(state, stateMod, buildCraftCtx());
+          return;
+        }
+      }
+
+      // Ctrl+F / Cmd+F — in-canvas Find bar
+      if ((key === 'f' || key === 'F') && mod && !event.altKey) {
+        if (craftMod && typeof craftMod.openFindBar === 'function') {
+          event.preventDefault();
+          craftMod.openFindBar(state, stateMod, buildCraftCtx());
+          return;
+        }
+      }
+
+      // Ctrl+G / Cmd+G — group selection (Ctrl+Shift+G ungroups)
+      if ((key === 'g' || key === 'G') && mod && !event.altKey) {
+        if (craftMod) {
+          event.preventDefault();
+          if (event.shiftKey && typeof craftMod.ungroupSelection === 'function') {
+            craftMod.ungroupSelection(state, stateMod, buildCraftCtx());
+          } else if (typeof craftMod.groupSelection === 'function') {
+            craftMod.groupSelection(state, stateMod, buildCraftCtx());
+          }
+          return;
+        }
+      }
+
       // `/` quick-insert Slash Palette (outside inputs/editors)
       if (key === '/' && !mod && !event.altKey) {
         event.preventDefault();
@@ -4019,59 +4938,93 @@
       }
 
       if (key === 'Escape') {
+        dismissActiveCanvasPopover();
+        if (craftMod && typeof craftMod.closeFindBar === 'function' && state.findOpen) {
+          craftMod.closeFindBar(state);
+        }
+        clearEdgeSelection();
         clearMultiSelection();
         if (state.selectedNodeId) selectNode(null);
         return;
       }
 
-      if (!state.selectedNodeId) return;
-      var node = stateMod.findNode(state, state.selectedNodeId);
-      if (!node) return;
+      // Edge Delete / Backspace when edge(s) are selected and no card is selected
+      var hasMultiSelected = !!(state.selectedNodeIds && state.selectedNodeIds.size > 0);
+      if (!state.selectedNodeId && !hasMultiSelected) {
+        if ((key === 'Delete' || key === 'Backspace') && state.selectedEdgeIds && state.selectedEdgeIds.size > 0) {
+          event.preventDefault();
+          var firstEdgeId = null;
+          state.selectedEdgeIds.forEach(function (eid) { if (!firstEdgeId) firstEdgeId = eid; });
+          var selEdge = firstEdgeId ? findEdgeById(firstEdgeId) : null;
+          if (selEdge && craftMod && typeof craftMod.openEdgeDeletePopover === 'function') {
+            var anchor = null;
+            if (state.viewport && typeof state.viewport.getBoundingClientRect === 'function') {
+              var vr = state.viewport.getBoundingClientRect();
+              anchor = { clientX: vr.left + vr.width / 2, clientY: vr.top + vr.height / 2 };
+            }
+            craftMod.openEdgeDeletePopover(state, stateMod, selEdge, anchor, buildCraftCtx());
+          }
+        }
+        return;
+      }
+      var node = state.selectedNodeId ? stateMod.findNode(state, state.selectedNodeId) : null;
+      if (!node && !hasMultiSelected) return;
 
       // F hotkey — 3D card flip
       if ((key === 'f' || key === 'F') && !mod && !event.altKey) {
-        event.preventDefault();
-        flipNode(state.selectedNodeId);
+        if (state.selectedNodeId) {
+          event.preventDefault();
+          flipNode(state.selectedNodeId);
+        }
         return;
       }
 
-      var step = event.shiftKey ? stateMod.GRID * 5 : stateMod.GRID;
+      var nudgeStep = event.altKey ? 1 : (event.shiftKey ? stateMod.GRID * 5 : stateMod.GRID);
+      function nudgeSelectedCards(dx, dy) {
+        var targetIds = new Set();
+        if (state.selectedNodeIds && state.selectedNodeIds.size > 0) {
+          state.selectedNodeIds.forEach(function (sid) { targetIds.add(sid); });
+        }
+        if (state.selectedNodeId) {
+          targetIds.add(state.selectedNodeId);
+        }
+        var moved = false;
+        targetIds.forEach(function (sid) {
+          var targetNode = stateMod.findNode(state, sid);
+          if (!targetNode || targetNode.locked) return;
+          targetNode.x += dx;
+          targetNode.y += dy;
+          nodesMod.updateNodePositionFast(state, targetNode.id, targetNode.x, targetNode.y);
+          if (typeof edgesMod.updateIncidentEdgesFast === 'function') {
+            edgesMod.updateIncidentEdgesFast(state, targetNode.id, deps);
+          }
+          moved = true;
+        });
+        if (!moved) return;
+        if (typeof edgesMod.updateIncidentEdgesFast !== 'function') {
+          edgesMod.renderEdges(state, deps);
+        }
+        stateMod.pushHistory(state);
+        updateHistoryButtons();
+        stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+      }
+
       switch (key) {
         case 'ArrowUp':
           event.preventDefault();
-          node.y -= step;
-          nodesMod.updateNodePositionFast(state, node.id, node.x, node.y);
-          edgesMod.renderEdges(state, deps);
-          stateMod.pushHistory(state);
-          updateHistoryButtons();
-          stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+          nudgeSelectedCards(0, -nudgeStep);
           break;
         case 'ArrowDown':
           event.preventDefault();
-          node.y += step;
-          nodesMod.updateNodePositionFast(state, node.id, node.x, node.y);
-          edgesMod.renderEdges(state, deps);
-          stateMod.pushHistory(state);
-          updateHistoryButtons();
-          stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+          nudgeSelectedCards(0, nudgeStep);
           break;
         case 'ArrowLeft':
           event.preventDefault();
-          node.x -= step;
-          nodesMod.updateNodePositionFast(state, node.id, node.x, node.y);
-          edgesMod.renderEdges(state, deps);
-          stateMod.pushHistory(state);
-          updateHistoryButtons();
-          stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+          nudgeSelectedCards(-nudgeStep, 0);
           break;
         case 'ArrowRight':
           event.preventDefault();
-          node.x += step;
-          nodesMod.updateNodePositionFast(state, node.id, node.x, node.y);
-          edgesMod.renderEdges(state, deps);
-          stateMod.pushHistory(state);
-          updateHistoryButtons();
-          stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+          nudgeSelectedCards(nudgeStep, 0);
           break;
         case 'Delete':
         case 'Backspace':
@@ -4337,6 +5290,7 @@
         state.currentSessionId = data.session_id;
         state.canvasId = data.session_id;
         state.initialSessionId = data.session_id;
+        state.revision = (typeof data.revision === 'number') ? data.revision : 1;
         await loadSessionList({ skipLoad: true });
         updateAutoSavePill(state, 'saved');
         setStatus('Saved as "' + name + '"');
@@ -4385,16 +5339,47 @@
         return saveAs();
       }
       state.isSaving = true;
+      state.saveStatus = 'saving';
       updateAutoSavePill(state, 'saving');
+      function applyConflictState(conflictMsg) {
+        stateMod.cancelAutoSave(state);
+        state.saveStatus = 'conflict';
+        updateAutoSavePill(state, 'conflict');
+        setStatus('Revision conflict — reload canvas to avoid overwriting newer edits', true);
+        if (root.SemPKM && root.SemPKM.showToast) {
+          root.SemPKM.showToast(
+            conflictMsg || 'Canvas modified in another tab (revision conflict). Reload canvas before saving.',
+            { type: 'error', duration: 6000 }
+          );
+        }
+      }
+
       try {
+        var putPayload = { document: exportState() };
+        if (typeof state.revision === 'number') {
+          putPayload.revision = state.revision;
+        }
         var response = await getApiFetch()('/api/canvas/' + encodeURIComponent(state.canvasId || 'default'), {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ document: exportState() }),
+          body: JSON.stringify(putPayload),
           silent: true,
         });
-        if (!response.ok) throw new Error('HTTP ' + response.status);
+        if (response && response.status === 409) {
+          var conflictMsg = 'Canvas modified in another tab (revision conflict). Reload canvas before saving.';
+          try {
+            var errBody = response.json ? await response.json() : null;
+            if (errBody && errBody.detail) conflictMsg = String(errBody.detail);
+          } catch (_) {}
+          applyConflictState(conflictMsg);
+          return false;
+        }
+        if (!response || !response.ok) throw new Error('HTTP ' + (response ? response.status : 'network'));
         var data = await response.json();
+        if (data && typeof data.revision === 'number') {
+          state.revision = data.revision;
+        }
+        state.saveStatus = 'saved';
         updateAutoSavePill(state, 'saved');
         setStatus('Saved ' + (data.updated_at || ''));
         if (!options.silent && root.SemPKM && root.SemPKM.showToast) {
@@ -4402,15 +5387,29 @@
         }
         try {
           document.dispatchEvent(new CustomEvent('sempkm:canvas-saved', {
-            detail: { sessionId: state.currentSessionId },
+            detail: { sessionId: state.currentSessionId, revision: state.revision },
           }));
         } catch (_) {}
-      } catch (_) {
+        return true;
+      } catch (err) {
+        if (err && (err.status === 409 || (err.response && err.response.status === 409))) {
+          var thrownConflictMsg = 'Canvas modified in another tab (revision conflict). Reload canvas before saving.';
+          if (err.body && typeof err.body === 'string') {
+            try {
+              var parsedBody = JSON.parse(err.body);
+              if (parsedBody && parsedBody.detail) thrownConflictMsg = String(parsedBody.detail);
+            } catch (_) {}
+          }
+          applyConflictState(thrownConflictMsg);
+          return false;
+        }
+        state.saveStatus = 'error';
         updateAutoSavePill(state, 'error');
         setStatus('Save failed', true);
         if (!options.silent && root.SemPKM && root.SemPKM.showToast) {
           root.SemPKM.showToast('Canvas save failed');
         }
+        return false;
       } finally {
         state.isSaving = false;
       }
@@ -4422,6 +5421,9 @@
         if (!response || !response.ok) throw new Error('Load failed');
         var data = await response.json();
         if (!state.mounted) return;
+        if (data && typeof data.revision === 'number') {
+          state.revision = data.revision;
+        }
         if (data && data.document) {
           var hasContent = (Array.isArray(data.document.nodes) && data.document.nodes.length > 0)
             || (Array.isArray(data.document.frames) && data.document.frames.length > 0);
@@ -4464,6 +5466,7 @@
         clearMultiSelection();
         state.currentSessionId = null;
         state.initialSessionId = null;
+        state.revision = null;
         state.canvasId = 'new-' + Date.now();
         stateMod.resetHistory(state);
         render();
@@ -4501,6 +5504,7 @@
           clearMultiSelection();
           state.currentSessionId = null;
           state.initialSessionId = null;
+          state.revision = null;
           state.canvasId = 'default';
           stateMod.resetHistory(state);
           render();
@@ -4543,6 +5547,150 @@
 
     // ── Event Binding with AbortController ────────────────────────────
 
+    function onContextMenu(event) {
+      var activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+      if (isEditableElement(event.target) || (activeEl && isEditableElement(activeEl) && event.target === activeEl)) return;
+      if (!state.mounted || !state.visible) return;
+      var craftMod = getCraftMod();
+      if (!craftMod || typeof craftMod.openContextMenu !== 'function') return;
+
+      event.preventDefault();
+      notifyActive();
+      if (typeof event.clientX === 'number') state.lastPointerClientX = event.clientX;
+      if (typeof event.clientY === 'number') state.lastPointerClientY = event.clientY;
+
+      var targetEl = event.target;
+      var edgeHit = targetEl && targetEl.closest ? targetEl.closest('.spatial-edge-group, .spatial-edge-hit, .spatial-edge-line, .spatial-edge-label, .spatial-edge-pill, .spatial-edge-add-wp-handle, .spatial-edge-waypoint-handle, .spatial-edge-endpoint-handle') : null;
+      if (edgeHit) {
+        var edgeId = edgeHit.getAttribute('data-edge-id');
+        if (!edgeId && edgeHit.closest) {
+          var eg = edgeHit.closest('.spatial-edge-group');
+          if (eg) edgeId = eg.getAttribute('data-edge-id');
+        }
+        var edge = edgeId ? findEdgeById(edgeId) : null;
+        if (edge) {
+          selectEdge(edge.id, false);
+          craftMod.openContextMenu(state, stateMod, { kind: 'edge', edge: edge }, event.clientX, event.clientY, buildCraftCtx());
+          return;
+        }
+      }
+
+      var nodeEl = targetEl && targetEl.closest ? targetEl.closest('.spatial-node') : null;
+      if (nodeEl) {
+        var nid = nodeEl.dataset && nodeEl.dataset.nodeId;
+        var node = nid ? stateMod.findNode(state, nid) : null;
+        if (node) {
+          if (!state.selectedNodeIds.has(node.id) && state.selectedNodeId !== node.id) {
+            clearMultiSelection();
+            selectNode(node.id);
+          }
+          craftMod.openContextMenu(state, stateMod, { kind: 'node', node: node }, event.clientX, event.clientY, buildCraftCtx());
+          return;
+        }
+      }
+
+      var frameEl = targetEl && targetEl.closest ? targetEl.closest('.spatial-frame') : null;
+      if (frameEl) {
+        var fid = (frameEl.dataset && frameEl.dataset.frameId) || frameEl.getAttribute('data-frame-id');
+        var frame = fid && stateMod.findFrame ? stateMod.findFrame(state, fid) : null;
+        if (frame) {
+          craftMod.openContextMenu(state, stateMod, { kind: 'frame', frame: frame }, event.clientX, event.clientY, buildCraftCtx());
+          return;
+        }
+      }
+
+      var worldPos = viewportMod.screenToWorld(state, event.clientX, event.clientY);
+      craftMod.openContextMenu(state, stateMod, { kind: 'canvas', worldX: worldPos.x, worldY: worldPos.y, worldPos: worldPos }, event.clientX, event.clientY, buildCraftCtx());
+    }
+
+    function onPaste(event) {
+      var activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+      if (isEditableElement(activeEl) || isEditableElement(event.target)) return;
+      if (!state.mounted || !state.viewport || !state.visible) return;
+      if (deps.getActiveInstance && deps.getActiveInstance() !== instance) return;
+
+      var craftMod = getCraftMod();
+      if (!craftMod) return;
+
+      state._lastPasteEventAt = Date.now();
+      if (state._pendingPasteTimer) {
+        clearTimeout(state._pendingPasteTimer);
+        state._pendingPasteTimer = null;
+      }
+
+      var wp = { x: 0, y: 0 };
+      if (typeof state.lastPointerClientX === 'number' && typeof state.lastPointerClientY === 'number') {
+        wp = viewportMod.screenToWorld(state, state.lastPointerClientX, state.lastPointerClientY);
+      } else if (state.viewport && typeof state.viewport.getBoundingClientRect === 'function') {
+        var r = state.viewport.getBoundingClientRect();
+        wp = viewportMod.screenToWorld(state, r.left + r.width / 2, r.top + r.height / 2);
+      }
+
+      var cd = event.clipboardData || (typeof window !== 'undefined' ? window.clipboardData : null);
+      if (cd && cd.items) {
+        for (var ii = 0; ii < cd.items.length; ii++) {
+          var item = cd.items[ii];
+          if (item && item.type && item.type.indexOf('image/') === 0 && typeof item.getAsFile === 'function') {
+            var file = item.getAsFile();
+            if (file && typeof FileReader !== 'undefined') {
+              event.preventDefault();
+              (function (imgFile, pos) {
+                var createFallbackDataUrl = function () {
+                  var reader = new FileReader();
+                  reader.onload = function () {
+                    var dataUrl = String(reader.result || '');
+                    if (!dataUrl) return;
+                    var newId = stateMod.makeId('image');
+                    var snapped = snapNodeCoords(pos.x - 140, pos.y - 90);
+                    state.nodes.push(stateMod.normalizeNode({
+                      id: newId,
+                      title: imgFile.name || 'Pasted Image',
+                      storage: 'ephemeral',
+                      nodeType: 'image',
+                      imageSrc: dataUrl,
+                      markdown: '',
+                      x: snapped.x,
+                      y: snapped.y,
+                      width: 280,
+                    }));
+                    clearMultiSelection();
+                    selectNode(newId);
+                    commitMutation('Pasted image card');
+                  };
+                  reader.readAsDataURL(imgFile);
+                };
+                var vMod = getVocabMod();
+                if (vMod && typeof vMod.uploadAttachment === 'function') {
+                  vMod.uploadAttachment(imgFile, { filename: imgFile.name || 'pasted-image.png' })
+                    .then(function (saved) {
+                      var snapped = snapNodeCoords(pos.x - 140, pos.y - 90);
+                      createImageCard({
+                        attachmentId: saved.attachmentId,
+                        mimeType: saved.mimeType,
+                        imageSrc: saved.url,
+                        file: saved.filename,
+                        fileSize: saved.sizeBytes,
+                        title: saved.filename,
+                        x: snapped.x,
+                        y: snapped.y,
+                      });
+                    })
+                    .catch(createFallbackDataUrl);
+                } else {
+                  createFallbackDataUrl();
+                }
+              })(file, wp);
+              return;
+            }
+          }
+        }
+      }
+
+      var text = cd && typeof cd.getData === 'function' ? cd.getData('text/plain') : '';
+      event.preventDefault();
+      craftMod.pasteFromClipboard(state, stateMod, buildCraftCtx(), { text: text, worldPos: wp });
+    }
+
     function bindEvents() {
       var opt = { signal: signal };
       var captureOpt = { capture: true, signal: signal };
@@ -4555,6 +5703,7 @@
       viewport.addEventListener('wheel', onWheel, { passive: false, signal: signal });
       viewport.addEventListener('pointerdown', onPointerDown, opt);
       viewport.addEventListener('dblclick', onViewportDblClick, opt);
+      viewport.addEventListener('contextmenu', onContextMenu, opt);
       viewport.addEventListener('scroll', resetViewportScroll, opt);
       viewport.addEventListener('focusin', resetViewportScroll, opt);
       rootEl.addEventListener('scroll', resetViewportScroll, opt);
@@ -4574,7 +5723,14 @@
       document.addEventListener('drop', onDrop, captureOpt);
       document.addEventListener('dragend', onDragEnd, captureOpt);
       document.addEventListener('keydown', onKeyDown, opt);
+      document.addEventListener('paste', onPaste, opt);
       document.addEventListener('sempkm:event-undone', onBackendEventUndone, opt);
+      document.addEventListener('sempkm:canvas-shelf-changed', function () {
+        var craftMod = getCraftMod();
+        if (craftMod && state.shelfOpen && typeof craftMod.renderShelfDrawer === 'function') {
+          craftMod.renderShelfDrawer(state, buildCraftCtx());
+        }
+      }, opt);
 
       // Session dropdown change
       var select = state.hostEl.querySelector('[data-role="session-select"]')
@@ -4616,6 +5772,20 @@
       state.mounted = false;
       closeWikilinkDropdown();
       dismissActiveCanvasPopover();
+      var craftMod = getCraftMod();
+      if (craftMod && typeof craftMod.closeFindBar === 'function') craftMod.closeFindBar(state);
+      if (state._pendingPasteTimer) {
+        clearTimeout(state._pendingPasteTimer);
+        state._pendingPasteTimer = null;
+      }
+      if (state.edgeLabelPopover && state.edgeLabelPopover.parentNode) {
+        state.edgeLabelPopover.parentNode.removeChild(state.edgeLabelPopover);
+        state.edgeLabelPopover = null;
+      }
+      if (state.cullingRafId !== null && typeof state.cullingRafId !== 'undefined') {
+        try { cancelAnimationFrame(state.cullingRafId); } catch (_) {}
+        state.cullingRafId = null;
+      }
       state.editingNodeId = null;
       stateMod.cancelAutoSave(state);
       edgesMod.cancelEdgeUpdate(state);
@@ -4635,6 +5805,7 @@
       state.nodeElements.clear();
       state.embedElements.clear();
       if (state.selectedNodeIds) state.selectedNodeIds.clear();
+      if (state.selectedEdgeIds) state.selectedEdgeIds.clear();
       state.viewport = null;
       state.framesLayer = null;
       state.layer = null;
@@ -4644,6 +5815,7 @@
       state.svgEl = null;
       state.svgWorldG = null;
       state.svgPreviewG = null;
+      state.svgGuidesG = null;
     }
 
     // Boot instance
@@ -4654,6 +5826,20 @@
     viewportMod.updateZoomLabel(state);
     bindEvents();
     state.mounted = true;
+
+    var bootCraftMod = getCraftMod();
+    if (bootCraftMod) {
+      if (typeof bootCraftMod.ensureCraftToolbarControls === 'function') {
+        bootCraftMod.ensureCraftToolbarControls(state, stateMod, buildCraftCtx());
+      }
+      if (typeof bootCraftMod.loadShelfFromBackend === 'function') {
+        bootCraftMod.loadShelfFromBackend(state);
+      }
+    }
+    var bootVocabMod = getVocabMod();
+    if (bootVocabMod && typeof bootVocabMod.ensureVocabToolbarControls === 'function') {
+      bootVocabMod.ensureVocabToolbarControls(state, buildVocabCtx());
+    }
 
     // Render any toolbar Lucide icons cleanly
     if (typeof window !== 'undefined' && window.lucide && typeof window.lucide.createIcons === 'function') {
@@ -4695,6 +5881,44 @@
       saveInlineEdit: saveInlineEdit,
       createDraft: function (opts) { notifyActive(); return createDraftNode(opts); },
       createSticky: function (opts) { notifyActive(); return createStickyNode(opts); },
+      createShape: function (opts) { notifyActive(); return createShapeCard(opts); },
+      createTextNode: function (opts) { notifyActive(); return createBareTextCard(opts); },
+      createLinkNode: function (opts) { notifyActive(); return createLinkCard(opts); },
+      createFileNode: function (opts) { notifyActive(); return createFileCard(opts); },
+      createImageNode: function (opts) { notifyActive(); return createImageCard(opts); },
+      pasteMermaid: function (text, opts) {
+        notifyActive();
+        var vm = getVocabMod();
+        if (!vm || typeof vm.importMermaidToCanvas !== 'function') return null;
+        var res = vm.importMermaidToCanvas(state, text, Object.assign({ stateMod: stateMod }, opts || {}));
+        if (res && res.nodes && res.nodes.length > 0) {
+          commitMutation('Imported Mermaid diagram (' + res.nodes.length + ' shapes)');
+        }
+        return res;
+      },
+      exportSvg: function (opts) {
+        notifyActive();
+        var vm = getVocabMod();
+        return (vm && typeof vm.exportSvg === 'function') ? vm.exportSvg(state, opts) : '';
+      },
+      exportPng: function (opts) {
+        notifyActive();
+        var vm = getVocabMod();
+        return (vm && typeof vm.exportPng === 'function') ? vm.exportPng(state, opts) : Promise.resolve(false);
+      },
+      copyAsPng: function (opts) {
+        notifyActive();
+        var vm = getVocabMod();
+        return (vm && typeof vm.copyAsPng === 'function') ? vm.copyAsPng(state, opts) : Promise.resolve(false);
+      },
+      getProtoShapes: function () {
+        var vm = getVocabMod();
+        return (vm && typeof vm.fetchProtoShapes === 'function') ? vm.fetchProtoShapes() : Promise.resolve([]);
+      },
+      upgradeAnnotationEdge: function (edgeId, screenX, screenY) {
+        notifyActive();
+        return upgradeAnnotationEdge(edgeId, screenX, screenY);
+      },
       createAiConvo: function (opts) { notifyActive(); return createAiConvoNode(opts); },
       createPortal: function (opts) { notifyActive(); return createPortalNode(opts); },
       exportJsonCanvas: function () { notifyActive(); return exportJsonCanvas(); },
@@ -4708,6 +5932,49 @@
       setLodTier: function (tier) { notifyActive(); setLodTier(tier); },
       toggleMinimap: function () { notifyActive(); toggleMinimap(); },
       openSlashPalette: function (sx, sy) { notifyActive(); openSlashPaletteAt(sx, sy); },
+      selectAll: function () { notifyActive(); var m = getCraftMod(); if (m && m.selectAllNodes) m.selectAllNodes(state, buildCraftCtx()); },
+      copySelection: function () { notifyActive(); var m = getCraftMod(); if (m && m.copySelection) return m.copySelection(state, stateMod, buildCraftCtx()); return 0; },
+      cutSelection: function () { notifyActive(); var m = getCraftMod(); if (m && m.cutSelection) return m.cutSelection(state, stateMod, buildCraftCtx()); return 0; },
+      paste: function (opts) { notifyActive(); var m = getCraftMod(); if (m && m.pasteFromClipboard) return m.pasteFromClipboard(state, stateMod, buildCraftCtx(), opts || {}); return []; },
+      duplicateSelection: function (opts) { notifyActive(); var m = getCraftMod(); if (m && m.duplicateSelection) return m.duplicateSelection(state, stateMod, buildCraftCtx(), opts); return []; },
+      toggleShelf: function () { notifyActive(); var m = getCraftMod(); if (m && m.toggleShelfDrawer) m.toggleShelfDrawer(state, buildCraftCtx()); },
+      stageToShelf: function () { notifyActive(); var m = getCraftMod(); if (m && m.stageSelectedToShelf) return m.stageSelectedToShelf(state, stateMod, buildCraftCtx()); return 0; },
+      placeFromShelf: function (shelfId, worldPos, wy) {
+        notifyActive();
+        var m = getCraftMod();
+        var pos = (typeof worldPos === 'number' && typeof wy === 'number') ? { x: worldPos, y: wy } : worldPos;
+        if (m && m.placeFromShelf) return m.placeFromShelf(state, stateMod, shelfId, buildCraftCtx(), pos);
+        return null;
+      },
+      getShelfItems: function () { var m = getCraftMod(); return (m && m.readShelfFromStorage) ? m.readShelfFromStorage() : []; },
+      alignSelection: function (mode) { notifyActive(); var m = getCraftMod(); if (m && m.alignSelection) return m.alignSelection(state, stateMod, mode, buildCraftCtx()); return false; },
+      distributeSelection: function (axis) { notifyActive(); var m = getCraftMod(); if (m && m.distributeSelection) return m.distributeSelection(state, stateMod, axis, buildCraftCtx()); return false; },
+      tidySelection: function () { notifyActive(); var m = getCraftMod(); if (m && m.tidySelection) return m.tidySelection(state, stateMod, buildCraftCtx()); return false; },
+      changeZIndex: function (op) { notifyActive(); var m = getCraftMod(); if (m && m.changeZIndex) return m.changeZIndex(state, stateMod, op, buildCraftCtx()); return false; },
+      toggleLockSelection: function (locked) { notifyActive(); var m = getCraftMod(); if (m && m.toggleLockSelection) return m.toggleLockSelection(state, stateMod, buildCraftCtx(), locked); return false; },
+      groupSelection: function () { notifyActive(); var m = getCraftMod(); if (m && m.groupSelection) return m.groupSelection(state, stateMod, buildCraftCtx()); return null; },
+      ungroupSelection: function () { notifyActive(); var m = getCraftMod(); if (m && m.ungroupSelection) return m.ungroupSelection(state, stateMod, buildCraftCtx()); return false; },
+      openArrangeMenu: function (anchorEl) { notifyActive(); var m = getCraftMod(); if (m && m.openArrangeMenu) m.openArrangeMenu(state, stateMod, anchorEl, buildCraftCtx()); },
+      toggleFind: function () { notifyActive(); var m = getCraftMod(); if (m && m.toggleFindBar) m.toggleFindBar(state, stateMod, buildCraftCtx()); },
+      openFind: function () { notifyActive(); var m = getCraftMod(); if (m && m.openFindBar) m.openFindBar(state, stateMod, buildCraftCtx()); },
+      zoomToSelection: function () { notifyActive(); var m = getCraftMod(); if (m && m.zoomToSelection) return m.zoomToSelection(state, stateMod, buildCraftCtx()); return false; },
+      toggleOutline: function () { notifyActive(); var m = getCraftMod(); if (m && m.toggleOutlinePanel) m.toggleOutlinePanel(state, stateMod, buildCraftCtx()); },
+      selectEdge: selectEdge,
+      hideEdgeOnCanvas: function (edgeOrId) {
+        notifyActive();
+        var m = getCraftMod();
+        var target = typeof edgeOrId === 'string' ? findEdgeById(edgeOrId) : edgeOrId;
+        if (m && m.hideEdgeOnCanvas && target) return m.hideEdgeOnCanvas(state, stateMod, target, buildCraftCtx());
+        return false;
+      },
+      deleteEdgeFromGraph: function (edgeOrId) {
+        notifyActive();
+        var m = getCraftMod();
+        var target = typeof edgeOrId === 'string' ? findEdgeById(edgeOrId) : edgeOrId;
+        if (m && m.deleteEdgeFromGraph && target) return m.deleteEdgeFromGraph(state, stateMod, target, buildCraftCtx());
+        return Promise.resolve(false);
+      },
+      getCullingStats: function () { return state.cullingStats || { totalNodes: state.nodes.length, visibleNodes: state.nodes.length, culledNodes: 0, totalEdges: state.edges.length, visibleEdges: state.edges.length }; },
       destroy: destroy,
       unmount: destroy,
     };

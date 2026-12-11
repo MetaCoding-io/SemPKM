@@ -216,6 +216,9 @@ def sanitize_canvas_op(raw_text: str) -> dict[str, Any] | None:
             tgt = str(edge.get("to") or edge.get("target") or "").strip()[:48]
             if not src or not tgt or src == tgt:
                 continue
+            src_lower = src.lower()
+            if src_lower in ("root", "convo"):
+                src = src_lower
             if tgt not in valid_temp_ids:
                 continue
             if src not in valid_temp_ids and src not in ("root", "convo"):

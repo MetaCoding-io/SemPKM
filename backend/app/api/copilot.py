@@ -295,6 +295,31 @@ def _detect_create_object_blocks(accumulated: str) -> list[tuple[dict, int, int]
     return blocks
 
 
+def _detect_view_action_blocks(accumulated: str) -> list[tuple[dict, int, int]]:
+    """Detect complete ```json ... ``` blocks with action 'create_view' or 'propose_view'."""
+    blocks: list[tuple[dict, int, int]] = []
+    pos = 0
+    while pos < len(accumulated):
+        open_match = _JSON_FENCE_OPEN.search(accumulated, pos)
+        if not open_match:
+            break
+        content_start = open_match.end()
+        if content_start < len(accumulated) and accumulated[content_start] == "\n":
+            content_start += 1
+        close_match = _FENCE_CLOSE.search(accumulated, content_start)
+        if not close_match:
+            break
+        raw_json = accumulated[content_start:close_match.start()].strip()
+        try:
+            parsed = json.loads(raw_json)
+            if isinstance(parsed, dict) and parsed.get("action") in ("create_view", "propose_view"):
+                blocks.append((parsed, open_match.start(), close_match.end()))
+        except json.JSONDecodeError:
+            pass
+        pos = close_match.end()
+    return blocks
+
+
 # ---------------------------------------------------------------------------
 # SSE helpers
 # ---------------------------------------------------------------------------
@@ -658,6 +683,37 @@ async def copilot_chat(
                                             parsed_obj.get("type", ""),
                                             list(parsed_obj.get("properties", {}).keys()),
                                         )
+
+                                    # Check for create_view / propose_view JSON blocks
+                                    view_blocks = _detect_view_action_blocks(accumulated_content)
+                                    for parsed_view, _vw_start, vw_end in view_blocks:
+                                        if vw_end in emitted_block_ends:
+                                            continue
+                                        emitted_block_ends.add(vw_end)
+                                        try:
+                                            from app.adaptive.router import _get_proposals
+
+                                            prop_svc = _get_proposals(request)
+                                            prop_rec = await prop_svc.create_proposal(
+                                                user_id=user.id,
+                                                prompt=str(parsed_view.get("prompt") or user_message_content or ""),
+                                                spec=parsed_view.get("view") or parsed_view.get("spec"),
+                                                target_class=parsed_view.get("target_class"),
+                                                renderer_type=parsed_view.get("renderer_type"),
+                                                group_by=parsed_view.get("group_by"),
+                                                label=parsed_view.get("label"),
+                                                conversation_id=str(conversation_id) if conversation_id else None,
+                                            )
+                                            yield _sse_event(
+                                                json.dumps(prop_rec.to_dict()),
+                                                event="propose_view",
+                                            )
+                                        except Exception as view_exc:
+                                            logger.warning(
+                                                "copilot.chat.propose_view_error: %s",
+                                                str(view_exc),
+                                                exc_info=True,
+                                            )
                             except (json.JSONDecodeError, IndexError, KeyError):
                                 pass  # Not all lines are parseable JSON chunks
 

@@ -57,6 +57,8 @@ Inspect the **Parallel Execution Lanes** table in `.meta/MANAGER.md` (or click t
 | `vfs-sync` | `backend/app/vfs/` |
 | `agents-ai` | MCP server, PROV-O alignment, agent runtime, AI Copilot |
 | `docs-hygiene` | `docs/guide/`, `TOUR.md`, `.gsd/QUEUE.md`, branch triage |
+| `beta-community` | Beta doc annotations feedback loop, user onboarding/research, `.marketing/` discovery & community |
+| `cloud-readiness` | `Dockerfile.cloud` / packaging, GHCR image publishing, `AppManager` path sandbox & venv dedup, Cloud SSO & idle SSE hooks |
 
 **Dispatch rule:** Pick up to 2–4 items in **disjoint free lanes** (never assign two concurrent worktrees to the same lane).
 
@@ -134,3 +136,14 @@ Then land and close out:
    git commit -m "chore(planning): close #<N> and refresh manager dashboard"
    git push origin develop
    ```
+
+---
+
+## Step 6 — Cutting a Versioned Production Release & GitHub Release
+
+Release promotion is declarative via `.meta/release.json` (`bump`: `patch|minor|major`, optional `target_version`: `X.Y.Z`) and automated via GitHub Actions on `develop` -> `main` Pull Requests:
+
+1. **Declare bump intent as waves land on `develop`:** Run `python3 scripts/prepare_release.py --set-bump minor` when feature waves merge, or `--set-version 3.0.0` for major milestones (`v3.0.0` reserved for Spatial Canvas v3.0 + Self-Adapting UI).
+2. **Open PR `develop` → `main`:** `.github/workflows/prepare-release.yml` applies `scripts/prepare_release.py --apply` (`backend/app/_version.py`, `backend/pyproject.toml`, `backend/uv.lock`, resets `.meta/release.json`, updates `.meta/backlog.json` & `.meta/MANAGER.md`), runs verification checks, commits `chore(release): prepare vX.Y.Z` to `develop`, and posts a sticky preview comment.
+3. **Merge PR into `main`:** `.github/workflows/publish-release.yml` automatically creates annotated tag `vX.Y.Z` and publishes the GitHub Release (`gh release create --generate-notes`).
+4. **Post-release sync on `develop`:** Update `.meta/backlog.json` `release.last_git_tag` & `github_releases_published`, run `python3 scripts/render_backlog.py`, and commit on `develop`.

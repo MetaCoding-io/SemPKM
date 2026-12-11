@@ -156,6 +156,27 @@ only changes what you see, not how the application behaves.
 
 ---
 
+## Model-Bundled Personas & Home Dashboards
+
+Mental Models can declare bundled personas alongside their ontology, shapes, and
+TBox dashboards using `entrypoints.personas` in `manifest.yaml` (for example,
+`personas/personas.json`). Each entry specifies a persona `name`, optional
+`explorer_mode`, optional `layout` / `sidebar_positions`, and an optional
+`home_dashboard_name` (or `home_dashboard_id`):
+
+- When the model is installed or its artifacts are refreshed, SemPKM idempotently
+  upserts each bundled persona tagged with `"source_model": "<modelId>"` inside
+  its persisted metadata and resolves `home_dashboard_name` to the created TBox
+  dashboard UUID (`home_dashboard_id`).
+- Switching to a persona with a `home_dashboard_id` (or booting into one as your
+  active persona) automatically opens or focuses that dashboard tab alongside its
+  saved Dockview layout.
+- Saving workspace state (`Save` button or `beforeunload` beacon) preserves
+  `home_dashboard_id` and `source_model` across layout saves, and uninstalling
+  the Mental Model removes its model-bundled personas cleanly.
+
+---
+
 ---
 
 **Previous:** [Chapter 31: RSS Reader](31-rss-reader.md) | **Next:** [Chapter 33: API Surface](33-api-surface.md)

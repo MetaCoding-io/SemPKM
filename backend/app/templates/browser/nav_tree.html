@@ -1,13 +1,104 @@
-{# Navigation tree: type nodes with lazy-loaded object children.
-   Rendered as part of the workspace left pane. Can also be loaded
-   as an htmx partial for tree refresh.
+{# Navigation tree: Capture Inbox triage section + type nodes with lazy-loaded object children.
+   Rendered as part of the workspace left pane. Also supports ``inbox_only=True``
+   for /browser/inbox htmx refreshes.
 
    Context:
      types: list of dicts with 'iri' and 'label' keys
      type_icons: dict of type_iri -> {icon, color, size}
+     inbox_only: optional bool to render only the inner inbox list
+     inbox_count: optional int count of untriaged inbox captures
+     inbox_items: optional list of untriaged capture dicts
 #}
+{% if inbox_only | default(false) %}
+<div class="explorer-inbox-items" data-inbox-list data-inbox-count="{{ inbox_count | default(0) }}">
+  {% if inbox_items %}
+  {% for item in inbox_items %}
+  <div class="tree-leaf explorer-inbox-item"
+       data-testid="explorer-inbox-item"
+       data-iri="{{ item.iri }}"
+       data-label="{{ item.title }}"
+       data-action="tree-leaf-click">
+    <span class="explorer-inbox-item-icon" style="--type-color: {{ item.typeColor }};">
+      <i data-lucide="{{ item.typeIcon }}" class="tree-leaf-icon"></i>
+    </span>
+    <span class="tree-leaf-label" title="{{ item.title }} ({{ item.typeLabel }})">{{ item.title }}</span>
+    <button type="button"
+            class="explorer-inbox-triage-btn"
+            data-action="inbox-triage"
+            data-stop-propagation="true"
+            data-inbox-action="triage"
+            data-inbox-iri="{{ item.iri }}"
+            data-inbox-title="{{ item.title }}"
+            data-testid="explorer-inbox-triage-btn"
+            title="Mark Triaged"
+            aria-label="Mark {{ item.title }} as triaged">
+      <i data-lucide="check"></i>
+    </button>
+  </div>
+  {% endfor %}
+  {% else %}
+  <div class="tree-empty explorer-inbox-empty" data-testid="explorer-inbox-empty">Inbox clear</div>
+  {% endif %}
+</div>
+{% else %}
+{% set nav_inbox_count = inbox_count | default(0) %}
+<div class="explorer-inbox-section expanded" id="explorer-inbox-section" data-testid="explorer-inbox-section">
+  <div class="explorer-inbox-header"
+       role="button"
+       tabindex="0"
+       aria-expanded="true"
+       data-action="toggle-parent-class"
+       data-aria-mode="normal">
+    <span class="tree-toggle">&#9656;</span>
+    <i data-lucide="inbox" class="explorer-inbox-icon"></i>
+    <span class="explorer-inbox-title">INBOX</span>
+    <span class="explorer-inbox-badge"
+          id="explorer-inbox-badge"
+          data-testid="explorer-inbox-badge"{% if nav_inbox_count <= 0 %} hidden{% endif %}>{{ nav_inbox_count }}</span>
+  </div>
+  <div class="explorer-inbox-body"
+       id="explorer-inbox-body"
+       hx-get="/browser/inbox"
+       hx-trigger="load, sempkm:inbox-updated from:document, sempkm:command-executed from:document, sempkm:event-undone from:document"
+       hx-swap="innerHTML">
+    {% if inbox_items is defined %}
+    <div class="explorer-inbox-items" data-inbox-list data-inbox-count="{{ nav_inbox_count }}">
+      {% if inbox_items %}
+      {% for item in inbox_items %}
+      <div class="tree-leaf explorer-inbox-item"
+           data-testid="explorer-inbox-item"
+           data-iri="{{ item.iri }}"
+           data-label="{{ item.title }}"
+           data-action="tree-leaf-click">
+        <span class="explorer-inbox-item-icon" style="--type-color: {{ item.typeColor }};">
+          <i data-lucide="{{ item.typeIcon }}" class="tree-leaf-icon"></i>
+        </span>
+        <span class="tree-leaf-label" title="{{ item.title }} ({{ item.typeLabel }})">{{ item.title }}</span>
+        <button type="button"
+                class="explorer-inbox-triage-btn"
+                data-action="inbox-triage"
+                data-stop-propagation="true"
+                data-inbox-action="triage"
+                data-inbox-iri="{{ item.iri }}"
+                data-inbox-title="{{ item.title }}"
+                data-testid="explorer-inbox-triage-btn"
+                title="Mark Triaged"
+                aria-label="Mark {{ item.title }} as triaged">
+          <i data-lucide="check"></i>
+        </button>
+      </div>
+      {% endfor %}
+      {% else %}
+      <div class="tree-empty explorer-inbox-empty" data-testid="explorer-inbox-empty">Inbox clear</div>
+      {% endif %}
+    </div>
+    {% else %}
+    <div class="tree-empty explorer-inbox-empty">Loading inbox...</div>
+    {% endif %}
+  </div>
+</div>
 {% if types %}
-{% for type in types %}
+{% macro _render_type_node(type) -%}
 {% set type_icon = type_icons.get(type.iri, {'icon': 'circle', 'color': 'var(--color-text-faint)', 'size': 16}) if type_icons else {'icon': 'circle', 'color': 'var(--color-text-faint)', 'size': 16} %}
 {% set safe_id = type.iri | replace(':', '_') | replace('/', '_') | replace('#', '_') | replace('.', '_') %}
 <div class="tree-node" data-type-iri="{{ type.iri }}" data-testid="nav-section"
@@ -20,9 +111,38 @@
        class="tree-node-icon"
        style="color: {{ type_icon.color }}; width: {{ type_icon.size or 16 }}px; height: {{ type_icon.size or 16 }}px; flex-shrink: 0;"></i>
     <span class="tree-label">{{ type.label }}</span>
+    {% if type.count is defined %}
+    <span class="tree-count-badge{% if type.count == 0 %} tree-count-badge--zero{% endif %}" data-testid="type-count-badge">{{ type.count }}</span>
+    {% endif %}
 </div>
 <div id="children-{{ safe_id }}" class="tree-children"></div>
-{% endfor %}
+{%- endmacro %}
+{% set has_counts = (types | selectattr('count', 'defined') | list | length) == (types | length) %}
+{% if has_counts %}
+  {% set populated_types = types | selectattr('count', 'greaterthan', 0) | list %}
+  {% set empty_types = types | selectattr('count', 'equalto', 0) | list %}
+  {% for type in populated_types %}
+    {{ _render_type_node(type) }}
+  {% endfor %}
+  {% if empty_types %}
+  <details class="explorer-more-types" data-testid="more-types-disclosure">
+    <summary class="explorer-more-types-summary">
+      <span class="tree-toggle">&#9656;</span>
+      <span>More types ({{ empty_types | length }})</span>
+    </summary>
+    <div class="explorer-more-types-list">
+      {% for type in empty_types %}
+        {{ _render_type_node(type) }}
+      {% endfor %}
+    </div>
+  </details>
+  {% endif %}
+{% else %}
+  {% for type in types %}
+    {{ _render_type_node(type) }}
+  {% endfor %}
+{% endif %}
 {% else %}
 <div class="tree-empty">No models installed</div>
+{% endif %}
 {% endif %}

@@ -26,7 +26,8 @@ from app.services.shapes import ShapesService
 from app.sparql.query_service import QueryService
 from app.browser._helpers import get_hidden_types, get_icon_service
 from app.sparql.builder import safe_iri
-from app.views.service import ViewSpec, ViewSpecService, extract_scope_where_body, inject_values_binding
+from app.sparql.query_service import substitute_bindings
+from app.views.service import ViewSpec, ViewSpecService, apply_view_bindings, extract_scope_where_body, inject_values_binding
 from app.triplestore.client import TriplestoreClient
 from app.validation.queue import AsyncValidationQueue
 from app.services.webhooks import WebhookService
@@ -171,6 +172,64 @@ def _group_specs_by_type(specs: list[ViewSpec], labels: dict[str, str]) -> list[
 
     groups.sort(key=lambda g: g["type_label"])
     return groups
+
+
+def _validate_opt_iri(raw: str) -> str:
+    """Validate an optional IRI query parameter via safe_iri(), returning '' if empty."""
+    val = raw.strip() if isinstance(raw, str) else ""
+    if not val:
+        return ""
+    safe_iri(val)
+    return val
+
+
+def _combine_scope_with_lens(
+    scope_filter_text: str | None,
+    lens_iri: str,
+    subject_var: str = "?s",
+) -> str | None:
+    """Combine an optional scope_filter WHERE body with dcterms:isPartOf* lens scoping."""
+    if not lens_iri:
+        return scope_filter_text
+    lens_clause = f"{subject_var} <http://purl.org/dc/terms/isPartOf>* {safe_iri(lens_iri)} ."
+    if scope_filter_text:
+        return f"{scope_filter_text}\n  {lens_clause}"
+    return lens_clause
+
+
+def _build_pag_extra(
+    *,
+    type_iri: str = "",
+    scope_query: str = "",
+    focus: str = "",
+    lens: str = "",
+    context_iri: str = "",
+    context_var: str = "",
+) -> str:
+    """Build &-prefixed query string fragment for pagination & sort links."""
+    parts: list[str] = []
+    if type_iri:
+        parts.append(f"&type={quote(type_iri, safe='')}")
+    if scope_query:
+        parts.append(f"&scope_query={quote(scope_query, safe='')}")
+    if focus:
+        parts.append(f"&focus={quote(focus, safe='')}")
+    if lens:
+        parts.append(f"&lens={quote(lens, safe='')}")
+    if context_iri:
+        parts.append(f"&context_iri={quote(context_iri, safe='')}")
+    if context_var:
+        parts.append(f"&context_var={quote(context_var, safe='')}")
+    return "".join(parts)
+
+
+def _append_url_params(base_url: str, **params: str) -> str:
+    """Append non-empty query parameters to a URL."""
+    qs = "&".join(f"{k}={quote(v, safe='')}" for k, v in params.items() if v)
+    if not qs:
+        return base_url
+    sep = "&" if "?" in base_url else "?"
+    return f"{base_url}{sep}{qs}"
 
 
 @router.get("/available")
@@ -353,6 +412,8 @@ async def generic_view(
     selected: str = Query(default=""),
     density: str = Query(default="title"),
     embed: int = Query(default=0),
+    focus: str = Query(default=""),
+    lens: str = Query(default=""),
     user: User = Depends(get_current_user),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
     label_service: LabelService = Depends(get_label_service),
@@ -381,7 +442,7 @@ async def generic_view(
     templates = request.app.state.templates
     type_iri = type if type else None
 
-    # Validate type IRI early to reject injection payloads with 400
+    # Validate type, focus, and lens IRIs early to reject injection payloads with 400
     if type_iri:
         try:
             safe_iri(type_iri)
@@ -392,19 +453,42 @@ async def generic_view(
                 status_code=400,
             )
 
+    try:
+        focus_iri = _validate_opt_iri(focus)
+        lens_iri = _validate_opt_iri(lens)
+    except ValueError:
+        logger.warning("generic_view: rejected invalid focus/lens IRI")
+        return HTMLResponse(
+            content='<div class="editor-empty"><p>Invalid focus or lens IRI</p></div>',
+            status_code=400,
+        )
+
     # Resolve scope_query (user UUID or model query slug) to a WHERE body filter
     scope_filter_text: str | None = None
     if scope_query:
         try:
             saved = await query_service.resolve_query(scope_query, user.id)
             if saved:
-                scope_filter_text = extract_scope_where_body(saved.query_text)
+                q_text = saved.query_text
+                bindings: dict[str, str] = {}
+                if focus_iri:
+                    bindings["focus"] = focus_iri
+                if lens_iri:
+                    bindings["lens"] = lens_iri
+                if bindings:
+                    try:
+                        q_text = substitute_bindings(q_text, bindings)
+                    except ValueError:
+                        pass
+                scope_filter_text = extract_scope_where_body(q_text)
                 if not scope_filter_text:
                     logger.warning("generic_view: scope_query=%s WHERE body extraction failed", scope_query)
             else:
                 logger.warning("generic_view: scope_query=%s not found — rendering unfiltered", scope_query)
         except Exception:
             logger.warning("generic_view: failed resolving scope_query=%s — rendering unfiltered", scope_query, exc_info=True)
+
+    scope_filter_text = _combine_scope_with_lens(scope_filter_text, lens_iri)
 
     # Fetch saved queries for the scope dropdown
     user_saved_queries = await query_service.list_user_queries(user.id)
@@ -429,12 +513,13 @@ async def generic_view(
     # Build pagination base URL for this generic view
     pagination_base_url = f"/browser/views/generic/{renderer}"
 
-    # pag_extra carries the type param (and other non-standard params) via & separator
-    pag_extra = ""
-    if type_iri:
-        pag_extra = f"&type={quote(type_iri, safe='')}"
-    if scope_query:
-        pag_extra += f"&scope_query={quote(scope_query, safe='')}"
+    # pag_extra carries type, scope_query, focus, and lens via & separator
+    pag_extra = _build_pag_extra(
+        type_iri=type_iri or "",
+        scope_query=scope_query,
+        focus=focus_iri,
+        lens=lens_iri,
+    )
 
     # Resolve type label if type is specified
     type_label = "All Objects"
@@ -562,18 +647,17 @@ async def generic_view(
     elif renderer == "graph":
         # For graph: execute and render graph container
         result = _apply_icon_colors(
-            request, await view_spec_service.execute_graph_query(spec),
+            request, await view_spec_service.execute_graph_query(spec, focus_iri=focus_iri or None),
         )
 
         # Build the data URL for the generic graph endpoint
-        graph_data_url = f"/browser/views/generic/graph/data"
-        graph_data_params = []
-        if type_iri:
-            graph_data_params.append(f"type={quote(type_iri, safe='')}")
-        if scope_query:
-            graph_data_params.append(f"scope_query={quote(scope_query, safe='')}")
-        if graph_data_params:
-            graph_data_url += "?" + "&".join(graph_data_params)
+        graph_data_url = _append_url_params(
+            "/browser/views/generic/graph/data",
+            type=type_iri or "",
+            scope_query=scope_query,
+            focus=focus_iri,
+            lens=lens_iri,
+        )
 
         is_research = _has_research_context(
             type_iri=type_iri, spec_iri=spec.spec_iri, result=result,
@@ -619,16 +703,15 @@ async def generic_view(
 
     elif renderer == "graph-3d":
         # For 3D graph: execute the same CONSTRUCT query, hand off to WebGL template
-        result = await view_spec_service.execute_graph_query(spec)
+        result = await view_spec_service.execute_graph_query(spec, focus_iri=focus_iri or None)
 
-        graph_data_url = f"/browser/views/generic/graph-3d/data"
-        graph_data_params = []
-        if type_iri:
-            graph_data_params.append(f"type={quote(type_iri, safe='')}")
-        if scope_query:
-            graph_data_params.append(f"scope_query={quote(scope_query, safe='')}")
-        if graph_data_params:
-            graph_data_url += "?" + "&".join(graph_data_params)
+        graph_data_url = _append_url_params(
+            "/browser/views/generic/graph-3d/data",
+            type=type_iri or "",
+            scope_query=scope_query,
+            focus=focus_iri,
+            lens=lens_iri,
+        )
 
         context = {
             "request": request,
@@ -666,9 +749,12 @@ async def generic_view(
             # No type selected → use merged mode (Events + Tasks combined)
             logger.info("generic_view: renderer=calendar no type → merged mode")
 
-            calendar_data_url = "/browser/views/generic/calendar/data?merged=true"
-            if scope_query:
-                calendar_data_url += f"&scope_query={quote(scope_query, safe='')}"
+            calendar_data_url = _append_url_params(
+                "/browser/views/generic/calendar/data?merged=true",
+                scope_query=scope_query,
+                focus=focus_iri,
+                lens=lens_iri,
+            )
 
             context = {
                 "request": request,
@@ -727,14 +813,13 @@ async def generic_view(
         )
 
         # Build the data URL for the calendar JSON endpoint
-        calendar_data_url = f"/browser/views/generic/calendar/data"
-        calendar_data_params = []
-        if type_iri:
-            calendar_data_params.append(f"type={quote(type_iri, safe='')}")
-        if scope_query:
-            calendar_data_params.append(f"scope_query={quote(scope_query, safe='')}")
-        if calendar_data_params:
-            calendar_data_url += "?" + "&".join(calendar_data_params)
+        calendar_data_url = _append_url_params(
+            "/browser/views/generic/calendar/data",
+            type=type_iri or "",
+            scope_query=scope_query,
+            focus=focus_iri,
+            lens=lens_iri,
+        )
 
         context = {
             "request": request,
@@ -822,14 +907,13 @@ async def generic_view(
         )
 
         # Build the data URL for the map JSON endpoint
-        map_data_url = "/browser/views/generic/map/data"
-        map_data_params = []
-        if type_iri:
-            map_data_params.append(f"type={quote(type_iri, safe='')}")
-        if scope_query:
-            map_data_params.append(f"scope_query={quote(scope_query, safe='')}")
-        if map_data_params:
-            map_data_url += "?" + "&".join(map_data_params)
+        map_data_url = _append_url_params(
+            "/browser/views/generic/map/data",
+            type=type_iri or "",
+            scope_query=scope_query,
+            focus=focus_iri,
+            lens=lens_iri,
+        )
 
         context = {
             "request": request,
@@ -918,14 +1002,13 @@ async def generic_view(
         )
 
         # Build the data URL for the timeline JSON endpoint
-        timeline_data_url = "/browser/views/generic/timeline/data"
-        timeline_data_params = []
-        if type_iri:
-            timeline_data_params.append(f"type={quote(type_iri, safe='')}")
-        if scope_query:
-            timeline_data_params.append(f"scope_query={quote(scope_query, safe='')}")
-        if timeline_data_params:
-            timeline_data_url += "?" + "&".join(timeline_data_params)
+        timeline_data_url = _append_url_params(
+            "/browser/views/generic/timeline/data",
+            type=type_iri or "",
+            scope_query=scope_query,
+            focus=focus_iri,
+            lens=lens_iri,
+        )
 
         context = {
             "request": request,
@@ -1018,14 +1101,13 @@ async def generic_view(
         )
 
         # Build the data URL for the quadrant JSON endpoint
-        quadrant_data_url = "/browser/views/generic/quadrant/data"
-        quadrant_data_params = []
-        if type_iri:
-            quadrant_data_params.append(f"type={quote(type_iri, safe='')}")
-        if scope_query:
-            quadrant_data_params.append(f"scope_query={quote(scope_query, safe='')}")
-        if quadrant_data_params:
-            quadrant_data_url += "?" + "&".join(quadrant_data_params)
+        quadrant_data_url = _append_url_params(
+            "/browser/views/generic/quadrant/data",
+            type=type_iri or "",
+            scope_query=scope_query,
+            focus=focus_iri,
+            lens=lens_iri,
+        )
 
         context = {
             "request": request,
@@ -1117,14 +1199,13 @@ async def generic_view(
         )
 
         # Build data URL for the BMC JSON endpoint
-        bmc_data_url = "/browser/views/generic/bmc/data"
-        bmc_data_params = []
-        if type_iri:
-            bmc_data_params.append(f"type={quote(type_iri, safe='')}")
-        if scope_query:
-            bmc_data_params.append(f"scope_query={quote(scope_query, safe='')}")
-        if bmc_data_params:
-            bmc_data_url += "?" + "&".join(bmc_data_params)
+        bmc_data_url = _append_url_params(
+            "/browser/views/generic/bmc/data",
+            type=type_iri or "",
+            scope_query=scope_query,
+            focus=focus_iri,
+            lens=lens_iri,
+        )
 
         context = {
             "request": request,
@@ -1217,14 +1298,13 @@ async def generic_view(
         )
 
         # Build data URL for the OKR JSON endpoint
-        okr_data_url = "/browser/views/generic/okr/data"
-        okr_data_params = []
-        if type_iri:
-            okr_data_params.append(f"type={quote(type_iri, safe='')}")
-        if scope_query:
-            okr_data_params.append(f"scope_query={quote(scope_query, safe='')}")
-        if okr_data_params:
-            okr_data_url += "?" + "&".join(okr_data_params)
+        okr_data_url = _append_url_params(
+            "/browser/views/generic/okr/data",
+            type=type_iri or "",
+            scope_query=scope_query,
+            focus=focus_iri,
+            lens=lens_iri,
+        )
 
         context = {
             "request": request,
@@ -1317,14 +1397,13 @@ async def generic_view(
         )
 
         # Build data URL for the Decision Matrix JSON endpoint
-        dm_data_url = "/browser/views/generic/decision-matrix/data"
-        dm_data_params = []
-        if type_iri:
-            dm_data_params.append(f"type={quote(type_iri, safe='')}")
-        if scope_query:
-            dm_data_params.append(f"scope_query={quote(scope_query, safe='')}")
-        if dm_data_params:
-            dm_data_url += "?" + "&".join(dm_data_params)
+        dm_data_url = _append_url_params(
+            "/browser/views/generic/decision-matrix/data",
+            type=type_iri or "",
+            scope_query=scope_query,
+            focus=focus_iri,
+            lens=lens_iri,
+        )
 
         context = {
             "request": request,
@@ -1491,6 +1570,8 @@ async def generic_view_data(
     type: str = Query(default=""),
     scope_query: str = Query(default=""),
     merged: str = Query(default=""),
+    focus: str = Query(default=""),
+    lens: str = Query(default=""),
     user: User = Depends(get_current_user),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
     query_service: QueryService = Depends(get_query_service),
@@ -1501,14 +1582,14 @@ async def generic_view_data(
     For calendar: detects date fields and returns FullCalendar events.
       When ``merged=true``, queries both Event and Task types and merges.
     For map: detects geo fields and returns marker data with coordinates.
-    Accepts optional scope_query to filter results by saved query.
+    Accepts optional scope_query, focus, and lens to filter results.
     """
     if renderer not in ("graph", "graph-3d", "calendar", "map", "timeline", "quadrant", "bmc", "okr", "decision-matrix"):
         return JSONResponse(content={"error": "Invalid renderer for data endpoint"}, status_code=404)
 
     type_iri = type if type else None
 
-    # Validate type IRI early to reject injection payloads with 400
+    # Validate type, focus, and lens IRIs early to reject injection payloads with 400
     if type_iri:
         try:
             safe_iri(type_iri)
@@ -1516,15 +1597,36 @@ async def generic_view_data(
             logger.warning("generic_view_data: rejected invalid type IRI: %s", type_iri)
             return JSONResponse(content={"error": "Invalid type IRI"}, status_code=400)
 
+    try:
+        focus_iri = _validate_opt_iri(focus)
+        lens_iri = _validate_opt_iri(lens)
+    except ValueError:
+        logger.warning("generic_view_data: rejected invalid focus/lens IRI")
+        return JSONResponse(content={"error": "Invalid focus or lens IRI"}, status_code=400)
+
     # Resolve scope filter if scope_query is set (user UUID or model query slug)
     scope_filter_text: str | None = None
     if scope_query:
         try:
             saved = await query_service.resolve_query(scope_query, user.id)
             if saved:
-                scope_filter_text = extract_scope_where_body(saved.query_text)
+                q_text = saved.query_text
+                bindings: dict[str, str] = {}
+                if focus_iri:
+                    bindings["focus"] = focus_iri
+                if lens_iri:
+                    bindings["lens"] = lens_iri
+                if bindings:
+                    try:
+                        q_text = substitute_bindings(q_text, bindings)
+                    except ValueError:
+                        pass
+                scope_filter_text = extract_scope_where_body(q_text)
         except Exception:
             logger.warning("generic_view_data: failed resolving scope_query=%s", scope_query, exc_info=True)
+
+    dm_subject_var = "?score" if renderer == "decision-matrix" else "?s"
+    scope_filter_text = _combine_scope_with_lens(scope_filter_text, lens_iri, subject_var=dm_subject_var)
 
     if renderer == "calendar":
         # Merged mode: combine events from all known calendar types
@@ -1631,7 +1733,8 @@ async def generic_view_data(
     )
 
     result = _apply_icon_colors(
-        request, await view_spec_service.execute_graph_query(spec),
+        request,
+        await view_spec_service.execute_graph_query(spec, focus_iri=focus_iri or None),
     )
     return JSONResponse(content=result)
 
@@ -1861,6 +1964,8 @@ async def table_view(
     filter: str = Query(default=""),
     context_iri: str = Query(default=""),
     context_var: str = Query(default=""),
+    focus: str = Query(default=""),
+    lens: str = Query(default=""),
     dashboard_mode: int = Query(default=0),
     embed: int = Query(default=0),
     user: User = Depends(get_current_user),
@@ -1880,6 +1985,15 @@ async def table_view(
     templates = request.app.state.templates
     decoded_iri = unquote(spec_iri)
 
+    try:
+        focus_iri = _validate_opt_iri(focus)
+        lens_iri = _validate_opt_iri(lens)
+    except ValueError:
+        return HTMLResponse(
+            content='<div class="editor-empty"><p>Invalid focus or lens IRI.</p></div>',
+            status_code=400,
+        )
+
     spec = await view_spec_service.get_view_spec_by_iri(
         decoded_iri, user_id=user.id,
     )
@@ -1892,12 +2006,11 @@ async def table_view(
     # Use spec's sort default if no sort specified
     effective_sort = sort if sort else spec.sort_default
 
-    # Inject VALUES binding for dashboard cross-view context
+    # Inject VALUES binding for dashboard cross-view context and ?focus/?lens
     effective_query_spec = spec
     if context_iri and context_var:
         modified_query = inject_values_binding(spec.sparql_query, context_var, context_iri)
         if modified_query != spec.sparql_query:
-            # Create a copy with the modified query
             effective_query_spec = ViewSpec(
                 spec_iri=spec.spec_iri,
                 label=spec.label,
@@ -1909,7 +2022,14 @@ async def table_view(
                 card_title=spec.card_title,
                 card_subtitle=spec.card_subtitle,
                 source_model=spec.source_model,
+                parameters=list(spec.parameters),
             )
+    if focus_iri or lens_iri:
+        effective_query_spec = apply_view_bindings(
+            effective_query_spec,
+            focus_iri=focus_iri or None,
+            lens_iri=lens_iri or None,
+        )
 
     result = await view_spec_service.execute_table_query(
         spec=effective_query_spec,
@@ -1943,6 +2063,12 @@ async def table_view(
 
     # Build encoded spec IRI for URLs
     encoded_spec_iri = quote(decoded_iri, safe="")
+    pag_extra = _build_pag_extra(
+        focus=focus_iri,
+        lens=lens_iri,
+        context_iri=context_iri,
+        context_var=context_var,
+    )
 
     context = {
         "request": request,
@@ -1966,6 +2092,7 @@ async def table_view(
         "source_model": spec.source_model,
         "dashboard_mode": dashboard_mode,
         "pagination_base_url": f"/browser/views/table/{encoded_spec_iri}",
+        "pag_extra": pag_extra,
     }
 
     if embed:
@@ -1986,6 +2113,8 @@ async def cards_view(
     group_by: str = Query(default=""),
     context_iri: str = Query(default=""),
     context_var: str = Query(default=""),
+    focus: str = Query(default=""),
+    lens: str = Query(default=""),
     dashboard_mode: int = Query(default=0),
     embed: int = Query(default=0),
     user: User = Depends(get_current_user),
@@ -2005,6 +2134,15 @@ async def cards_view(
     templates = request.app.state.templates
     decoded_iri = unquote(spec_iri)
 
+    try:
+        focus_iri = _validate_opt_iri(focus)
+        lens_iri = _validate_opt_iri(lens)
+    except ValueError:
+        return HTMLResponse(
+            content='<div class="editor-empty"><p>Invalid focus or lens IRI.</p></div>',
+            status_code=400,
+        )
+
     spec = await view_spec_service.get_view_spec_by_iri(
         decoded_iri, user_id=user.id,
     )
@@ -2017,7 +2155,7 @@ async def cards_view(
     # Normalize empty group_by to None
     effective_group_by = group_by if group_by else None
 
-    # Inject VALUES binding for dashboard cross-view context
+    # Inject VALUES binding for dashboard cross-view context and ?focus/?lens
     effective_query_spec = spec
     if context_iri and context_var:
         modified_query = inject_values_binding(spec.sparql_query, context_var, context_iri)
@@ -2033,7 +2171,14 @@ async def cards_view(
                 card_title=spec.card_title,
                 card_subtitle=spec.card_subtitle,
                 source_model=spec.source_model,
+                parameters=list(spec.parameters),
             )
+    if focus_iri or lens_iri:
+        effective_query_spec = apply_view_bindings(
+            effective_query_spec,
+            focus_iri=focus_iri or None,
+            lens_iri=lens_iri or None,
+        )
 
     result = await view_spec_service.execute_cards_query(
         spec=effective_query_spec,
@@ -2056,6 +2201,12 @@ async def cards_view(
 
     # Build encoded spec IRI for URLs
     encoded_spec_iri = quote(decoded_iri, safe="")
+    pag_extra = _build_pag_extra(
+        focus=focus_iri,
+        lens=lens_iri,
+        context_iri=context_iri,
+        context_var=context_var,
+    )
 
     context = {
         "request": request,
@@ -2079,6 +2230,7 @@ async def cards_view(
         "source_model": spec.source_model,
         "dashboard_mode": dashboard_mode,
         "pagination_base_url": f"/browser/views/card/{encoded_spec_iri}",
+        "pag_extra": pag_extra,
     }
 
     if embed:
@@ -2093,6 +2245,8 @@ async def cards_view(
 async def graph_data(
     request: Request,
     spec_iri: str,
+    focus: str = Query(default=""),
+    lens: str = Query(default=""),
     user: User = Depends(get_current_user),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
 ):
@@ -2104,6 +2258,12 @@ async def graph_data(
     """
     decoded_iri = unquote(spec_iri)
 
+    try:
+        focus_iri = _validate_opt_iri(focus)
+        lens_iri = _validate_opt_iri(lens)
+    except ValueError:
+        return JSONResponse(content={"error": "Invalid focus or lens IRI"}, status_code=400)
+
     spec = await view_spec_service.get_view_spec_by_iri(
         decoded_iri, user_id=user.id,
     )
@@ -2114,7 +2274,12 @@ async def graph_data(
         )
 
     result = _apply_icon_colors(
-        request, await view_spec_service.execute_graph_query(spec),
+        request,
+        await view_spec_service.execute_graph_query(
+            spec,
+            focus_iri=focus_iri or None,
+            lens_iri=lens_iri or None,
+        ),
     )
     return JSONResponse(content=result)
 
@@ -2144,6 +2309,8 @@ async def graph_view(
     spec_iri: str,
     filter: str = Query(default=""),
     embed: int = Query(default=0),
+    focus: str = Query(default=""),
+    lens: str = Query(default=""),
     user: User = Depends(get_current_user),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
     label_service: LabelService = Depends(get_label_service),
@@ -2156,6 +2323,15 @@ async def graph_view(
     """
     templates = request.app.state.templates
     decoded_iri = unquote(spec_iri)
+
+    try:
+        focus_iri = _validate_opt_iri(focus)
+        lens_iri = _validate_opt_iri(lens)
+    except ValueError:
+        return HTMLResponse(
+            content='<div class="editor-empty"><p>Invalid focus or lens IRI.</p></div>',
+            status_code=400,
+        )
 
     spec = await view_spec_service.get_view_spec_by_iri(
         decoded_iri, user_id=user.id,
@@ -2192,6 +2368,12 @@ async def graph_view(
 
     # Build encoded spec IRI for data endpoint URL
     encoded_spec_iri = quote(decoded_iri, safe="")
+    graph_data_url = _append_url_params(
+        f"/browser/views/graph/{encoded_spec_iri}/data",
+        focus=focus_iri,
+        lens=lens_iri,
+    )
+    pag_extra = _build_pag_extra(focus=focus_iri, lens=lens_iri)
 
     # Pre-fetch type colors for initial styling (will be updated when data loads)
     type_colors = {}
@@ -2212,6 +2394,8 @@ async def graph_view(
         "sort_dir": "asc",
         "current_filter": filter,
         "pagination_base_url": f"/browser/views/graph/{encoded_spec_iri}",
+        "pag_extra": pag_extra,
+        "graph_data_url": graph_data_url,
     }
 
     if embed:
@@ -2226,6 +2410,8 @@ async def graph_view(
 async def graph_3d_data(
     request: Request,
     spec_iri: str,
+    focus: str = Query(default=""),
+    lens: str = Query(default=""),
     user: User = Depends(get_current_user),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
 ):
@@ -2237,6 +2423,12 @@ async def graph_3d_data(
     """
     decoded_iri = unquote(spec_iri)
 
+    try:
+        focus_iri = _validate_opt_iri(focus)
+        lens_iri = _validate_opt_iri(lens)
+    except ValueError:
+        return JSONResponse(content={"error": "Invalid focus or lens IRI"}, status_code=400)
+
     spec = await view_spec_service.get_view_spec_by_iri(
         decoded_iri, user_id=user.id,
     )
@@ -2247,7 +2439,12 @@ async def graph_3d_data(
         )
 
     result = _apply_icon_colors(
-        request, await view_spec_service.execute_graph_query(spec),
+        request,
+        await view_spec_service.execute_graph_query(
+            spec,
+            focus_iri=focus_iri or None,
+            lens_iri=lens_iri or None,
+        ),
     )
     return JSONResponse(content=result)
 
@@ -2258,6 +2455,8 @@ async def graph_3d_view(
     spec_iri: str,
     filter: str = Query(default=""),
     embed: int = Query(default=0),
+    focus: str = Query(default=""),
+    lens: str = Query(default=""),
     user: User = Depends(get_current_user),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
     label_service: LabelService = Depends(get_label_service),
@@ -2270,6 +2469,15 @@ async def graph_3d_view(
     """
     templates = request.app.state.templates
     decoded_iri = unquote(spec_iri)
+
+    try:
+        focus_iri = _validate_opt_iri(focus)
+        lens_iri = _validate_opt_iri(lens)
+    except ValueError:
+        return HTMLResponse(
+            content='<div class="editor-empty"><p>Invalid focus or lens IRI.</p></div>',
+            status_code=400,
+        )
 
     spec = await view_spec_service.get_view_spec_by_iri(
         decoded_iri, user_id=user.id,
@@ -2294,6 +2502,12 @@ async def graph_3d_view(
     available_layouts = built_in_layouts + model_layouts
 
     encoded_spec_iri = quote(decoded_iri, safe="")
+    graph_data_url = _append_url_params(
+        f"/browser/views/graph-3d/{encoded_spec_iri}/data",
+        focus=focus_iri,
+        lens=lens_iri,
+    )
+    pag_extra = _build_pag_extra(focus=focus_iri, lens=lens_iri)
 
     context = {
         "request": request,
@@ -2309,6 +2523,8 @@ async def graph_3d_view(
         "sort_dir": "asc",
         "current_filter": filter,
         "pagination_base_url": f"/browser/views/graph-3d/{encoded_spec_iri}",
+        "pag_extra": pag_extra,
+        "graph_data_url": graph_data_url,
     }
 
     if embed:
@@ -2324,20 +2540,49 @@ def _spec_context_scope_filter(
     context_iri: str,
     context_var: str,
     *,
+    focus_iri: str = "",
+    lens_iri: str = "",
     subject_var: str = "?s",
 ) -> str | None:
-    """Build a scope_filter WHERE body when dashboard context_iri/context_var are given."""
-    if not context_iri or not context_var or not spec.sparql_query:
-        return None
-    modified = inject_values_binding(spec.sparql_query, context_var, context_iri)
-    if modified == spec.sparql_query:
-        return None
-    body = extract_scope_where_body(modified)
-    if not body:
-        return None
-    if subject_var != "?s":
-        body = body.replace("?s ", f"{subject_var} ").replace("?s.", f"{subject_var}.")
-    return body
+    """Build a scope_filter WHERE body from dashboard context, ?focus, and ?lens."""
+    scope_parts: list[str] = []
+    if spec.sparql_query:
+        modified = spec.sparql_query
+        changed = False
+        if context_iri and context_var:
+            next_q = inject_values_binding(modified, context_var, context_iri)
+            if next_q != modified:
+                modified = next_q
+                changed = True
+        if focus_iri:
+            bound_spec = apply_view_bindings(
+                ViewSpec(
+                    spec_iri=spec.spec_iri,
+                    label=spec.label,
+                    target_class=spec.target_class,
+                    renderer_type=spec.renderer_type,
+                    sparql_query=modified,
+                    columns=spec.columns,
+                    sort_default=spec.sort_default,
+                    card_title=spec.card_title,
+                    card_subtitle=spec.card_subtitle,
+                    source_model=spec.source_model,
+                    parameters=list(spec.parameters),
+                ),
+                focus_iri=focus_iri,
+            )
+            if bound_spec.sparql_query != modified:
+                modified = bound_spec.sparql_query
+                changed = True
+        if changed:
+            body = extract_scope_where_body(modified)
+            if body:
+                if subject_var != "?s":
+                    body = body.replace("?s ", f"{subject_var} ").replace("?s.", f"{subject_var}.")
+                scope_parts.append(body)
+
+    combined = "\n  ".join(scope_parts) if scope_parts else None
+    return _combine_scope_with_lens(combined, lens_iri, subject_var=subject_var)
 
 
 @router.get("/quadrant/{spec_iri:path}/data")
@@ -2346,11 +2591,19 @@ async def quadrant_spec_data(
     spec_iri: str,
     context_iri: str = Query(default=""),
     context_var: str = Query(default=""),
+    focus: str = Query(default=""),
+    lens: str = Query(default=""),
     user: User = Depends(get_current_user),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
 ):
     """Return JSON quadrant data for a model-declared Quadrant ViewSpec."""
     decoded_iri = unquote(spec_iri)
+    try:
+        focus_iri = _validate_opt_iri(focus)
+        lens_iri = _validate_opt_iri(lens)
+    except ValueError:
+        return JSONResponse(content={"error": "Invalid focus or lens IRI"}, status_code=400)
+
     spec = await view_spec_service.get_view_spec_by_iri(decoded_iri, user_id=user.id)
     if not spec or not spec.target_class:
         return JSONResponse(content={"quadrants": [], "axes": None, "total": 0}, status_code=404 if not spec else 200)
@@ -2359,7 +2612,9 @@ async def quadrant_spec_data(
     if x_axis is None:
         return JSONResponse(content={"quadrants": [], "axes": None, "total": 0})
 
-    scope_filter = _spec_context_scope_filter(spec, context_iri, context_var)
+    scope_filter = _spec_context_scope_filter(
+        spec, context_iri, context_var, focus_iri=focus_iri, lens_iri=lens_iri,
+    )
     result = await view_spec_service.execute_quadrant_query(
         spec.target_class, x_axis, y_axis, x_values, y_values, scope_filter=scope_filter,
     )
@@ -2373,6 +2628,8 @@ async def quadrant_spec_view(
     filter: str = Query(default=""),
     context_iri: str = Query(default=""),
     context_var: str = Query(default=""),
+    focus: str = Query(default=""),
+    lens: str = Query(default=""),
     dashboard_mode: int = Query(default=0),
     embed: int = Query(default=0),
     user: User = Depends(get_current_user),
@@ -2382,6 +2639,12 @@ async def quadrant_spec_view(
     """Render a Quadrant ViewSpec (e.g. Eisenhower Quadrant, SWOT Quadrant)."""
     templates = request.app.state.templates
     decoded_iri = unquote(spec_iri)
+    try:
+        focus_iri = _validate_opt_iri(focus)
+        lens_iri = _validate_opt_iri(lens)
+    except ValueError:
+        return HTMLResponse(content='<div class="editor-empty"><p>Invalid focus or lens IRI.</p></div>', status_code=400)
+
     spec = await view_spec_service.get_view_spec_by_iri(decoded_iri, user_id=user.id)
     if not spec:
         return HTMLResponse(content='<div class="editor-empty"><p>View spec not found.</p></div>', status_code=404)
@@ -2390,6 +2653,13 @@ async def quadrant_spec_view(
     type_labels = await label_service.resolve_batch([type_iri]) if type_iri else {}
     type_label = type_labels.get(type_iri, type_iri or "Objects")
     encoded_spec_iri = quote(decoded_iri, safe="")
+    pag_extra = _build_pag_extra(
+        focus=focus_iri, lens=lens_iri, context_iri=context_iri, context_var=context_var,
+    )
+    quadrant_data_url = _append_url_params(
+        f"/browser/views/quadrant/{encoded_spec_iri}/data",
+        focus=focus_iri, lens=lens_iri, context_iri=context_iri, context_var=context_var,
+    )
 
     x_axis, y_axis, x_values, y_values = (
         await view_spec_service._detect_quadrant_axes(type_iri)
@@ -2416,10 +2686,13 @@ async def quadrant_spec_view(
             "sort_col": "",
             "sort_dir": "asc",
             "pagination_base_url": f"/browser/views/quadrant/{encoded_spec_iri}",
+            "pag_extra": pag_extra,
         }
         return templates.TemplateResponse(request, "browser/quadrant_view.html", context)
 
-    scope_filter = _spec_context_scope_filter(spec, context_iri, context_var)
+    scope_filter = _spec_context_scope_filter(
+        spec, context_iri, context_var, focus_iri=focus_iri, lens_iri=lens_iri,
+    )
     quadrant_result = await view_spec_service.execute_quadrant_query(
         type_iri, x_axis, y_axis, x_values, y_values, scope_filter=scope_filter,
     )
@@ -2428,7 +2701,7 @@ async def quadrant_spec_view(
         "quadrants": quadrant_result["quadrants"],
         "axes": quadrant_result["axes"],
         "total": quadrant_result["total"],
-        "quadrant_data_url": f"/browser/views/quadrant/{encoded_spec_iri}/data",
+        "quadrant_data_url": quadrant_data_url,
         "spec": spec,
         "spec_iri_encoded": encoded_spec_iri,
         "type_label": type_label,
@@ -2442,6 +2715,7 @@ async def quadrant_spec_view(
         "sort_col": "",
         "sort_dir": "asc",
         "pagination_base_url": f"/browser/views/quadrant/{encoded_spec_iri}",
+        "pag_extra": pag_extra,
     }
     if embed:
         return _embed_response(templates, request, "browser/quadrant_view.html", context, embed_kind="quadrant")
@@ -2454,11 +2728,19 @@ async def bmc_spec_data(
     spec_iri: str,
     context_iri: str = Query(default=""),
     context_var: str = Query(default=""),
+    focus: str = Query(default=""),
+    lens: str = Query(default=""),
     user: User = Depends(get_current_user),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
 ):
     """Return JSON canvas data for a model-declared BMC / Lean Canvas ViewSpec."""
     decoded_iri = unquote(spec_iri)
+    try:
+        focus_iri = _validate_opt_iri(focus)
+        lens_iri = _validate_opt_iri(lens)
+    except ValueError:
+        return JSONResponse(content={"error": "Invalid focus or lens IRI"}, status_code=400)
+
     spec = await view_spec_service.get_view_spec_by_iri(decoded_iri, user_id=user.id)
     if not spec or not spec.target_class:
         return JSONResponse(content={"sections": [], "section_types": {}, "total": 0}, status_code=404 if not spec else 200)
@@ -2467,7 +2749,9 @@ async def bmc_spec_data(
     if section_prop is None:
         return JSONResponse(content={"sections": [], "section_types": {}, "total": 0})
 
-    scope_filter = _spec_context_scope_filter(spec, context_iri, context_var)
+    scope_filter = _spec_context_scope_filter(
+        spec, context_iri, context_var, focus_iri=focus_iri, lens_iri=lens_iri,
+    )
     result = await view_spec_service.execute_bmc_query(
         spec.target_class, section_prop, canvas_prop, scope_filter=scope_filter,
     )
@@ -2481,6 +2765,8 @@ async def bmc_spec_view(
     filter: str = Query(default=""),
     context_iri: str = Query(default=""),
     context_var: str = Query(default=""),
+    focus: str = Query(default=""),
+    lens: str = Query(default=""),
     dashboard_mode: int = Query(default=0),
     embed: int = Query(default=0),
     user: User = Depends(get_current_user),
@@ -2490,6 +2776,12 @@ async def bmc_spec_view(
     """Render a BMC or Lean Canvas ViewSpec."""
     templates = request.app.state.templates
     decoded_iri = unquote(spec_iri)
+    try:
+        focus_iri = _validate_opt_iri(focus)
+        lens_iri = _validate_opt_iri(lens)
+    except ValueError:
+        return HTMLResponse(content='<div class="editor-empty"><p>Invalid focus or lens IRI.</p></div>', status_code=400)
+
     spec = await view_spec_service.get_view_spec_by_iri(decoded_iri, user_id=user.id)
     if not spec:
         return HTMLResponse(content='<div class="editor-empty"><p>View spec not found.</p></div>', status_code=404)
@@ -2498,6 +2790,13 @@ async def bmc_spec_view(
     type_labels = await label_service.resolve_batch([type_iri]) if type_iri else {}
     type_label = type_labels.get(type_iri, type_iri or "Objects")
     encoded_spec_iri = quote(decoded_iri, safe="")
+    pag_extra = _build_pag_extra(
+        focus=focus_iri, lens=lens_iri, context_iri=context_iri, context_var=context_var,
+    )
+    bmc_data_url = _append_url_params(
+        f"/browser/views/bmc/{encoded_spec_iri}/data",
+        focus=focus_iri, lens=lens_iri, context_iri=context_iri, context_var=context_var,
+    )
 
     section_prop, canvas_prop = (
         await view_spec_service._detect_bmc_sections(type_iri)
@@ -2523,10 +2822,13 @@ async def bmc_spec_view(
             "sort_col": "",
             "sort_dir": "asc",
             "pagination_base_url": f"/browser/views/bmc/{encoded_spec_iri}",
+            "pag_extra": pag_extra,
         }
         return templates.TemplateResponse(request, "browser/bmc_view.html", context)
 
-    scope_filter = _spec_context_scope_filter(spec, context_iri, context_var)
+    scope_filter = _spec_context_scope_filter(
+        spec, context_iri, context_var, focus_iri=focus_iri, lens_iri=lens_iri,
+    )
     bmc_result = await view_spec_service.execute_bmc_query(
         type_iri, section_prop, canvas_prop, scope_filter=scope_filter,
     )
@@ -2536,7 +2838,7 @@ async def bmc_spec_view(
         "section_types": bmc_result["section_types"],
         "content_predicate": bmc_result.get("content_predicate", "urn:sempkm:model:business-planning:sectionContent"),
         "total": bmc_result["total"],
-        "bmc_data_url": f"/browser/views/bmc/{encoded_spec_iri}/data",
+        "bmc_data_url": bmc_data_url,
         "spec": spec,
         "spec_iri_encoded": encoded_spec_iri,
         "type_label": type_label,
@@ -2550,6 +2852,7 @@ async def bmc_spec_view(
         "sort_col": "",
         "sort_dir": "asc",
         "pagination_base_url": f"/browser/views/bmc/{encoded_spec_iri}",
+        "pag_extra": pag_extra,
     }
     if embed:
         return _embed_response(templates, request, "browser/bmc_view.html", context, embed_kind="bmc")
@@ -2562,11 +2865,19 @@ async def okr_spec_data(
     spec_iri: str,
     context_iri: str = Query(default=""),
     context_var: str = Query(default=""),
+    focus: str = Query(default=""),
+    lens: str = Query(default=""),
     user: User = Depends(get_current_user),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
 ):
     """Return JSON OKR progress data for a model-declared OKR ViewSpec."""
     decoded_iri = unquote(spec_iri)
+    try:
+        focus_iri = _validate_opt_iri(focus)
+        lens_iri = _validate_opt_iri(lens)
+    except ValueError:
+        return JSONResponse(content={"error": "Invalid focus or lens IRI"}, status_code=400)
+
     spec = await view_spec_service.get_view_spec_by_iri(decoded_iri, user_id=user.id)
     if not spec or not spec.target_class:
         return JSONResponse(content={"objectives": [], "ungrouped": [], "total": 0}, status_code=404 if not spec else 200)
@@ -2575,7 +2886,9 @@ async def okr_spec_data(
     if current_prop is None or target_prop is None:
         return JSONResponse(content={"objectives": [], "ungrouped": [], "total": 0})
 
-    scope_filter = _spec_context_scope_filter(spec, context_iri, context_var)
+    scope_filter = _spec_context_scope_filter(
+        spec, context_iri, context_var, focus_iri=focus_iri, lens_iri=lens_iri,
+    )
     result = await view_spec_service.execute_okr_query(
         spec.target_class, current_prop, target_prop, unit_prop, objective_prop, scope_filter=scope_filter,
     )
@@ -2589,6 +2902,8 @@ async def okr_spec_view(
     filter: str = Query(default=""),
     context_iri: str = Query(default=""),
     context_var: str = Query(default=""),
+    focus: str = Query(default=""),
+    lens: str = Query(default=""),
     dashboard_mode: int = Query(default=0),
     embed: int = Query(default=0),
     user: User = Depends(get_current_user),
@@ -2598,6 +2913,12 @@ async def okr_spec_view(
     """Render an OKR Progress ViewSpec."""
     templates = request.app.state.templates
     decoded_iri = unquote(spec_iri)
+    try:
+        focus_iri = _validate_opt_iri(focus)
+        lens_iri = _validate_opt_iri(lens)
+    except ValueError:
+        return HTMLResponse(content='<div class="editor-empty"><p>Invalid focus or lens IRI.</p></div>', status_code=400)
+
     spec = await view_spec_service.get_view_spec_by_iri(decoded_iri, user_id=user.id)
     if not spec:
         return HTMLResponse(content='<div class="editor-empty"><p>View spec not found.</p></div>', status_code=404)
@@ -2606,6 +2927,13 @@ async def okr_spec_view(
     type_labels = await label_service.resolve_batch([type_iri]) if type_iri else {}
     type_label = type_labels.get(type_iri, type_iri or "Objects")
     encoded_spec_iri = quote(decoded_iri, safe="")
+    pag_extra = _build_pag_extra(
+        focus=focus_iri, lens=lens_iri, context_iri=context_iri, context_var=context_var,
+    )
+    okr_data_url = _append_url_params(
+        f"/browser/views/okr/{encoded_spec_iri}/data",
+        focus=focus_iri, lens=lens_iri, context_iri=context_iri, context_var=context_var,
+    )
 
     current_prop, target_prop, unit_prop, objective_prop = (
         await view_spec_service._detect_okr_structure(type_iri)
@@ -2632,10 +2960,13 @@ async def okr_spec_view(
             "sort_col": "",
             "sort_dir": "asc",
             "pagination_base_url": f"/browser/views/okr/{encoded_spec_iri}",
+            "pag_extra": pag_extra,
         }
         return templates.TemplateResponse(request, "browser/okr_view.html", context)
 
-    scope_filter = _spec_context_scope_filter(spec, context_iri, context_var)
+    scope_filter = _spec_context_scope_filter(
+        spec, context_iri, context_var, focus_iri=focus_iri, lens_iri=lens_iri,
+    )
     okr_result = await view_spec_service.execute_okr_query(
         type_iri, current_prop, target_prop, unit_prop, objective_prop, scope_filter=scope_filter,
     )
@@ -2645,7 +2976,7 @@ async def okr_spec_view(
         "ungrouped": okr_result["ungrouped"],
         "total": okr_result["total"],
         "has_structure": True,
-        "okr_data_url": f"/browser/views/okr/{encoded_spec_iri}/data",
+        "okr_data_url": okr_data_url,
         "spec": spec,
         "spec_iri_encoded": encoded_spec_iri,
         "type_label": type_label,
@@ -2659,6 +2990,7 @@ async def okr_spec_view(
         "sort_col": "",
         "sort_dir": "asc",
         "pagination_base_url": f"/browser/views/okr/{encoded_spec_iri}",
+        "pag_extra": pag_extra,
     }
     if embed:
         return _embed_response(templates, request, "browser/okr_view.html", context, embed_kind="okr")
@@ -2671,11 +3003,19 @@ async def decision_matrix_spec_data(
     spec_iri: str,
     context_iri: str = Query(default=""),
     context_var: str = Query(default=""),
+    focus: str = Query(default=""),
+    lens: str = Query(default=""),
     user: User = Depends(get_current_user),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
 ):
     """Return JSON Decision Matrix data for a model-declared Decision Matrix ViewSpec."""
     decoded_iri = unquote(spec_iri)
+    try:
+        focus_iri = _validate_opt_iri(focus)
+        lens_iri = _validate_opt_iri(lens)
+    except ValueError:
+        return JSONResponse(content={"error": "Invalid focus or lens IRI"}, status_code=400)
+
     spec = await view_spec_service.get_view_spec_by_iri(decoded_iri, user_id=user.id)
     if not spec or not spec.target_class:
         return JSONResponse(content={"alternatives": [], "criteria": [], "total_scores": 0}, status_code=404 if not spec else 200)
@@ -2684,7 +3024,9 @@ async def decision_matrix_spec_data(
     if value_prop is None:
         return JSONResponse(content={"alternatives": [], "criteria": [], "total_scores": 0})
 
-    scope_filter = _spec_context_scope_filter(spec, context_iri, context_var, subject_var="?score")
+    scope_filter = _spec_context_scope_filter(
+        spec, context_iri, context_var, focus_iri=focus_iri, lens_iri=lens_iri, subject_var="?score",
+    )
     result = await view_spec_service.execute_decision_matrix_query(
         spec.target_class, value_prop, alt_prop, crit_prop, scope_filter=scope_filter,
     )
@@ -2698,6 +3040,8 @@ async def decision_matrix_spec_view(
     filter: str = Query(default=""),
     context_iri: str = Query(default=""),
     context_var: str = Query(default=""),
+    focus: str = Query(default=""),
+    lens: str = Query(default=""),
     dashboard_mode: int = Query(default=0),
     embed: int = Query(default=0),
     user: User = Depends(get_current_user),
@@ -2707,6 +3051,12 @@ async def decision_matrix_spec_view(
     """Render a Decision Matrix Scoring ViewSpec."""
     templates = request.app.state.templates
     decoded_iri = unquote(spec_iri)
+    try:
+        focus_iri = _validate_opt_iri(focus)
+        lens_iri = _validate_opt_iri(lens)
+    except ValueError:
+        return HTMLResponse(content='<div class="editor-empty"><p>Invalid focus or lens IRI.</p></div>', status_code=400)
+
     spec = await view_spec_service.get_view_spec_by_iri(decoded_iri, user_id=user.id)
     if not spec:
         return HTMLResponse(content='<div class="editor-empty"><p>View spec not found.</p></div>', status_code=404)
@@ -2715,6 +3065,13 @@ async def decision_matrix_spec_view(
     type_labels = await label_service.resolve_batch([type_iri]) if type_iri else {}
     type_label = type_labels.get(type_iri, type_iri or "Objects")
     encoded_spec_iri = quote(decoded_iri, safe="")
+    pag_extra = _build_pag_extra(
+        focus=focus_iri, lens=lens_iri, context_iri=context_iri, context_var=context_var,
+    )
+    dm_data_url = _append_url_params(
+        f"/browser/views/decision-matrix/{encoded_spec_iri}/data",
+        focus=focus_iri, lens=lens_iri, context_iri=context_iri, context_var=context_var,
+    )
 
     value_prop, alt_prop, crit_prop, _ = (
         await view_spec_service._detect_decision_matrix_structure(type_iri)
@@ -2741,10 +3098,13 @@ async def decision_matrix_spec_view(
             "sort_col": "",
             "sort_dir": "asc",
             "pagination_base_url": f"/browser/views/decision-matrix/{encoded_spec_iri}",
+            "pag_extra": pag_extra,
         }
         return templates.TemplateResponse(request, "browser/decision_matrix_view.html", context)
 
-    scope_filter = _spec_context_scope_filter(spec, context_iri, context_var, subject_var="?score")
+    scope_filter = _spec_context_scope_filter(
+        spec, context_iri, context_var, focus_iri=focus_iri, lens_iri=lens_iri, subject_var="?score",
+    )
     dm_result = await view_spec_service.execute_decision_matrix_query(
         type_iri, value_prop, alt_prop, crit_prop, scope_filter=scope_filter,
     )
@@ -2754,7 +3114,7 @@ async def decision_matrix_spec_view(
         "criteria": dm_result["criteria"],
         "total_scores": dm_result["total_scores"],
         "has_structure": True,
-        "dm_data_url": f"/browser/views/decision-matrix/{encoded_spec_iri}/data",
+        "dm_data_url": dm_data_url,
         "spec": spec,
         "spec_iri_encoded": encoded_spec_iri,
         "type_label": type_label,
@@ -2768,6 +3128,7 @@ async def decision_matrix_spec_view(
         "sort_col": "",
         "sort_dir": "asc",
         "pagination_base_url": f"/browser/views/decision-matrix/{encoded_spec_iri}",
+        "pag_extra": pag_extra,
     }
     if embed:
         return _embed_response(templates, request, "browser/decision_matrix_view.html", context, embed_kind="decision-matrix")
@@ -2841,6 +3202,8 @@ async def tree_spec_view(
     density: str = Query(default="title"),
     context_iri: str = Query(default=""),
     context_var: str = Query(default=""),
+    focus: str = Query(default=""),
+    lens: str = Query(default=""),
     dashboard_mode: int = Query(default=0),
     embed: int = Query(default=0),
     user: User = Depends(get_current_user),
@@ -2851,6 +3214,15 @@ async def tree_spec_view(
     """Render a model-declared Zettel Tree ViewSpec (e.g. Trains of Thought)."""
     templates = request.app.state.templates
     decoded_iri = unquote(spec_iri)
+    try:
+        focus_iri = _validate_opt_iri(focus)
+        lens_iri = _validate_opt_iri(lens)
+    except ValueError:
+        return HTMLResponse(
+            content='<div class="editor-empty"><p>Invalid focus or lens IRI.</p></div>',
+            status_code=400,
+        )
+
     spec = await view_spec_service.get_view_spec_by_iri(decoded_iri, user_id=user.id)
     if not spec:
         return HTMLResponse(
@@ -2863,13 +3235,19 @@ async def tree_spec_view(
     type_label = type_labels.get(type_iri, type_iri or "Permanent Notes")
     encoded_spec_iri = quote(decoded_iri, safe="")
 
-    scope_filter = _spec_context_scope_filter(spec, context_iri, context_var)
+    scope_filter = _spec_context_scope_filter(
+        spec, context_iri, context_var, focus_iri=focus_iri, lens_iri=lens_iri,
+    )
     tree_result = await view_spec_service.execute_tree_query(
         type_iri=type_iri or None,
         section=section,
         filter_text=filter,
         scope_filter=scope_filter,
         icon_service=icon_svc,
+    )
+
+    pag_extra = _build_pag_extra(
+        focus=focus_iri, lens=lens_iri, context_iri=context_iri, context_var=context_var,
     )
 
     context = {
@@ -2897,6 +3275,7 @@ async def tree_spec_view(
         "sort_dir": "asc",
         "page_size": 25,
         "pagination_base_url": f"/browser/views/tree/{encoded_spec_iri}",
+        "pag_extra": pag_extra,
     }
     if embed:
         return _embed_response(templates, request, "browser/tree_view.html", context, embed_kind="tree")

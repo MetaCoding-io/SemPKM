@@ -9,13 +9,23 @@ Note: /browser/ is now served by app.browser.router (plan 04-04).
 
 import json
 from pathlib import Path
+from urllib.parse import unquote
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
+from app._version import get_build_info
 from app.auth.dependencies import get_current_user
 from app.auth.models import User
 from app.config import settings
+from app.hypothesis.doc_feedback import (
+    GUIDE_DIR,
+    canonical_doc_url,
+    canonical_doc_urn,
+    extract_guide_slug,
+    get_docs_commit_sha,
+    resolve_guide_filename,
+)
 
 router = APIRouter(tags=["shell"])
 
@@ -185,23 +195,83 @@ async def guide_page(request: Request, user: User = Depends(get_current_user)):
 # Old chapter filenames (before the guide was renumbered to match reading
 # order) -> current filenames. Source of truth: docs/guide/legacy-chapter-map.json,
 # shared with the public guide viewer.
-_LEGACY_MAP_PATH = Path(__file__).resolve().parent.parent.parent.parent / "docs" / "guide" / "legacy-chapter-map.json"
+_LEGACY_MAP_PATH = GUIDE_DIR / "legacy-chapter-map.json"
 try:
     LEGACY_GUIDE_FILES: dict[str, str] = json.loads(_LEGACY_MAP_PATH.read_text(encoding="utf-8"))
 except (OSError, ValueError):
     LEGACY_GUIDE_FILES = {}
 
 
+def _all_guide_filenames() -> list[str]:
+    return [
+        item["filename"]
+        for section in GUIDE_SECTIONS
+        if section.get("type") == "chapters"
+        for item in section.get("items", [])
+        if item.get("filename")
+    ]
+
+
 @router.get("/guide/{filename:path}")
 async def guide_article(
     filename: str, request: Request, user: User = Depends(get_current_user)
 ):
-    """Render a single user guide article as a standalone page."""
-    legacy_target = LEGACY_GUIDE_FILES.get(filename.removesuffix(".md"))
-    if legacy_target:
-        return RedirectResponse(url=f"/guide/{legacy_target}", status_code=301)
+    """Render a single user guide article as a standalone page.
+
+    Supports both ``NN-<slug>.md`` filenames and numberless canonical slugs
+    (e.g. ``/guide/spatial-canvas`` -> ``28-spatial-canvas.md``), as well as
+    301 redirects for legacy renumbered chapters.
+    """
+    decoded_filename = unquote(str(filename or "")).strip()
+    if (
+        not decoded_filename
+        or "\x00" in filename
+        or "\x00" in decoded_filename
+        or "\\" in filename
+        or "\\" in decoded_filename
+        or decoded_filename.startswith("/")
+        or Path(decoded_filename).is_absolute()
+        or ".." in filename
+        or ".." in decoded_filename
+        or ".." in Path(decoded_filename).parts
+    ):
+        raise HTTPException(status_code=404, detail="Guide article not found")
+
+    resolved, is_legacy = resolve_guide_filename(
+        filename,
+        _all_guide_filenames(),
+        legacy_map=LEGACY_GUIDE_FILES,
+    )
+    if not resolved:
+        raise HTTPException(status_code=404, detail="Guide article not found")
+
+    guide_root = GUIDE_DIR.resolve()
+    try:
+        resolved_path = (guide_root / resolved).resolve()
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=404, detail="Guide article not found") from exc
+    if resolved_path == guide_root or not resolved_path.is_relative_to(guide_root):
+        raise HTTPException(status_code=404, detail="Guide article not found")
+
+    if is_legacy:
+        return RedirectResponse(url=f"/guide/{resolved}", status_code=301)
+
+    effective_filename = resolved
+    doc_slug = extract_guide_slug(effective_filename)
+    canonical_url = canonical_doc_url(doc_slug)
+    doc_uri = canonical_doc_urn(doc_slug)
+    docs_commit = get_docs_commit_sha()
+
     templates = request.app.state.templates
-    context = {"active_page": "guide", "user": user, "filename": filename}
+    context = {
+        "active_page": "guide",
+        "user": user,
+        "filename": effective_filename,
+        "doc_slug": doc_slug,
+        "canonical_url": canonical_url,
+        "doc_uri": doc_uri,
+        "docs_commit": docs_commit,
+    }
     if _is_htmx_request(request):
         return templates.TemplateResponse(
             request, "guide_article.html", context, block_name="content"
@@ -232,6 +302,8 @@ async def health_page(request: Request, user: User = Depends(get_current_user)):
         db_engine = db_scheme
     context = {
         "active_page": "health",
+        "app_version": settings.app_version,
+        "build_info": get_build_info(settings.app_version),
         "smtp": {
             "configured": smtp_configured,
             "host": settings.smtp_host or "Not configured",

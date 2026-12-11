@@ -208,6 +208,7 @@
 
   /* --- Sidebar Tokens --- */
   --sidebar-width: 220px;
+  --sidebar-width-expanded: 220px;
   --sidebar-collapsed-width: 48px;
   --sidebar-bg: var(--color-surface);
   --sidebar-border: 1px solid var(--color-border);
@@ -222,9 +223,11 @@
   --spacing-lg: var(--_spacing-4);
   --spacing-xl: var(--_spacing-6);
 
-  /* --- Font Family Tokens --- */
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-  --font-mono: "SF Mono", "Fira Code", "Fira Mono", "Roboto Mono", Consolas, monospace;
+  /* --- Font Family Tokens (self-hosted / offline-safe system stacks) --- */
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Fira Code", "Cascadia Code", Menlo, Monaco, Consolas, monospace;
 
   /* --- Radius Tokens --- */
   --radius-sm: 4px;
@@ -900,4 +903,115 @@ dialog.sempkm-dialog[open]::backdrop {
     flex-direction: column;
     gap: 8px;
     padding: 10px 12px;
+}
+
+/* ============================================================
+   Tabular Numeric Alignment & Typography Utilities
+   ============================================================ */
+
+.tabular-nums,
+.tree-count-badge,
+.event-timestamp,
+.relation-pred-count,
+.inbox-badge,
+.command-count,
+time {
+    font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================
+   Collapsed Rail Hover-Expand Overlay (Pin-Aware)
+   ============================================================ */
+
+.dashboard-layout.sidebar-collapsed .sidebar.is-hover-expanded,
+.workspace-layout.sidebar-collapsed .sidebar.is-hover-expanded {
+    width: var(--sidebar-width-expanded);
+    min-width: var(--sidebar-width-expanded);
+    z-index: var(--z-popover);
+    box-shadow: var(--shadow-lg);
+    overflow: hidden;
+    transition: width var(--dur-normal) var(--ease-out), box-shadow var(--dur-normal) var(--ease-out);
+}
+
+.dashboard-layout.sidebar-collapsed .sidebar.is-hover-expanded .brand-text,
+.dashboard-layout.sidebar-collapsed .sidebar.is-hover-expanded .group-label,
+.dashboard-layout.sidebar-collapsed .sidebar.is-hover-expanded .nav-label,
+.dashboard-layout.sidebar-collapsed .sidebar.is-hover-expanded .nav-external,
+.dashboard-layout.sidebar-collapsed .sidebar.is-hover-expanded .nav-chevron,
+.dashboard-layout.sidebar-collapsed .sidebar.is-hover-expanded .group-chevron,
+.dashboard-layout.sidebar-collapsed .sidebar.is-hover-expanded .user-name,
+.dashboard-layout.sidebar-collapsed .sidebar.is-hover-expanded .sidebar-version-pill,
+.workspace-layout.sidebar-collapsed .sidebar.is-hover-expanded .brand-text,
+.workspace-layout.sidebar-collapsed .sidebar.is-hover-expanded .group-label,
+.workspace-layout.sidebar-collapsed .sidebar.is-hover-expanded .nav-label,
+.workspace-layout.sidebar-collapsed .sidebar.is-hover-expanded .nav-external,
+.workspace-layout.sidebar-collapsed .sidebar.is-hover-expanded .nav-chevron,
+.workspace-layout.sidebar-collapsed .sidebar.is-hover-expanded .group-chevron,
+.workspace-layout.sidebar-collapsed .sidebar.is-hover-expanded .user-name,
+.workspace-layout.sidebar-collapsed .sidebar.is-hover-expanded .sidebar-version-pill {
+    display: inline-flex;
+}
+
+.dashboard-layout.sidebar-collapsed .sidebar.is-hover-expanded .sidebar-brand,
+.workspace-layout.sidebar-collapsed .sidebar.is-hover-expanded .sidebar-brand {
+    justify-content: space-between;
+    padding: 8px 12px;
+}
+
+.dashboard-layout.sidebar-collapsed .sidebar.is-hover-expanded .sidebar-brand a,
+.workspace-layout.sidebar-collapsed .sidebar.is-hover-expanded .sidebar-brand a {
+    display: flex;
+}
+
+.dashboard-layout.sidebar-collapsed .sidebar.is-hover-expanded .sidebar-toggle,
+.workspace-layout.sidebar-collapsed .sidebar.is-hover-expanded .sidebar-toggle {
+    margin: 0;
+}
+
+.dashboard-layout.sidebar-collapsed .sidebar.is-hover-expanded .sidebar-group-header,
+.workspace-layout.sidebar-collapsed .sidebar.is-hover-expanded .sidebar-group-header {
+    justify-content: flex-start;
+    padding: 6px 12px;
+}
+
+.dashboard-layout.sidebar-collapsed .sidebar.is-hover-expanded .sidebar-nav,
+.workspace-layout.sidebar-collapsed .sidebar.is-hover-expanded .sidebar-nav {
+    overflow-y: auto;
+}
+
+.dashboard-layout.sidebar-collapsed .sidebar.is-hover-expanded .sidebar-nav .nav-link,
+.workspace-layout.sidebar-collapsed .sidebar.is-hover-expanded .sidebar-nav .nav-link {
+    justify-content: flex-start;
+    padding: var(--sidebar-item-padding);
+}
+
+.dashboard-layout.sidebar-collapsed .sidebar.is-hover-expanded .sidebar-nav .nav-sublink,
+.workspace-layout.sidebar-collapsed .sidebar.is-hover-expanded .sidebar-nav .nav-sublink {
+    padding-left: 28px;
+}
+
+.dashboard-layout.sidebar-collapsed .sidebar.is-hover-expanded .sidebar-divider,
+.workspace-layout.sidebar-collapsed .sidebar.is-hover-expanded .sidebar-divider {
+    margin: 4px 12px;
+}
+
+.dashboard-layout.sidebar-collapsed .sidebar.is-hover-expanded .user-area-btn,
+.workspace-layout.sidebar-collapsed .sidebar.is-hover-expanded .user-area-btn {
+    justify-content: flex-start;
+    padding: 8px 12px;
+}
+
+.dashboard-layout.sidebar-collapsed .sidebar.is-hover-expanded .nav-link[data-tooltip]:hover::after,
+.dashboard-layout.sidebar-collapsed .sidebar.is-hover-expanded .nav-link[data-tooltip]:focus-visible::after,
+.workspace-layout.sidebar-collapsed .sidebar.is-hover-expanded .nav-link[data-tooltip]:hover::after,
+.workspace-layout.sidebar-collapsed .sidebar.is-hover-expanded .nav-link[data-tooltip]:focus-visible::after {
+    display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sidebar,
+    .dashboard-layout.sidebar-collapsed .sidebar.is-hover-expanded,
+    .workspace-layout.sidebar-collapsed .sidebar.is-hover-expanded {
+        transition: none;
+    }
 }

@@ -179,6 +179,13 @@ The setting key in the database is `basic-pkm.defaultNoteType`, ensuring no coll
 
 When a Mental Model is uninstalled, any user overrides for that model's settings can be cleaned up. The settings service provides a method to remove all user overrides whose keys start with the model's ID prefix (e.g., all keys matching `basic-pkm.%`). This prevents orphaned settings from accumulating in the database.
 
+## Owner-Only Settings
+
+In addition to per-user preferences, instance owners see two instance-wide categories in the Settings sidebar:
+
+- **LLM Connection** -- Configures the instance-wide OpenAI-compatible API endpoint, encrypted API key, and default model.
+- **Cloud & Zero-Peek** -- Exposes the **Disable Cloud SSO — Direct Workspace Login Only (Zero-Peek)** toggle (`POST /api/auth/cloud-sso/settings`). Enabling Zero-Peek blocks `/api/auth/cloud-sso` platform handoff logins with `403 Forbidden` even when `CLOUD_SSO_PUBLIC_KEY` is configured, ensuring only direct workspace authentication is permitted. See [User Management](12-user-management.md) for details.
+
 ## Settings API
 
 For advanced use or automation, settings can be managed through the HTTP API.

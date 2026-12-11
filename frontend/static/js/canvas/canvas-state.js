@@ -20,6 +20,47 @@
     return Math.round(value / GRID) * GRID;
   }
 
+  var CANVAS_COLOR_CSS_MAP = {
+    '1': 'var(--canvas-color-1)',
+    '2': 'var(--canvas-color-2)',
+    '3': 'var(--canvas-color-3)',
+    '4': 'var(--canvas-color-4)',
+    '5': 'var(--canvas-color-5)',
+    '6': 'var(--canvas-color-6)',
+    red: 'var(--canvas-color-1)',
+    rose: 'var(--canvas-color-1)',
+    crimson: 'var(--canvas-color-1)',
+    orange: 'var(--canvas-color-2)',
+    amber: 'var(--canvas-color-3)',
+    yellow: 'var(--canvas-color-3)',
+    gold: 'var(--canvas-color-3)',
+    green: 'var(--canvas-color-4)',
+    emerald: 'var(--canvas-color-4)',
+    teal: 'var(--canvas-color-5)',
+    cyan: 'var(--canvas-color-5)',
+    aqua: 'var(--canvas-color-5)',
+    blue: 'var(--canvas-color-blue)',
+    sky: 'var(--canvas-color-blue)',
+    violet: 'var(--canvas-color-6)',
+    purple: 'var(--canvas-color-6)',
+    indigo: 'var(--canvas-color-6)',
+    magenta: 'var(--canvas-color-6)',
+  };
+
+  function resolveCanvasColorCss(rawColor) {
+    if (!rawColor || typeof rawColor !== 'string') return '';
+    var trimmed = rawColor.trim();
+    if (!trimmed) return '';
+    if (/^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(trimmed)) {
+      return trimmed;
+    }
+    var lower = trimmed.toLowerCase();
+    if (lower === 'slate' || lower === 'gray' || lower === 'grey' || lower === 'neutral') {
+      return '';
+    }
+    return CANVAS_COLOR_CSS_MAP[lower] || '';
+  }
+
   function normalizeIri(value) {
     if (value == null) return '';
     var s = String(value).trim();
@@ -61,14 +102,33 @@
       canvasId: canvasId || 'default',
       initialSessionId: sessionId || null,
       isSaving: false,
+      revision: null,
       currentSessionId: sessionId || null,
       selectedNodeId: null,
       selectedNodeIds: new Set(),
+      selectedEdgeId: null,
+      selectedEdgeIds: new Set(),
+      hiddenEdges: new Set(),
       editingNodeId: null,
+      editingEdgeId: null,
       lod: 'meso',
       minimapVisible: true,
       portDrag: null,
+      edgeEndpointDrag: null,
+      edgeWaypointDrag: null,
+      edgeLabelDrag: null,
       marquee: null,
+      // Craft UI & Culling state
+      findOpen: false,
+      findQuery: '',
+      findMatches: [],
+      findMatchIndex: -1,
+      outlineOpen: false,
+      shelfOpen: false,
+      nodeSizeCache: {},
+      cullingEnabled: 'auto',
+      cullingRafId: null,
+      cullingStats: null,
       // Multi-select drag initial positions
       multiDragInitialPositions: null,
       // Smart Frame drag/resize/drop-target state
@@ -180,9 +240,37 @@
     };
     if (f.color) obj.color = f.color;
     if (f.collapsed) obj.collapsed = true;
+    if (f.collapsed && typeof f.expandedHeight === 'number') obj.expandedHeight = Number(f.expandedHeight);
+    if (f.parentFrameId) obj.parentFrameId = String(f.parentFrameId);
+    if (typeof f.zIndex === 'number' && f.zIndex !== 0) obj.zIndex = Math.round(f.zIndex);
     if (f.queryConfig) obj.queryConfig = deepClone(f.queryConfig);
     if (f.assertConfig) obj.assertConfig = deepClone(f.assertConfig);
     return obj;
+  }
+
+  function canonicalEdgeKey(edge) {
+    if (!edge) return '';
+    if (edge.predicate) {
+      return normalizeIri(edge.source) + '|' + normalizeIri(edge.predicate) + '|' + normalizeIri(edge.target);
+    }
+    return String(edge.id || (edge.source + '->' + edge.target));
+  }
+
+  function isEdgeHidden(state, edge) {
+    if (!state || !state.hiddenEdges || state.hiddenEdges.size === 0 || !edge) return false;
+    if (edge.id && state.hiddenEdges.has(String(edge.id))) return true;
+    var canon = canonicalEdgeKey(edge);
+    return !!(canon && state.hiddenEdges.has(canon));
+  }
+
+  function hideEdge(state, edge) {
+    if (!state || !edge) return;
+    if (!state.hiddenEdges || typeof state.hiddenEdges.add !== 'function') {
+      state.hiddenEdges = new Set();
+    }
+    if (edge.id) state.hiddenEdges.add(String(edge.id));
+    var canon = canonicalEdgeKey(edge);
+    if (canon) state.hiddenEdges.add(canon);
   }
 
   function nodesSpatialOrder(state) {
@@ -240,11 +328,35 @@
         if (n.blockConfig && typeof n.blockConfig === 'object') {
           serialized.blockConfig = deepClone(n.blockConfig);
         }
+        // JSON Canvas 1.0 file/link/image attributes (omitted when absent)
+        if (n.file) serialized.file = String(n.file);
+        if (n.subpath) serialized.subpath = String(n.subpath);
+        if (n.url) serialized.url = String(n.url);
+        if (n.imageSrc) serialized.imageSrc = String(n.imageSrc);
         // Optional semantic metadata (present only if populated)
         if (n.typeIri) serialized.typeIri = n.typeIri;
         if (n.typeLabel) serialized.typeLabel = n.typeLabel;
         if (n.typeIcon) serialized.typeIcon = n.typeIcon;
         if (n.typeColor) serialized.typeColor = n.typeColor;
+        // Craft v3.0-1 fields (omitted when default/unset)
+        if (typeof n.zIndex === 'number' && isFinite(n.zIndex) && n.zIndex !== 0) {
+          serialized.zIndex = Math.round(n.zIndex);
+        }
+        if (n.locked) serialized.locked = true;
+        if (n.groupId) serialized.groupId = String(n.groupId);
+        // Vocabulary v3.0-2 fields (omitted when unset/None on regular RDF nodes)
+        if (n.shape) serialized.shape = String(n.shape);
+        if (n.style && typeof n.style === 'object' && Object.keys(n.style).length > 0) {
+          serialized.style = deepClone(n.style);
+        }
+        if (n.mimeType) serialized.mimeType = String(n.mimeType);
+        if (n.attachmentId) serialized.attachmentId = String(n.attachmentId);
+        if (typeof n.fileSize === 'number' && isFinite(n.fileSize)) {
+          serialized.fileSize = Math.round(n.fileSize);
+        }
+        if (n.styleAttributes && typeof n.styleAttributes === 'object' && Object.keys(n.styleAttributes).length > 0) {
+          serialized.styleAttributes = deepClone(n.styleAttributes);
+        }
         return serialized;
       }),
       edges: state.edges.map(function (e) {
@@ -259,6 +371,24 @@
         if (e.wikilink) edgeObj.wikilink = true;
         if (e.predicate) edgeObj.predicate = e.predicate;
         if (e.edgeKind) edgeObj.edgeKind = e.edgeKind;
+        if (e.fromSide) edgeObj.fromSide = String(e.fromSide);
+        if (e.toSide) edgeObj.toSide = String(e.toSide);
+        if (e.fromEnd) edgeObj.fromEnd = String(e.fromEnd);
+        if (e.toEnd) edgeObj.toEnd = String(e.toEnd);
+        if (e.color) edgeObj.color = String(e.color);
+        if (e.routing) edgeObj.routing = String(e.routing);
+        if (Array.isArray(e.waypoints) && e.waypoints.length > 0) {
+          edgeObj.waypoints = e.waypoints.map(function (wp) {
+            return { x: Number(wp.x || 0), y: Number(wp.y || 0) };
+          });
+        }
+        if (typeof e.labelOffset === 'number' && isFinite(e.labelOffset) && Math.abs(e.labelOffset - 0.5) > 0.001) {
+          edgeObj.labelOffset = Math.max(0, Math.min(1, Number(e.labelOffset)));
+        }
+        if (e.arrowheads) edgeObj.arrowheads = String(e.arrowheads);
+        if (e.styleAttributes && typeof e.styleAttributes === 'object' && Object.keys(e.styleAttributes).length > 0) {
+          edgeObj.styleAttributes = deepClone(e.styleAttributes);
+        }
         return edgeObj;
       }),
       viewport: {
@@ -270,6 +400,12 @@
     };
     if (Array.isArray(state.frames) && state.frames.length > 0) {
       doc.frames = state.frames.map(serializeFrame);
+    }
+    if (state.hiddenEdges && state.hiddenEdges.size > 0) {
+      doc.hiddenEdges = Array.from(state.hiddenEdges);
+    }
+    if (state.metadata && typeof state.metadata === 'object' && Object.keys(state.metadata).length > 0) {
+      doc.metadata = deepClone(state.metadata);
     }
     return doc;
   }
@@ -290,7 +426,12 @@
         var isSpecialNode = isEmbed
           || n.nodeType === 'ai-convo'
           || n.nodeType === 'portal'
-          || n.nodeType === 'htmx-embed';
+          || n.nodeType === 'htmx-embed'
+          || n.nodeType === 'file'
+          || n.nodeType === 'link'
+          || n.nodeType === 'image'
+          || n.nodeType === 'shape'
+          || n.nodeType === 'text';
         var rawId = String(n.id || '');
         var rawUri = (isEphemeral || isSpecialNode) ? String(n.uri || '') : String(n.uri || n.id || '');
         var normId = (isEphemeral || isSpecialNode) ? rawId : normalizeIri(rawId);
@@ -336,6 +477,10 @@
         if (n.blockConfig && typeof n.blockConfig === 'object') {
           node.blockConfig = deepClone(n.blockConfig);
         }
+        if (n.file) node.file = String(n.file);
+        if (n.subpath) node.subpath = String(n.subpath);
+        if (n.url) node.url = String(n.url);
+        if (n.imageSrc) node.imageSrc = String(n.imageSrc);
         // Additive M-C1 metadata (camelCase or snake_case tolerant)
         var typeIri = n.typeIri || n.type_iri;
         var typeLabel = n.typeLabel || n.type_label;
@@ -344,13 +489,30 @@
         if (!typeColor && n.color && !isEphemeral && !isSpecialNode && /^(#|rgb|hsl|var\()/i.test(String(n.color))) {
           typeColor = n.color;
         }
-        if (n.color && (isEphemeral || isSpecialNode || !typeColor)) {
+        if (n.color) {
           node.color = String(n.color);
         }
         if (typeIri) node.typeIri = String(typeIri);
         if (typeLabel) node.typeLabel = String(typeLabel);
         if (typeIcon) node.typeIcon = String(typeIcon);
         if (typeColor) node.typeColor = String(typeColor);
+        if (typeof n.zIndex === 'number' && isFinite(n.zIndex) && n.zIndex !== 0) {
+          node.zIndex = Math.round(n.zIndex);
+        }
+        if (n.locked) node.locked = true;
+        if (n.groupId) node.groupId = String(n.groupId);
+        if (n.shape) node.shape = String(n.shape);
+        if (n.style && typeof n.style === 'object' && Object.keys(n.style).length > 0) {
+          node.style = deepClone(n.style);
+        }
+        if (n.mimeType) node.mimeType = String(n.mimeType);
+        if (n.attachmentId) node.attachmentId = String(n.attachmentId);
+        if (typeof n.fileSize === 'number' && isFinite(n.fileSize)) {
+          node.fileSize = Math.round(n.fileSize);
+        }
+        if (n.styleAttributes && typeof n.styleAttributes === 'object' && Object.keys(n.styleAttributes).length > 0) {
+          node.styleAttributes = deepClone(n.styleAttributes);
+        }
         dedupedNodes.push(node);
       }
       state.nodes = dedupedNodes;
@@ -368,6 +530,24 @@
         if (e.wikilink) edge.wikilink = true;
         if (e.predicate) edge.predicate = String(e.predicate);
         if (e.edgeKind) edge.edgeKind = String(e.edgeKind);
+        if (e.fromSide) edge.fromSide = String(e.fromSide);
+        if (e.toSide) edge.toSide = String(e.toSide);
+        if (e.fromEnd) edge.fromEnd = String(e.fromEnd);
+        if (e.toEnd) edge.toEnd = String(e.toEnd);
+        if (e.color) edge.color = String(e.color);
+        if (e.routing) edge.routing = String(e.routing);
+        if (Array.isArray(e.waypoints) && e.waypoints.length > 0) {
+          edge.waypoints = e.waypoints.map(function (wp) {
+            return { x: Number(wp.x || 0), y: Number(wp.y || 0) };
+          });
+        }
+        if (typeof e.labelOffset === 'number' && isFinite(e.labelOffset)) {
+          edge.labelOffset = Math.max(0, Math.min(1, Number(e.labelOffset)));
+        }
+        if (e.arrowheads) edge.arrowheads = String(e.arrowheads);
+        if (e.styleAttributes && typeof e.styleAttributes === 'object' && Object.keys(e.styleAttributes).length > 0) {
+          edge.styleAttributes = deepClone(e.styleAttributes);
+        }
         return edge;
       });
     }
@@ -384,6 +564,9 @@
         };
         if (f.color) frame.color = String(f.color);
         if (f.collapsed) frame.collapsed = true;
+        if (typeof f.expandedHeight === 'number') frame.expandedHeight = Number(f.expandedHeight);
+        if (f.parentFrameId) frame.parentFrameId = String(f.parentFrameId);
+        if (typeof f.zIndex === 'number' && f.zIndex !== 0) frame.zIndex = Math.round(f.zIndex);
         if (f.queryConfig) frame.queryConfig = deepClone(f.queryConfig);
         if (f.assertConfig) frame.assertConfig = deepClone(f.assertConfig);
         return frame;
@@ -391,13 +574,53 @@
     } else {
       state.frames = [];
     }
+    if (Array.isArray(doc.hiddenEdges)) {
+      state.hiddenEdges = new Set(doc.hiddenEdges.map(String));
+    } else {
+      state.hiddenEdges = new Set();
+    }
     if (doc.viewport && typeof doc.viewport === 'object') {
       state.translateX = Number(doc.viewport.x || 0);
       state.translateY = Number(doc.viewport.y || 0);
       state.scale = Number(doc.viewport.zoom || 1);
     }
     state.expandProvenance = deepClone(doc.expandProvenance || {});
+    state.metadata = (doc.metadata && typeof doc.metadata === 'object') ? deepClone(doc.metadata) : null;
     return true;
+  }
+
+  function makeId(prefix) {
+    return (prefix || 'node') + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+  }
+
+  function normalizeNode(n) {
+    if (!n || typeof n !== 'object') return n;
+    var node = {
+      id: String(n.id || makeId('node')),
+      title: String(n.title || n.id || 'Untitled'),
+      uri: String(n.uri || ''),
+      x: Number(n.x || 0),
+      y: Number(n.y || 0),
+      markdown: String(n.markdown || ''),
+      collapsed: !!n.collapsed,
+    };
+    if (n.width !== undefined && n.width !== null) node.width = Number(n.width);
+    if (n.height !== undefined && n.height !== null) node.height = Number(n.height);
+    if (n.showProperties) node.showProperties = true;
+    if (typeof n.marginNotes === 'string' && n.marginNotes.length > 0) node.marginNotes = n.marginNotes;
+    if (n.nodeType) node.nodeType = String(n.nodeType);
+    if (n.storage && n.storage !== 'rdf') node.storage = String(n.storage);
+    if (n.color) node.color = String(n.color);
+    if (n.file) node.file = String(n.file);
+    if (n.subpath) node.subpath = String(n.subpath);
+    if (n.url) node.url = String(n.url);
+    if (n.imageSrc) node.imageSrc = String(n.imageSrc);
+    if (n.shape) node.shape = String(n.shape);
+    if (n.style && typeof n.style === 'object') node.style = deepClone(n.style);
+    if (n.mimeType) node.mimeType = String(n.mimeType);
+    if (n.attachmentId) node.attachmentId = String(n.attachmentId);
+    if (typeof n.fileSize === 'number' && isFinite(n.fileSize)) node.fileSize = Math.round(n.fileSize);
+    return node;
   }
 
   function deepClone(obj) {
@@ -418,6 +641,7 @@
       nodes: doc.nodes,
       edges: doc.edges,
       frames: doc.frames || [],
+      hiddenEdges: doc.hiddenEdges || [],
       expandProvenance: doc.expandProvenance,
     });
   }
@@ -527,10 +751,16 @@
     AUTOSAVE_DEBOUNCE_MS: AUTOSAVE_DEBOUNCE_MS,
     snapToGrid: snapToGrid,
     normalizeIri: normalizeIri,
+    resolveCanvasColorCss: resolveCanvasColorCss,
     createState: createState,
+    makeId: makeId,
+    normalizeNode: normalizeNode,
     findNode: findNode,
     findNodeByIri: findNodeByIri,
     findFrame: findFrame,
+    canonicalEdgeKey: canonicalEdgeKey,
+    isEdgeHidden: isEdgeHidden,
+    hideEdge: hideEdge,
     nodesSpatialOrder: nodesSpatialOrder,
     getDocument: getDocument,
     normalizeDocument: normalizeDocument,

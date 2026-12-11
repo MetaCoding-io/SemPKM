@@ -139,6 +139,15 @@
     'open-mount-settings': function () { _call('openMountSettings'); },
     'close-tab': function (el) { _call('closeTab', el.dataset.tabId); },
 
+    // Holon / Workspace Lens & Breadcrumb
+    'enter-lens': function (el) { _call('enterLens', el.dataset.iri, el.dataset.label); },
+    'exit-lens': function () { _call('exitLens'); },
+    'lens-home': function () { _call('exitLens'); },
+    'lens-pop-to': function (el) {
+      var keep = Number(el.dataset.index || 0);
+      _call('popLensTo', keep);
+    },
+
     // Views & cards
     'demote-view': function (el) { _call('demoteView', el.dataset.queryId); },
     'delete-saved-view': function (el) { _call('deleteSavedView', el.dataset.viewId); },
@@ -421,6 +430,7 @@
     'view-scope-query': function (el) {
       _call('applyScopeQuery', el.value, el.dataset.renderer || 'table', el.dataset.selectedType || '', el);
     },
+    'object-view-select': function (el) { _call('switchObjectView', el); },
     'config-selector': function (el) { _call('onConfigSelectorChange', el); },
     'graph-layout': function (el) { _call('changeLayout', el.value); },
     'graph-3d-layout': function (el) { _call('changeLayout3D', el.value); },
@@ -651,6 +661,28 @@
       document.body.addEventListener('htmx:configRequest', function (evt) {
         var el = evt.detail && evt.detail.elt;
         if (!el) return;
+        var reqPath = evt.detail.path || '';
+        if (reqPath && typeof SemPKM.getActiveLens === 'function') {
+          var activeLens = SemPKM.getActiveLens();
+          if (
+            activeLens &&
+            (
+              reqPath.indexOf('/browser/explorer/') === 0 ||
+              reqPath.indexOf('/browser/nav-tree') === 0 ||
+              reqPath.indexOf('/browser/tree/') === 0 ||
+              reqPath.indexOf('/browser/views/') === 0 ||
+              reqPath.indexOf('/browser/search') === 0 ||
+              reqPath.indexOf('/browser/object-search') === 0
+            )
+          ) {
+            var hasExplicitLens = reqPath.indexOf('lens=') !== -1 ||
+              (evt.detail.parameters && Object.prototype.hasOwnProperty.call(evt.detail.parameters, 'lens'));
+            if (!hasExplicitLens) {
+              evt.detail.parameters = evt.detail.parameters || {};
+              evt.detail.parameters['lens'] = activeLens;
+            }
+          }
+        }
         if (evt.detail.path && evt.detail.path.indexOf('/browser/tag-suggestions') !== -1) {
           if (el.classList && el.classList.contains('bw-chip-input')) {
             evt.detail.parameters = { q: el.value || '' };

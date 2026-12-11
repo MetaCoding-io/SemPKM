@@ -1,6 +1,8 @@
 {# Actionable Workspace Home — rendered inside the Dockview watermark when no tabs are open.
-   Uses data-* attributes with delegated click handling in workspace-layout.js so object
-   titles and canvas names with quotes never break HTML attributes. #}
+   Uses data-* attributes with delegated click handling in workspace-layout.js and quick-capture.js
+   so object titles and canvas names with quotes never break HTML attributes. #}
+{% set inbox_total = inbox_count | default(0) %}
+{% set inbox_list = inbox_items | default([]) %}
 <div class="workspace-home" data-testid="workspace-home-content">
   <header class="workspace-home-header">
     <div class="workspace-home-intro">
@@ -58,6 +60,22 @@
       <span class="wh-action-text">
         <span class="wh-action-label">New {{ default_note_type.label if default_note_type else 'Note' }}</span>
         <span class="wh-action-hint">Start writing now</span>
+      </span>
+    </button>
+
+    <button type="button"
+            class="wh-action-card wh-inbox-count-card{% if inbox_total > 0 %} has-items{% endif %}"
+            data-inbox-action="focus-inbox"
+            data-testid="wh-inbox-count-card">
+      <span class="wh-action-icon"><i data-lucide="inbox"></i></span>
+      <span class="wh-action-text">
+        <span class="wh-action-label">
+          <span>Inbox</span>
+          <span class="wh-inbox-pill" data-testid="wh-inbox-count">{{ inbox_total }}</span>
+        </span>
+        <span class="wh-action-hint">
+          {% if inbox_total == 0 %}All captures triaged{% else %}{{ inbox_total }} untriaged capture{{ 's' if inbox_total != 1 else '' }}{% endif %}
+        </span>
       </span>
     </button>
 
@@ -137,52 +155,107 @@
   </section>
   {% endif %}
 
-  {# Main Content Grid: Recent Objects + Starred Favorites + Saved Canvases #}
+  {# Main Content Grid: Capture Inbox + Recent Objects + Starred Favorites + Saved Canvases #}
   <div class="workspace-home-grid">
-    {# Recent Objects #}
-    <section class="wh-section wh-section--recent" data-testid="wh-recent-objects" aria-label="Recent objects">
-      <div class="wh-section-header">
-        <h2 class="wh-section-title">
-          <i data-lucide="clock"></i>
-          <span>Recent Objects</span>
-        </h2>
-        {% if recent_objects %}
-        <span class="wh-section-count">{{ recent_objects | length }}</span>
+    <div class="wh-main-column">
+      {# Capture Inbox (untriaged Quick Captures) #}
+      <section class="wh-section wh-section--inbox"
+               id="wh-inbox-section"
+               data-testid="wh-inbox-section"
+               aria-label="Capture inbox">
+        <div class="wh-section-header">
+          <h2 class="wh-section-title">
+            <i data-lucide="inbox"></i>
+            <span>Capture Inbox</span>
+          </h2>
+          <span class="wh-section-count" data-testid="wh-inbox-section-count">{{ inbox_total }}</span>
+        </div>
+        {% if inbox_list %}
+        <ul class="wh-item-list" data-testid="wh-inbox-list">
+          {% for item in inbox_list %}
+          <li class="wh-inbox-row-wrap" data-inbox-item-iri="{{ item.iri }}">
+            <button type="button"
+                    class="wh-object-row wh-inbox-open-btn"
+                    data-wh-open-iri="{{ item.iri }}"
+                    data-wh-open-title="{{ item.title }}"
+                    title="{{ item.title }} ({{ item.typeLabel }})">
+              <span class="wh-object-icon" style="--type-color: {{ item.typeColor }};">
+                <i data-lucide="{{ item.typeIcon }}"></i>
+              </span>
+              <span class="wh-object-main">
+                <span class="wh-object-title">{{ item.title }}</span>
+                {% if item.updatedDisplay %}
+                <span class="wh-object-meta">{{ item.updatedDisplay }}</span>
+                {% endif %}
+              </span>
+              <span class="wh-type-badge" style="--type-color: {{ item.typeColor }};">{{ item.typeLabel }}</span>
+            </button>
+            <button type="button"
+                    class="wh-inbox-triage-btn"
+                    data-inbox-action="triage"
+                    data-inbox-iri="{{ item.iri }}"
+                    data-inbox-title="{{ item.title }}"
+                    data-testid="wh-inbox-triage-btn"
+                    title="Mark Triaged (remove inbox tag)"
+                    aria-label="Mark {{ item.title }} as triaged">
+              <i data-lucide="check"></i>
+              <span>Mark Triaged</span>
+            </button>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <div class="wh-empty-state wh-empty-state--compact" data-testid="wh-inbox-empty">
+          <p>Inbox clear &mdash; Quick Captures (<code>Alt+N</code>) appear here until triaged.</p>
+        </div>
         {% endif %}
-      </div>
-      {% if recent_objects %}
-      <ul class="wh-item-list">
-        {% for obj in recent_objects %}
-        <li>
-          <button type="button"
-                  class="wh-object-row"
-                  data-wh-open-iri="{{ obj.iri }}"
-                  data-wh-open-title="{{ obj.title }}"
-                  title="{{ obj.title }} ({{ obj.typeLabel }})">
-            <span class="wh-object-icon" style="--type-color: {{ obj.typeColor }};">
-              <i data-lucide="{{ obj.typeIcon }}"></i>
-            </span>
-            <span class="wh-object-main">
-              <span class="wh-object-title">{{ obj.title }}</span>
-              {% if obj.updatedDisplay %}
-              <span class="wh-object-meta">{{ obj.updatedDisplay }}</span>
-              {% endif %}
-            </span>
-            <span class="wh-type-badge" style="--type-color: {{ obj.typeColor }};">{{ obj.typeLabel }}</span>
+      </section>
+
+      {# Recent Objects #}
+      <section class="wh-section wh-section--recent" data-testid="wh-recent-objects" aria-label="Recent objects">
+        <div class="wh-section-header">
+          <h2 class="wh-section-title">
+            <i data-lucide="clock"></i>
+            <span>Recent Objects</span>
+          </h2>
+          {% if recent_objects %}
+          <span class="wh-section-count">{{ recent_objects | length }}</span>
+          {% endif %}
+        </div>
+        {% if recent_objects %}
+        <ul class="wh-item-list">
+          {% for obj in recent_objects %}
+          <li>
+            <button type="button"
+                    class="wh-object-row"
+                    data-wh-open-iri="{{ obj.iri }}"
+                    data-wh-open-title="{{ obj.title }}"
+                    title="{{ obj.title }} ({{ obj.typeLabel }})">
+              <span class="wh-object-icon" style="--type-color: {{ obj.typeColor }};">
+                <i data-lucide="{{ obj.typeIcon }}"></i>
+              </span>
+              <span class="wh-object-main">
+                <span class="wh-object-title">{{ obj.title }}</span>
+                {% if obj.updatedDisplay %}
+                <span class="wh-object-meta">{{ obj.updatedDisplay }}</span>
+                {% endif %}
+              </span>
+              <span class="wh-type-badge" style="--type-color: {{ obj.typeColor }};">{{ obj.typeLabel }}</span>
+            </button>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <div class="wh-empty-state">
+          <p>No objects yet.</p>
+          <button type="button" class="wh-inline-btn" data-wh-action="quick-capture">
+            <i data-lucide="plus"></i>
+            <span>Create your first object</span>
           </button>
-        </li>
-        {% endfor %}
-      </ul>
-      {% else %}
-      <div class="wh-empty-state">
-        <p>No objects yet.</p>
-        <button type="button" class="wh-inline-btn" data-wh-action="quick-capture">
-          <i data-lucide="plus"></i>
-          <span>Create your first object</span>
-        </button>
-      </div>
-      {% endif %}
-    </section>
+        </div>
+        {% endif %}
+      </section>
+    </div>
 
     <div class="wh-side-column">
       {# Starred Favorites #}

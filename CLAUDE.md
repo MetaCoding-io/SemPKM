@@ -2,10 +2,11 @@
 
 Project-specific conventions and hard-won patterns. Follow these to avoid known pitfalls.
 
-## Branching & Parallel Agent Worktrees (`develop` vs `main`)
+## Branching, Versioning & Parallel Agent Worktrees (`develop` vs `main`)
 
 - **`main` is production (`colossus` home lab server).** Never commit directly to, merge into, or push `main` unless explicitly asked to promote `develop` → `main`.
 - **`develop` is the default integration branch.** Branch worktrees from `develop` and merge verified work into `develop` first.
+- **Single-source SemVer, Dev Build Stamps & PR Releases:** `backend/app/_version.py` (`__version__`, currently `2.7.0`) feeds `Settings.app_version` and `get_build_info()` (showing `vX.Y.Z-dev.<N>+<sha>` on `develop` via gitignored `_build_meta.json`, and clean `vX.Y.Z` on `main`); keep `backend/pyproject.toml` and `backend/uv.lock` in sync. Set release intent in `.meta/release.json` (`python3 scripts/prepare_release.py --set-bump minor` or `--set-version X.Y.Z`); opening a `develop` → `main` PR triggers `.github/workflows/prepare-release.yml` to commit the bump on `develop`, and merging triggers `.github/workflows/publish-release.yml` to tag `vX.Y.Z` and publish the GitHub Release.
 - **Keep local branches** after merging (do not pass `--delete-branch`) so branches map back to AI sessions.
 - **Isolated worktrees, ports & seed data:** Run `./scripts/worktree.py list` then `./scripts/worktree.py create <slug> --seed` (or `--seed-demo` for all 4 models). See [`GEMINI.md`](GEMINI.md) and [`docs/AGENT-WORKTREES.md`](docs/AGENT-WORKTREES.md).
 

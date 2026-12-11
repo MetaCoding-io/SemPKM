@@ -181,3 +181,19 @@ async def timing_report() -> dict[str, Any]:
         "total_requests": total_requests,
         "collection_period_seconds": round(collection_seconds, 2),
     }
+
+
+@timing_router.get(
+    "/resources",
+    dependencies=[Depends(require_role("owner"))],
+)
+async def resource_telemetry(request: Request) -> dict[str, Any]:
+    """Return container-aware CPU, memory, and storage telemetry.
+
+    Requires owner role. Uses cgroup v2 files with host ``/proc`` fallback
+    and ``os.statvfs()`` storage accounting on the data directory.
+    """
+    from app.monitoring.resources import collect_resource_snapshot
+
+    triplestore_client = getattr(request.app.state, "triplestore_client", None)
+    return await collect_resource_snapshot(triplestore_client=triplestore_client)

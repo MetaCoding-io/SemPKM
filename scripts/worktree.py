@@ -496,6 +496,14 @@ def seed_worktree(
     print(f"==> Seed complete ({tier}) at {base_url} (owner: {email})")
 
 
+def _stamp_worktree_build_meta(wt_path: Path) -> None:
+    """Refresh ``backend/app/_build_meta.json`` inside a worktree (non-fatal)."""
+    stamper = wt_path / "scripts" / "stamp_build_meta.py"
+    if not stamper.exists():
+        return
+    run([sys.executable, str(stamper), "--repo", str(wt_path), "--quiet"], cwd=wt_path, check=False)
+
+
 def cmd_create(args: argparse.Namespace) -> None:
     repo = main_repo_root()
     name = slugify(args.name)
@@ -532,6 +540,7 @@ def cmd_create(args: argparse.Namespace) -> None:
     env_vals = write_worktree_env(repo, wt_path, name=name, slot=slot, owner_email=owner_email)
     setup_node_modules(repo, wt_path, install_deps=args.install_deps)
     ensure_frontend_dist(wt_path, force=False)
+    _stamp_worktree_build_meta(wt_path)
 
     should_seed = bool(args.seed or args.seed_demo)
     should_start = bool(args.start or should_seed)
@@ -599,6 +608,7 @@ def cmd_up(args: argparse.Namespace) -> None:
     if wt_path.resolve() == repo.resolve():
         raise SystemExit("Refusing to run agent worktree `up` on the main checkout. Pass a worktree name.")
     ensure_frontend_dist(wt_path, force=args.rebuild_assets)
+    _stamp_worktree_build_meta(wt_path)
     env_vals = parse_env_file(wt_path / ".env")
     cmd = ["docker", "compose", "-f", AGENT_COMPOSE_FILE]
     if args.mocks:

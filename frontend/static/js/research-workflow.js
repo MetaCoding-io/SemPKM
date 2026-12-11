@@ -888,7 +888,357 @@
   }
 
   // -------------------------------------------------------------------------
-  // 3. Command Palette Registration
+  // 3. Proactive Knowledge Gardening Panel (#gardening-section in #right-pane-dynamic)
+  // -------------------------------------------------------------------------
+
+  var _gardeningActiveIri = '';
+  var _gardeningAutoScanned = {};
+  var _gardeningAbort = null;
+  var _gardeningObserver = null;
+
+  function _ensureGardeningSection() {
+    var dynamic = document.getElementById('right-pane-dynamic');
+    if (!dynamic) return null;
+
+    var sec = document.getElementById('gardening-section');
+    if (sec && sec.isConnected) return sec;
+
+    sec = document.createElement('details');
+    sec.className = 'right-section';
+    sec.id = 'gardening-section';
+    sec.setAttribute('data-panel-name', 'gardening');
+    sec.setAttribute('data-testid', 'gardening-section');
+
+    if (!_gardeningActiveIri) {
+      sec.classList.add('right-section--idle');
+    } else {
+      sec.setAttribute('open', '');
+    }
+
+    var summary = document.createElement('summary');
+    summary.className = 'right-section-header';
+    summary.setAttribute('draggable', 'true');
+
+    var grip = document.createElement('i');
+    grip.setAttribute('data-lucide', 'grip-vertical');
+    grip.className = 'panel-grip';
+    summary.appendChild(grip);
+
+    var chev = document.createElement('i');
+    chev.setAttribute('data-lucide', 'chevron-right');
+    chev.className = 'right-section-chevron';
+    summary.appendChild(chev);
+
+    var titleSpan = document.createElement('span');
+    titleSpan.className = 'gardening-section-title';
+    titleSpan.textContent = 'GARDENING';
+    summary.appendChild(titleSpan);
+
+    var badge = document.createElement('span');
+    badge.className = 'gardening-count-badge';
+    badge.id = 'gardening-count-badge';
+    badge.hidden = true;
+    badge.textContent = '0';
+    summary.appendChild(badge);
+
+    var scanBtn = document.createElement('button');
+    scanBtn.type = 'button';
+    scanBtn.className = 'panel-btn gardening-scan-btn';
+    scanBtn.id = 'gardening-scan-btn';
+    scanBtn.setAttribute('data-testid', 'gardening-scan-btn');
+    scanBtn.title = 'Scan knowledge graph for suggestions';
+    scanBtn.setAttribute('aria-label', 'Scan knowledge graph for gardening suggestions');
+    var scanIcon = document.createElement('i');
+    scanIcon.setAttribute('data-lucide', 'sparkles');
+    scanBtn.appendChild(scanIcon);
+    scanBtn.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      scanGardening(_gardeningActiveIri || null);
+    });
+    summary.appendChild(scanBtn);
+
+    var body = document.createElement('div');
+    body.className = 'right-section-body';
+    body.id = 'gardening-content';
+    body.setAttribute('data-testid', 'gardening-content');
+
+    sec.appendChild(summary);
+    sec.appendChild(body);
+    dynamic.appendChild(sec);
+    _refreshIcons(sec);
+
+    if (!_gardeningObserver && typeof MutationObserver === 'function') {
+      _gardeningObserver = new MutationObserver(function () {
+        var dyn = document.getElementById('right-pane-dynamic');
+        if (dyn && !document.getElementById('gardening-section')) {
+          _ensureGardeningSection();
+          if (_gardeningActiveIri) {
+            refreshGardeningPanel(_gardeningActiveIri);
+          }
+        }
+      });
+      _gardeningObserver.observe(dynamic, { childList: true });
+    }
+
+    return sec;
+  }
+
+  function _updateGardeningBadge(count) {
+    var badge = document.getElementById('gardening-count-badge');
+    if (!badge) return;
+    if (count > 0) {
+      badge.textContent = String(count);
+      badge.hidden = false;
+    } else {
+      badge.textContent = '0';
+      badge.hidden = true;
+    }
+  }
+
+  function _renderGardeningSuggestions(suggestions) {
+    var body = document.getElementById('gardening-content');
+    if (!body) return;
+    body.innerHTML = '';
+
+    var list = Array.isArray(suggestions) ? suggestions : [];
+    _updateGardeningBadge(list.length);
+
+    if (!list.length) {
+      var empty = document.createElement('div');
+      empty.className = 'right-empty gardening-empty';
+      empty.textContent = 'No pending gardening suggestions.';
+      body.appendChild(empty);
+      return;
+    }
+
+    var listEl = document.createElement('div');
+    listEl.className = 'gardening-list';
+
+    list.forEach(function (item) {
+      var card = document.createElement('div');
+      card.className = 'gardening-card';
+      card.setAttribute('data-testid', 'gardening-card');
+      card.setAttribute('data-suggestion-id', item.id);
+      card.setAttribute('data-suggestion-kind', item.suggestion_kind);
+
+      var topRow = document.createElement('div');
+      topRow.className = 'gardening-card-top';
+
+      var kindPill = document.createElement('span');
+      kindPill.className = 'gardening-kind-pill gardening-kind--' + String(item.suggestion_kind || 'link');
+      kindPill.textContent = String(item.suggestion_kind || 'link').toUpperCase();
+      topRow.appendChild(kindPill);
+
+      var scoreSpan = document.createElement('span');
+      scoreSpan.className = 'gardening-score';
+      scoreSpan.textContent = typeof item.score === 'number' ? item.score.toFixed(2) : '';
+      topRow.appendChild(scoreSpan);
+      card.appendChild(topRow);
+
+      var targetEl = document.createElement('div');
+      targetEl.className = 'gardening-target';
+      if (item.suggestion_kind === 'link') {
+        targetEl.textContent = 'Link -> ' + (item.target_label || item.suggested_value || item.target_iri || '');
+      } else if (item.suggestion_kind === 'tag') {
+        targetEl.textContent = 'Tag #' + (item.suggested_value || '');
+      } else {
+        targetEl.textContent = 'Revisit: ' + (item.source_label || item.source_iri || '');
+      }
+      card.appendChild(targetEl);
+
+      if (item.rationale) {
+        var ratEl = document.createElement('div');
+        ratEl.className = 'gardening-rationale';
+        ratEl.textContent = item.rationale;
+        card.appendChild(ratEl);
+      }
+
+      var actions = document.createElement('div');
+      actions.className = 'gardening-actions';
+
+      var approveBtn = document.createElement('button');
+      approveBtn.type = 'button';
+      approveBtn.className = 'btn btn-sm gardening-approve-btn';
+      approveBtn.setAttribute('data-testid', 'gardening-approve-btn');
+      approveBtn.textContent = item.suggestion_kind === 'link'
+        ? 'Approve / Link'
+        : (item.suggestion_kind === 'tag' ? 'Apply Tag' : 'Approve');
+      approveBtn.addEventListener('click', function () {
+        approveGardeningSuggestion(item.id, approveBtn);
+      });
+
+      var dismissBtn = document.createElement('button');
+      dismissBtn.type = 'button';
+      dismissBtn.className = 'btn btn-sm gardening-dismiss-btn';
+      dismissBtn.setAttribute('data-testid', 'gardening-dismiss-btn');
+      dismissBtn.textContent = 'Dismiss';
+      dismissBtn.addEventListener('click', function () {
+        dismissGardeningSuggestion(item.id, dismissBtn);
+      });
+
+      actions.appendChild(approveBtn);
+      actions.appendChild(dismissBtn);
+      card.appendChild(actions);
+      listEl.appendChild(card);
+    });
+
+    body.appendChild(listEl);
+  }
+
+  async function refreshGardeningPanel(objectIri, opts) {
+    var sec = _ensureGardeningSection();
+    if (!sec) return;
+    if (!objectIri) {
+      sec.removeAttribute('open');
+      sec.classList.add('right-section--idle');
+      _updateGardeningBadge(0);
+      var bodyEmpty = document.getElementById('gardening-content');
+      if (bodyEmpty) bodyEmpty.innerHTML = '';
+      return;
+    }
+
+    sec.classList.remove('right-section--idle');
+    sec.setAttribute('open', '');
+
+    if (_gardeningAbort) {
+      _gardeningAbort.abort();
+      _gardeningAbort = null;
+    }
+    var controller = typeof AbortController === 'function' ? new AbortController() : null;
+    _gardeningAbort = controller;
+
+    try {
+      var fetchFn = _getApiFetch();
+      var url = '/api/rag/gardening?object_iri=' + encodeURIComponent(objectIri);
+      var resp = await fetchFn(url, {
+        method: 'GET',
+        credentials: 'same-origin',
+        signal: controller ? controller.signal : undefined,
+        silent: true
+      });
+      if (!resp || !resp.ok) return;
+      var data = await resp.json();
+      var suggestions = Array.isArray(data && data.suggestions) ? data.suggestions : [];
+
+      if (suggestions.length === 0 && !(opts && opts.skipAutoScan) && !_gardeningAutoScanned[objectIri]) {
+        _gardeningAutoScanned[objectIri] = true;
+        await scanGardening(objectIri, { silent: true });
+        return;
+      }
+
+      _renderGardeningSuggestions(suggestions);
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+  }
+
+  async function scanGardening(objectIri, opts) {
+    var sec = _ensureGardeningSection();
+    if (!sec) return;
+    var scanBtn = document.getElementById('gardening-scan-btn');
+    if (scanBtn) scanBtn.disabled = true;
+    try {
+      var fetchFn = _getApiFetch();
+      var resp = await fetchFn('/api/rag/gardening/scan', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ object_iri: objectIri || null, limit: 10 }),
+        silent: true
+      });
+      if (!resp || !resp.ok) throw new Error('Gardening scan failed');
+      var data = await resp.json();
+      _renderGardeningSuggestions(Array.isArray(data && data.suggestions) ? data.suggestions : []);
+      if (!(opts && opts.silent)) {
+        _showToast('Gardening scan complete (' + (data.created || 0) + ' new)', 'success');
+      }
+    } catch (err) {
+      if (!(opts && opts.silent)) {
+        _showToast((err && err.message) || 'Gardening scan failed', 'error');
+      }
+    } finally {
+      if (scanBtn) scanBtn.disabled = false;
+    }
+  }
+
+  async function approveGardeningSuggestion(suggestionId, btn) {
+    if (!suggestionId) return;
+    if (btn) btn.disabled = true;
+    try {
+      var fetchFn = _getApiFetch();
+      var resp = await fetchFn('/api/rag/gardening/' + encodeURIComponent(suggestionId) + '/approve', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+        silent: true
+      });
+      var data = await resp.json().catch(function () { return null; });
+      if (!resp || !resp.ok) {
+        throw new Error((data && (data.detail || data.error)) || 'Failed to approve suggestion');
+      }
+      _showToast('Gardening suggestion applied', 'success');
+      if (_gardeningActiveIri) {
+        await refreshGardeningPanel(_gardeningActiveIri, { skipAutoScan: true });
+        if (typeof SemPKM.refreshRightPaneSection === 'function') {
+          SemPKM.refreshRightPaneSection(_gardeningActiveIri, 'relations');
+        }
+      }
+      if (typeof SemPKM.refreshNavTree === 'function') SemPKM.refreshNavTree();
+      document.dispatchEvent(new CustomEvent('sempkm:command-executed', { detail: data }));
+    } catch (err) {
+      _showToast((err && err.message) || 'Failed to approve suggestion', 'error');
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function dismissGardeningSuggestion(suggestionId, btn) {
+    if (!suggestionId) return;
+    if (btn) btn.disabled = true;
+    try {
+      var fetchFn = _getApiFetch();
+      var resp = await fetchFn('/api/rag/gardening/' + encodeURIComponent(suggestionId) + '/dismiss', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+        silent: true
+      });
+      if (!resp || !resp.ok) throw new Error('Failed to dismiss suggestion');
+      if (_gardeningActiveIri) {
+        await refreshGardeningPanel(_gardeningActiveIri, { skipAutoScan: true });
+      }
+    } catch (err) {
+      _showToast((err && err.message) || 'Failed to dismiss suggestion', 'error');
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function _resolveActivatedObjectIri(detail) {
+    if (!detail || !detail.isObjectTab) return '';
+    var cand = detail.iri || detail.tabId || '';
+    if (!cand || String(cand).indexOf('__new-object-') === 0) return '';
+    return String(cand);
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('sempkm:tab-activated', function (e) {
+      var iri = _resolveActivatedObjectIri(e && e.detail);
+      _gardeningActiveIri = iri;
+      refreshGardeningPanel(iri);
+    });
+    document.addEventListener('sempkm:tabs-empty', function () {
+      _gardeningActiveIri = '';
+      refreshGardeningPanel('');
+    });
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', _ensureGardeningSection);
+    } else {
+      _ensureGardeningSection();
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 4. Command Palette Registration
   // -------------------------------------------------------------------------
 
   function registerResearchPalette(ninja) {
@@ -955,4 +1305,8 @@
   SemPKM.syncPaperAnnotations = syncPaperAnnotations;
   SemPKM.promoteAnnotation = promoteAnnotation;
   SemPKM.registerResearchPalette = registerResearchPalette;
+  SemPKM.refreshGardeningPanel = refreshGardeningPanel;
+  SemPKM.scanGardening = scanGardening;
+  SemPKM.approveGardeningSuggestion = approveGardeningSuggestion;
+  SemPKM.dismissGardeningSuggestion = dismissGardeningSuggestion;
 })();

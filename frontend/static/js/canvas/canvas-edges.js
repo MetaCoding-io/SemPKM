@@ -66,6 +66,7 @@
     var mirroredArrowId = 'spatial-edge-arrow-mirrored-' + idSuffix;
     var wikilinkArrowId = 'spatial-edge-arrow-wikilink-' + idSuffix;
     var ephemeralArrowId = 'spatial-edge-arrow-ephemeral-' + idSuffix;
+    var annotationArrowId = 'spatial-edge-arrow-annotation-' + idSuffix;
     var contextWireArrowId = 'spatial-edge-arrow-context-wire-' + idSuffix;
     var synthesizedArrowId = 'spatial-edge-arrow-synthesized-' + idSuffix;
     var previewArrowId = 'spatial-edge-arrow-preview-' + idSuffix;
@@ -79,25 +80,28 @@
 
     svg.innerHTML = [
       '<defs>',
-        '<marker id="', arrowId, '" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">',
+        '<marker id="', arrowId, '" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto-start-reverse">',
           '<path d="M0,0 L0,6 L7,3 z" class="spatial-edge-arrow-path"></path>',
         '</marker>',
-        '<marker id="', inferredArrowId, '" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">',
+        '<marker id="', inferredArrowId, '" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto-start-reverse">',
           '<path d="M0,0 L0,6 L7,3 z" class="spatial-edge-arrow-path spatial-edge-arrow-inferred"></path>',
         '</marker>',
-        '<marker id="', mirroredArrowId, '" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">',
+        '<marker id="', mirroredArrowId, '" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto-start-reverse">',
           '<path d="M0,0 L0,6 L7,3 z" class="spatial-edge-arrow-path spatial-edge-arrow-mirrored"></path>',
         '</marker>',
-        '<marker id="', wikilinkArrowId, '" markerWidth="12" markerHeight="10" refX="12" refY="5" orient="auto" markerUnits="userSpaceOnUse">',
+        '<marker id="', wikilinkArrowId, '" markerWidth="12" markerHeight="10" refX="12" refY="5" orient="auto-start-reverse" markerUnits="userSpaceOnUse">',
           '<path d="M1,1 L10,5 L1,9 L3.4,5 z" class="spatial-edge-arrow-path spatial-edge-arrow-wikilink"></path>',
         '</marker>',
-        '<marker id="', ephemeralArrowId, '" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">',
+        '<marker id="', ephemeralArrowId, '" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto-start-reverse">',
           '<path d="M0,0 L0,6 L7,3 z" class="spatial-edge-arrow-path spatial-edge-arrow-ephemeral"></path>',
         '</marker>',
-        '<marker id="', contextWireArrowId, '" markerWidth="11" markerHeight="9" refX="9" refY="4.5" orient="auto" markerUnits="userSpaceOnUse">',
+        '<marker id="', annotationArrowId, '" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto-start-reverse">',
+          '<path d="M0,0 L0,6 L7,3 z" class="spatial-edge-arrow-path spatial-edge-arrow-annotation"></path>',
+        '</marker>',
+        '<marker id="', contextWireArrowId, '" markerWidth="11" markerHeight="9" refX="9" refY="4.5" orient="auto-start-reverse" markerUnits="userSpaceOnUse">',
           '<path d="M1,1 L9.5,4.5 L1,8 L3.2,4.5 z" class="spatial-edge-arrow-path spatial-edge-arrow-context-wire"></path>',
         '</marker>',
-        '<marker id="', synthesizedArrowId, '" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto">',
+        '<marker id="', synthesizedArrowId, '" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto-start-reverse">',
           '<path d="M0,0.5 L0,7.5 L8,4 z" class="spatial-edge-arrow-path spatial-edge-arrow-synthesized"></path>',
         '</marker>',
         '<marker id="', previewArrowId, '" markerWidth="9" markerHeight="9" refX="8" refY="3.5" orient="auto">',
@@ -107,6 +111,8 @@
       '<g class="spatial-edges-world" transform="translate(', state.translateX, ' ', state.translateY, ') scale(', state.scale, ')">',
         '<g class="spatial-edges-lines"></g>',
         '<g class="spatial-edges-labels"></g>',
+        '<g class="spatial-edges-handles"></g>',
+        '<g class="spatial-guides-world"></g>',
         '<g class="spatial-edges-anchors"></g>',
         '<g class="spatial-edges-preview"></g>',
       '</g>',
@@ -123,6 +129,8 @@
     state.svgWorldG = svg.querySelector('.spatial-edges-world');
     state.svgLinesG = svg.querySelector('.spatial-edges-lines');
     state.svgLabelsG = svg.querySelector('.spatial-edges-labels');
+    state.svgHandlesG = svg.querySelector('.spatial-edges-handles');
+    state.svgGuidesG = svg.querySelector('.spatial-guides-world');
     state.svgAnchorsG = svg.querySelector('.spatial-edges-anchors');
     state.svgPreviewG = svg.querySelector('.spatial-edges-preview');
     state.arrowIds = {
@@ -131,6 +139,7 @@
       mirrored: mirroredArrowId,
       wikilink: wikilinkArrowId,
       ephemeral: ephemeralArrowId,
+      annotation: annotationArrowId,
       contextWire: contextWireArrowId,
       synthesized: synthesizedArrowId,
       preview: previewArrowId,
@@ -143,12 +152,21 @@
    */
   function collectNodeBoxes(state) {
     var boxes = {};
+    var sizeCache = state.nodeSizeCache || {};
     for (var i = 0; i < state.nodes.length; i++) {
       var model = state.nodes[i];
       var el = (state.nodeElements && state.nodeElements.get(model.id))
         || (state.embedElements && state.embedElements.get(model.id));
-      var w = (el && el.offsetWidth) ? el.offsetWidth : (model.width || 260);
-      var h = (el && el.offsetHeight) ? el.offsetHeight : (model.height || 120);
+      var cached = sizeCache[model.id];
+      var w = (el && el.offsetWidth)
+        ? el.offsetWidth
+        : (model.width !== undefined && model.width !== null ? Number(model.width) : (cached ? cached.w : 260));
+      var h = (el && el.offsetHeight)
+        ? el.offsetHeight
+        : (model.height !== undefined && model.height !== null ? Number(model.height) : (cached ? cached.h : 120));
+      if (el && el.offsetWidth && el.offsetHeight) {
+        sizeCache[model.id] = { w: el.offsetWidth, h: el.offsetHeight };
+      }
       boxes[model.id] = {
         x: model.x,
         y: model.y,
@@ -319,36 +337,297 @@
   }
 
   /**
+   * Compute nearest side ('top' | 'right' | 'bottom' | 'left') and clamped
+   * floating anchor coordinates on a box perimeter relative to a world point.
+   */
+  function computeNearestSideAnchor(box, worldPoint) {
+    if (!box) return { side: 'right', x: 0, y: 0, nx: 1, ny: 0 };
+    var cx = box.x + box.width / 2;
+    var cy = box.y + box.height / 2;
+    var px = worldPoint ? Number(worldPoint.x || 0) : cx;
+    var py = worldPoint ? Number(worldPoint.y || 0) : cy;
+    var dx = px - cx;
+    var dy = py - cy;
+    var normX = Math.abs(dx) / Math.max(box.width / 2, 1);
+    var normY = Math.abs(dy) / Math.max(box.height / 2, 1);
+
+    var side;
+    if (normX >= normY) {
+      side = dx >= 0 ? 'right' : 'left';
+    } else {
+      side = dy >= 0 ? 'bottom' : 'top';
+    }
+    return Object.assign({ side: side }, getPortWorldPosition(box, side));
+  }
+
+  function sampleQuadraticPoint(x1, y1, cx, cy, x2, y2, t) {
+    var u = 1 - t;
+    return {
+      x: u * u * x1 + 2 * u * t * cx + t * t * x2,
+      y: u * u * y1 + 2 * u * t * cy + t * t * y2,
+    };
+  }
+
+  function sampleCubicPoint(x1, y1, cx1, cy1, cx2, cy2, x2, y2, t) {
+    var u = 1 - t;
+    return {
+      x: u * u * u * x1 + 3 * u * u * t * cx1 + 3 * u * t * t * cx2 + t * t * t * x2,
+      y: u * u * u * y1 + 3 * u * u * t * cy1 + 3 * u * t * t * cy2 + t * t * t * y2,
+    };
+  }
+
+  function samplePolylinePoint(pts, t) {
+    if (!pts || pts.length === 0) return { x: 0, y: 0 };
+    if (pts.length === 1) return { x: pts[0].x, y: pts[0].y };
+    var segLens = [];
+    var totalLen = 0;
+    for (var i = 0; i < pts.length - 1; i++) {
+      var len = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+      segLens.push(len);
+      totalLen += len;
+    }
+    if (totalLen < 0.001) return { x: pts[0].x, y: pts[0].y };
+    var target = Math.max(0, Math.min(1, t)) * totalLen;
+    var acc = 0;
+    for (var j = 0; j < segLens.length; j++) {
+      var sl = segLens[j];
+      if (acc + sl >= target || j === segLens.length - 1) {
+        var frac = sl > 0.001 ? Math.max(0, Math.min(1, (target - acc) / sl)) : 0;
+        return {
+          x: pts[j].x + (pts[j + 1].x - pts[j].x) * frac,
+          y: pts[j].y + (pts[j + 1].y - pts[j].y) * frac,
+        };
+      }
+      acc += sl;
+    }
+    return { x: pts[pts.length - 1].x, y: pts[pts.length - 1].y };
+  }
+
+  function pointsToPathD(pts) {
+    if (!pts || pts.length === 0) return '';
+    var parts = ['M ' + roundCoord(pts[0].x) + ' ' + roundCoord(pts[0].y)];
+    for (var i = 1; i < pts.length; i++) {
+      parts.push('L ' + roundCoord(pts[i].x) + ' ' + roundCoord(pts[i].y));
+    }
+    return parts.join(' ');
+  }
+
+  function buildElbowPoints(start, end, fromSide, toSide, waypoints) {
+    var x1 = roundCoord(start.x);
+    var y1 = roundCoord(start.y);
+    var x2 = roundCoord(end.x);
+    var y2 = roundCoord(end.y);
+
+    if (Array.isArray(waypoints) && waypoints.length > 0) {
+      var all = [{ x: x1, y: y1 }].concat(waypoints).concat([{ x: x2, y: y2 }]);
+      var out = [all[0]];
+      for (var i = 0; i < all.length - 1; i++) {
+        var a = all[i];
+        var b = all[i + 1];
+        if (Math.abs(a.x - b.x) > 0.5 && Math.abs(a.y - b.y) > 0.5) {
+          var horizFirst = i === 0
+            ? (fromSide === 'left' || fromSide === 'right' || (!fromSide && Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)))
+            : (Math.abs(b.x - a.x) >= Math.abs(b.y - a.y));
+          if (horizFirst) {
+            out.push({ x: roundCoord(b.x), y: roundCoord(a.y) });
+          } else {
+            out.push({ x: roundCoord(a.x), y: roundCoord(b.y) });
+          }
+        }
+        out.push({ x: roundCoord(b.x), y: roundCoord(b.y) });
+      }
+      return out;
+    }
+
+    var startHoriz = fromSide ? (fromSide === 'left' || fromSide === 'right') : (Math.abs(x2 - x1) >= Math.abs(y2 - y1));
+    var endHoriz = toSide ? (toSide === 'left' || toSide === 'right') : startHoriz;
+
+    if (startHoriz && endHoriz) {
+      var midX = roundCoord((x1 + x2) / 2);
+      return [
+        { x: x1, y: y1 },
+        { x: midX, y: y1 },
+        { x: midX, y: y2 },
+        { x: x2, y: y2 },
+      ];
+    }
+    if (!startHoriz && !endHoriz) {
+      var midY = roundCoord((y1 + y2) / 2);
+      return [
+        { x: x1, y: y1 },
+        { x: x1, y: midY },
+        { x: x2, y: midY },
+        { x: x2, y: y2 },
+      ];
+    }
+    if (startHoriz && !endHoriz) {
+      return [
+        { x: x1, y: y1 },
+        { x: x2, y: y1 },
+        { x: x2, y: y2 },
+      ];
+    }
+    return [
+      { x: x1, y: y1 },
+      { x: x1, y: y2 },
+      { x: x2, y: y2 },
+    ];
+  }
+
+  function buildWaypointsCurveD(x1, y1, x2, y2, waypoints) {
+    if (!waypoints || waypoints.length === 0) {
+      return 'M ' + roundCoord(x1) + ' ' + roundCoord(y1) + ' L ' + roundCoord(x2) + ' ' + roundCoord(y2);
+    }
+    if (waypoints.length === 1) {
+      // Single waypoint acts as quadratic Bezier curve handle so the curve passes smoothly near it
+      var wx = waypoints[0].x;
+      var wy = waypoints[0].y;
+      var cx = 2 * wx - 0.5 * (x1 + x2);
+      var cy = 2 * wy - 0.5 * (y1 + y2);
+      return 'M ' + roundCoord(x1) + ' ' + roundCoord(y1) + ' Q ' + roundCoord(cx) + ' ' + roundCoord(cy) + ' ' + roundCoord(x2) + ' ' + roundCoord(y2);
+    }
+    var pts = [{ x: x1, y: y1 }].concat(waypoints).concat([{ x: x2, y: y2 }]);
+    var parts = ['M ' + roundCoord(pts[0].x) + ' ' + roundCoord(pts[0].y)];
+    for (var i = 1; i < pts.length - 1; i++) {
+      var midX = (pts[i].x + pts[i + 1].x) / 2;
+      var midY = (pts[i].y + pts[i + 1].y) / 2;
+      parts.push('Q ' + roundCoord(pts[i].x) + ' ' + roundCoord(pts[i].y) + ' ' + roundCoord(midX) + ' ' + roundCoord(midY));
+    }
+    var last = pts[pts.length - 1];
+    parts.push('L ' + roundCoord(last.x) + ' ' + roundCoord(last.y));
+    return parts.join(' ');
+  }
+
+  function projectPointToSegmentT(p, a, b) {
+    var dx = b.x - a.x;
+    var dy = b.y - a.y;
+    var lenSq = dx * dx + dy * dy;
+    if (lenSq < 0.0001) return 0.5;
+    var t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq;
+    return Math.max(0.08, Math.min(0.92, t));
+  }
+
+  function projectPointToEdgeT(geom, worldPoint) {
+    if (!geom || !worldPoint) return 0.5;
+    if (geom.kind === 'line') {
+      return projectPointToSegmentT(worldPoint, geom.p1, geom.p2);
+    }
+    if (geom.kind === 'polyline' && Array.isArray(geom.pts) && geom.pts.length >= 2) {
+      var bestDist = Infinity;
+      var bestT = 0.5;
+      var segLens = [];
+      var total = 0;
+      for (var i = 0; i < geom.pts.length - 1; i++) {
+        var len = Math.hypot(geom.pts[i + 1].x - geom.pts[i].x, geom.pts[i + 1].y - geom.pts[i].y);
+        segLens.push(len);
+        total += len;
+      }
+      if (total < 0.001) return 0.5;
+      var acc = 0;
+      for (var j = 0; j < segLens.length; j++) {
+        var a = geom.pts[j];
+        var b = geom.pts[j + 1];
+        var dx = b.x - a.x;
+        var dy = b.y - a.y;
+        var l2 = dx * dx + dy * dy;
+        var localT = l2 > 0.001 ? Math.max(0, Math.min(1, ((worldPoint.x - a.x) * dx + (worldPoint.y - a.y) * dy) / l2)) : 0;
+        var px = a.x + dx * localT;
+        var py = a.y + dy * localT;
+        var d = Math.hypot(worldPoint.x - px, worldPoint.y - py);
+        if (d < bestDist) {
+          bestDist = d;
+          bestT = (acc + localT * segLens[j]) / total;
+        }
+        acc += segLens[j];
+      }
+      return Math.max(0.08, Math.min(0.92, bestT));
+    }
+    if (geom.kind === 'quad' || geom.kind === 'cubic') {
+      var bestDistQ = Infinity;
+      var bestTQ = 0.5;
+      var steps = 24;
+      for (var s = 1; s < steps; s++) {
+        var t = s / steps;
+        var pt = geom.kind === 'quad'
+          ? sampleQuadraticPoint(geom.x1, geom.y1, geom.cx, geom.cy, geom.x2, geom.y2, t)
+          : sampleCubicPoint(geom.x1, geom.y1, geom.cx1, geom.cy1, geom.cx2, geom.cy2, geom.x2, geom.y2, t);
+        var dist = Math.hypot(worldPoint.x - pt.x, worldPoint.y - pt.y);
+        if (dist < bestDistQ) {
+          bestDistQ = dist;
+          bestTQ = t;
+        }
+      }
+      return Math.max(0.08, Math.min(0.92, bestTQ));
+    }
+    return 0.5;
+  }
+
+  function sampleEdgeGeomPoint(geom, t) {
+    if (!geom) return { x: 0, y: 0 };
+    if (geom.kind === 'line') {
+      return {
+        x: geom.p1.x + (geom.p2.x - geom.p1.x) * t,
+        y: geom.p1.y + (geom.p2.y - geom.p1.y) * t,
+      };
+    }
+    if (geom.kind === 'quad') {
+      return sampleQuadraticPoint(geom.x1, geom.y1, geom.cx, geom.cy, geom.x2, geom.y2, t);
+    }
+    if (geom.kind === 'cubic') {
+      return sampleCubicPoint(geom.x1, geom.y1, geom.cx1, geom.cy1, geom.cx2, geom.cy2, geom.x2, geom.y2, t);
+    }
+    if (geom.kind === 'polyline') {
+      return samplePolylinePoint(geom.pts, t);
+    }
+    return { x: 0, y: 0 };
+  }
+
+  /**
    * Compute hidden descendant node IDs from collapsed mind-map branches (cycle-safe).
    */
   function getHiddenIds(state) {
+    var hidden = new Set();
     var mmMod = (root && root.SemPKMCanvasMindmap)
       || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.mindmap)
       || null;
     if (mmMod && typeof mmMod.getHiddenNodeIds === 'function') {
       try {
         var res = mmMod.getHiddenNodeIds(state);
-        if (res && typeof res.has === 'function') return res;
-      } catch (_) {}
-    }
-    var hidden = new Set();
-    var nodes = state.nodes || [];
-    var byId = Object.create(null);
-    for (var i = 0; i < nodes.length; i++) byId[nodes[i].id] = nodes[i];
-    for (var j = 0; j < nodes.length; j++) {
-      var cur = nodes[j];
-      var visited = Object.create(null);
-      var pid = cur.parentId;
-      while (pid && !visited[pid]) {
-        visited[pid] = true;
-        var parent = byId[pid];
-        if (!parent) break;
-        if (parent.collapsed) {
-          hidden.add(cur.id);
-          break;
+        if (res && typeof res.forEach === 'function') {
+          res.forEach(function (id) { hidden.add(id); });
         }
-        pid = parent.parentId;
+      } catch (_) {}
+    } else {
+      var nodes = state.nodes || [];
+      var byId = Object.create(null);
+      for (var i = 0; i < nodes.length; i++) byId[nodes[i].id] = nodes[i];
+      for (var j = 0; j < nodes.length; j++) {
+        var cur = nodes[j];
+        var visited = Object.create(null);
+        var pid = cur.parentId;
+        while (pid && !visited[pid]) {
+          visited[pid] = true;
+          var parent = byId[pid];
+          if (!parent) break;
+          if (parent.collapsed) {
+            hidden.add(cur.id);
+            break;
+          }
+          pid = parent.parentId;
+        }
       }
+    }
+
+    var framesMod = (root && root.SemPKMCanvasFrames)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.frames)
+      || null;
+    if (framesMod && typeof framesMod.getCollapsedFrameHiddenNodeIds === 'function') {
+      try {
+        var frameHidden = framesMod.getCollapsedFrameHiddenNodeIds(state);
+        if (frameHidden && typeof frameHidden.forEach === 'function') {
+          frameHidden.forEach(function (id) { hidden.add(id); });
+        }
+      } catch (_) {}
     }
     return hidden;
   }
@@ -563,10 +842,13 @@
     });
 
     // Combine persisted edges + live markdown/wikilink edges, skipping persisted
-    // wikilink edges that already have an active visible anchor-dot edge.
+    // wikilink edges that already have an active visible anchor-dot edge or hidden edges.
     var combinedEdges = [];
     for (var sei = 0; sei < state.edges.length; sei++) {
       var persistedEdge = state.edges[sei];
+      if (stateMod && typeof stateMod.isEdgeHidden === 'function' && stateMod.isEdgeHidden(state, persistedEdge)) {
+        continue;
+      }
       var isPersistedWiki = !!persistedEdge.wikilink || persistedEdge.id.indexOf('wikilink|') === 0;
       if (isPersistedWiki && liveWikilinkPairs[persistedEdge.source + '\u0000' + persistedEdge.target]) {
         continue;
@@ -579,12 +861,281 @@
 
     var linesHtml = [];
     var labelsHtml = [];
+    var handlesHtml = [];
     var arrowIds = state.arrowIds || {
       asserted: 'spatial-edge-arrow',
       inferred: 'spatial-edge-arrow-inferred',
       mirrored: 'spatial-edge-arrow-mirrored',
       wikilink: 'spatial-edge-arrow-wikilink',
     };
+
+    var cullingActive = (state.cullingEnabled === true)
+      || (state.cullingEnabled !== false && ((state.nodes && state.nodes.length > 40) || !!state.forceCulling));
+    var vpWorld = null;
+    if (cullingActive && state.viewport) {
+      var vpRect = state.viewport.getBoundingClientRect
+        ? state.viewport.getBoundingClientRect()
+        : { width: 900, height: 600 };
+      var vw = vpRect.width > 0 ? vpRect.width : 900;
+      var vh = vpRect.height > 0 ? vpRect.height : 600;
+      var pad = Math.max(240, 240 / Math.max(0.2, scale));
+      vpWorld = {
+        minX: (-state.translateX / scale) - pad,
+        minY: (-state.translateY / scale) - pad,
+        maxX: ((-state.translateX + vw) / scale) + pad,
+        maxY: ((-state.translateY + vh) / scale) + pad,
+      };
+    }
+
+    function isEdgeSelected(eid) {
+      return state.selectedEdgeId === eid || !!(state.selectedEdgeIds && state.selectedEdgeIds.has(eid));
+    }
+
+    function computeEdgeGeometry(edge, idx, count, isSelfLoop, nx, ny, nodeBoxes) {
+      var source = nodeBoxes[edge.source];
+      var target = nodeBoxes[edge.target];
+      var isContextWire = edge.edgeKind === 'context-wire';
+      var isSynthesized = edge.edgeKind === 'synthesized';
+      var isMindmapBranch = edge.edgeKind === 'mindmap-branch';
+      var isEphemeralLink = edge.edgeKind === 'ephemeral-link';
+      var isAnnotation = edge.edgeKind === 'annotation';
+      var isMarkdown = !isContextWire && !isSynthesized && !isMindmapBranch && !isEphemeralLink && !isAnnotation
+        && (edge.id.indexOf('md|') === 0 || !!edge.wikilink || edge.id.indexOf('wikilink|') === 0 || edge.edgeKind === 'wikilink');
+
+      var routing = edge.routing || '';
+      var waypoints = Array.isArray(edge.waypoints) ? edge.waypoints : [];
+      var hasWaypoints = waypoints.length > 0;
+
+      var geom = {
+        isContextWire: isContextWire,
+        isSynthesized: isSynthesized,
+        isMindmapBranch: isMindmapBranch,
+        isEphemeralLink: isEphemeralLink,
+        isAnnotation: isAnnotation,
+        isMarkdown: isMarkdown,
+        tag: 'path',
+        d: '',
+        hitD: '',
+        x1: 0, y1: 0, x2: 0, y2: 0,
+        mx: 0, my: 0,
+        addWpX: 0, addWpY: 0,
+        dashAttr: '',
+        sampleGeom: null,
+        bbox: null,
+      };
+
+      if (isSelfLoop) {
+        var loopSpread = 48 + idx * 32;
+        var sx1 = Math.round(source.x + source.width * 0.72);
+        var sy1 = Math.round(source.y);
+        var sx2 = Math.round(source.x + source.width);
+        var sy2 = Math.round(source.y + Math.min(source.height * 0.35, 36));
+        var scx = Math.round(source.x + source.width + loopSpread);
+        var scy = Math.round(source.y - loopSpread);
+        var loopMid = computeQuadraticMidpoint(sx1, sy1, scx, scy, sx2, sy2);
+        geom.x1 = sx1; geom.y1 = sy1; geom.x2 = sx2; geom.y2 = sy2;
+        geom.mx = Math.round(loopMid.x);
+        geom.my = Math.round(loopMid.y) - 6;
+        geom.addWpX = Math.round(loopMid.x);
+        geom.addWpY = Math.round(loopMid.y);
+        geom.d = 'M ' + sx1 + ' ' + sy1 + ' Q ' + scx + ' ' + scy + ' ' + sx2 + ' ' + sy2;
+        geom.hitD = geom.d;
+        geom.dashAttr = isContextWire ? ' stroke-dasharray="3 5"' : (isMarkdown ? ' stroke-dasharray="7 5"' : '');
+        geom.sampleGeom = { kind: 'quad', x1: sx1, y1: sy1, cx: scx, cy: scy, x2: sx2, y2: sy2 };
+        geom.bbox = {
+          minX: Math.min(sx1, sx2, scx),
+          minY: Math.min(sy1, sy2, scy),
+          maxX: Math.max(sx1, sx2, scx),
+          maxY: Math.max(sy1, sy2, scy),
+        };
+      } else {
+        var start = (typeof edge.anchorX === 'number' && typeof edge.anchorY === 'number')
+          ? { x: edge.anchorX, y: edge.anchorY }
+          : (edge.fromSide ? getPortWorldPosition(source, edge.fromSide) : edgePoint(source, target));
+        var end = edge.toSide ? getPortWorldPosition(target, edge.toSide) : edgePoint(target, source);
+        var x1 = Math.round(start.x);
+        var y1 = Math.round(start.y);
+        var x2 = Math.round(end.x);
+        var y2 = Math.round(end.y);
+        geom.x1 = x1; geom.y1 = y1; geom.x2 = x2; geom.y2 = y2;
+
+        if (routing === 'elbow') {
+          var elbowPts = buildElbowPoints(start, end, edge.fromSide, edge.toSide, waypoints);
+          geom.d = pointsToPathD(elbowPts);
+          geom.hitD = geom.d;
+          geom.sampleGeom = { kind: 'polyline', pts: elbowPts };
+          var elbowMid = samplePolylinePoint(elbowPts, 0.5);
+          geom.mx = Math.round(elbowMid.x);
+          geom.my = Math.round(elbowMid.y) - 10;
+          geom.addWpX = Math.round(elbowMid.x);
+          geom.addWpY = Math.round(elbowMid.y);
+          var eMinX = Infinity, eMinY = Infinity, eMaxX = -Infinity, eMaxY = -Infinity;
+          for (var epi = 0; epi < elbowPts.length; epi++) {
+            if (elbowPts[epi].x < eMinX) eMinX = elbowPts[epi].x;
+            if (elbowPts[epi].y < eMinY) eMinY = elbowPts[epi].y;
+            if (elbowPts[epi].x > eMaxX) eMaxX = elbowPts[epi].x;
+            if (elbowPts[epi].y > eMaxY) eMaxY = elbowPts[epi].y;
+          }
+          geom.bbox = { minX: eMinX, minY: eMinY, maxX: eMaxX, maxY: eMaxY };
+        } else if (routing === 'straight' && hasWaypoints) {
+          var sPts = [{ x: x1, y: y1 }].concat(waypoints).concat([{ x: x2, y: y2 }]);
+          geom.d = pointsToPathD(sPts);
+          geom.hitD = geom.d;
+          geom.sampleGeom = { kind: 'polyline', pts: sPts };
+          var sMid = samplePolylinePoint(sPts, 0.5);
+          geom.mx = Math.round(sMid.x);
+          geom.my = Math.round(sMid.y) - 10;
+          geom.addWpX = Math.round(sMid.x);
+          geom.addWpY = Math.round(sMid.y);
+        } else if (routing === 'straight' && !hasWaypoints) {
+          geom.tag = 'line';
+          geom.hitD = 'M ' + x1 + ' ' + y1 + ' L ' + x2 + ' ' + y2;
+          geom.mx = Math.round((start.x + end.x) / 2);
+          geom.my = Math.round((start.y + end.y) / 2) - 10;
+          geom.addWpX = Math.round((start.x + end.x) / 2);
+          geom.addWpY = Math.round((start.y + end.y) / 2);
+          geom.sampleGeom = { kind: 'line', p1: { x: x1, y: y1 }, p2: { x: x2, y: y2 } };
+        } else if (hasWaypoints) {
+          geom.d = buildWaypointsCurveD(x1, y1, x2, y2, waypoints);
+          geom.hitD = geom.d;
+          if (waypoints.length === 1) {
+            var qcx = 2 * waypoints[0].x - 0.5 * (x1 + x2);
+            var qcy = 2 * waypoints[0].y - 0.5 * (y1 + y2);
+            geom.sampleGeom = { kind: 'quad', x1: x1, y1: y1, cx: qcx, cy: qcy, x2: x2, y2: y2 };
+            var wpMid = computeQuadraticMidpoint(x1, y1, qcx, qcy, x2, y2);
+            geom.mx = Math.round(wpMid.x);
+            geom.my = Math.round(wpMid.y) - 8;
+            geom.addWpX = Math.round(wpMid.x);
+            geom.addWpY = Math.round(wpMid.y);
+          } else {
+            var wPts = [{ x: x1, y: y1 }].concat(waypoints).concat([{ x: x2, y: y2 }]);
+            geom.sampleGeom = { kind: 'polyline', pts: wPts };
+            var wPolyMid = samplePolylinePoint(wPts, 0.5);
+            geom.mx = Math.round(wPolyMid.x);
+            geom.my = Math.round(wPolyMid.y) - 8;
+            geom.addWpX = Math.round(wPolyMid.x);
+            geom.addWpY = Math.round(wPolyMid.y);
+          }
+        } else if ((isContextWire || isSynthesized) && count === 1 && routing !== 'curved') {
+          var wireCurve = buildMindmapBranchPath(source, target);
+          geom.d = wireCurve.d;
+          geom.hitD = wireCurve.d;
+          geom.mx = wireCurve.mx;
+          geom.my = wireCurve.my;
+          geom.addWpX = wireCurve.mx;
+          geom.addWpY = wireCurve.my + 8;
+          geom.dashAttr = isContextWire ? ' stroke-dasharray="3 5"' : ' stroke-dasharray="5 4"';
+          geom.sampleGeom = { kind: 'line', p1: { x: x1, y: y1 }, p2: { x: x2, y: y2 } };
+        } else if (isMindmapBranch && count === 1 && routing !== 'curved') {
+          var mmCurve = buildMindmapBranchPath(source, target);
+          geom.d = mmCurve.d;
+          geom.hitD = mmCurve.d;
+          geom.mx = mmCurve.mx;
+          geom.my = mmCurve.my;
+          geom.addWpX = mmCurve.mx;
+          geom.addWpY = mmCurve.my + 8;
+          geom.dashAttr = ' stroke-dasharray="6 4"';
+          geom.sampleGeom = { kind: 'line', p1: { x: x1, y: y1 }, p2: { x: x2, y: y2 } };
+        } else if (isMarkdown) {
+          var wikiOffset = count > 1 ? computeParallelOffset(idx, count, PARALLEL_EDGE_SPACING) : 0;
+          var edgeDx = x2 - x1;
+          var edgeDy = y2 - y1;
+          var edgeLen = Math.hypot(edgeDx, edgeDy) || 1;
+          var edgeNx = -edgeDy / edgeLen;
+          var edgeNy = edgeDx / edgeLen;
+          var signedOffset = (nx * edgeNx + ny * edgeNy) >= 0 ? wikiOffset : -wikiOffset;
+          var wavyD = buildWavyPath(x1, y1, x2, y2, signedOffset);
+
+          var wChordMidX = (start.x + end.x) / 2;
+          var wChordMidY = (start.y + end.y) / 2;
+          if (count > 1) {
+            var wCx = wChordMidX + edgeNx * signedOffset * 2;
+            var wCy = wChordMidY + edgeNy * signedOffset * 2;
+            var wMid = computeQuadraticMidpoint(x1, y1, wCx, wCy, x2, y2);
+            geom.mx = Math.round(wMid.x);
+            geom.my = Math.round(wMid.y);
+            geom.sampleGeom = { kind: 'quad', x1: x1, y1: y1, cx: wCx, cy: wCy, x2: x2, y2: y2 };
+          } else {
+            geom.mx = Math.round(wChordMidX);
+            geom.my = Math.round(wChordMidY) - 18;
+            geom.sampleGeom = { kind: 'line', p1: { x: x1, y: y1 }, p2: { x: x2, y: y2 } };
+          }
+          geom.addWpX = Math.round(wChordMidX);
+          geom.addWpY = Math.round(wChordMidY);
+          geom.d = wavyD;
+          geom.hitD = wavyD;
+          geom.dashAttr = ' stroke-dasharray="7 5"';
+        } else if (count === 1 && routing !== 'curved') {
+          geom.tag = 'line';
+          geom.hitD = 'M ' + x1 + ' ' + y1 + ' L ' + x2 + ' ' + y2;
+          geom.mx = Math.round((start.x + end.x) / 2);
+          geom.my = Math.round((start.y + end.y) / 2) - 10;
+          geom.addWpX = Math.round((start.x + end.x) / 2);
+          geom.addWpY = Math.round((start.y + end.y) / 2);
+          geom.sampleGeom = { kind: 'line', p1: { x: x1, y: y1 }, p2: { x: x2, y: y2 } };
+        } else {
+          // Symmetric perpendicular fan-out across parallel & bidirectional edges (or single curved edge)
+          var offset = count > 1 ? computeParallelOffset(idx, count, PARALLEL_EDGE_SPACING) : 36;
+          var chordMidX = (start.x + end.x) / 2;
+          var chordMidY = (start.y + end.y) / 2;
+          var cx = Math.round(chordMidX + nx * offset * 2);
+          var cy = Math.round(chordMidY + ny * offset * 2);
+          var mid = computeQuadraticMidpoint(x1, y1, cx, cy, x2, y2);
+          geom.mx = Math.round(mid.x);
+          geom.my = Math.round(mid.y);
+          geom.addWpX = Math.round(mid.x);
+          geom.addWpY = Math.round(mid.y);
+          geom.d = 'M ' + x1 + ' ' + y1 + ' Q ' + cx + ' ' + cy + ' ' + x2 + ' ' + y2;
+          geom.hitD = geom.d;
+          geom.dashAttr = isContextWire ? ' stroke-dasharray="3 5"' : (isSynthesized ? ' stroke-dasharray="5 4"' : '');
+          geom.sampleGeom = { kind: 'quad', x1: x1, y1: y1, cx: cx, cy: cy, x2: x2, y2: y2 };
+          geom.bbox = {
+            minX: Math.min(x1, x2, cx),
+            minY: Math.min(y1, y2, cy),
+            maxX: Math.max(x1, x2, cx),
+            maxY: Math.max(y1, y2, cy),
+          };
+        }
+
+        if (!geom.bbox) {
+          geom.bbox = {
+            minX: Math.min(x1, x2),
+            minY: Math.min(y1, y2),
+            maxX: Math.max(x1, x2),
+            maxY: Math.max(y1, y2),
+          };
+          for (var wpi = 0; wpi < waypoints.length; wpi++) {
+            if (waypoints[wpi].x < geom.bbox.minX) geom.bbox.minX = waypoints[wpi].x;
+            if (waypoints[wpi].y < geom.bbox.minY) geom.bbox.minY = waypoints[wpi].y;
+            if (waypoints[wpi].x > geom.bbox.maxX) geom.bbox.maxX = waypoints[wpi].x;
+            if (waypoints[wpi].y > geom.bbox.maxY) geom.bbox.maxY = waypoints[wpi].y;
+          }
+        }
+      }
+
+      // Apply custom labelOffset (0..1) along path if specified
+      if (typeof edge.labelOffset === 'number' && isFinite(edge.labelOffset) && Math.abs(edge.labelOffset - 0.5) > 0.001 && geom.sampleGeom) {
+        var clampedT = Math.max(0.08, Math.min(0.92, edge.labelOffset));
+        var labelPt = sampleEdgeGeomPoint(geom.sampleGeom, clampedT);
+        geom.mx = Math.round(labelPt.x);
+        geom.my = Math.round(labelPt.y) - 8;
+      }
+
+      if (!geom.dashAttr && edge.styleAttributes && edge.styleAttributes.path === 'dashed') {
+        geom.dashAttr = ' stroke-dasharray="6 4"';
+      } else if (!geom.dashAttr && isAnnotation) {
+        geom.dashAttr = ' stroke-dasharray="6 4"';
+      }
+
+      return geom;
+    }
+
+    function canUpgradeAnnotationEdge(edge) {
+      if (!edge || edge.edgeKind !== 'annotation') return false;
+      var src = findNode(edge.source);
+      var tgt = findNode(edge.target);
+      return !!(src && tgt && src.uri && tgt.uri && src.storage !== 'ephemeral' && tgt.storage !== 'ephemeral');
+    }
 
     // Group renderable edges by canonical unordered node pair [min(src,tgt), max(src,tgt)]
     var pairGroups = Object.create(null);
@@ -602,6 +1153,10 @@
       }
       pairGroups[pairKey].edges.push(candidate);
     }
+
+    var renderedEdgeCount = 0;
+    var culledEdgeCount = 0;
+    state._lastEdgeGeom = Object.create(null);
 
     for (var pi = 0; pi < pairOrder.length; pi++) {
       var group = pairGroups[pairOrder[pi]];
@@ -624,184 +1179,182 @@
 
       for (var idx = 0; idx < count; idx++) {
         var edge = groupEdges[idx];
-        var source = nodeBoxes[edge.source];
-        var target = nodeBoxes[edge.target];
+        var geom = computeEdgeGeometry(edge, idx, count, isSelfLoop, nx, ny, nodeBoxes);
+        state._lastEdgeGeom[edge.id] = geom;
 
-        var isContextWire = edge.edgeKind === 'context-wire';
-        var isSynthesized = edge.edgeKind === 'synthesized';
-        var isMindmapBranch = edge.edgeKind === 'mindmap-branch';
-        var isEphemeralLink = edge.edgeKind === 'ephemeral-link';
-        var isMarkdown = !isContextWire && !isSynthesized && !isMindmapBranch && !isEphemeralLink
-          && (edge.id.indexOf('md|') === 0 || !!edge.wikilink || edge.id.indexOf('wikilink|') === 0 || edge.edgeKind === 'wikilink');
+        var selected = isEdgeSelected(edge.id);
+        if (vpWorld && !selected && geom.bbox) {
+          var intersectsVp = !(
+            geom.bbox.maxX < vpWorld.minX ||
+            geom.bbox.minX > vpWorld.maxX ||
+            geom.bbox.maxY < vpWorld.minY ||
+            geom.bbox.minY > vpWorld.maxY
+          );
+          if (!intersectsVp) {
+            culledEdgeCount++;
+            continue;
+          }
+        }
+        renderedEdgeCount++;
+
         var lineClasses = ['spatial-edge-line'];
-        var markerAttr = '';
+        if (selected) lineClasses.push('is-edge-selected');
+        var markerArrowId = arrowIds.asserted;
 
-        if (isContextWire) {
+        if (geom.isContextWire) {
           lineClasses.push('spatial-edge-context-wire');
-          markerAttr = ' marker-end="url(#' + (arrowIds.contextWire || arrowIds.asserted) + ')"';
-        } else if (isSynthesized) {
+          markerArrowId = arrowIds.contextWire || arrowIds.asserted;
+        } else if (geom.isSynthesized) {
           lineClasses.push('spatial-edge-synthesized');
-          markerAttr = ' marker-end="url(#' + (arrowIds.synthesized || arrowIds.contextWire || arrowIds.asserted) + ')"';
-        } else if (isMindmapBranch) {
+          markerArrowId = arrowIds.synthesized || arrowIds.contextWire || arrowIds.asserted;
+        } else if (geom.isMindmapBranch) {
           lineClasses.push('spatial-edge-mindmap');
-        } else if (isEphemeralLink) {
+          markerArrowId = arrowIds.ephemeral || arrowIds.asserted;
+        } else if (geom.isEphemeralLink) {
           lineClasses.push('spatial-edge-ephemeral');
-          markerAttr = ' marker-end="url(#' + (arrowIds.ephemeral || arrowIds.asserted) + ')"';
-        } else if (isMarkdown) {
+          markerArrowId = arrowIds.ephemeral || arrowIds.asserted;
+        } else if (geom.isAnnotation) {
+          lineClasses.push('spatial-edge-annotation');
+          markerArrowId = arrowIds.annotation || arrowIds.ephemeral || arrowIds.asserted;
+        } else if (geom.isMarkdown) {
           lineClasses.push('spatial-edge-line-markdown', 'spatial-edge-wikilink');
-          markerAttr = ' marker-end="url(#' + (arrowIds.wikilink || arrowIds.asserted) + ')"';
+          markerArrowId = arrowIds.wikilink || arrowIds.asserted;
         } else if (edge.inferred || edge.edgeKind === 'rdf-inferred') {
           lineClasses.push('spatial-edge-line-inferred');
-          markerAttr = ' marker-end="url(#' + arrowIds.inferred + ')"';
+          markerArrowId = arrowIds.inferred;
         } else if (edge.mirrored) {
           lineClasses.push('spatial-edge-line-mirrored');
-          markerAttr = ' marker-end="url(#' + arrowIds.mirrored + ')"';
-        } else {
-          markerAttr = ' marker-end="url(#' + arrowIds.asserted + ')"';
+          markerArrowId = arrowIds.mirrored;
         }
 
-        var mx;
-        var my;
+        var markerAttr = '';
+        if (edge.arrowheads === 'none') {
+          markerAttr = '';
+        } else if (edge.arrowheads === 'both') {
+          markerAttr = ' marker-start="url(#' + markerArrowId + ')" marker-end="url(#' + markerArrowId + ')"';
+        } else if (edge.arrowheads === 'end') {
+          markerAttr = ' marker-end="url(#' + markerArrowId + ')"';
+        } else if (geom.isAnnotation) {
+          if (edge.toEnd !== 'none') {
+            markerAttr += ' marker-end="url(#' + markerArrowId + ')"';
+          }
+          if (edge.fromEnd === 'arrow') {
+            markerAttr += ' marker-start="url(#' + markerArrowId + ')"';
+          }
+        } else if (!geom.isMindmapBranch) {
+          markerAttr = ' marker-end="url(#' + markerArrowId + ')"';
+        }
 
-        if (isSelfLoop) {
-          var loopSpread = 48 + idx * 32;
-          var sx1 = Math.round(source.x + source.width * 0.72);
-          var sy1 = Math.round(source.y);
-          var sx2 = Math.round(source.x + source.width);
-          var sy2 = Math.round(source.y + Math.min(source.height * 0.35, 36));
-          var scx = Math.round(source.x + source.width + loopSpread);
-          var scy = Math.round(source.y - loopSpread);
-          var loopMid = computeQuadraticMidpoint(sx1, sy1, scx, scy, sx2, sy2);
-          mx = Math.round(loopMid.x);
-          my = Math.round(loopMid.y) - 6;
-
-          var loopDashAttr = isContextWire
-            ? ' stroke-dasharray="3 5"'
-            : (isMarkdown ? ' stroke-dasharray="7 5"' : '');
-          linesHtml.push(
-            '<path class="', lineClasses.join(' '), '" fill="none"', loopDashAttr, ' d="M ',
-            sx1, ' ', sy1, ' Q ', scx, ' ', scy, ' ', sx2, ' ', sy2, '"', markerAttr, '></path>'
-          );
-        } else if ((isContextWire || isSynthesized) && count === 1) {
-          var wireCurve = buildMindmapBranchPath(source, target);
-          mx = wireCurve.mx;
-          my = wireCurve.my;
-          var wireDashAttr = isContextWire ? ' stroke-dasharray="3 5"' : ' stroke-dasharray="5 4"';
-          linesHtml.push(
-            '<path class="', lineClasses.join(' '), '" fill="none"', wireDashAttr, ' d="',
-            wireCurve.d, '"', markerAttr, '></path>'
-          );
-        } else if (isMindmapBranch && count === 1) {
-          var mmCurve = buildMindmapBranchPath(source, target);
-          mx = mmCurve.mx;
-          my = mmCurve.my;
-          linesHtml.push(
-            '<path class="', lineClasses.join(' '), '" fill="none" stroke-dasharray="6 4" d="',
-            mmCurve.d, '"></path>'
-          );
-        } else {
-          var start = (typeof edge.anchorX === 'number' && typeof edge.anchorY === 'number')
-            ? { x: edge.anchorX, y: edge.anchorY }
-            : edgePoint(source, target);
-          var end = edgePoint(target, source);
-          var x1 = Math.round(start.x);
-          var y1 = Math.round(start.y);
-          var x2 = Math.round(end.x);
-          var y2 = Math.round(end.y);
-
-          if (isMarkdown) {
-            var wikiOffset = count > 1 ? computeParallelOffset(idx, count, PARALLEL_EDGE_SPACING) : 0;
-            var edgeDx = x2 - x1;
-            var edgeDy = y2 - y1;
-            var edgeLen = Math.hypot(edgeDx, edgeDy) || 1;
-            var edgeNx = -edgeDy / edgeLen;
-            var edgeNy = edgeDx / edgeLen;
-            var signedOffset = (nx * edgeNx + ny * edgeNy) >= 0 ? wikiOffset : -wikiOffset;
-            var wavyD = buildWavyPath(x1, y1, x2, y2, signedOffset);
-
-            var wChordMidX = (start.x + end.x) / 2;
-            var wChordMidY = (start.y + end.y) / 2;
-            if (count > 1) {
-              var wCx = wChordMidX + edgeNx * signedOffset * 2;
-              var wCy = wChordMidY + edgeNy * signedOffset * 2;
-              var wMid = computeQuadraticMidpoint(x1, y1, wCx, wCy, x2, y2);
-              mx = Math.round(wMid.x);
-              my = Math.round(wMid.y);
-            } else {
-              mx = Math.round(wChordMidX);
-              my = Math.round(wChordMidY) - 18;
-            }
-
-            linesHtml.push(
-              '<path class="', lineClasses.join(' '), '" fill="none" stroke-dasharray="7 5" d="',
-              wavyD, '"', markerAttr, '></path>'
-            );
-          } else if (count === 1) {
-            mx = Math.round((start.x + end.x) / 2);
-            my = Math.round((start.y + end.y) / 2) - 10;
-            linesHtml.push(
-              '<line class="', lineClasses.join(' '), '" x1="', x1, '" y1="', y1, '" x2="', x2, '" y2="', y2, '"', markerAttr, '></line>'
-            );
-          } else {
-            // Symmetric perpendicular fan-out across parallel & bidirectional edges.
-            // Control point is placed at 2 * offset so the quadratic Bezier midpoint (t=0.5)
-            // sits at exact perpendicular distance `offset` from the chord.
-            var offset = computeParallelOffset(idx, count, PARALLEL_EDGE_SPACING);
-            var chordMidX = (start.x + end.x) / 2;
-            var chordMidY = (start.y + end.y) / 2;
-            var cx = Math.round(chordMidX + nx * offset * 2);
-            var cy = Math.round(chordMidY + ny * offset * 2);
-            var mid = computeQuadraticMidpoint(x1, y1, cx, cy, x2, y2);
-            mx = Math.round(mid.x);
-            my = Math.round(mid.y);
-
-            var parallelDashAttr = isContextWire
-              ? ' stroke-dasharray="3 5"'
-              : (isSynthesized ? ' stroke-dasharray="5 4"' : '');
-            linesHtml.push(
-              '<path class="', lineClasses.join(' '), '" fill="none"', parallelDashAttr, ' d="M ',
-              x1, ' ', y1, ' Q ', cx, ' ', cy, ' ', x2, ' ', y2, '"', markerAttr, '></path>'
-            );
+        var edgeColorAttr = '';
+        if (edge.color && stateMod && typeof stateMod.resolveCanvasColorCss === 'function') {
+          var resolvedEdgeColor = stateMod.resolveCanvasColorCss(edge.color);
+          if (resolvedEdgeColor) {
+            edgeColorAttr = ' style="stroke:' + escapeHtml(resolvedEdgeColor) + '"';
           }
         }
 
-        if (isContextWire) {
-          var cwPillText = 'context wire';
-          var cwPillW = 72;
+        var safeEdgeId = escapeHtml(edge.id);
+        var mx = geom.mx;
+        var my = geom.my;
+
+        // Wide transparent hit-test corridor (>= 14px, pointer-events: stroke)
+        if (geom.hitD) {
+          linesHtml.push(
+            '<path class="spatial-edge-hit" data-edge-id="', safeEdgeId,
+            '" fill="none" stroke="transparent" stroke-width="16" pointer-events="stroke" d="', geom.hitD, '"></path>'
+          );
+        }
+
+        if (geom.tag === 'line') {
+          linesHtml.push(
+            '<line class="', lineClasses.join(' '), '" data-edge-id="', safeEdgeId,
+            '"', geom.dashAttr || '', ' x1="', geom.x1, '" y1="', geom.y1, '" x2="', geom.x2, '" y2="', geom.y2, '"',
+            edgeColorAttr, markerAttr, '></line>'
+          );
+        } else {
+          linesHtml.push(
+            '<path class="', lineClasses.join(' '), '" data-edge-id="', safeEdgeId,
+            '" fill="none"', geom.dashAttr, ' d="', geom.d, '"',
+            edgeColorAttr, markerAttr, '></path>'
+          );
+        }
+
+        var labelSelCls = selected ? ' is-edge-selected' : '';
+        if (geom.isContextWire) {
+          var cwPillText = edge.label || 'context wire';
+          var cwPillW = Math.max(72, cwPillText.length * 6.5 + 14);
           var cwPillH = 16;
           var cwPillX = Math.round(mx - cwPillW / 2);
           var cwPillY = Math.round(my - cwPillH / 2);
           labelsHtml.push(
-            '<g class="spatial-edge-pill spatial-edge-pill-context-wire">',
+            '<g class="spatial-edge-pill spatial-edge-pill-context-wire', labelSelCls, '" data-edge-id="', safeEdgeId, '">',
               '<rect class="spatial-edge-pill-bg spatial-edge-pill-bg-context-wire" x="', cwPillX, '" y="', cwPillY, '" width="', cwPillW, '" height="', cwPillH, '" rx="8" ry="8"></rect>',
-              '<text class="spatial-edge-label spatial-edge-label-context-wire" x="', mx, '" y="', my, '">', cwPillText, '</text>',
+              '<text class="spatial-edge-label spatial-edge-label-context-wire" x="', mx, '" y="', my, '">', escapeHtml(cwPillText), '</text>',
             '</g>'
           );
-        } else if (isMarkdown) {
+        } else if (geom.isMarkdown) {
           var pillText = '[[link]]';
           var pillW = 54;
           var pillH = 16;
           var pillX = Math.round(mx - pillW / 2);
           var pillY = Math.round(my - pillH / 2);
           labelsHtml.push(
-            '<g class="spatial-edge-pill spatial-edge-pill-wikilink">',
+            '<g class="spatial-edge-pill spatial-edge-pill-wikilink', labelSelCls, '" data-edge-id="', safeEdgeId, '">',
               '<rect class="spatial-edge-pill-bg" x="', pillX, '" y="', pillY, '" width="', pillW, '" height="', pillH, '" rx="8" ry="8"></rect>',
               '<text class="spatial-edge-label spatial-edge-label-wikilink" x="', mx, '" y="', my, '">', pillText, '</text>',
             '</g>'
           );
-        } else if (isSynthesized) {
+        } else if (geom.isSynthesized) {
           var synText = edge.label || 'synthesized';
           labelsHtml.push(
-            '<text class="spatial-edge-label spatial-edge-label-synthesized" x="', mx, '" y="', my, '">', escapeHtml(synText), '</text>'
+            '<text class="spatial-edge-label spatial-edge-label-synthesized', labelSelCls, '" data-edge-id="', safeEdgeId, '" x="', mx, '" y="', my, '">', escapeHtml(synText), '</text>'
           );
         } else if (edge.label) {
-          var labelClass = 'spatial-edge-label' + (edge.inferred ? ' spatial-edge-label-inferred' : (edge.mirrored ? ' spatial-edge-label-mirrored' : ''));
+          var labelClass = 'spatial-edge-label' + (edge.inferred ? ' spatial-edge-label-inferred' : (edge.mirrored ? ' spatial-edge-label-mirrored' : (geom.isAnnotation ? ' spatial-edge-label-annotation' : ''))) + labelSelCls;
           labelsHtml.push(
-            '<text class="', labelClass, '" x="', mx, '" y="', my, '">', escapeHtml(edge.label), '</text>'
+            '<text class="', labelClass, '" data-edge-id="', safeEdgeId, '" x="', mx, '" y="', my, '">', escapeHtml(edge.label), '</text>'
+          );
+        }
+
+        if (selected && !geom.isMarkdown && canUpgradeAnnotationEdge(edge)) {
+          var upgradeY = edge.label ? (my + 20) : my;
+          labelsHtml.push(
+            '<g class="spatial-edge-upgrade-pill" data-edge-id="', safeEdgeId,
+            '" data-action="upgrade-annotation" role="button" tabindex="0" transform="translate(', mx, ',', upgradeY, ')">',
+              '<rect class="spatial-edge-upgrade-bg" x="-78" y="-11" width="156" height="22" rx="11" ry="11"></rect>',
+              '<text class="spatial-edge-upgrade-text" x="0" y="0">Upgrade to Relationship</text>',
+            '</g>'
+          );
+        }
+
+        // Interactive handles for selected edges (endpoint reconnect + waypoints)
+        if (selected && !geom.isMarkdown && !isSelfLoop) {
+          handlesHtml.push(
+            '<circle class="spatial-edge-endpoint-handle" data-edge-id="', safeEdgeId,
+            '" data-end="source" cx="', geom.x1, '" cy="', geom.y1, '" r="6"></circle>',
+            '<circle class="spatial-edge-endpoint-handle" data-edge-id="', safeEdgeId,
+            '" data-end="target" cx="', geom.x2, '" cy="', geom.y2, '" r="6"></circle>'
+          );
+          var wps = Array.isArray(edge.waypoints) ? edge.waypoints : [];
+          for (var wi = 0; wi < wps.length; wi++) {
+            handlesHtml.push(
+              '<circle class="spatial-edge-waypoint-handle" data-edge-id="', safeEdgeId,
+              '" data-wp-idx="', wi, '" cx="', Math.round(wps[wi].x), '" cy="', Math.round(wps[wi].y), '" r="5.5"></circle>'
+            );
+          }
+          handlesHtml.push(
+            '<circle class="spatial-edge-add-wp-handle" data-edge-id="', safeEdgeId,
+            '" data-wp-x="', geom.addWpX, '" data-wp-y="', geom.addWpY,
+            '" cx="', geom.addWpX, '" cy="', geom.addWpY, '" r="4.5"></circle>'
           );
         }
       }
     }
+
+    if (!state.cullingStats) state.cullingStats = {};
+    state.cullingStats.totalEdges = combinedEdges.length;
+    state.cullingStats.renderedEdges = renderedEdgeCount;
+    state.cullingStats.culledEdges = culledEdgeCount;
 
     // Reconcile ghost nodes in state.layer (never clobbering real .spatial-node cards!)
     var existingGhosts = state.layer.querySelectorAll('.spatial-ghost-node');
@@ -838,8 +1391,80 @@
 
     if (state.svgLinesG) state.svgLinesG.innerHTML = linesHtml.join('');
     if (state.svgLabelsG) state.svgLabelsG.innerHTML = labelsHtml.join('');
+    if (state.svgHandlesG) state.svgHandlesG.innerHTML = handlesHtml.join('');
     if (state.svgAnchorsG) state.svgAnchorsG.innerHTML = anchorDotsHtml.join('');
     if (state.portDrag) renderPortPreview(state);
+  }
+
+  /**
+   * Incremental O(degree) SVG edge update during drag on large boards (>40 edges).
+   * Updates only edges incident to the dragged node(s) in-place; falls back to
+   * full renderEdges() if any incident edge isn't simple or lacks cached DOM nodes.
+   */
+  function updateIncidentEdgesFast(state, deps) {
+    if (!state || !state.svgLinesG || !state.nodeDragId || !state._lastEdgeGeom) return false;
+    var draggedIds = Object.create(null);
+    draggedIds[state.nodeDragId] = true;
+    if (Array.isArray(state.multiDragInitialPositions)) {
+      for (var mi = 0; mi < state.multiDragInitialPositions.length; mi++) {
+        draggedIds[state.multiDragInitialPositions[mi].id] = true;
+      }
+    }
+    var boxes = collectNodeBoxes(state);
+    var edges = state.edges || [];
+    for (var i = 0; i < edges.length; i++) {
+      var e = edges[i];
+      if (!e || (!draggedIds[e.source] && !draggedIds[e.target])) continue;
+      if (e.source === e.target || e.routing === 'elbow' || (Array.isArray(e.waypoints) && e.waypoints.length > 0)) {
+        return false;
+      }
+      var src = boxes[e.source];
+      var tgt = boxes[e.target];
+      if (!src || !tgt) continue;
+      var lineEl = null;
+      var hitEl = null;
+      var labelEl = null;
+      var children = state.svgLinesG.children || [];
+      for (var ci = 0; ci < children.length; ci++) {
+        var ch = children[ci];
+        if (ch.getAttribute && ch.getAttribute('data-edge-id') === e.id) {
+          if (ch.classList && ch.classList.contains('spatial-edge-hit')) hitEl = ch;
+          else if (ch.classList && ch.classList.contains('spatial-edge-line')) lineEl = ch;
+        }
+      }
+      if (!lineEl || lineEl.tagName.toLowerCase() !== 'line') return false;
+      var start = e.fromSide ? getPortWorldPosition(src, e.fromSide) : edgePoint(src, tgt);
+      var end = e.toSide ? getPortWorldPosition(tgt, e.toSide) : edgePoint(tgt, src);
+      var x1 = Math.round(start.x);
+      var y1 = Math.round(start.y);
+      var x2 = Math.round(end.x);
+      var y2 = Math.round(end.y);
+      lineEl.setAttribute('x1', String(x1));
+      lineEl.setAttribute('y1', String(y1));
+      lineEl.setAttribute('x2', String(x2));
+      lineEl.setAttribute('y2', String(y2));
+      if (hitEl) {
+        hitEl.setAttribute('d', 'M ' + x1 + ' ' + y1 + ' L ' + x2 + ' ' + y2);
+      }
+      if (state.svgLabelsG && state.svgLabelsG.children) {
+        var lChildren = state.svgLabelsG.children;
+        for (var li = 0; li < lChildren.length; li++) {
+          var lc = lChildren[li];
+          if (lc.getAttribute && lc.getAttribute('data-edge-id') === e.id) {
+            labelEl = lc;
+            break;
+          }
+        }
+        if (labelEl && labelEl.tagName.toLowerCase() === 'text') {
+          var t = (typeof e.labelOffset === 'number' && isFinite(e.labelOffset)) ? Math.max(0.08, Math.min(0.92, e.labelOffset)) : 0.5;
+          var mx = Math.round(x1 + (x2 - x1) * t);
+          var my = Math.round(y1 + (y2 - y1) * t) - 10;
+          labelEl.setAttribute('x', String(mx));
+          labelEl.setAttribute('y', String(my));
+        }
+      }
+    }
+    return true;
   }
 
   /**
@@ -860,7 +1485,11 @@
       state.edgeRafId = null;
       state.edgeUpdatePending = false;
       if (!state.mounted) return;
-      renderEdges(state, deps);
+      if (state.nodeDragId && state.edges && state.edges.length > 40 && updateIncidentEdgesFast(state, deps)) {
+        // fast incremental update succeeded
+      } else {
+        renderEdges(state, deps);
+      }
       if (state.edgeUpdatePending) {
         scheduleEdgeUpdate(state, deps);
       }
@@ -879,18 +1508,42 @@
     }
   }
 
+  function canUpgradeAnnotationEdgeForState(state, edge, stateMod) {
+    if (!state || !edge || edge.edgeKind !== 'annotation') return false;
+    var findFn = (stateMod && typeof stateMod.findNode === 'function')
+      ? function (id) { return stateMod.findNode(state, id); }
+      : function (id) {
+        var nodes = state.nodes || [];
+        for (var i = 0; i < nodes.length; i++) {
+          if (nodes[i] && nodes[i].id === id) return nodes[i];
+        }
+        return null;
+      };
+    var src = findFn(edge.source);
+    var tgt = findFn(edge.target);
+    return !!(src && tgt && src.uri && tgt.uri && src.storage !== 'ephemeral' && tgt.storage !== 'ephemeral');
+  }
+
   var api = {
     PARALLEL_EDGE_SPACING: PARALLEL_EDGE_SPACING,
     edgePoint: edgePoint,
     getPortWorldPosition: getPortWorldPosition,
+    computeNearestSideAnchor: computeNearestSideAnchor,
     computeParallelOffset: computeParallelOffset,
     computeQuadraticMidpoint: computeQuadraticMidpoint,
+    sampleQuadraticPoint: sampleQuadraticPoint,
+    sampleCubicPoint: sampleCubicPoint,
+    samplePolylinePoint: samplePolylinePoint,
+    sampleEdgeGeomPoint: sampleEdgeGeomPoint,
+    projectPointToEdgeT: projectPointToEdgeT,
+    buildElbowPoints: buildElbowPoints,
     buildWavyPath: buildWavyPath,
     buildMindmapBranchPath: buildMindmapBranchPath,
     ensureSvgLayer: ensureSvgLayer,
     collectNodeBoxes: collectNodeBoxes,
     computeScaledAnchorY: computeScaledAnchorY,
     renderPortPreview: renderPortPreview,
+    canUpgradeAnnotationEdge: canUpgradeAnnotationEdgeForState,
     renderEdges: renderEdges,
     scheduleEdgeUpdate: scheduleEdgeUpdate,
     cancelEdgeUpdate: cancelEdgeUpdate,

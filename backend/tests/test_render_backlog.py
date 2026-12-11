@@ -41,6 +41,21 @@ def test_backlog_json_schema_and_lane_references():
         assert item["title"].strip(), f"Empty title on {item['id']}"
 
 
+def test_backlog_tracks_platform_release_and_matches_single_source_version():
+    from app._version import __version__
+
+    data = json.loads(BACKLOG_JSON.read_text(encoding="utf-8"))
+    release = data.get("release")
+    assert isinstance(release, dict)
+    assert release.get("current_version") == __version__
+    assert release.get("last_git_tag") == "v2.6"
+    assert isinstance(release.get("github_releases_published"), int)
+
+    manager_text = MANAGER_MD.read_text(encoding="utf-8")
+    assert "Platform Version & Releases" in manager_text
+    assert f"v{__version__}" in manager_text
+
+
 def test_parse_tour_sections_live():
     mod = _load_renderer()
     sections = mod.parse_tour_sections(TOUR_MD)

@@ -33,6 +33,10 @@ The toolbar spans the top of the canvas tab:
 | **AI Convo** | Create a new **AI Convo Note** (`✨ AI Convo` / `/convo`). |
 | **Frame** | Open the **New Smart Frame** popover (`Group`, `SPARQL Pull`, or `Drop-to-Assert`). |
 | **Tidy** | Auto-arrange ephemeral mind-map trees into a clean horizontal hierarchy without moving RDF cards or Smart Frames. |
+| **Arrange** | Align (`left`/`center`/`right`/`top`/`middle`/`bottom`), distribute (`horizontal`/`vertical`), **Tidy Selection**, `zIndex` ordering, lock/unlock, and `Ctrl+G` grouping. |
+| **Find** | Open the in-canvas Find bar (`Ctrl+F` / `Cmd+F`) to match card titles and bodies, step Next/Prev, and zoom to selection. |
+| **Outline** | Toggle the floating Outline panel listing all frames (including nested frames) and cards for instant jump navigation. |
+| **Shelf** | Toggle the **Cross-Canvas Shelf** drawer to stage cards and place copies across different canvas sessions. |
 | **Macro / Meso / Micro** | Jump directly to the **Macro** (`42%`), **Meso** (`75%`), or **Micro** (`105%`) semantic zoom tier. |
 | **Minimap toggle** | Show or hide the floating interactive SVG minimap. |
 | **`-` / `100%` / `+`** | Zoom out, inspect the current zoom percentage, or zoom in (30%–250%). |
@@ -49,9 +53,9 @@ The toolbar spans the top of the canvas tab:
 
 ### Infinite Pan, Zoom & Grid Placement
 
-- **Pan:** Click and drag on empty canvas space to pan in any direction. The subtle 24-pixel dot grid and infinite world-transformed SVG edge layer scale and pan in lockstep, so cards and edges placed at negative coordinates or far from the origin never clip.
-- **Zoom:** Scroll the mouse wheel to zoom smoothly toward the cursor (30%–250%), or use `-`, `+`, **Fit**, and the **Macro / Meso / Micro** buttons.
-- **Drag cards:** Drag any card to reposition it; positions snap to a 24-pixel grid for clean alignment. Hold **`Alt`** while dragging for free unsnapped placement.
+- **Pan:** Click and drag on empty canvas space (left or middle mouse button — right-click never starts a pan), or use two-finger trackpad scroll to pan in any direction. The subtle 24-pixel dot grid and infinite world-transformed SVG edge layer scale and pan in lockstep, so cards and edges placed at negative coordinates or far from the origin never clip.
+- **Zoom:** Hold `Ctrl`/`Cmd` while scrolling (or pinch-to-zoom on a trackpad) to zoom smoothly toward the cursor (30%–250%), or use `-`, `+`, **Fit**, and the **Macro / Meso / Micro** buttons.
+- **Drag cards:** Drag any card to reposition it; positions snap to a 24-pixel grid for clean alignment. Hold **`Ctrl`/`Cmd`** while dragging to override grid snap for free unsnapped placement, or **`Alt`-drag** to duplicate the card as you drag.
 - **Resize cards:** Hover over a card to grab its right edge, bottom edge, or bottom-right corner handle (24-pixel grid snapping; minimum 160 × 80 px; unresized default width is 260 px).
 
 ### Selection, Multi-Select & Deletion
@@ -60,11 +64,11 @@ The toolbar spans the top of the canvas tab:
 - **Marquee multi-select:** Hold **`Shift`** and drag across empty canvas space to draw a selection marquee around multiple cards.
 - **Toggle selection:** **`Shift+Click`** individual cards to add or remove them from the current multi-selection.
 - **Move or delete together:** Drag any card in a multi-selection to move all selected cards together. Press **`Delete`** or **`Backspace`** (or click **`×`** on a card header) to remove selected card(s) from the canvas. Removing a card from the canvas never deletes the underlying RDF object from your knowledge base.
-- **Keyboard nudging:** Use the **Arrow keys** to nudge a selected card by 24 px (`Shift+Arrow` nudges by 120 px). Press **`Escape`** to clear selection.
+- **Keyboard nudging:** Use the **Arrow keys** to nudge all selected cards together by 24 px (`Shift+Arrow` nudges by 120 px; `Alt+Arrow` nudges by 1 px for fine alignment). Press **`Escape`** to clear selection.
 
-### Auto-Save & 40-Step Undo/Redo (with Event Log Integration)
+### Auto-Save, Conflict Guard & 40-Step Undo/Redo (with Event Log Integration)
 
-- **Debounced auto-save:** Once a canvas is saved as a named session, layout and content mutations automatically persist after a 2-second debounce. The toolbar pill transitions through `Unsaved` → `Saving…` → `Saved`. Unsaved unnamed canvases show `Draft` until you click **Save** or **Save as…**.
+- **Debounced auto-save & revision conflict guard:** Once a canvas is saved as a named session, layout and content mutations automatically persist after a 2-second debounce. The toolbar pill transitions through `Unsaved` → `Saving…` → `Saved`. Every save includes the session's `revision` counter so if another tab saves a newer version first (`409 Conflict`), SemPKM switches the pill to `Conflict` and warns you instead of silently overwriting newer work. Unsaved unnamed canvases show `Draft` until you click **Save** or **Save as…**.
 - **Undo / Redo:** The canvas keeps a **40-step** undo/redo history of card, edge, and frame mutations (excluding small viewport pans so `Ctrl+Z` undoes real edits).
 - **Event Log undo sync:** When a canvas action creates a backend RDF event — such as creating an RDF edge via the Predicate Picker (`edge.create`) or creating and linking a new object via **Connect & Create Node** — pressing **`Ctrl+Z` / `Cmd+Z`** both restores the previous canvas snapshot and automatically reverts that event in the triplestore via `POST /browser/events/{event_iri}/undo`. Likewise, clicking **Undo** on the toast notification or in the Event Log propagates back to remove the undone edge or node from the canvas.
 
@@ -314,18 +318,76 @@ Click **Embed** in the toolbar to open the 5-tab Embed Picker, which combines fu
 
 Click **`⋯`** in the toolbar to open **Canvas Interop & Portals** (or run `/import` in the Slash Palette):
 
-- **Export `.canvas`** (`GET /api/canvas/sessions/{session_id}/export-jsoncanvas`, with client-side fallback for unsaved drafts) — Downloads a spec-compliant **Obsidian JSON Canvas 1.0** `.canvas` file. Smart Frames export as `group` nodes, cards as `text` nodes, and edges as standard `fromNode`/`toNode` links. Additive `sempkm` metadata is embedded alongside standard fields so exported files open cleanly in Obsidian **and** round-trip back into SemPKM losslessly (preserving RDF IRIs, Smart Frame queries/assertions, AI Convo metadata, margin notes, portals, and live blocks).
-- **Import `.canvas…`** (`POST /api/canvas/sessions/import-jsoncanvas`) — Upload a `.canvas`/`.json` file or paste JSON Canvas 1.0 directly to create and open a new saved canvas session. Standard Obsidian text/file/link cards import as editable Ephemeral Drafts; previously exported SemPKM cards restore their RDF links and metadata automatically.
+- **Export `.canvas`** (`GET /api/canvas/sessions/{session_id}/export-jsoncanvas`, with client-side fallback for unsaved drafts) — Downloads a spec-compliant **Obsidian JSON Canvas 1.0** `.canvas` file. Smart Frames export as `group` nodes, `file`/`link`/image cards preserve their native `file`/`subpath`/`url` types, standard cards export as `text` nodes, edges preserve `fromSide`/`toSide`/`fromEnd`/`toEnd`/`color`, and exported colors normalize strictly to JSON Canvas `"1"`–`"6"` presets or `#RRGGBB` hex. Additive `sempkm` metadata is embedded alongside standard fields so exported files open cleanly in Obsidian **and** round-trip back into SemPKM losslessly (preserving RDF IRIs, Smart Frame queries/assertions, AI Convo metadata, margin notes, portals, and live blocks).
+- **Import `.canvas…`** (`POST /api/canvas/sessions/import-jsoncanvas`) — Upload a `.canvas`/`.json` file or paste JSON Canvas 1.0 directly to create and open a new saved canvas session. Standard Obsidian text, `file`, image, and `link` cards preserve their media/link attributes as editable canvas cards with rendered `"1"`–`"6"` / `#RRGGBB` colors (on both nodes and frames), non-RDF edges import with `edgeKind: "annotation"` so they never masquerade as asserted RDF triples, and previously exported SemPKM cards restore their RDF links and metadata automatically.
 
 ### First-Class `urn:sempkm:Canvas` RDF Backlinks
 
-Every time you create, save, rename, or import a canvas session, SemPKM synchronizes a compact first-class canvas resource into `urn:sempkm:current`:
+Every time you create, save, rename, or import a canvas session, SemPKM synchronizes a compact user-scoped canvas resource into `urn:sempkm:current`:
 
-- Resource IRI: `urn:sempkm:canvas:{session_id}` (`rdf:type urn:sempkm:Canvas`)
+- Resource IRI: `urn:sempkm:canvas:{user_id}:{session_id}` (`rdf:type urn:sempkm:Canvas`)
 - Metadata: `dcterms:title` and `dcterms:modified`
 - Backlinks: `urn:sempkm:referencesObject <object_iri>` for every RDF object currently placed on the canvas
 
 Deleting a canvas session cleans up its RDF triples automatically. Because canvases participate in the knowledge graph directly, any object placed on a canvas automatically surfaces that canvas under **Inbound Relations** in the right-hand Details panel and is queryable via SPARQL.
+
+---
+
+## Spatial Canvas v3.0 Craft
+
+Spatial Canvas v3.0 Craft brings studio-grade canvas ergonomics across edges, clipboard workflows, alignment, frames, navigation, and scale:
+
+### Selectable, Routable & Editable Edges
+
+- **Click-to-select edges:** Every edge renders a wide transparent hit-test path (`stroke-width >= 16`) so edges can be selected cleanly (`selectedEdgeIds`) even on curved or zoomed-out boards.
+- **Routing modes & draggable waypoints:** Switch any edge per-edge between **Curved**, **Straight**, and **Elbow** (orthogonal) routing via right-click context menu. Drag the midpoint `+` handle to add waypoints, drag existing waypoint handles to adjust paths, and switch arrowheads between **None**, **End arrow**, and **Both ends**.
+- **Inline label editor & draggable `labelOffset`:** Double-click any edge path (or choose **Edit Label** from the context menu) to edit its label inline; drag the edge label pill along the path to reposition its normalized `labelOffset` (`0..1`).
+- **Floating anchor reconnection:** Drag an edge's start or end handle onto another card to reconnect it cleanly with nearest-side floating anchors.
+- **Two-mode edge delete:** Pressing `Delete` on a selected edge or choosing delete opens a safe two-choice prompt:
+  1. **Hide on this canvas** *(default)* — Adds the edge to the canvas's `hiddenEdges` set (or removes an ephemeral/annotation edge) without modifying RDF triples.
+  2. **Remove relationship from graph** — For persisted RDF edges, calls `POST /browser/edge/delete` to record an undoable EventStore deletion.
+
+### Clipboard, Duplicate & Cross-Canvas Shelf
+
+- **Standard shortcuts:** `Ctrl/Cmd+A` (select all), `Ctrl/Cmd+C` (copy), `Ctrl/Cmd+X` (cut), `Ctrl/Cmd+V` (paste), `Ctrl/Cmd+D` (duplicate), and **`Alt`-drag** on any card to duplicate as you drag (`Ctrl/Cmd`-drag temporarily overrides 24 px grid snap).
+- **Rich paste:** Pasting plain text onto the canvas creates an Ephemeral Draft card; pasting an `http(s)://` URL creates a link card; pasting an image creates an image card.
+- **Cross-Canvas Shelf:** Click **Shelf** in the toolbar (or right-click a card → **Send to Cross-Canvas Shelf**) to open the persistent Shelf drawer (`GET`/`PUT /api/canvas/shelf`). Stage cards from one canvas and place copies onto any other canvas session.
+
+### Context Menus, Smart Guides & Arrange Tools
+
+- **Strict-CSP Context Menus:** Right-click on empty canvas, cards, edges, or frames for context-aware actions (create draft/sticky/frame, duplicate, copy/cut/paste, lock/unlock, bring forward/send backward, group/ungroup, routing/arrowheads/delete edge, frame color/collapse/rename).
+- **Smart Alignment Guides:** Dragging cards renders live SVG edge/center alignment snap lines and equal-spacing dimension pills relative to sibling cards.
+- **Arrange, Lock & Group:** Use **Arrange** in the toolbar or context menu to align (`left`, `center`, `right`, `top`, `middle`, `bottom`), distribute (`horizontal`, `vertical`), run minimal-movement **Tidy Selection**, adjust card `zIndex` (**Bring Forward** / **Send Backward**), toggle `locked` protection, or group/ungroup selected cards with **`Ctrl+G`** (`Ctrl+Shift+G` to ungroup).
+
+### Frame Polish, Find/Outline & 1,000-Card Off-Screen Culling
+
+- **Frame polish:** Double-click a frame's title to rename it inline, click its color swatch button to pick from presets or any custom `#RRGGBB` hex color, click the collapse chevron to collapse/expand without losing child card coordinates, and nest sub-frames inside parent frames cleanly.
+- **`Ctrl+F` Find Bar & Outline Panel:** Press `Ctrl/Cmd+F` to search card titles and Markdown bodies, jump Next/Prev, and zoom directly to matching cards. Click **Outline** to browse frames (showing hierarchy) and cards in a filterable sidebar.
+- **Viewport AABB Off-Screen Culling:** On large boards (more than 40 cards), off-screen card DOM nodes and non-visible edges outside the viewport AABB (+ margin) are culled cleanly during pan/zoom with incremental edge updates for connected endpoints, keeping 1,000-card canvases responsive.
+
+---
+
+## Spatial Canvas v3.0-2 Freeform Vocabulary & Export
+
+Spatial Canvas v3.0-2 extends the canvas with Excalidraw-grade freeform diagramming shapes, bare labels, rich media attachments, upgradeable untyped arrows, Mermaid import, Advanced Canvas interop, and vector/raster export:
+
+### 8 Diagram Shapes, Bare Text, Link & File Cards
+
+- **8 Freeform Shapes (`nodeType: "shape"`):** Open **Shape** in the toolbar (or run `/shape` from the `/` slash palette, or right-click empty canvas → **New Shape Here**) to insert any of eight theme-aware SVG shapes: **Rectangle** (`rectangle`), **Rounded** (`rounded`), **Ellipse** (`ellipse`), **Diamond** (`diamond`), **Pill** (`pill`), **Parallelogram** (`parallelogram`), **Cylinder** (`cylinder`), and **Document** (`document`). Every shape supports centered editable labels, live-scaled SVG resize handles, four magnetic connection ports, palette colors, and custom `style` overrides (`fill`, `border`, `textColor`, `borderStyle`, `textAlign`, `fontSize`).
+- **Shapes-as-Proto-Types:** `GET /api/canvas/proto-shapes` maps shape names to suggested RDF object types using ontology `urn:sempkm:vocab:canvasShape` annotations and built-in heuristics (for example, `diamond` → Decision, `cylinder` → Dataset/Source, `document` → Note/Document, `ellipse` → Concept/Topic, `pill` → Concept/Status). Promoting a shape pre-selects the matched RDF type automatically. When three or more unpromoted shapes share the same `(shape, color)` pair, a non-intrusive **"Propose custom type"** banner offers quick ontology/type creation or promotion.
+- **Chromeless Bare Text & Link Cards:** Create borderless typographic headings/labels via `/text` (`nodeType: "text"`) or bookmark cards via `/link` (`nodeType: "link"`) showing an editable title, clickable URL, and derived hostname badge.
+- **Image & PDF/File Attachments:** Drag and drop or paste PNG, JPEG, WebP, GIF, SVG, or PDF files (up to 10 MB) onto the canvas to upload them via `POST /api/canvas/attachments` (with magic-byte validation and path-confined storage under `data/canvas-attachments/`). Images render inline previews; PDFs and files display filename, MIME type, byte size, and a safe open link (`GET /api/canvas/attachments/{attachment_id}`).
+
+### Upgradeable Untyped Annotation Arrows
+
+- **Annotation Arrows (`edgeKind: "annotation"`, `predicate: null`):** Toggle **Arrow** in the toolbar (or hold `Alt` while dragging from a port, or connect freeform shapes/text cards) to draw lightweight untyped arrows with optional editable labels (`dashed` styling by default, zero RDF triples written).
+- **Upgrade to RDF Relationship:** When a selected annotation arrow connects two RDF object cards (`node.uri` set on both endpoints), an **Upgrade to Relationship** pill appears along the edge (and in the edge right-click menu). Clicking it opens the predicate picker ranking label matches first (`GET /api/canvas/suggest-predicates?label=...`) and executes `POST /api/commands` (`edge.create`) to convert the arrow into an `rdf-asserted` relationship.
+
+### Mermaid Paste, SVG/PNG Export & Advanced Canvas Interop
+
+- **Mermaid Flowchart Paste (`/` → `/mermaid` or direct `Ctrl+V`):** Paste `flowchart` / `graph` definitions (`TD`, `TB`, `LR`, or `RL`) directly onto the canvas or via **Shape → Paste Mermaid…** to generate native shape nodes (mapping `[rect]`, `(rounded)`, `((circle))`, `{diamond}`, `[(cylinder)]`, `[/parallelogram/]`, `([pill])`) and annotation arrows arranged on a 24 px layered grid.
+- **Client-Side SVG & PNG Export:** Open **Export** in the toolbar to export the full canvas, selected frame, or current selection as standalone theme-aware **SVG** (`.svg`), rasterized 2x **PNG** (`.png`), or **Copy as PNG** to the clipboard.
+- **Lossless Advanced Canvas (`styleAttributes`) & Unknown-Key Round-Trip:** JSON Canvas export/import (`jsoncanvas.py`) maps `styleAttributes` (`shape`, `border`, `textAlign`, `path`, `arrow`, `pathfindingMethod`), `zIndex`, `locked`, `collapsed`, and top-level `metadata` bidirectionally and preserves unknown keys verbatim across round-trips. Export and import dialogs include a compatibility note explaining that strict JSON Canvas 1.0 viewers gracefully ignore extended SemPKM semantic fields while preserving standard cards, shapes, and colors.
 
 ---
 

@@ -10,7 +10,7 @@ SemPKM supports running multiple AI agent sessions in parallel against the same 
 |---|---|---|
 | `agent/<name>` (or feature branch) | Isolated per-session worktree branch | Branched from `develop`; **local branch kept** after merge to tie back to AI conversations |
 | `develop` | Shared integration branch | All agent work merges into `develop` first and pushes to `origin/develop` |
-| `main` | **Production (`colossus` home lab server)** | Never targeted directly by agent merges; updated only via explicit user-approved promotion (`develop` → `main`) |
+| `main` | **Production (`colossus` home lab server)** | Never targeted directly by agent merges; updated only via explicit user-approved promotion (`develop` → `main`) paired with an annotated SemVer tag (`vX.Y.Z`) and GitHub Release |
 
 ## How Port Claiming & Isolation Work
 
@@ -114,6 +114,30 @@ git push origin develop
 ./scripts/worktree.py down my-feature -v
 ./scripts/worktree.py up my-feature --seed
 ```
+
+### 7. Promoting `develop` to `main` (Declarative PR Automation & Releases)
+Release promotion is driven by `.meta/release.json` and two GitHub Actions workflows (so parallel worker branches never bump `_version.py` or `uv.lock`):
+
+1. **Declare bump intent on `develop`** as waves/features land:
+   ```bash
+   python3 scripts/prepare_release.py --set-bump minor    # monotonic unless --force
+   # or explicit milestone jump:
+   python3 scripts/prepare_release.py --set-version 3.0.0
+   ```
+2. **Open a PR `develop` → `main` on GitHub:**
+   - `.github/workflows/prepare-release.yml` resolves the next SemVer against `main`, runs `scripts/prepare_release.py --apply`, verifies `uv lock --check`, `render_backlog.py --check`, and tests, pushes `chore(release): prepare vX.Y.Z` to `develop` (avoiding `main` divergence), and updates a sticky PR preview comment.
+   - *(On local `develop` and worktrees, `.githooks/post-*` and `scripts/worktree.py` run `scripts/stamp_build_meta.py` to display `vX.Y.Z-dev.<N>+<sha>` in the UI and `/api/health`.)*
+3. **Merge the PR into `main`:**
+   - `.github/workflows/publish-release.yml` automatically creates annotated tag `vX.Y.Z` on `main` and publishes the GitHub Release (`gh release create vX.Y.Z --generate-notes`).
+4. *(Manual CLI fallback if releasing without GitHub Actions PR merge)*:
+   ```bash
+   python3 scripts/prepare_release.py --base-ref origin/main --apply
+   git add backend/app/_version.py backend/pyproject.toml backend/uv.lock .meta/ && git commit -m "chore(release): prepare vX.Y.Z"
+   git checkout main && git pull --ff-only origin main && git merge --no-ff develop -m "Release vX.Y.Z"
+   git tag -a vX.Y.Z -m "SemPKM vX.Y.Z" && git push origin main --follow-tags
+   gh release create vX.Y.Z --target main --title "SemPKM vX.Y.Z" --generate-notes
+   git checkout develop
+   ```
 
 ## Rules for Parallel Agents
 

@@ -83,6 +83,8 @@ class ManifestEntrypoints(BaseModel):
     rules: str | None = None
     dashboards: str | None = None
     workflows: str | None = None
+    templates: str | None = None
+    personas: str | None = None
     docs: str | None = None   # Markdown documentation (e.g. "README.md")
     migrations: str | None = None   # Directory of versioned data migrations
 
@@ -162,11 +164,59 @@ class ManifestSchema(BaseModel):
             ep.dashboards = ep.dashboards.replace("{modelId}", self.modelId)
         if ep.workflows is not None:
             ep.workflows = ep.workflows.replace("{modelId}", self.modelId)
+        if ep.templates is not None:
+            ep.templates = ep.templates.replace("{modelId}", self.modelId)
+        if ep.personas is not None:
+            ep.personas = ep.personas.replace("{modelId}", self.modelId)
         if ep.docs is not None:
             ep.docs = ep.docs.replace("{modelId}", self.modelId)
         if ep.migrations is not None:
             ep.migrations = ep.migrations.replace("{modelId}", self.modelId)
         return self
+
+    @field_validator("entrypoints")
+    @classmethod
+    def validate_templates_entrypoint(
+        cls, ep: ManifestEntrypoints
+    ) -> ManifestEntrypoints:
+        """The templates entrypoint must be a relative path inside the archive."""
+        if ep.templates is None:
+            return ep
+        tpl = ep.templates.strip()
+        if not tpl:
+            raise ValueError(
+                "entrypoints.templates must not be empty when declared"
+            )
+        normalized = tpl.replace("\\", "/")
+        if normalized.startswith("/") or ".." in normalized.split("/"):
+            raise ValueError(
+                "entrypoints.templates must be a relative path inside the "
+                f"archive, got '{tpl}'"
+            )
+        ep.templates = normalized
+        return ep
+
+    @field_validator("entrypoints")
+    @classmethod
+    def validate_personas_entrypoint(
+        cls, ep: ManifestEntrypoints
+    ) -> ManifestEntrypoints:
+        """The personas entrypoint must be a relative path inside the archive."""
+        if ep.personas is None:
+            return ep
+        raw = ep.personas.strip()
+        if not raw:
+            raise ValueError(
+                "entrypoints.personas must not be empty when declared"
+            )
+        normalized = raw.replace("\\", "/")
+        if normalized.startswith("/") or ".." in normalized.split("/"):
+            raise ValueError(
+                "entrypoints.personas must be a relative path inside the "
+                f"archive, got '{raw}'"
+            )
+        ep.personas = normalized
+        return ep
 
     @field_validator("entrypoints")
     @classmethod

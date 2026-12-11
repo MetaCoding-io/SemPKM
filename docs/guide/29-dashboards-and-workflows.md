@@ -495,6 +495,72 @@ If the PPV model is not installed, the seeded workflows are not created (they ar
 
 > **Tip:** Workflows can include dashboard steps. Create a detailed dashboard first, then reference it as one step in a larger workflow. This combines the spatial layout of dashboards with the guided sequence of workflows.
 
+## Durable Workflow Runs, Spec Oracle & Workspace History
+
+### Durable Workflow Runs
+
+Workflow executions are persisted in SQLite (`workflow_runs`) so progress survives server restarts and provides structured step history:
+
+- **Start / Resume:** Opening a workflow runner (`GET /browser/workflow/{id}/run`) or calling `POST /api/workflow/{id}/runs` creates a `WorkflowRun` with a unique `case_id`, optional `session_id`, `status="running"`, and `current_step=0`.
+- **Step Tracking:** Advancing steps via the runner or `POST /api/workflow/runs/{run_id}/step` updates `current_step` and appends timestamped entries to `step_events`.
+- **Completion:** Call `POST /api/workflow/runs/{run_id}/complete` with `{"status": "completed" | "abandoned" | "failed"}` to finalize a run. List past runs with `GET /api/workflow/runs`.
+
+### Spec Validator Oracle
+
+Before saving or applying proposed views, dashboards, workflows, or context rules, validate them with `POST /api/adaptive/validate-spec`:
+
+- Parses `ViewSpec` SPARQL queries (`SELECT` / `CONSTRUCT` / `ASK`, enforcing read-only queries) and verifies that `SELECT` projections cover declared `columns`.
+- Checks renderer types, dashboard block schemas, workflow step references, and referenced OWL/SHACL classes and predicates (with optional RDF4J `dry_run` probing).
+- Produces a deterministic **plain-language query reading** summarizing target type, selected fields, joins, filters, grouping, and ordering.
+
+### Workspace History, Revert & Everything Directory
+
+- **Workspace History (`/browser/workspace-history`, `GET /api/adaptive/history`):** Records provenance (`actor`, `model_id`, `evidence_event_iris`, `reason`) and an inverse `undo_patch` for spec creations and edits. Any active change can be reverted in one click (`POST /api/adaptive/history/{id}/revert`).
+- **Everything Directory (`/browser/everything`, `GET /api/adaptive/everything`):** Lists every installed model view, user view, saved query, dashboard, and workflow regardless of active persona or demotion so nothing is ever hidden or lost.
+- **Usage Telemetry (`POST /api/adaptive/telemetry`, `GET /api/adaptive/telemetry/summary`):** Records `open`, `dwell`, and `query` events for views, dashboards, blocks, and workflows.
+
+## On-Request Adaptive Views, Honest Fallback & Elective Suggestions
+
+SemPKM builds model-backed views on request without mutating your existing workspace layout:
+
+### Ask, Approve, Keep (View Proposals)
+
+- **Propose a view (`POST /api/adaptive/proposals` or Copilot `propose_view` / `create_view`):** Describe a view in plain language (or use Copilot's **View** mode). Every proposed `ViewSpec` is validated through `SpecOracle`, attached with a **plain-language query reading**, and checked by the **missing-`OPTIONAL`-join semantic gap detector** to flag inner joins that exclude instances with zero linked values (offering a one-click **Include them** `OPTIONAL` rewrite).
+- **Iterative refinement (`PATCH /api/adaptive/proposals/{proposal_id}`):** Refine an active proposal conversationally (e.g., *"Group by company instead"*, *"Include them"*, or switching renderer type) and inspect it in a dashed-amber Dockview preview tab (`GET /browser/adaptive/preview/{proposal_id}`).
+- **Keep (`POST /api/adaptive/proposals/{proposal_id}/keep`):** Freezes a validated proposal into a permanent user `sempkm:ViewSpec` stamped via `ProvenanceService` (`actor="ai_copilot"`) with an undo record, and optionally pins a `view-embed` block to an existing dashboard (`pin_to_dashboard_id`).
+
+### Honest Fallback (Clarify or Refuse with Schema Diff)
+
+- **Underspecified requests (`outcome: "clarify"`):** When a prompt omits a required axis (e.g., *"a board for my reading"* without a grouping property), SemPKM points to the generic table view for the nearest installed class and surfaces clickable clarifying chips derived from real SHACL properties on that shape.
+- **Missing schema properties (`outcome: "refusal_with_schema_diff"`):** When a prompt requests a property absent from the target class/shape (e.g., *"a timeline by date finished"*), SemPKM declines to fabricate a view or control and instead presents a reviewable dashed-amber OWL + SHACL property diff. Approving (`POST /api/adaptive/proposals/{proposal_id}/approve-schema-diff`) adds the custom property to `urn:sempkm:user-types` via `OntologyService` with a `ProvenanceService` undo record.
+
+### Elective Suggestion Strip
+
+- **Non-moving suggestion card (`GET /api/adaptive/suggestions`):** Mines recent `EventStore` edits and `view_usage_events` telemetry to propose at most **one** additive `ViewSpec` in the Details sidebar without shifting existing tabs or panels.
+- **Evidence & control:** Includes a **Why?** disclosure listing the concrete `{timestamp, summary, event_iri}` evidence, **Preview** (dashed-amber Dockview preview tab), **Keep**, and **Dismiss** (`POST /api/adaptive/suggestions/{suggestion_id}/dismiss`, persisted per user in `user_settings`).
+
+## Weekly Sunday Digest & Mined Routine-to-Workflow
+
+### Weekly Sunday Digest
+
+Instead of rearranging your dashboards moment to moment, SemPKM synthesizes a weekly review batch (`GET /api/adaptive/digest` and `/browser/adaptive/digest`) from `view_usage_events` telemetry, manual SPARQL query history, and `EventStore` edit frequencies:
+
+- **Three proposal kinds:**
+  - `add-block`: Recommends embedding views repeatedly opened in morning or weekday sessions (`view-embed`).
+  - `demote-block`: Flags dashboard blocks untouched for 30+ days, explicitly noting **"It stays reachable under Everything"** (`/browser/everything`).
+  - `add-stat-block`: Turns frequently run manual SPARQL queries into `stat-card` KPI blocks.
+- **Off by default:** Every proposal starts unchecked (`selected: false`). Nothing changes until you toggle individual proposals on and click **Apply Selected** (`POST /api/adaptive/digest/apply`), or dismiss the batch (`POST /api/adaptive/digest/dismiss`).
+- **Validated & reversible:** Each applied change is checked by `SpecOracle`, stamped in `ProvenanceService` with `actor="ai_sunday_digest"`, and can be undone in one click from **Workspace History** (`/browser/workspace-history`) while demoted items remain accessible under **Everything**.
+- **Unobtrusive badge:** When unreviewed proposals are ready, a compact **Digest** badge appears in the sidebar context indicator without shifting your workspace layout.
+
+### Mined Routines & BPMN 2.0 / SemanticSeams Export
+
+SemPKM discovers repeated multi-step habits using classical sequential pattern mining over `EventStore`, `view_usage_events`, and `workflow_runs`:
+
+- **Session segmentation & mining (`GET /api/adaptive/routines`):** Activity events are grouped into sittings separated by `> 30` minute idle gaps, mining ordered 2–5 step sequences that occur in at least 3 sittings (`support >= 3`) and mapping each step strictly to `view`, `dashboard`, or `form`.
+- **Inspect & accept (`GET /browser/adaptive/routines/{routine_id}`, `POST /api/adaptive/routines/{routine_id}/accept`):** Preview the discovered sequence as an inline SVG process diagram, then accept it to create a persisted `WorkflowSpec` stamped in `ProvenanceService` (or dismiss it via `POST /api/adaptive/routines/{routine_id}/dismiss`).
+- **BPMN 2.0 XML & RDF/Turtle Export (`GET /api/adaptive/workflows/{workflow_id}/export-bpmn`):** Export any workflow (or preview it at `/browser/adaptive/workflows/{workflow_id}/preview`) as valid BPMN 2.0 XML (`?format=bpmn`, `bpmn:definitions` / `bpmn:process` / `bpmn:startEvent` / `bpmn:userTask` / `bpmn:sequenceFlow` / `bpmn:endEvent`) or RDF/Turtle (`?format=turtle`) annotated with SemanticSeams `seam:completedOn` attributes and latest `WorkflowRun` completion timestamps.
+
 ---
 
 **Previous:** [Chapter 28: Spatial Canvas](28-spatial-canvas.md) | **Next:** [Chapter 30: App Platform](30-app-platform.md)

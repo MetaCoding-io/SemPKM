@@ -7,6 +7,7 @@ and prefix registration. Provides the real shapes loader and starter model
 auto-install for application startup.
 """
 
+import json
 import logging
 import uuid
 from dataclasses import dataclass, field
@@ -258,6 +259,7 @@ class InstallResult:
     warnings: list[str] = field(default_factory=list)
     dashboards_created: int = 0
     workflows_created: int = 0
+    personas_created: int = 0
 
 
 @dataclass
@@ -380,6 +382,7 @@ class RemoveResult:
     errors: list[str] = field(default_factory=list)
     dashboards_deleted: int = 0
     workflows_deleted: int = 0
+    personas_deleted: int = 0
 
 
 def _rdf_term_to_sparql(term) -> str:
@@ -472,12 +475,101 @@ class ModelService:
         prefix_registry: PrefixRegistry,
         dashboard_service=None,
         workflow_service=None,
+        persona_service=None,
     ) -> None:
         self._client = triplestore_client
         self._event_store = event_store
         self._prefix_registry = prefix_registry
         self._dashboard_service = dashboard_service
         self._workflow_service = workflow_service
+        self._persona_service = persona_service
+
+    def _get_persona_service(self):
+        """Return injected PersonaService or lazily construct one from async_session_factory."""
+        if self._persona_service is None:
+            from app.db.session import async_session_factory
+            from app.persona.service import PersonaService
+
+            self._persona_service = PersonaService(async_session_factory)
+        return self._persona_service
+
+    @staticmethod
+    def _load_tbox_personas(model_dir: Path, manifest: ManifestSchema) -> list[dict]:
+        """Load model-bundled persona definitions from manifest.entrypoints.personas."""
+        ep_personas = getattr(manifest.entrypoints, "personas", None)
+        if not ep_personas:
+            return []
+        root = model_dir.resolve()
+        target = (root / ep_personas).resolve()
+        try:
+            target.relative_to(root)
+        except ValueError:
+            logger.warning("Personas path escapes model dir: %s", ep_personas)
+            return []
+        if not target.exists():
+            logger.warning("Personas entrypoint not found: %s", target)
+            return []
+        try:
+            with open(target, encoding="utf-8") as f:
+                raw = json.load(f)
+        except (OSError, ValueError, TypeError) as exc:
+            logger.warning("Failed to parse personas file %s: %s", target, exc)
+            return []
+        if isinstance(raw, dict):
+            raw = raw.get("personas", [])
+        if not isinstance(raw, list):
+            return []
+        return [item for item in raw if isinstance(item, dict) and isinstance(item.get("name"), str) and item["name"].strip()]
+
+    async def _upsert_model_personas(
+        self,
+        model_id: str,
+        model_dir: Path,
+        manifest: ManifestSchema,
+        dashboard_name_to_id: dict[str, str],
+        user_id: uuid.UUID | None = None,
+    ) -> int:
+        """Upsert model-bundled personas when manifest.entrypoints.personas is declared."""
+        persona_defs = self._load_tbox_personas(model_dir, manifest)
+        if not persona_defs:
+            return 0
+        persona_svc = self._get_persona_service()
+        created = 0
+        for p_def in persona_defs:
+            name = p_def["name"].strip()
+            explorer_mode = str(p_def.get("explorer_mode") or "by-type")
+            home_dash_id = p_def.get("home_dashboard_id")
+            home_dash_name = p_def.get("home_dashboard_name")
+            if not home_dash_id and isinstance(home_dash_name, str) and home_dash_name:
+                home_dash_id = dashboard_name_to_id.get(home_dash_name)
+                if not home_dash_id and self._dashboard_service is not None and user_id is not None:
+                    try:
+                        for dash in await self._dashboard_service.list_for_user(user_id):
+                            if getattr(dash, "source_model", None) == model_id and dash.name == home_dash_name:
+                                home_dash_id = str(dash.id)
+                                break
+                    except Exception:
+                        pass
+            layout_raw = p_def.get("layout_json") or p_def.get("layout") or ""
+            if isinstance(layout_raw, dict):
+                layout_json = json.dumps(layout_raw)
+            else:
+                layout_json = str(layout_raw) if layout_raw else ""
+            sidebar_raw = p_def.get("sidebar_positions_json") or p_def.get("sidebar_positions") or ""
+            if isinstance(sidebar_raw, (dict, list)):
+                sidebar_json = json.dumps(sidebar_raw)
+            else:
+                sidebar_json = str(sidebar_raw) if sidebar_raw else ""
+            created += await persona_svc.upsert_model_persona(
+                model_id=model_id,
+                name=name,
+                explorer_mode=explorer_mode,
+                home_dashboard_id=home_dash_id,
+                layout_json=layout_json,
+                sidebar_positions_json=sidebar_json,
+                user_id=user_id,
+            )
+        return created
 
     async def install(
         self,
@@ -670,15 +762,14 @@ class ModelService:
                     f"Seed data materialization failed: {e}"
                 )
 
-        # 9b. Create TBox surfaces (dashboards/workflows) from v2 manifest
+        # 9b. Create TBox surfaces (dashboards/workflows/personas) from v2 manifest
         dashboards_created = 0
         workflows_created = 0
+        personas_created = 0
+        dashboard_name_to_id: dict[str, str] = {}
         if user_id is not None:
             try:
                 from app.models.tbox_loader import load_tbox_dashboards, load_tbox_workflows
-
-                # Build dashboard name→UUID mapping for workflow resolution
-                dashboard_name_to_id: dict[str, str] = {}
 
                 if self._dashboard_service is not None:
                     tbox_dashboards = load_tbox_dashboards(model_dir, manifest)
@@ -731,6 +822,29 @@ class ModelService:
                 )
                 warning_messages.append(f"TBox surface creation failed: {e}")
 
+        if getattr(getattr(manifest, "entrypoints", None), "personas", None):
+            try:
+                personas_created = await self._upsert_model_personas(
+                    model_id,
+                    model_dir,
+                    manifest,
+                    dashboard_name_to_id,
+                    user_id=user_id,
+                )
+                if personas_created:
+                    logger.info(
+                        "Created %d bundled persona(s) for model '%s'",
+                        personas_created,
+                        model_id,
+                    )
+            except Exception as e:
+                logger.warning(
+                    "Bundled persona creation failed for model '%s': %s",
+                    model_id,
+                    e,
+                )
+                warning_messages.append(f"Bundled persona creation failed: {e}")
+
         # 10. Register model prefixes
         if manifest.prefixes:
             self._prefix_registry.register_model_prefixes(manifest.prefixes)
@@ -748,6 +862,7 @@ class ModelService:
             warnings=warning_messages,
             dashboards_created=dashboards_created,
             workflows_created=workflows_created,
+            personas_created=personas_created,
         )
 
     async def install_seed(
@@ -999,12 +1114,10 @@ class ModelService:
             )
 
         # Refresh TBox surfaces (delete old, recreate from disk)
+        dashboard_name_to_id: dict[str, str] = {}
         if user_id is not None:
             try:
                 from app.models.tbox_loader import load_tbox_dashboards, load_tbox_workflows
-
-                # Build dashboard name→UUID mapping for workflow resolution
-                dashboard_name_to_id: dict[str, str] = {}
 
                 if self._dashboard_service is not None:
                     await self._dashboard_service.delete_by_model(model_id)
@@ -1040,6 +1153,22 @@ class ModelService:
             except Exception as e:
                 logger.warning(
                     "TBox surface refresh failed for model '%s': %s",
+                    model_id,
+                    e,
+                )
+
+        if getattr(getattr(manifest, "entrypoints", None), "personas", None):
+            try:
+                await self._upsert_model_personas(
+                    model_id,
+                    model_dir,
+                    manifest,
+                    dashboard_name_to_id,
+                    user_id=user_id,
+                )
+            except Exception as e:
+                logger.warning(
+                    "Bundled persona refresh failed for model '%s': %s",
                     model_id,
                     e,
                 )
@@ -1728,9 +1857,10 @@ class ModelService:
                 errors=[f"Failed to check user data: {e}"],
             )
 
-        # 3b. Delete model-sourced TBox surfaces (dashboards/workflows)
+        # 3b. Delete model-sourced TBox surfaces (dashboards/workflows/personas)
         dashboards_deleted = 0
         workflows_deleted = 0
+        personas_deleted = 0
         try:
             if self._dashboard_service is not None:
                 dashboards_deleted = await self._dashboard_service.delete_by_model(model_id)
@@ -1752,6 +1882,22 @@ class ModelService:
             # TBox deletion failure is a warning, not a removal blocker
             logger.warning(
                 "TBox surface deletion failed for model '%s': %s",
+                model_id,
+                e,
+            )
+
+        try:
+            persona_svc = self._get_persona_service()
+            personas_deleted = await persona_svc.delete_by_model(model_id)
+            if personas_deleted:
+                logger.info(
+                    "Deleted %d bundled persona(s) for model '%s'",
+                    personas_deleted,
+                    model_id,
+                )
+        except Exception as e:
+            logger.warning(
+                "Bundled persona deletion failed for model '%s': %s",
                 model_id,
                 e,
             )
@@ -1796,6 +1942,7 @@ class ModelService:
             model_id=model_id,
             dashboards_deleted=dashboards_deleted,
             workflows_deleted=workflows_deleted,
+            personas_deleted=personas_deleted,
         )
 
     async def list_models(self) -> list[InstalledModel]:

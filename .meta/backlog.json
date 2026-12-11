@@ -4,7 +4,13 @@
   "repo": "MetaCoding-io/SemPKM",
   "integration_branch": "develop",
   "production_branch": "main",
-  "last_synced": "2026-11-30",
+  "last_synced": "2026-12-11",
+  "release": {
+    "current_version": "2.7.0",
+    "last_git_tag": "v2.6",
+    "github_releases_published": 0,
+    "next_release_action": "Cut annotated tag v2.7.0 & publish first GitHub Release on next develop -> main promotion (v3.0.0 reserved for Spatial Canvas v3.0 + Adaptive UI)"
+  },
   "lanes": {
     "setup-infra": {
       "label": "Setup & Infra",
@@ -45,6 +51,14 @@
     "docs-hygiene": {
       "label": "Docs, Branches & QA",
       "owns": "docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage"
+    },
+    "beta-community": {
+      "label": "Beta Users, Community & Marketing",
+      "owns": "Beta doc annotations feedback loop, user onboarding/research, .marketing/ discovery & community"
+    },
+    "cloud-readiness": {
+      "label": "SemPKMCloud Readiness",
+      "owns": "Dockerfile.cloud / packaging, GHCR image publishing, AppManager path sandbox & venv dedup, Cloud SSO & idle SSE hooks"
     }
   },
   "items": [
@@ -765,16 +779,16 @@
     {
       "id": "agents-p0-approvals-and-llm-activity",
       "priority": "P1",
-      "status": "open",
+      "status": "done",
       "source": "GSD Design",
       "ref": "GH #116 · SEMANTIC-AGENTS-EPIC-REVIEW",
       "gh_issue": 116,
       "area": "Agents / AI",
       "lane": "agents-ai",
-      "branch": null,
+      "branch": "agent/agents-ai-w12",
       "title": "Semantic Agents Phase 0.5: Immutable payload + precondition-hash approval substrate & recorded LLMActivity layer",
       "note": "Durable approval objects binding canonical command batch hash + ledger precondition hash (§9.7) plus schema-constrained, redacted, token-metered LLMActivity adapter (§2.5).",
-      "next_action": "Wave 12 Lane 1 (prerequisite for Self-Adapting UI & Semantic Agents Epic A)"
+      "next_action": "Done in 3d02e9bc (test target pinned in 54874376)"
     },
     {
       "id": "click-edit",
@@ -1113,133 +1127,161 @@
       "next_action": "Done in daccf1c7"
     },
     {
+      "id": "ui-version-and-release-process",
+      "priority": "P1",
+      "status": "done",
+      "source": "GitHub",
+      "ref": "GH #127",
+      "gh_issue": 127,
+      "area": "Workspace Shell",
+      "lane": "workspace-shell",
+      "branch": "agent/version-display-and-release-process",
+      "title": "Version 2.7.0 single-source-of-truth, UI version display (User Menu & Health View), and GitHub Release process",
+      "note": "Added backend/app/_version.py (__version__ = '2.7.0') wired to Settings.app_version, pyproject.toml, uv.lock, and Jinja global app_version(); displayed v2.7.0 pill in #sidebar-user-area, clickable SemPKM v2.7.0 -> Health footer in #user-popover, and version badges in /health/; codified main tag + GitHub Release procedure in harness docs.",
+      "next_action": "Done in 6481624b"
+    },
+    {
+      "id": "pr-release-ci-and-dev-stamp",
+      "priority": "P1",
+      "status": "done",
+      "source": "GitHub",
+      "ref": "GH #128",
+      "gh_issue": 128,
+      "area": "Setup / Infra",
+      "lane": "setup-infra",
+      "branch": "agent/pr-release-ci-and-dev-stamp",
+      "title": "Declarative PR release automation (.meta/release.json + GitHub Actions) and live develop build stamp",
+      "note": "Added .meta/release.json + scripts/prepare_release.py + .github/workflows/{prepare-release,publish-release}.yml for file-driven SemVer promotion on develop -> main PRs, plus scripts/stamp_build_meta.py (.githooks + worktree.py) and get_build_info() surfacing v2.7.0-dev.<N>+<sha> on dev builds and clean v2.7.0 on main.",
+      "next_action": "Done in bc781545"
+    },
+    {
       "id": "ui-tightening-pass",
       "priority": "P1",
-      "status": "open",
+      "status": "done",
       "source": "GSD Design",
-      "ref": "WORKSPACE-UI-POLISH Part 1",
-      "gh_issue": null,
+      "ref": "GH #137 · WORKSPACE-UI-POLISH Part 1",
+      "gh_issue": 137,
       "area": "UX / UI Polish",
       "lane": "workspace-shell",
-      "branch": null,
+      "branch": "agent/workspace-shell-w14",
       "title": "Workspace UI Tightening Pass: Close remaining 11 Part 1 polish & leakage stragglers",
       "note": "Covers B.5 Explorer type instance counts & 'More types' zero-instance fold, A.1/A.2 LabelService & _local_name() humanization, A.4 Event Log human verb badges, B.3 hide unconfigured Federation/Inbox panels & 60s poll, C.4 unified brand logo + admin/models.html button tokens, D.5 tab-switch popover dismiss, D.7 object_tab_app.html Click-to-Edit parity, and E.4 bundled UI/editorial typeface.",
-      "next_action": "Merge with any new TOUR.md UI complaints and dispatch in Wave 12"
+      "next_action": "Done in 99c558e4 (verified in eea8e9e8)"
     },
     {
       "id": "pkm-inbox-and-slash-t1",
       "priority": "P1",
-      "status": "open",
+      "status": "done",
       "source": "GSD Design",
-      "ref": "WORKSPACE-UI-POLISH Part 2 + Gap Analysis",
-      "gh_issue": null,
+      "ref": "GH #129 · WORKSPACE-UI-POLISH Part 2 + Gap Analysis",
+      "gh_issue": 129,
       "area": "Research / PKM",
       "lane": "research-pkm",
-      "branch": null,
+      "branch": "agent/research-pkm-w12",
       "title": "PKM Capture Inbox Triage & CodeMirror 6 '/' Slash Commands (Tier 1)",
       "note": "Auto-tag Quick Captures (Alt+N) with 'inbox', add Explorer Inbox triage section + Workspace Home Inbox count card (Rows 3 & 8), and add CM6 '/' slash commands (/link, /type, /tag, /template, /callout, /date) in editor.js (Row 1).",
-      "next_action": "Dispatch in Wave 12 (research-pkm lane)"
+      "next_action": "Done in 170af1d6"
     },
     {
-      "id": "canvas-ng-0-hardening",
+      "id": "canvas-v3-0-hardening",
       "priority": "P1",
-      "status": "open",
+      "status": "done",
       "source": "Research",
       "ref": "docs/research/spatial-canvas-ng.md §2.3, NG-0",
       "gh_issue": null,
       "area": "Views / Graph",
       "lane": "views-graph",
-      "branch": null,
-      "title": "Spatial Canvas NG-0 Hardening: Fix 7 confirmed Canvas 2.1 data-loss/scale defects & input ergonomics",
+      "branch": "agent/views-graph-w12",
+      "title": "Spatial Canvas v3.0 Hardening (v3.0-0): Fix 7 confirmed Canvas 2.1 data-loss/scale defects & input ergonomics",
       "note": "Fix missing revision on save PUT (409 conflict guard inert), unchunked batch-edges/nodes-meta >100-card cliff, AI convo 'root'/'convo' edge source bug, dead node/frame color rendering, user-unscoped urn:sempkm:canvas:default IRI collision, and jsoncanvas.py import/export fidelity bugs; add two-finger wheel-pan vs Ctrl/pinch-zoom, right-click guard, and multi-select arrow nudge.",
-      "next_action": "Dispatch in Wave 12 before any NG-1+ canvas feature work"
+      "next_action": "Done in 5cefc75a"
     },
     {
       "id": "adaptive-ui-0-oracle-telemetry",
       "priority": "P1",
-      "status": "open",
+      "status": "done",
       "source": "Research",
       "ref": "docs/research/self-adapting-interfaces-research.md",
       "gh_issue": null,
       "area": "Models / RDF",
       "lane": "backend-rdf",
-      "branch": null,
+      "branch": "agent/backend-rdf-w12",
       "title": "Self-Adapting UI Phase 0: Spec Validator Oracle, Provenance/Revert, View Telemetry & Model-Edit Benchmark",
       "note": "Build the 4 non-optional prerequisites before shipping adaptive UI: (1) ViewSpec/DashboardSpec/WorkflowSpec validator (SPARQL parse + dry-run, column-variable parity, renderer/block check) + plain-language query reader; (2) generated-spec provenance + Workspace History 1-click revert + fixed 'Everything' directory; (3) per-user view-open/dwell/query/session telemetry & persisted WorkflowRun records; (4) automated spec-edit & honest-refusal benchmark.",
-      "next_action": "Dispatch in Wave 12 (backend-rdf / shacl-forms lane)"
+      "next_action": "Done in 08d36940 (Alembic 030->029 chained in 7a31c50f)"
     },
     {
-      "id": "canvas-ng-1-craft",
+      "id": "canvas-v3-1-craft",
       "priority": "P2",
-      "status": "open",
+      "status": "done",
       "source": "Research",
-      "ref": "docs/research/spatial-canvas-ng.md NG-1",
-      "gh_issue": null,
+      "ref": "GH #136 · docs/research/spatial-canvas-ng.md NG-1",
+      "gh_issue": 136,
       "area": "Views / Graph",
       "lane": "views-graph",
-      "branch": null,
-      "title": "Spatial Canvas NG-1 Craft (Pillar A): Selectable/routable edges, clipboard, smart guides, align/tidy & 1k-card scale",
+      "branch": "agent/views-graph-w14",
+      "title": "Spatial Canvas v3.0 Craft (v3.0-1 / Pillar A): Selectable/routable edges, clipboard, smart guides, align/tidy & 1k-card scale",
       "note": "Make SVG edges hit-testable/selectable (editable path labels, straight/curved/elbow routing + waypoints, arrowheads, reconnect, two-mode delete: hide on canvas vs event-sourced triple delete), add Ctrl+A/C/X/V/D + Alt-drag duplicate + cross-canvas Shelf, context menus, smart alignment guides with spacing readouts, align/distribute/tidy, color picker, frame rename/recolor/collapse/nest, Ctrl+F find + outline, and off-screen culling.",
-      "next_action": "Queue for Wave 13 after NG-0 Hardening"
+      "next_action": "Done in f33d60fc (verified in eea8e9e8)"
     },
     {
-      "id": "canvas-ng-2-vocab",
+      "id": "canvas-v3-2-vocab",
       "priority": "P2",
-      "status": "open",
+      "status": "done",
       "source": "Research",
-      "ref": "docs/research/spatial-canvas-ng.md NG-2",
-      "gh_issue": null,
+      "ref": "GH #140 · docs/research/spatial-canvas-ng.md NG-2",
+      "gh_issue": 140,
       "area": "Views / Graph",
       "lane": "views-graph",
-      "branch": null,
-      "title": "Spatial Canvas NG-2 Freeform Vocabulary (Pillar B): Shapes as proto-types, untyped arrows, media nodes & PNG/SVG/Mermaid",
+      "branch": "agent/views-graph-w15",
+      "title": "Spatial Canvas v3.0 Freeform Vocabulary (v3.0-2 / Pillar B): Shapes as proto-types, untyped arrows, media nodes & PNG/SVG/Mermaid",
       "note": "Add canvas-only node/edge kinds requiring zero upfront RDF: Shapes (rect, rounded, ellipse, diamond, pill, parallelogram, cylinder, document — declarable as Mental Model proto-types), bare Text, upgradeable untyped Annotation arrows, Image/Link/File-PDF nodes, PNG/SVG/PDF + copy-as-image export, lossless Advanced Canvas styleAttributes mapping, and Mermaid paste.",
-      "next_action": "Queue for Wave 14 after NG-1 Craft"
+      "next_action": "Done in 44b4c344 (verified in 9c7b374f)"
     },
     {
       "id": "adaptive-ui-1-on-request",
       "priority": "P2",
-      "status": "open",
+      "status": "done",
       "source": "Research",
-      "ref": "docs/research/adaptive-interface-mockups.html #1,#2,#6",
-      "gh_issue": null,
+      "ref": "GH #135 · docs/research/adaptive-interface-mockups.html #1,#2,#6",
+      "gh_issue": 135,
       "area": "Agents / AI",
       "lane": "agents-ai",
-      "branch": null,
+      "branch": "agent/agents-ai-w14",
       "title": "Self-Adapting UI Phase 1: Copilot Ask-Approve-Keep Views, Honest Fallback + Schema Diff & Elective Suggestion Strip",
       "note": "Implement Storyboard 2 ('create_view' Copilot action with dashed-amber preview, plain-language query reading & missing-join check -> byte-stable Keep), Storyboard 6 (Honest Fallback: generic table + clarifying chips on vague prompts; explicit refusal + approvable OWL/SHACL property diff when data lacks a requested field), and Storyboard 1 (non-moving edge Suggestion Strip with 'Why?' event evidence).",
-      "next_action": "Queue for Wave 13 after #116 & adaptive-ui-0-oracle-telemetry"
+      "next_action": "Done in 5baa3f90 (verified in eea8e9e8)"
     },
     {
       "id": "holons-lenses",
       "priority": "P2",
-      "status": "open",
+      "status": "done",
       "source": "Research",
-      "ref": "docs/research/holons-comparison.md",
-      "gh_issue": null,
+      "ref": "GH #141 · docs/research/holons-comparison.md",
+      "gh_issue": 141,
       "area": "UX / UI Polish",
       "lane": "workspace-shell",
-      "branch": null,
+      "branch": "agent/workspace-shell-w15",
       "title": "Holonic Parameterized Views (?focus) & Stackable Workspace Lens Breadcrumb + Model Personas",
       "note": "Implement ?focus / ?lens parameterized ViewSpecs & SavedQueries, Object-Tab View Picker, stackable Workspace Lens breadcrumb (sempkm:focusable) scoping Explorer/Search/Views/Graph/auto-parenting, Model-bundled Personas, and Dashboard-as-Homepage.",
-      "next_action": "Queue for Wave 13 (workspace-shell lane)"
+      "next_action": "Done in 3671597b (verified in 9c7b374f)"
     },
     {
       "id": "hybrid-graphrag-and-slash-t2",
       "priority": "P2",
-      "status": "open",
+      "status": "done",
       "source": "Research",
-      "ref": "docs/research/pkm-community-gap-analysis-2026.md",
-      "gh_issue": null,
+      "ref": "GH #138 · docs/research/pkm-community-gap-analysis-2026.md",
+      "gh_issue": 138,
       "area": "Research / PKM",
       "lane": "research-pkm",
-      "branch": null,
+      "branch": "agent/research-pkm-w14",
       "title": "Hybrid Vector + SPARQL RRF GraphRAG, AI '/' Slash Commands (Tier 2) & Proactive Gardening",
       "note": "Local/Ollama/API entity-context embeddings incrementally synced via EventOutbox, SPARQL + Vector Reciprocal Rank Fusion (/api/ask with triple-provenance citations), CM6 Tier 2 AI slash commands (/ask, /summarize, /suggest-links, /extract), and right-pane proactive knowledge-gardening suggestions.",
-      "next_action": "Queue for Wave 13–14 (research-pkm lane)"
+      "next_action": "Done in 839eafa2 (verified in eea8e9e8)"
     },
     {
-      "id": "canvas-ng-3-semantic-lens",
+      "id": "canvas-v3-3-semantic-lens",
       "priority": "P2",
       "status": "open",
       "source": "Research",
@@ -1248,26 +1290,26 @@
       "area": "Views / Graph",
       "lane": "views-graph",
       "branch": null,
-      "title": "Spatial Canvas NG-3 Semantic Lens (Pillar C): Data-driven style rules + auto-legend, live frame policies & frame layouts",
+      "title": "Spatial Canvas v3.0 Semantic Lens (v3.0-3 / Pillar C): Data-driven style rules + auto-legend, live frame policies & frame layouts",
       "note": "Conditional formatting rules (type, property, degree, frame, SHACL violation, SPARQL ASK -> color/badge/icon/shape/edge style + match count + auto-generated Legend + toggleable lenses), per-type/per-card property & progress-bar chips, edge filters, live SPARQL frames with auto/manual/frozen parking-strip & ghosting policies, grid/kanban/table/timeline frame layouts, and general subgraph auto-layout.",
-      "next_action": "Queue after NG-1 & NG-2"
+      "next_action": "Queue after v3.0-1 & v3.0-2"
     },
     {
       "id": "adaptive-ui-2-digest-workflows",
       "priority": "P2",
-      "status": "open",
+      "status": "done",
       "source": "Research",
-      "ref": "docs/research/adaptive-interface-mockups.html #4,#5",
-      "gh_issue": null,
+      "ref": "GH #139 · docs/research/adaptive-interface-mockups.html #4,#5",
+      "gh_issue": 139,
       "area": "Agents / AI",
       "lane": "agents-ai",
-      "branch": null,
+      "branch": "agent/agents-ai-w15",
       "title": "Self-Adapting UI Phase 2: Weekly Sunday Digest & Mined Routine-to-Workflow Proposals",
       "note": "Implement Storyboard 4 (rare batch weekly workspace digest with off-by-default toggles, before/after rationale, Workspace History revert & 'Everything' safety net) and Storyboard 5 (classical session sequence mining + LLM naming -> previewable WorkflowSpec + optional BPMN/seam:completedOn export bridge + manifest entrypoints.templates).",
-      "next_action": "Queue for Wave 14 after Self-Adapting UI Phase 1"
+      "next_action": "Done in c45e293e (verified in 9c7b374f)"
     },
     {
-      "id": "canvas-ng-4-formalize-trails",
+      "id": "canvas-v3-4-formalize-trails",
       "priority": "P3",
       "status": "open",
       "source": "Research",
@@ -1276,12 +1318,12 @@
       "area": "Views / Graph",
       "lane": "views-graph",
       "branch": null,
-      "title": "Spatial Canvas NG-4 Formalize & Narrate (Pillars D & E): Trails, Linearize, Snapshots, Structure Lens & Embeds",
+      "title": "Spatial Canvas v3.0 Formalize & Narrate (v3.0-4 / Pillars D & E): Trails, Linearize, Snapshots, Structure Lens & Embeds",
       "note": "RDF Trail presentations + Linearize to Markdown + outline-to-tree, named Snapshots + since-last-visit diff, Structure Lens spatial cluster detector, border-overlap tentative membership, batch promote, draft property extraction, assert-vs-graph diff, Discourse Pack, and canvas dashboard/note embeds + card deep links.",
-      "next_action": "Schedule after NG-3"
+      "next_action": "Schedule after v3.0-3"
     },
     {
-      "id": "canvas-ng-5-sources-ai-ink",
+      "id": "canvas-v3-5-sources-ai-ink",
       "priority": "P3",
       "status": "open",
       "source": "Research",
@@ -1290,9 +1332,9 @@
       "area": "Views / Graph",
       "lane": "views-graph",
       "branch": null,
-      "title": "Spatial Canvas NG-5 Sources, Narrow AI Instruments & Later (Pillar F)",
+      "title": "Spatial Canvas v3.0 Sources, Narrow AI Instruments & Later (v3.0-5 / Pillar F)",
       "note": "Source-linked PDF/web highlight drag-to-canvas (oa:Annotation span pointer), narrow-to-heading cards, tentative <canvas_ops> + Lens Frames ('extract claims', 'find counter-evidence') + 'commit, then reveal' + provocateur nudges, generated transitive/SHACL diagrams, Macro cluster aggregation, op-log canvas timeline, and deferred desktop ink.",
-      "next_action": "Schedule after NG-4"
+      "next_action": "Schedule after v3.0-4"
     },
     {
       "id": "agents-epic-a-runtime",
@@ -1337,6 +1379,132 @@
       "next_action": "Future domain expansion epics"
     },
     {
+      "id": "beta-doc-annotations-loop",
+      "priority": "P2",
+      "status": "done",
+      "source": "User Feedback",
+      "ref": "GH #142 · docs/guide/ + GH #121 (oa:Annotation) + Ch. 50 Shared Graphs",
+      "gh_issue": 142,
+      "area": "Beta / Community",
+      "lane": "beta-community",
+      "branch": "agent/beta-community-w15",
+      "title": "Beta Docs Annotation Feedback Loop (Hypothes.is + Shared Graphs -> Clustered Triage -> Respond/Close)",
+      "note": "Beta users annotate user docs via Hypothes.is (already synced as oa:Annotation via GH #121), share their feedback named graph with a metacoding.io maintainer (Ch. 50 Shared Graphs + LDN), and maintainer aggregates/clusters opt-in annotations across beta users to triage, reply, or close clusters. Reorg-resilience required: add number-independent <link rel='canonical'> + urn:sempkm:doc:<slug> IDs on guide HTML, anchor/re-match via oa:TextQuoteSelector (exact/prefix/suffix), and stamp sempkm:docsCommit on annotations so edited passages auto-flag 'Passage Rewritten - Verify & Close'.",
+      "next_action": "Done in e23286f4 (verified in 9c7b374f)"
+    },
+    {
+      "id": "beta-customer-discovery-wave1",
+      "priority": "P3",
+      "status": "open",
+      "source": "Research",
+      "ref": ".marketing/README.md + docs/research/structured-pkm/index.html",
+      "gh_issue": null,
+      "area": "Beta / Community",
+      "lane": "beta-community",
+      "branch": null,
+      "title": "Beta Cohort Onboarding & Customer Discovery Loop (.marketing/ Kit + Cohort Tracking)",
+      "note": "Track outbound beta cohorts, discovery interview notes, and complaint-corpus tags from .marketing/ (customer-discovery-interview-kit.md, recruiting-candidates.md, pkm-complaint-corpus.csv) inside the beta-community lane alongside docs feedback.",
+      "next_action": "Activate when recruiting external beta cohort"
+    },
+    {
+      "id": "release-v2-7-0-tag-and-gh-release",
+      "priority": "P1",
+      "status": "open",
+      "source": "Process",
+      "ref": ".meta/release.json · .github/workflows/publish-release.yml",
+      "gh_issue": null,
+      "area": "Setup / Infra",
+      "lane": "setup-infra",
+      "branch": null,
+      "title": "Cut SemPKM v2.7.0 Annotated Git Tag & First GitHub Release on Next develop -> main PR",
+      "note": "MetaCoding-io/SemPKM has git tags v1.0–v2.6 (v2.6 at M042) and 0 GitHub Releases. When ready to promote develop -> main (v3.0.0 reserved for Spatial Canvas v3.0 + Self-Adapting UI), open a develop -> main PR: .github/workflows/prepare-release.yml verifies/prepares .meta/release.json and merges into main automatically trigger .github/workflows/publish-release.yml to cut v2.7.0 + the inaugural GitHub Release.",
+      "next_action": "Open develop -> main PR on GitHub when ready to cut v2.7.0 release"
+    },
+    {
+      "id": "app-install-path-containment",
+      "priority": "P1",
+      "status": "done",
+      "source": "Security Audit (Cloud Review)",
+      "ref": "GH #130 · backend/app/apps/admin_router.py · backend/app/apps/manager.py",
+      "gh_issue": 130,
+      "area": "Cloud Readiness / Security",
+      "lane": "cloud-readiness",
+      "branch": "agent/app-sdk-w13",
+      "title": "Enforce /app/apps path containment on POST /admin/apps/install (prevent arbitrary subprocess RCE)",
+      "note": "admin_apps_install() currently passes raw Form parameter app_path straight to AppManager.install(Path(app_path)) without verifying containment inside app_manager._apps_dir (/app/apps, mounted read-only). In multi-user or SemPKMCloud deployments where the tenant is instance owner, an owner could upload a crafted manifest.yaml + requirements.txt + Python entrypoint via imports/attachments/VFS and trigger uv pip install + arbitrary subprocess execution. Fix in both admin_router.py and AppManager.install(): resolve strict realpath and require Path.is_relative_to(apps_dir.resolve()) (or accept validated app_id slug Only), reject symlinks escaping apps_dir, and add pytest security regression tests.",
+      "next_action": "Done in 76359d3d (verified in 05d28478)"
+    },
+    {
+      "id": "cloud-self-contained-image",
+      "priority": "P1",
+      "status": "done",
+      "source": "Cloud Readiness Benchmark",
+      "ref": "GH #132 · backend/Dockerfile · frontend/Dockerfile · .github/workflows/publish-release.yml",
+      "gh_issue": 132,
+      "area": "Cloud Readiness / Packaging",
+      "lane": "cloud-readiness",
+      "branch": "agent/cloud-readiness-w13",
+      "title": "Build self-contained production/cloud Docker image (baked static assets & read-only bundles) + multi-arch GHCR publish",
+      "note": "backend/Dockerfile currently uses ./backend as build context and omits config/, models/, backend/ontologies/, docs/, apps/, and backend/sdk/ (relying on repo-root Docker Compose bind-mounts), plus requires a separate Nginx frontend container sharing a built-assets volume. Create a root-context multi-stage production Dockerfile (and optional all-in-one single-container variant pairing RDF4J + API for single-image platforms like Fly Machines) that bakes built frontend/dist assets + read-only bundles directly into the image, serves static assets cleanly, and publishes versioned linux/amd64 + linux/arm64 images to GHCR on release.",
+      "next_action": "Done in 09d706c0 (verified in 05d28478)"
+    },
+    {
+      "id": "cloud-app-venv-dedup",
+      "priority": "P1",
+      "status": "done",
+      "source": "Cloud Readiness Benchmark",
+      "ref": "GH #131 · backend/Dockerfile · backend/app/apps/manager.py",
+      "gh_issue": 131,
+      "area": "Cloud Readiness / App Platform",
+      "lane": "cloud-readiness",
+      "branch": "agent/app-sdk-w13",
+      "title": "Deduplicate per-app uv venv disk footprint (~78 MB -> <2 MB/app) via pre-installed SDK & --system-site-packages",
+      "note": "Benchmarking rss-reader showed AppManager.install() creates an isolated uv venv under /app/data/apps/<app_id>/venv with UV_LINK_MODE=copy, duplicating ~78 MB of sempkm-app-sdk + pydantic/httpx wheels per installed app (171 MB total /app/data including uv cache) and taking ~4.0s per install. Pre-install /app/backend/sdk in the base image venv, pass --system-site-packages to uv venv (and --no-cache or shared read-only wheel cache), so app venvs only install app-specific extras (e.g. feedparser) in <2 MB and <0.3s.",
+      "next_action": "Done in 76359d3d (verified in 05d28478)"
+    },
+    {
+      "id": "cloud-resource-telemetry-ui",
+      "priority": "P1",
+      "status": "done",
+      "source": "Cloud Product Design",
+      "ref": "GH #133 · backend/app/middleware/timing.py · backend/app/templates/admin/performance.html",
+      "gh_issue": 133,
+      "area": "Cloud Readiness / Observability",
+      "lane": "cloud-readiness",
+      "branch": "agent/monitoring-cloud-w13",
+      "title": "Expose cgroup-v2 & ZFS-quota-aware CPU, Memory, and Disk gauges in Admin Performance Dashboard (+ optional CLOUD_UPGRADE_URL CTA)",
+      "note": "Admin -> Performance (/admin/performance) currently shows only HTTP/SPARQL latency percentiles. Add a GET /api/admin/resources endpoint and gauges on /admin/performance reading container cgroup v2 limits (/sys/fs/cgroup/memory.current, memory.max, memory.events, cpu.stat usage_usec & nr_throttled, cpu.max — avoiding /proc/meminfo reporting the 64 GB host instead of the tenant pod limit, with host fallback for local installs) plus os.statvfs('/app/data') (which natively reflects ZFS refquota) and RDF4J store size. When CLOUD_UPGRADE_URL is set, surface warning badges at >80% utilization and a 'Request More Headroom (Upgrade CPU / RAM / Storage)' CTA linking to SemPKMCloud.",
+      "next_action": "Done in d9d61b62 (verified in 05d28478)"
+    },
+    {
+      "id": "cloud-sso-and-zero-peek-toggle",
+      "priority": "P1",
+      "status": "done",
+      "source": "Cloud SOC 2 / Privacy Design",
+      "ref": "GH #134 · backend/app/auth/router.py · backend/app/auth/models.py · backend/app/config.py",
+      "gh_issue": 134,
+      "area": "Cloud Readiness / Zero-Peek Auth",
+      "lane": "cloud-readiness",
+      "branch": "agent/auth-cloud-w13",
+      "title": "Opt-in Ed25519 Cloud SSO launch endpoint (/api/auth/cloud-sso) + user-controlled 'Disable Cloud SSO' Zero-Peek toggle",
+      "note": "When CLOUD_SSO_PUBLIC_KEY is configured on a SemPKMCloud pod, GET /api/auth/cloud-sso?token=<jwt> verifies a 60-second single-use Ed25519-signed launch token (aud == settings.app_base_url, jti recorded in used_magic_tokens), logs event_type='cloud_sso_login' in SecurityAuditLog, sets sempkm_session, and redirects to /browser. For privacy-maximalist PKM users ('Zero-Peek'), add an Owner setting in Admin/Security ('Disable Cloud SSO — Direct Workspace Login Only') persisted in instance_config that rejects all cloud-sso tokens even when CLOUD_SSO_PUBLIC_KEY is set, plus SSE idle-hibernation friendliness.",
+      "next_action": "Done in 86c4195a + 05d28478"
+    },
+    {
+      "id": "cloud-companion-nat-federation",
+      "priority": "P3",
+      "status": "deferred",
+      "source": "Cloud Product Design",
+      "ref": "backend/app/federation/ · docs/guide/50-federation.md",
+      "gh_issue": null,
+      "area": "Cloud Readiness / Hybrid Federation",
+      "lane": "cloud-readiness",
+      "branch": null,
+      "title": "Outbound-only 'Cloud Companion' federation pairing for private behind-NAT local SemPKM instances (split-privacy hybrid mode)",
+      "note": "Users running both a private local SemPKM (behind home NAT at localhost:4000, never exposed remotely, holding sensitive notes) and an always-on SemPKMCloud instance (receiving webhooks, running 24/7 sync apps, collaborating publicly) currently hit Chapter 50's prerequisite that BOTH instances have public HTTPS WebFinger/LDN endpoints. Add one-time Companion Pairing Token registration so the behind-NAT local instance pins its Ed25519 public key & instance URN outbound onto the Cloud instance, and executes both pull (GET /api/federation/patches/{graph_id}) and signed outbound push (POST /api/federation/patches/{graph_id} + outbound inbox drain) over HTTPS with zero inbound ports or VPN required at home.",
+      "next_action": "Postponed per user direction — revisit when pairing private behind-NAT local instances with SemPKMCloud"
+    },
+    {
       "id": "zz-memory-palace",
       "priority": "P3",
       "status": "deferred",
@@ -1357,7 +1525,7 @@
     {
       "path": "docs/research/spatial-canvas-ng.md",
       "status": "Direction (PR #123)",
-      "takeaway": "Six-pillar Spatial Canvas NG roadmap (NG-0 Hardening 7 bugs -> NG-1 Craft -> NG-2 Vocabulary -> NG-3 Semantic Lens -> NG-4 Trails/Structure Lens -> NG-5 Sources/Narrow AI/Ink)."
+      "takeaway": "Six-pillar Spatial Canvas v3.0 roadmap (v3.0-0 Hardening 7 bugs -> v3.0-1 Craft -> v3.0-2 Vocabulary -> v3.0-3 Semantic Lens -> v3.0-4 Trails/Structure Lens -> v3.0-5 Sources/Narrow AI/Ink)."
     },
     {
       "path": "docs/research/self-adapting-interfaces-research.md",
@@ -1458,6 +1626,11 @@
       "path": "reports/Memory palace mode design research.md",
       "status": "Deferred (Last Place)",
       "takeaway": "2D furnished Memory Palace (models/palace + apps/palace); explicitly demoted to dead last for now."
+    },
+    {
+      "path": ".marketing/README.md",
+      "status": "Active Research",
+      "takeaway": "PKM complaint corpus, jobs-pains-gains positioning, customer discovery interview kit & beta recruiting page (docs/research/structured-pkm/index.html)."
     }
   ],
   "completed_milestones": [

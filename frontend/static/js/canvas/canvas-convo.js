@@ -832,9 +832,29 @@
       for (var ei = 0; ei < op.edges.length; ei++) {
         var es = op.edges[ei];
         if (!es) continue;
-        var fromId = tempToReal[es.from] || es.from;
-        var toId = tempToReal[es.to] || es.to;
+        var rawFrom = String(es.from || es.source || '').trim();
+        var rawTo = String(es.to || es.target || '').trim();
+        var rawFromLower = rawFrom.toLowerCase();
+        var fromId = (rawFromLower === 'root' || rawFromLower === 'convo')
+          ? convoNode.id
+          : (tempToReal[rawFrom] || rawFrom);
+        var toId = tempToReal[rawTo] || rawTo;
         if (!fromId || !toId || fromId === toId) continue;
+
+        // If an explicit root/convo edge targets a newly spawned card, refine the default synthesized edge instead of duplicating it
+        var existingEdge = null;
+        for (var exi = 0; exi < state.edges.length; exi++) {
+          if (state.edges[exi].source === fromId && state.edges[exi].target === toId) {
+            existingEdge = state.edges[exi];
+            break;
+          }
+        }
+        if (existingEdge) {
+          if (es.label) existingEdge.label = String(es.label);
+          if (es.edgeKind) existingEdge.edgeKind = es.edgeKind;
+          continue;
+        }
+
         var extraEdge = {
           id: 'synth_e_' + fromId + '->' + toId + '_' + ei,
           source: fromId,

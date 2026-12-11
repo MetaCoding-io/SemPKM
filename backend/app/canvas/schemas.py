@@ -1,8 +1,9 @@
 """Pydantic schemas for Spatial Canvas persistence and enrichment endpoints."""
 
+import json
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class CanvasViewport(BaseModel):
@@ -52,6 +53,26 @@ class CanvasNode(BaseModel):
     portalMeta: dict[str, Any] | None = None
     blockType: str | None = None
     blockConfig: dict[str, Any] | None = None
+    file: str | None = None
+    subpath: str | None = None
+    url: str | None = None
+    imageSrc: str | None = None
+    zIndex: int | None = None
+    locked: bool | None = None
+    groupId: str | None = None
+    shape: Literal[
+        "rectangle",
+        "rounded",
+        "ellipse",
+        "diamond",
+        "pill",
+        "parallelogram",
+        "cylinder",
+        "document",
+    ] | None = None
+    style: dict[str, Any] | None = None
+    mimeType: str | None = None
+    attachmentId: str | None = None
 
 
 class CanvasEdge(BaseModel):
@@ -67,6 +88,15 @@ class CanvasEdge(BaseModel):
     edgeKind: str | None = None
     inferred: bool | None = None
     mirrored: bool | None = None
+    fromSide: str | None = None
+    toSide: str | None = None
+    fromEnd: str | None = None
+    toEnd: str | None = None
+    color: str | None = None
+    routing: Literal["curved", "straight", "elbow"] | None = None
+    waypoints: list[dict[str, float]] | None = None
+    labelOffset: float | None = Field(default=None, ge=0.0, le=1.0)
+    arrowheads: Literal["none", "end", "both"] | None = None
 
 
 class CanvasFrame(BaseModel):
@@ -85,6 +115,9 @@ class CanvasFrame(BaseModel):
     queryConfig: dict[str, Any] | None = None
     assertConfig: dict[str, Any] | None = None
     collapsed: bool | None = None
+    expandedHeight: float | None = None
+    parentFrameId: str | None = None
+    zIndex: int | None = None
 
 
 class CanvasDocument(BaseModel):
@@ -97,6 +130,8 @@ class CanvasDocument(BaseModel):
     viewport: dict[str, Any] = Field(default_factory=lambda: {"x": 0, "y": 0, "zoom": 1})
     expandProvenance: dict[str, Any] | None = None
     frames: list[dict[str, Any]] | None = None
+    hiddenEdges: list[str] | None = None
+    groups: list[dict[str, Any]] | None = None
     schemaVersion: str | None = None
     revision: int | None = None
 
@@ -316,6 +351,7 @@ class SuggestPromotionRequest(BaseModel):
     markdown: str = ""
     connectedRdfIris: list[str] = Field(default_factory=list, max_length=50)
     targetFrame: dict[str, Any] | None = None
+    shape: str | None = None
 
 
 class PromotionTypeOption(BaseModel):
@@ -446,3 +482,59 @@ class JsonCanvasImportResponse(BaseModel):
     node_count: int = 0
     edge_count: int = 0
     frame_count: int = 0
+
+
+MAX_SHELF_PAYLOAD_BYTES = 256 * 1024
+
+
+class CanvasShelfPayload(BaseModel):
+    """Cross-Canvas Shelf items staged for reuse across canvases."""
+
+    items: list[dict[str, Any]] = Field(default_factory=list, max_length=200)
+
+    @model_validator(mode="after")
+    def validate_serialized_size(self) -> "CanvasShelfPayload":
+        serialized = json.dumps(
+            {"items": self.items},
+            separators=(",", ":"),
+            ensure_ascii=False,
+            default=str,
+        ).encode("utf-8")
+        if len(serialized) > MAX_SHELF_PAYLOAD_BYTES:
+            raise ValueError(
+                f"Shelf payload serialized size ({len(serialized)} bytes) exceeds "
+                f"maximum allowed {MAX_SHELF_PAYLOAD_BYTES} bytes"
+            )
+        return self
+
+
+# ------------------------------------------------------------------
+# Spatial Canvas v3.0 Freeform Vocabulary (Pillar B) schemas
+# ------------------------------------------------------------------
+
+
+class ProtoShapeEntry(BaseModel):
+    """Mapping from a canvas shape primitive to an installed or heuristic RDF type."""
+
+    shape: str
+    typeIri: str
+    typeLabel: str
+    typeIcon: str = "shapes"
+    typeColor: str = "var(--color-accent)"
+    source: Literal["ontology", "heuristic"] = "heuristic"
+
+
+class ProtoShapesResponse(BaseModel):
+    """Response payload for GET /api/canvas/proto-shapes."""
+
+    shapes: list[ProtoShapeEntry] = Field(default_factory=list)
+
+
+class AttachmentUploadResponse(BaseModel):
+    """Response payload for POST /api/canvas/attachments."""
+
+    attachmentId: str
+    filename: str
+    mimeType: str
+    sizeBytes: int
+    url: str

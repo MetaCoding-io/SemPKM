@@ -40,9 +40,9 @@ The sidebar organizes links into clean, collapsible groups:
 
 Click a group header to collapse or expand its links. The collapsed/expanded state of each group is saved to local storage so your preferred arrangement persists across sessions.
 
-### Compact Icon Rail (`48px`)
+### Compact Icon Rail (`48px`) & Hover-Expand Peek
 
-In the Object Browser (`/browser/`), the sidebar defaults to a compact **48px icon rail** so the Explorer and Editor receive maximum horizontal space. Hovering or focusing an icon displays its tooltip label. Click the toggle button in the top-left brand bar — or press **`Alt+Shift+\`** — to expand the sidebar to full width with text labels (and press again to collapse back to the icon rail).
+In the Object Browser (`/browser/`), the sidebar defaults to a compact **48px icon rail** so the Explorer and Editor receive maximum horizontal space. Pausing the pointer over the collapsed rail smoothly peeks the full navigation labels as a floating overlay without shifting the workspace panes (respecting `prefers-reduced-motion`). Clicking the toggle button in the top-left brand bar — or pressing **`Alt+Shift+\`** — pins the sidebar open to full width with text labels (and pressing again collapses back to the icon rail).
 
 ### User Menu
 
@@ -65,7 +65,9 @@ Below the header, the Explorer organizes workspace resources into collapsible, l
 
 ### The Objects Section
 
-The **OBJECTS** section displays a tree view of all objects in your knowledge base, organized by type. Each type from your installed Mental Models appears as a top-level tree node with a type-specific icon and color (defined in the model's icon manifest).
+At the top of the **OBJECTS** section sits a collapsible **INBOX** triage list (with a live untriaged count badge) showing objects tagged `inbox` from [Global Quick Capture](#global-quick-capture). Click any capture to open it, or click the checkmark **Mark Triaged** button to remove the `inbox` tag via the event-sourced command pipeline.
+
+Below INBOX, the **OBJECTS** section displays a tree view of all objects in your knowledge base, organized by type. Each populated type from your installed Mental Models appears as a top-level tree node with a type-specific icon, color, and instance count badge, while unused (`0`-instance) types are folded into a collapsible **More types (N)** disclosure at the bottom of the list.
 
 
 **How the tree works:**
@@ -164,7 +166,8 @@ When no tabs are open in the editor area, SemPKM renders the actionable **Worksp
 Workspace Home gives you one-click access to everything you need to start or resume a session:
 
 - **Header & Shortcuts** — Displays shortcut hints (`Alt+D` Today's Note, `Alt+N` Quick Capture, `⌘K` Search & Commands) and a **Refresh** button to reload live counts and lists.
-- **Quick Actions strip** — Six action cards across the top: **Quick Capture**, **Today's Note**, **New Note** (or your installed model's default note type), **Spatial Canvas**, **Import Vault**, and **Mental Models** (showing the number of installed types).
+- **Quick Actions strip** — Action cards across the top: **Quick Capture**, **Today's Note**, **New Note** (or your installed model's default note type), **Inbox** (showing the live count of untriaged captures and jumping to the Capture Inbox list), **Spatial Canvas**, **Import Vault**, and **Mental Models** (showing the number of installed types).
+- **Capture Inbox** — Untriaged Quick Captures tagged `inbox`, each with one-click **Mark Triaged** (removing the `inbox` tag via `object.patch` with Undo support) alongside object-open access.
 - **Get Started onboarding card** — Shown automatically when your knowledge base has fewer than 3 objects, guiding you through capturing your first note, importing an existing vault, and arranging ideas on a Spatial Canvas.
 - **Recent Objects** — Your 8 most recently updated objects with type icons, timestamps, and type badges. Click any row to open it in a tab.
 - **Starred Favorites** — Up to 6 pinned favorites for immediate access.
@@ -192,7 +195,7 @@ Workspace Home gives you one-click access to everything you need to start or res
    - Click **Create & Open** (or press **`Shift+Ctrl+Enter`** / **`Shift+⌘+Enter`**) to create the object and open it immediately in a new editor tab.
    - Click **Full form** in the modal header to switch to the full SHACL type picker and property form.
 
-Every Quick Capture refreshes the Explorer tree and Workspace Home automatically and shows an **Undo** toast wired to the Event Log.
+Every Quick Capture is automatically tagged `inbox` (`bpkm:tags`) so it surfaces in the **Capture Inbox** on Workspace Home and the Explorer **INBOX** section until triaged, refreshes the Explorer tree and Workspace Home automatically, and shows an **Undo** toast wired to the Event Log.
 
 ### Inline Markdown Editing & Image Attachments
 
@@ -262,7 +265,7 @@ The **Relations** section shows all edges connected to the currently active obje
 - **Outbound** -- edges where the current object is the source (e.g., a Note's "authored by" link pointing to a Person)
 - **Inbound** -- edges where the current object is the target (e.g., a Project that references this Concept)
 
-Edges are grouped by predicate label (e.g., "authored by", "related to"). Each related object is shown as a clickable link. Click any related object to open it in a new tab.
+Edges are grouped by humanized predicate label (e.g., "Has note", "Target date", "Related to"). Each related object row shows a clickable label plus quick hover/focus actions to **Copy IRI** (`copy` icon) or **Open in tab** (`external-link` icon). Click the row itself to inspect edge provenance or click **Open in tab** to open the linked object.
 
 For a deeper dive into relationships, see [Edges and Relationships](06-edges-and-relationships.md).
 
@@ -304,11 +307,11 @@ Comments are stored server-side and visible to all users with access to the obje
 
 ### Inbox Section
 
-The **INBOX** section shows instance-to-instance notifications relevant to your account — such as shared-graph invitations, sync alerts, object recommendations, and direct messages (LDN). It stays collapsed by default when empty (displaying "No notifications" when opened) and automatically expands when unread notifications arrive.
+When federation/WebID or shared graphs are active on your instance, the **INBOX** section appears in the right pane and shows instance-to-instance notifications relevant to your account — such as shared-graph invitations, sync alerts, object recommendations, and direct messages (LDN). On single-user instances without federation configured, it stays hidden so no idle polling occurs.
 
 ### Collaboration Section
 
-The **COLLABORATION** section manages instance-to-instance **Shared Graphs** and **Contacts** — creating shared graphs, inviting remote collaborators by handle or WebID, and syncing RDF Patch updates (see [Chapter 50: Federation and Shared Graphs](50-federation.md)). This section is collapsed by default.
+When federation/WebID or shared graphs are active, the **COLLABORATION** section manages instance-to-instance **Shared Graphs** and **Contacts** — creating shared graphs, inviting remote collaborators by handle or WebID, and syncing RDF Patch updates (see [Chapter 50: Federation and Shared Graphs](50-federation.md)). On unconfigured single-user instances, it is omitted from the Details pane.
 
 ### Moving Sidebar Panels
 
@@ -349,7 +352,7 @@ The bottom panel has five tabs: **EVENT LOG**, **INFERENCE**, **AI COPILOT**, **
 
 Click a tab label to switch between them. The **Event Log** tab lazy-loads its content the first time you activate it, so there is no performance cost until you actually need it.
 
-The Event Log provides a filterable timeline of every operation performed on your data. Each event row shows the operation type (color-coded badge), affected objects, the user who performed it, and a timestamp. You can expand events to see property-level diffs and use the **Undo** button to create compensating events that reverse a change.
+The Event Log provides a filterable timeline of every operation performed on your data. Each event row shows a color-coded human verb badge (`Created`, `Updated`, `Edited body`, `Linked`, `Unlinked`, `Deleted` — with the underlying command identifier available on hover), affected objects, the user who performed it, and a timestamp. You can expand events to see property-level diffs and use the **Undo** button to create compensating events that reverse a change.
 
 ---
 

@@ -25,8 +25,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user, require_role
-from app.auth.models import User
+from app.auth.models import User, UserSetting
 from app.db.session import get_db_session
+from app.views.service import ViewSpecService
 from app.dependencies import (
     get_event_store,
     get_label_service,
@@ -811,8 +812,8 @@ async def get_object(
     if not _validate_iri(decoded_iri):
         raise HTTPException(status_code=400, detail="Invalid IRI")
 
-    # Query properties from all three graphs in a single UNION query
-    # (replaces 3 sequential SPARQL round-trips with 1)
+    # Query properties from all three graphs + focusability metadata in a single UNION query
+    # (preserves 1 SPARQL round-trip per get_object call)
     props_union_sparql = f"""
     SELECT ?p ?o ?source WHERE {{
       {{ GRAPH <{CURRENT_GRAPH}> {{ <{decoded_iri}> ?p ?o }} BIND("user" AS ?source) }}
@@ -820,6 +821,22 @@ async def get_object(
       {{ GRAPH <urn:sempkm:inferred> {{ <{decoded_iri}> ?p ?o }} BIND("inferred" AS ?source) }}
       UNION
       {{ GRAPH <urn:sempkm:mirrored> {{ <{decoded_iri}> ?p ?o }} BIND("mirrored" AS ?source) }}
+      UNION
+      {{
+        SELECT ("urn:sempkm:lens:has_child" AS ?p) ("true" AS ?o) ("lens_meta" AS ?source) WHERE {{
+          GRAPH <{CURRENT_GRAPH}> {{ ?_lensChild <http://purl.org/dc/terms/isPartOf> <{decoded_iri}> }}
+        }} LIMIT 1
+      }}
+      UNION
+      {{
+        SELECT ("urn:sempkm:lens:focusable" AS ?p) (STR(?_focusFlag) AS ?o) ("lens_meta" AS ?source) WHERE {{
+          GRAPH <{CURRENT_GRAPH}> {{ <{decoded_iri}> a ?_focusType }}
+          GRAPH ?_modelGraph {{
+            ?_focusType <urn:sempkm:vocab:focusable> ?_focusFlag .
+            FILTER(STRSTARTS(STR(?_modelGraph), "urn:sempkm:model:"))
+          }}
+        }} LIMIT 1
+      }}
     }}
     """
 
@@ -860,12 +877,20 @@ async def get_object(
     _user_bindings: list[dict] = []
     _inferred_bindings: list[dict] = []
     _mirrored_bindings: list[dict] = []
+    is_focusable = False
     for b in all_bindings:
         source = b.get("source", {}).get("value", "user")
         if source == "user":
             _user_bindings.append(b)
         elif source == "inferred":
             _inferred_bindings.append(b)
+        elif source == "lens_meta":
+            meta_pred = b.get("p", {}).get("value", "")
+            meta_val = b.get("o", {}).get("value", "").strip().lower()
+            if meta_pred == "urn:sempkm:lens:has_child" and meta_val == "true":
+                is_focusable = True
+            elif meta_pred == "urn:sempkm:lens:focusable" and meta_val in ("true", "1"):
+                is_focusable = True
         else:
             _mirrored_bindings.append(b)
 
@@ -1098,10 +1123,38 @@ async def get_object(
         if parsed_daily < date.max:
             daily_next_date = adjacent_date(parsed_daily, "next").isoformat()
 
+    view_spec_service = getattr(request.app.state, "view_spec_service", None)
+
+    available_views: list[dict[str, str]] = []
+    if not embed and isinstance(view_spec_service, ViewSpecService):
+        try:
+            compatible_specs = await view_spec_service.get_compatible_views_for_object(
+                type_iris, user_id=user.id,
+            )
+            encoded_obj = quote(decoded_iri, safe="")
+            _spec_route_renderers = {
+                "table", "card", "graph", "graph-3d",
+                "quadrant", "bmc", "okr", "decision-matrix", "tree",
+            }
+            for vspec in compatible_specs:
+                encoded_spec = quote(vspec.spec_iri, safe="")
+                r = "card" if vspec.renderer_type in ("card", "cards") else vspec.renderer_type
+                if r in _spec_route_renderers:
+                    view_url = f"/browser/views/{r}/{encoded_spec}?focus={encoded_obj}"
+                else:
+                    view_url = f"/browser/views/generic/{r}?focus={encoded_obj}"
+                available_views.append({
+                    "spec_iri": vspec.spec_iri,
+                    "label": vspec.label,
+                    "renderer": r,
+                    "url": view_url,
+                })
+        except Exception:
+            logger.warning("Failed to load compatible object views for %s", decoded_iri, exc_info=True)
+
     bp_inline = None
     bp_container_type = None if embed else detect_bp_container_type(type_iris)
     if bp_container_type:
-        view_spec_service = getattr(request.app.state, "view_spec_service", None)
         bp_inline = await load_bp_inline_context(
             container_iri=decoded_iri,
             container_type_iri=bp_container_type,
@@ -1132,6 +1185,8 @@ async def get_object(
         "mode": mode,
         "type_icon": type_icon,
         "is_favorite": is_favorite,
+        "is_focusable": is_focusable,
+        "available_views": available_views,
         "form_paths": form_paths,
         "has_values": has_values,
         "any_prop": any_prop_read,
@@ -2644,6 +2699,33 @@ async def create_form(
             ]
             if clean_vals:
                 prefill_values[key] = clean_vals
+
+    # Auto-prefill dcterms:isPartOf from ?lens query param or active workspace lens stack
+    _is_part_of_iri = "http://purl.org/dc/terms/isPartOf"
+    if _is_part_of_iri in prop_by_path and _is_part_of_iri not in prefill_values:
+        active_lens_iri = ""
+        raw_lens_param = request.query_params.get("lens", "")
+        if isinstance(raw_lens_param, str) and raw_lens_param.strip() and _validate_iri(raw_lens_param.strip()):
+            active_lens_iri = raw_lens_param.strip()
+        elif not raw_lens_param:
+            try:
+                res = await db.execute(
+                    select(UserSetting.value).where(
+                        UserSetting.user_id == user.id,
+                        UserSetting.key == "workspace.lens_stack",
+                    )
+                )
+                raw_stack = res.scalar_one_or_none()
+                if isinstance(raw_stack, str) and raw_stack.strip():
+                    stack = json.loads(raw_stack)
+                    if isinstance(stack, list) and stack:
+                        top = stack[-1]
+                        if isinstance(top, dict) and isinstance(top.get("iri"), str) and _validate_iri(top["iri"]):
+                            active_lens_iri = top["iri"]
+            except Exception:
+                pass
+        if active_lens_iri:
+            prefill_values[_is_part_of_iri] = [active_lens_iri]
 
     body_property_path = _find_body_property_path(form)
     target_type_iri = (

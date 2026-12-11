@@ -79,7 +79,11 @@
   function mapColorToJsonCanvas(color) {
     if (!color || typeof color !== 'string') return undefined;
     var trimmed = color.trim();
-    if (/^#[0-9a-f]{3,8}$/i.test(trimmed)) return trimmed;
+    if (/^#[0-9a-f]{6}$/i.test(trimmed)) return trimmed.toLowerCase();
+    if (/^#[0-9a-f]{3}$/i.test(trimmed)) {
+      return ('#' + trimmed[1] + trimmed[1] + trimmed[2] + trimmed[2] + trimmed[3] + trimmed[3]).toLowerCase();
+    }
+    if (/^#[0-9a-f]{8}$/i.test(trimmed)) return ('#' + trimmed.slice(1, 7)).toLowerCase();
     if (/^[1-6]$/.test(trimmed)) return trimmed;
     return COLOR_NAME_TO_JSONCANVAS[trimmed.toLowerCase()];
   }
@@ -128,20 +132,33 @@
 
       var jcNode = {
         id: String(n.id),
-        type: 'text',
         x: Math.round(Number(n.x || 0)),
         y: Math.round(Number(n.y || 0)),
         width: Math.round(Number(n.width || 260)),
         height: Math.round(Number(n.height || 160)),
-        text: text,
       };
-      var nColor = mapColorToJsonCanvas(n.typeColor || n.color);
+      if ((n.nodeType === 'link' || (n.url && !n.uri)) && n.url) {
+        jcNode.type = 'link';
+        jcNode.url = String(n.url);
+      } else if ((n.nodeType === 'file' || n.nodeType === 'image' || n.file) && (n.file || n.imageSrc)) {
+        jcNode.type = 'file';
+        jcNode.file = String(n.file || n.imageSrc);
+        if (n.subpath) jcNode.subpath = String(n.subpath);
+      } else {
+        jcNode.type = 'text';
+        jcNode.text = text;
+      }
+      var nColor = mapColorToJsonCanvas(n.color || n.typeColor);
       if (nColor) jcNode.color = nColor;
 
       var sempkmMeta = { title: title };
       if (n.uri) sempkmMeta.uri = n.uri;
       if (n.storage) sempkmMeta.storage = n.storage;
       if (n.nodeType) sempkmMeta.nodeType = n.nodeType;
+      if (n.file) sempkmMeta.file = n.file;
+      if (n.subpath) sempkmMeta.subpath = n.subpath;
+      if (n.url) sempkmMeta.url = n.url;
+      if (n.imageSrc) sempkmMeta.imageSrc = n.imageSrc;
       if (n.marginNotes) sempkmMeta.marginNotes = n.marginNotes;
       if (n.convoMeta) sempkmMeta.convoMeta = n.convoMeta;
       if (n.portalSessionId) sempkmMeta.portalSessionId = n.portalSessionId;
@@ -152,7 +169,24 @@
       if (n.typeIri) sempkmMeta.typeIri = n.typeIri;
       if (n.typeLabel) sempkmMeta.typeLabel = n.typeLabel;
       if (n.embedConfig) sempkmMeta.embedConfig = n.embedConfig;
+      if (n.shape) sempkmMeta.shape = n.shape;
+      if (n.style) sempkmMeta.style = n.style;
+      if (n.mimeType) sempkmMeta.mimeType = n.mimeType;
+      if (n.attachmentId) sempkmMeta.attachmentId = n.attachmentId;
+      if (n.fileSize) sempkmMeta.fileSize = n.fileSize;
       jcNode.sempkm = sempkmMeta;
+
+      if (n.styleAttributes && typeof n.styleAttributes === 'object') {
+        jcNode.styleAttributes = Object.assign({}, n.styleAttributes);
+      } else if (n.shape || (n.style && (n.style.borderStyle || n.style.textAlign))) {
+        var sa = {};
+        if (n.shape) sa.shape = n.shape;
+        if (n.style && n.style.borderStyle) sa.border = n.style.borderStyle;
+        if (n.style && n.style.textAlign) sa.textAlign = n.style.textAlign;
+        if (Object.keys(sa).length > 0) jcNode.styleAttributes = sa;
+      }
+      if (n.zIndex != null) jcNode.zIndex = n.zIndex;
+      if (n.locked) jcNode.locked = true;
 
       jcNodes.push(jcNode);
     }
@@ -165,6 +199,12 @@
         fromNode: String(e.source),
         toNode: String(e.target),
       };
+      if (e.fromSide) jcEdge.fromSide = String(e.fromSide);
+      if (e.toSide) jcEdge.toSide = String(e.toSide);
+      if (e.fromEnd) jcEdge.fromEnd = String(e.fromEnd);
+      if (e.toEnd) jcEdge.toEnd = String(e.toEnd);
+      var eColor = mapColorToJsonCanvas(e.color);
+      if (eColor) jcEdge.color = eColor;
       if (e.label) jcEdge.label = String(e.label);
       var edgeMeta = {};
       if (e.edgeKind) edgeMeta.edgeKind = e.edgeKind;
@@ -173,13 +213,20 @@
       if (e.mirrored) edgeMeta.mirrored = true;
       if (e.wikilink) edgeMeta.wikilink = true;
       if (Object.keys(edgeMeta).length > 0) jcEdge.sempkm = edgeMeta;
+      if (e.styleAttributes && typeof e.styleAttributes === 'object') {
+        jcEdge.styleAttributes = Object.assign({}, e.styleAttributes);
+      }
       jcEdges.push(jcEdge);
     }
 
-    return {
+    var docOut = {
       nodes: jcNodes,
       edges: jcEdges,
     };
+    if (state && state.metadata && typeof state.metadata === 'object' && Object.keys(state.metadata).length > 0) {
+      docOut.metadata = Object.assign({}, state.metadata);
+    }
+    return docOut;
   }
 
   /**
@@ -304,6 +351,9 @@
           '<span>Or Paste JSON Canvas 1.0</span>',
           '<textarea name="jsonCanvas" class="spatial-popover-textarea" rows="6" placeholder="{ &quot;nodes&quot;: [...], &quot;edges&quot;: [...] }"></textarea>',
         '</label>',
+        '<div class="spatial-interop-compat-note">',
+          'Supports JSON Canvas 1.0 and Advanced Canvas <code>styleAttributes</code> (shapes, borders, path styles). Strict JSON Canvas 1.0 viewers gracefully ignore extended fields.',
+        '</div>',
         '<div class="spatial-popover-error" hidden></div>',
         '<div class="spatial-popover-actions">',
           '<button type="button" class="spatial-popover-btn-secondary" data-action="cancel">Cancel</button>',

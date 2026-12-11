@@ -1,7 +1,7 @@
-<aside class="sidebar" id="app-sidebar" aria-label="Application navigation">
+<aside class="sidebar" id="app-sidebar" aria-label="Application navigation" data-hover-expand="true">
     <div class="sidebar-brand">
         <a href="/" hx-get="/" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true" aria-label="SemPKM Home">
-            <i data-lucide="hexagon" class="brand-icon"></i>
+            <img src="/favicon.svg" class="brand-icon" width="20" height="20" alt="" aria-hidden="true">
             <span class="brand-text">SemPKM</span>
         </a>
         <button class="sidebar-toggle" data-action="toggle-sidebar" title="Toggle navigation sidebar (Alt+Shift+\)" aria-label="Toggle sidebar" aria-expanded="true">
@@ -113,6 +113,11 @@
                     <i data-lucide="key-round" class="nav-icon"></i>
                     <span class="nav-label">API Keys</span>
                 </a>
+                <a href="/admin/performance" class="nav-link" data-tooltip="Performance &amp; Resources"
+                   hx-get="/admin/performance" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true">
+                    <i data-lucide="bar-chart-3" class="nav-icon"></i>
+                    <span class="nav-label">Performance</span>
+                </a>
                 {% endif %}
                 {% if user is defined and user.role != 'guest' %}
                 <a href="/browser/?panel=sparql" class="nav-link" data-tooltip="SPARQL Console"
@@ -155,10 +160,13 @@
             </div>
         </div>
     </nav>
+    {% set _ver = app_version() if app_version is defined else '2.7.0' %}
+    {% set _info = app_build_info() if app_build_info is defined else {'version': _ver, 'display_version': _ver, 'compact_version': _ver} %}
     <div class="sidebar-user" id="sidebar-user-area">
         <button popovertarget="user-popover" class="user-area-btn" aria-haspopup="menu" aria-controls="user-popover" aria-expanded="false" aria-label="User menu and workspace profiles">
             <span class="user-avatar" id="user-avatar"></span>
             <span class="user-name">{{ (user.display_name or user.email or 'User') if user is defined else 'User' }}</span>
+            <span class="sidebar-version-pill" data-testid="sidebar-version" title="SemPKM v{{ _info.display_version }}">v{{ _info.compact_version }}</span>
         </button>
     </div>
 </aside>
@@ -231,4 +239,12 @@
         <i data-lucide="log-out" class="popover-icon"></i>
         <span>Log out</span>
     </button>
+    <div class="popover-divider"></div>
+    <a href="/health/" class="popover-version-footer" data-testid="user-menu-version"
+       data-action="hide-popover" data-popover-id="user-popover"
+       hx-get="/health/" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true"
+       title="View System Health &amp; Version Details">
+        <span class="popover-version-label">SemPKM v{{ _info.display_version }}</span>
+        <span class="popover-version-link">Health &rarr;</span>
+    </a>
 </div>

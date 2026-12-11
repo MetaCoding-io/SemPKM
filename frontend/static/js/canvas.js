@@ -25,6 +25,8 @@
     '/js/canvas/canvas-promote.js',
     '/js/canvas/canvas-convo.js',
     '/js/canvas/canvas-interop.js',
+    '/js/canvas/canvas-craft.js',
+    '/js/canvas/canvas-vocab.js',
     '/js/canvas/canvas-engine.js',
   ];
 
@@ -271,6 +273,67 @@
     setLodTier: function (tier, el) { var i = _resolveInstance(el); if (i) i.setLodTier(tier); },
     toggleMinimap: function (el) { var i = _resolveInstance(el); if (i) i.toggleMinimap(); },
     openSlashPalette: function (el) { var i = _resolveInstance(el); if (i) i.openSlashPalette(); },
+    // Pillar A Craft APIs
+    selectAll: function (el) { var i = _resolveInstance(el); return i && i.selectAll ? i.selectAll() : 0; },
+    copySelection: function (el) { var i = _resolveInstance(el); return i && i.copySelection ? i.copySelection() : null; },
+    cutSelection: function (el) { var i = _resolveInstance(el); return i && i.cutSelection ? i.cutSelection() : null; },
+    paste: function (opts, el) { var i = _resolveInstance(el); return i && i.paste ? i.paste(opts) : []; },
+    duplicateSelection: function (opts, el) { var i = _resolveInstance(el); return i && i.duplicateSelection ? i.duplicateSelection(opts) : []; },
+    toggleShelf: function (el) { var i = _resolveInstance(el); return i && i.toggleShelf ? i.toggleShelf() : false; },
+    stageToShelf: function (el) { var i = _resolveInstance(el); return i && i.stageToShelf ? i.stageToShelf() : []; },
+    placeFromShelf: function (shelfId, wx, wy, el) {
+      var worldPos;
+      var targetEl = el;
+      if (wx && typeof wx === 'object' && typeof wx.x === 'number') {
+        worldPos = wx;
+        if (!targetEl && wy) targetEl = wy;
+      } else if (typeof wx === 'number' && typeof wy === 'number') {
+        worldPos = { x: wx, y: wy };
+      } else if (wx && typeof wx !== 'number') {
+        targetEl = wx;
+      }
+      var i = _resolveInstance(targetEl);
+      return i && i.placeFromShelf ? i.placeFromShelf(shelfId, worldPos) : null;
+    },
+    getShelfItems: function (el) { var i = _resolveInstance(el); return i && i.getShelfItems ? i.getShelfItems() : []; },
+    alignSelection: function (mode, el) { var i = _resolveInstance(el); return i && i.alignSelection ? i.alignSelection(mode) : false; },
+    distributeSelection: function (axis, el) { var i = _resolveInstance(el); return i && i.distributeSelection ? i.distributeSelection(axis) : false; },
+    tidySelection: function (el) { var i = _resolveInstance(el); return i && i.tidySelection ? i.tidySelection() : 0; },
+    bringForward: function (el) { var i = _resolveInstance(el); return i && i.changeZIndex ? i.changeZIndex('forward') : false; },
+    bringToFront: function (el) { var i = _resolveInstance(el); return i && i.changeZIndex ? i.changeZIndex('front') : false; },
+    sendBackward: function (el) { var i = _resolveInstance(el); return i && i.changeZIndex ? i.changeZIndex('backward') : false; },
+    sendToBack: function (el) { var i = _resolveInstance(el); return i && i.changeZIndex ? i.changeZIndex('back') : false; },
+    toggleLockSelection: function (locked, el) { var i = _resolveInstance(el); return i && i.toggleLockSelection ? i.toggleLockSelection(locked) : false; },
+    groupSelection: function (el) { var i = _resolveInstance(el); return i && i.groupSelection ? i.groupSelection() : null; },
+    ungroupSelection: function (el) { var i = _resolveInstance(el); return i && i.ungroupSelection ? i.ungroupSelection() : false; },
+    openArrangeMenu: function (anchorEl) { var i = _resolveInstance(anchorEl); return i && i.openArrangeMenu ? i.openArrangeMenu(anchorEl) : null; },
+    toggleFind: function (el) { var i = _resolveInstance(el); return i && i.toggleFind ? i.toggleFind() : false; },
+    openFind: function (el) { var i = _resolveInstance(el); return i && i.openFind ? i.openFind() : null; },
+    zoomToSelection: function (el) { var i = _resolveInstance(el); return i && i.zoomToSelection ? i.zoomToSelection() : false; },
+    toggleOutline: function (el) { var i = _resolveInstance(el); return i && i.toggleOutline ? i.toggleOutline() : false; },
+    selectEdge: function (edgeId, el) { var i = _resolveInstance(el); if (i && i.selectEdge) i.selectEdge(edgeId); },
+    hideEdgeOnCanvas: function (edgeIdOrObj, el) { var i = _resolveInstance(el); return i && i.hideEdgeOnCanvas ? i.hideEdgeOnCanvas(edgeIdOrObj) : false; },
+    deleteEdgeFromGraph: function (edgeIdOrObj, el) { var i = _resolveInstance(el); return i && i.deleteEdgeFromGraph ? i.deleteEdgeFromGraph(edgeIdOrObj) : Promise.resolve(false); },
+    getCullingStats: function (el) { var i = _resolveInstance(el); return i && i.getCullingStats ? i.getCullingStats() : null; },
+    // Pillar B Vocabulary, Annotation Arrows, Proto-Types, Mermaid & Export APIs
+    createShape: function (opts, el) { var i = _resolveInstance(el); return i && i.createShape ? i.createShape(opts) : null; },
+    createTextNode: function (opts, el) { var i = _resolveInstance(el); return i && i.createTextNode ? i.createTextNode(opts) : null; },
+    createLinkNode: function (opts, el) { var i = _resolveInstance(el); return i && i.createLinkNode ? i.createLinkNode(opts) : null; },
+    createFileNode: function (opts, el) { var i = _resolveInstance(el); return i && i.createFileNode ? i.createFileNode(opts) : null; },
+    createImageNode: function (opts, el) { var i = _resolveInstance(el); return i && i.createImageNode ? i.createImageNode(opts) : null; },
+    pasteMermaid: function (text, opts, el) { var i = _resolveInstance(el); return i && i.pasteMermaid ? i.pasteMermaid(text, opts) : null; },
+    parseMermaid: function (text) {
+      var v = typeof window !== 'undefined' ? window.SemPKMCanvasVocab : null;
+      return v && v.parseMermaidFlowchart ? v.parseMermaidFlowchart(text) : null;
+    },
+    exportSvg: function (opts, el) { var i = _resolveInstance(el); return i && i.exportSvg ? i.exportSvg(opts) : ''; },
+    exportPng: function (opts, el) { var i = _resolveInstance(el); return i && i.exportPng ? i.exportPng(opts) : Promise.resolve(false); },
+    copyAsPng: function (opts, el) { var i = _resolveInstance(el); return i && i.copyAsPng ? i.copyAsPng(opts) : Promise.resolve(false); },
+    getProtoShapes: function (el) { var i = _resolveInstance(el); return i && i.getProtoShapes ? i.getProtoShapes() : Promise.resolve([]); },
+    upgradeAnnotationEdge: function (edgeId, screenX, screenY, el) {
+      var i = _resolveInstance(el);
+      return i && i.upgradeAnnotationEdge ? i.upgradeAnnotationEdge(edgeId, screenX, screenY) : false;
+    },
     getActiveInstance: function () { return _resolveInstance(); },
     _getInstances: function () { return _instances; },
   };

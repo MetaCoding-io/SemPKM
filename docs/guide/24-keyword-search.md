@@ -108,6 +108,21 @@ Use keyword search when you know what you are looking for but not where it is. U
 >
 > This is an advanced technique that combines the flexibility of SPARQL with the speed of Lucene indexing. The `luc:matches` predicate is provided by RDF4J's LuceneSail integration.
 
+## Hybrid Vector + SPARQL GraphRAG Search
+
+Beyond keyword matching, SemPKM combines **three retrieval legs** fused via **Reciprocal Rank Fusion (`k = 60`)**:
+
+1. **Vector Similarity (`entity_embeddings`)** — Incremental entity-context embeddings built from each object's title, RDF type label, literal properties, 1-hop outbound edges, and Markdown body. Supports configured OpenAI-compatible `/v1/embeddings` or Ollama `/api/embed` providers and includes a built-in deterministic `local-hash-256` embedder when no external embedding model is configured.
+2. **Lucene Full-Text Search** — Keyword and phrase matches via `SearchService` over `urn:sempkm:current`.
+3. **1-Hop SPARQL Graph Neighborhood** — Expands around top vector and keyword hits (and any focused object IRI) to surface connected nodes and triples.
+
+| Endpoint | Purpose |
+|----------|---------|
+| `POST /api/rag/index` | Incrementally sync `entity_embeddings` (and drain the `rag_entity_indexer` `EventOutbox` consumer) |
+| `GET /api/rag/status` | Inspect embedding count, active `model_id`, and outbox cursor sequence |
+| `POST /api/rag/ask` (alias `POST /api/ask`) | Ask natural-language questions over your graph and receive grounded answers with `[[iri\|label]]` citations and 1-hop triples |
+| `GET /api/rag/neighbors` | Retrieve top semantic + graph neighbors for an object or query |
+
 ---
 
 **Previous:** [Chapter 23: SPARQL Console](23-sparql-console.md) | **Next:** [Chapter 25: Virtual Filesystem (WebDAV)](25-vfs.md)

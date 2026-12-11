@@ -41,12 +41,19 @@ from app.dashboard.router import browser_router as dashboard_browser_router, api
 from app.workflow.router import browser_router as workflow_browser_router, api_router as workflow_api_router
 from app.task_templates.router import api_router as templates_api_router, browser_router as templates_browser_router
 from app.persona.router import browser_router as persona_browser_router, api_router as persona_api_router
+from app.rag.router import router as rag_router
+from app.adaptive.router import api_router as adaptive_api_router, browser_router as adaptive_browser_router
 from app.context.router import router as context_router
 from app.context.rules_router import router as context_rules_router
 from app.context.zone_router import router as context_zones_router
 from app.context.notification_router import router as notification_router
 from app.debug.router import router as debug_router
 from app.middleware.csp import CSPMiddleware
+from app.cloud_static import (
+    StaticAuthCSPMiddleware,
+    register_cloud_static_routes,
+    should_serve_static_assets,
+)
 from app.middleware.etag import ConditionalGetMiddleware
 from app.middleware.timing import TimingMiddleware, timing_router
 from app.auth.service import AuthService
@@ -369,6 +376,23 @@ async def lifespan(app: FastAPI):
     # Create OutboxService for rebuildable SQLite delivery tracking
     app.state.outbox_service = OutboxService(client, async_session_factory)
 
+    # Create RAG entity indexer (EventOutbox consumer) and Proactive Gardening service
+    from app.rag.embeddings import RagEntityIndexer
+    from app.rag.gardening import GardeningService
+
+    rag_entity_indexer = RagEntityIndexer(
+        triplestore_client=client,
+        session_factory=async_session_factory,
+        label_service=label_service,
+        outbox_service=app.state.outbox_service,
+    )
+    app.state.rag_entity_indexer = rag_entity_indexer
+    app.state.gardening_service = GardeningService(indexer=rag_entity_indexer)
+    try:
+        await rag_entity_indexer.ensure_outbox_subscription()
+    except Exception:
+        logger.warning("Failed to register rag_entity_indexer outbox subscription", exc_info=True)
+
     # Create AuthService and store on app state
     auth_service = AuthService(async_session_factory)
     app.state.auth_service = auth_service
@@ -438,6 +462,29 @@ async def lifespan(app: FastAPI):
     # Create LintFilterService and store on app state
     from app.lint.filter_service import LintFilterService
     app.state.lint_filter_service = LintFilterService(async_session_factory)
+
+    # Create Adaptive UI Phase 0 services (SpecOracle, ProvenanceService, TelemetryService)
+    from app.adaptive.oracle import SpecOracle
+    from app.adaptive.provenance import ProvenanceService
+    from app.adaptive.telemetry import TelemetryService
+
+    app.state.spec_oracle = SpecOracle(
+        triplestore_client=client,
+        view_spec_service=view_spec_service,
+        dashboard_service=app.state.dashboard_service,
+        shapes_service=shapes_service,
+        prefix_registry=prefix_registry,
+    )
+    app.state.provenance_service = ProvenanceService(
+        async_session_factory,
+        dashboard_service=app.state.dashboard_service,
+        workflow_service=app.state.workflow_service,
+        rules_engine=app.state.rules_engine,
+        triplestore_client=client,
+        view_spec_service=view_spec_service,
+        query_service=query_service,
+    )
+    app.state.telemetry_service = TelemetryService(async_session_factory)
 
     # Initialize App Platform manager
     from app.apps.manager import AppManager
@@ -607,9 +654,34 @@ async def lifespan(app: FastAPI):
 
     _cleanup_task = asyncio.create_task(_periodic_cleanup())
 
+    async def _rag_outbox_worker():
+        """Run initial incremental RAG index and poll EventOutbox periodically."""
+        try:
+            await rag_entity_indexer.index_entities(force=False)
+        except Exception:
+            logger.debug("Initial RAG entity index failed (non-fatal)", exc_info=True)
+        while not shutdown_event.is_set():
+            try:
+                await asyncio.sleep(5)
+                if shutdown_event.is_set():
+                    break
+                await rag_entity_indexer.sync_from_outbox()
+            except asyncio.CancelledError:
+                break
+            except Exception:
+                logger.debug("RAG outbox poll failed (non-fatal)", exc_info=True)
+
+    _rag_worker_task = asyncio.create_task(_rag_outbox_worker())
+
     yield
 
-    # Cancel periodic cleanup task
+    # Cancel periodic cleanup & RAG outbox worker tasks
+    _rag_worker_task.cancel()
+    try:
+        await _rag_worker_task
+    except asyncio.CancelledError:
+        pass
+
     _cleanup_task.cancel()
     try:
         await _cleanup_task
@@ -838,6 +910,11 @@ app.add_middleware(_WellKnownCORSMiddleware)
 # Strict CSP middleware with per-request nonces for inline scripts.
 app.add_middleware(CSPMiddleware)
 
+# When serving baked static assets in-process, restore strict script-src 'self'
+# on static auth HTML pages outside CSPMiddleware without buffering streams.
+if should_serve_static_assets():
+    app.add_middleware(StaticAuthCSPMiddleware)
+
 # ETag conditional GET middleware — added before TimingMiddleware so timing
 # wraps ETag processing and captures total time including 304 responses.
 app.add_middleware(ConditionalGetMiddleware)
@@ -851,6 +928,7 @@ app.include_router(monitoring_router)
 app.include_router(well_known_router)
 app.include_router(api_surface_router)
 app.include_router(ai_router)
+app.include_router(rag_router)
 app.include_router(copilot_router)
 app.include_router(mcp_router)
 app.include_router(auth_router)
@@ -893,6 +971,8 @@ app.include_router(app_admin_router)
 app.include_router(app_proxy_router)
 app.include_router(hypothesis_api_router)
 app.include_router(hypothesis_browser_router)
+app.include_router(adaptive_api_router)
+app.include_router(adaptive_browser_router)
 app.include_router(browser_router)
 app.include_router(obsidian_router)
 app.include_router(notion_router)
@@ -900,6 +980,9 @@ app.include_router(rdf_import_router)
 app.include_router(canvas_router)
 app.include_router(debug_router)
 app.include_router(shell_router)
+
+if should_serve_static_assets():
+    register_cloud_static_routes(app)
 
 from fastapi.staticfiles import StaticFiles
 

@@ -19,6 +19,9 @@ var _currentConversationId = null;
 var _conversations = [];
 var _activePersonaId = null;
 var _personas = [];
+var _llmAvailable = true;
+var _viewDesignMode = false;
+var _activeProposalId = null;
 
 // DOM refs (set in initCopilotChat)
 var _messagesEl = null;
@@ -63,7 +66,8 @@ export function initCopilotChat() {
   _checkLlmStatus();
 
   // Init Lucide icons in the container
-  if (typeof lucide !== 'undefined') {
+  var container = document.getElementById('copilot-container');
+  if (typeof lucide !== 'undefined' && container) {
     lucide.createIcons({
       root: container,
       attrs: { class: ['lucide'] },
@@ -262,6 +266,19 @@ function _renderConversationHeader() {
   title.textContent = 'New Chat';
   header.appendChild(title);
 
+  // Design View mode toggle button
+  var viewModeBtn = document.createElement('button');
+  viewModeBtn.className = 'copilot-view-mode-btn';
+  viewModeBtn.id = 'copilot-view-mode-btn';
+  viewModeBtn.setAttribute('data-testid', 'copilot-design-view-btn');
+  viewModeBtn.setAttribute('aria-pressed', 'false');
+  viewModeBtn.title = 'Design a view from your schema (works without external LLM)';
+  viewModeBtn.innerHTML = '<i data-lucide="layout-template"></i><span>View</span>';
+  viewModeBtn.addEventListener('click', function () {
+    _setViewDesignMode(!_viewDesignMode);
+  });
+  header.appendChild(viewModeBtn);
+
   // New chat button
   var newBtn = document.createElement('button');
   newBtn.className = 'copilot-conv-new-btn';
@@ -402,26 +419,65 @@ function _checkLlmStatus() {
   apiFetch('/api/llm/status', { credentials: 'same-origin', silent: true })
     .then(function (resp) { return resp.json(); })
     .then(function (data) {
-      if (!data.available) {
+      _llmAvailable = !!(data && data.available);
+      if (!_llmAvailable && !_viewDesignMode) {
         _showLlmNotConfigured();
       } else {
         _showEmptyState();
       }
     })
     .catch(function () {
+      _llmAvailable = true;
       // Network error — show the chat anyway, errors will surface when sending
       _showEmptyState();
     });
 }
 
+function _setViewDesignMode(enabled) {
+  _viewDesignMode = !!enabled;
+  var btn = document.getElementById('copilot-view-mode-btn');
+  if (btn) {
+    btn.classList.toggle('copilot-view-mode-active', _viewDesignMode);
+    btn.setAttribute('aria-pressed', _viewDesignMode ? 'true' : 'false');
+  }
+  if (_viewDesignMode) {
+    if (_inputEl) {
+      _inputEl.disabled = false;
+      _inputEl.placeholder = "Describe a view (e.g. \"Show me people I haven't contacted in 60 days, as cards\")...";
+      _inputEl.focus();
+    }
+    var notCfg = _messagesEl ? _messagesEl.querySelector('.copilot-not-configured') : null;
+    if (notCfg) notCfg.remove();
+    _showEmptyState();
+  } else {
+    if (_inputEl) {
+      _inputEl.placeholder = 'Ask about your knowledge graph...';
+    }
+    if (!_llmAvailable && _messageThread.length === 0) {
+      _showLlmNotConfigured();
+    }
+  }
+  _updateSendBtn();
+}
+
 function _showLlmNotConfigured() {
-  if (!_messagesEl) return;
+  if (!_messagesEl || _viewDesignMode) return;
   _messagesEl.innerHTML =
     '<div class="copilot-not-configured">' +
       '<i data-lucide="bot-off"></i>' +
       '<p>AI Copilot requires an LLM provider.<br>' +
       'Go to <a href="/browser/settings">Settings → AI</a> to configure one.</p>' +
+      '<button type="button" class="copilot-approval-btn copilot-approval-btn-approve" ' +
+        'id="copilot-enable-view-mode-btn" data-testid="copilot-enable-view-mode-btn">' +
+        '<i data-lucide="layout-template"></i> Design a view (Model-Backed)' +
+      '</button>' +
     '</div>';
+  var enableBtn = document.getElementById('copilot-enable-view-mode-btn');
+  if (enableBtn) {
+    enableBtn.addEventListener('click', function () {
+      _setViewDesignMode(true);
+    });
+  }
   _inputEl.disabled = true;
   _sendBtn.disabled = true;
   if (typeof lucide !== 'undefined') {
@@ -431,11 +487,13 @@ function _showLlmNotConfigured() {
 
 function _showEmptyState() {
   if (!_messagesEl || _messageThread.length > 0) return;
+  var hint = _viewDesignMode
+    ? 'Describe a view you want to design.<br><span class="copilot-empty-hint">e.g. "Show me people I haven\'t contacted in 60 days, as cards" or "a board for my reading"</span>'
+    : 'Ask anything about your knowledge graph.<br><span class="copilot-empty-hint">e.g. "How many projects do I have?" or "Show me all tasks due this week"</span>';
   _messagesEl.innerHTML =
     '<div class="copilot-empty" id="copilot-empty">' +
       '<i data-lucide="sparkles"></i>' +
-      '<p>Ask anything about your knowledge graph.<br>' +
-      '<span style="font-size:0.8rem;opacity:0.7;">e.g. "How many projects do I have?" or "Show me all tasks due this week"</span></p>' +
+      '<p>' + hint + '</p>' +
     '</div>';
   if (typeof lucide !== 'undefined') {
     lucide.createIcons({ root: _messagesEl, attrs: { class: ['lucide'] } });
@@ -465,6 +523,12 @@ function _handleSend() {
   _inputEl.style.height = '';
   _inputEl.rows = 1;
   _updateSendBtn();
+
+  if (_viewDesignMode || text.indexOf('/view ') === 0) {
+    var cleanPrompt = text.indexOf('/view ') === 0 ? text.slice(6).trim() : text;
+    _submitViewProposalPrompt(cleanPrompt);
+    return;
+  }
 
   // Stream assistant response
   _streamCopilotResponse();
@@ -596,6 +660,17 @@ function _streamCopilotResponse() {
                   _renderCreateObjectCard(createData, assistantEl);
                 } catch (e) {
                   console.warn('copilot: failed to parse create_object event', e);
+                }
+                currentEvent = null;
+                continue;
+              }
+
+              if (currentEvent === 'propose_view' || currentEvent === 'create_view') {
+                try {
+                  var viewProposalData = JSON.parse(dataStr);
+                  _renderViewProposalCard(viewProposalData, assistantEl);
+                } catch (e) {
+                  console.warn('copilot: failed to parse propose_view event', e);
                 }
                 currentEvent = null;
                 continue;
@@ -1799,4 +1874,379 @@ function _iriLocalName(iri) {
   var colonIdx = iri.lastIndexOf(':');
   if (colonIdx >= 0) return iri.substring(colonIdx + 1);
   return iri;
+}
+
+// ---------------------------------------------------------------------------
+// Adaptive View Proposal Cards (Storyboards 2 & 6)
+// ---------------------------------------------------------------------------
+
+function _isRefinementPrompt(text) {
+  var low = (text || '').toLowerCase().trim();
+  if (!low) return false;
+  if (/^(?:now\s+)?(?:a|an|show\s+me)\s+/.test(low)) return false;
+  return (
+    low.indexOf('instead') !== -1 ||
+    low.indexOf('include them') !== -1 ||
+    low.indexOf('include never') !== -1 ||
+    /^group\s+by\b/.test(low) ||
+    /^(?:switch|change|make\s+it)\s+/.test(low) ||
+    /^(?:sort|order)\s+by\b/.test(low)
+  );
+}
+
+function _submitViewProposalPrompt(text) {
+  var typingEl = _createTypingIndicator();
+  _messagesEl.appendChild(typingEl);
+  _scrollToBottom();
+
+  var isRefine = !!(_activeProposalId && _isRefinementPrompt(text));
+  var url = isRefine
+    ? '/api/adaptive/proposals/' + encodeURIComponent(_activeProposalId)
+    : '/api/adaptive/proposals';
+  var method = isRefine ? 'PATCH' : 'POST';
+  var body = isRefine
+    ? { prompt: text }
+    : { prompt: text, conversation_id: _currentConversationId };
+
+  apiFetch(url, {
+    method: method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    credentials: 'same-origin',
+    silent: true
+  })
+    .then(function (resp) {
+      if (!resp.ok) {
+        return resp.text().then(function (t) { throw new Error(t || ('HTTP ' + resp.status)); });
+      }
+      return resp.json();
+    })
+    .then(function (data) {
+      if (typingEl.parentNode) typingEl.remove();
+      _renderViewProposalCard(data, null);
+    })
+    .catch(function (err) {
+      if (typingEl.parentNode) typingEl.remove();
+      _renderErrorMessage('Failed to build view proposal: ' + (err.message || 'unknown error'));
+    });
+}
+
+function _renderViewProposalCard(data, parentEl) {
+  if (!data) return;
+  _activeProposalId = data.proposal_id || _activeProposalId;
+
+  var card = document.createElement('div');
+  card.className = 'copilot-view-proposal-card';
+  if (data.outcome === 'kept') {
+    card.classList.add('copilot-view-proposal-kept');
+  } else {
+    card.classList.add('copilot-view-proposal-dashed');
+  }
+  card.setAttribute('data-testid', 'copilot-view-proposal-card');
+  card.dataset.proposalId = data.proposal_id || '';
+  card.dataset.outcome = data.outcome || 'proposal';
+
+  _populateViewProposalCard(card, data);
+
+  if (parentEl && parentEl.parentNode) {
+    parentEl.parentNode.insertBefore(card, parentEl.nextSibling);
+  } else {
+    _messagesEl.appendChild(card);
+  }
+
+  if (typeof lucide !== 'undefined') {
+    lucide.createIcons({ root: card, attrs: { class: ['lucide'] }, nameAttr: 'data-lucide' });
+  }
+  _scrollToBottom();
+}
+
+function _populateViewProposalCard(card, data) {
+  card.innerHTML = '';
+  card.dataset.outcome = data.outcome || 'proposal';
+  if (data.outcome === 'kept') {
+    card.classList.remove('copilot-view-proposal-dashed');
+    card.classList.add('copilot-view-proposal-kept');
+  } else {
+    card.classList.add('copilot-view-proposal-dashed');
+    card.classList.remove('copilot-view-proposal-kept');
+  }
+
+  var spec = data.spec || null;
+  var header = document.createElement('div');
+  header.className = 'copilot-view-header';
+
+  var titleEl = document.createElement('span');
+  titleEl.className = 'copilot-view-title';
+  titleEl.textContent = spec
+    ? (spec.label || 'Proposed View')
+    : (data.outcome === 'clarify' ? 'Clarify View Grouping' : 'Schema Change Required');
+  header.appendChild(titleEl);
+
+  var badge = document.createElement('span');
+  badge.className = 'copilot-view-badge';
+  if (data.outcome === 'kept') {
+    badge.textContent = 'Kept · yours';
+    badge.classList.add('copilot-view-badge-ok');
+  } else if (data.outcome === 'refusal_with_schema_diff') {
+    badge.textContent = 'Refused · missing field';
+    badge.classList.add('copilot-view-badge-err');
+  } else if (data.outcome === 'clarify') {
+    badge.textContent = 'Needs clarification';
+  } else {
+    badge.textContent = (spec && spec.renderer_type ? spec.renderer_type + ' · ' : '') + 'Preview';
+  }
+  header.appendChild(badge);
+  card.appendChild(header);
+
+  // Storyboard 6: Clarify outcome
+  if (data.outcome === 'clarify') {
+    var qEl = document.createElement('p');
+    qEl.className = 'copilot-view-reading';
+    qEl.textContent = data.clarify_question || 'How should this board be grouped?';
+    card.appendChild(qEl);
+
+    if (data.fallback_view) {
+      var fbRow = document.createElement('div');
+      fbRow.className = 'copilot-view-fallback-row';
+      var fbText = document.createElement('span');
+      fbText.textContent = 'Fallback: ' + (data.fallback_view.label || 'Generic Table') + ' ';
+      fbRow.appendChild(fbText);
+
+      var openTableBtn = document.createElement('button');
+      openTableBtn.type = 'button';
+      openTableBtn.className = 'copilot-approval-btn';
+      openTableBtn.setAttribute('data-testid', 'copilot-clarify-table-btn');
+      openTableBtn.textContent = 'Open Generic Table';
+      openTableBtn.addEventListener('click', function () {
+        if (window.SemPKM && typeof window.SemPKM.openGenericViewTab === 'function') {
+          window.SemPKM.openGenericViewTab('table', data.fallback_view.target_class || '');
+        }
+      });
+      fbRow.appendChild(openTableBtn);
+      card.appendChild(fbRow);
+    }
+
+    var chipsWrap = document.createElement('div');
+    chipsWrap.className = 'copilot-view-chips';
+    (data.clarify_chips || []).forEach(function (chip) {
+      var chipBtn = document.createElement('button');
+      chipBtn.type = 'button';
+      chipBtn.className = 'copilot-view-chip';
+      chipBtn.setAttribute('data-testid', 'copilot-clarify-chip');
+      chipBtn.textContent = chip.label;
+      chipBtn.addEventListener('click', function () {
+        chipBtn.disabled = true;
+        apiFetch('/api/adaptive/proposals/' + encodeURIComponent(data.proposal_id), {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            clarify_property_path: chip.property_path,
+            renderer_type: chip.renderer_type || 'kanban'
+          }),
+          credentials: 'same-origin',
+          silent: true
+        })
+          .then(function (r) { return r.json(); })
+          .then(function (updated) {
+            _populateViewProposalCard(card, updated);
+          })
+          .catch(function () {
+            chipBtn.disabled = false;
+          });
+      });
+      chipsWrap.appendChild(chipBtn);
+    });
+    card.appendChild(chipsWrap);
+    return;
+  }
+
+  // Storyboard 6: Honest refusal with OWL + SHACL schema diff
+  if (data.outcome === 'refusal_with_schema_diff') {
+    var refP = document.createElement('p');
+    refP.className = 'copilot-view-reading';
+    refP.textContent = data.refusal_reason || 'The target type does not have that property.';
+    card.appendChild(refP);
+
+    if (data.schema_diff) {
+      var pre = document.createElement('pre');
+      pre.className = 'copilot-schema-diff-pre';
+      pre.setAttribute('data-testid', 'copilot-schema-diff-pre');
+      pre.textContent = data.schema_diff.turtle_diff || '';
+      card.appendChild(pre);
+
+      var diffActions = document.createElement('div');
+      diffActions.className = 'copilot-view-actions';
+      var approveDiffBtn = document.createElement('button');
+      approveDiffBtn.type = 'button';
+      approveDiffBtn.className = 'copilot-approval-btn copilot-approval-btn-approve';
+      approveDiffBtn.setAttribute('data-testid', 'copilot-approve-schema-btn');
+      approveDiffBtn.textContent = 'Approve schema change';
+      approveDiffBtn.addEventListener('click', function () {
+        approveDiffBtn.disabled = true;
+        apiFetch('/api/adaptive/proposals/' + encodeURIComponent(data.proposal_id) + '/approve-schema-diff', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+          credentials: 'same-origin',
+          silent: true
+        })
+          .then(function (r) { return r.json(); })
+          .then(function (updated) {
+            _populateViewProposalCard(card, updated);
+          })
+          .catch(function () {
+            approveDiffBtn.disabled = false;
+          });
+      });
+      diffActions.appendChild(approveDiffBtn);
+      card.appendChild(diffActions);
+    }
+    return;
+  }
+
+  // Storyboard 2: Valid ViewSpec proposal (or kept)
+  if (data.plain_language_reading) {
+    var readingEl = document.createElement('p');
+    readingEl.className = 'copilot-view-reading';
+    readingEl.setAttribute('data-testid', 'copilot-view-reading');
+    readingEl.textContent = data.plain_language_reading;
+    card.appendChild(readingEl);
+  }
+
+  // Semantic gaps (missing OPTIONAL join)
+  var gaps = data.semantic_gaps || [];
+  if (gaps.length > 0 && data.outcome !== 'kept') {
+    gaps.forEach(function (gap) {
+      var gapBox = document.createElement('div');
+      gapBox.className = 'copilot-view-gap';
+      gapBox.setAttribute('data-testid', 'copilot-view-gap');
+
+      var gapTxt = document.createElement('span');
+      gapTxt.textContent = 'Check: ' + (gap.message || '');
+      gapBox.appendChild(gapTxt);
+
+      var incBtn = document.createElement('button');
+      incBtn.type = 'button';
+      incBtn.className = 'copilot-approval-btn';
+      incBtn.setAttribute('data-testid', 'copilot-include-them-btn');
+      incBtn.textContent = gap.action_label || 'Include them';
+      incBtn.addEventListener('click', function () {
+        incBtn.disabled = true;
+        apiFetch('/api/adaptive/proposals/' + encodeURIComponent(data.proposal_id), {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ include_optional: true, prompt: 'Include them' }),
+          credentials: 'same-origin',
+          silent: true
+        })
+          .then(function (r) { return r.json(); })
+          .then(function (updated) {
+            _populateViewProposalCard(card, updated);
+          })
+          .catch(function () {
+            incBtn.disabled = false;
+          });
+      });
+      gapBox.appendChild(incBtn);
+      card.appendChild(gapBox);
+    });
+  }
+
+  // Compact row summary
+  var rows = data.preview_rows || [];
+  var metaEl = document.createElement('div');
+  metaEl.className = 'copilot-view-meta';
+  metaEl.textContent = rows.length + ' matching item(s)' +
+    (spec && spec.group_by ? ' · grouped by ' + spec.group_by : '');
+  card.appendChild(metaEl);
+
+  var actions = document.createElement('div');
+  actions.className = 'copilot-view-actions';
+
+  var previewBtn = document.createElement('button');
+  previewBtn.type = 'button';
+  previewBtn.className = 'copilot-approval-btn';
+  previewBtn.setAttribute('data-testid', 'copilot-preview-view-btn');
+  previewBtn.textContent = 'Preview in Tab';
+  previewBtn.addEventListener('click', function () {
+    if (window.SemPKM && typeof window.SemPKM.openAdaptivePreviewTab === 'function') {
+      window.SemPKM.openAdaptivePreviewTab(data.proposal_id, spec ? spec.label : 'Preview');
+    } else {
+      window.open('/browser/adaptive/preview/' + encodeURIComponent(data.proposal_id), '_blank');
+    }
+  });
+  actions.appendChild(previewBtn);
+
+  if (data.outcome !== 'kept') {
+    var keepBtn = document.createElement('button');
+    keepBtn.type = 'button';
+    keepBtn.className = 'copilot-approval-btn copilot-approval-btn-approve';
+    keepBtn.setAttribute('data-testid', 'copilot-keep-view-btn');
+    keepBtn.textContent = 'Keep as view';
+    keepBtn.addEventListener('click', function () {
+      keepBtn.disabled = true;
+      apiFetch('/api/adaptive/proposals/' + encodeURIComponent(data.proposal_id) + '/keep', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+        credentials: 'same-origin',
+        silent: true
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (kept) {
+          _populateViewProposalCard(card, kept);
+        })
+        .catch(function () {
+          keepBtn.disabled = false;
+        });
+    });
+    actions.appendChild(keepBtn);
+  } else if (data.kept_spec_iri) {
+    var openSavedLink = document.createElement('a');
+    openSavedLink.className = 'copilot-approval-btn';
+    openSavedLink.href = '/browser/adaptive/view?spec_iri=' + encodeURIComponent(data.kept_spec_iri);
+    openSavedLink.textContent = 'Open Saved View';
+    actions.appendChild(openSavedLink);
+  }
+  card.appendChild(actions);
+
+  // Inline refinement bar when still in proposal state
+  if (data.outcome !== 'kept') {
+    var refineRow = document.createElement('div');
+    refineRow.className = 'copilot-view-refine-row';
+    var refineInput = document.createElement('input');
+    refineInput.type = 'text';
+    refineInput.className = 'copilot-view-refine-input';
+    refineInput.placeholder = 'Refine (e.g. "Group by company instead")...';
+    refineInput.setAttribute('aria-label', 'Refine view proposal');
+    refineInput.setAttribute('data-testid', 'copilot-refine-input');
+
+    var refineBtn = document.createElement('button');
+    refineBtn.type = 'button';
+    refineBtn.className = 'copilot-approval-btn';
+    refineBtn.setAttribute('data-testid', 'copilot-refine-btn');
+    refineBtn.textContent = 'Refine';
+    refineBtn.addEventListener('click', function () {
+      var val = (refineInput.value || '').trim();
+      if (!val) return;
+      refineBtn.disabled = true;
+      apiFetch('/api/adaptive/proposals/' + encodeURIComponent(data.proposal_id), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: val }),
+        credentials: 'same-origin',
+        silent: true
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (updated) {
+          _populateViewProposalCard(card, updated);
+        })
+        .catch(function () {
+          refineBtn.disabled = false;
+        });
+    });
+    refineRow.appendChild(refineInput);
+    refineRow.appendChild(refineBtn);
+    card.appendChild(refineRow);
+  }
 }

@@ -1346,3 +1346,392 @@ a.sempkm-wikilink.is-unresolved:hover {
   color: var(--color-text-muted);
   line-height: 1.45;
 }
+
+/* --------------------------------------------------------------------------
+   PKM Capture Inbox Triage (Workspace Home & Explorer INBOX)
+   -------------------------------------------------------------------------- */
+
+.wh-main-column {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.wh-inbox-count-card.has-items {
+  border-color: var(--color-accent-border);
+}
+
+.wh-inbox-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  padding: 1px 6px;
+  margin-left: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-recessed);
+  color: var(--color-text-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.wh-inbox-count-card.has-items .wh-inbox-pill {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.wh-action-label {
+  display: flex;
+  align-items: center;
+}
+
+.wh-inbox-row-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wh-inbox-open-btn {
+  flex: 1;
+  min-width: 0;
+}
+
+.wh-inbox-triage-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-raised);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast);
+}
+
+.wh-inbox-triage-btn:hover:not(:disabled) {
+  border-color: var(--color-success-border);
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.wh-inbox-triage-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.wh-inbox-triage-btn svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+
+/* Explorer INBOX section inside nav_tree.html */
+
+.explorer-inbox-section {
+  border-bottom: 1px solid var(--color-border-subtle);
+  margin-bottom: 4px;
+}
+
+.explorer-inbox-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+  background: var(--color-surface-raised);
+  transition: background var(--dur-fast), color var(--dur-fast);
+}
+
+.explorer-inbox-header:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+.explorer-inbox-section.expanded .explorer-inbox-header .tree-toggle {
+  transform: rotate(90deg);
+}
+
+.explorer-inbox-section:not(.expanded) .explorer-inbox-body {
+  display: none;
+}
+
+.explorer-inbox-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  stroke: var(--color-accent);
+}
+
+.explorer-inbox-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.explorer-inbox-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 0.68rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.explorer-inbox-badge[hidden] {
+  display: none;
+}
+
+.explorer-inbox-item {
+  padding-left: 24px;
+  padding-right: 8px;
+}
+
+.explorer-inbox-item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--type-color, var(--color-accent));
+  flex-shrink: 0;
+}
+
+.explorer-inbox-item-icon svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+
+.explorer-inbox-triage-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-left: auto;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast);
+}
+
+.explorer-inbox-triage-btn:hover:not(:disabled) {
+  border-color: var(--color-success-border);
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.explorer-inbox-triage-btn svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+
+.explorer-inbox-empty {
+  padding: 6px 12px 8px 28px;
+  font-size: 0.78rem;
+}
+
+/* --------------------------------------------------------------------------
+   CodeMirror 6 `/` Slash Command Palette (.sempkm-slash-popup)
+   -------------------------------------------------------------------------- */
+
+.sempkm-slash-popup {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 4px;
+  min-width: 270px;
+  max-width: min(360px, calc(100vw - 24px));
+  max-height: 310px;
+  overflow-y: auto;
+  z-index: var(--z-popover);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-elevated);
+  color: var(--color-text);
+  box-shadow: var(--shadow-elevated);
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+}
+
+.sempkm-slash-popup[hidden] {
+  display: none;
+}
+
+.sempkm-slash-subheader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  margin-bottom: 4px;
+}
+
+.sempkm-slash-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.sempkm-slash-back:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.sempkm-slash-subheader-title {
+  flex: 1;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.sempkm-slash-subheader-hint {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-recessed);
+  color: var(--color-text-faint);
+}
+
+.sempkm-slash-filter {
+  display: block;
+  width: calc(100% - 8px);
+  margin: 2px 4px 6px;
+  padding: 5px 8px;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+}
+
+.sempkm-slash-filter:focus {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-focus-shadow);
+}
+
+.sempkm-slash-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sempkm-slash-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.sempkm-slash-option:hover,
+.sempkm-slash-option.is-active {
+  background: var(--color-accent-subtle);
+  color: var(--color-text);
+}
+
+.sempkm-slash-option-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-recessed);
+  color: var(--type-color, var(--color-accent));
+  flex-shrink: 0;
+}
+
+.sempkm-slash-option-icon svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+
+.sempkm-slash-option-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.sempkm-slash-option-title {
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sempkm-slash-option-desc {
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sempkm-slash-option-badge {
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-recessed);
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+
+.sempkm-slash-empty {
+  padding: 8px 10px;
+  font-size: 0.78rem;
+  color: var(--color-text-faint);
+}

@@ -205,6 +205,19 @@ The inline body editor is built on **CodeMirror 6** as a distraction-free writin
 
 The editor supports both **dark and light themes**, automatically matching the workspace theme, displays a **live word and character count** indicator in the right side of the editor toolbar (`N words · M chars`), and provides standard CodeMirror keybindings (`Ctrl+S`/`Cmd+S` to save in place, `Escape` to return to read view).
 
+#### `/` Slash Commands (Tier 1)
+
+Type `/` at the start of a line or after whitespace in the CodeMirror 6 Markdown editor to open the keyboard-navigable **Slash Command Palette** (`ArrowUp`/`ArrowDown` to move, `Enter`/`Tab` to select, `Escape` to dismiss or go back). Slash triggers are automatically suppressed inside fenced code blocks, inline code spans, HTML tags, URLs, and active `[[wikilinks]]`.
+
+| Command | Action |
+|---------|--------|
+| `/link` | Inserts `[[` and opens `[[wikilink]]` object autocomplete immediately |
+| `/type` | Picks an object type and inserts a link to an existing object or creates a new typed object stub |
+| `/tag` | Picks or enters a tag, inserts `#tag`, and patches `bpkm:tags` on the current object |
+| `/template` | Loads and inserts the effective per-type starter body template from `/browser/objects/body-template` |
+| `/callout` | Inserts a `> [!NOTE]`, `> [!TIP]`, or `> [!WARNING]` callout blockquote |
+| `/date` | Inserts today's ISO date (`YYYY-MM-DD`) or a `[[Daily Note — YYYY-MM-DD]]` wikilink |
+
 You can also **drag and drop** or **paste** `PNG`, `JPEG`, `GIF`, or `WebP` images (up to `10 MB`) directly into the Markdown editor to upload and embed them inline — see [Chapter 4: The Workspace Interface](04-workspace-interface.md#inline-markdown-editing--image-attachments) and [Chapter 26: Obsidian Import](26-obsidian-onboarding.md).
 
 > **Note:** If CodeMirror fails to load (e.g., due to a network issue with the ESM module), the editor falls back to a plain `<textarea>` with a notice. Your content is never lost -- the fallback editor supports the same save workflow.
@@ -316,6 +329,7 @@ Every edit to an object's properties or Markdown body is recorded in SemPKM's im
 | Open Split-Pane Paper Reader | Open a `res:Paper` tab and click **Paper Reader** in the toolbar |
 | Navigate adjacent Daily Notes | `<` / `>` buttons in the Daily Note toolbar, or `Alt+K` → Previous/Next Day |
 | Link or transclude another note | Type `[[Title]]` (with **Create Note** for missing targets) or `![[Title]]` in the Markdown body |
+| Use `/` slash commands in editor | Type `/` at line start or after whitespace for `/link`, `/type`, `/tag`, `/template`, `/callout`, `/date` |
 | Embed an image in Markdown | Drag and drop or paste a `PNG`/`JPEG`/`GIF`/`WebP` image into the body editor (see [Chapter 4: The Workspace Interface](04-workspace-interface.md#inline-markdown-editing--image-attachments)) |
 | Open an object | Click in Explorer tree, or `Alt+K` and search by name |
 | Edit Markdown body inline | Click normal Markdown prose (or placeholder), press `Alt+E`, or click **Edit** |

@@ -801,4 +801,45 @@ principal writes**, which are governed server-side before command dispatch:
 
 ---
 
+## Immutable Command Approvals & Autonomy Levels
+
+For autonomous agents and human-in-the-loop workflows, `/api/commands/approvals`
+provides a durable, payload- and precondition-bound approval gate stored in
+SQLite (`command_approvals`):
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/commands/approvals` | Propose a single command or atomic batch, computing canonical SHA-256 `payload_hash`, `precondition_sequence`, target-object `precondition_hash`, and server-side capability snapshot |
+| `GET /api/commands/approvals` | List proposals (filterable by `status`, `run_id`, `behavior_iri`, `autonomy_level`, `requesting_principal`) |
+| `GET /api/commands/approvals/{id}` | Inspect proposal details, precondition hashes, execution counts, and undo metadata |
+| `POST /api/commands/approvals/{id}/approve` | Human-only (`owner` or delegating `member`) approval — agent principals receive `403 Forbidden` |
+| `POST /api/commands/approvals/{id}/reject` | Human-only rejection with optional `reason` |
+| `POST /api/commands/approvals/{id}/execute` | Execute through the Command API + SHACL grant pipeline with strict immutability and freshness checks |
+
+### Immutability, Stale Preconditions (`409 Conflict`) & Graduated Autonomy
+
+- **Immutable Payload Hash (`payload_hash`):** `POST /execute` recomputes the
+  canonical SHA-256 digest of the proposed commands and `target_graph`. Supplying
+  modified `commands` or a mismatched `expected_payload_hash` fails with
+  **HTTP `409 Conflict`** (`code: "payload_hash_mismatch"`).
+- **Precondition Freshness (`stale_precondition`):** At proposal time, SemPKM
+  snapshots `precondition_sequence` (`MAX(sempkm:sequence)`) and the canonical
+  triple hash (`precondition_hash`) of all referenced `target_iris` (plus
+  optional `read_set_iris`). If any target object mutated after
+  `precondition_sequence`, approval or execution fails with **HTTP `409 Conflict`**
+  (`code: "stale_precondition"`) and transitions the proposal to `stale` (while
+  unrelated mutations elsewhere in the graph do not invalidate it).
+- **Expiry & Execution Budget:** Proposals exceeding `expires_at` (`approval_expired`)
+  or `execution_count >= max_executions` (`approval_exhausted`) return **HTTP `409 Conflict`**.
+- **Autonomy Levels:**
+  - `approval_required` (default): Execution is blocked (`409` `approval_required`)
+    until explicitly approved by an authorized human.
+  - `autonomous_reversible`: Permits reversible commands (`object.create`,
+    `object.patch`, `object.delete`, `body.set`, `edge.create`, `edge.patch`)
+    to execute directly (when backed by an executable grant) and returns visible
+    `undo_metadata` (`reversible: true`, `event_iri`, `undo_endpoint`) alongside
+    a `prov:Activity` entry in `urn:sempkm:ops-log`.
+
+---
+
 **Previous:** [Chapter 17: The Data Model](17-data-model.md) | **Next:** [Chapter 19: The SPARQL Endpoint](19-sparql-endpoint.md)

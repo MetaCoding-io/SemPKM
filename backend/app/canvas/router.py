@@ -1,5 +1,7 @@
 """Canvas API & Explorer endpoints for save/load, semantic enrichment, and sessions."""
 
+import base64
+import binascii
 import html
 import inspect
 import json
@@ -7,8 +9,9 @@ import logging
 import re
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from rdflib import URIRef
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user
@@ -26,11 +29,13 @@ from app.canvas.rdf_sync import (
     sync_canvas_to_rdf,
 )
 from app.canvas.schemas import (
+    AttachmentUploadResponse,
     BatchEdge,
     BatchEdgesRequest,
     BatchEdgesResponse,
     CanvasPutBody,
     CanvasResponse,
+    CanvasShelfPayload,
     ConvoTurnRequest,
     ExpandFacetGroup,
     ExpandFacetItem,
@@ -46,6 +51,8 @@ from app.canvas.schemas import (
     PromotionEdgeSuggestion,
     PromotionPropertySuggestion,
     PromotionTypeOption,
+    ProtoShapeEntry,
+    ProtoShapesResponse,
     SessionCreateBody,
     SessionListResponse,
     SessionRenameBody,
@@ -63,7 +70,17 @@ from app.canvas.schemas import (
     WikilinkResolveRequest,
     WikilinkResolveResponse,
 )
-from app.canvas.service import CanvasService, RevisionConflictError
+from app.canvas.service import (
+    CANVAS_SHAPE_VOCAB_PRED,
+    PROTO_SHAPE_HEURISTICS,
+    VALID_CANVAS_SHAPES,
+    AttachmentNotFoundError,
+    AttachmentValidationError,
+    CanvasService,
+    RevisionConflictError,
+    load_canvas_attachment,
+    save_canvas_attachment,
+)
 from app.db.session import get_db_session
 from app.dependencies import (
     get_label_service,
@@ -728,8 +745,8 @@ async def create_canvas_session(
 ):
     """Create a new named canvas session."""
     session_id = await service.save_session_as(user.id, body.name, body.document, db)
-    await sync_canvas_to_rdf(client, session_id, body.name, body.document)
-    return {"session_id": session_id, "name": body.name}
+    await sync_canvas_to_rdf(client, session_id, body.name, body.document, user_id=user.id)
+    return {"session_id": session_id, "name": body.name, "revision": 1}
 
 
 @api_router.post("/sessions/import-jsoncanvas", response_model=JsonCanvasImportResponse)
@@ -748,7 +765,7 @@ async def import_jsoncanvas_session(
 
     service.validate_document(document)
     session_id = await service.create_session(user.id, body.name, document, db)
-    await sync_canvas_to_rdf(client, session_id, body.name, document)
+    await sync_canvas_to_rdf(client, session_id, body.name, document, user_id=user.id)
     return JsonCanvasImportResponse(
         session_id=session_id,
         name=body.name,
@@ -801,7 +818,7 @@ async def rename_canvas_session(
     if not updated:
         raise HTTPException(status_code=404, detail="Session not found")
     document, _, _ = await service.load_document_with_meta(user.id, session_id, db)
-    await sync_canvas_to_rdf(client, session_id, updated["name"], document)
+    await sync_canvas_to_rdf(client, session_id, updated["name"], document, user_id=user.id)
     return SessionRenameResponse(
         session_id=updated["id"],
         id=updated["id"],
@@ -822,7 +839,7 @@ async def delete_canvas_session(
     deleted = await service.delete_session(user.id, session_id, db)
     if not deleted:
         raise HTTPException(status_code=404, detail="Session not found")
-    await delete_canvas_from_rdf(client, session_id)
+    await delete_canvas_from_rdf(client, session_id, user_id=user.id)
     return {"deleted": True}
 
 
@@ -836,6 +853,34 @@ async def activate_canvas_session(
     """Set a session as the active canvas session."""
     await service.set_active_session(user.id, session_id, db)
     return {"active_session_id": session_id}
+
+
+# ------------------------------------------------------------------
+# Cross-Canvas Shelf
+# ------------------------------------------------------------------
+
+
+@api_router.get("/shelf", response_model=CanvasShelfPayload)
+async def get_canvas_shelf(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+):
+    """Return staged Cross-Canvas Shelf items for the authenticated user."""
+    items = await service.load_shelf(user.id, db)
+    return CanvasShelfPayload(items=items)
+
+
+@api_router.put("/shelf", response_model=CanvasShelfPayload)
+async def put_canvas_shelf(
+    body: CanvasShelfPayload,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+):
+    """Persist staged Cross-Canvas Shelf items for the authenticated user."""
+    items = await service.save_shelf(user.id, body.items, db)
+    return CanvasShelfPayload(items=items)
 
 
 # ------------------------------------------------------------------
@@ -1325,6 +1370,7 @@ def _pick_heuristic_type(
 async def suggest_predicates(
     source_iri: str = Query(..., description="Source node IRI"),
     target_iri: str | None = Query(None, description="Optional target node IRI"),
+    label: str | None = Query(None, description="Optional arrow label to rank matching predicates first"),
     user: User = Depends(get_current_user),
     client: TriplestoreClient = Depends(get_triplestore_client),
     shapes_service: ShapesService = Depends(get_shapes_service),
@@ -1447,7 +1493,7 @@ async def suggest_predicates(
 
     suggestions: list[PredicateSuggestion] = []
     for pred_iri, initial_label, source_kind, fallback_qname, target_cls in ordered_entries:
-        label = _clean_predicate_label(
+        pred_label = _clean_predicate_label(
             pred_iri,
             initial_label or resolved_labels.get(pred_iri),
         )
@@ -1462,13 +1508,42 @@ async def suggest_predicates(
         suggestions.append(
             PredicateSuggestion(
                 predicate=pred_iri,
-                label=label,
+                label=pred_label,
                 qname=qname,
                 source=source_kind,
                 targetClass=target_cls,
                 targetClassLabel=target_cls_label,
             )
         )
+
+    needle = (label or "").strip().lower()
+    if needle:
+        needle_tokens = [tok for tok in re.split(r"[\s:_-]+", needle) if tok]
+
+        def _label_match_rank(item: PredicateSuggestion) -> tuple[int, int]:
+            candidates = [
+                (item.label or "").strip().lower(),
+                _local_name(item.predicate).lower(),
+                (item.qname or "").strip().lower(),
+            ]
+            # 0: exact match, 1: prefix match, 2: substring match, 3: token overlap, 4: no match
+            for c in candidates:
+                if c == needle:
+                    return (0, 0)
+            for c in candidates:
+                if c.startswith(needle):
+                    return (1, 0)
+            for c in candidates:
+                if needle in c or (c and c in needle):
+                    return (2, 0)
+            if needle_tokens:
+                joined = " ".join(candidates)
+                hits = sum(1 for tok in needle_tokens if tok in joined)
+                if hits > 0:
+                    return (3, -hits)
+            return (4, 0)
+
+        suggestions.sort(key=_label_match_rank)
 
     return SuggestPredicatesResponse(predicates=suggestions)
 
@@ -1805,7 +1880,7 @@ async def suggest_promotion(
             )
         )
 
-    # Honor targetFrame.typeIri first, otherwise deterministic text heuristics
+    # Honor targetFrame.typeIri first, then shape proto-type, then deterministic text heuristics
     suggested_type: PromotionTypeOption | None = None
     if frame_type_iri:
         for opt in available_types:
@@ -1822,7 +1897,30 @@ async def suggest_promotion(
             )
             available_types.insert(0, suggested_type)
     else:
-        suggested_type = _pick_heuristic_type(body.title, body.markdown, available_types)
+        shape_name = (body.shape or "").strip().lower()
+        if shape_name in VALID_CANVAS_SHAPES:
+            proto_entries = await _resolve_proto_shape_entries(
+                client=client,
+                shapes_service=shapes_service,
+                label_service=label_service,
+                icon_service=icon_service,
+            )
+            matched_proto = next((p for p in proto_entries if p.shape == shape_name), None)
+            if matched_proto is not None:
+                for opt in available_types:
+                    if opt.iri == matched_proto.typeIri:
+                        suggested_type = opt
+                        break
+                if suggested_type is None:
+                    suggested_type = PromotionTypeOption(
+                        iri=matched_proto.typeIri,
+                        label=matched_proto.typeLabel,
+                        icon=matched_proto.typeIcon,
+                        color=matched_proto.typeColor,
+                    )
+                    available_types.insert(0, suggested_type)
+        if suggested_type is None:
+            suggested_type = _pick_heuristic_type(body.title, body.markdown, available_types)
 
     # Build suggested SHACL properties for the chosen type
     chosen_form = forms_by_type.get(suggested_type.iri)
@@ -2615,6 +2713,260 @@ async def get_canvas_htmx_block(
 
 
 # ------------------------------------------------------------------
+# Spatial Canvas v3.0 Freeform Vocabulary (Pillar B) endpoints
+# (MUST be declared before wildcard /{canvas_id} routes!)
+# ------------------------------------------------------------------
+
+
+async def _resolve_proto_shape_entries(
+    *,
+    client: TriplestoreClient | None,
+    shapes_service: ShapesService | None,
+    label_service: LabelService | None,
+    icon_service: IconService,
+) -> list[ProtoShapeEntry]:
+    """Resolve shape -> RDF type mappings from ontology/shapes + heuristic defaults."""
+    forms: list[NodeShapeForm] = []
+    if shapes_service is not None:
+        try:
+            forms = await shapes_service.get_node_shapes()
+        except Exception:
+            logger.warning("Failed to load SHACL forms for proto-shapes", exc_info=True)
+            forms = []
+
+    forms_by_type: dict[str, NodeShapeForm] = {}
+    for form in forms:
+        if form.target_class and form.target_class not in forms_by_type:
+            forms_by_type[form.target_class] = form
+
+    # 1. Read urn:sempkm:vocab:canvasShape declarations from shapes graph and triplestore
+    ontology_map: dict[str, str] = {}
+    if shapes_service is not None and hasattr(shapes_service, "_fetch_shapes_graph"):
+        try:
+            graph = await shapes_service._fetch_shapes_graph()
+            if graph is not None:
+                pred_ref = URIRef(CANVAS_SHAPE_VOCAB_PRED)
+                sh_target_class = URIRef("http://www.w3.org/ns/shacl#targetClass")
+                for subj, _, obj in graph.triples((None, pred_ref, None)):
+                    shape_val = str(obj).strip().lower()
+                    if shape_val not in VALID_CANVAS_SHAPES:
+                        continue
+                    tcs = list(graph.objects(subj, sh_target_class))
+                    target_iri = str(tcs[0]) if tcs else str(subj)
+                    if _is_valid_iri(target_iri) and shape_val not in ontology_map:
+                        ontology_map[shape_val] = target_iri
+        except Exception:
+            logger.warning("Failed to inspect shapes graph for canvasShape", exc_info=True)
+
+    if client is not None:
+        shape_sparql = f"""
+        SELECT ?target ?tc ?shape WHERE {{
+          GRAPH ?g {{
+            ?target <{CANVAS_SHAPE_VOCAB_PRED}> ?shape .
+            OPTIONAL {{ ?target <http://www.w3.org/ns/shacl#targetClass> ?tc . }}
+          }}
+        }} LIMIT 100
+        """
+        try:
+            res = await client.query(shape_sparql)
+            for row in res.get("results", {}).get("bindings", []):
+                shape_val = row.get("shape", {}).get("value", "").strip().lower()
+                if shape_val not in VALID_CANVAS_SHAPES:
+                    continue
+                target_iri = (
+                    row.get("tc", {}).get("value", "")
+                    or row.get("target", {}).get("value", "")
+                ).strip()
+                if _is_valid_iri(target_iri) and shape_val not in ontology_map:
+                    ontology_map[shape_val] = target_iri
+        except Exception:
+            logger.warning("Failed to query triplestore for canvasShape annotations", exc_info=True)
+
+    # 2. Match heuristic fallbacks against actually installed NodeShape target classes
+    resolved_labels: dict[str, str] = {}
+    all_type_iris = list(dict.fromkeys(list(forms_by_type.keys()) + list(ontology_map.values())))
+    if all_type_iris and label_service is not None:
+        try:
+            resolved_labels = await label_service.resolve_batch(all_type_iris)
+        except Exception:
+            resolved_labels = {}
+
+    entries: list[ProtoShapeEntry] = []
+    for shape_name, keywords, fallback_label, fallback_icon, fallback_color in PROTO_SHAPE_HEURISTICS:
+        if shape_name in ontology_map:
+            t_iri = ontology_map[shape_name]
+            form = forms_by_type.get(t_iri)
+            t_label = _clean_type_label(
+                t_iri,
+                resolved_labels.get(t_iri) or (form.label if form else None),
+            )
+            icon_info = icon_service.get_type_icon(t_iri, "tree")
+            entries.append(
+                ProtoShapeEntry(
+                    shape=shape_name,
+                    typeIri=t_iri,
+                    typeLabel=t_label,
+                    typeIcon=icon_info.get("icon") or fallback_icon,
+                    typeColor=icon_info.get("color") or fallback_color,
+                    source="ontology",
+                )
+            )
+            continue
+
+        matched_form: NodeShapeForm | None = None
+        for kw in keywords:
+            for form in forms:
+                lbl = (resolved_labels.get(form.target_class) or form.label or "").lower()
+                local = _local_name(form.target_class).lower()
+                if kw in lbl or kw in local:
+                    matched_form = form
+                    break
+            if matched_form is not None:
+                break
+
+        if matched_form is not None:
+            t_iri = matched_form.target_class
+            t_label = _clean_type_label(
+                t_iri,
+                resolved_labels.get(t_iri) or matched_form.label,
+            )
+            icon_info = icon_service.get_type_icon(t_iri, "tree")
+            entries.append(
+                ProtoShapeEntry(
+                    shape=shape_name,
+                    typeIri=t_iri,
+                    typeLabel=t_label,
+                    typeIcon=icon_info.get("icon") or fallback_icon,
+                    typeColor=icon_info.get("color") or fallback_color,
+                    source="heuristic",
+                )
+            )
+        else:
+            fallback_iri = f"urn:sempkm:model:basic-pkm:{fallback_label}"
+            entries.append(
+                ProtoShapeEntry(
+                    shape=shape_name,
+                    typeIri=fallback_iri,
+                    typeLabel=fallback_label,
+                    typeIcon=fallback_icon,
+                    typeColor=fallback_color,
+                    source="heuristic",
+                )
+            )
+
+    return entries
+
+
+@api_router.get("/proto-shapes", response_model=ProtoShapesResponse)
+async def get_proto_shapes(
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+    shapes_service: ShapesService | None = Depends(get_optional_shapes_service),
+    label_service: LabelService | None = Depends(get_optional_label_service),
+    icon_service: IconService = Depends(get_canvas_icon_service),
+):
+    """Return Shapes-as-Proto-Types mappings from installed ontology/shapes or heuristics."""
+    entries = await _resolve_proto_shape_entries(
+        client=client,
+        shapes_service=shapes_service,
+        label_service=label_service,
+        icon_service=icon_service,
+    )
+    return ProtoShapesResponse(shapes=entries)
+
+
+@api_router.post("/attachments", response_model=AttachmentUploadResponse)
+async def upload_canvas_attachment(
+    request: Request,
+    user: User = Depends(get_current_user),
+):
+    """Upload and validate an image or PDF attachment for Spatial Canvas cards."""
+    content_type = (request.headers.get("content-type") or "").lower()
+    raw_bytes: bytes = b""
+    filename: str | None = None
+    declared_mime: str | None = None
+
+    if "multipart/form-data" in content_type:
+        form = await request.form()
+        file_obj = form.get("file")
+        if file_obj is None or not hasattr(file_obj, "read"):
+            raise HTTPException(status_code=400, detail="Missing 'file' upload field")
+        raw_bytes = await file_obj.read()
+        filename = getattr(file_obj, "filename", None)
+        declared_mime = getattr(file_obj, "content_type", None)
+    elif "application/json" in content_type:
+        try:
+            payload = await request.json()
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="Invalid JSON attachment payload") from exc
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=400, detail="Attachment JSON payload must be an object")
+        filename = payload.get("filename")
+        declared_mime = payload.get("mimeType") or payload.get("contentType")
+        raw_data = payload.get("data")
+        if not isinstance(raw_data, str) or not raw_data.strip():
+            raise HTTPException(status_code=400, detail="Missing base64 'data' field")
+        b64_str = raw_data.strip()
+        if b64_str.startswith("data:"):
+            header, _, rest = b64_str.partition(",")
+            if not declared_mime and ";" in header:
+                declared_mime = header[5:].split(";", 1)[0].strip()
+            b64_str = rest
+        try:
+            raw_bytes = base64.b64decode(b64_str, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(status_code=400, detail="Invalid base64 attachment payload") from exc
+    else:
+        raw_bytes = await request.body()
+        filename = request.headers.get("x-attachment-filename")
+        declared_mime = content_type.split(";", 1)[0].strip() or None
+
+    try:
+        saved = save_canvas_attachment(
+            raw_bytes,
+            filename=filename,
+            declared_mime=declared_mime,
+            user_id=str(user.id),
+        )
+    except AttachmentValidationError as exc:
+        msg = str(exc)
+        status = 413 if "exceeds 10 MB" in msg else (415 if "Unsupported MIME" in msg else 400)
+        raise HTTPException(status_code=status, detail=msg) from exc
+
+    return AttachmentUploadResponse(**saved)
+
+
+@api_router.get("/attachments/{attachment_id}")
+async def get_canvas_attachment(
+    attachment_id: str,
+    user: User = Depends(get_current_user),
+):
+    """Serve a validated canvas attachment with strict path-containment checks."""
+    try:
+        blob_path, meta = load_canvas_attachment(attachment_id)
+    except AttachmentValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except AttachmentNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    mime_type = str(meta.get("mimeType") or "application/octet-stream")
+    filename = str(meta.get("filename") or attachment_id)
+    headers = {
+        "Content-Disposition": f'inline; filename="{filename}"',
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, max-age=86400",
+    }
+    if mime_type == "image/svg+xml":
+        headers["Content-Security-Policy"] = "sandbox"
+
+    return Response(
+        content=blob_path.read_bytes(),
+        media_type=mime_type,
+        headers=headers,
+    )
+
+
+# ------------------------------------------------------------------
 # Canvas document endpoints
 # ------------------------------------------------------------------
 
@@ -2668,7 +3020,7 @@ async def put_canvas_document(
         if entry and entry.get("name")
         else ("My Canvas" if canvas_id == "default" else canvas_id)
     )
-    await sync_canvas_to_rdf(client, canvas_id, canvas_name, body.document)
+    await sync_canvas_to_rdf(client, canvas_id, canvas_name, body.document, user_id=user.id)
 
     return CanvasResponse(
         canvas_id=canvas_id,

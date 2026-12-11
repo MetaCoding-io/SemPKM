@@ -179,6 +179,7 @@ async def search_references(
     q: str = "",
     field_id: str = "",
     index: str | None = None,
+    lens: str | None = None,
     user: User = Depends(get_current_user),
     label_service: LabelService = Depends(get_label_service),
     icon_svc: IconService = Depends(get_icon_service),
@@ -198,13 +199,23 @@ async def search_references(
     if not _validate_iri(type):
         raise HTTPException(status_code=400, detail="Invalid IRI")
 
+    lens_val = lens.strip() if isinstance(lens, str) else ""
+    if lens_val and not _validate_iri(lens_val):
+        raise HTTPException(status_code=400, detail="Invalid lens IRI")
+
+    lens_clause = (
+        f"\n        ?obj <http://purl.org/dc/terms/isPartOf>* <{lens_val}> ."
+        if lens_val
+        else ""
+    )
+
     # Build SPARQL query to find instances of the type
     sparql = f"""
     PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
     PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
     SELECT DISTINCT ?obj WHERE {{
       GRAPH <{CURRENT_GRAPH}> {{
-        ?obj rdf:type <{type}> .
+        ?obj rdf:type <{type}> .{lens_clause}
       }}
     }}
     LIMIT 100
@@ -343,6 +354,7 @@ async def class_search(
 async def object_search(
     request: Request,
     q: str = "",
+    lens: str | None = None,
     user: User = Depends(get_current_user),
     client: TriplestoreClient = Depends(get_triplestore_client),
 ):
@@ -352,8 +364,18 @@ async def object_search(
     case-insensitive label filter across standard label predicates.
     Returns ``[{"iri": str, "label": str}]``.
     """
+    lens_val = lens.strip() if isinstance(lens, str) else ""
+    if lens_val and not _validate_iri(lens_val):
+        raise HTTPException(status_code=400, detail="Invalid lens IRI")
+
     if not q.strip():
         return JSONResponse(content=[], status_code=200)
+
+    lens_clause = (
+        f"\n    ?s dcterms:isPartOf* <{lens_val}> ."
+        if lens_val
+        else ""
+    )
 
     escaped = sparql_escape_string(q.strip())
     sparql = f"""PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
@@ -367,7 +389,7 @@ PREFIX crm: <urn:sempkm:model:crm:>
 SELECT DISTINCT ?s ?label WHERE {{
   GRAPH <{CURRENT_GRAPH}> {{
     ?s a ?type .
-    ?s rdfs:label|dcterms:title|skos:prefLabel|schema:name|foaf:name|res:title|res:statement|res:question|res:thesis|crm:dealName ?label .
+    ?s rdfs:label|dcterms:title|skos:prefLabel|schema:name|foaf:name|res:title|res:statement|res:question|res:thesis|crm:dealName ?label .{lens_clause}
   }}
   FILTER(REGEX(STR(?label), "{escaped}", "i"))
 }} LIMIT 15"""

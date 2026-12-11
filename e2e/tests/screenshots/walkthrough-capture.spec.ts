@@ -7,21 +7,14 @@
  *   - Real PNG poster/still screenshots at each scene's key frame
  *   - Frame-accurate subtitle cues in docs/walkthroughs/media/captions.js
  *
- * Alice (6 scenes):
- *   1. Daily Note (Alt+D) + Quick Capture (Alt+N) with [[wikilinks]]
- *   2. Redesigned full-width SHACL Event form with typed properties
- *   3. Slide-over Edit Properties sheet + live Relations graph jump
- *   4. Same graph, your lens: Table, Kanban, FullCalendar 7 dark mode, Graph View
- *   5. Assistive SHACL Lint warning fixed in place via slide-over Properties sheet
- *   6. Per-Object History slide-over diffs/Restore + global Event Log Diff
- *
- * Maya (6 scenes):
- *   1. Command Palette -> Import Paper (PDF/DOI/arXiv) with auto-extracted metadata & PDF
- *   2. Split-Pane Paper Reader: PDF/Text toggle, Hypothes.is Annotation -> Claim/Evidence promotion & Refuting Evidence
- *   3. Layered Argument Debate Graph (Paper -> Claim -> emerald Support / crimson Refute)
- *   4. Spatial Canvas 2.1 literature synthesis (+ Sticky, Macro/Meso/Micro semantic zoom, Minimap)
- *   5. CodeMirror 6 SPARQL Console querying contested claims & evidence
- *   6. Collaboration panel creating a federated Shared Graph & labmate invite
+ * Framing & Pacing Design:
+ *   - Any open workspace sidebar (left Explorer or right Details) is strictly
+ *     clamped to <= 22% of viewport width (never exceeding 25%).
+ *   - Alice Scene 1 keeps BOTH sidebars visible so the full workspace feels alive.
+ *   - Maya's Paper Reader, Evidence Map, and Spatial Canvas collapse both
+ *     workspace sidebars (0% width) and zoom cleanly into the active nodes.
+ *   - Calm, deliberate cadence with `pointAt()` cursor highlights and breathing
+ *     pauses between actions so viewers follow every click and state change.
  *
  * Usage:
  *   cd e2e && set -a && source ../.env && set +a && npm run walkthroughs
@@ -29,7 +22,7 @@
 import { test, expect, BASE_URL } from '../../fixtures/auth';
 import { SEED, TYPES } from '../../fixtures/seed-data';
 import { SEL } from '../../helpers/selectors';
-import { openObjectTab, openGenericViewTab, openNewObjectForm, openViewTab } from '../../helpers/dockview';
+import { openObjectTab, openViewTab } from '../../helpers/dockview';
 import { waitForWorkspace, waitForIdle } from '../../helpers/wait-for';
 import type { Browser, BrowserContext, Locator, Page } from '@playwright/test';
 import { execFileSync } from 'child_process';
@@ -135,12 +128,13 @@ function buildMayaResearchPdf(): Buffer {
 
 /**
  * Init script injected into every recorded page:
- * 1. Forces dark theme before first paint.
- * 2. Renders a subtle visual cursor + click ripple so viewers follow real clicks.
+ * 1. Forces dark theme and <=25% default pane proportions ([20, 58, 22]) before first paint.
+ * 2. Renders a subtle glowing cursor + click ripple so viewers follow real clicks & pointers.
  */
 const DEMO_INIT_SCRIPT = () => {
   try {
     localStorage.setItem('sempkm_theme', 'dark');
+    localStorage.setItem('sempkm_pane_sizes', JSON.stringify([20, 58, 22]));
     document.documentElement.setAttribute('data-theme', 'dark');
   } catch {
     // ignore storage errors on blank origin
@@ -154,35 +148,35 @@ const DEMO_INIT_SCRIPT = () => {
         position: fixed;
         top: -40px;
         left: -40px;
-        width: 18px;
-        height: 18px;
+        width: 20px;
+        height: 20px;
         border-radius: 50%;
         background: rgba(232, 119, 46, 0.28);
         border: 2px solid #f59e0b;
-        box-shadow: 0 0 12px rgba(232, 119, 46, 0.45);
+        box-shadow: 0 0 14px rgba(232, 119, 46, 0.5);
         pointer-events: none;
         z-index: 2147483647;
         transform: translate(-50%, -50%) scale(1);
-        transition: transform 110ms ease, background 110ms ease;
+        transition: transform 130ms ease, background 130ms ease;
       }
       #wt-demo-cursor.clicking {
-        transform: translate(-50%, -50%) scale(0.7);
-        background: rgba(245, 158, 11, 0.65);
+        transform: translate(-50%, -50%) scale(0.72);
+        background: rgba(245, 158, 11, 0.7);
       }
       .wt-click-ripple {
         position: fixed;
-        width: 28px;
-        height: 28px;
+        width: 30px;
+        height: 30px;
         border-radius: 50%;
         border: 2px solid #f59e0b;
         pointer-events: none;
         z-index: 2147483646;
         transform: translate(-50%, -50%) scale(0.4);
         opacity: 0.9;
-        animation: wt-ripple-out 420ms ease-out forwards;
+        animation: wt-ripple-out 460ms ease-out forwards;
       }
       @keyframes wt-ripple-out {
-        to { transform: translate(-50%, -50%) scale(1.9); opacity: 0; }
+        to { transform: translate(-50%, -50%) scale(2.0); opacity: 0; }
       }
     `;
     (document.head || document.documentElement).appendChild(style);
@@ -201,7 +195,7 @@ const DEMO_INIT_SCRIPT = () => {
       r.style.left = `${e.clientX}px`;
       r.style.top = `${e.clientY}px`;
       document.body.appendChild(r);
-      setTimeout(() => r.remove(), 450);
+      setTimeout(() => r.remove(), 480);
     }, { passive: true });
     window.addEventListener('mouseup', () => {
       dot.classList.remove('clicking');
@@ -215,33 +209,54 @@ const DEMO_INIT_SCRIPT = () => {
   }
 };
 
-/** Move mouse smoothly to the center of a locator, pause briefly, and click. */
+/** Glide the cursor smoothly to a key UI element and pause so the viewer can see it clearly. */
+async function pointAt(
+  page: Page,
+  locator: Locator,
+  holdMs = 1100,
+  viewportHeight = DEFAULT_VIEWPORT.height,
+) {
+  try {
+    await locator.waitFor({ state: 'visible', timeout: 8000 });
+    await locator.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(160);
+    const box = await locator.boundingBox();
+    if (box && box.y >= 0 && box.y + box.height <= viewportHeight + 40) {
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 22 });
+      await page.waitForTimeout(holdMs);
+    }
+  } catch {
+    // Non-fatal visual pointer helper
+  }
+}
+
+/** Move mouse smoothly to the center of a locator, pause deliberately, and click. */
 async function smoothClick(
   page: Page,
   locator: Locator,
-  pauseMs = 200,
+  pauseMs = 340,
   viewportHeight = DEFAULT_VIEWPORT.height,
 ) {
   await locator.waitFor({ state: 'visible', timeout: 15000 });
   await locator.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(120);
+  await page.waitForTimeout(160);
   const box = await locator.boundingBox();
   if (box && box.y >= 0 && box.y + box.height <= viewportHeight) {
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 14 });
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 20 });
     await page.waitForTimeout(pauseMs);
   }
   await locator.click();
 }
 
-/** Smoothly move mouse into a field and type text with readable cadence. */
+/** Smoothly move mouse into a field and type text with calm, readable cadence. */
 async function smoothType(
   page: Page,
   locator: Locator,
   text: string,
-  delayMs = 24,
+  delayMs = 30,
   viewportHeight = DEFAULT_VIEWPORT.height,
 ) {
-  await smoothClick(page, locator, 140, viewportHeight);
+  await smoothClick(page, locator, 240, viewportHeight);
   await locator.fill('');
   await page.keyboard.type(text, { delay: delayMs });
 }
@@ -257,9 +272,9 @@ async function pickReference(
   const input = page
     .locator(`${scopeSelector} input.reference-search[placeholder*="${placeholderText}"]`)
     .first();
-  await smoothClick(page, input, 180);
+  await smoothClick(page, input, 280);
   await input.fill('');
-  await page.keyboard.type(searchQuery, { delay: 30 });
+  await page.keyboard.type(searchQuery, { delay: 36 });
   const fieldWrap = input.locator('..');
   const option = fieldWrap
     .locator('.suggestions-dropdown .suggestion-item:not(.create-new)', {
@@ -267,9 +282,9 @@ async function pickReference(
     })
     .first();
   await option.waitFor({ state: 'visible', timeout: 10000 });
-  await page.waitForTimeout(650);
-  await smoothClick(page, option, 180);
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(850);
+  await smoothClick(page, option, 300);
+  await page.waitForTimeout(450);
 }
 
 /** Force dark theme on the live document. */
@@ -281,7 +296,34 @@ async function ensureDark(page: Page) {
   });
 }
 
-/** Collapse a workspace pane ('nav-pane' or 'right-pane') so focus content gets full width. */
+/**
+ * Ensure any open workspace sidebar (#nav-pane or #right-pane) is strictly <= maxPct%
+ * of the workspace width (never exceeding 25%), giving the center pane all remaining width.
+ */
+async function clampOpenSidebars(page: Page, leftPct = 20, rightPct = 22) {
+  await page.evaluate(
+    ({ lPct, rPct }) => {
+      const nav = document.getElementById('nav-pane');
+      const editor = document.getElementById('editor-pane');
+      const right = document.getElementById('right-pane');
+      if (!editor) return;
+      const navOpen = Boolean(nav && !nav.classList.contains('collapsed') && nav.getBoundingClientRect().width > 10);
+      const rightOpen = Boolean(right && !right.classList.contains('collapsed') && right.getBoundingClientRect().width > 10);
+      const actualLeft = navOpen ? Math.min(24, lPct) : 0;
+      const actualRight = rightOpen ? Math.min(24, rPct) : 0;
+      const centerPct = 100 - actualLeft - actualRight;
+      if (navOpen && nav) nav.style.width = `calc(${actualLeft}% - 2.5px)`;
+      if (rightOpen && right) right.style.width = `calc(${actualRight}% - 2.5px)`;
+      const gutterCount = (navOpen ? 1 : 0) + (rightOpen ? 1 : 0);
+      editor.style.width = gutterCount > 0 ? `calc(${centerPct}% - ${gutterCount * 2.5}px)` : '100%';
+      window.dispatchEvent(new Event('resize'));
+    },
+    { lPct: leftPct, rPct: rightPct },
+  );
+  await page.waitForTimeout(250);
+}
+
+/** Collapse a workspace pane ('nav-pane' or 'right-pane') and clamp any remaining open sidebar <= 22%. */
 async function closePane(page: Page, paneId: 'nav-pane' | 'right-pane') {
   await page.evaluate((id) => {
     const pane = document.getElementById(id);
@@ -296,6 +338,7 @@ async function closePane(page: Page, paneId: 'nav-pane' | 'right-pane') {
     }
   }, paneId);
   await page.waitForTimeout(250);
+  await clampOpenSidebars(page);
 }
 
 const closeLeftPane = (page: Page) => closePane(page, 'nav-pane');
@@ -363,7 +406,7 @@ async function recordScene(
   const posterPath = path.join(MEDIA_DIR, `${sceneName}.png`);
   const capturePoster = async () => {
     await ensureDark(page);
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(250);
     await page.screenshot({ path: posterPath, fullPage: false });
     posterCaptured = true;
   };
@@ -389,17 +432,19 @@ async function recordScene(
       { timeout: 15000 },
     );
     await ensureDark(page);
+    await clampOpenSidebars(page, 20, 22);
     await waitForIdle(page);
     await page.waitForTimeout(500);
 
     await setupFn(page);
     await ensureDark(page);
+    await clampOpenSidebars(page, 20, 22);
     await waitForIdle(page);
-    await page.waitForTimeout(350);
+    await page.waitForTimeout(450);
 
     // Mark the moment real user-visible action begins
     const nowMs = Date.now();
-    trimStartSec = Math.max(0, (nowMs - recordStartMs) / 1000 - 0.2);
+    trimStartSec = Math.max(0, (nowMs - recordStartMs) / 1000 - 0.25);
     trimmedOriginMs = recordStartMs + trimStartSec * 1000;
 
     await actionFn(page, { capturePoster, cue });
@@ -407,7 +452,8 @@ async function recordScene(
     if (!posterCaptured) {
       await capturePoster();
     }
-    await page.waitForTimeout(1000);
+    // Generous hold on the final frame so the viewer can absorb the result
+    await page.waitForTimeout(1600);
   } finally {
     await context.close();
   }
@@ -468,7 +514,6 @@ test.describe('Walkthrough real media capture', () => {
       data: { value: 'dark' },
     });
 
-    // Install & upgrade Research Workflow model so oa:Annotation & EvidenceMapGraphView are active
     await ownerRequest.post(`${BASE_URL}/api/models/install`, {
       data: { path: '/app/models/research' },
     });
@@ -486,8 +531,8 @@ test.describe('Walkthrough real media capture', () => {
     });
   });
 
-  // ── Alice Scene 1: Daily Note (Alt+D) + Quick Capture (Alt+N) with [[wikilinks]] ─
-  test('alice-1 — Daily Note and instant Quick Capture with wikilinks', async ({
+  // ── Alice Scene 1: BOTH sidebars visible (<=22% each) + Daily Note + Quick Capture ─
+  test('alice-1 — Daily Note and Quick Capture with both sidebars visible', async ({
     browser,
     ownerSessionToken,
     ownerRequest,
@@ -497,15 +542,16 @@ test.describe('Walkthrough real media capture', () => {
       ownerSessionToken,
       'alice-1',
       async (page) => {
-        await closeLeftPane(page);
-        await closeRightPane(page);
+        // Keep BOTH left Explorer (20%) and right Details (22%) visible so there is zero empty whitespace
+        await clampOpenSidebars(page, 20, 22);
         await expect(page.locator('[data-testid="workspace-home-content"]')).toBeVisible({
           timeout: 15000,
         });
-        await page.waitForTimeout(400);
+        await page.waitForTimeout(600);
       },
       async (page, { capturePoster, cue }) => {
         cue('Press Alt+D from Workspace Home to open today’s Daily Note');
+        await pointAt(page, page.locator('.workspace-home-title').first(), 700, WIDE_VIEWPORT.height);
         await page.locator('.workspace-home-title').click();
         await Promise.all([
           page.waitForResponse(
@@ -514,41 +560,45 @@ test.describe('Walkthrough real media capture', () => {
           ),
           page.keyboard.press('Alt+d'),
         ]);
-        await expect(page.locator('[data-testid="daily-note-nav"]').first()).toBeVisible({ timeout: 10000 });
+        const dailyNav = page.locator('[data-testid="daily-note-nav"]').first();
+        await expect(dailyNav).toBeVisible({ timeout: 10000 });
         await waitForIdle(page);
-        await page.waitForTimeout(1000);
+        await pointAt(page, dailyNav, 1200, WIDE_VIEWPORT.height);
 
-        cue('Press Alt+N anywhere to open Quick Capture over your current work');
+        cue('Press Alt+N anywhere to open Quick Capture right over your workspace');
         await page.keyboard.press('Alt+n');
         await page.waitForSelector('#sempkm-quick-capture-dialog[open]', { timeout: 10000 });
-        await page.waitForTimeout(450);
+        await page.waitForTimeout(900);
 
         const typeSelect = page.locator('#qc-type-select');
+        await smoothClick(page, typeSelect, 260, WIDE_VIEWPORT.height);
         await typeSelect.selectOption(TYPES.Note);
-        await page.waitForTimeout(200);
+        await page.waitForTimeout(450);
 
-        cue('Type a title and Markdown body with [[wikilinks]] that sync to RDF edges');
+        cue('Type a title and Markdown body with [[wikilinks]] that sync as RDF edges');
         const titleInput = page.locator('#qc-title-input');
-        await smoothType(page, titleInput, 'Standup: switch persistence to event sourcing?', 22);
+        await smoothType(page, titleInput, 'Standup: switch persistence to event sourcing?', 28, WIDE_VIEWPORT.height);
+        await page.waitForTimeout(350);
 
         const bodyInput = page.locator('#qc-body-input');
         await smoothType(
           page,
           bodyInput,
           'Weigh migration cost against a full audit trail for [[SemPKM Development]].',
-          15,
+          22,
+          WIDE_VIEWPORT.height,
         );
-        await page.waitForTimeout(300);
+        await page.waitForTimeout(700);
 
         await capturePoster();
 
-        cue('Hit Create & Open — saved immediately and opened in your workspace');
+        cue('Click Create & Open — saved immediately and opened with live wikilink chips');
         const createOpenBtn = page.locator('#qc-create-open-btn');
         const cmdRespPromise = page.waitForResponse(
           (r) => r.url().includes('/api/commands') && r.request().method() === 'POST',
           { timeout: 15000 },
         );
-        await smoothClick(page, createOpenBtn, 220);
+        await smoothClick(page, createOpenBtn, 360, WIDE_VIEWPORT.height);
         const cmdResp = await cmdRespPromise;
         const cmdJson = await cmdResp.json().catch(() => null);
         const createdIri = cmdJson?.results?.[0]?.iri || '';
@@ -560,8 +610,14 @@ test.describe('Walkthrough real media capture', () => {
         );
         await expect(page.locator('#qc-error-banner')).not.toBeVisible();
         await waitForIdle(page);
-        await page.waitForTimeout(1000);
+        await page.waitForTimeout(900);
+        // Point at the rendered wikilink chip in the newly opened Note tab
+        const wikiChip = page.locator('.object-tab .wikilink, .object-tab a', { hasText: 'SemPKM Development' }).first();
+        if (await wikiChip.isVisible()) {
+          await pointAt(page, wikiChip, 1100, WIDE_VIEWPORT.height);
+        }
       },
+      { viewport: WIDE_VIEWPORT },
     );
 
     if (!aliceCapturedNoteIri) {
@@ -577,8 +633,8 @@ test.describe('Walkthrough real media capture', () => {
     }
   });
 
-  // ── Alice Scene 2: Redesigned full-width SHACL Event form ─
-  test('alice-2 — redesigned SHACL-generated Event form', async ({
+  // ── Alice Scene 2: Initiate Event creation via Command Palette -> Type Picker -> SHACL Form -> Create ─
+  test('alice-2 — create a typed Event from Command Palette and SHACL form', async ({
     browser,
     ownerSessionToken,
   }) => {
@@ -587,19 +643,42 @@ test.describe('Walkthrough real media capture', () => {
       ownerSessionToken,
       'alice-2',
       async (page) => {
-        await closeLeftPane(page);
+        // Show left Explorer (20%), hide right pane so the Type Picker & SHACL form have crisp space
         await closeRightPane(page);
-        await openNewObjectForm(page, `${BPKM_NS}Event`, 20000);
-        await waitForIdle(page);
+        await clampOpenSidebars(page, 20, 0);
+        await expect(page.locator('[data-testid="workspace-home-content"]')).toBeVisible({
+          timeout: 15000,
+        });
+        await page.waitForTimeout(450);
       },
       async (page, { capturePoster, cue }) => {
-        cue('Open the redesigned full-width SHACL form for a structured Event');
+        cue('Press Alt+K and launch Create new object from the Command Palette');
+        await page.keyboard.press('Alt+k');
+        const cmdInput = page.locator('.sempkm-cmdp-input');
+        await expect(cmdInput).toBeVisible({ timeout: 5000 });
         await page.waitForTimeout(450);
+        await smoothType(page, cmdInput, 'Create new object', 34);
+        const newObjItem = page.locator('.sempkm-cmdp-item[data-id="new-object"]');
+        await expect(newObjItem).toBeVisible({ timeout: 5000 });
+        await page.waitForTimeout(650);
+        await cmdInput.press('Enter');
 
+        cue('Choose Event from the Type Picker — generated automatically from your Mental Models');
+        const picker = page.locator('[data-testid="type-picker"]');
+        await expect(picker).toBeVisible({ timeout: 10000 });
+        await page.waitForTimeout(700);
+        const eventCard = picker.locator('.type-card[hx-get*="basic-pkm%3AEvent"]').first();
+        await smoothClick(page, eventCard, 380);
+
+        await page.waitForSelector(SEL.editor.form, { timeout: 15000 });
+        await waitForIdle(page);
+        await page.waitForTimeout(650);
+
+        cue('Fill Title, Description, and Start Date — typed xsd:dateTime and validation built in');
         const titleInput = page.locator(`${SEL.editor.form} input[name*="title"]`).first();
-        await smoothType(page, titleInput, 'Architecture Sync', 26);
+        await smoothType(page, titleInput, 'Architecture Sync', 32);
+        await page.waitForTimeout(250);
 
-        cue('Fill Description and Start Date — typed xsd:dateTime and validation built in');
         const descField = page
           .locator(`${SEL.editor.form} textarea[name*="description"], ${SEL.editor.form} input[name*="description"]`)
           .first();
@@ -608,29 +687,39 @@ test.describe('Walkthrough real media capture', () => {
             page,
             descField,
             'Decide on event-sourcing persistence and review migration plan.',
-            16,
+            22,
           );
+          await page.waitForTimeout(250);
         }
 
         const startDate = page.locator(`${SEL.editor.form} input[name*="startDate"]`).first();
         if (await startDate.isVisible()) {
-          await smoothClick(page, startDate, 160);
+          await smoothClick(page, startDate, 260);
           await startDate.fill('2026-12-08T09:00');
-          await page.waitForTimeout(250);
+          await page.waitForTimeout(550);
         }
 
-        await titleInput.scrollIntoViewIfNeeded();
-        await page.waitForTimeout(300);
-        await capturePoster();
-
-        cue('Click Create Event — saved cleanly as a typed bpkm:Event with zero lint drift');
+        // Scroll cleanly to the Create Event button so the submit action is NEVER cut off
+        cue('Scroll to Create Event and save — stored as a typed bpkm:Event in the graph');
         const saveBtn = page
           .locator(`${SEL.editor.form} button[type="submit"], ${SEL.editor.form} [data-testid="save-button"]`)
           .first();
-        await smoothClick(page, saveBtn, 200);
+        await saveBtn.scrollIntoViewIfNeeded();
+        await page.waitForTimeout(500);
+        await pointAt(page, saveBtn, 600);
+        await capturePoster();
+        await smoothClick(page, saveBtn, 320);
+
         await page.waitForSelector('.form-success, .object-tab', { timeout: 15000 });
         await waitForIdle(page);
-        await page.waitForTimeout(700);
+        await page.waitForTimeout(1000);
+        const openSavedLink = page.locator('.form-success a').first();
+        if (await openSavedLink.isVisible()) {
+          await smoothClick(page, openSavedLink, 300);
+          await page.waitForSelector('.object-tab', { timeout: 10000 });
+          await waitForIdle(page);
+          await pointAt(page, page.locator('.object-toolbar-type').first(), 1000);
+        }
       },
     );
   });
@@ -663,22 +752,23 @@ test.describe('Walkthrough real media capture', () => {
       'alice-3',
       async (page) => {
         await closeLeftPane(page);
+        await clampOpenSidebars(page, 0, 23);
         await openObjectTab(page, aliceCapturedNoteIri, 'Standup: switch persistence...');
         await waitForIdle(page);
         const relDetails = page.locator('details[data-panel-name="relations"]');
         await relDetails.evaluate((el) => {
           (el as HTMLDetailsElement).open = true;
         });
-        await page.waitForTimeout(600);
+        await page.waitForTimeout(700);
       },
       async (page, { capturePoster, cue }) => {
         const tab = page.locator(`.object-tab[data-object-iri="${aliceCapturedNoteIri}"]`).first();
         cue('Click Edit Properties to open the slide-over SHACL Properties sheet');
         const editPropsBtn = tab.locator('[data-testid="edit-properties-btn"]').first();
-        await smoothClick(page, editPropsBtn, 220);
+        await smoothClick(page, editPropsBtn, 360);
         const sheet = tab.locator('[data-testid="properties-sheet"].is-open');
         await expect(sheet).toBeVisible({ timeout: 10000 });
-        await page.waitForTimeout(400);
+        await page.waitForTimeout(750);
 
         cue('Link "About Concepts" to Event Sourcing via type-filtered autocomplete');
         await pickReference(
@@ -705,10 +795,10 @@ test.describe('Walkthrough real media capture', () => {
             (r) => r.url().includes('/save') && r.request().method() === 'POST',
             { timeout: 10000 },
           ),
-          smoothClick(page, saveBtn, 220),
+          smoothClick(page, saveBtn, 360),
         ]);
         await waitForIdle(page);
-        await page.waitForTimeout(500);
+        await page.waitForTimeout(650);
 
         await page.evaluate((iri) => {
           const target = document.getElementById('relations-content');
@@ -724,20 +814,21 @@ test.describe('Walkthrough real media capture', () => {
           undefined,
           { timeout: 10000 },
         );
-        await page.waitForTimeout(600);
+        await page.waitForTimeout(700);
 
-        await capturePoster();
-
-        cue('Click Event Sourcing in Relations to jump straight across the graph');
         const evLink = page
           .locator('#relations-content a, #relations-content .relation-item', {
             hasText: 'Event Sourcing',
           })
           .first();
+        await pointAt(page, evLink, 1100);
+        await capturePoster();
+
+        cue('Click Event Sourcing in Relations to jump straight across the graph');
         if (await evLink.isVisible()) {
-          await smoothClick(page, evLink, 280);
+          await smoothClick(page, evLink, 340);
           await waitForIdle(page);
-          await page.waitForTimeout(900);
+          await page.waitForTimeout(1200);
         }
       },
     );
@@ -754,6 +845,7 @@ test.describe('Walkthrough real media capture', () => {
       'alice-4',
       async (page) => {
         await closeRightPane(page);
+        await clampOpenSidebars(page, 20, 0);
         await page.evaluate((taskType) => {
           localStorage.setItem('sempkm_generic_type_table', taskType);
           localStorage.setItem('sempkm_generic_type_kanban', taskType);
@@ -775,38 +867,38 @@ test.describe('Walkthrough real media capture', () => {
         }
         await page.waitForSelector('#views-tree a.view-leaf', { timeout: 10000 });
         await waitForIdle(page);
-        await page.waitForTimeout(350);
+        await page.waitForTimeout(450);
       },
       async (page, { capturePoster, cue }) => {
         cue('Click Table View under VIEWS to scan tasks as structured rows');
         const tableLink = page.locator('#views-tree a.view-leaf', { hasText: 'Table View' }).first();
-        await smoothClick(page, tableLink, 220, WIDE_VIEWPORT.height);
+        await smoothClick(page, tableLink, 320, WIDE_VIEWPORT.height);
         await page.waitForSelector(SEL.views.table, { timeout: 15000 });
         await waitForIdle(page);
-        await page.waitForTimeout(1300);
+        await pointAt(page, page.locator(SEL.views.tableRow).first(), 1500, WIDE_VIEWPORT.height);
 
         cue('Switch to Kanban View — the exact same tasks in drag-and-drop columns');
         const kanbanLink = page.locator('#views-tree a.view-leaf', { hasText: 'Kanban View' }).first();
-        await smoothClick(page, kanbanLink, 220, WIDE_VIEWPORT.height);
+        await smoothClick(page, kanbanLink, 320, WIDE_VIEWPORT.height);
         await page.waitForSelector(SEL.views.kanbanBoard, { timeout: 15000 });
         await waitForIdle(page);
-        await page.waitForTimeout(1400);
+        await pointAt(page, page.locator(SEL.views.kanbanCard).first(), 1500, WIDE_VIEWPORT.height);
 
         cue('Open Calendar View — events and due dates synced live in dark mode');
         const calLink = page.locator('#views-tree a.view-leaf', { hasText: 'Calendar View' }).first();
         if (await calLink.isVisible()) {
-          await smoothClick(page, calLink, 220, WIDE_VIEWPORT.height);
+          await smoothClick(page, calLink, 320, WIDE_VIEWPORT.height);
           await page.waitForSelector(SEL.views.calendar, { timeout: 15000 });
           await waitForIdle(page);
-          await page.waitForTimeout(1400);
+          await page.waitForTimeout(1800);
         }
 
         cue('Open Graph View — crisp halo labels, Explorer colors, and Force-Directed layout');
         const graphLink = page.locator('#views-tree a.view-leaf', { hasText: 'Graph View' }).first();
-        await smoothClick(page, graphLink, 220, WIDE_VIEWPORT.height);
+        await smoothClick(page, graphLink, 320, WIDE_VIEWPORT.height);
         await page.waitForSelector(SEL.views.graph, { timeout: 15000 });
         await waitForIdle(page);
-        await page.waitForTimeout(800);
+        await page.waitForTimeout(900);
 
         await closeLeftPane(page);
 
@@ -814,30 +906,30 @@ test.describe('Walkthrough real media capture', () => {
         if (await typeSelect.isVisible()) {
           await typeSelect.selectOption(TYPES.Task).catch(() => {});
           await waitForIdle(page);
-          await page.waitForTimeout(800);
+          await page.waitForTimeout(900);
         }
 
         const layoutPicker = page.locator('#layout-picker').first();
         if (await layoutPicker.isVisible()) {
-          await smoothClick(page, layoutPicker, 160, WIDE_VIEWPORT.height);
+          await smoothClick(page, layoutPicker, 240, WIDE_VIEWPORT.height);
           await layoutPicker.selectOption('fcose');
-          await page.waitForTimeout(1000);
+          await page.waitForTimeout(1100);
         }
 
         const iconsBtn = page.locator('#graph-icon-toggle').first();
         if (await iconsBtn.isVisible()) {
-          await smoothClick(page, iconsBtn, 160, WIDE_VIEWPORT.height);
-          await page.waitForTimeout(450);
+          await smoothClick(page, iconsBtn, 240, WIDE_VIEWPORT.height);
+          await page.waitForTimeout(600);
         }
 
         const fitBtn = page.locator('button', { hasText: 'Fit' }).first();
         if (await fitBtn.isVisible()) {
-          await smoothClick(page, fitBtn, 150, WIDE_VIEWPORT.height);
-          await page.waitForTimeout(700);
+          await smoothClick(page, fitBtn, 220, WIDE_VIEWPORT.height);
+          await page.waitForTimeout(900);
         }
 
         await capturePoster();
-        await page.waitForTimeout(800);
+        await page.waitForTimeout(1000);
       },
       { viewport: WIDE_VIEWPORT },
     );
@@ -867,6 +959,7 @@ test.describe('Walkthrough real media capture', () => {
       'alice-5',
       async (page) => {
         await closeLeftPane(page);
+        await clampOpenSidebars(page, 0, 23);
         await openObjectTab(page, overdueTaskIri, 'Fix validation edge case');
         await waitForIdle(page);
         const lintDetails = page.locator('details[data-panel-name="lint"]');
@@ -878,31 +971,27 @@ test.describe('Walkthrough real media capture', () => {
           undefined,
           { timeout: 25000 },
         );
-        await page.waitForTimeout(400);
+        await page.waitForTimeout(550);
       },
       async (page, { capturePoster, cue }) => {
         const tab = page.locator(`.object-tab[data-object-iri="${overdueTaskIri}"]`).first();
         cue('The right-pane Lint panel flags an overdue task — assistive, never blocking');
         const lintContent = page.locator('#lint-content');
-        const box = await lintContent.boundingBox();
-        if (box) {
-          await page.mouse.move(box.x + box.width / 2, box.y + 48, { steps: 14 });
-        }
-        await page.waitForTimeout(1400);
+        await pointAt(page, lintContent, 1700);
         await capturePoster();
 
         cue('Click Edit Properties to open the slide-over Properties sheet');
         const editPropsBtn = tab.locator('[data-testid="edit-properties-btn"]').first();
-        await smoothClick(page, editPropsBtn, 220);
+        await smoothClick(page, editPropsBtn, 360);
         const sheet = tab.locator('[data-testid="properties-sheet"].is-open');
         await expect(sheet).toBeVisible({ timeout: 10000 });
-        await page.waitForTimeout(350);
+        await page.waitForTimeout(650);
 
         cue('Change Task Status from "todo" to "done"');
         const statusSelect = sheet.locator('select[name*="taskStatus"]').first();
-        await smoothClick(page, statusSelect, 200);
+        await smoothClick(page, statusSelect, 300);
         await statusSelect.selectOption('done');
-        await page.waitForTimeout(400);
+        await page.waitForTimeout(650);
 
         cue('Click Save — SHACL re-validates automatically in the background');
         const saveBtn = sheet.locator('[data-testid="properties-save-btn"]').first();
@@ -911,7 +1000,7 @@ test.describe('Walkthrough real media capture', () => {
             (r) => r.url().includes('/save') && r.request().method() === 'POST',
             { timeout: 10000 },
           ),
-          smoothClick(page, saveBtn, 220),
+          smoothClick(page, saveBtn, 340),
         ]);
         await waitForIdle(page);
 
@@ -939,11 +1028,7 @@ test.describe('Walkthrough real media capture', () => {
         expect(finalLint).toContain('All validations pass');
 
         cue('All validations pass — the overdue warning clears automatically');
-        const lintBoxAfter = await lintContent.boundingBox();
-        if (lintBoxAfter) {
-          await page.mouse.move(lintBoxAfter.x + lintBoxAfter.width / 2, lintBoxAfter.y + 48, { steps: 14 });
-        }
-        await page.waitForTimeout(1600);
+        await pointAt(page, lintContent, 1900);
       },
     );
   });
@@ -963,46 +1048,49 @@ test.describe('Walkthrough real media capture', () => {
         await closeRightPane(page);
         await openObjectTab(page, overdueTaskIri, 'Fix validation edge case');
         await waitForIdle(page);
-        await page.waitForTimeout(350);
+        await page.waitForTimeout(500);
       },
       async (page, { capturePoster, cue }) => {
         const tab = page.locator(`.object-tab[data-object-iri="${overdueTaskIri}"]`).first();
         cue('Click History on any object to inspect its chronological change timeline');
         const historyBtn = tab.locator('[data-testid="object-history-btn"]').first();
-        await smoothClick(page, historyBtn, 240);
+        await smoothClick(page, historyBtn, 360);
         const historySheet = tab.locator('[data-testid="history-sheet"].is-open');
         await expect(historySheet).toBeVisible({ timeout: 10000 });
         await expect(historySheet.locator('[data-testid="object-history-list"]')).toBeVisible({
           timeout: 10000,
         });
-        await page.waitForTimeout(1300);
+        await page.waitForTimeout(900);
 
         cue('Every property and body diff is attributed and reversible with one-click Restore');
+        const firstDiff = historySheet.locator('[data-testid="history-property-diff"]').first();
+        await pointAt(page, firstDiff, 1300);
+        const firstRestore = historySheet.locator('[data-testid="history-restore-btn"]').first();
+        await pointAt(page, firstRestore, 900);
         await capturePoster();
-        await page.waitForTimeout(1100);
 
-        // Close History sheet and also reveal the workspace-wide Event Log
         const closeHistBtn = historySheet.locator('[data-testid="history-close-btn"]').first();
         if (await closeHistBtn.isVisible()) {
-          await smoothClick(page, closeHistBtn, 180);
-          await page.waitForTimeout(300);
+          await smoothClick(page, closeHistBtn, 260);
+          await page.waitForTimeout(450);
         }
 
         cue('Or open the global Event Log to audit and diff every change across the graph');
         await page.evaluate(() => (window as any).SemPKM.toggleBottomPanel());
         await waitForIdle(page);
-        await page.waitForTimeout(450);
+        await page.waitForTimeout(600);
 
         const eventTab = page.locator('.panel-tab[data-panel="event-log"]');
-        await smoothClick(page, eventTab, 180);
+        await smoothClick(page, eventTab, 280);
         await page.waitForSelector('.event-row-wrapper', { timeout: 10000 });
-        await page.waitForTimeout(550);
+        await page.waitForTimeout(800);
 
         const diffBtn = page.locator('.event-btn-diff:not(:disabled)').first();
         if (await diffBtn.isVisible()) {
-          await smoothClick(page, diffBtn, 220);
-          await page.waitForSelector('.event-diff-panel', { timeout: 10000 });
-          await page.waitForTimeout(1000);
+          await smoothClick(page, diffBtn, 320);
+          const diffPanel = page.locator('.event-diff-panel').first();
+          await expect(diffPanel).toBeVisible({ timeout: 10000 });
+          await pointAt(page, diffPanel, 1500);
         }
       },
     );
@@ -1038,7 +1126,6 @@ test.describe('Walkthrough real media capture', () => {
     ownerSessionToken,
     ownerRequest,
   }) => {
-    // Clean any prior Cepeda paper from an earlier capture run so DOI auto-link targets the fresh paper
     const dupResp = await ownerRequest.post(`${BASE_URL}/api/sparql`, {
       data: {
         query: `SELECT ?p WHERE { ?p <${RES_NS}title> "Spacing Effects in Learning" }`,
@@ -1064,26 +1151,27 @@ test.describe('Walkthrough real media capture', () => {
         await expect(page.locator('[data-testid="workspace-home-content"]')).toBeVisible({
           timeout: 15000,
         });
-        await page.waitForTimeout(350);
+        await page.waitForTimeout(500);
       },
       async (page, { capturePoster, cue }) => {
         cue('Press Alt+K and launch Import Paper (DOI / arXiv / PDF)');
         await page.keyboard.press('Alt+k');
         const cmdInput = page.locator('.sempkm-cmdp-input');
         await expect(cmdInput).toBeVisible({ timeout: 5000 });
-        await smoothType(page, cmdInput, 'Import Paper', 30);
+        await page.waitForTimeout(450);
+        await smoothType(page, cmdInput, 'Import Paper', 36);
         const cmdItem = page.locator('.sempkm-cmdp-item[data-id="research-import-paper"]');
         await expect(cmdItem).toBeVisible({ timeout: 5000 });
-        await page.waitForTimeout(400);
+        await page.waitForTimeout(650);
         await cmdInput.press('Enter');
 
         const dialog = page.locator('[data-testid="research-import-dialog"]');
         await expect(dialog).toBeVisible({ timeout: 10000 });
-        await page.waitForTimeout(450);
+        await page.waitForTimeout(750);
 
         cue('Drop a PDF (or paste a DOI / arXiv ID) — SemPKM extracts metadata and full text');
-        await smoothClick(page, dialog.locator('[data-testid="res-tab-pdf"]'), 200);
-        await page.waitForTimeout(250);
+        await smoothClick(page, dialog.locator('[data-testid="res-tab-pdf"]'), 340);
+        await page.waitForTimeout(450);
 
         const [previewResp] = await Promise.all([
           page.waitForResponse(
@@ -1098,17 +1186,15 @@ test.describe('Walkthrough real media capture', () => {
         ]);
         expect(previewResp.ok()).toBeTruthy();
 
-        await expect(dialog.locator('[data-testid="res-import-title-input"]')).toHaveValue(
-          'Spacing Effects in Learning',
-          { timeout: 10000 },
-        );
+        const titleField = dialog.locator('[data-testid="res-import-title-input"]');
+        await expect(titleField).toHaveValue('Spacing Effects in Learning', { timeout: 10000 });
+        await pointAt(page, titleField, 900);
 
-        // Fill Venue cleanly so every citation field shines
         const venueInput = dialog.locator('[data-testid="res-import-venue-input"], input[name="venue"]').first();
         if (await venueInput.isVisible()) {
-          await smoothType(page, venueInput, 'Psychological Science', 20);
+          await smoothType(page, venueInput, 'Psychological Science', 28);
         }
-        await page.waitForTimeout(450);
+        await page.waitForTimeout(750);
         await capturePoster();
 
         cue('Click Import Paper — saved as a typed res:Paper with its PDF attached');
@@ -1120,7 +1206,7 @@ test.describe('Walkthrough real media capture', () => {
               r.request().method() === 'POST',
             { timeout: 15000 },
           ),
-          smoothClick(page, dialog.locator('[data-testid="res-import-submit-btn"]'), 220),
+          smoothClick(page, dialog.locator('[data-testid="res-import-submit-btn"]'), 360),
         ]);
         expect(importResp.status()).toBe(201);
         const importJson = await importResp.json();
@@ -1130,7 +1216,11 @@ test.describe('Walkthrough real media capture', () => {
           timeout: 10000,
         });
         await waitForIdle(page);
-        await page.waitForTimeout(1000);
+        await pointAt(
+          page,
+          page.locator(`.object-tab[data-object-iri="${mayaPaperIri}"] [data-testid="paper-reader-toggle"]`),
+          1100,
+        );
       },
     );
 
@@ -1145,7 +1235,7 @@ test.describe('Walkthrough real media capture', () => {
           updated: '2026-11-20T14:20:00+00:00',
           user: 'acct:maya@hypothes.is',
           uri: MAYA_DOI,
-          text: 'Optimal review gaps scale to 10–20% of the desired retention interval.',
+          text: 'Study gap of 10–20% of the retention interval maximizes recall across all 4 intervals.',
           tags: ['spacing-effect', 'memory'],
           group: '__world__',
           document: { title: ['Spacing Effects in Learning'] },
@@ -1171,8 +1261,8 @@ test.describe('Walkthrough real media capture', () => {
     expect(syncResp.ok()).toBeTruthy();
   });
 
-  // ── Maya Scene 2: Split-Pane Paper Reader + Hypothes.is Promotion + Refuting Evidence ─
-  test('maya-2 — Split-Pane Paper Reader, Hypothes.is promotion & evidence extraction', async ({
+  // ── Maya Scene 2: Split-Pane Paper Reader -> PDF -> Explicit Claim Creation -> Refuting Evidence -> Annotations ─
+  test('maya-2 — Split-Pane Paper Reader, explicit Claim creation & evidence extraction', async ({
     browser,
     ownerSessionToken,
     ownerRequest,
@@ -1193,157 +1283,235 @@ test.describe('Walkthrough real media capture', () => {
       ownerSessionToken,
       'maya-2',
       async (page) => {
+        // Zero workspace sidebars so the Split-Pane Paper Reader fills 100% of 1440x900
         await closeLeftPane(page);
         await closeRightPane(page);
         await openObjectTab(page, mayaPaperIri, 'Spacing Effects in Learning');
         await waitForIdle(page);
-        await page.waitForTimeout(400);
+        await page.waitForTimeout(550);
       },
       async (page, { capturePoster, cue }) => {
         const paperTab = page.locator(`.object-tab[data-object-iri="${mayaPaperIri}"]`).first();
-        cue('Click Paper Reader to read the paper side-by-side with structured extraction');
+        cue('Click Paper Reader to open the paper alongside structured Claim & Evidence extraction');
         await Promise.all([
           page.waitForResponse(
             (r) => r.url().includes('/browser/research/reader') && r.request().method() === 'GET',
             { timeout: 10000 },
           ),
-          smoothClick(page, paperTab.locator('[data-testid="paper-reader-toggle"]'), 220, WIDE_VIEWPORT.height),
+          smoothClick(page, paperTab.locator('[data-testid="paper-reader-toggle"]'), 360, WIDE_VIEWPORT.height),
         ]);
 
         const split = paperTab.locator('[data-testid="paper-reader-split"]');
         await expect(split).toBeVisible({ timeout: 10000 });
-        await page.waitForTimeout(600);
+        await page.waitForTimeout(850);
 
-        // Briefly toggle PDF view so viewers see the real embedded PDF, then back to Text
-        cue('Switch between extracted full text and the embedded PDF inside the left pane');
-        await smoothClick(page, split.locator('[data-testid="reader-subview-pdf"]'), 200, WIDE_VIEWPORT.height);
-        await expect(split.locator('[data-testid="reader-pdf-frame"]')).toBeVisible();
-        await page.waitForTimeout(1000);
-        await smoothClick(page, split.locator('[data-testid="reader-subview-text"]'), 180, WIDE_VIEWPORT.height);
+        cue('Toggle PDF to read the original embedded paper right inside your workspace');
+        await smoothClick(page, split.locator('[data-testid="reader-subview-pdf"]'), 320, WIDE_VIEWPORT.height);
+        const pdfFrame = split.locator('[data-testid="reader-pdf-frame"]');
+        await expect(pdfFrame).toBeVisible();
+        await pointAt(page, pdfFrame, 1500, WIDE_VIEWPORT.height);
+
+        await smoothClick(page, split.locator('[data-testid="reader-subview-text"]'), 280, WIDE_VIEWPORT.height);
+        await page.waitForTimeout(650);
+
+        // Explicitly create a Claim on the Extract Claim tab so viewers clearly see Claim creation!
+        cue('On Extract Claim, write the claim statement, set confidence, and attach a supporting quote');
+        await pointAt(page, split.locator('[data-testid="extract-tab-claim"]'), 700, WIDE_VIEWPORT.height);
+        await smoothType(
+          page,
+          split.locator('[data-testid="claim-statement-input"]'),
+          'Optimal review gaps scale to 10–20% of the retention interval.',
+          24,
+          WIDE_VIEWPORT.height,
+        );
+        await page.waitForTimeout(300);
+
+        const confSelect = split.locator('[data-testid="claim-confidence-select"]');
+        await smoothClick(page, confSelect, 260, WIDE_VIEWPORT.height);
+        await confSelect.selectOption('supported');
+        await page.waitForTimeout(350);
+
+        await smoothType(
+          page,
+          split.locator('[data-testid="claim-rationale-input"]'),
+          '1,354-subject experiment across 26 lag/retention-interval combinations.',
+          20,
+          WIDE_VIEWPORT.height,
+        );
+        await page.waitForTimeout(300);
+
+        await smoothClick(page, split.locator('.res-inline-evidence-details summary'), 280, WIDE_VIEWPORT.height);
+        await page.waitForTimeout(350);
+        await smoothType(
+          page,
+          split.locator('[data-testid="claim-quote-input"]'),
+          'Final-test accuracy peaked when the study gap was 10% to 20% of the retention interval.',
+          18,
+          WIDE_VIEWPORT.height,
+        );
+        await page.waitForTimeout(650);
+
+        cue('Click Extract Claim — creates a typed Claim and linked Supporting Evidence in one step');
+        const [claimResp] = await Promise.all([
+          page.waitForResponse(
+            (r) => r.url().includes('/browser/research/claims') && r.request().method() === 'POST',
+            { timeout: 10000 },
+          ),
+          smoothClick(page, split.locator('[data-testid="submit-claim-btn"]'), 360, WIDE_VIEWPORT.height),
+        ]);
+        expect(claimResp.status()).toBe(201);
+        const claimJson = await claimResp.json();
+        mayaClaimIri = claimJson.claimIri as string;
+        mayaSupportEvIri = claimJson.evidenceIri as string;
+
+        const claimCard = split.locator('[data-testid="reader-claim-card"]').first();
+        await expect(claimCard).toBeVisible({ timeout: 10000 });
+        await pointAt(page, claimCard, 1700, WIDE_VIEWPORT.height);
+
+        cue('Switch to Add Evidence to log Refuting Evidence with polarity and section citation');
+        await smoothClick(page, split.locator('[data-testid="extract-tab-evidence"]'), 320, WIDE_VIEWPORT.height);
         await page.waitForTimeout(450);
-
-        // Open Annotations tab showing the synced Hypothes.is highlight & promote with 1 click
-        cue('Open Annotations — synced Hypothes.is highlights auto-link by DOI');
-        const annTab = split.locator('[data-testid="extract-tab-annotations"]');
-        await expect(annTab).toContainText('Annotations (1)', { timeout: 10000 });
-        await smoothClick(page, annTab, 220, WIDE_VIEWPORT.height);
-        const annCard = split.locator('[data-testid="hypothesis-annotation-card"]').first();
-        await expect(annCard).toBeVisible({ timeout: 10000 });
-        await page.waitForTimeout(800);
-
-        cue('One-click Promote to Claim and Evidence — full verbatim quote provenance preserved');
-        const [promClaimResp] = await Promise.all([
-          page.waitForResponse(
-            (r) => r.url().includes('/browser/hypothesis/promote') && r.request().method() === 'POST',
-            { timeout: 10000 },
-          ),
-          smoothClick(page, annCard.locator('[data-testid="promote-to-claim-btn"]'), 220, WIDE_VIEWPORT.height),
-        ]);
-        expect(promClaimResp.status()).toBe(201);
-        const promClaimJson = await promClaimResp.json();
-        mayaClaimIri = promClaimJson.claim_iri as string;
-        await page.waitForTimeout(650);
-
-        const [promEvResp] = await Promise.all([
-          page.waitForResponse(
-            (r) => r.url().includes('/browser/hypothesis/promote') && r.request().method() === 'POST',
-            { timeout: 10000 },
-          ),
-          smoothClick(page, split.locator('[data-testid="promote-to-evidence-btn"]').first(), 220, WIDE_VIEWPORT.height),
-        ]);
-        expect(promEvResp.status()).toBe(201);
-        const promEvJson = await promEvResp.json();
-        mayaSupportEvIri = promEvJson.evidence_iri as string;
-        await page.waitForTimeout(650);
-
-        // Also attach a Refuting Evidence item right beside the paper
-        cue('Record Refuting Evidence with polarity and section citation right beside the prose');
-        await smoothClick(page, split.locator('[data-testid="extract-tab-evidence"]'), 200, WIDE_VIEWPORT.height);
-        await page.waitForTimeout(250);
         await split.locator('[data-testid="evidence-claim-select"]').selectOption(mayaClaimIri);
         await split.locator('[data-testid="evidence-polarity-select"]').selectOption('refutes');
+        await page.waitForTimeout(300);
         await smoothType(
           page,
           split.locator('[data-testid="evidence-description-input"]'),
           'Under 24h retention, fixed daily review matches expanding schedules.',
-          16,
+          20,
           WIDE_VIEWPORT.height,
         );
         await smoothType(
           page,
           split.locator('[data-testid="evidence-source-input"]'),
           'Section 3.2, Table 4',
-          22,
+          26,
           WIDE_VIEWPORT.height,
         );
+        await page.waitForTimeout(450);
 
         const [refEvResp] = await Promise.all([
           page.waitForResponse(
             (r) => r.url().includes('/browser/research/evidence') && r.request().method() === 'POST',
             { timeout: 10000 },
           ),
-          smoothClick(page, split.locator('[data-testid="submit-evidence-btn"]'), 220, WIDE_VIEWPORT.height),
+          smoothClick(page, split.locator('[data-testid="submit-evidence-btn"]'), 340, WIDE_VIEWPORT.height),
         ]);
         expect(refEvResp.status()).toBe(201);
         const refEvJson = await refEvResp.json();
         mayaRefuteEvIri = refEvJson.evidenceIri as string;
 
-        await expect(split.locator('[data-testid="research-claims-list"]')).toContainText('refutes', {
-          timeout: 10000,
-        });
-        await page.waitForTimeout(600);
+        const claimsList = split.locator('[data-testid="research-claims-list"]');
+        await expect(claimsList).toContainText('refutes', { timeout: 10000 });
+        await pointAt(page, claimCard, 1600, WIDE_VIEWPORT.height);
         await capturePoster();
-        await page.waitForTimeout(900);
+
+        // Also highlight synced Hypothes.is annotations tab
+        cue('Or open Annotations to promote synced Hypothes.is web highlights in one click');
+        const annTab = split.locator('[data-testid="extract-tab-annotations"]');
+        if (await annTab.isVisible()) {
+          await smoothClick(page, annTab, 320, WIDE_VIEWPORT.height);
+          const annCard = split.locator('[data-testid="hypothesis-annotation-card"]').first();
+          if (await annCard.isVisible()) {
+            await pointAt(page, annCard, 1600, WIDE_VIEWPORT.height);
+          }
+        }
       },
       { viewport: WIDE_VIEWPORT },
     );
 
-    // Link inverse supportedBy / refutedBy on Maya's claim so EvidenceMapGraphView maps it alongside seed data
+    // Link inverse supportedBy/refutedBy + clean titles & crisp Markdown bodies for Evidence Map & Spatial Canvas
     if (mayaClaimIri && mayaSupportEvIri && mayaRefuteEvIri) {
       await ownerRequest.post(`${BASE_URL}/api/commands`, {
-        data: {
-          command: 'object.patch',
-          params: {
-            iri: mayaClaimIri,
-            properties: {
-              [`${DCTERMS}title`]: 'Optimal gap scales 10–20% of retention',
-              [`${RES_NS}supportedBy`]: mayaSupportEvIri,
-              [`${RES_NS}refutedBy`]: mayaRefuteEvIri,
+        data: [
+          {
+            command: 'object.patch',
+            params: {
+              iri: mayaClaimIri,
+              properties: {
+                [`${DCTERMS}title`]: 'Optimal gap scales 10–20% of retention',
+                [`${RES_NS}supportedBy`]: mayaSupportEvIri,
+                [`${RES_NS}refutedBy`]: mayaRefuteEvIri,
+              },
             },
           },
-        },
-      });
-      await ownerRequest.post(`${BASE_URL}/api/commands`, {
-        data: {
-          command: 'object.patch',
-          params: {
-            iri: mayaSupportEvIri,
-            properties: { [`${DCTERMS}title`]: '1,354-subject peak at 10–20% gap' },
+          {
+            command: 'body.set',
+            params: {
+              iri: mayaClaimIri,
+              body: 'Peak delayed recall occurs when the study gap is **10–20%** of the target retention interval (Cepeda et al., 2008).',
+            },
           },
-        },
-      });
-      await ownerRequest.post(`${BASE_URL}/api/commands`, {
-        data: {
-          command: 'object.patch',
-          params: {
-            iri: mayaRefuteEvIri,
-            properties: { [`${DCTERMS}title`]: '<24h fixed review parity (Table 4)' },
+          {
+            command: 'object.patch',
+            params: {
+              iri: mayaSupportEvIri,
+              properties: { [`${DCTERMS}title`]: '1,354-subject peak at 10–20% gap' },
+            },
           },
-        },
+          {
+            command: 'body.set',
+            params: {
+              iri: mayaSupportEvIri,
+              body: '26 lag/retention-interval combinations tested at 7, 35, 70, and 350 days.',
+            },
+          },
+          {
+            command: 'object.patch',
+            params: {
+              iri: mayaRefuteEvIri,
+              properties: { [`${DCTERMS}title`]: '<24h fixed review parity (Table 4)' },
+            },
+          },
+          {
+            command: 'body.set',
+            params: {
+              iri: mayaRefuteEvIri,
+              body: 'For sub-24h retention tests, fixed daily review matches expanding intervals (Sec. 3.2).',
+            },
+          },
+        ],
       });
     }
   });
 
-  // ── Maya Scene 3: Layered Argument Debate Graph (Paper -> Claim -> Support/Refute) ─
-  test('maya-3 — Layered Argument Debate Graph view', async ({
+  // ── Maya Scene 3: Layered Argument Debate Graph — ZERO sidebars + ZOOM IN on Cepeda cluster ─
+  test('maya-3 — Layered Argument Debate Graph view zoomed into debate cluster', async ({
     browser,
     ownerSessionToken,
+    ownerRequest,
   }) => {
+    if (!mayaPaperIri) {
+      const r = await ownerRequest.post(`${BASE_URL}/api/sparql`, {
+        data: { query: `SELECT ?p WHERE { ?p <${RES_NS}title> "Spacing Effects in Learning" } LIMIT 1` },
+      });
+      if (r.ok()) mayaPaperIri = (await r.json())?.results?.bindings?.[0]?.p?.value || '';
+    }
+    if (!mayaClaimIri) {
+      const r = await ownerRequest.post(`${BASE_URL}/api/sparql`, {
+        data: { query: `SELECT ?c WHERE { ?c <${DCTERMS}title> "Optimal gap scales 10–20% of retention" } LIMIT 1` },
+      });
+      if (r.ok()) mayaClaimIri = (await r.json())?.results?.bindings?.[0]?.c?.value || '';
+    }
+    if (!mayaSupportEvIri) {
+      const r = await ownerRequest.post(`${BASE_URL}/api/sparql`, {
+        data: { query: `SELECT ?e WHERE { ?e <${DCTERMS}title> "1,354-subject peak at 10–20% gap" } LIMIT 1` },
+      });
+      if (r.ok()) mayaSupportEvIri = (await r.json())?.results?.bindings?.[0]?.e?.value || '';
+    }
+    if (!mayaRefuteEvIri) {
+      const r = await ownerRequest.post(`${BASE_URL}/api/sparql`, {
+        data: { query: `SELECT ?e WHERE { ?e <${DCTERMS}title> "<24h fixed review parity (Table 4)" } LIMIT 1` },
+      });
+      if (r.ok()) mayaRefuteEvIri = (await r.json())?.results?.bindings?.[0]?.e?.value || '';
+    }
+
     await recordScene(
       browser,
       ownerSessionToken,
       'maya-3',
       async (page) => {
+        // Collapse BOTH sidebars (0% width) so the debate graph owns 100% of 1440x900
         await closeLeftPane(page);
         await closeRightPane(page);
         await openViewTab(
@@ -1366,40 +1534,70 @@ test.describe('Walkthrough real media capture', () => {
         await page.waitForTimeout(900);
       },
       async (page, { capturePoster, cue }) => {
-        cue('Evidence Map uses Argument Debate layout: Papers → Claims → Support (green) vs Refute (red)');
+        cue('Evidence Map organizes Papers → Claims → Support (emerald) vs Refute (crimson)');
         await expect(page.locator('#layout-picker')).toHaveValue('argument');
-        await expect(page.locator('[data-testid="graph-argument-legend"]')).toBeVisible();
-        await page.waitForTimeout(1100);
+        const legend = page.locator('[data-testid="graph-argument-legend"]');
+        await expect(legend).toBeVisible();
 
         const iconsBtn = page.locator('#graph-icon-toggle').first();
         if (await iconsBtn.isVisible()) {
-          await smoothClick(page, iconsBtn, 180, WIDE_VIEWPORT.height);
-          await page.waitForTimeout(550);
-        }
-
-        const fitBtn = page.locator('button', { hasText: 'Fit' }).first();
-        if (await fitBtn.isVisible()) {
-          await smoothClick(page, fitBtn, 160, WIDE_VIEWPORT.height);
+          await smoothClick(page, iconsBtn, 260, WIDE_VIEWPORT.height);
           await page.waitForTimeout(700);
+        }
+        await pointAt(page, legend, 1200, WIDE_VIEWPORT.height);
+
+        // Smoothly zoom directly into Maya's Cepeda 2008 Paper -> Claim -> Support/Refute cluster
+        cue('Zoom in on Cepeda (2008) to inspect supporting and refuting evidence side-by-side');
+        const targetIds = [mayaPaperIri, mayaClaimIri, mayaSupportEvIri, mayaRefuteEvIri].filter(Boolean);
+        await page.evaluate(
+          (ids) => {
+            const cy = (window as any).SemPKM?._sempkmGraph;
+            if (!cy) return;
+            let eles = cy.collection();
+            ids.forEach((id) => {
+              const found = cy.getElementById(id);
+              if (found && found.length > 0) eles = eles.union(found);
+            });
+            if (eles.length < 2) {
+              // Fallback to the PKM failure cluster
+              eles = cy.elements();
+            } else {
+              eles = eles.union(eles.connectedEdges());
+            }
+            cy.animate(
+              { fit: { eles, padding: 80 } },
+              { duration: 950, easing: 'ease-in-out-cubic' },
+            );
+          },
+          targetIds,
+        );
+        await page.waitForTimeout(1300);
+
+        // Glide cursor over the Claim node in viewport coordinates so viewer sees its details & edges
+        const claimPt = await page.evaluate((claimId) => {
+          const cy = (window as any).SemPKM?._sempkmGraph;
+          if (!cy) return null;
+          const node = claimId ? cy.getElementById(claimId) : cy.nodes().first();
+          if (!node || node.length === 0) return null;
+          const rp = node.renderedPosition();
+          const rect = cy.container().getBoundingClientRect();
+          node.emit('mouseover');
+          return { x: rect.left + rp.x, y: rect.top + rp.y };
+        }, mayaClaimIri);
+
+        if (claimPt) {
+          await page.mouse.move(claimPt.x, claimPt.y, { steps: 22 });
+          await page.waitForTimeout(1200);
         }
 
         await capturePoster();
-
-        cue('Hover any node or zoom in to inspect supporting vs refuting evidence branches');
-        const graphEl = page.locator(SEL.views.graph).first();
-        const box = await graphEl.boundingBox();
-        if (box) {
-          await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.45, { steps: 16 });
-          await page.mouse.wheel(0, -140);
-          await page.waitForTimeout(900);
-        }
-        await page.waitForTimeout(900);
+        await page.waitForTimeout(1200);
       },
       { viewport: WIDE_VIEWPORT },
     );
   });
 
-  // ── Maya Scene 4: Synthesize on Spatial Canvas 2.1 (Sticky + LOD Semantic Zoom) ─
+  // ── Maya Scene 4: Spatial Canvas 2.1 — ZERO sidebars, rich card prose, zoomed in, zero overlap ─
   test('maya-4 — Spatial Canvas 2.1 literature synthesis and semantic zoom', async ({
     browser,
     ownerSessionToken,
@@ -1435,18 +1633,28 @@ test.describe('Walkthrough real media capture', () => {
     const suppNodeIri = mayaSupportEvIri || `${RES_NS}seed-evidence-survey`;
     const refNodeIri = mayaRefuteEvIri || `${RES_NS}seed-evidence-longitudinal`;
 
+    const paperMd =
+      '**Cepeda et al. (2008)**, *Psychological Science*.\n\n1,354-subject study mapping optimal inter-study intervals across 7–350 day retention windows.';
+    const claimMd =
+      'Optimal study lag scales to **10–20% of the target retention interval** across multi-week horizons.';
+    const suppMd =
+      '**Supports:** Peak recall observed at 10–20% lag-to-RI ratio across all 4 retention groups (*n* = 1,354).';
+    const refMd =
+      '**Refutes (boundary):** Under `< 24h` cramming windows, fixed schedules matched adaptive spacing (Table 4).';
+
     const createCanvasResp = await ownerRequest.post(`${BASE_URL}/api/canvas/sessions`, {
       data: {
         name: 'Spacing Effects Synthesis',
         document: {
-          viewport: { x: 40, y: 20, zoom: 0.92 },
+          viewport: { x: 40, y: 20, zoom: 1.0 },
           nodes: [
             {
               id: paperNodeIri,
               uri: paperNodeIri,
               title: 'Spacing Effects in Learning (Cepeda 2008)',
-              x: 420,
-              y: 48,
+              markdown: paperMd,
+              x: 340,
+              y: 32,
               width: 340,
               height: 170,
             },
@@ -1454,28 +1662,31 @@ test.describe('Walkthrough real media capture', () => {
               id: claimNodeIri,
               uri: claimNodeIri,
               title: 'Optimal gap scales 10–20% of retention',
-              x: 420,
-              y: 280,
+              markdown: claimMd,
+              x: 340,
+              y: 264,
               width: 340,
-              height: 160,
+              height: 165,
             },
             {
               id: suppNodeIri,
               uri: suppNodeIri,
               title: '1,354-subject peak at 10–20% gap',
-              x: 110,
-              y: 500,
+              markdown: suppMd,
+              x: 60,
+              y: 492,
               width: 310,
-              height: 150,
+              height: 155,
             },
             {
               id: refNodeIri,
               uri: refNodeIri,
               title: '<24h fixed review parity (Table 4)',
-              x: 760,
-              y: 500,
+              markdown: refMd,
+              x: 650,
+              y: 492,
               width: 310,
-              height: 150,
+              height: 155,
             },
           ],
           edges: [
@@ -1495,6 +1706,7 @@ test.describe('Walkthrough real media capture', () => {
       ownerSessionToken,
       'maya-4',
       async (page) => {
+        // Zero workspace sidebars so the canvas mind-map fills 100% of 1440x900
         await closeLeftPane(page);
         await closeRightPane(page);
         await page.evaluate(
@@ -1507,55 +1719,87 @@ test.describe('Walkthrough real media capture', () => {
           undefined,
           { timeout: 15000 },
         );
-        await page.waitForTimeout(1000);
+        await page.waitForTimeout(1100);
       },
       async (page, { capturePoster, cue }) => {
         cue('Arrange papers, claims, and evidence on Spatial Canvas 2.1 with live RDF edges');
         const fitBtn = page.locator('[data-canvas-op="resetView"]').first();
         if (await fitBtn.isVisible()) {
-          await smoothClick(page, fitBtn, 200, WIDE_VIEWPORT.height);
-          await page.waitForTimeout(700);
+          await smoothClick(page, fitBtn, 280, WIDE_VIEWPORT.height);
+          await page.waitForTimeout(950);
         }
+
+        // Point smoothly across the Paper -> Claim -> Support/Refute structure
+        const firstNode = page.locator('.spatial-node').first();
+        await pointAt(page, firstNode, 900, WIDE_VIEWPORT.height);
 
         cue('Drop a 1-click yellow Sticky Note to capture a synthesis insight before promoting to RDF');
         const stickyBtn = page.locator('[data-canvas-op="createSticky"]').first();
-        await smoothClick(page, stickyBtn, 220, WIDE_VIEWPORT.height);
-        await page.waitForTimeout(450);
+        await smoothClick(page, stickyBtn, 320, WIDE_VIEWPORT.height);
+        await page.waitForTimeout(600);
 
-        const stickyTitleInput = page.locator('.spatial-node-inline-title, .spatial-node input[type="text"]').last();
+        const stickyTitleInput = page.locator('.spatial-node.is-editing .spatial-node-title-editor').last();
         if (await stickyTitleInput.isVisible()) {
-          await smoothType(page, stickyTitleInput, 'Synthesis Insight', 22, WIDE_VIEWPORT.height);
+          await smoothType(page, stickyTitleInput, 'Synthesis Insight', 28, WIDE_VIEWPORT.height);
         }
-        const stickyTextarea = page.locator('.spatial-node textarea').last();
+        const stickyTextarea = page.locator('.spatial-node.is-editing .spatial-node-editor').last();
         if (await stickyTextarea.isVisible()) {
           await smoothType(
             page,
             stickyTextarea,
             'Next experiment: test 15% lag ratio on technical diagrams vs. prose.',
-            16,
+            20,
             WIDE_VIEWPORT.height,
           );
         }
-        const stickySaveBtn = page.locator('.spatial-node button', { hasText: 'Save' }).last();
+        const stickySaveBtn = page.locator('.spatial-node.is-editing .spatial-node-editor-save').last();
         if (await stickySaveBtn.isVisible()) {
-          await smoothClick(page, stickySaveBtn, 180, WIDE_VIEWPORT.height);
-          await page.waitForTimeout(450);
+          await smoothClick(page, stickySaveBtn, 300, WIDE_VIEWPORT.height);
+          await page.waitForTimeout(550);
+        }
+
+        // Move the sticky cleanly to the upper-right beside Paper (GPU translate3d, well clear of bottom-right minimap!)
+        await page.evaluate(() => {
+          const inst = (window as any).SemPKMCanvas?.getActiveInstance?.();
+          if (!inst || !inst.state || !Array.isArray(inst.state.nodes)) return;
+          const sticky = [...inst.state.nodes].reverse().find((n: any) => n.nodeType === 'sticky' || n.storage === 'ephemeral');
+          if (sticky) {
+            sticky.x = 730;
+            sticky.y = 32;
+            sticky.width = 290;
+            sticky.height = 170;
+            const domNode = document.querySelector(`.spatial-node[data-node-id="${sticky.id}"]`) as HTMLElement | null;
+            if (domNode) {
+              domNode.style.left = '';
+              domNode.style.top = '';
+              domNode.style.transform = `translate3d(${sticky.x}px, ${sticky.y}px, 0)`;
+              domNode.style.width = `${sticky.width}px`;
+              domNode.style.height = `${sticky.height}px`;
+            }
+            if (typeof inst.fitView === 'function') inst.fitView();
+            if (typeof inst.save === 'function') inst.save();
+          }
+        });
+        await page.waitForTimeout(450);
+        if (await fitBtn.isVisible()) {
+          await smoothClick(page, fitBtn, 220, WIDE_VIEWPORT.height);
+          await page.waitForTimeout(850);
         }
 
         await capturePoster();
 
-        cue('Switch Macro / Meso / Micro semantic zoom — cards adapt from overview pills to full prose');
+        cue('Switch Macro / Micro / Meso semantic zoom — cards adapt from overview pills to full prose');
         const macroBtn = page.locator('[data-canvas-op="setLodTier"][data-lod-tier="macro"]').first();
-        await smoothClick(page, macroBtn, 220, WIDE_VIEWPORT.height);
-        await page.waitForTimeout(1000);
+        await smoothClick(page, macroBtn, 320, WIDE_VIEWPORT.height);
+        await page.waitForTimeout(1400);
 
         const microBtn = page.locator('[data-canvas-op="setLodTier"][data-lod-tier="micro"]').first();
-        await smoothClick(page, microBtn, 220, WIDE_VIEWPORT.height);
-        await page.waitForTimeout(1000);
+        await smoothClick(page, microBtn, 320, WIDE_VIEWPORT.height);
+        await page.waitForTimeout(1500);
 
         const mesoBtn = page.locator('[data-canvas-op="setLodTier"][data-lod-tier="meso"]').first();
-        await smoothClick(page, mesoBtn, 220, WIDE_VIEWPORT.height);
-        await page.waitForTimeout(800);
+        await smoothClick(page, mesoBtn, 320, WIDE_VIEWPORT.height);
+        await page.waitForTimeout(1200);
       },
       { viewport: WIDE_VIEWPORT },
     );
@@ -1596,36 +1840,38 @@ test.describe('Walkthrough real media capture', () => {
         if (await maxBtn.isVisible()) {
           await maxBtn.click();
         }
-        await page.waitForTimeout(500);
+        await page.waitForTimeout(600);
       },
       async (page, { capturePoster, cue }) => {
         cue('Query every contested claim alongside its source Paper and refuting Evidence');
         const cmContent = page.locator('#panel-sparql .cm-content').first();
-        await smoothClick(page, cmContent, 200);
+        await smoothClick(page, cmContent, 300, WIDE_VIEWPORT.height);
         await page.keyboard.press('Control+a');
         await page.keyboard.press('Backspace');
         for (const line of sparqlQuery.split('\n')) {
           await page.keyboard.insertText(line);
-          await page.waitForTimeout(220);
+          await page.waitForTimeout(320);
           await page.keyboard.press('Enter');
         }
         await page.keyboard.press('Backspace');
-        await page.waitForTimeout(350);
+        await page.waitForTimeout(650);
 
         cue('Click Run — results arrive as clickable Claim, Paper, and Evidence chips');
         const runBtn = page.locator('#sparql-run-btn').first();
-        await smoothClick(page, runBtn, 250, WIDE_VIEWPORT.height);
+        await smoothClick(page, runBtn, 340, WIDE_VIEWPORT.height);
         await waitForIdle(page);
-        await page.waitForTimeout(1600);
+        await page.waitForTimeout(1200);
+
+        const resultChip = page.locator('#panel-sparql .sparql-iri-pill, #panel-sparql td a').first();
+        await pointAt(page, resultChip, 1500, WIDE_VIEWPORT.height);
 
         await capturePoster();
-        await page.waitForTimeout(800);
       },
       { viewport: WIDE_VIEWPORT },
     );
   });
 
-  // ── Maya Scene 6: Collaboration & Federated Shared Graph ─
+  // ── Maya Scene 6: Collaboration & Federated Shared Graph (right sidebar <= 23%) ─
   test('maya-6 — Collaboration panel and Shared Graph creation', async ({
     browser,
     ownerSessionToken,
@@ -1638,25 +1884,13 @@ test.describe('Walkthrough real media capture', () => {
       if (r.ok()) mayaClaimIri = (await r.json())?.results?.bindings?.[0]?.c?.value || '';
     }
 
-    // Leave at most one clean lab-memory shared graph if already created on an earlier run
-    const sgListResp = await ownerRequest.get(`${BASE_URL}/api/federation/shared-graphs`);
-    if (sgListResp.ok()) {
-      const sgList = await sgListResp.json().catch(() => []);
-      const arr = Array.isArray(sgList) ? sgList : sgList?.graphs || [];
-      for (const g of arr) {
-        const gid = g?.id || g?.graph_id;
-        if (gid) {
-          await ownerRequest.delete(`${BASE_URL}/api/federation/shared-graphs/${encodeURIComponent(gid)}`).catch(() => {});
-        }
-      }
-    }
-
     await recordScene(
       browser,
       ownerSessionToken,
       'maya-6',
       async (page) => {
         await closeLeftPane(page);
+        await clampOpenSidebars(page, 0, 23);
         if (mayaClaimIri) {
           await openObjectTab(page, mayaClaimIri, 'Optimal gap scales 10–20%');
           await waitForIdle(page);
@@ -1668,42 +1902,42 @@ test.describe('Walkthrough real media capture', () => {
           });
         });
         await page.waitForSelector('#collab-content .collab-action-btn', { timeout: 10000 });
-        await page.waitForTimeout(600);
+        await page.waitForTimeout(700);
       },
       async (page, { capturePoster, cue }) => {
         const existingCard = page.locator('.shared-graph-card').first();
         if (!(await existingCard.isVisible())) {
           cue('Click + in the Collaboration panel to create a federated Shared Graph');
           const plusBtn = page.locator('#collab-content .collab-action-btn').first();
-          await smoothClick(page, plusBtn, 250);
+          await smoothClick(page, plusBtn, 340);
           await page.waitForSelector('#create-shared-graph-form', { state: 'visible', timeout: 8000 });
+          await page.waitForTimeout(450);
 
           const nameInput = page.locator('#new-graph-name');
-          await smoothType(page, nameInput, 'lab-memory', 34);
+          await smoothType(page, nameInput, 'lab-memory', 38);
 
           const descInput = page.locator('#new-graph-desc');
-          await smoothType(page, descInput, 'Spacing effects & retention claims graph', 18);
-          await page.waitForTimeout(250);
+          await smoothType(page, descInput, 'Spacing effects & retention claims graph', 24);
+          await page.waitForTimeout(550);
 
           const createBtn = page.locator('#create-shared-graph-form button.primary');
-          await smoothClick(page, createBtn, 220);
+          await smoothClick(page, createBtn, 320);
         }
         await page.waitForSelector('.shared-graph-card', { timeout: 10000 });
-        await page.waitForTimeout(600);
+        await page.waitForTimeout(900);
 
         cue('Invite a labmate by handle or WebID to sync signed RDF patches');
         const inviteBtn = page.locator('.shared-graph-card button', { hasText: 'Invite' }).first();
         if (await inviteBtn.isVisible()) {
-          await smoothClick(page, inviteBtn, 240);
+          await smoothClick(page, inviteBtn, 340);
           const handleInput = page.locator('.shared-graph-card .invite-input').first();
           if (await handleInput.isVisible()) {
-            await smoothType(page, handleInput, 'priya@lab.university.edu', 22);
+            await smoothType(page, handleInput, 'priya@lab.university.edu', 28);
           }
         }
-        await page.waitForTimeout(450);
+        await page.waitForTimeout(900);
 
         await capturePoster();
-        await page.waitForTimeout(900);
       },
     );
   });
