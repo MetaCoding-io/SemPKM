@@ -1,0 +1,63 @@
+<div class="adaptive-suggestion-strip" id="adaptive-suggestion-strip" data-testid="adaptive-suggestion-strip">
+  {% if suggestion %}
+  <div class="adaptive-suggestion-card adaptive-ai-dashed"
+       data-testid="adaptive-suggestion-card"
+       data-suggestion-id="{{ suggestion.suggestion_id }}"
+       data-proposal-id="{{ suggestion.proposal_id }}"
+       data-label="{{ suggestion.spec.label }}">
+    <div class="adaptive-suggestion-head">
+      <span class="adaptive-suggestion-kicker">Suggestion</span>
+      <span class="adaptive-badge adaptive-badge--ai">AI</span>
+    </div>
+    <p class="adaptive-suggestion-reason">{{ suggestion.reason }}</p>
+    <p class="adaptive-suggestion-headline"><strong>{{ suggestion.headline }}</strong></p>
+    {% if suggestion.plain_language_reading %}
+    <p class="adaptive-suggestion-reading">{{ suggestion.plain_language_reading }}</p>
+    {% endif %}
+    <div class="adaptive-suggestion-actions">
+      <button type="button"
+              class="adaptive-btn adaptive-btn--sm"
+              data-adaptive-action="toggle-why"
+              data-testid="suggestion-why-btn"
+              aria-expanded="false">
+        Why?
+      </button>
+      <button type="button"
+              class="adaptive-btn adaptive-btn--sm adaptive-btn--primary"
+              data-adaptive-action="preview-suggestion"
+              data-proposal-id="{{ suggestion.proposal_id }}"
+              data-label="{{ suggestion.spec.label }}"
+              data-testid="suggestion-preview-btn">
+        Preview
+      </button>
+      <button type="button"
+              class="adaptive-btn adaptive-btn--sm"
+              data-adaptive-action="keep-suggestion"
+              data-proposal-id="{{ suggestion.proposal_id }}"
+              data-suggestion-id="{{ suggestion.suggestion_id }}"
+              data-label="{{ suggestion.spec.label }}"
+              data-testid="suggestion-keep-btn">
+        Keep
+      </button>
+      <button type="button"
+              class="adaptive-btn adaptive-btn--sm adaptive-btn--ghost"
+              data-adaptive-action="dismiss-suggestion"
+              data-suggestion-id="{{ suggestion.suggestion_id }}"
+              data-testid="suggestion-dismiss-btn">
+        Dismiss
+      </button>
+    </div>
+    <div class="adaptive-suggestion-evidence" data-testid="suggestion-evidence" hidden>
+      <div class="adaptive-suggestion-evidence-title">Based on recent activity:</div>
+      <ul class="adaptive-suggestion-evidence-list">
+        {% for ev in suggestion.evidence %}
+        <li data-event-iri="{{ ev.event_iri }}">
+          <span class="adaptive-evidence-ts">{{ ev.timestamp[:16].replace('T', ' ') if ev.timestamp else '' }}</span>
+          <span class="adaptive-evidence-summary">{{ ev.summary }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+  {% endif %}
+</div>

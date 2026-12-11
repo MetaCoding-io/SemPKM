@@ -149,6 +149,7 @@ class OracleResult:
     unknown_classes: list[str] = field(default_factory=list)
     unknown_predicates: list[str] = field(default_factory=list)
     plain_language_reading: str = ""
+    semantic_gaps: list[dict[str, Any]] = field(default_factory=list)
     dry_run_ok: bool | None = None
     dry_run_row_count: int | None = None
     dry_run_error: str | None = None
@@ -164,6 +165,7 @@ class OracleResult:
             "unknown_classes": self.unknown_classes,
             "unknown_predicates": self.unknown_predicates,
             "plain_language_reading": self.plain_language_reading,
+            "semantic_gaps": self.semantic_gaps,
             "dry_run_ok": self.dry_run_ok,
             "dry_run_row_count": self.dry_run_row_count,
             "dry_run_error": self.dry_run_error,
@@ -307,6 +309,17 @@ class _SparqlAnalysis:
     aggregates: list[str] = field(default_factory=list)
     order_by: list[str] = field(default_factory=list)
     limit: int | None = None
+    required_triples: list[tuple[str, str, str]] = field(default_factory=list)
+    optional_triples: list[tuple[str, str, str]] = field(default_factory=list)
+    subject_var: str = "s"
+
+
+def _term_repr(term: Any) -> str:
+    if isinstance(term, Variable):
+        return f"?{term}"
+    if isinstance(term, URIRef):
+        return f"<{term}>"
+    return str(term)
 
 
 def _analyze_algebra(alg: Any, labels: dict[str, str] | None = None) -> _SparqlAnalysis:
@@ -357,10 +370,17 @@ def _analyze_algebra(alg: Any, labels: dict[str, str] | None = None) -> _SparqlA
                 info.projected_vars = [str(v) for v in node_pv]
         elif nname == "BGP":
             for s, p, o in node.get("triples") or []:
+                triple_tup = (_term_repr(s), _term_repr(p), _term_repr(o))
+                if in_optional:
+                    info.optional_triples.append(triple_tup)
+                else:
+                    info.required_triples.append(triple_tup)
                 if isinstance(p, URIRef):
                     if p == RDF.type:
                         if isinstance(o, URIRef):
                             _add_cls(str(o))
+                        if isinstance(s, Variable) and not in_optional:
+                            info.subject_var = str(s)
                     else:
                         p_iri = str(p)
                         _add_pred(p_iri)
@@ -423,6 +443,379 @@ def _analyze_algebra(alg: Any, labels: dict[str, str] | None = None) -> _SparqlA
     info.referenced_classes = classes_seen
     info.referenced_predicates = preds_seen
     return info
+
+
+_CORE_LABEL_PREDICATES: frozenset[str] = frozenset({
+    str(RDF.type),
+    str(RDFS.label),
+    "http://purl.org/dc/terms/title",
+    "http://xmlns.com/foaf/0.1/name",
+    "http://www.w3.org/2004/02/skos/core#prefLabel",
+    "https://schema.org/name",
+    "http://schema.org/name",
+    "urn:sempkm:model:crm:firstName",
+    "urn:sempkm:model:crm:lastName",
+})
+
+
+def _find_matching_brace(text: str, open_idx: int) -> int:
+    """Return index of '}' matching '{' at open_idx, ignoring strings and IRIs."""
+    depth = 0
+    i = open_idx
+    n = len(text)
+    in_quote: str | None = None
+    in_iri = False
+    while i < n:
+        ch = text[i]
+        if in_quote:
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == in_quote:
+                in_quote = None
+        elif in_iri:
+            if ch == ">":
+                in_iri = False
+        else:
+            if ch in ('"', "'"):
+                in_quote = ch
+            elif ch == "<":
+                in_iri = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return i
+        i += 1
+    return -1
+
+
+def _split_top_level_where_items(body: str) -> list[str]:
+    """Split a WHERE body at brace-depth 0 into statements / blocks / clauses."""
+    items: list[str] = []
+    buf: list[str] = []
+    brace_depth = 0
+    paren_depth = 0
+    bracket_depth = 0
+    in_quote: str | None = None
+    in_iri = False
+    i = 0
+    n = len(body)
+
+    def _flush() -> None:
+        chunk = "".join(buf).strip()
+        buf.clear()
+        if chunk:
+            items.append(chunk)
+
+    while i < n:
+        ch = body[i]
+        if in_quote:
+            buf.append(ch)
+            if ch == "\\" and i + 1 < n:
+                i += 1
+                buf.append(body[i])
+            elif ch == in_quote:
+                in_quote = None
+            i += 1
+            continue
+        if in_iri:
+            buf.append(ch)
+            if ch == ">":
+                in_iri = False
+            i += 1
+            continue
+
+        if ch in ('"', "'"):
+            in_quote = ch
+            buf.append(ch)
+        elif ch == "<":
+            in_iri = True
+            buf.append(ch)
+        elif ch == "{":
+            brace_depth += 1
+            buf.append(ch)
+        elif ch == "}":
+            brace_depth = max(0, brace_depth - 1)
+            buf.append(ch)
+            if brace_depth == 0 and paren_depth == 0 and bracket_depth == 0:
+                _flush()
+        elif ch == "(":
+            paren_depth += 1
+            buf.append(ch)
+        elif ch == ")":
+            paren_depth = max(0, paren_depth - 1)
+            buf.append(ch)
+            if brace_depth == 0 and paren_depth == 0 and bracket_depth == 0:
+                cur = "".join(buf).lstrip()
+                if re.match(r"^(FILTER|BIND)\b", cur, re.IGNORECASE):
+                    _flush()
+        elif ch == "[":
+            bracket_depth += 1
+            buf.append(ch)
+        elif ch == "]":
+            bracket_depth = max(0, bracket_depth - 1)
+            buf.append(ch)
+        elif ch == "." and brace_depth == 0 and paren_depth == 0 and bracket_depth == 0:
+            # Check if this dot is part of a decimal literal like 3.14
+            nxt = body[i + 1] if i + 1 < n else ""
+            if nxt.isdigit():
+                buf.append(ch)
+            else:
+                _flush()
+        else:
+            buf.append(ch)
+        i += 1
+
+    _flush()
+    return items
+
+
+def _split_sparql_tokens(text: str, sep: str) -> list[str]:
+    """Split *text* by *sep* outside quotes, <IRIs>, (), and []."""
+    parts: list[str] = []
+    buf: list[str] = []
+    in_quote: str | None = None
+    in_iri = False
+    paren = 0
+    bracket = 0
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if in_quote:
+            buf.append(ch)
+            if ch == "\\" and i + 1 < n:
+                i += 1
+                buf.append(text[i])
+            elif ch == in_quote:
+                in_quote = None
+            i += 1
+            continue
+        if in_iri:
+            buf.append(ch)
+            if ch == ">":
+                in_iri = False
+            i += 1
+            continue
+        if ch in ('"', "'"):
+            in_quote = ch
+            buf.append(ch)
+        elif ch == "<":
+            in_iri = True
+            buf.append(ch)
+        elif ch == "(":
+            paren += 1
+            buf.append(ch)
+        elif ch == ")":
+            paren = max(0, paren - 1)
+            buf.append(ch)
+        elif ch == "[":
+            bracket += 1
+            buf.append(ch)
+        elif ch == "]":
+            bracket = max(0, bracket - 1)
+            buf.append(ch)
+        elif ch == sep and paren == 0 and bracket == 0:
+            part = "".join(buf).strip()
+            if part:
+                parts.append(part)
+            buf.clear()
+        else:
+            buf.append(ch)
+        i += 1
+    tail = "".join(buf).strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _expand_triple_block(stmt: str) -> list[tuple[str, str, str]] | None:
+    """Expand a semicolon/comma triple statement into [(s, p, o), ...], or None."""
+    if re.match(r"^(OPTIONAL|UNION|FILTER|BIND|VALUES|MINUS|GRAPH|SERVICE)\b", stmt, re.IGNORECASE):
+        return None
+    if "{" in stmt or "}" in stmt:
+        return None
+    po_segments = _split_sparql_tokens(stmt, ";")
+    if not po_segments:
+        return None
+
+    first_tokens = _split_sparql_tokens(po_segments[0], " ")
+    # Collapse extra whitespace-split empty segments by re-tokenizing first segment cleanly
+    first_tokens = re.findall(
+        r'<[^<>]*>|"(?:[^"\\]|\\.)*"(?:@[a-zA-Z-]+|\^\^(?:<[^<>]*>|[A-Za-z0-9_:-]+))?|'
+        r"'(?:[^'\\]|\\.)*'(?:@[a-zA-Z-]+|\^\^(?:<[^<>]*>|[A-Za-z0-9_:-]+))?|"
+        r"\?[A-Za-z0-9_]+|\$[A-Za-z0-9_]+|[^\s,;]+",
+        po_segments[0],
+    )
+    if len(first_tokens) < 3:
+        return None
+
+    subj = first_tokens[0]
+    triples: list[tuple[str, str, str]] = []
+    first_pred = first_tokens[1]
+    first_obj_raw = " ".join(first_tokens[2:])
+    for obj in _split_sparql_tokens(first_obj_raw, ","):
+        triples.append((subj, first_pred, obj))
+
+    for seg in po_segments[1:]:
+        seg_tokens = re.findall(
+            r'<[^<>]*>|"(?:[^"\\]|\\.)*"(?:@[a-zA-Z-]+|\^\^(?:<[^<>]*>|[A-Za-z0-9_:-]+))?|'
+            r"'(?:[^'\\]|\\.)*'(?:@[a-zA-Z-]+|\^\^(?:<[^<>]*>|[A-Za-z0-9_:-]+))?|"
+            r"\?[A-Za-z0-9_]+|\$[A-Za-z0-9_]+|[^\s,;]+",
+            seg,
+        )
+        if len(seg_tokens) < 2:
+            return None
+        pred = seg_tokens[0]
+        obj_raw = " ".join(seg_tokens[1:])
+        for obj in _split_sparql_tokens(obj_raw, ","):
+            triples.append((subj, pred, obj))
+
+    return triples
+
+
+def _expand_term_iri(tok: str, prefixes: dict[str, str]) -> str:
+    if tok.startswith("<") and tok.endswith(">"):
+        return tok[1:-1]
+    if tok == "a":
+        return str(RDF.type)
+    if ":" in tok and not tok.startswith(("?", "$", '"', "'")):
+        pfx, local = tok.split(":", 1)
+        if pfx in prefixes:
+            return prefixes[pfx] + local
+    return tok
+
+
+def rewrite_sparql_with_optional(
+    sparql_query: str,
+    *,
+    predicate_iri: str | None = None,
+    target_var: str = "s",
+    prefixes: dict[str, str] | None = None,
+) -> str:
+    """Wrap a required inner-join pattern in OPTIONAL { ... } while keeping query valid."""
+    merged_prefixes = {**COMMON_PREFIXES, **(prefixes or {})}
+    # Extract inline PREFIX declarations from query
+    for m in re.finditer(r"PREFIX\s+([A-Za-z0-9_-]*):\s*<([^>]+)>", sparql_query, re.IGNORECASE):
+        merged_prefixes[m.group(1)] = m.group(2)
+
+    where_match = re.search(r"\bWHERE\s*\{", sparql_query, re.IGNORECASE)
+    if not where_match:
+        return sparql_query
+
+    open_brace = where_match.end() - 1
+    close_brace = _find_matching_brace(sparql_query, open_brace)
+    if close_brace == -1:
+        return sparql_query
+
+    head = sparql_query[:open_brace + 1]
+    body = sparql_query[open_brace + 1:close_brace]
+    tail = sparql_query[close_brace:]
+
+    items = _split_top_level_where_items(body)
+    if not items:
+        return sparql_query
+
+    expanded_items: list[tuple[str, list[tuple[str, str, str]] | None]] = [
+        (it, _expand_triple_block(it)) for it in items
+    ]
+
+    # Collect all required triples and locate the matching join component
+    all_req_triples: list[tuple[int, tuple[str, str, str]]] = []
+    for idx, (_raw, tris) in enumerate(expanded_items):
+        if tris:
+            for t in tris:
+                all_req_triples.append((idx, t))
+
+    target_subj = f"?{target_var}"
+    seed_triples: list[tuple[str, str, str]] = []
+    for _idx, (s, p, o) in all_req_triples:
+        p_exp = _expand_term_iri(p, merged_prefixes)
+        if predicate_iri:
+            if p_exp == predicate_iri:
+                seed_triples.append((s, p, o))
+        else:
+            if p_exp != str(RDF.type) and p_exp not in _CORE_LABEL_PREDICATES:
+                seed_triples.append((s, p, o))
+                break
+
+    if not seed_triples:
+        return sparql_query
+
+    optional_set: set[tuple[str, str, str]] = set(seed_triples)
+    # Expand connected join variables (except target_subj) across required triples
+    join_vars: set[str] = set()
+    for s, _p, o in seed_triples:
+        if s.startswith("?") and s != target_subj:
+            join_vars.add(s)
+        if o.startswith("?") and o != target_subj:
+            # Include forward-linked triples if o is subject of another triple
+            if any(ts == o for _, (ts, _, _) in all_req_triples):
+                join_vars.add(o)
+
+    changed = True
+    while changed:
+        changed = False
+        for _idx, t in all_req_triples:
+            if t in optional_set:
+                continue
+            s, _p, o = t
+            if s in join_vars:
+                optional_set.add(t)
+                changed = True
+                if o.startswith("?") and o != target_subj:
+                    if any(ts == o for _, (ts, _, _) in all_req_triples):
+                        join_vars.add(o)
+
+    outer_parts: list[str] = []
+    optional_parts: list[str] = []
+    outer_vars: set[str] = {target_subj}
+    opt_only_vars: set[str] = set()
+
+    for raw, tris in expanded_items:
+        if tris is None:
+            continue
+        for t in tris:
+            if t in optional_set:
+                for tok in (t[0], t[2]):
+                    if tok.startswith("?"):
+                        opt_only_vars.add(tok)
+            else:
+                for tok in (t[0], t[2]):
+                    if tok.startswith("?"):
+                        outer_vars.add(tok)
+
+    opt_only_vars -= outer_vars
+
+    for raw, tris in expanded_items:
+        if tris is None:
+            # Move FILTER(...) referencing variables bound ONLY inside OPTIONAL inside OPTIONAL
+            if re.match(r"^FILTER\b", raw, re.IGNORECASE) and opt_only_vars:
+                fvars = set(re.findall(r"\?[A-Za-z0-9_]+", raw))
+                if fvars and (fvars & opt_only_vars):
+                    optional_parts.append(f"  {raw}")
+                    continue
+            outer_parts.append(raw)
+        else:
+            kept = [t for t in tris if t not in optional_set]
+            moved = [t for t in tris if t in optional_set]
+            for s, p, o in kept:
+                outer_parts.append(f"{s} {p} {o} .")
+            for s, p, o in moved:
+                optional_parts.append(f"  {s} {p} {o} .")
+
+    if not optional_parts:
+        return sparql_query
+
+    new_body = "\n  ".join(outer_parts) + "\n  OPTIONAL {\n  " + "\n  ".join(optional_parts) + "\n  }\n"
+    candidate = f"{head}\n  {new_body}{tail}"
+    try:
+        parseQuery(_prepend_missing_prefixes(candidate, merged_prefixes))
+        return candidate
+    except Exception:
+        return sparql_query
 
 
 def generate_plain_language_reading(
@@ -527,6 +920,7 @@ class SpecOracle:
                 ont_graphs = [f"urn:sempkm:model:{mid}:ontology" for mid in model_ids]
                 ont_graphs.extend([GIST_GRAPH, USER_TYPES_GRAPH])
                 shp_graphs = [f"urn:sempkm:model:{mid}:shapes" for mid in model_ids]
+                shp_graphs.append(USER_TYPES_GRAPH)
 
                 if ont_graphs:
                     values = " ".join(f"<{g}>" for g in ont_graphs)
@@ -757,6 +1151,139 @@ class SpecOracle:
 
         return unknown_classes, unknown_predicates
 
+    async def _detect_missing_optional_joins(
+        self,
+        *,
+        sparql_query: str,
+        analysis: _SparqlAnalysis,
+        schema: SchemaContext,
+        target_class: str,
+        issues: list[OracleIssue],
+        probe_counts: bool = False,
+    ) -> list[dict[str, Any]]:
+        """Flag required inner joins that exclude target-class instances with 0 linked values."""
+        gaps: list[dict[str, Any]] = []
+        subj_var = f"?{analysis.subject_var or 's'}"
+        effective_target_class = target_class or (
+            analysis.referenced_classes[0] if analysis.referenced_classes else ""
+        )
+
+        # Group candidate required joins (excluding rdf:type and core label predicates)
+        candidate_preds: list[str] = []
+        for s_tok, p_tok, _o_tok in analysis.required_triples:
+            if not (p_tok.startswith("<") and p_tok.endswith(">")):
+                continue
+            p_iri = p_tok[1:-1]
+            if p_iri == str(RDF.type) or p_iri in _CORE_LABEL_PREDICATES:
+                continue
+            # Prefer joins anchored on a non-primary subject (multi-hop/inverse) or non-label predicates
+            if p_iri not in candidate_preds:
+                # Skip if already present in optional_triples
+                candidate_preds.append(p_iri)
+
+        if not candidate_preds:
+            return gaps
+
+        # Only probe counts if we have a target class and a triplestore client
+        total_count: int | None = None
+        if probe_counts and self._client is not None and effective_target_class:
+            try:
+                cnt_q = (
+                    f"SELECT (COUNT(DISTINCT ?s) AS ?cnt) WHERE {{ "
+                    f"?s a <{effective_target_class}> . }}"
+                )
+                cnt_res = await self._client.query(scope_to_current_graph(cnt_q))
+                bindings = cnt_res.get("results", {}).get("bindings", [])
+                if bindings and "cnt" in bindings[0]:
+                    total_count = int(bindings[0]["cnt"]["value"])
+            except Exception:
+                total_count = None
+
+        # Check up to first 3 candidate join predicates (typically 1 per logical join)
+        seen_rewrites: set[str] = set()
+        for pred_iri in candidate_preds:
+            rewritten = rewrite_sparql_with_optional(
+                sparql_query,
+                predicate_iri=pred_iri,
+                target_var=analysis.subject_var or "s",
+                prefixes=schema.prefixes,
+            )
+            if rewritten == sparql_query or rewritten in seen_rewrites:
+                continue
+
+            excluded_count: int | None = None
+            if total_count is not None and total_count > 0 and self._client is not None:
+                try:
+                    # Count distinct target instances matched by inner-join query
+                    # Replace SELECT ... WHERE with SELECT (COUNT(DISTINCT ?s) AS ?cnt) WHERE
+                    inner_cnt_q = re.sub(
+                        r"SELECT\s+(?:DISTINCT\s+)?.*?\bWHERE\b",
+                        f"SELECT (COUNT(DISTINCT {subj_var}) AS ?cnt) WHERE",
+                        _prepend_missing_prefixes(sparql_query, schema.prefixes),
+                        count=1,
+                        flags=re.IGNORECASE | re.DOTALL,
+                    )
+                    # Strip trailing ORDER BY / LIMIT for accurate count
+                    inner_cnt_q = re.sub(
+                        r"\b(?:ORDER\s+BY|LIMIT|OFFSET)\b.*$",
+                        "",
+                        inner_cnt_q,
+                        flags=re.IGNORECASE | re.DOTALL,
+                    )
+                    inner_res = await self._client.query(scope_to_current_graph(inner_cnt_q))
+                    inner_bindings = inner_res.get("results", {}).get("bindings", [])
+                    if inner_bindings and "cnt" in inner_bindings[0]:
+                        matched = int(inner_bindings[0]["cnt"]["value"])
+                        excluded_count = max(0, total_count - matched)
+                except Exception:
+                    excluded_count = None
+
+            # If live count proved 0 instances are excluded across a non-empty class, skip
+            if excluded_count == 0 and total_count is not None and total_count > 0:
+                continue
+
+            seen_rewrites.add(rewritten)
+            pred_label = schema.labels.get(pred_iri, _humanize_name(_local_name(pred_iri)))
+            cls_label = (
+                schema.labels.get(effective_target_class, _humanize_name(_local_name(effective_target_class)))
+                if effective_target_class
+                else "target"
+            )
+            if excluded_count is not None and excluded_count > 0:
+                msg = (
+                    f"This inner join on {pred_label} excludes {excluded_count} "
+                    f"{cls_label} instance(s) with zero linked values."
+                )
+            else:
+                msg = (
+                    f"Required join on {pred_label} may exclude {cls_label} "
+                    f"instances with no linked values."
+                )
+
+            gap = {
+                "code": "missing_optional_join",
+                "severity": "warning",
+                "message": msg,
+                "predicate": pred_iri,
+                "predicate_label": pred_label,
+                "excluded_count": excluded_count,
+                "action_label": "Include them",
+                "rewritten_sparql": rewritten,
+            }
+            gaps.append(gap)
+            issues.append(
+                OracleIssue(
+                    code="missing_optional_join",
+                    message=msg,
+                    severity="warning",
+                    path="sparql_query",
+                )
+            )
+            # Surface one concise gap per join pass unless distinct non-overlapping joins exist
+            break
+
+        return gaps
+
     async def validate_view_spec(
         self,
         spec: dict[str, Any],
@@ -843,6 +1370,17 @@ class SpecOracle:
                 labels=schema.labels,
             )
 
+        semantic_gaps: list[dict[str, Any]] = []
+        if analysis and analysis.query_form == "SELECT" and not unknown_classes and not unknown_preds:
+            semantic_gaps = await self._detect_missing_optional_joins(
+                sparql_query=sparql_query,
+                analysis=analysis,
+                schema=schema,
+                target_class=target_class,
+                issues=issues,
+                probe_counts=(dry_run or self._client is not None),
+            )
+
         dry_run_ok: bool | None = None
         dry_run_row_count: int | None = None
         dry_run_error: str | None = None
@@ -880,6 +1418,7 @@ class SpecOracle:
             unknown_classes=unknown_classes,
             unknown_predicates=unknown_preds,
             plain_language_reading=reading,
+            semantic_gaps=semantic_gaps,
             dry_run_ok=dry_run_ok,
             dry_run_row_count=dry_run_row_count,
             dry_run_error=dry_run_error,

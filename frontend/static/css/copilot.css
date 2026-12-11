@@ -985,3 +985,193 @@
   flex-shrink: 0;
   stroke: currentColor;
 }
+
+/* ===========================================================================
+   Adaptive View Proposal Cards (Phase 1)
+   =========================================================================== */
+
+.copilot-view-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 5px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  font-size: 0.76rem;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.copilot-view-mode-btn:hover {
+  color: var(--color-text);
+  border-color: var(--color-accent);
+}
+
+.copilot-view-mode-btn.copilot-view-mode-active {
+  background: var(--color-warning-bg);
+  border-color: var(--color-warning-border);
+  color: var(--color-warning-text);
+}
+
+.copilot-view-mode-btn svg {
+  width: 13px;
+  height: 13px;
+  stroke: currentColor;
+}
+
+.copilot-empty-hint {
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+
+.copilot-view-proposal-card {
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 8px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.copilot-view-proposal-dashed {
+  border: 1.5px dashed var(--color-warning-border);
+  background: var(--color-warning-bg);
+}
+
+.copilot-view-proposal-kept {
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-raised);
+}
+
+.copilot-view-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.copilot-view-title {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.copilot-view-badge {
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-warning-border);
+  background: var(--color-surface);
+  color: var(--color-warning-text);
+  white-space: nowrap;
+}
+
+.copilot-view-badge-ok {
+  border-color: var(--color-success-border);
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.copilot-view-badge-err {
+  border-color: var(--color-error-border);
+  background: var(--color-error-bg);
+  color: var(--color-error-text);
+}
+
+.copilot-view-reading {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--color-text);
+  line-height: 1.45;
+}
+
+.copilot-view-meta {
+  font-size: 0.76rem;
+  color: var(--color-text-muted);
+}
+
+.copilot-view-gap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px dashed var(--color-warning-border);
+  background: var(--color-surface);
+  font-size: 0.8rem;
+  color: var(--color-text);
+}
+
+.copilot-view-fallback-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.copilot-view-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.copilot-view-chip {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.copilot-view-chip:hover:not(:disabled) {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.copilot-schema-diff-pre {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--color-surface-recessed);
+  border: 1px solid var(--color-border);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  overflow-x: auto;
+  color: var(--color-text);
+}
+
+.copilot-view-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.copilot-view-refine-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 2px;
+}
+
+.copilot-view-refine-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.78rem;
+}

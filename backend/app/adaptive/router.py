@@ -12,10 +12,15 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.adaptive.benchmark import DEFAULT_BENCHMARK_CORPUS, evaluate_benchmark
 from app.adaptive.oracle import SpecOracle
+from app.adaptive.proposals import ProposalService
 from app.adaptive.provenance import ProvenanceAccessError, ProvenanceService
 from app.adaptive.schemas import (
+    ApproveSchemaDiffRequest,
     BenchmarkEvaluateRequest,
+    CreateProposalRequest,
+    KeepProposalRequest,
     ProvenanceStampRequest,
+    RefineProposalRequest,
     TelemetryIngestRequest,
     ValidateSpecRequest,
 )
@@ -63,6 +68,23 @@ def _get_telemetry(request: Request) -> TelemetryService:
     if svc is not None:
         return svc
     return TelemetryService(request.app.state.async_session_factory)
+
+
+def _get_proposals(request: Request) -> ProposalService:
+    svc = getattr(request.app.state, "proposal_service", None)
+    if svc is not None:
+        return svc
+    return ProposalService(
+        session_factory=getattr(request.app.state, "async_session_factory", None),
+        oracle=_get_oracle(request),
+        provenance_service=_get_provenance(request),
+        telemetry_service=_get_telemetry(request),
+        shapes_service=getattr(request.app.state, "shapes_service", None),
+        ontology_service=getattr(request.app.state, "ontology_service", None),
+        view_spec_service=getattr(request.app.state, "view_spec_service", None),
+        dashboard_service=getattr(request.app.state, "dashboard_service", None),
+        triplestore_client=getattr(request.app.state, "triplestore_client", None),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -355,6 +377,177 @@ async def benchmark_evaluate(
 
 
 # ---------------------------------------------------------------------------
+# 5b. On-Request View Proposals, Honest Fallback & Suggestions (Phase 1)
+# ---------------------------------------------------------------------------
+
+
+@api_router.post("/proposals")
+async def create_adaptive_proposal(
+    request: Request,
+    body: CreateProposalRequest,
+    user: User = Depends(get_current_user_or_api),
+):
+    """Synthesize or validate an on-request ViewSpec proposal (or clarify / refuse)."""
+    svc = _get_proposals(request)
+    explicit_spec = body.spec or body.view
+    try:
+        rec = await svc.create_proposal(
+            user_id=user.id,
+            prompt=body.prompt,
+            spec=explicit_spec,
+            target_class=body.target_class,
+            renderer_type=body.renderer_type,
+            group_by=body.group_by,
+            label=body.label,
+            conversation_id=body.conversation_id,
+            dry_run=body.dry_run,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return JSONResponse(content=rec.to_dict(), status_code=201)
+
+
+@api_router.get("/proposals/{proposal_id}")
+async def get_adaptive_proposal(
+    request: Request,
+    proposal_id: str,
+    user: User = Depends(get_current_user_or_api),
+):
+    """Fetch a tracked adaptive ViewSpec proposal."""
+    svc = _get_proposals(request)
+    try:
+        rec = await svc.get_proposal(proposal_id, user.id)
+    except ProvenanceAccessError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Proposal not found")
+    return JSONResponse(content=rec.to_dict())
+
+
+@api_router.patch("/proposals/{proposal_id}")
+async def refine_adaptive_proposal(
+    request: Request,
+    proposal_id: str,
+    body: RefineProposalRequest,
+    user: User = Depends(get_current_user_or_api),
+):
+    """Iteratively refine a proposal (group by, Include them, renderer, clarify chip)."""
+    svc = _get_proposals(request)
+    try:
+        rec = await svc.refine_proposal(
+            proposal_id=proposal_id,
+            user_id=user.id,
+            prompt=body.prompt,
+            spec_override=body.spec,
+            renderer_type=body.renderer_type,
+            group_by=body.group_by,
+            clarify_property_path=body.clarify_property_path,
+            include_optional=body.include_optional,
+            label=body.label,
+        )
+    except ProvenanceAccessError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Proposal not found")
+    return JSONResponse(content=rec.to_dict())
+
+
+@api_router.post("/proposals/{proposal_id}/keep")
+async def keep_adaptive_proposal(
+    request: Request,
+    proposal_id: str,
+    body: KeepProposalRequest | None = None,
+    user: User = Depends(get_current_user_or_api),
+):
+    """Freeze a validated proposal into a permanent user sempkm:ViewSpec with provenance."""
+    svc = _get_proposals(request)
+    req_body = body or KeepProposalRequest()
+    try:
+        rec = await svc.keep_proposal(
+            proposal_id=proposal_id,
+            user_id=user.id,
+            label=req_body.label,
+            pin_to_dashboard_id=req_body.pin_to_dashboard_id,
+            actor=req_body.actor,
+        )
+    except ProvenanceAccessError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Proposal not found")
+    return JSONResponse(content=rec.to_dict())
+
+
+@api_router.post("/proposals/{proposal_id}/approve-schema-diff")
+async def approve_proposal_schema_diff(
+    request: Request,
+    proposal_id: str,
+    body: ApproveSchemaDiffRequest | None = None,
+    user: User = Depends(get_current_user_or_api),
+):
+    """Approve a proposed OWL + SHACL property diff and mint the user-types property."""
+    svc = _get_proposals(request)
+    req_body = body or ApproveSchemaDiffRequest()
+    try:
+        rec = await svc.approve_schema_diff(
+            proposal_id=proposal_id,
+            user_id=user.id,
+            property_name=req_body.property_name,
+            datatype_iri=req_body.datatype_iri,
+            description=req_body.description,
+        )
+    except ProvenanceAccessError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Proposal not found")
+    return JSONResponse(content=rec.to_dict())
+
+
+@api_router.get("/suggestions")
+async def get_adaptive_suggestions(
+    request: Request,
+    user: User = Depends(get_current_user_or_api),
+):
+    """Mine EventStore + usage telemetry for at most one additive ViewSpec suggestion."""
+    svc = _get_proposals(request)
+    suggestion = await svc.get_elective_suggestion(user.id)
+    return JSONResponse(content={"suggestion": suggestion})
+
+
+@api_router.post("/suggestions/{suggestion_id}/dismiss")
+async def dismiss_adaptive_suggestion(
+    request: Request,
+    suggestion_id: str,
+    user: User = Depends(get_current_user_or_api),
+):
+    """Persist per-user dismissal of an elective suggestion."""
+    svc = _get_proposals(request)
+    dismissed = await svc.dismiss_suggestion(user.id, suggestion_id)
+    return JSONResponse(
+        content={"status": "dismissed", "suggestion_id": suggestion_id, "dismissed": dismissed}
+    )
+
+
+@api_router.delete("/suggestions/{suggestion_id}/dismiss")
+async def restore_adaptive_suggestion(
+    request: Request,
+    suggestion_id: str,
+    user: User = Depends(get_current_user_or_api),
+):
+    """Restore a previously dismissed elective suggestion for the current user."""
+    svc = _get_proposals(request)
+    dismissed = await svc.undismiss_suggestion(user.id, suggestion_id)
+    return JSONResponse(
+        content={"status": "restored", "suggestion_id": suggestion_id, "dismissed": dismissed}
+    )
+
+
+# ---------------------------------------------------------------------------
 # 6. Browser HTML / htmx Routes (Strict CSP)
 # ---------------------------------------------------------------------------
 
@@ -542,3 +735,79 @@ async def adaptive_view_page(
         "</div>"
     )
     return HTMLResponse(content=html_body)
+
+
+@browser_router.get("/adaptive/preview/{proposal_id}")
+async def adaptive_proposal_preview_page(
+    request: Request,
+    proposal_id: str,
+    user: User = Depends(get_current_user),
+):
+    """Render a dashed-amber preview tab for an adaptive ViewSpec proposal."""
+    svc = _get_proposals(request)
+    try:
+        rec = await svc.get_proposal(proposal_id, user.id)
+    except ProvenanceAccessError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Proposal not found")
+
+    cols = list(rec.preview_columns or ((rec.spec or {}).get("columns") or []))
+    rows = list(rec.preview_rows or [])
+    if rec.spec and not rows:
+        cols, rows = await svc.execute_preview_rows(rec.spec)
+
+    # Group rows if group_by is configured
+    group_by = str((rec.spec or {}).get("group_by") or "").strip()
+    grouped_rows: list[dict[str, Any]] = []
+    if group_by and rows:
+        buckets: dict[str, list[dict[str, str]]] = {}
+        for row in rows:
+            gval = str(row.get(group_by) or "").strip() or "Unassigned"
+            buckets.setdefault(gval, []).append(row)
+        grouped_rows = [{"group": k, "cards": v} for k, v in buckets.items()]
+
+    # Load user's dashboards for optional "Pin to dashboard" selector
+    dashboards: list[dict[str, str]] = []
+    dash_svc = getattr(request.app.state, "dashboard_service", None)
+    if dash_svc is not None:
+        try:
+            user_dashes = await dash_svc.list_for_user(user.id)
+            dashboards = [{"id": d.id, "name": d.name} for d in user_dashes]
+        except Exception:
+            dashboards = []
+
+    templates = request.app.state.templates
+    context: dict[str, Any] = {
+        "request": request,
+        "user": user,
+        "proposal": rec.to_dict(),
+        "columns": cols,
+        "rows": rows,
+        "group_by": group_by,
+        "grouped_rows": grouped_rows,
+        "dashboards": dashboards,
+    }
+    if request.headers.get("HX-Request") == "true":
+        return templates.TemplateResponse(
+            request, "browser/adaptive_view_preview.html", context, block_name="content"
+        )
+    return templates.TemplateResponse(
+        request, "browser/adaptive_view_preview.html", context
+    )
+
+
+@browser_router.get("/adaptive/suggestion-strip")
+async def adaptive_suggestion_strip_partial(
+    request: Request,
+    user: User = Depends(get_current_user),
+):
+    """Render the elective Suggestion Strip partial for #right-content."""
+    svc = _get_proposals(request)
+    suggestion = await svc.get_elective_suggestion(user.id)
+    templates = request.app.state.templates
+    return templates.TemplateResponse(
+        request,
+        "browser/adaptive_suggestion_strip.html",
+        {"request": request, "user": user, "suggestion": suggestion},
+    )

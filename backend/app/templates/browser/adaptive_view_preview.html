@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+
+{% block title %}SemPKM - Adaptive View Preview{% endblock %}
+
+{% block content %}
+<div class="adaptive-preview-shell {% if proposal.outcome != 'kept' %}adaptive-ai-dashed{% else %}adaptive-kept-solid{% endif %}"
+     data-testid="adaptive-preview-shell"
+     data-proposal-id="{{ proposal.proposal_id }}"
+     data-outcome="{{ proposal.outcome }}">
+
+  <header class="adaptive-preview-header">
+    <div class="adaptive-preview-title-row">
+      <h2 class="adaptive-preview-title" data-testid="adaptive-preview-title">
+        {% if proposal.spec %}{{ proposal.spec.label }}{% elif proposal.fallback_view %}{{ proposal.fallback_view.label }}{% else %}Adaptive Proposal{% endif %}
+      </h2>
+      {% if proposal.outcome == 'kept' %}
+      <span class="adaptive-badge adaptive-badge--ok" data-testid="adaptive-preview-status">Kept · yours</span>
+      {% elif proposal.outcome == 'clarify' %}
+      <span class="adaptive-badge adaptive-badge--ai" data-testid="adaptive-preview-status">Clarification needed</span>
+      {% elif proposal.outcome == 'refusal_with_schema_diff' %}
+      <span class="adaptive-badge adaptive-badge--err" data-testid="adaptive-preview-status">Schema change required</span>
+      {% else %}
+      <span class="adaptive-badge adaptive-badge--ai" data-testid="adaptive-preview-status">Preview · not saved</span>
+      {% endif %}
+      {% if proposal.spec %}
+      <span class="adaptive-badge">{{ proposal.spec.renderer_type }}</span>
+      {% endif %}
+      <span class="adaptive-badge">{{ rows | length }} item(s)</span>
+    </div>
+    {% if proposal.plain_language_reading %}
+    <p class="adaptive-preview-reading" data-testid="adaptive-preview-reading">{{ proposal.plain_language_reading }}</p>
+    {% endif %}
+  </header>
+
+  {% if proposal.semantic_gaps %}
+  <div class="adaptive-gap-banner adaptive-ai-dashed" data-testid="adaptive-gap-banner">
+    {% for gap in proposal.semantic_gaps %}
+    <div class="adaptive-gap-row">
+      <div class="adaptive-gap-text">
+        <strong>Check:</strong> {{ gap.message }}
+      </div>
+      <button type="button"
+              class="adaptive-btn adaptive-btn--ai"
+              data-adaptive-action="include-optional"
+              data-proposal-id="{{ proposal.proposal_id }}"
+              data-testid="adaptive-include-them-btn">
+        {{ gap.action_label or 'Include them' }}
+      </button>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if proposal.outcome == 'clarify' %}
+  <div class="adaptive-clarify-box" data-testid="adaptive-clarify-box">
+    <p class="adaptive-clarify-question">{{ proposal.clarify_question }}</p>
+    {% if proposal.fallback_view %}
+    <p class="adaptive-clarify-fallback">
+      Showing generic table for <strong>{{ proposal.fallback_view.target_class_label }}</strong>.
+      <button type="button"
+              class="adaptive-btn adaptive-btn--sm"
+              data-adaptive-action="open-generic-table"
+              data-target-class="{{ proposal.fallback_view.target_class }}"
+              data-testid="adaptive-open-generic-table-btn">
+        Open Generic Table
+      </button>
+    </p>
+    {% endif %}
+    <div class="adaptive-clarify-chips">
+      {% for chip in proposal.clarify_chips %}
+      <button type="button"
+              class="adaptive-chip-btn"
+              data-adaptive-action="clarify-chip"
+              data-proposal-id="{{ proposal.proposal_id }}"
+              data-property-path="{{ chip.property_path }}"
+              data-renderer-type="{{ chip.renderer_type or 'kanban' }}"
+              data-testid="adaptive-clarify-chip">
+        {{ chip.label }}
+      </button>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if proposal.outcome == 'refusal_with_schema_diff' and proposal.schema_diff %}
+  <div class="adaptive-refusal-box" data-testid="adaptive-refusal-box">
+    <p class="adaptive-refusal-reason">{{ proposal.refusal_reason }}</p>
+    <p class="adaptive-refusal-note">No view or control was drawn because the schema has no matching property.</p>
+    <div class="adaptive-schema-diff adaptive-ai-dashed" data-testid="adaptive-schema-diff">
+      <div class="adaptive-schema-diff-head">Proposed OWL + SHACL property diff</div>
+      <pre class="adaptive-schema-diff-pre">{{ proposal.schema_diff.turtle_diff }}</pre>
+      <div class="adaptive-schema-diff-actions">
+        <button type="button"
+                class="adaptive-btn adaptive-btn--primary"
+                data-adaptive-action="approve-schema-diff"
+                data-proposal-id="{{ proposal.proposal_id }}"
+                data-testid="adaptive-approve-schema-btn">
+          Approve schema change
+        </button>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if proposal.outcome in ('proposal', 'kept', 'clarify') %}
+  <div class="adaptive-preview-body" data-testid="adaptive-preview-body">
+    {% set rtype = proposal.spec.renderer_type if proposal.spec else 'table' %}
+    {% if not rows %}
+    <div class="adaptive-preview-empty" data-testid="adaptive-preview-empty">
+      {% if proposal.schema_diff and proposal.schema_diff.approved %}
+      <strong>{{ proposal.spec.label }}</strong> — No objects have a value for <em>{{ proposal.schema_diff.property_name }}</em> yet. Add values on the object form to populate this {{ rtype }}.
+      {% else %}
+      No matching objects found in the current graph.
+      {% endif %}
+    </div>
+    {% elif rtype in ('card', 'kanban') and grouped_rows %}
+    <div class="adaptive-preview-groups" data-testid="adaptive-preview-groups">
+      {% for grp in grouped_rows %}
+      <div class="adaptive-preview-group-col">
+        <h3 class="adaptive-preview-group-title">{{ grp.group }} <span class="adaptive-badge">{{ grp.cards | length }}</span></h3>
+        <div class="adaptive-preview-cards">
+          {% for row in grp.cards %}
+          <div class="adaptive-preview-card" data-testid="adaptive-preview-card">
+            {% for col in columns %}
+            {% if col != group_by and row.get(col) %}
+            <div class="adaptive-preview-card-field">
+              <span class="adaptive-preview-field-lbl">{{ col }}:</span>
+              <span class="adaptive-preview-field-val">{{ row.get(col) }}</span>
+            </div>
+            {% endif %}
+            {% endfor %}
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% elif rtype == 'card' %}
+    <div class="adaptive-preview-cards adaptive-preview-cards--grid" data-testid="adaptive-preview-cards">
+      {% for row in rows %}
+      <div class="adaptive-preview-card" data-testid="adaptive-preview-card">
+        {% for col in columns %}
+        {% if row.get(col) %}
+        <div class="adaptive-preview-card-field">
+          <span class="adaptive-preview-field-lbl">{{ col }}:</span>
+          <span class="adaptive-preview-field-val">{{ row.get(col) }}</span>
+        </div>
+        {% endif %}
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="adaptive-preview-table-wrap">
+      <table class="adaptive-preview-table" data-testid="adaptive-preview-table">
+        <thead>
+          <tr>
+            {% for col in columns %}
+            <th>{{ col }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          <tr>
+            {% for col in columns %}
+            <td>{{ row.get(col, '') }}</td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if proposal.spec and proposal.outcome != 'kept' %}
+  <footer class="adaptive-preview-footer" data-testid="adaptive-preview-footer">
+    <input type="text"
+           class="adaptive-input"
+           value="{{ proposal.spec.label }}"
+           placeholder="View name..."
+           aria-label="View name"
+           data-adaptive-keep-name
+           data-testid="adaptive-keep-name-input">
+    {% if dashboards %}
+    <select class="adaptive-select"
+            aria-label="Pin to dashboard"
+            data-adaptive-pin-dashboard
+            data-testid="adaptive-pin-dashboard-select">
+      <option value="">Don't pin to dashboard</option>
+      {% for d in dashboards %}
+      <option value="{{ d.id }}">Pin to: {{ d.name }}</option>
+      {% endfor %}
+    </select>
+    {% endif %}
+    <button type="button"
+            class="adaptive-btn adaptive-btn--primary"
+            data-adaptive-action="keep-proposal"
+            data-proposal-id="{{ proposal.proposal_id }}"
+            data-testid="adaptive-keep-btn">
+      Keep as view
+    </button>
+    <span class="adaptive-preview-hint">Not saved yet. Closing discards it.</span>
+  </footer>
+  {% elif proposal.outcome == 'kept' and proposal.kept_spec_iri %}
+  <footer class="adaptive-preview-footer" data-testid="adaptive-preview-footer">
+    <span class="adaptive-badge adaptive-badge--ok">Saved to My views</span>
+    <a href="/browser/adaptive/view?spec_iri={{ proposal.kept_spec_iri | urlencode }}"
+       class="adaptive-btn"
+       data-testid="adaptive-open-kept-link">
+      Open Saved View
+    </a>
+    <a href="/browser/workspace-history" class="adaptive-btn">Workspace History</a>
+  </footer>
+  {% endif %}
+</div>
+{% endblock %}
