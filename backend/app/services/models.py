@@ -9,6 +9,7 @@ auto-install for application startup.
 
 import json
 import logging
+import os
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -18,8 +19,15 @@ from rdflib import Graph, URIRef, Literal, BNode
 from rdflib.namespace import RDF, RDFS, XSD
 
 from app.events.store import EventStore, Operation
-from app.models.loader import ModelArchive, load_archive, load_jsonld_file, load_model_docs
-from app.models.manifest import ManifestSchema, parse_manifest
+from app.models.loader import (
+    ModelArchive,
+    load_archive,
+    load_jsonld_file,
+    load_model_docs,
+    resolve_component_asset_path,
+    resolve_effective_trust_level,
+)
+from app.models.manifest import ManifestSchema, parse_manifest, validate_component_subpath
 from app.models.migrations import (
     MigrationCompiler,
     MigrationDelta,
@@ -42,11 +50,16 @@ from app.models.registry import (
     set_model_version,
     unregister_model,
 )
-from app.models.validator import ArchiveValidationReport, validate_archive
+from app.models.validator import (
+    ArchiveValidationReport,
+    scan_component_js_security,
+    validate_archive,
+)
 from packaging.version import InvalidVersion, Version
 from app.services.prefixes import PrefixRegistry
 from app.triplestore.client import TriplestoreClient
 from app.rdf.namespaces import CURRENT_GRAPH, GIST_GRAPH, USER_TYPES_GRAPH
+from app.views.registry import sync_model_renderers, unregister_model_renderers
 
 logger = logging.getLogger(__name__)
 
@@ -476,6 +489,7 @@ class ModelService:
         dashboard_service=None,
         workflow_service=None,
         persona_service=None,
+        approved_component_models: set[str] | None = None,
     ) -> None:
         self._client = triplestore_client
         self._event_store = event_store
@@ -483,6 +497,32 @@ class ModelService:
         self._dashboard_service = dashboard_service
         self._workflow_service = workflow_service
         self._persona_service = persona_service
+        if approved_component_models is not None:
+            self._approved_component_models = set(approved_component_models)
+        else:
+            raw_approved = os.environ.get("SEMPKM_APPROVED_COMPONENT_MODELS", "")
+            self._approved_component_models = {
+                m.strip() for m in raw_approved.split(",") if m.strip()
+            }
+
+    @staticmethod
+    def _sync_manifest_renderers(model_id: str, manifest: ManifestSchema) -> list[str]:
+        """Register or clear custom renderers declared in ``manifest.components``."""
+        comps = getattr(manifest, "components", None)
+        if comps and comps.renderers:
+            return sync_model_renderers(
+                model_id,
+                [
+                    {
+                        "type": r.type,
+                        "template": r.template,
+                        "element": r.element,
+                    }
+                    for r in comps.renderers
+                ],
+            )
+        unregister_model_renderers(model_id)
+        return []
 
     def _get_persona_service(self):
         """Return injected PersonaService or lazily construct one from async_session_factory."""
@@ -624,7 +664,11 @@ class ModelService:
 
         # 3. Load archive
         try:
-            archive = load_archive(model_dir, manifest)
+            archive = load_archive(
+                model_dir,
+                manifest,
+                approved_models=self._approved_component_models,
+            )
         except (FileNotFoundError, ValueError, Exception) as e:
             return InstallResult(
                 success=False,
@@ -845,7 +889,7 @@ class ModelService:
                 )
                 warning_messages.append(f"Bundled persona creation failed: {e}")
 
-        # 10. Register model prefixes
+        # 10. Register model prefixes and custom renderers
         if manifest.prefixes:
             self._prefix_registry.register_model_prefixes(manifest.prefixes)
             logger.info(
@@ -853,6 +897,7 @@ class ModelService:
                 len(manifest.prefixes),
                 model_id,
             )
+        self._sync_manifest_renderers(model_id, manifest)
 
         # 11. Return success
         logger.info("Model '%s' v%s installed successfully", model_id, manifest.version)
@@ -1051,13 +1096,33 @@ class ModelService:
             )
 
         try:
-            archive = load_archive(model_dir, manifest)
+            archive = load_archive(
+                model_dir,
+                manifest,
+                approved_models=self._approved_component_models,
+            )
         except (FileNotFoundError, ValueError, Exception) as e:
             return RefreshResult(
                 success=False,
                 model_id=model_id,
                 errors=[f"Archive loading error: {e}"],
             )
+
+        if getattr(archive.manifest, "components", None) is not None:
+            from app.models.validator import validate_components
+
+            comp_issues = [
+                i for i in validate_components(archive) if i.severity == "error"
+            ]
+            if comp_issues:
+                return RefreshResult(
+                    success=False,
+                    model_id=model_id,
+                    errors=[
+                        f"[{issue.file}:{issue.rule}] {issue.message}"
+                        for issue in comp_issues
+                    ],
+                )
 
         # 4. Clear and reload artifact graphs in a transaction
         graphs = ModelGraphs(model_id)
@@ -1172,6 +1237,8 @@ class ModelService:
                     model_id,
                     e,
                 )
+
+        self._sync_manifest_renderers(model_id, manifest)
 
         logger.info(
             "Model '%s' artifacts refreshed: %s",
@@ -1398,7 +1465,11 @@ class ModelService:
         # Validate the archive before touching anything, so a broken bundle
         # fails while the installed model is still whole.
         try:
-            archive = load_archive(model_dir, manifest)
+            archive = load_archive(
+                model_dir,
+                manifest,
+                approved_models=self._approved_component_models,
+            )
         except Exception as e:
             result.success = False
             result.errors.append(f"Archive loading error: {e}")
@@ -1933,7 +2004,8 @@ class ModelService:
                 errors=[f"Failed to unregister model: {e}"],
             )
 
-        # 6. Prefix cleanup is additive and doesn't cause issues, skip for now
+        # 6. Unregister any custom renderers owned by this model
+        unregister_model_renderers(model_id)
 
         # 7. Return success
         logger.info("Model '%s' removed successfully", model_id)
@@ -1953,6 +2025,158 @@ class ModelService:
         """
         return await registry_list_models(self._client)
 
+    def _resolve_model_dir(self, model_id: str) -> Path | None:
+        """Resolve on-disk directory for a model across bundled & marketplace paths."""
+        from app.config import settings
+        from app.models.paths import resolve_model_dir
+
+        return resolve_model_dir(
+            model_id, extra_dirs=[settings.marketplace_models_dir]
+        )
+
+    async def get_installed_components(self) -> list[dict]:
+        """Return component modules, styles, and custom renderers for installed models."""
+        models = await self.list_models()
+        discovered: list[dict] = []
+        for m in models:
+            model_dir = self._resolve_model_dir(m.model_id)
+            if model_dir is None:
+                continue
+            try:
+                manifest = parse_manifest(model_dir)
+            except Exception:
+                logger.warning(
+                    "Could not parse manifest for installed model '%s' during component discovery",
+                    m.model_id,
+                    exc_info=True,
+                )
+                continue
+
+            self._sync_manifest_renderers(m.model_id, manifest)
+            comps = getattr(manifest, "components", None)
+            if comps is None:
+                continue
+
+            effective_trust = resolve_effective_trust_level(
+                model_dir, manifest, approved_models=self._approved_component_models
+            )
+            modules_payload = []
+            if effective_trust == "trusted":
+                for mod in comps.modules:
+                    modules_payload.append(
+                        {
+                            "path": mod.path,
+                            "url": f"/api/models/{m.model_id}/{mod.path}",
+                            "elements": [
+                                {"tag": el.tag, "description": el.description}
+                                for el in mod.elements
+                            ],
+                        }
+                    )
+
+            styles_payload = [
+                {
+                    "path": style_path,
+                    "url": f"/api/models/{m.model_id}/{style_path}",
+                }
+                for style_path in comps.styles
+            ]
+            renderers_payload = [
+                {
+                    "type": r.type,
+                    "element": r.element,
+                    "template": r.template,
+                }
+                for r in comps.renderers
+            ]
+            discovered.append(
+                {
+                    "model_id": m.model_id,
+                    "version": m.version,
+                    "trust_level": effective_trust,
+                    "modules": modules_payload,
+                    "styles": styles_payload,
+                    "renderers": renderers_payload,
+                }
+            )
+        return discovered
+
+    async def get_component_asset(
+        self, model_id: str, asset_path: str
+    ) -> tuple[str, str]:
+        """Resolve and validate a component JS or CSS asset for an installed model.
+
+        Returns:
+            Tuple of ``(text_content, media_type)``.
+
+        Raises:
+            LookupError: When the model is not installed or asset is not declared/found.
+            PermissionError: When an untrusted model attempts to serve JS modules
+                or fails the static JS security scan.
+            ValueError: When the path or extension is invalid.
+        """
+        if not asset_path or asset_path.startswith("/") or "\\" in asset_path:
+            raise ValueError(f"Invalid component asset path: '{asset_path}'")
+
+        models = await self.list_models()
+        if not any(m.model_id == model_id for m in models):
+            raise LookupError(f"Model '{model_id}' is not installed")
+
+        model_dir = self._resolve_model_dir(model_id)
+        if model_dir is None:
+            raise LookupError(f"Model directory not found for '{model_id}'")
+
+        manifest = parse_manifest(model_dir)
+        comps = getattr(manifest, "components", None)
+        if comps is None:
+            raise LookupError(f"Model '{model_id}' declares no components")
+
+        rel_path = validate_component_subpath(
+            f"components/{asset_path}",
+            expected_exts=(".js", ".css"),
+            require_components_dir=True,
+        )
+
+        if rel_path.endswith(".js"):
+            declared_paths = {m.path for m in comps.modules}
+            if rel_path not in declared_paths:
+                raise LookupError(
+                    f"Component JS module '{rel_path}' is not declared in '{model_id}'"
+                )
+            effective_trust = resolve_effective_trust_level(
+                model_dir, manifest, approved_models=self._approved_component_models
+            )
+            if effective_trust != "trusted":
+                raise PermissionError(
+                    f"Model '{model_id}' is untrusted and cannot serve JS modules"
+                )
+            resolved = resolve_component_asset_path(
+                model_dir,
+                rel_path,
+                expected_exts=(".js",),
+                require_components_dir=True,
+            )
+            content = resolved.read_text(encoding="utf-8")
+            issues = scan_component_js_security(content, rel_path, model_id)
+            if issues:
+                raise PermissionError(issues[0].message)
+            return content, "application/javascript; charset=utf-8"
+
+        # CSS asset
+        declared_styles = set(comps.styles)
+        if rel_path not in declared_styles:
+            raise LookupError(
+                f"Component stylesheet '{rel_path}' is not declared in '{model_id}'"
+            )
+        resolved = resolve_component_asset_path(
+            model_dir,
+            rel_path,
+            expected_exts=(".css",),
+            require_components_dir=True,
+        )
+        content = resolved.read_text(encoding="utf-8")
+        return content, "text/css; charset=utf-8"
+
     def get_model_docs(self, model_id: str) -> str | None:
         """Read the Markdown documentation shipped inside a model archive.
 
@@ -1963,12 +2187,7 @@ class ModelService:
         docs declaration are logged and also yield None so the admin page
         still renders.
         """
-        from app.config import settings
-        from app.models.paths import resolve_model_dir
-
-        model_dir = resolve_model_dir(
-            model_id, extra_dirs=[settings.marketplace_models_dir]
-        )
+        model_dir = self._resolve_model_dir(model_id)
         if model_dir is None:
             return None
         try:

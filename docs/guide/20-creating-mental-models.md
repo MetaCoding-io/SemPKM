@@ -604,6 +604,65 @@ For consistency with the Basic PKM model, name your views as `{prefix}:view-{typ
 - `bpkm:view-project-graph`
 - `bpkm:view-person-table`
 
+## Custom Web Components and Renderers
+
+Mental Models can ship custom frontend UI components -- light-DOM Custom Elements (`.js`), component stylesheets (`.css`), and custom view renderer bindings -- alongside their ontology, shapes, and views.
+
+### Manifest Declaration
+
+Add an optional `components:` section to `manifest.yaml`:
+
+```yaml
+components:
+  trust_level: trusted
+  modules:
+    - path: "components/zettel-card-deck.js"
+      elements:
+        - tag: "sempkm-zettel-card-deck"
+          description: "Interactive card deck of Zettelkasten notes"
+  styles:
+    - "components/zettel-card-deck.css"
+  renderers:
+    - type: "zettel-deck"
+      element: "sempkm-zettel-card-deck"
+```
+
+| Field | Rules |
+|-------|-------|
+| `trust_level` | `"trusted"` or `"untrusted"`. Defaults to `"untrusted"` for unknown user archives and `"trusted"` for bundled core models. |
+| `modules[].path` | Relative `.js` ES module path contained inside `components/` (e.g. `components/my-view.js`). |
+| `modules[].elements[].tag` | Custom Element tag name. **Must** start with `sempkm-` and contain only lowercase `[a-z0-9-]`. |
+| `styles[]` | Relative `.css` stylesheet path contained inside `components/`. |
+| `renderers[].type` | Custom renderer identifier (`^[a-z][a-z0-9-]*$`) referenced by `sempkm:rendererType` in `views/{modelId}.jsonld`. |
+| `renderers[].element` | Optional `sempkm-*` Custom Element tag rendered inside `browser/custom_element_view.html`. |
+| `renderers[].template` | Optional relative `.html` Jinja2 template inside the model directory (for server-side rendering, including untrusted models). |
+
+### Authoring Contract (Light DOM + Strict CSP)
+
+SemPKM enforces a strict Content Security Policy (`script-src 'self' 'nonce-...'`, no `'unsafe-inline'`) and an htmx-first DOM architecture:
+
+1. **Use Light DOM only -- never Shadow DOM.** Render directly into `this.innerHTML` and call `window.htmx.process(this)` after updating the DOM so `hx-get`, `hx-target`, and `hx-swap` attributes participate in htmx swaps and inherit SemPKM's theme CSS tokens (`var(--color-surface)`, `var(--color-accent)`, etc.). Calling `attachShadow(` is rejected during archive validation.
+2. **Zero inline handlers.** Never emit `onclick=`, `onchange=`, `hx-on:*`, or inline `<script>` tags inside rendered HTML. Attach delegated listeners in `connectedCallback()` (and clean them up in `disconnectedCallback()`), or use SemPKM's delegated `data-action="open-tab"` attributes.
+3. **Register via `window.SemPKMComponents.register(tag, cls)`.** SemPKM loads `frontend/static/js/model-components.js` in the shell, fetches `GET /api/models/components`, injects declared stylesheets once, and dynamically imports trusted ES modules from `/api/models/{model_id}/components/...` (with `X-Content-Type-Options: nosniff`). Calling `SemPKMComponents.register` enforces the `sempkm-` prefix and safely guards against duplicate registration.
+4. **Consume view attributes.** When a ViewSpec with `sempkm:rendererType` matches a registered custom renderer, `/browser/views/{renderer}/{spec_iri}` renders `browser/custom_element_view.html` with these attributes on your element:
+   - `data-type-iri` -- the ViewSpec's `sempkm:targetClass` IRI
+   - `data-view-spec` -- the ViewSpec IRI
+   - `data-model-id` -- the owning model ID
+   - `data-query` -- the ViewSpec SPARQL query string
+   - `data-bindings` -- JSON-encoded array of SPARQL result row objects
+   - `data-data-url` -- JSON endpoint `/browser/views/{renderer}/{spec_iri}/data` for lazy or refreshed reads
+   - `data-filter` -- current toolbar filter query string
+
+See `models/zettelkasten/components/zettel-card-deck.js` and `models/zettelkasten/components/zettel-card-deck.css` for the bundled reference implementation (`<sempkm-zettel-card-deck>`).
+
+### Trust Model and Security Policy
+
+Because model ES modules run in the user's browser origin, SemPKM enforces defense-in-depth at archive validation, install, and asset-serving time:
+
+- **Trust levels:** Bundled core models and explicitly approved models may execute client-side ES `modules`. Unknown user-uploaded archives default to `untrusted` (even if a manifest claims `trust_level: trusted`, runtime checks require bundled/approved provenance) and may only contribute server-side Jinja `renderers[].template` views and CSS `styles` -- client-side JS `modules` are rejected on install and blocked (`403`) on asset fetch.
+- **Path containment:** All `modules[].path` and `styles[]` entries must be relative paths inside `components/` with `.js` or `.css` extensions. Absolute paths, `..` traversal, backslashes, and symlinks escaping the model's `components/` directory are rejected.
+- **Static JS scan:** All component JS modules are scanned and rejected if they contain `eval(`, `new Function(`, `document.cookie`, or `attachShadow(`.
+
 ## Seed Data
 
 Seed data is an optional JSON-LD file containing starter objects that are loaded when the model is first installed. This gives new users something to explore immediately instead of staring at an empty workspace.

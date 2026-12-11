@@ -6,12 +6,14 @@ reference ontology classes, views reference valid types, seed data
 uses defined types).
 """
 
+import re
 from dataclasses import dataclass, field
 
 from rdflib import Graph, URIRef, BNode
 from rdflib.namespace import RDF, RDFS
 
 from app.models.loader import ModelArchive
+from app.models.manifest import CUSTOM_ELEMENT_TAG_RE, validate_component_subpath
 from app.rdf.namespaces import SEMPKM_VOCAB
 
 # OWL and SHACL namespace URIs
@@ -215,6 +217,133 @@ def validate_reference_integrity(
     return issues
 
 
+# Disallowed JS constructs for model-contributed Custom Elements (strict CSP + light-DOM htmx)
+_JS_SECURITY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("eval(", re.compile(r"\beval\s*\(")),
+    ("new Function(", re.compile(r"\bnew\s+Function\s*\(")),
+    ("document.cookie", re.compile(r"\bdocument\s*\.\s*cookie\b")),
+    ("attachShadow(", re.compile(r"\battachShadow\s*\(")),
+)
+
+
+def scan_component_js_security(
+    source: str,
+    file_path: str,
+    model_id: str,
+) -> list[ValidationIssue]:
+    """Static security scan rejecting unsafe or Shadow DOM JS constructs."""
+    issues: list[ValidationIssue] = []
+    for label, pattern in _JS_SECURITY_PATTERNS:
+        if pattern.search(source):
+            issues.append(
+                ValidationIssue(
+                    file=file_path,
+                    subject=model_id,
+                    rule="component-security-scan",
+                    message=(
+                        f"Disallowed construct '{label}' found in component "
+                        f"module '{file_path}' (light-DOM + strict-CSP policy)"
+                    ),
+                    severity="error",
+                )
+            )
+    return issues
+
+
+def validate_components(archive: ModelArchive) -> list[ValidationIssue]:
+    """Validate manifest component declarations, trust policy, and JS source."""
+    comps = getattr(archive.manifest, "components", None)
+    if comps is None:
+        return []
+
+    issues: list[ValidationIssue] = []
+    model_id = archive.manifest.modelId
+
+    # Untrusted models cannot ship client-side JS modules (server-side Jinja templates allowed)
+    if comps.modules and archive.trust_level != "trusted":
+        issues.append(
+            ValidationIssue(
+                file="components",
+                subject=model_id,
+                rule="untrusted-js-modules",
+                message=(
+                    f"Model '{model_id}' has trust_level='{archive.trust_level}' "
+                    "and cannot declare JS modules; only trusted/approved models "
+                    "may ship JS modules (server-side Jinja templates remain allowed)."
+                ),
+                severity="error",
+            )
+        )
+
+    # Validate module paths, element tags, and run static security scan
+    for mod in comps.modules:
+        try:
+            validate_component_subpath(
+                mod.path, expected_exts=(".js",), require_components_dir=True
+            )
+        except ValueError as exc:
+            issues.append(
+                ValidationIssue(
+                    file=mod.path,
+                    subject=model_id,
+                    rule="component-path",
+                    message=str(exc),
+                    severity="error",
+                )
+            )
+        for el in mod.elements:
+            if not CUSTOM_ELEMENT_TAG_RE.match(el.tag):
+                issues.append(
+                    ValidationIssue(
+                        file=mod.path,
+                        subject=el.tag,
+                        rule="component-tag-prefix",
+                        message=(
+                            f"Custom element tag '{el.tag}' must start with "
+                            "'sempkm-' and contain only lowercase [a-z0-9-]"
+                        ),
+                        severity="error",
+                    )
+                )
+
+    for style_path in comps.styles:
+        try:
+            validate_component_subpath(
+                style_path, expected_exts=(".css",), require_components_dir=True
+            )
+        except ValueError as exc:
+            issues.append(
+                ValidationIssue(
+                    file=style_path,
+                    subject=model_id,
+                    rule="component-path",
+                    message=str(exc),
+                    severity="error",
+                )
+            )
+
+    for rend in comps.renderers:
+        if rend.element and not CUSTOM_ELEMENT_TAG_RE.match(rend.element):
+            issues.append(
+                ValidationIssue(
+                    file="components",
+                    subject=rend.element,
+                    rule="component-tag-prefix",
+                    message=(
+                        f"Renderer element tag '{rend.element}' must start with "
+                        "'sempkm-' and contain only lowercase [a-z0-9-]"
+                    ),
+                    severity="error",
+                )
+            )
+
+    # Scan loaded JS sources
+    for rel_path, source in archive.component_js.items():
+        issues.extend(scan_component_js_security(source, rel_path, model_id))
+
+    return issues
+
+
 def validate_archive(archive: ModelArchive) -> ArchiveValidationReport:
     """Run all validation checks on a loaded model archive.
 
@@ -256,6 +385,9 @@ def validate_archive(archive: ModelArchive) -> ArchiveValidationReport:
             model_ns,
         )
     )
+
+    # Web Components & custom renderer validation (trust policy, paths, static JS scan)
+    all_issues.extend(validate_components(archive))
 
     # Warning: ontology classes missing rdfs:label
     for cls in archive.ontology.subjects(RDF.type, OWL_CLASS):

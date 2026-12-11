@@ -1,0 +1,278 @@
+/* ============================================
+   <sempkm-zettel-card-deck> Light-DOM Styles
+   Uses SemPKM theme tokens exclusively (no hardcoded hex/rgba).
+   ============================================ */
+
+sempkm-zettel-card-deck {
+  display: block;
+  font-family: var(--font-sans);
+  color: var(--color-text);
+  padding: var(--spacing-md);
+}
+
+.zcd-deck {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.zcd-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm) var(--spacing-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.zcd-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+}
+
+.zcd-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-xs) var(--spacing-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-raised);
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out),
+              color var(--dur-fast) var(--ease-out),
+              border-color var(--dur-fast) var(--ease-out);
+}
+
+.zcd-filter-pill:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+.zcd-filter-pill.is-active {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.zcd-pill-count {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  opacity: 0.85;
+}
+
+.zcd-summary-count {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.zcd-layout {
+  display: flex;
+  gap: var(--spacing-md);
+  align-items: flex-start;
+}
+
+.zcd-grid {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--spacing-md);
+}
+
+.zcd-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-top: 3px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow var(--dur-fast) var(--ease-out),
+              border-color var(--dur-fast) var(--ease-out);
+}
+
+.zcd-card:hover {
+  box-shadow: var(--shadow-md);
+  border-color: var(--color-border-strong);
+}
+
+.zcd-card--permanent {
+  border-top-color: var(--_color-emerald-500);
+}
+
+.zcd-card--literature {
+  border-top-color: var(--_color-violet-500);
+}
+
+.zcd-card--fleeting {
+  border-top-color: var(--_color-amber-400);
+}
+
+.zcd-card--structure {
+  border-top-color: var(--color-info);
+}
+
+.zcd-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-xs);
+}
+
+.zcd-type-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--spacing-sm);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
+  border: 1px solid var(--color-accent-border);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.zcd-type-badge--permanent {
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+  border-color: var(--color-success-border);
+}
+
+.zcd-type-badge--literature {
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
+  border-color: var(--color-accent-border);
+}
+
+.zcd-type-badge--fleeting {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+  border-color: var(--color-warning-border);
+}
+
+.zcd-type-badge--structure {
+  background: var(--color-info-bg);
+  color: var(--color-info-text);
+  border-color: var(--color-info-border);
+}
+
+.zcd-seq-badge {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  padding: 1px var(--spacing-xs);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-recessed);
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border-subtle);
+}
+
+.zcd-card-heading {
+  margin: 0;
+  font-size: var(--font-size-base);
+  line-height: 1.35;
+}
+
+.zcd-card-title {
+  color: var(--color-text);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.zcd-card-title:hover {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+
+.zcd-card-excerpt {
+  margin: 0;
+  flex: 1 1 auto;
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+
+.zcd-card-excerpt--empty {
+  font-style: italic;
+  color: var(--color-text-faint);
+}
+
+.zcd-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spacing-xs);
+  padding-top: var(--spacing-xs);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.zcd-card-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px var(--spacing-sm);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.zcd-card-btn:hover {
+  background: var(--color-surface-hover);
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.zcd-detail-drawer {
+  width: 340px;
+  flex-shrink: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow);
+  padding: var(--spacing-md);
+}
+
+.zcd-detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: var(--spacing-sm);
+  margin-bottom: var(--spacing-sm);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.zcd-detail-title {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.zcd-detail-close {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  padding: 0 var(--spacing-xs);
+  line-height: 1.4;
+}
+
+.zcd-empty-state {
+  padding: var(--spacing-xl);
+  text-align: center;
+  color: var(--color-text-muted);
+  background: var(--color-surface);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-md);
+}

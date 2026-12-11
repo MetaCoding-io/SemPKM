@@ -72,6 +72,15 @@
       "sempkm:columns": "title,purpose,noteCount",
       "sempkm:sortDefault": "title"
     },
+    {
+      "@id": "zk:view-zettel-card-deck",
+      "@type": "sempkm:ViewSpec",
+      "rdfs:label": "Zettelkasten Card Deck",
+      "dcterms:description": "Interactive card deck of Zettelkasten notes rendered by the <sempkm-zettel-card-deck> Web Component",
+      "sempkm:targetClass": { "@id": "zk:PermanentNote" },
+      "sempkm:rendererType": "zettel-deck",
+      "sempkm:sparqlQuery": "SELECT ?s ?title ?noteType ?body ?sequenceId ?created WHERE { VALUES ?noteType { <urn:sempkm:model:zettelkasten:FleetingNote> <urn:sempkm:model:zettelkasten:LiteratureNote> <urn:sempkm:model:zettelkasten:PermanentNote> <urn:sempkm:model:zettelkasten:StructureNote> } ?s a ?noteType ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:zettelkasten:body> ?body } . OPTIONAL { ?s <urn:sempkm:model:zettelkasten:sequenceId> ?sequenceId } . OPTIONAL { ?s <http://purl.org/dc/terms/created> ?created } } ORDER BY ?sequenceId ?title"
+    },
 
     {
       "@id": "urn:sempkm:model:zettelkasten:query:unprocessed-fleeting",
