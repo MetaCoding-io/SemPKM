@@ -17,8 +17,9 @@ import logging
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 
+from app.adaptive.mining import export_workflow_bpmn
 from app.auth.dependencies import get_current_user, get_current_user_or_api
 from app.auth.models import User
 from app.workflow.service import WorkflowService, WorkflowData, WorkflowRunData
@@ -464,3 +465,38 @@ async def delete_workflow(
         raise HTTPException(status_code=404, detail="Workflow not found")
 
     return JSONResponse(content={"deleted": True})
+
+
+@api_router.get("/{workflow_id}/export-bpmn")
+async def export_workflow_as_bpmn(
+    workflow_id: str,
+    format: str = Query(default="bpmn", pattern="^(bpmn|turtle)$"),
+    user: User = Depends(get_current_user_or_api),
+    service: WorkflowService = Depends(_get_workflow_service),
+):
+    """Export a WorkflowSpec as BPMN 2.0 XML or RDF/Turtle with seam:completedOn."""
+    try:
+        wid = uuid.UUID(workflow_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid workflow ID")
+
+    wf = await service.get_for_user(wid, user.id)
+    if not wf:
+        raise HTTPException(status_code=404, detail="Workflow not found")
+
+    runs = []
+    if hasattr(service, "list_runs"):
+        try:
+            runs = await service.list_runs(user.id, workflow_id=wid, limit=20)
+        except Exception:
+            runs = []
+
+    payload, media_type = export_workflow_bpmn(wf, runs, export_format=format)
+    ext = "ttl" if format == "turtle" else "bpmn"
+    return Response(
+        content=payload,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="workflow-{workflow_id}.{ext}"'
+        },
+    )

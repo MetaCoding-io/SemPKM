@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+
+{% block title %}SemPKM - Proposed Changes (Weekly Digest){% endblock %}
+
+{% block page_css %}
+<link rel="stylesheet" href="{{ 'context-indicator.css' | asset_url }}">
+{% endblock page_css %}
+
+{% block content %}
+<div class="adaptive-preview-shell adaptive-digest-shell"
+     id="adaptive-digest-shell"
+     data-testid="adaptive-digest-page"
+     data-digest-id="{{ digest.digest_id }}">
+
+  <header class="adaptive-preview-header adaptive-digest-header">
+    <div class="adaptive-digest-title-group">
+      <div class="adaptive-preview-title-row">
+        <h2 class="adaptive-preview-title" data-testid="digest-title">Proposed changes to your workspace</h2>
+        <span class="adaptive-badge adaptive-badge--ai">Weekly Digest</span>
+        <span class="adaptive-badge">{{ proposals | length }} proposal(s)</span>
+      </div>
+      <p class="adaptive-preview-reading">
+        Layout suggestions arrive weekly. Every proposal starts Off — nothing changes until you toggle it on and press Apply.
+      </p>
+    </div>
+    <div class="adaptive-digest-nav">
+      <a href="/browser/workspace-history" class="adaptive-btn adaptive-btn--sm" data-testid="digest-history-link">Workspace History</a>
+      <a href="/browser/everything" class="adaptive-btn adaptive-btn--sm" data-testid="digest-everything-link">Everything</a>
+    </div>
+  </header>
+
+  <section class="adaptive-digest-section" data-testid="digest-proposals-section">
+    {% if proposals %}
+    <div class="adaptive-digest-list" data-testid="digest-proposals-list">
+      {% for p in proposals %}
+      <article class="adaptive-digest-card {% if p.applied %}adaptive-kept-solid{% else %}adaptive-ai-dashed{% endif %}"
+               data-testid="digest-proposal-card"
+               data-proposal-id="{{ p.proposal_id }}"
+               data-action-type="{{ p.action_type }}">
+        <div class="adaptive-digest-card-head">
+          <label class="adaptive-digest-toggle-label">
+            <input type="checkbox"
+                   class="adaptive-digest-checkbox"
+                   value="{{ p.proposal_id }}"
+                   data-adaptive-action="toggle-digest-proposal"
+                   data-proposal-id="{{ p.proposal_id }}"
+                   data-testid="digest-proposal-checkbox"
+                   {% if p.applied %}disabled{% endif %}>
+            <strong class="adaptive-digest-card-title">{{ p.title }}</strong>
+          </label>
+          <div class="adaptive-digest-badges">
+            <span class="adaptive-badge">{{ p.action_type }}</span>
+            {% if p.applied %}
+            <span class="adaptive-badge adaptive-badge--ok" data-testid="digest-proposal-state">Applied</span>
+            {% else %}
+            <span class="adaptive-badge adaptive-digest-state-badge" data-testid="digest-proposal-state">Off</span>
+            {% endif %}
+          </div>
+        </div>
+
+        <p class="adaptive-digest-reason" data-testid="digest-proposal-reason">
+          {{ p.reason }}
+          {% if p.action_type == 'demote-block' %}
+          <a href="/browser/everything" class="adaptive-inline-link">Open Everything</a>
+          {% endif %}
+        </p>
+
+        <div class="adaptive-digest-diff">
+          <span class="adaptive-digest-meta"><strong>Target:</strong> {{ p.target_dashboard_name }}</span>
+          <span class="adaptive-digest-meta"><strong>Before:</strong> {{ p.before_summary }}</span>
+          <span class="adaptive-digest-meta"><strong>After:</strong> {{ p.after_summary }}</span>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+
+    <div class="adaptive-preview-footer" data-testid="digest-actions">
+      <button type="button"
+              class="adaptive-btn adaptive-btn--primary"
+              data-adaptive-action="apply-digest"
+              data-testid="digest-apply-btn">
+        Apply Selected
+      </button>
+      <button type="button"
+              class="adaptive-btn adaptive-btn--ghost"
+              data-adaptive-action="dismiss-digest"
+              data-testid="digest-dismiss-btn">
+        Dismiss Digest
+      </button>
+      <span class="adaptive-preview-hint" data-testid="digest-selected-hint">
+        All proposals default to Off. Nothing changes until you apply.
+      </span>
+    </div>
+    {% else %}
+    <div class="adaptive-preview-empty" data-testid="digest-empty">
+      No pending weekly layout proposals right now.
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="adaptive-digest-section" data-testid="digest-routines-section">
+    <div class="adaptive-preview-title-row">
+      <h3 class="adaptive-section-heading">Discovered Routines</h3>
+      <span class="adaptive-badge">{{ routines | length }} routine(s)</span>
+    </div>
+    {% if routines %}
+    <div class="adaptive-digest-list">
+      {% for r in routines %}
+      <article class="adaptive-digest-card adaptive-ai-dashed"
+               data-testid="mined-routine-card"
+               data-routine-id="{{ r.routine_id }}">
+        <div class="adaptive-digest-card-head">
+          <div class="adaptive-digest-title-group">
+            <strong class="adaptive-digest-card-title">{{ r.name }}</strong>
+            <p class="adaptive-digest-reason">{{ r.description }}</p>
+          </div>
+          <div class="adaptive-digest-badges">
+            <span class="adaptive-badge adaptive-badge--ai">{{ r.support }} / {{ r.total_sittings }} sittings</span>
+            <span class="adaptive-badge">Preview</span>
+          </div>
+        </div>
+
+        <div class="adaptive-routine-steps">
+          {% for st in r.steps %}
+          <div class="adaptive-routine-step-box">
+            <span class="adaptive-routine-step-meta">Step {{ loop.index }} · {{ st.type }}</span>
+            <strong class="adaptive-routine-step-lbl">{{ st.label }}</strong>
+          </div>
+          {% endfor %}
+        </div>
+
+        {% if r.svg_preview %}
+        <div class="adaptive-bpmn-wrap" data-testid="routine-svg-preview">
+          {{ r.svg_preview | safe }}
+        </div>
+        {% endif %}
+
+        <div class="adaptive-preview-footer">
+          <button type="button"
+                  class="adaptive-btn adaptive-btn--primary adaptive-btn--sm"
+                  data-adaptive-action="accept-routine"
+                  data-routine-id="{{ r.routine_id }}"
+                  data-testid="routine-accept-btn">
+            Add workflow
+          </button>
+          <button type="button"
+                  class="adaptive-btn adaptive-btn--sm"
+                  data-adaptive-action="open-routine-preview"
+                  data-routine-id="{{ r.routine_id }}"
+                  data-label="{{ r.name }}"
+                  data-testid="routine-preview-btn">
+            Open Process Preview
+          </button>
+          <button type="button"
+                  class="adaptive-btn adaptive-btn--ghost adaptive-btn--sm"
+                  data-adaptive-action="dismiss-routine"
+                  data-routine-id="{{ r.routine_id }}"
+                  data-testid="routine-dismiss-btn">
+            Dismiss
+          </button>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="adaptive-preview-empty" data-testid="routines-empty">
+      No repeated multi-step routines detected yet (requires 3+ sittings with a consistent 2–5 step sequence).
+    </div>
+    {% endif %}
+  </section>
+
+  {% if workflows %}
+  <section class="adaptive-digest-section" data-testid="digest-workflows-export-section">
+    <h3 class="adaptive-section-heading">Your Workflows (BPMN / SemanticSeams Export)</h3>
+    <div class="adaptive-workflow-export-list">
+      {% for wf in workflows %}
+      <div class="adaptive-workflow-export-row" data-workflow-id="{{ wf.id }}">
+        <span><strong>{{ wf.name }}</strong> ({{ wf.steps | length }} steps)</span>
+        <div class="adaptive-digest-badges">
+          <button type="button"
+                  class="adaptive-btn adaptive-btn--sm"
+                  data-adaptive-action="open-workflow-preview"
+                  data-workflow-id="{{ wf.id }}"
+                  data-label="{{ wf.name }}">
+            SVG Preview
+          </button>
+          <a href="/api/adaptive/workflows/{{ wf.id }}/export-bpmn?format=bpmn"
+             class="adaptive-btn adaptive-btn--sm"
+             data-testid="workflow-export-bpmn-link">
+            Export BPMN
+          </a>
+          <a href="/api/adaptive/workflows/{{ wf.id }}/export-bpmn?format=turtle"
+             class="adaptive-btn adaptive-btn--sm"
+             data-testid="workflow-export-turtle-link">
+            Export Turtle
+          </a>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ 'context-indicator.js' | asset_url }}"></script>
+{% endblock %}

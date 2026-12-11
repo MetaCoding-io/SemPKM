@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+
+{% block title %}SemPKM - {{ title }}{% endblock %}
+
+{% block page_css %}
+<link rel="stylesheet" href="{{ 'context-indicator.css' | asset_url }}">
+{% endblock page_css %}
+
+{% block content %}
+<div class="adaptive-preview-shell {% if mode == 'workflow' %}adaptive-kept-solid{% else %}adaptive-ai-dashed{% endif %}"
+     id="adaptive-routine-preview-shell"
+     data-testid="adaptive-routine-preview"
+     data-mode="{{ mode }}"
+     {% if routine %}data-routine-id="{{ routine.routine_id }}"{% endif %}
+     {% if workflow %}data-workflow-id="{{ workflow.id }}"{% endif %}>
+
+  <header class="adaptive-preview-header">
+    <div class="adaptive-preview-title-row">
+      <h2 class="adaptive-preview-title" data-testid="routine-preview-title">{{ title }}</h2>
+      {% if mode == 'workflow' %}
+      <span class="adaptive-badge adaptive-badge--ok" data-testid="routine-preview-status">In your workflows</span>
+      {% else %}
+      <span class="adaptive-badge adaptive-badge--ai" data-testid="routine-preview-status">Preview · {{ routine.support }} sittings</span>
+      {% endif %}
+      <span class="adaptive-badge">{{ steps | length }} step(s)</span>
+    </div>
+    {% if description %}
+    <p class="adaptive-preview-reading">{{ description }}</p>
+    {% endif %}
+  </header>
+
+  <div class="adaptive-routine-steps" data-testid="routine-preview-steps">
+    {% for st in steps %}
+    <div class="adaptive-routine-step-box" data-testid="routine-preview-step">
+      <span class="adaptive-routine-step-meta">Step {{ loop.index }} · {{ st.type }}</span>
+      <strong class="adaptive-routine-step-lbl">{{ st.label }}</strong>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="adaptive-preview-body">
+    <div class="adaptive-bpmn-wrap" data-testid="routine-svg-preview">
+      {{ svg_preview | safe }}
+    </div>
+    <p class="adaptive-preview-hint">
+      Steps execute sequentially; BPMN 2.0 XML and RDF/Turtle exports annotate each user task with <code>seam:completedOn</code>.
+    </p>
+  </div>
+
+  <footer class="adaptive-preview-footer" data-testid="routine-preview-footer">
+    {% if mode == 'routine' and routine %}
+    <button type="button"
+            class="adaptive-btn adaptive-btn--primary"
+            data-adaptive-action="accept-routine"
+            data-routine-id="{{ routine.routine_id }}"
+            data-testid="routine-accept-btn">
+      Add workflow
+    </button>
+    <button type="button"
+            class="adaptive-btn adaptive-btn--ghost"
+            data-adaptive-action="dismiss-routine"
+            data-routine-id="{{ routine.routine_id }}"
+            data-testid="routine-dismiss-btn">
+      Dismiss
+    </button>
+    {% elif workflow %}
+    <a href="/api/adaptive/workflows/{{ workflow.id }}/export-bpmn?format=bpmn"
+       class="adaptive-btn adaptive-btn--primary"
+       data-testid="workflow-export-bpmn-link">
+      Export BPMN 2.0 XML
+    </a>
+    <a href="/api/adaptive/workflows/{{ workflow.id }}/export-bpmn?format=turtle"
+       class="adaptive-btn"
+       data-testid="workflow-export-turtle-link">
+      Export RDF/Turtle
+    </a>
+    <button type="button"
+            class="adaptive-btn"
+            data-adaptive-action="open-workflow-runner"
+            data-workflow-id="{{ workflow.id }}"
+            data-label="{{ workflow.name }}"
+            data-testid="workflow-run-btn">
+      Run Workflow
+    </button>
+    {% endif %}
+    <button type="button"
+            class="adaptive-btn adaptive-btn--ghost"
+            data-adaptive-action="open-digest"
+            data-testid="routine-back-digest-btn">
+      Back to Digest
+    </button>
+  </footer>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ 'context-indicator.js' | asset_url }}"></script>
+{% endblock %}
