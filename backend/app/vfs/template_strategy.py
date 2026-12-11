@@ -126,6 +126,12 @@ register_strategy(
     requires_template=True,
     allow_in_chain=False,
 )
+register_strategy(
+    "multi-subtree",
+    "Multi-subtree mount combining ordered filter-driven subtrees",
+    requires_template=False,
+    allow_in_chain=False,
+)
 
 
 # ── Slug & Sanitization Helpers ──────────────────────────────────────
