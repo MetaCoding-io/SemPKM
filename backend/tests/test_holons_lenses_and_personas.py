@@ -209,6 +209,31 @@ class TestViewSpecBindingsAndCompatibility:
         assert "VALUES ?focus { <urn:example:p1> }" in bound.sparql_query
         assert "?task <http://purl.org/dc/terms/isPartOf>* <urn:example:root> ." in bound.sparql_query
 
+    def test_resolve_primary_subject_var_ignores_aggregate_alias_precedence(self):
+        """Regression: lens scoping must bind primary subject var (?task), not aggregate alias (?count)."""
+        q = (
+            "SELECT ?task (COUNT(?sub) AS ?count) "
+            "WHERE { ?task a <urn:example:Task> . OPTIONAL { ?sub <urn:example:p> ?task } } "
+            "GROUP BY ?task"
+        )
+        assert resolve_primary_subject_var(q) == "task"
+        q_alias_first = (
+            "SELECT (COUNT(?sub) AS ?count) ?task "
+            "WHERE { ?task a <urn:example:Task> . OPTIONAL { ?sub <urn:example:p> ?task } } "
+            "GROUP BY ?task"
+        )
+        assert resolve_primary_subject_var(q_alias_first) == "task"
+        spec = ViewSpec(
+            spec_iri="urn:sempkm:view:task-counts",
+            label="Task Counts",
+            target_class="urn:example:Task",
+            renderer_type="table",
+            sparql_query=q,
+        )
+        bound = apply_view_bindings(spec, lens_iri="urn:example:root")
+        assert "?task <http://purl.org/dc/terms/isPartOf>* <urn:example:root> ." in bound.sparql_query
+        assert "?count <http://purl.org/dc/terms/isPartOf>*" not in bound.sparql_query
+
     @pytest.mark.asyncio
     async def test_get_compatible_views_for_object(self):
         mock_client = MagicMock()
@@ -327,6 +352,73 @@ class TestObjectTabFocusAndCreatePrefill:
         assert "Project Tasks" in html
         assert 'id="object-lens-view-' in html
         assert 'id="editor-section-' in html
+
+    @pytest.mark.asyncio
+    async def test_get_object_card_view_spec_emits_singular_card_route(
+        self, session_factory, test_user
+    ):
+        obj_iri = "https://example.org/proj-1"
+        mock_client = MagicMock()
+        mock_client.query = AsyncMock(return_value={
+            "results": {
+                "bindings": [
+                    {
+                        "p": {"value": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"},
+                        "o": {"value": "urn:example:Project"},
+                        "source": {"value": "user"},
+                    },
+                ]
+            }
+        })
+        mock_shapes = MagicMock()
+        mock_shapes.get_form_for_type = AsyncMock(return_value=None)
+        mock_labels = MagicMock()
+        mock_labels.resolve_batch = AsyncMock(return_value={obj_iri: "Alpha Project", "urn:example:Project": "Project"})
+        mock_icons = MagicMock()
+        mock_icons.get_type_icon = MagicMock(return_value={"icon": "folder", "color": "#000"})
+
+        mock_view_spec_svc = MagicMock(spec=ViewSpecService)
+        mock_view_spec_svc.get_compatible_views_for_object = AsyncMock(return_value=[
+            ViewSpec(
+                spec_iri="urn:view:task-cards",
+                label="Task Cards",
+                target_class="urn:example:Project",
+                renderer_type="card",
+                sparql_query="SELECT ?s WHERE { ?s ?p ?focus }",
+                parameters=["focus"],
+            ),
+            ViewSpec(
+                spec_iri="urn:sempkm:user-view:pv-cards",
+                label="Promoted Cards",
+                target_class="urn:example:Project",
+                renderer_type="cards",
+                sparql_query="SELECT ?s WHERE { ?s ?p ?focus }",
+                parameters=["focus"],
+            ),
+        ])
+
+        req = _make_mock_request(mock_client, view_spec_service=mock_view_spec_svc)
+        async with session_factory() as db:
+            resp = await get_object(
+                request=req,
+                object_iri=obj_iri,
+                mode="read",
+                embed=0,
+                user=test_user,
+                shapes_service=mock_shapes,
+                label_service=mock_labels,
+                client=mock_client,
+                icon_svc=mock_icons,
+                db=db,
+            )
+
+        assert resp.status_code == 200
+        html = resp.body.decode("utf-8")
+        assert "/browser/views/card/urn%3Aview%3Atask-cards?focus=https%3A%2F%2Fexample.org%2Fproj-1" in html
+        assert "/browser/views/card/urn%3Asempkm%3Auser-view%3Apv-cards?focus=https%3A%2F%2Fexample.org%2Fproj-1" in html
+        assert "/browser/views/cards/" not in html
+        assert 'data-renderer="card"' in html
+        assert 'data-renderer="cards"' not in html
 
     @pytest.mark.asyncio
     async def test_create_form_prefills_is_part_of_from_active_lens(self, session_factory, test_user):

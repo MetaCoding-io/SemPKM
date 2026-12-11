@@ -147,11 +147,17 @@
       || null;
   }
 
+  function isSafeHrefUrl(url) {
+    if (!url || typeof url !== 'string') return false;
+    var trimmed = url.trim();
+    return /^https?:\/\//i.test(trimmed) || /^\/(?!\/)/.test(trimmed);
+  }
+
   function isSafeMediaUrl(url) {
     if (!url || typeof url !== 'string') return false;
     var trimmed = url.trim();
     return /^https?:\/\//i.test(trimmed)
-      || trimmed.indexOf('/') === 0
+      || /^\/(?!\/)/.test(trimmed)
       || /^data:image\/(?:png|jpeg|jpg|gif|webp|avif|svg\+xml);base64,/i.test(trimmed);
   }
 
@@ -189,8 +195,8 @@
       if (mime) metaBits.push(mime);
       if (sizeLabel) metaBits.push(sizeLabel);
       var openUrl = '';
-      if (attachmentHref && isSafeMediaUrl(attachmentHref)) openUrl = attachmentHref;
-      else if (node.url && isSafeMediaUrl(node.url)) openUrl = String(node.url).trim();
+      if (attachmentHref && isSafeHrefUrl(attachmentHref)) openUrl = attachmentHref;
+      else if (node.url && isSafeHrefUrl(node.url)) openUrl = String(node.url).trim();
       mediaParts.push('<div class="spatial-node-file-card">');
       mediaParts.push('<div class="spatial-node-file-head">');
       mediaParts.push('<span class="spatial-node-file-icon" aria-hidden="true">', isPdf ? 'PDF' : 'FILE', '</span>');
@@ -216,7 +222,7 @@
       var host = (vocabMod && typeof vocabMod.deriveHostname === 'function')
         ? vocabMod.deriveHostname(safeLink)
         : '';
-      if (/^https?:\/\//i.test(safeLink) || safeLink.indexOf('/') === 0) {
+      if (isSafeHrefUrl(safeLink)) {
         mediaParts.push('<div class="spatial-node-link-card">');
         if (host) {
           mediaParts.push('<span class="spatial-node-link-host">', escapeHtml(host), '</span>');
@@ -505,7 +511,7 @@
       }
       if (
         safeUrl.indexOf('urn:') === 0 ||
-        safeUrl.indexOf('/') === 0 ||
+        /^\/(?!\/)/.test(safeUrl) ||
         safeUrl.indexOf('#') === 0
       ) {
         return '<a href="' + safeUrl + '">' + label + '</a>';
@@ -920,7 +926,7 @@
 
     var svgHost = article.querySelector('.spatial-shape-svg-host');
     if (svgHost) {
-      var resolvedStroke = styleObj.border || resolveNodeColorCss(node.color, opts && opts.deps) || '';
+      var resolvedStroke = styleObj.border || styleObj.stroke || resolveNodeColorCss(node.color, opts && opts.deps) || '';
       var fillVal = styleObj.fill || '';
       var borderStyle = styleObj.borderStyle || '';
       var svgSig = shapeName + '|' + width + '|' + height + '|' + fillVal + '|' + resolvedStroke + '|' + borderStyle;
@@ -1685,7 +1691,7 @@
         var h = height !== undefined ? height : (Number(node.height) || 96);
         svgHost.innerHTML = vocabMod.buildShapeSvgMarkup(shapeName, w, h, {
           fill: styleObj.fill || undefined,
-          border: styleObj.border || resolveNodeColorCss(node.color, null) || undefined,
+          border: styleObj.border || styleObj.stroke || resolveNodeColorCss(node.color, null) || undefined,
           borderStyle: styleObj.borderStyle || undefined,
         });
         el._renderedShapeSig = '';

@@ -1133,12 +1133,12 @@ async def get_object(
             )
             encoded_obj = quote(decoded_iri, safe="")
             _spec_route_renderers = {
-                "table", "cards", "graph", "graph-3d",
+                "table", "card", "graph", "graph-3d",
                 "quadrant", "bmc", "okr", "decision-matrix", "tree",
             }
             for vspec in compatible_specs:
                 encoded_spec = quote(vspec.spec_iri, safe="")
-                r = "cards" if vspec.renderer_type == "card" else vspec.renderer_type
+                r = "card" if vspec.renderer_type in ("card", "cards") else vspec.renderer_type
                 if r in _spec_route_renderers:
                     view_url = f"/browser/views/{r}/{encoded_spec}?focus={encoded_obj}"
                 else:

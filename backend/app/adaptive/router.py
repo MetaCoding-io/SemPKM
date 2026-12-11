@@ -900,10 +900,13 @@ async def dismiss_weekly_digest(
 ):
     """Persist per-user dismissal of digest proposal(s)."""
     svc = _get_digest(request)
-    result = await svc.dismiss_digest(
-        user.id,
-        proposal_ids=body.proposal_ids if body else None,
-    )
+    try:
+        result = await svc.dismiss_digest(
+            user.id,
+            proposal_ids=body.proposal_ids if body else None,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     return JSONResponse(content=result)
 
 
@@ -958,7 +961,10 @@ async def dismiss_mined_routine(
 ):
     """Persist per-user dismissal of a mined routine."""
     svc = _get_mining(request)
-    result = await svc.dismiss_routine(user.id, routine_id)
+    try:
+        result = await svc.dismiss_routine(user.id, routine_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     return JSONResponse(content=result)
 
 

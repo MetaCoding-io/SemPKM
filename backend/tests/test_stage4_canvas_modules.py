@@ -407,6 +407,7 @@ def test_stage4_modules_syntax_and_build_order() -> None:
         "canvas-convo.js",
         "canvas-interop.js",
         "canvas-craft.js",
+        "canvas-vocab.js",
         "canvas-engine.js",
     ]
 

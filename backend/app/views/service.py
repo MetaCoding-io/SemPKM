@@ -133,32 +133,74 @@ def apply_view_bindings(
 def _extract_select_var_names(sparql_query: str) -> list[str]:
     """Extract variable names from a SPARQL SELECT clause.
 
-    Handles both direct variables (?var) and aliases (expression AS ?alias).
+    Handles both direct variables (?var) and aliases (expression AS ?alias),
+    giving direct bare ?var items precedence in order before alias variables.
     Returns variable names without the ? prefix, or empty list for SELECT *.
     """
     select_match = re.search(
-        r'SELECT\s+(DISTINCT\s+)?(.+?)\s+WHERE',
+        r'SELECT\s+(?:(?:DISTINCT|REDUCED)\s+)?(.+?)\s+WHERE',
         sparql_query, re.IGNORECASE | re.DOTALL,
     )
     if not select_match:
         return []
 
-    select_part = select_match.group(2)
+    select_part = select_match.group(1)
 
     # Handle SELECT *
     if select_part.strip() == '*':
         return []
 
-    vars_found: list[str] = []
+    direct_vars: list[str] = []
+    alias_vars: list[str] = []
+    bare_chunks: list[str] = []
 
-    # Extract aliases: (... AS ?alias)
-    for alias_match in re.finditer(r'AS\s+\?(\w+)', select_part, re.IGNORECASE):
-        vars_found.append(alias_match.group(1))
+    i = 0
+    n = len(select_part)
+    depth = 0
+    group_start = -1
+    bare_start = 0
 
-    # Extract direct variables: ?var (outside parentheses)
-    cleaned = re.sub(r'\([^)]+\)', '', select_part)
-    for var_match in re.finditer(r'\?(\w+)', cleaned):
-        name = var_match.group(1)
+    while i < n:
+        ch = select_part[i]
+        if ch in ('"', "'"):
+            quote_ch = ch
+            i += 1
+            while i < n:
+                if select_part[i] == "\\":
+                    i += 2
+                    continue
+                if select_part[i] == quote_ch:
+                    i += 1
+                    break
+                i += 1
+            continue
+        if ch == "(":
+            if depth == 0:
+                bare_chunks.append(select_part[bare_start:i])
+                group_start = i
+            depth += 1
+        elif ch == ")" and depth > 0:
+            depth -= 1
+            if depth == 0:
+                group = select_part[group_start : i + 1]
+                for alias_match in re.finditer(r'\bAS\s+\?(\w+)', group, re.IGNORECASE):
+                    alias_name = alias_match.group(1)
+                    if alias_name not in alias_vars:
+                        alias_vars.append(alias_name)
+                bare_start = i + 1
+        i += 1
+
+    if depth == 0:
+        bare_chunks.append(select_part[bare_start:])
+
+    for chunk in bare_chunks:
+        for var_match in re.finditer(r'\?(\w+)', chunk):
+            name = var_match.group(1)
+            if name not in direct_vars:
+                direct_vars.append(name)
+
+    vars_found = list(direct_vars)
+    for name in alias_vars:
         if name not in vars_found:
             vars_found.append(name)
 

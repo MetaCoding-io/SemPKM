@@ -206,6 +206,29 @@ def get_docs_commit_sha() -> str:
     return "unknown"
 
 
+def _is_safe_guide_identifier(raw: str) -> bool:
+    """Return True if ``raw`` is a safe relative guide identifier (no traversal/escape)."""
+    if not raw or "\x00" in raw or "\\" in raw:
+        return False
+    if raw.startswith("/") or Path(raw).is_absolute():
+        return False
+    if ".." in raw or ".." in Path(raw).parts:
+        return False
+    return True
+
+
+def _is_contained_in_guide_dir(candidate: str) -> bool:
+    """Verify ``candidate`` resolves strictly inside ``GUIDE_DIR.resolve()``."""
+    if not _is_safe_guide_identifier(candidate):
+        return False
+    guide_root = GUIDE_DIR.resolve()
+    try:
+        resolved = (guide_root / candidate).resolve()
+    except (OSError, ValueError):
+        return False
+    return resolved != guide_root and resolved.is_relative_to(guide_root)
+
+
 def resolve_guide_filename(
     identifier: str,
     guide_filenames: list[str],
@@ -215,34 +238,50 @@ def resolve_guide_filename(
 
     Returns ``(resolved_filename, is_legacy_redirect)``.
     """
-    raw = unquote(str(identifier or "")).strip().strip("/")
-    if not raw:
+    raw_input = str(identifier or "")
+    if "\x00" in raw_input or "\\" in raw_input:
+        return (None, False)
+
+    raw = unquote(raw_input).strip()
+    if raw.startswith("/"):
+        return (None, False)
+    raw = raw.rstrip("/")
+    if not _is_safe_guide_identifier(raw):
         return (None, False)
 
     lmap = legacy_map if legacy_map is not None else load_legacy_chapter_map()
     stem = raw[:-3] if raw.endswith(".md") else raw
     legacy_target = lmap.get(stem)
-    if legacy_target:
+    if legacy_target and _is_contained_in_guide_dir(legacy_target):
         return (legacy_target, True)
 
     known_set = set(guide_filenames)
-    if raw in known_set:
+    if raw in known_set and _is_contained_in_guide_dir(raw):
         return (raw, False)
-    if f"{raw}.md" in known_set:
+    if f"{raw}.md" in known_set and _is_contained_in_guide_dir(f"{raw}.md"):
         return (f"{raw}.md", False)
 
     target_slug = extract_guide_slug(raw)
-    slug_map: dict[str, str] = {}
-    for fname in guide_filenames:
-        slug_map[extract_guide_slug(fname)] = fname
-    if target_slug in slug_map:
-        return (slug_map[target_slug], False)
+    if target_slug and _is_safe_guide_identifier(target_slug):
+        slug_map: dict[str, str] = {}
+        for fname in guide_filenames:
+            slug_map[extract_guide_slug(fname)] = fname
+        if target_slug in slug_map:
+            mapped = slug_map[target_slug]
+            if _is_contained_in_guide_dir(mapped):
+                return (mapped, False)
 
     # Check on disk as fallback for unlisted guide markdown files
-    if raw.endswith(".md") and (GUIDE_DIR / raw).is_file():
-        return (raw, False)
-    if (GUIDE_DIR / f"{raw}.md").is_file():
-        return (f"{raw}.md", False)
+    guide_root = GUIDE_DIR.resolve()
+    for candidate in (raw, f"{raw}.md"):
+        if not candidate.endswith(".md") or not _is_safe_guide_identifier(candidate):
+            continue
+        try:
+            cand_path = (guide_root / candidate).resolve()
+        except (OSError, ValueError):
+            continue
+        if cand_path != guide_root and cand_path.is_relative_to(guide_root) and cand_path.is_file():
+            return (cand_path.relative_to(guide_root).as_posix(), False)
 
     return (None, False)
 
@@ -810,7 +849,7 @@ class DocFeedbackService:
         ldn_status = "skipped"
         ldn_detail: str | None = None
         clean_maintainer = (maintainer_webid or "").strip()
-        if clean_maintainer and (notify_maintainer or clean_maintainer):
+        if notify_maintainer and clean_maintainer:
             try:
                 fed = FederationService(self._client, event_store)
                 await fed.send_notification(

@@ -31,6 +31,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from urllib.parse import quote
 
 from rdflib import Graph, Literal, Namespace, URIRef
 from rdflib.namespace import DCTERMS, RDF, RDFS, XSD
@@ -40,6 +41,7 @@ from app.adaptive.oracle import SpecOracle, _humanize_name, _local_name
 from app.adaptive.provenance import ProvenanceService
 from app.adaptive.telemetry import TelemetryService
 from app.auth.models import UserSetting
+from app.sparql.builder import safe_iri
 from app.workflow.models import VALID_STEP_TYPES
 
 logger = logging.getLogger(__name__)
@@ -476,6 +478,41 @@ def _export_workflow_bpmn_xml(
     return ET.tostring(defs, encoding="unicode", xml_declaration=True)
 
 
+_FORBIDDEN_TURTLE_IRI_RE = re.compile(r'[\x00-\x20<>"{}|^`\\]')
+
+
+def _safe_turtle_urn_segment(raw: str, default: str = "workflow") -> str:
+    cleaned = (raw or "").strip() or default
+    return quote(cleaned, safe="-._~")
+
+
+def _safe_turtle_uriref(
+    raw: str, *, fallback_prefix: str = "urn:sempkm:target:"
+) -> URIRef:
+    candidate = raw or ""
+    if not _FORBIDDEN_TURTLE_IRI_RE.search(candidate):
+        try:
+            safe_iri(candidate)
+            return URIRef(candidate)
+        except Exception:
+            pass
+
+    sanitized = _FORBIDDEN_TURTLE_IRI_RE.sub(
+        lambda m: quote(m.group(0), safe=""), candidate
+    )
+    if sanitized and not _FORBIDDEN_TURTLE_IRI_RE.search(sanitized):
+        try:
+            safe_iri(sanitized)
+            return URIRef(sanitized)
+        except Exception:
+            pass
+
+    encoded = quote(candidate.strip(), safe="-._~") or hashlib.sha256(
+        candidate.encode("utf-8")
+    ).hexdigest()[:16]
+    return URIRef(f"{fallback_prefix}{encoded}")
+
+
 def _export_workflow_turtle(
     *,
     wf_id: str,
@@ -493,7 +530,8 @@ def _export_workflow_turtle(
     g.bind("dcterms", DCTERMS)
     g.bind("rdfs", RDFS)
 
-    proc_uri = URIRef(f"urn:sempkm:workflow:{wf_id}")
+    safe_wid = _safe_turtle_urn_segment(wf_id, "workflow")
+    proc_uri = URIRef(f"urn:sempkm:workflow:{safe_wid}")
     g.add((proc_uri, RDF.type, BPMN.Process))
     g.add((proc_uri, RDFS.label, Literal(wf_name)))
     g.add((proc_uri, SEAM.workflowId, Literal(wf_id)))
@@ -502,14 +540,14 @@ def _export_workflow_turtle(
     elif latest_status:
         g.add((proc_uri, SEAM.runStatus, Literal(latest_status)))
 
-    start_uri = URIRef(f"urn:sempkm:workflow:{wf_id}:start")
+    start_uri = URIRef(f"urn:sempkm:workflow:{safe_wid}:start")
     g.add((start_uri, RDF.type, BPMN.StartEvent))
     g.add((start_uri, RDFS.label, Literal("Start")))
     g.add((proc_uri, BPMN.flowElement, start_uri))
 
     node_uris: list[URIRef] = [start_uri]
     for idx, step in enumerate(steps):
-        task_uri = URIRef(f"urn:sempkm:workflow:{wf_id}:task:{idx + 1}")
+        task_uri = URIRef(f"urn:sempkm:workflow:{safe_wid}:task:{idx + 1}")
         stype = str(step.get("type") or "view")
         label = str(step.get("label") or f"Step {idx + 1}")
         target_ref = _step_target_ref(step) or f"step-{idx + 1}"
@@ -518,20 +556,20 @@ def _export_workflow_turtle(
         g.add((task_uri, RDFS.label, Literal(label)))
         g.add((task_uri, SEAM.stepType, Literal(stype)))
         if target_ref.startswith(("http://", "https://", "urn:")):
-            g.add((task_uri, SEAM.completedOn, URIRef(target_ref)))
+            g.add((task_uri, SEAM.completedOn, _safe_turtle_uriref(target_ref)))
         else:
             g.add((task_uri, SEAM.completedOn, Literal(target_ref)))
         g.add((proc_uri, BPMN.flowElement, task_uri))
         node_uris.append(task_uri)
 
-    end_uri = URIRef(f"urn:sempkm:workflow:{wf_id}:end")
+    end_uri = URIRef(f"urn:sempkm:workflow:{safe_wid}:end")
     g.add((end_uri, RDF.type, BPMN.EndEvent))
     g.add((end_uri, RDFS.label, Literal("End")))
     g.add((proc_uri, BPMN.flowElement, end_uri))
     node_uris.append(end_uri)
 
     for idx in range(len(node_uris) - 1):
-        flow_uri = URIRef(f"urn:sempkm:workflow:{wf_id}:flow:{idx + 1}")
+        flow_uri = URIRef(f"urn:sempkm:workflow:{safe_wid}:flow:{idx + 1}")
         g.add((flow_uri, RDF.type, BPMN.SequenceFlow))
         g.add((flow_uri, BPMN.sourceRef, node_uris[idx]))
         g.add((flow_uri, BPMN.targetRef, node_uris[idx + 1]))
@@ -593,15 +631,20 @@ class RoutineMiningService:
         return []
 
     async def _append_id_list(self, user_id: uuid.UUID, key: str, item_id: str) -> list[str]:
+        cleaned = (item_id or "").strip()
+        if not cleaned:
+            raise ValueError("routine_id must not be empty")
         existing = await self._get_id_list(user_id, key)
-        merged = [x for x in existing if x != item_id]
-        merged.append(item_id)
+        merged = [x for x in existing if x != cleaned]
+        merged.append(cleaned)
         merged = merged[-100:]
-        if self._session_factory is not None:
+        raw = json.dumps(merged, separators=(",", ":"))
+        while len(raw.encode("utf-8")) > _MAX_SETTING_BYTES and len(merged) > 1:
+            merged.pop(0)
             raw = json.dumps(merged, separators=(",", ":"))
-            while len(raw.encode("utf-8")) > _MAX_SETTING_BYTES and len(merged) > 1:
-                merged.pop(0)
-                raw = json.dumps(merged, separators=(",", ":"))
+        if len(raw.encode("utf-8")) > _MAX_SETTING_BYTES:
+            raise ValueError(f"UserSetting '{key}' exceeds {_MAX_SETTING_BYTES} bytes")
+        if self._session_factory is not None:
             async with self._session_factory() as session:
                 res = await session.execute(
                     select(UserSetting).where(

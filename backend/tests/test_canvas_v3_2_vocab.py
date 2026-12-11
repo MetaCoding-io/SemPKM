@@ -632,3 +632,29 @@ console.log(JSON.stringify({ ok: true, shapesCount: shapes.length, mermaidNodes:
 """
     data = _run_node(script)
     assert data == {"ok": True, "shapesCount": 8, "mermaidNodes": 7}
+
+
+def test_mermaid_parser_preserves_special_labels_with_dashes_arrows_and_ampersands() -> None:
+    """Regression: Mermaid parser must not split on '--', '-->', or '&' inside bracketed/quoted node labels."""
+    script = VOCAB_HARNESS_JS + r"""
+const vocab = global.window.SemPKMCanvasVocab;
+
+const pDashes = vocab.parseMermaidFlowchart('flowchart LR\n  A["foo -- bar"] --> B["baz | qux"]');
+assert.strictEqual(pDashes.nodes.length, 2);
+assert.strictEqual(pDashes.edges.length, 1);
+assert.strictEqual(pDashes.nodes[0].label, 'foo -- bar');
+
+const pArrows = vocab.parseMermaidFlowchart('flowchart LR\n  A["a --> b"] --> B["c"]');
+assert.strictEqual(pArrows.nodes.length, 2);
+assert.strictEqual(pArrows.edges.length, 1);
+assert.strictEqual(pArrows.nodes[0].label, 'a --> b');
+
+const pAmp = vocab.parseMermaidFlowchart('flowchart LR\n  A & B --> F[/Input & Output/]');
+assert.strictEqual(pAmp.nodes.length, 3);
+assert.strictEqual(pAmp.edges.length, 2);
+assert.strictEqual(pAmp.nodes.find(n => n.id === 'F').label, 'Input & Output');
+
+console.log(JSON.stringify({ ok: true }));
+"""
+    data = _run_node(script)
+    assert data == {"ok": True}

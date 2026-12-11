@@ -171,8 +171,14 @@
     var width = Math.max(40, Number(w) || DEFAULT_SHAPE_W);
     var height = Math.max(40, Number(h) || DEFAULT_SHAPE_H);
     var st = style && typeof style === 'object' ? style : {};
+    var geomOpts = {
+      borderStyle: st.borderStyle || 'solid',
+    };
+    if (st.fill) geomOpts.fill = st.fill;
+    if (st.border || st.stroke) geomOpts.stroke = st.border || st.stroke;
+    if (st.strokeWidth) geomOpts.strokeWidth = st.strokeWidth;
     return '<svg class="spatial-shape-svg" viewBox="0 0 ' + width + ' ' + height + '" preserveAspectRatio="none" aria-hidden="true">'
-      + buildShapeSvgGeometry(shape, width, height, { borderStyle: st.borderStyle || 'solid' })
+      + buildShapeSvgGeometry(shape, width, height, geomOpts)
       + '</svg>';
   }
 
@@ -567,24 +573,82 @@
     return null;
   }
 
+  function createMermaidScanner() {
+    return { inQuote: null, escaped: false, stack: [] };
+  }
+
+  function advanceMermaidScanner(sc, ch) {
+    if (sc.inQuote) {
+      if (sc.escaped) {
+        sc.escaped = false;
+      } else if (ch === '\\') {
+        sc.escaped = true;
+      } else if (ch === sc.inQuote) {
+        sc.inQuote = null;
+      }
+      return;
+    }
+    if (ch === '"') {
+      sc.inQuote = ch;
+      return;
+    }
+    if (ch === '[') sc.stack.push(']');
+    else if (ch === '(') sc.stack.push(')');
+    else if (ch === '{') sc.stack.push('}');
+    else if (sc.stack.length > 0 && ch === sc.stack[sc.stack.length - 1]) {
+      sc.stack.pop();
+    }
+  }
+
   /**
-   * Split a Mermaid statement line into alternating node tokens and edge connectors.
+   * Split a Mermaid statement line into alternating node tokens and edge connectors,
+   * ignoring connectors inside quoted or bracketed node labels.
    */
   function splitMermaidChain(line) {
-    var connectorRe = /(\s*-\.->\|[^|]+\|\s*|\s*-\.\s+[^.]+\.\->\s*|\s*-\.->\s*|\s*-\.-\s*|\s*==>\|[^|]+\|\s*|\s*==\s+[^=]+==>\s*|\s*==>\s*|\s*-->\|[^|]+\|\s*|\s*--\s+[^-]+-->\s*|\s*-->\s*|\s*---\|[^|]+\|\s*|\s*---\s*)/g;
+    var connectorHeadRe = /^(\s*-\.->\|[^|]+\|\s*|\s*-\.\s+[^.]+\.\->\s*|\s*-\.->\s*|\s*-\.-\s*|\s*==>\|[^|]+\|\s*|\s*==\s+[^=]+==>\s*|\s*==>\s*|\s*-->\|[^|]+\|\s*|\s*--\s+[^-]+-->\s*|\s*-->\s*|\s*---\|[^|]+\|\s*|\s*---\s*)/;
     var parts = [];
+    var sc = createMermaidScanner();
     var lastIdx = 0;
-    var match;
-    while ((match = connectorRe.exec(line)) !== null) {
-      var left = line.slice(lastIdx, match.index).trim();
-      var conn = match[0].trim();
-      if (left) parts.push({ kind: 'node', raw: left });
-      parts.push({ kind: 'edge', raw: conn });
-      lastIdx = connectorRe.lastIndex;
+    var i = 0;
+    while (i < line.length) {
+      if (!sc.inQuote && sc.stack.length === 0) {
+        var m = connectorHeadRe.exec(line.slice(i));
+        if (m && m[0].length > 0) {
+          var left = line.slice(lastIdx, i).trim();
+          var conn = m[0].trim();
+          if (left) parts.push({ kind: 'node', raw: left });
+          parts.push({ kind: 'edge', raw: conn });
+          i += m[0].length;
+          lastIdx = i;
+          continue;
+        }
+      }
+      advanceMermaidScanner(sc, line.charAt(i));
+      i += 1;
     }
     var tail = line.slice(lastIdx).trim();
     if (tail) parts.push({ kind: 'node', raw: tail });
     return parts;
+  }
+
+  function splitMermaidAmpersands(raw) {
+    var str = String(raw || '');
+    var sc = createMermaidScanner();
+    var out = [];
+    var lastIdx = 0;
+    for (var i = 0; i < str.length; i++) {
+      var ch = str.charAt(i);
+      if (!sc.inQuote && sc.stack.length === 0 && ch === '&') {
+        var part = str.slice(lastIdx, i).trim();
+        if (part) out.push(part);
+        lastIdx = i + 1;
+        continue;
+      }
+      advanceMermaidScanner(sc, ch);
+    }
+    var tail = str.slice(lastIdx).trim();
+    if (tail) out.push(tail);
+    return out;
   }
 
   function parseMermaidConnector(rawConn) {
@@ -669,7 +733,7 @@
 
       var chain = splitMermaidChain(line);
       if (chain.length === 1 && chain[0].kind === 'node') {
-        var singleSplit = chain[0].raw.split(/\s*&\s*/);
+        var singleSplit = splitMermaidAmpersands(chain[0].raw);
         for (var ssi = 0; ssi < singleSplit.length; ssi++) {
           upsertNode(parseMermaidNodeToken(singleSplit[ssi]));
         }
@@ -681,8 +745,8 @@
         var prevPart = chain[ci - 1];
         var nextPart = chain[ci + 1];
         if (!prevPart || !nextPart || prevPart.kind !== 'node' || nextPart.kind !== 'node') continue;
-        var srcTokens = prevPart.raw.split(/\s*&\s*/);
-        var tgtTokens = nextPart.raw.split(/\s*&\s*/);
+        var srcTokens = splitMermaidAmpersands(prevPart.raw);
+        var tgtTokens = splitMermaidAmpersands(nextPart.raw);
         var connMeta = parseMermaidConnector(chain[ci].raw);
 
         for (var si2 = 0; si2 < srcTokens.length; si2++) {
@@ -724,8 +788,20 @@
       return { nodes: [], edges: [], direction: parsed.direction };
     }
 
-    var originX = snap(worldPos && typeof worldPos.x === 'number' ? worldPos.x : 120);
-    var originY = snap(worldPos && typeof worldPos.y === 'number' ? worldPos.y : 120);
+    var pos = worldPos && typeof worldPos === 'object' ? worldPos : {};
+    var nestedWp = (pos.worldPos && typeof pos.worldPos === 'object') ? pos.worldPos : null;
+    var rawX = (typeof pos.originX === 'number' && isFinite(pos.originX))
+      ? pos.originX
+      : ((typeof pos.x === 'number' && isFinite(pos.x))
+        ? pos.x
+        : (nestedWp && typeof nestedWp.x === 'number' && isFinite(nestedWp.x) ? nestedWp.x : 120));
+    var rawY = (typeof pos.originY === 'number' && isFinite(pos.originY))
+      ? pos.originY
+      : ((typeof pos.y === 'number' && isFinite(pos.y))
+        ? pos.y
+        : (nestedWp && typeof nestedWp.y === 'number' && isFinite(nestedWp.y) ? nestedWp.y : 120));
+    var originX = snap(rawX);
+    var originY = snap(rawY);
 
     // Topological longest-path layer assignment (cycle-safe)
     var adj = Object.create(null);
@@ -1361,9 +1437,18 @@
         return;
       }
       try {
-        var wp = (ctx && typeof ctx.getViewportCenterWorld === 'function')
-          ? ctx.getViewportCenterWorld()
-          : { x: 120, y: 120 };
+        var wp = null;
+        if (ctx && ctx.worldPos && typeof ctx.worldPos === 'object') {
+          var wpx = typeof ctx.worldPos.x === 'number' ? ctx.worldPos.x : ctx.worldPos.originX;
+          var wpy = typeof ctx.worldPos.y === 'number' ? ctx.worldPos.y : ctx.worldPos.originY;
+          if (typeof wpx === 'number' && isFinite(wpx) && typeof wpy === 'number' && isFinite(wpy)) {
+            wp = { x: wpx, y: wpy };
+          }
+        }
+        if (!wp && ctx && typeof ctx.getViewportCenterWorld === 'function') {
+          wp = ctx.getViewportCenterWorld();
+        }
+        if (!wp) wp = { x: 120, y: 120 };
         var imported = importMermaidToCanvas(state, raw, { x: wp.x - 200, y: wp.y - 120 });
         close();
         if (ctx && typeof ctx.commitMutation === 'function') {
@@ -1622,7 +1707,8 @@
       } else if (action === 'upload') {
         triggerAttachmentFilePicker(state, ctx, wp);
       } else if (action === 'mermaid') {
-        openMermaidPasteDialog(state, ctx);
+        var mermaidCtx = worldPos ? Object.assign({}, ctx || {}, { worldPos: worldPos }) : ctx;
+        openMermaidPasteDialog(state, mermaidCtx);
       }
     });
 

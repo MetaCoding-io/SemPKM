@@ -42,6 +42,7 @@ from app.hypothesis.doc_feedback import (
     extract_guide_slug,
     normalize_doc_uri,
     reanchor_doc_annotation,
+    resolve_guide_filename,
 )
 from app.hypothesis.schemas import HypothesisSyncRequest
 from app.hypothesis.service import HypothesisSyncService
@@ -525,3 +526,29 @@ async def test_full_beta_docs_annotation_feedback_loop_api_and_ui(tmp_path: Path
             assert "docs-feedback-cluster-card" in ui_resp.text
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_guide_article_rejects_path_traversal_and_escapes_outside_guide_dir():
+    """Regression: resolve_guide_filename and GET /guide/{filename} must reject '..' traversal."""
+    assert resolve_guide_filename("../../README.md", []) == (None, False)
+    assert resolve_guide_filename("../../README", []) == (None, False)
+    assert resolve_guide_filename("..%2F..%2Fetc%2Fpasswd", []) == (None, False)
+
+    user = _make_user()
+    app = FastAPI()
+    app.add_middleware(CSPMiddleware)
+    templates = Jinja2Blocks(directory=TEMPLATES_DIR)
+    templates.env.filters["asset_url"] = lambda name: f"/static/{name}"
+    app.state.templates = templates
+    app.dependency_overrides[get_current_user] = lambda: user
+    app.include_router(shell_router)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        for trav in (
+            "/guide/..%2F..%2Fetc%2Fpasswd",
+            "/guide/..%5C..%5Cetc%5Cpasswd",
+            "/guide/..%2F..%2FREADME.md",
+        ):
+            r = await ac.get(trav)
+            assert r.status_code in (400, 404), f"{trav} returned {r.status_code}"

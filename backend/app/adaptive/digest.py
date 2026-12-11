@@ -858,7 +858,9 @@ LIMIT 100"""
         lookback_days: int = 7,
     ) -> dict[str, Any]:
         """Validate and apply selected digest proposals via SpecOracle & ProvenanceService."""
-        cleaned_ids = [str(pid).strip() for pid in (proposal_ids or []) if str(pid).strip()]
+        cleaned_ids = list(
+            dict.fromkeys(str(pid).strip() for pid in (proposal_ids or []) if str(pid).strip())
+        )
         if not cleaned_ids:
             raise ValueError("Select at least one digest proposal to apply.")
 
@@ -881,17 +883,48 @@ LIMIT 100"""
         else:
             prop_list = [DigestProposal.from_dict(p) for p in cached.get("proposals", [])]
 
+        dismissed_ids = set(await self._get_id_set(user_id, _DIGEST_DISMISSED_KEY))
+        applied_ids = set(await self._get_id_set(user_id, _DIGEST_APPLIED_KEY))
+        prop_list = [
+            p
+            for p in prop_list
+            if p.proposal_id not in dismissed_ids and p.proposal_id not in applied_ids
+        ]
+
         prop_by_id = {p.proposal_id: p for p in prop_list}
         missing = [pid for pid in cleaned_ids if pid not in prop_by_id]
         if missing:
             raise KeyError(f"Digest proposal(s) not found: {', '.join(missing)}")
 
+        # Sort demote-block proposals descending by demote_block_index so popping
+        # higher indices never shifts lower indices within the same batch.
+        demote_ids = [
+            pid for pid in cleaned_ids if prop_by_id[pid].action_type == "demote-block"
+        ]
+        demote_ids.sort(
+            key=lambda pid: (
+                prop_by_id[pid].demote_block_index
+                if isinstance(prop_by_id[pid].demote_block_index, int)
+                and not isinstance(prop_by_id[pid].demote_block_index, bool)
+                else -1
+            ),
+            reverse=True,
+        )
+        demote_iter = iter(demote_ids)
+        ordered_ids = [
+            next(demote_iter)
+            if prop_by_id[pid].action_type == "demote-block"
+            else pid
+            for pid in cleaned_ids
+        ]
+
         schema = await self._oracle.load_live_schema(user_id=user_id)
         applied_results: list[dict[str, Any]] = []
         provenance_records: list[dict[str, Any]] = []
         newly_applied_ids: list[str] = []
+        popped_indices_by_dash: dict[str, list[int]] = {}
 
-        for pid in cleaned_ids:
+        for pid in ordered_ids:
             prop = prop_by_id[pid]
             dash_id = prop.target_dashboard_id
 
@@ -965,15 +998,40 @@ LIMIT 100"""
                         cfg = b.get("config") or {}
                         if cfg.get("spec_iri") == prop.demote_block_spec_iri:
                             blocks.pop(i)
+                            popped_indices_by_dash.setdefault(dash.id, []).append(
+                                prop.demote_block_index
+                                if isinstance(prop.demote_block_index, int)
+                                and not isinstance(prop.demote_block_index, bool)
+                                else i
+                            )
                             removed = True
                             break
-                if not removed and prop.demote_block_index is not None and 0 <= prop.demote_block_index < len(blocks):
-                    blocks.pop(prop.demote_block_index)
-                    removed = True
+                if (
+                    not removed
+                    and isinstance(prop.demote_block_index, int)
+                    and not isinstance(prop.demote_block_index, bool)
+                ):
+                    adj_idx = prop.demote_block_index - sum(
+                        1
+                        for pi in popped_indices_by_dash.get(dash.id, [])
+                        if pi < prop.demote_block_index
+                    )
+                    if 0 <= adj_idx < len(blocks):
+                        blocks.pop(adj_idx)
+                        popped_indices_by_dash.setdefault(dash.id, []).append(
+                            prop.demote_block_index
+                        )
+                        removed = True
                 if not removed and prop.demote_block_label:
                     for i, b in enumerate(blocks):
                         if _block_display_label(b, i) == prop.demote_block_label:
                             blocks.pop(i)
+                            popped_indices_by_dash.setdefault(dash.id, []).append(
+                                prop.demote_block_index
+                                if isinstance(prop.demote_block_index, int)
+                                and not isinstance(prop.demote_block_index, bool)
+                                else i
+                            )
                             removed = True
                             break
                 if not removed:

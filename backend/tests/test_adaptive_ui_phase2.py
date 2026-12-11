@@ -617,3 +617,41 @@ async def test_routine_mining_accept_dismiss_and_bpmn_export(db_factory, users):
         after_list = await client.get("/api/adaptive/routines")
         assert after_list.status_code == 200
         assert all(r["routine_id"] != top["routine_id"] for r in after_list.json()["routines"])
+
+
+@pytest.mark.asyncio
+async def test_digest_apply_rejects_dismissed_proposal_while_cached(db_factory, users):
+    """Regression: apply_digest must reject dismissed proposal IDs even when _DIGEST_CACHE is warm."""
+    _DIGEST_CACHE.clear()
+    u1, _u2 = users
+    factory, _ = db_factory
+    holder = {"user": u1}
+    app, dash_svc, _wf_svc, _tel_svc, _prov_svc, _BPKM = _build_test_app(db_factory, holder)
+
+    await dash_svc.create(user_id=u1.id, name="Home", layout="gridstack", blocks=[])
+    now = datetime.now(timezone.utc)
+    async with factory() as session:
+        for d in range(4):
+            session.add(
+                ViewUsageEvent(
+                    id=uuid.uuid4(),
+                    user_id=u1.id,
+                    target_kind="view_spec",
+                    target_id="urn:sempkm:view:action-kanban",
+                    event_type="open",
+                    created_at=(now - timedelta(days=d)).replace(hour=8, minute=30),
+                    metadata_json=json.dumps({"label": "Action Kanban", "renderer_type": "kanban"}),
+                )
+            )
+        await session.commit()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        dig = (await client.get("/api/adaptive/digest?refresh=true")).json()
+        pid = dig["proposals"][0]["proposal_id"]
+
+        dis_resp = await client.post("/api/adaptive/digest/dismiss", json={"proposal_ids": [pid]})
+        assert dis_resp.status_code == 200
+
+        # With warm _DIGEST_CACHE, applying a dismissed proposal must still be rejected (404/400), not applied
+        apply_resp = await client.post("/api/adaptive/digest/apply", json={"proposal_ids": [pid]})
+        assert apply_resp.status_code in (400, 404)

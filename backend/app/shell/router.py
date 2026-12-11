@@ -9,8 +9,9 @@ Note: /browser/ is now served by app.browser.router (plan 04-04).
 
 import json
 from pathlib import Path
+from urllib.parse import unquote
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 from app._version import get_build_info
@@ -221,15 +222,41 @@ async def guide_article(
     (e.g. ``/guide/spatial-canvas`` -> ``28-spatial-canvas.md``), as well as
     301 redirects for legacy renumbered chapters.
     """
+    decoded_filename = unquote(str(filename or "")).strip()
+    if (
+        not decoded_filename
+        or "\x00" in filename
+        or "\x00" in decoded_filename
+        or "\\" in filename
+        or "\\" in decoded_filename
+        or decoded_filename.startswith("/")
+        or Path(decoded_filename).is_absolute()
+        or ".." in filename
+        or ".." in decoded_filename
+        or ".." in Path(decoded_filename).parts
+    ):
+        raise HTTPException(status_code=404, detail="Guide article not found")
+
     resolved, is_legacy = resolve_guide_filename(
         filename,
         _all_guide_filenames(),
         legacy_map=LEGACY_GUIDE_FILES,
     )
-    if is_legacy and resolved:
+    if not resolved:
+        raise HTTPException(status_code=404, detail="Guide article not found")
+
+    guide_root = GUIDE_DIR.resolve()
+    try:
+        resolved_path = (guide_root / resolved).resolve()
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=404, detail="Guide article not found") from exc
+    if resolved_path == guide_root or not resolved_path.is_relative_to(guide_root):
+        raise HTTPException(status_code=404, detail="Guide article not found")
+
+    if is_legacy:
         return RedirectResponse(url=f"/guide/{resolved}", status_code=301)
 
-    effective_filename = resolved or filename
+    effective_filename = resolved
     doc_slug = extract_guide_slug(effective_filename)
     canonical_url = canonical_doc_url(doc_slug)
     doc_uri = canonical_doc_urn(doc_slug)

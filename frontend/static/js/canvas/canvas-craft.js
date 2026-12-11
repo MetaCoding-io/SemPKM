@@ -341,7 +341,14 @@
 
   function pasteFromClipboard(state, stateMod, ctx, opts) {
     var o = opts || {};
-    var worldPos = o.worldPos || (ctx && typeof ctx.getViewportCenterWorld === 'function' ? ctx.getViewportCenterWorld() : { x: 144, y: 144 });
+    var rawPos = o.worldPos
+      || ((typeof o.originX === 'number' && typeof o.originY === 'number') ? { x: o.originX, y: o.originY } : null)
+      || ((typeof o.x === 'number' && typeof o.y === 'number') ? { x: o.x, y: o.y } : null)
+      || (ctx && typeof ctx.getViewportCenterWorld === 'function' ? ctx.getViewportCenterWorld() : { x: 144, y: 144 });
+    var worldPos = {
+      x: typeof rawPos.x === 'number' && isFinite(rawPos.x) ? rawPos.x : (typeof rawPos.originX === 'number' && isFinite(rawPos.originX) ? rawPos.originX : 144),
+      y: typeof rawPos.y === 'number' && isFinite(rawPos.y) ? rawPos.y : (typeof rawPos.originY === 'number' && isFinite(rawPos.originY) ? rawPos.originY : 144),
+    };
     var clip = root.__sempkmCanvasClipboard;
 
     if (typeof o.text === 'string' && o.text.trim()) {
@@ -365,6 +372,8 @@
       var vocabMod = root.SemPKMCanvasVocab || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.vocab);
       if (vocabMod && typeof vocabMod.isMermaidDiagramText === 'function' && vocabMod.isMermaidDiagramText(o.text)) {
         var mResult = vocabMod.importMermaidToCanvas(state, o.text, {
+          x: worldPos.x,
+          y: worldPos.y,
           originX: worldPos.x,
           originY: worldPos.y,
           stateMod: stateMod,
@@ -1521,7 +1530,10 @@
       else if (op === 'canvas-mermaid') {
         var vm = root.SemPKMCanvasVocab || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.vocab);
         if (vm && typeof vm.openMermaidPasteDialog === 'function') {
-          vm.openMermaidPasteDialog(state, ctx);
+          var mermaidCtx = (typeof rawWx === 'number' && isFinite(rawWx) && typeof rawWy === 'number' && isFinite(rawWy))
+            ? Object.assign({}, ctx || {}, { worldPos: { x: wx, y: wy } })
+            : ctx;
+          vm.openMermaidPasteDialog(state, mermaidCtx);
         }
       }
       else if (op === 'canvas-paste') pasteFromClipboard(state, stateMod, ctx, { worldPos: { x: wx, y: wy } });
