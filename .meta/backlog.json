@@ -1423,7 +1423,7 @@
     {
       "id": "app-install-path-containment",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "Security Audit (Cloud Review)",
       "ref": "GH #130 · backend/app/apps/admin_router.py · backend/app/apps/manager.py",
       "gh_issue": 130,
@@ -1432,12 +1432,12 @@
       "branch": "agent/app-sdk-w13",
       "title": "Enforce /app/apps path containment on POST /admin/apps/install (prevent arbitrary subprocess RCE)",
       "note": "admin_apps_install() currently passes raw Form parameter app_path straight to AppManager.install(Path(app_path)) without verifying containment inside app_manager._apps_dir (/app/apps, mounted read-only). In multi-user or SemPKMCloud deployments where the tenant is instance owner, an owner could upload a crafted manifest.yaml + requirements.txt + Python entrypoint via imports/attachments/VFS and trigger uv pip install + arbitrary subprocess execution. Fix in both admin_router.py and AppManager.install(): resolve strict realpath and require Path.is_relative_to(apps_dir.resolve()) (or accept validated app_id slug Only), reject symlinks escaping apps_dir, and add pytest security regression tests.",
-      "next_action": "Patch admin_router.py + AppManager.install() with realpath containment & regression tests before SemPKMCloud multi-tenant rollout"
+      "next_action": "Done in 76359d3d (verified in 05d28478)"
     },
     {
       "id": "cloud-self-contained-image",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "Cloud Readiness Benchmark",
       "ref": "GH #132 · backend/Dockerfile · frontend/Dockerfile · .github/workflows/publish-release.yml",
       "gh_issue": 132,
@@ -1446,12 +1446,12 @@
       "branch": "agent/cloud-readiness-w13",
       "title": "Build self-contained production/cloud Docker image (baked static assets & read-only bundles) + multi-arch GHCR publish",
       "note": "backend/Dockerfile currently uses ./backend as build context and omits config/, models/, backend/ontologies/, docs/, apps/, and backend/sdk/ (relying on repo-root Docker Compose bind-mounts), plus requires a separate Nginx frontend container sharing a built-assets volume. Create a root-context multi-stage production Dockerfile (and optional all-in-one single-container variant pairing RDF4J + API for single-image platforms like Fly Machines) that bakes built frontend/dist assets + read-only bundles directly into the image, serves static assets cleanly, and publishes versioned linux/amd64 + linux/arm64 images to GHCR on release.",
-      "next_action": "Author multi-stage root-context Dockerfile.cloud + StaticFiles/Caddy asset serving + GHCR workflow"
+      "next_action": "Done in 09d706c0 (verified in 05d28478)"
     },
     {
       "id": "cloud-app-venv-dedup",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "Cloud Readiness Benchmark",
       "ref": "GH #131 · backend/Dockerfile · backend/app/apps/manager.py",
       "gh_issue": 131,
@@ -1460,12 +1460,12 @@
       "branch": "agent/app-sdk-w13",
       "title": "Deduplicate per-app uv venv disk footprint (~78 MB -> <2 MB/app) via pre-installed SDK & --system-site-packages",
       "note": "Benchmarking rss-reader showed AppManager.install() creates an isolated uv venv under /app/data/apps/<app_id>/venv with UV_LINK_MODE=copy, duplicating ~78 MB of sempkm-app-sdk + pydantic/httpx wheels per installed app (171 MB total /app/data including uv cache) and taking ~4.0s per install. Pre-install /app/backend/sdk in the base image venv, pass --system-site-packages to uv venv (and --no-cache or shared read-only wheel cache), so app venvs only install app-specific extras (e.g. feedparser) in <2 MB and <0.3s.",
-      "next_action": "Pre-install sempkm-app-sdk in base image and switch AppManager.install() to uv venv --system-site-packages --no-cache"
+      "next_action": "Done in 76359d3d (verified in 05d28478)"
     },
     {
       "id": "cloud-resource-telemetry-ui",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "Cloud Product Design",
       "ref": "GH #133 · backend/app/middleware/timing.py · backend/app/templates/admin/performance.html",
       "gh_issue": 133,
@@ -1474,12 +1474,12 @@
       "branch": "agent/monitoring-cloud-w13",
       "title": "Expose cgroup-v2 & ZFS-quota-aware CPU, Memory, and Disk gauges in Admin Performance Dashboard (+ optional CLOUD_UPGRADE_URL CTA)",
       "note": "Admin -> Performance (/admin/performance) currently shows only HTTP/SPARQL latency percentiles. Add a GET /api/admin/resources endpoint and gauges on /admin/performance reading container cgroup v2 limits (/sys/fs/cgroup/memory.current, memory.max, memory.events, cpu.stat usage_usec & nr_throttled, cpu.max — avoiding /proc/meminfo reporting the 64 GB host instead of the tenant pod limit, with host fallback for local installs) plus os.statvfs('/app/data') (which natively reflects ZFS refquota) and RDF4J store size. When CLOUD_UPGRADE_URL is set, surface warning badges at >80% utilization and a 'Request More Headroom (Upgrade CPU / RAM / Storage)' CTA linking to SemPKMCloud.",
-      "next_action": "Implement cgroup-v2 + statvfs resource collector, /api/admin/resources, and gauges + optional upgrade CTA on /admin/performance"
+      "next_action": "Done in d9d61b62 (verified in 05d28478)"
     },
     {
       "id": "cloud-sso-and-zero-peek-toggle",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "Cloud SOC 2 / Privacy Design",
       "ref": "GH #134 · backend/app/auth/router.py · backend/app/auth/models.py · backend/app/config.py",
       "gh_issue": 134,
@@ -1488,7 +1488,7 @@
       "branch": "agent/auth-cloud-w13",
       "title": "Opt-in Ed25519 Cloud SSO launch endpoint (/api/auth/cloud-sso) + user-controlled 'Disable Cloud SSO' Zero-Peek toggle",
       "note": "When CLOUD_SSO_PUBLIC_KEY is configured on a SemPKMCloud pod, GET /api/auth/cloud-sso?token=<jwt> verifies a 60-second single-use Ed25519-signed launch token (aud == settings.app_base_url, jti recorded in used_magic_tokens), logs event_type='cloud_sso_login' in SecurityAuditLog, sets sempkm_session, and redirects to /browser. For privacy-maximalist PKM users ('Zero-Peek'), add an Owner setting in Admin/Security ('Disable Cloud SSO — Direct Workspace Login Only') persisted in instance_config that rejects all cloud-sso tokens even when CLOUD_SSO_PUBLIC_KEY is set, plus SSE idle-hibernation friendliness.",
-      "next_action": "Implement /api/auth/cloud-sso with Ed25519 + UsedMagicToken replay guard, audit log entry, and Owner Zero-Peek disable toggle"
+      "next_action": "Done in 86c4195a + 05d28478"
     },
     {
       "id": "cloud-companion-nat-federation",
