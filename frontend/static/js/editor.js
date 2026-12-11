@@ -505,6 +505,43 @@ var SLASH_COMMANDS = [
   }
 ];
 
+var SLASH_COMMANDS_TIER2 = [
+  {
+    id: 'ask',
+    label: '/ask',
+    title: 'Ask Knowledge Graph',
+    description: 'Query Hybrid GraphRAG & insert grounded answer + citations',
+    icon: 'sparkles',
+    keywords: 'ai ask rag search graph question answer'
+  },
+  {
+    id: 'summarize',
+    label: '/summarize',
+    title: 'Summarize Note',
+    description: 'Summarize current note or selection into a Summary callout',
+    icon: 'file-text',
+    keywords: 'ai summarize summary tldr callout'
+  },
+  {
+    id: 'suggest-links',
+    label: '/suggest-links',
+    title: 'Suggest Semantic Links',
+    description: 'Find top semantic neighbors & insert [[wikilinks]]',
+    icon: 'git-branch',
+    keywords: 'ai suggest links semantic neighbors wikilink'
+  },
+  {
+    id: 'extract',
+    label: '/extract',
+    title: 'Extract Claims, Tasks & Links',
+    description: 'Extract reviewable proposals & apply via Commands API',
+    icon: 'list-checks',
+    keywords: 'ai extract claims tasks links proposals'
+  }
+];
+
+var ALL_SLASH_COMMANDS = SLASH_COMMANDS.concat(SLASH_COMMANDS_TIER2);
+
 function _isInsideFencedCodeBlock(docText, lineStart) {
   var beforeText = docText.slice(0, lineStart);
   var lines = beforeText ? beforeText.split('\n') : [];
@@ -702,6 +739,121 @@ export function buildSlashDateInsert(kind, dt) {
   return iso;
 }
 
+/**
+ * Format a GraphRAG `/ask` response into Markdown with `[[iri|label]]` citations.
+ * @param {string} answer
+ * @param {Array<{iri?: string, label?: string}>} [citations]
+ * @returns {string}
+ */
+export function formatAskAnswerInsert(answer, citations) {
+  var text = String(answer || '').trim();
+  var list = Array.isArray(citations) ? citations : [];
+  var missingLinks = [];
+  for (var i = 0; i < list.length; i++) {
+    var c = list[i];
+    if (!c || !c.iri) continue;
+    var lbl = String(c.label || c.iri).trim();
+    var token = '[[' + c.iri + '|' + lbl + ']]';
+    if (text.indexOf(c.iri) === -1 && text.indexOf(token) === -1) {
+      missingLinks.push(token);
+    }
+  }
+  if (missingLinks.length > 0) {
+    text = (text ? text + '\n\n' : '') + 'Sources: ' + missingLinks.join(', ');
+  }
+  return text;
+}
+
+/**
+ * Build a `> [!NOTE] Summary` callout block from an API response or plain summary text.
+ * @param {{callout_markdown?: string, summary?: string}|string} payload
+ * @returns {string}
+ */
+export function buildSummaryCallout(payload) {
+  if (payload && typeof payload === 'object' && payload.callout_markdown) {
+    return String(payload.callout_markdown).trim();
+  }
+  var summary = payload && typeof payload === 'object' ? payload.summary : payload;
+  var clean = String(summary || '').trim();
+  if (!clean) {
+    return '> [!NOTE] Summary\n> No content available to summarize.';
+  }
+  var quoted = clean.split('\n').map(function (ln) {
+    return ln.trim() ? '> ' + ln : '>';
+  }).join('\n');
+  return '> [!NOTE] Summary\n' + quoted;
+}
+
+/**
+ * Format a semantic neighbor item as a SemPKM `[[iri|title]]` wikilink.
+ * @param {{iri?: string, title?: string, label?: string}} item
+ * @returns {string}
+ */
+export function formatNeighborWikilink(item) {
+  if (!item) return '';
+  var title = String(item.title || item.label || item.iri || '').trim();
+  var iri = String(item.iri || '').trim();
+  if (iri && title && iri !== title) {
+    return '[[' + iri + '|' + title + ']]';
+  }
+  return '[[' + (title || iri) + ']]';
+}
+
+/**
+ * Convert accepted `/extract` proposals into `POST /api/commands` command objects.
+ * @param {Array<Object>} proposals
+ * @param {string} [sourceIri]
+ * @returns {Array<Object>}
+ */
+export function buildExtractCommands(proposals, sourceIri) {
+  var list = Array.isArray(proposals) ? proposals : [];
+  var cmds = [];
+  for (var i = 0; i < list.length; i++) {
+    var p = list[i];
+    if (!p) continue;
+    if (p.kind === 'link') {
+      if (sourceIri && p.target_iri) {
+        cmds.push({
+          command: 'edge.create',
+          params: {
+            source: sourceIri,
+            target: p.target_iri,
+            predicate: p.predicate_iri || 'http://purl.org/dc/terms/relation'
+          }
+        });
+      }
+    } else if (p.kind === 'claim') {
+      var claimProps = Object.assign({}, p.properties || {});
+      if (!claimProps['dcterms:title'] && p.title) {
+        claimProps['dcterms:title'] = String(p.title).slice(0, 120);
+      }
+      if (!claimProps['urn:sempkm:model:research:statement'] && p.title) {
+        claimProps['urn:sempkm:model:research:statement'] = p.title;
+      }
+      cmds.push({
+        command: 'object.create',
+        params: {
+          type: p.type_iri || 'urn:sempkm:model:research:Claim',
+          properties: claimProps
+        }
+      });
+    } else if (p.kind === 'task') {
+      var taskProps = Object.assign({}, p.properties || {});
+      if (!taskProps['dcterms:title'] && p.title) {
+        taskProps['dcterms:title'] = String(p.title);
+      }
+      cmds.push({
+        command: 'object.create',
+        params: {
+          type: p.type_iri || 'urn:sempkm:model:basic-pkm:Task',
+          properties: taskProps
+        }
+      });
+    }
+  }
+  return cmds;
+}
+
 function _createSlashController(wikilinkCtrl, objectIri) {
   var popup = null;
   var isOpen = false;
@@ -738,8 +890,11 @@ function _createSlashController(wikilinkCtrl, objectIri) {
           lastMouseX = e.clientX;
           lastMouseY = e.clientY;
         }
-        if (e.target && e.target.tagName && e.target.tagName.toUpperCase() === 'INPUT') {
-          return;
+        if (e.target && e.target.tagName) {
+          var tag = e.target.tagName.toUpperCase();
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'LABEL') {
+            return;
+          }
         }
         e.preventDefault();
       });
@@ -1034,6 +1189,29 @@ function _createSlashController(wikilinkCtrl, objectIri) {
         _openCommandsMenu();
         if (currentView) currentView.focus();
       });
+    } else if (mode === 'ai-suggest-links') {
+      _renderSubHeader(el, 'Suggest Semantic Links', true);
+      _attachFilterInput(el, 'Filter semantic neighbors...', filterValue, function (val) {
+        _scheduleNeighborsFetch(val);
+      }, function () {
+        _openCommandsMenu();
+        if (currentView) currentView.focus();
+      });
+    } else if (mode === 'ai-ask') {
+      _renderAiAskPanel(el);
+      return;
+    } else if (mode === 'ai-extract') {
+      _renderAiExtractPanel(el);
+      return;
+    } else if (mode === 'ai-loading') {
+      _renderSubHeader(el, filterValue || 'Working...', true);
+      var loadingDiv = document.createElement('div');
+      loadingDiv.className = 'sempkm-slash-empty';
+      loadingDiv.textContent = 'Running AI request...';
+      el.appendChild(loadingDiv);
+      _showPopup();
+      _positionPopup(currentView, activeContext);
+      return;
     }
 
     var listContainer = document.createElement('div');
@@ -1053,7 +1231,7 @@ function _createSlashController(wikilinkCtrl, objectIri) {
     filterValue = '';
     selectedType = null;
     var q = activeContext ? activeContext.query : '';
-    var filtered = filterSlashCommands(q, SLASH_COMMANDS);
+    var filtered = filterSlashCommands(q, ALL_SLASH_COMMANDS);
     items = filtered.map(function (c) {
       return {
         kind: 'command',
@@ -1351,6 +1529,464 @@ function _createSlashController(wikilinkCtrl, objectIri) {
     _fetchTags('');
   }
 
+  // --- Tier 2 AI Slash Commands State & Helpers ---
+  var _askState = { query: '', loading: false, error: '', result: null };
+  var _extractState = { loading: false, error: '', proposals: [], checked: {} };
+
+  function _getNoteContextText(ctx) {
+    if (!currentView || !currentView.state) return { text: '', title: '' };
+    var docText = currentView.state.doc.toString();
+    var textWithoutSlash = ctx
+      ? (docText.slice(0, ctx.from) + docText.slice(ctx.to)).trim()
+      : docText.trim();
+    var tabEl = (currentView.dom && typeof currentView.dom.closest === 'function')
+      ? currentView.dom.closest('.object-tab')
+      : null;
+    var titleEl = tabEl ? tabEl.querySelector('.object-toolbar-title') : null;
+    var objTitle = titleEl ? (titleEl.textContent || '').trim() : '';
+    return { text: textWithoutSlash || docText.trim(), title: objTitle };
+  }
+
+  function _openAiAskMenu() {
+    mode = 'ai-ask';
+    _askState = { query: '', loading: false, error: '', result: null };
+    _render();
+  }
+
+  function _runAiAskQuery(query) {
+    var cleanQ = String(query || '').trim();
+    if (!cleanQ) {
+      _askState.error = 'Enter a question first.';
+      _render();
+      return;
+    }
+    _askState.query = cleanQ;
+    _askState.loading = true;
+    _askState.error = '';
+    _askState.result = null;
+    _render();
+
+    var fetchFn = _getFetch();
+    if (typeof fetchFn !== 'function') {
+      _askState.loading = false;
+      _askState.error = 'Fetch unavailable';
+      _render();
+      return;
+    }
+
+    Promise.resolve(fetchFn('/api/rag/ask', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ query: cleanQ, object_iri: objectIri || null, top_k: 6 }),
+      silent: true
+    }))
+      .then(function (resp) {
+        if (!resp || !resp.ok) throw new Error('Ask request failed');
+        return resp.json();
+      })
+      .then(function (data) {
+        if (!isOpen || mode !== 'ai-ask') return;
+        _askState.loading = false;
+        _askState.result = data;
+        _render();
+      })
+      .catch(function (err) {
+        if (!isOpen || mode !== 'ai-ask') return;
+        _askState.loading = false;
+        _askState.error = (err && err.message) || 'Ask query failed';
+        _render();
+      });
+  }
+
+  function _renderAiAskPanel(el) {
+    el.innerHTML = '';
+    _renderSubHeader(el, 'Ask Knowledge Graph', true);
+
+    var wrap = document.createElement('div');
+    wrap.className = 'sempkm-slash-ai-panel';
+    wrap.setAttribute('data-testid', 'slash-ask-panel');
+
+    var row = document.createElement('div');
+    row.className = 'sempkm-slash-ai-row';
+
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'sempkm-slash-filter';
+    input.placeholder = 'Ask a question about your graph...';
+    input.value = _askState.query || '';
+    input.setAttribute('data-testid', 'slash-ask-input');
+
+    var runBtn = document.createElement('button');
+    runBtn.type = 'button';
+    runBtn.className = 'sempkm-slash-ai-btn';
+    runBtn.textContent = _askState.loading ? 'Asking...' : 'Ask';
+    runBtn.disabled = !!_askState.loading;
+    runBtn.setAttribute('data-testid', 'slash-ask-submit');
+
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        _openCommandsMenu();
+        if (currentView) currentView.focus();
+        return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        _runAiAskQuery(input.value);
+      }
+    });
+    runBtn.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      _runAiAskQuery(input.value);
+    });
+
+    row.appendChild(input);
+    row.appendChild(runBtn);
+    wrap.appendChild(row);
+
+    if (_askState.error) {
+      var errEl = document.createElement('div');
+      errEl.className = 'sempkm-slash-ai-error';
+      errEl.textContent = _askState.error;
+      wrap.appendChild(errEl);
+    }
+
+    if (_askState.result) {
+      var preview = document.createElement('div');
+      preview.className = 'sempkm-slash-ai-preview';
+      preview.setAttribute('data-testid', 'slash-ask-preview');
+      preview.textContent = _askState.result.answer || '';
+      wrap.appendChild(preview);
+
+      var actions = document.createElement('div');
+      actions.className = 'sempkm-slash-ai-actions';
+      var insertBtn = document.createElement('button');
+      insertBtn.type = 'button';
+      insertBtn.className = 'sempkm-slash-ai-btn sempkm-slash-ai-btn--primary';
+      insertBtn.textContent = 'Insert at Cursor';
+      insertBtn.setAttribute('data-testid', 'slash-ask-insert');
+      insertBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var md = formatAskAnswerInsert(_askState.result.answer, _askState.result.citations);
+        _replaceSlashWith(md, md.length);
+      });
+      actions.appendChild(insertBtn);
+      wrap.appendChild(actions);
+    }
+
+    el.appendChild(wrap);
+    _showPopup();
+    _positionPopup(currentView, activeContext);
+    requestAnimationFrame(function () {
+      if (!isOpen) return;
+      var targetFocus = _askState.result ? el.querySelector('[data-testid="slash-ask-insert"]') : input;
+      if (targetFocus && targetFocus.isConnected) targetFocus.focus();
+    });
+  }
+
+  function _executeSummarizeCommand() {
+    var viewRef = currentView;
+    var ctx = _liveSlashRange();
+    if (!viewRef || !ctx) { close(); return; }
+    var noteCtx = _getNoteContextText(ctx);
+    if (!noteCtx.text) {
+      _replaceSlashWith('> [!NOTE] Summary\n> Empty note.');
+      return;
+    }
+
+    mode = 'ai-loading';
+    filterValue = 'Summarizing Note';
+    _render();
+
+    var fetchFn = _getFetch();
+    if (typeof fetchFn !== 'function') { close(); return; }
+
+    Promise.resolve(fetchFn('/api/rag/summarize', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        text: noteCtx.text,
+        title: noteCtx.title,
+        object_iri: objectIri || null
+      }),
+      silent: true
+    }))
+      .then(function (resp) {
+        if (!resp || !resp.ok) throw new Error('Summarize failed');
+        return resp.json();
+      })
+      .then(function (data) {
+        if (!viewRef || viewRef._sempkmDestroyed || !viewRef.state) return;
+        var block = buildSummaryCallout(data);
+        var docText = viewRef.state.doc.toString();
+        var liveCtx = findSlashCommandContext(docText, viewRef.state.selection.main.head) || ctx;
+        close();
+        viewRef.dispatch({
+          changes: { from: liveCtx.from, to: liveCtx.to, insert: block },
+          selection: { anchor: liveCtx.from + block.length }
+        });
+        viewRef.focus();
+      })
+      .catch(function (err) {
+        close();
+        if (viewRef && !viewRef._sempkmDestroyed) viewRef.focus();
+        if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+          window.SemPKM.showToast((err && err.message) || 'Summarize failed', { type: 'error' });
+        }
+      });
+  }
+
+  function _fetchNeighbors(query) {
+    if (subAbort) subAbort.abort();
+    subAbort = new AbortController();
+    var controller = subAbort;
+    var fetchFn = _getFetch();
+    if (typeof fetchFn !== 'function') return;
+
+    var qParam = String(query || '').trim();
+    if (!qParam && currentView && currentView.state) {
+      var noteCtx = _getNoteContextText(activeContext);
+      qParam = (noteCtx.title || noteCtx.text || '').slice(0, 160);
+    }
+    var url = '/api/rag/neighbors?limit=8'
+      + (objectIri ? '&iri=' + encodeURIComponent(objectIri) : '')
+      + (qParam ? '&q=' + encodeURIComponent(qParam) : '');
+
+    Promise.resolve(fetchFn(url, { signal: controller.signal, credentials: 'same-origin', silent: true }))
+      .then(function (resp) { return resp && resp.ok ? resp.json() : { neighbors: [] }; })
+      .then(function (data) {
+        if (controller.signal.aborted || !isOpen || mode !== 'ai-suggest-links') return;
+        var list = Array.isArray(data && data.neighbors) ? data.neighbors : [];
+        items = list.map(function (n, idx) {
+          return {
+            kind: 'ai-neighbor',
+            iri: n.iri,
+            title: n.title || n.label || n.iri,
+            description: n.rationale || 'Semantic neighbor',
+            badge: n.score ? ('RRF ' + Number(n.score).toFixed(3)) : 'Link',
+            icon: 'link-2',
+            testId: 'slash-neighbor-item-' + idx
+          };
+        });
+        activeIndex = 0;
+        _render({ preserveInput: true, emptyText: 'No semantic neighbors found' });
+      })
+      .catch(function (err) {
+        if (err && err.name === 'AbortError') return;
+        if (!isOpen || mode !== 'ai-suggest-links') return;
+        items = [];
+        _render({ preserveInput: true, emptyText: 'Could not load semantic neighbors' });
+      });
+  }
+
+  function _scheduleNeighborsFetch(query) {
+    if (subDebounceTimer) clearTimeout(subDebounceTimer);
+    subDebounceTimer = setTimeout(function () {
+      subDebounceTimer = null;
+      _fetchNeighbors(query);
+    }, 100);
+  }
+
+  function _openSuggestLinksMenu() {
+    mode = 'ai-suggest-links';
+    filterValue = '';
+    items = [];
+    activeIndex = 0;
+    _render({ emptyText: 'Searching semantic neighbors...' });
+    _fetchNeighbors('');
+  }
+
+  function _openExtractMenu() {
+    mode = 'ai-extract';
+    var ctx = _liveSlashRange();
+    var noteCtx = _getNoteContextText(ctx);
+    _extractState = { loading: true, error: '', proposals: [], checked: {} };
+    _render();
+
+    var fetchFn = _getFetch();
+    if (typeof fetchFn !== 'function') {
+      _extractState.loading = false;
+      _extractState.error = 'Fetch unavailable';
+      _render();
+      return;
+    }
+
+    Promise.resolve(fetchFn('/api/rag/extract', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        text: noteCtx.text || 'Empty note',
+        object_iri: objectIri || null,
+        title: noteCtx.title
+      }),
+      silent: true
+    }))
+      .then(function (resp) {
+        if (!resp || !resp.ok) throw new Error('Extraction failed');
+        return resp.json();
+      })
+      .then(function (data) {
+        if (!isOpen || mode !== 'ai-extract') return;
+        var props = Array.isArray(data && data.proposals) ? data.proposals : [];
+        var checked = {};
+        props.forEach(function (p) { if (p && p.id) checked[p.id] = true; });
+        _extractState.loading = false;
+        _extractState.proposals = props;
+        _extractState.checked = checked;
+        _render();
+      })
+      .catch(function (err) {
+        if (!isOpen || mode !== 'ai-extract') return;
+        _extractState.loading = false;
+        _extractState.error = (err && err.message) || 'Extraction failed';
+        _render();
+      });
+  }
+
+  function _applyExtractedProposals() {
+    var selected = _extractState.proposals.filter(function (p) {
+      return p && _extractState.checked[p.id];
+    });
+    var cmds = buildExtractCommands(selected, objectIri);
+    if (!cmds.length) {
+      _replaceSlashWith('', 0);
+      return;
+    }
+    var fetchFn = _getFetch();
+    if (typeof fetchFn !== 'function') return;
+
+    _extractState.loading = true;
+    _render();
+
+    Promise.resolve(fetchFn('/api/commands', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(cmds),
+      silent: true
+    }))
+      .then(function (resp) {
+        if (!resp || !resp.ok) throw new Error('Command execution failed');
+        return resp.json();
+      })
+      .then(function (data) {
+        var results = Array.isArray(data && data.results) ? data.results : [];
+        var lines = [];
+        for (var i = 0; i < selected.length; i++) {
+          var p = selected[i];
+          var resItem = results[i];
+          if (p.kind === 'link' && p.target_iri) {
+            lines.push('- [[' + p.target_iri + '|' + p.title.replace(/^Link to\s+/i, '') + ']]');
+          } else if (resItem && resItem.iri) {
+            lines.push('- [[' + resItem.iri + '|' + p.title + ']]');
+          }
+        }
+        var insertStr = lines.join('\n');
+        _replaceSlashWith(insertStr, insertStr.length);
+        if (window.SemPKM && typeof window.SemPKM.refreshNavTree === 'function') {
+          window.SemPKM.refreshNavTree();
+        }
+        if (objectIri && window.SemPKM && typeof window.SemPKM.refreshRightPaneSection === 'function') {
+          window.SemPKM.refreshRightPaneSection(objectIri, 'relations');
+        }
+        if (typeof document !== 'undefined' && typeof CustomEvent === 'function') {
+          document.dispatchEvent(new CustomEvent('sempkm:command-executed', { detail: data }));
+        }
+        if (window.SemPKM && typeof window.SemPKM.showToast === 'function') {
+          window.SemPKM.showToast('Applied ' + cmds.length + ' extracted item(s)', { type: 'success' });
+        }
+      })
+      .catch(function (err) {
+        if (!isOpen || mode !== 'ai-extract') return;
+        _extractState.loading = false;
+        _extractState.error = (err && err.message) || 'Failed to apply proposals';
+        _render();
+      });
+  }
+
+  function _renderAiExtractPanel(el) {
+    el.innerHTML = '';
+    _renderSubHeader(el, 'Extract Proposals', true);
+
+    var wrap = document.createElement('div');
+    wrap.className = 'sempkm-slash-ai-panel';
+    wrap.setAttribute('data-testid', 'slash-extract-panel');
+
+    if (_extractState.loading) {
+      var loading = document.createElement('div');
+      loading.className = 'sempkm-slash-empty';
+      loading.textContent = 'Analyzing note for claims, tasks, and links...';
+      wrap.appendChild(loading);
+    } else if (_extractState.error) {
+      var errEl = document.createElement('div');
+      errEl.className = 'sempkm-slash-ai-error';
+      errEl.textContent = _extractState.error;
+      wrap.appendChild(errEl);
+    } else if (!_extractState.proposals.length) {
+      var empty = document.createElement('div');
+      empty.className = 'sempkm-slash-empty';
+      empty.textContent = 'No extractable claims, tasks, or links found.';
+      wrap.appendChild(empty);
+    } else {
+      var list = document.createElement('div');
+      list.className = 'sempkm-slash-extract-list';
+      _extractState.proposals.forEach(function (p) {
+        var rowLabel = document.createElement('label');
+        rowLabel.className = 'sempkm-slash-extract-item';
+        rowLabel.setAttribute('data-testid', 'slash-extract-item');
+
+        var cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = !!_extractState.checked[p.id];
+        cb.addEventListener('change', function () {
+          _extractState.checked[p.id] = cb.checked;
+        });
+
+        var meta = document.createElement('span');
+        meta.className = 'sempkm-slash-extract-meta';
+        var badge = document.createElement('span');
+        badge.className = 'sempkm-slash-option-badge';
+        badge.textContent = String(p.kind || 'item').toUpperCase();
+        var titleSpan = document.createElement('span');
+        titleSpan.className = 'sempkm-slash-option-title';
+        titleSpan.textContent = p.title || '';
+        meta.appendChild(badge);
+        meta.appendChild(titleSpan);
+
+        rowLabel.appendChild(cb);
+        rowLabel.appendChild(meta);
+        list.appendChild(rowLabel);
+      });
+      wrap.appendChild(list);
+
+      var actions = document.createElement('div');
+      actions.className = 'sempkm-slash-ai-actions';
+      var applyBtn = document.createElement('button');
+      applyBtn.type = 'button';
+      applyBtn.className = 'sempkm-slash-ai-btn sempkm-slash-ai-btn--primary';
+      applyBtn.textContent = 'Apply Selected';
+      applyBtn.setAttribute('data-testid', 'slash-extract-apply');
+      applyBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        _applyExtractedProposals();
+      });
+      actions.appendChild(applyBtn);
+      wrap.appendChild(actions);
+    }
+
+    el.appendChild(wrap);
+    _showPopup();
+    _positionPopup(currentView, activeContext);
+  }
+
   function _executeTemplateCommand() {
     var viewRef = currentView;
     var ctx = _liveSlashRange();
@@ -1512,7 +2148,29 @@ function _createSlashController(wikilinkCtrl, objectIri) {
         _openDateMenu();
         return true;
       }
+      if (chosen.id === 'ask') {
+        _openAiAskMenu();
+        return true;
+      }
+      if (chosen.id === 'summarize') {
+        _executeSummarizeCommand();
+        return true;
+      }
+      if (chosen.id === 'suggest-links') {
+        _openSuggestLinksMenu();
+        return true;
+      }
+      if (chosen.id === 'extract') {
+        _openExtractMenu();
+        return true;
+      }
       return false;
+    }
+
+    if (chosen.kind === 'ai-neighbor') {
+      var linkText = formatNeighborWikilink(chosen);
+      _replaceSlashWith(linkText, linkText.length);
+      return true;
     }
 
     if (chosen.kind === 'callout') {
@@ -2574,8 +3232,14 @@ window.SemPKM.buildUploadingPlaceholder = buildUploadingPlaceholder;
 window.SemPKM.deriveAltText = deriveAltText;
 window.SemPKM.buildImageMarkdown = buildImageMarkdown;
 window.SemPKM.SLASH_COMMANDS = SLASH_COMMANDS;
+window.SemPKM.SLASH_COMMANDS_TIER2 = SLASH_COMMANDS_TIER2;
+window.SemPKM.ALL_SLASH_COMMANDS = ALL_SLASH_COMMANDS;
 window.SemPKM.findSlashCommandContext = findSlashCommandContext;
 window.SemPKM.filterSlashCommands = filterSlashCommands;
 window.SemPKM.formatIsoDateLocal = formatIsoDateLocal;
 window.SemPKM.buildSlashCalloutText = buildSlashCalloutText;
 window.SemPKM.buildSlashDateInsert = buildSlashDateInsert;
+window.SemPKM.formatAskAnswerInsert = formatAskAnswerInsert;
+window.SemPKM.buildSummaryCallout = buildSummaryCallout;
+window.SemPKM.formatNeighborWikilink = formatNeighborWikilink;
+window.SemPKM.buildExtractCommands = buildExtractCommands;

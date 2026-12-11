@@ -1,7 +1,10 @@
 # Chapter 36: AI Features
 
-SemPKM integrates AI capabilities in three places:
+SemPKM integrates AI capabilities in five places:
 
+- **Hybrid Vector + SPARQL GraphRAG (`/api/rag/ask`, `/api/ask`)** — Answer natural-language questions grounded in your knowledge graph using 3-leg retrieval (vector similarity over `entity_embeddings`, Lucene FTS, and 1-hop SPARQL neighborhood expansion) fused with Reciprocal Rank Fusion (`k = 60`).
+- **CodeMirror 6 Tier 2 AI `/` Slash Commands** — Invoke `/ask`, `/summarize`, `/suggest-links`, and `/extract` directly inside the Markdown editor with zero inline-handler CSP overhead.
+- **Proactive Knowledge Gardening Panel** — Surfaces pending `link`, `tag`, and `revisit` suggestions in the right-hand **Details > GARDENING** section when viewing an object, committing approved changes through the event-sourced command pipeline.
 - **Browser Extension AI Insights** — Analyze web pages as you browse to detect claims, match them against your existing knowledge graph, suggest new relationships, and generate personalized summaries that highlight what is new versus what you already know.
 - **Spatial Canvas AI Convo Notes** — Run streaming, context-aware Markdown conversations directly on a [Spatial Canvas](28-spatial-canvas.md), visually wiring RDF objects and drafts into the prompt and automatically synthesizing structured follow-up cards onto the board.
 - **MCP Server (`stdio`, Streamable HTTP, & SSE)** — Expose typed knowledge graph tools (`list_types`, `get_type_shape`, `search_objects`, `get_object`, `traverse_neighbors`, read-only `sparql_query`, `create_object`, `patch_object`, `set_body`, `create_edge`, `get_lint_results`, `trigger_validation`) to external AI agents such as Claude Desktop, Claude Code, Codex, Cursor, and Antigravity. See [Chapter 51: MCP Server](51-mcp-server.md).
@@ -269,6 +272,46 @@ the recorded `LLMActivity` ledger (`llm_activities` in SQLite):
   corresponding `prov:Activity` in `urn:sempkm:ops-log` (`prov_activity_iri`),
   and subsequent runs sharing `(run_id, activity_key)` return the persisted
   output (`replayed: true`) without issuing another LLM request.
+
+---
+
+## Hybrid GraphRAG, Tier 2 `/` Slash Commands & Proactive Gardening
+
+### Incremental Entity-Context Embeddings (`EventOutbox`)
+
+SemPKM maintains an incremental `entity_embeddings` index in SQLite updated automatically by the `rag_entity_indexer` `EventOutbox` consumer (or on demand via `POST /api/rag/index`):
+
+- Each entity context document combines the object's title, RDF type label, literal properties, 1-hop outbound edges, and Markdown body.
+- When an OpenAI-compatible `/v1/embeddings` or Ollama `/api/embed` endpoint is configured, SemPKM uses it; otherwise it uses the built-in deterministic `local-hash-256` embedder so offline and air-gapped workspaces work out of the box.
+
+### Hybrid 3-Leg RRF Retrieval (`POST /api/rag/ask` & `POST /api/ask`)
+
+Questions are answered by combining three retrieval legs with **Reciprocal Rank Fusion (`k = 60`)**:
+
+1. Cosine similarity over `entity_embeddings`
+2. Keyword/Lucene FTS via `SearchService`
+3. 1-hop SPARQL graph neighborhood expansion around top hits
+
+When an LLM is configured via `LLMConfigService`, it synthesizes a grounded answer with `[[IRI|Label]]` citations; otherwise SemPKM generates a deterministic extractive citation summary with the same structured citations and 1-hop triples.
+
+### CodeMirror 6 Tier 2 `/` Slash Commands
+
+Type `/` at the start of a line or after whitespace in the object Markdown editor to access four AI commands alongside Tier 1 commands:
+
+| Command | Action |
+|---------|--------|
+| `/ask` | Opens an inline prompt popover, queries `POST /api/rag/ask`, and inserts the grounded answer with `[[IRI\|Label]]` citations at the cursor |
+| `/summarize` | Summarizes the current note into a `> [!NOTE] Summary` callout block via `POST /api/rag/summarize` |
+| `/suggest-links` | Queries `GET /api/rag/neighbors` for semantic and graph neighbors and inserts the selected `[[IRI\|Title]]` wikilink |
+| `/extract` | Extracts candidate claims, tasks, and links via `POST /api/rag/extract` as a reviewable checklist and commits accepted items strictly through `POST /api/commands` |
+
+### Proactive Knowledge Gardening (`GARDENING` Panel)
+
+When an object tab is active, SemPKM mounts the **GARDENING** section inside the right-hand Details pane (`#right-pane-dynamic`):
+
+- **Scan (`POST /api/rag/gardening/scan`):** Detects missing semantic `link` edges, neighbor `tag` propagation opportunities, and isolated `revisit` notes.
+- **One-click Approve (`POST /api/rag/gardening/{id}/approve`):** Executes `edge.create` or `object.patch` through SemPKM's event-sourced command handlers and enqueues SHACL validation.
+- **Dismiss (`POST /api/rag/gardening/{id}/dismiss`):** Marks the suggestion dismissed so it does not resurface.
 
 ---
 

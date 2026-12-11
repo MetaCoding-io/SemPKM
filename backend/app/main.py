@@ -41,6 +41,7 @@ from app.dashboard.router import browser_router as dashboard_browser_router, api
 from app.workflow.router import browser_router as workflow_browser_router, api_router as workflow_api_router
 from app.task_templates.router import api_router as templates_api_router, browser_router as templates_browser_router
 from app.persona.router import browser_router as persona_browser_router, api_router as persona_api_router
+from app.rag.router import router as rag_router
 from app.adaptive.router import api_router as adaptive_api_router, browser_router as adaptive_browser_router
 from app.context.router import router as context_router
 from app.context.rules_router import router as context_rules_router
@@ -375,6 +376,23 @@ async def lifespan(app: FastAPI):
     # Create OutboxService for rebuildable SQLite delivery tracking
     app.state.outbox_service = OutboxService(client, async_session_factory)
 
+    # Create RAG entity indexer (EventOutbox consumer) and Proactive Gardening service
+    from app.rag.embeddings import RagEntityIndexer
+    from app.rag.gardening import GardeningService
+
+    rag_entity_indexer = RagEntityIndexer(
+        triplestore_client=client,
+        session_factory=async_session_factory,
+        label_service=label_service,
+        outbox_service=app.state.outbox_service,
+    )
+    app.state.rag_entity_indexer = rag_entity_indexer
+    app.state.gardening_service = GardeningService(indexer=rag_entity_indexer)
+    try:
+        await rag_entity_indexer.ensure_outbox_subscription()
+    except Exception:
+        logger.warning("Failed to register rag_entity_indexer outbox subscription", exc_info=True)
+
     # Create AuthService and store on app state
     auth_service = AuthService(async_session_factory)
     app.state.auth_service = auth_service
@@ -636,9 +654,34 @@ async def lifespan(app: FastAPI):
 
     _cleanup_task = asyncio.create_task(_periodic_cleanup())
 
+    async def _rag_outbox_worker():
+        """Run initial incremental RAG index and poll EventOutbox periodically."""
+        try:
+            await rag_entity_indexer.index_entities(force=False)
+        except Exception:
+            logger.debug("Initial RAG entity index failed (non-fatal)", exc_info=True)
+        while not shutdown_event.is_set():
+            try:
+                await asyncio.sleep(5)
+                if shutdown_event.is_set():
+                    break
+                await rag_entity_indexer.sync_from_outbox()
+            except asyncio.CancelledError:
+                break
+            except Exception:
+                logger.debug("RAG outbox poll failed (non-fatal)", exc_info=True)
+
+    _rag_worker_task = asyncio.create_task(_rag_outbox_worker())
+
     yield
 
-    # Cancel periodic cleanup task
+    # Cancel periodic cleanup & RAG outbox worker tasks
+    _rag_worker_task.cancel()
+    try:
+        await _rag_worker_task
+    except asyncio.CancelledError:
+        pass
+
     _cleanup_task.cancel()
     try:
         await _cleanup_task
@@ -885,6 +928,7 @@ app.include_router(monitoring_router)
 app.include_router(well_known_router)
 app.include_router(api_surface_router)
 app.include_router(ai_router)
+app.include_router(rag_router)
 app.include_router(copilot_router)
 app.include_router(mcp_router)
 app.include_router(auth_router)
