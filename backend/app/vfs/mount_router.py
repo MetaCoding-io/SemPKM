@@ -8,18 +8,21 @@ Uses async TriplestoreClient (not sync) since these run in FastAPI routes.
 The SPARQL patterns mirror SyncMountService but use async client methods.
 """
 
+import json
 import logging
 import re
 import uuid
 from datetime import UTC, datetime
+from urllib.parse import unquote
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.auth.dependencies import get_current_user, scope_required
+from app.auth.dependencies import get_current_user, require_role_or_api, scope_required
 from app.auth.models import User
-from app.dependencies import get_triplestore_client
+from app.dependencies import get_event_store, get_triplestore_client
+from app.events.store import EventStore
 from app.triplestore.client import TriplestoreClient
 from app.vfs.cache import clear_mount_cache
 from app.vfs.mount_service import (
@@ -38,11 +41,15 @@ from app.vfs.mount_service import (
     READ_ONLY,
     SCOPE_QUERY,
     SPARQL_SCOPE,
+    SUBTREES_JSON,
     TYPE_FILTER,
     VALID_STRATEGIES,
     VISIBILITY,
+    WRITE_THROUGH,
     MountDefinition,
+    SubtreeSpec,
     _validate_strategy_chain,
+    parse_subtrees_json,
 )
 from app.sparql.builder import safe_iri, sparql_escape_string
 from app.vfs.strategies import (
@@ -92,14 +99,57 @@ def _normalize_strategy(v: str | list[str]) -> str:
     return v
 
 
+class SubtreeSpecRequest(BaseModel):
+    """Configuration for one subtree in a multi-subtree mount."""
+
+    name: str = Field(..., min_length=1, max_length=128)
+    path_pattern: str = Field(..., min_length=1, max_length=255)
+    filter: str = "*"
+    default_type: str | None = None
+    accepts: list[str] = Field(default_factory=lambda: ["markdown"])
+    frontmatter_mode: str = "passthrough"
+    allow_arbitrary_typing: bool = False
+    read_only: bool = False
+    date_property: str | None = None
+    tag_property: str | None = None
+
+    def to_spec(self) -> SubtreeSpec:
+        return SubtreeSpec(
+            name=self.name,
+            path_pattern=self.path_pattern,
+            filter=self.filter,
+            default_type=self.default_type,
+            accepts=self.accepts,
+            frontmatter_mode=self.frontmatter_mode,
+            allow_arbitrary_typing=self.allow_arbitrary_typing,
+            read_only=self.read_only,
+            date_property=self.date_property,
+            tag_property=self.tag_property,
+        )
+
+
+class SubtreePreviewRequest(BaseModel):
+    """Request body for live subtree preview (``POST /api/vfs/mounts/preview-subtree``)."""
+
+    subtree: SubtreeSpecRequest
+    other_subtrees: list[SubtreeSpecRequest] = Field(default_factory=list)
+    mount_id: str | None = None
+
+
+class BlobPromoteRequest(BaseModel):
+    """Request body for promoting or demoting a blob's rdf:type."""
+
+    type_iri: str = Field(..., min_length=1, max_length=512)
+
+
 class MountCreateRequest(BaseModel):
     """Request body for creating a mount."""
 
     name: str = Field(..., min_length=1, max_length=255)
     path: str = Field(..., min_length=1, max_length=100)
     strategy: str | list[str] = Field(
-        ...,
-        description="Strategy, chain, or template: e.g. 'by-tag', ['by-tag', 'by-date'], or 'template'",
+        default="multi-subtree",
+        description="Strategy, chain, template, or 'multi-subtree' when subtrees are provided",
     )
     group_by_property: str | None = None
     date_property: str | None = None
@@ -110,14 +160,25 @@ class MountCreateRequest(BaseModel):
     path_template: str | None = None
     read_only: bool = False
     visibility: str | None = "personal"
+    subtrees: list[SubtreeSpecRequest] | None = None
+    write_through: bool | None = None
 
     @field_validator("strategy", mode="before")
     @classmethod
-    def normalize_strategy(cls, v: str | list[str]) -> str:
+    def normalize_strategy(cls, v: str | list[str] | None) -> str:
+        if v is None:
+            return "multi-subtree"
         return _normalize_strategy(v)
 
     @model_validator(mode="after")
     def validate_template_strategy(self) -> "MountCreateRequest":
+        if self.subtrees:
+            # Validate every SubtreeSpec eagerly
+            for st in self.subtrees:
+                st.to_spec()
+            if self.strategy == "multi-subtree" or not self.strategy:
+                self.strategy = "multi-subtree"
+                return self
         norm_strategy, norm_tpl = parse_strategy_and_template(
             self.strategy, self.path_template
         )
@@ -141,6 +202,8 @@ class MountUpdateRequest(BaseModel):
     path_template: str | None = None
     read_only: bool | None = None
     visibility: str | None = None
+    subtrees: list[SubtreeSpecRequest] | None = None
+    write_through: bool | None = None
 
     @field_validator("strategy", mode="before")
     @classmethod
@@ -151,6 +214,9 @@ class MountUpdateRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_partial_template(self) -> "MountUpdateRequest":
+        if self.subtrees:
+            for st in self.subtrees:
+                st.to_spec()
         if self.strategy is not None and (
             self.strategy == TEMPLATE_STRATEGY_NAME
             or self.strategy.startswith(TEMPLATE_STRATEGY_PREFIX)
@@ -170,8 +236,8 @@ class MountPreviewRequest(BaseModel):
     """Request body for previewing a mount's directory structure."""
 
     strategy: str | list[str] = Field(
-        ...,
-        description="Strategy, chain, or template: e.g. 'by-tag', ['by-tag', 'by-date'], or 'template'",
+        default="multi-subtree",
+        description="Strategy, chain, template, or 'multi-subtree' when subtrees are provided",
     )
     group_by_property: str | None = None
     date_property: str | None = None
@@ -179,14 +245,22 @@ class MountPreviewRequest(BaseModel):
     scope_query: str | None = None
     type_filter: list[str] | None = None
     path_template: str | None = None
+    subtrees: list[SubtreeSpecRequest] | None = None
 
     @field_validator("strategy", mode="before")
     @classmethod
-    def normalize_strategy(cls, v: str | list[str]) -> str:
+    def normalize_strategy(cls, v: str | list[str] | None) -> str:
+        if v is None:
+            return "multi-subtree"
         return _normalize_strategy(v)
 
     @model_validator(mode="after")
     def validate_template_strategy(self) -> "MountPreviewRequest":
+        if self.subtrees:
+            for st in self.subtrees:
+                st.to_spec()
+            if self.strategy == "multi-subtree":
+                return self
         norm_strategy, norm_tpl = parse_strategy_and_template(
             self.strategy, self.path_template
         )
@@ -258,7 +332,7 @@ async def _get_mount_by_id_async(
         f"""
         SELECT ?name ?path ?strategy ?groupByProp ?dateProp
                ?scope ?scopeQuery ?createdBy ?visibility ?createdAt
-               ?filenameTemplate ?pathTemplate ?readOnly
+               ?filenameTemplate ?pathTemplate ?readOnly ?subtreesJson ?writeThrough
                (GROUP_CONCAT(DISTINCT ?tf; separator="|") AS ?typeFilters)
         FROM <{GRAPH_MOUNTS}>
         WHERE {{
@@ -277,10 +351,12 @@ async def _get_mount_by_id_async(
           OPTIONAL {{ <{mount_iri}> <{FILENAME_TEMPLATE}> ?filenameTemplate }}
           OPTIONAL {{ <{mount_iri}> <{PATH_TEMPLATE}> ?pathTemplate }}
           OPTIONAL {{ <{mount_iri}> <{READ_ONLY}> ?readOnly }}
+          OPTIONAL {{ <{mount_iri}> <{SUBTREES_JSON}> ?subtreesJson }}
+          OPTIONAL {{ <{mount_iri}> <{WRITE_THROUGH}> ?writeThrough }}
         }}
         GROUP BY ?name ?path ?strategy ?groupByProp ?dateProp
                  ?scope ?scopeQuery ?createdBy ?visibility ?createdAt
-                 ?filenameTemplate ?pathTemplate ?readOnly
+                 ?filenameTemplate ?pathTemplate ?readOnly ?subtreesJson ?writeThrough
         LIMIT 1
         """
     )
@@ -292,6 +368,8 @@ async def _get_mount_by_id_async(
     tf_raw = b.get("typeFilters", {}).get("value", "")
     type_filter = [s for s in tf_raw.split("|") if s] or None
     read_only_raw = str(b.get("readOnly", {}).get("value", "")).lower()
+    write_through_raw = str(b.get("writeThrough", {}).get("value", "")).lower()
+    subtrees = parse_subtrees_json(b.get("subtreesJson", {}).get("value"))
     return MountDefinition(
         id=mount_id,
         name=b["name"]["value"],
@@ -308,6 +386,8 @@ async def _get_mount_by_id_async(
         created_by=b["createdBy"]["value"],
         visibility=b["visibility"]["value"],
         created_at=b.get("createdAt", {}).get("value", ""),
+        subtrees=subtrees,
+        write_through=(write_through_raw == "true" or bool(subtrees)),
     )
 
 
@@ -374,7 +454,7 @@ async def list_mounts(
         f"""
         SELECT DISTINCT ?mount ?name ?path ?strategy ?groupByProp ?dateProp
                ?scope ?scopeQuery ?createdBy ?visibility ?createdAt
-               ?filenameTemplate ?pathTemplate ?readOnly
+               ?filenameTemplate ?pathTemplate ?readOnly ?subtreesJson ?writeThrough
         FROM <{GRAPH_MOUNTS}>
         WHERE {{
           ?mount a <{NS_SEMPKM}MountSpec> ;
@@ -391,6 +471,8 @@ async def list_mounts(
           OPTIONAL {{ ?mount <{FILENAME_TEMPLATE}> ?filenameTemplate }}
           OPTIONAL {{ ?mount <{PATH_TEMPLATE}> ?pathTemplate }}
           OPTIONAL {{ ?mount <{READ_ONLY}> ?readOnly }}
+          OPTIONAL {{ ?mount <{SUBTREES_JSON}> ?subtreesJson }}
+          OPTIONAL {{ ?mount <{WRITE_THROUGH}> ?writeThrough }}
           FILTER(
             ?visibility = "shared" ||
             ?createdBy = <{user_iri}>
@@ -422,6 +504,8 @@ async def list_mounts(
         )
         type_filter = type_filters_map.get(mount_iri) or None
         read_only_raw = str(b.get("readOnly", {}).get("value", "")).lower()
+        write_through_raw = str(b.get("writeThrough", {}).get("value", "")).lower()
+        subtrees = parse_subtrees_json(b.get("subtreesJson", {}).get("value"))
         d = MountDefinition(
             id=mount_id,
             name=b["name"]["value"],
@@ -438,6 +522,8 @@ async def list_mounts(
             created_by=b["createdBy"]["value"],
             visibility=b["visibility"]["value"],
             created_at=b.get("createdAt", {}).get("value", ""),
+            subtrees=subtrees,
+            write_through=(write_through_raw == "true" or bool(subtrees)),
         ).to_dict()
         d["source"] = "custom"
         mounts.append(d)
@@ -468,6 +554,8 @@ async def create_mount(
     user_iri = f"urn:sempkm:user:{user.id}"
     created_at = datetime.now(UTC).isoformat()
     mount_iri = f"{NS_MOUNT}{mount_id}"
+    subtrees = [st.to_spec() for st in body.subtrees] if body.subtrees else []
+    write_through = bool(body.write_through) or bool(subtrees)
 
     triples = [
         f'<{mount_iri}> a <{NS_SEMPKM}MountSpec>',
@@ -516,6 +604,15 @@ async def create_mount(
         triples.append(
             f'<{mount_iri}> <{READ_ONLY}> "true"^^<http://www.w3.org/2001/XMLSchema#boolean>'
         )
+    if subtrees:
+        serialized_subtrees = json.dumps([st.to_dict() for st in subtrees], ensure_ascii=False)
+        triples.append(
+            f'<{mount_iri}> <{SUBTREES_JSON}> "{sparql_escape_string(serialized_subtrees)}"'
+        )
+    if write_through:
+        triples.append(
+            f'<{mount_iri}> <{WRITE_THROUGH}> "true"^^<http://www.w3.org/2001/XMLSchema#boolean>'
+        )
 
     sparql = f"""
     INSERT DATA {{
@@ -543,6 +640,8 @@ async def create_mount(
         created_by=user_iri,
         visibility=visibility,
         created_at=created_at,
+        subtrees=subtrees,
+        write_through=write_through,
     )
     return JSONResponse(mount.to_dict(), status_code=201)
 
@@ -576,15 +675,23 @@ async def update_mount(
     # Apply updates
     updates = body.model_dump(exclude_unset=True)
     for key, value in updates.items():
-        setattr(existing, key, value)
+        if key == "subtrees":
+            existing.subtrees = [st.to_spec() for st in (body.subtrees or [])]
+        else:
+            setattr(existing, key, value)
 
-    # Validate strategy + path_template together
-    try:
-        existing.strategy, existing.path_template = parse_strategy_and_template(
-            existing.strategy, existing.path_template
-        )
-    except ValueError as e:
-        raise HTTPException(400, str(e))
+    if existing.has_subtrees:
+        if not existing.strategy:
+            existing.strategy = "multi-subtree"
+        existing.write_through = True
+    else:
+        # Validate strategy + path_template together
+        try:
+            existing.strategy, existing.path_template = parse_strategy_and_template(
+                existing.strategy, existing.path_template
+            )
+        except ValueError as e:
+            raise HTTPException(400, str(e))
 
     # Validate path if changed
     if "path" in updates:
@@ -644,6 +751,15 @@ async def update_mount(
     if existing.read_only:
         triples.append(
             f'<{mount_iri}> <{READ_ONLY}> "true"^^<http://www.w3.org/2001/XMLSchema#boolean>'
+        )
+    if existing.subtrees:
+        serialized_subtrees = json.dumps([st.to_dict() for st in existing.subtrees], ensure_ascii=False)
+        triples.append(
+            f'<{mount_iri}> <{SUBTREES_JSON}> "{sparql_escape_string(serialized_subtrees)}"'
+        )
+    if existing.is_write_through:
+        triples.append(
+            f'<{mount_iri}> <{WRITE_THROUGH}> "true"^^<http://www.w3.org/2001/XMLSchema#boolean>'
         )
 
     await client.update(
@@ -911,6 +1027,24 @@ async def preview_mount(
     )
     scope_filter = build_scope_filter(temp_mount, resolved_query_text=resolved_query_text)
 
+    # ── Multi-subtree preview ─────────────────────────────────────────
+    if body.subtrees:
+        specs = [s.to_spec() for s in body.subtrees]
+        subtree_dirs: list[dict] = []
+        for st in specs:
+            st_prev = await compute_subtree_preview(st, client, other_subtrees=specs)
+            subtree_dirs.append({
+                "name": "/".join(st.static_prefix) or st.name,
+                "subtree_name": st.name,
+                "file_count": st_prev["total_matches"],
+                "satisfiable": st_prev["satisfiable"],
+                "children": st_prev["path_preview_tree"],
+            })
+        return JSONResponse({
+            "directories": subtree_dirs,
+            "strategy": "multi-subtree",
+        })
+
     # ── Template preview: nested directory tree ───────────────────────
     if temp_mount.is_template:
         tree = await load_template_tree_async(temp_mount, client, scope_filter)
@@ -1097,6 +1231,332 @@ async def preview_mount(
             })
 
     return JSONResponse({"directories": directories})
+
+
+async def compute_subtree_preview(
+    subtree: SubtreeSpec,
+    client: TriplestoreClient,
+    *,
+    other_subtrees: list[SubtreeSpec] | None = None,
+) -> dict:
+    """Compute live subtree preview: satisfiability, sample matches, overlaps, collisions."""
+    from app.vfs.mount_collections import (
+        _build_subtree_sparql,
+        _slugify,
+        build_subtree_tree_from_bindings,
+    )
+
+    sat = subtree.check_satisfiability()
+    temp_mount = MountDefinition(
+        id="preview",
+        name="preview",
+        path="preview",
+        strategy="multi-subtree",
+        subtrees=[subtree],
+    )
+    sparql = _build_subtree_sparql(temp_mount, subtree)
+    result = await client.query(sparql)
+    bindings = result.get("results", {}).get("bindings", []) if isinstance(result, dict) else []
+
+    # Fetch extra props if dynamic placeholders present
+    extra_props: dict[str, dict[str, list[str]]] = {}
+    iris = list(dict.fromkeys(b["iri"]["value"] for b in bindings if b.get("iri", {}).get("value")))
+    if iris and ("{" in subtree.dynamic_pattern):
+        for i in range(0, min(len(iris), 100), 100):
+            chunk = iris[i : i + 100]
+            values = " ".join(f"<{iri}>" for iri in chunk)
+            p_res = await client.query(
+                f"""
+                SELECT ?iri ?p ?o FROM <{CURRENT_GRAPH}>
+                WHERE {{
+                  VALUES ?iri {{ {values} }}
+                  ?iri ?p ?o .
+                }}
+                """
+            )
+            for pb in (p_res.get("results", {}).get("bindings", []) if isinstance(p_res, dict) else []):
+                iri_v = pb.get("iri", {}).get("value", "")
+                p_v = pb.get("p", {}).get("value", "")
+                o_v = pb.get("o", {}).get("value", "")
+                if iri_v and p_v and o_v:
+                    extra_props.setdefault(iri_v, {}).setdefault(p_v, []).append(o_v)
+
+    tree = build_subtree_tree_from_bindings(subtree, bindings, extra_props=extra_props)
+
+    # Sample matches (up to 10)
+    sample_matches: list[dict] = []
+    seen_sample: set[str] = set()
+    for b in bindings:
+        iri = b["iri"]["value"]
+        if iri in seen_sample:
+            continue
+        seen_sample.add(iri)
+        label = b.get("label", {}).get("value", "")
+        type_iri = b.get("typeIri", {}).get("value", "")
+        paths = tree.paths_by_iri.get(iri, [])
+        sample_matches.append({
+            "iri": iri,
+            "label": label,
+            "type_iri": type_iri,
+            "projected_path": "/" + paths[0] if paths else "/" + "/".join((*subtree.static_prefix, f"{_slugify(label)}.md")),
+        })
+        if len(sample_matches) >= 10:
+            break
+
+    # Slug collisions: detect folders with multiple IRIs sharing the same base stem
+    slug_collisions: list[dict] = []
+    for dt, fmap in tree.files_by_dir.items():
+        by_base: dict[str, list[tuple[str, str]]] = {}
+        for fname, info in fmap.items():
+            base = re.sub(r"--[0-9a-f]{6}(?=\.[^.]+$|$)", "", fname)
+            by_base.setdefault(base, []).append((fname, info["iri"]))
+        for base, items in by_base.items():
+            if len(items) > 1:
+                dir_prefix = "/".join((*subtree.static_prefix, *dt))
+                slug_collisions.append({
+                    "base_path": f"/{dir_prefix}/{base}" if dir_prefix else f"/{base}",
+                    "count": len(items),
+                    "iris": [iri for _, iri in items],
+                    "resolved_paths": [
+                        f"/{dir_prefix}/{fn}" if dir_prefix else f"/{fn}"
+                        for fn, _ in items
+                    ],
+                })
+
+    # Overlap counts against sibling subtrees
+    overlaps: list[dict] = []
+    iri_set = set(iris)
+    for sib in (other_subtrees or []):
+        if sib.name == subtree.name:
+            continue
+        sib_sparql = _build_subtree_sparql(temp_mount, sib)
+        sib_res = await client.query(sib_sparql)
+        sib_iris = {
+            b["iri"]["value"]
+            for b in (sib_res.get("results", {}).get("bindings", []) if isinstance(sib_res, dict) else [])
+            if b.get("iri", {}).get("value")
+        }
+        overlap_count = len(iri_set & sib_iris)
+        overlaps.append({
+            "subtree_name": sib.name,
+            "overlap_count": overlap_count,
+        })
+
+    # Path preview tree
+    def _dir_preview(dt: tuple[str, ...], depth: int = 0) -> list[dict]:
+        if depth > 3:
+            return []
+        out: list[dict] = []
+        for sub in tree.folders_by_dir.get(dt, [])[:25]:
+            child_dt = dt + (sub,)
+            entry: dict = {
+                "name": sub,
+                "file_count": len(tree.files_by_dir.get(child_dt, {})),
+            }
+            children = _dir_preview(child_dt, depth + 1)
+            if children:
+                entry["children"] = children
+            out.append(entry)
+        return out
+
+    preview_tree = _dir_preview(())
+    if not preview_tree and tree.files_by_dir.get(()):
+        preview_tree = [{"name": "/".join(subtree.static_prefix) or "(root)", "file_count": len(tree.files_by_dir.get((), {}))}]
+
+    return {
+        "subtree_name": subtree.name,
+        "path_pattern": subtree.path_pattern,
+        "satisfiable": sat.satisfiable,
+        "satisfiability_reason": sat.reason,
+        "derived_type": sat.derived_type,
+        "derived_properties": sat.derived_properties,
+        "is_date_subtree": subtree.is_date_subtree,
+        "accepts": list(subtree.accepts),
+        "frontmatter_mode": subtree.frontmatter_mode,
+        "total_matches": len(iris),
+        "sample_matches": sample_matches,
+        "overlaps": overlaps,
+        "slug_collisions": slug_collisions,
+        "path_preview_tree": preview_tree,
+    }
+
+
+@router.post("/mounts/preview-subtree")
+async def preview_subtree(
+    body: SubtreePreviewRequest,
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+):
+    """Live preview for a single subtree: satisfiability, sample, overlaps, collisions."""
+    try:
+        spec = body.subtree.to_spec()
+        others = [s.to_spec() for s in body.other_subtrees]
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+    if not others and body.mount_id:
+        existing = await _get_mount_by_id_async(body.mount_id, client)
+        if existing and existing.subtrees:
+            others = [s for s in existing.subtrees if s.name != spec.name]
+
+    data = await compute_subtree_preview(spec, client, other_subtrees=others)
+    return JSONResponse(data)
+
+
+@router.post("/blobs/{iri:path}/promote")
+async def promote_blob(
+    iri: str,
+    body: BlobPromoteRequest,
+    user: User = Depends(require_role_or_api("owner", "member")),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    event_store: EventStore = Depends(get_event_store),
+):
+    """Promote a blob (``bpkm:File``) by adding a higher ``rdf:type`` without removing ``bpkm:File``."""
+    from app.vfs.blobs import promote_blob_type_async
+
+    decoded_iri = unquote(iri)
+    try:
+        result = await promote_blob_type_async(
+            object_iri=decoded_iri,
+            target_type=body.type_iri,
+            client=client,
+            event_store=event_store,
+            user_iri=f"urn:sempkm:user:{user.id}",
+            user_role=user.role,
+        )
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    clear_mount_cache()
+    return JSONResponse(result)
+
+
+@router.post("/blobs/{iri:path}/demote")
+async def demote_blob(
+    iri: str,
+    body: BlobPromoteRequest,
+    user: User = Depends(require_role_or_api("owner", "member")),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+    event_store: EventStore = Depends(get_event_store),
+):
+    """Demote a promoted blob by removing a higher ``rdf:type`` while keeping ``bpkm:File``."""
+    from app.vfs.blobs import demote_blob_type_async
+
+    decoded_iri = unquote(iri)
+    try:
+        result = await demote_blob_type_async(
+            object_iri=decoded_iri,
+            target_type=body.type_iri,
+            client=client,
+            event_store=event_store,
+            user_iri=f"urn:sempkm:user:{user.id}",
+            user_role=user.role,
+        )
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    clear_mount_cache()
+    return JSONResponse(result)
+
+
+@router.get("/blobs/by-hash/{sha256}")
+async def download_blob_by_hash(
+    sha256: str,
+    filename: str = Query("blob.bin"),
+    user: User = Depends(get_current_user),
+):
+    """Download raw content-addressed blob bytes directly by SHA-256 hex digest."""
+    from app.vfs.blobs import guess_mime_type, read_blob
+
+    try:
+        data = read_blob(sha256)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    safe_name = re.sub(r'[^a-zA-Z0-9._-]+', '_', filename) or "blob.bin"
+    return Response(
+        content=data,
+        media_type=guess_mime_type(safe_name),
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_name}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.get("/blobs/{iri:path}/download")
+async def download_blob(
+    iri: str,
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient = Depends(get_triplestore_client),
+):
+    """Download raw blob bytes for a ``bpkm:File`` object IRI or SHA-256 hash."""
+    from app.vfs.blobs import (
+        BPKM_BLOB_REF,
+        DCTERMS_FORMAT,
+        NFO_FILE_NAME,
+        NFO_HAS_HASH,
+        guess_mime_type,
+        read_blob,
+    )
+
+    decoded = unquote(iri)
+    # Direct hash download support
+    if re.fullmatch(r"[0-9a-fA-F]{64}", decoded):
+        try:
+            data = read_blob(decoded)
+        except FileNotFoundError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        return Response(
+            content=data,
+            media_type="application/octet-stream",
+            headers={
+                "Content-Disposition": f'attachment; filename="{decoded.lower()}"',
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
+    res = await client.query(
+        f"""
+        SELECT ?p ?o FROM <{CURRENT_GRAPH}>
+        WHERE {{
+          <{decoded}> ?p ?o .
+          VALUES ?p {{
+            <{BPKM_BLOB_REF}>
+            <{NFO_HAS_HASH}>
+            <{NFO_FILE_NAME}>
+            <{DCTERMS_FORMAT}>
+          }}
+        }}
+        """
+    )
+    meta: dict[str, str] = {}
+    for b in (res.get("results", {}).get("bindings", []) if isinstance(res, dict) else []):
+        meta[b["p"]["value"]] = b["o"]["value"]
+
+    ref = meta.get(BPKM_BLOB_REF) or meta.get(NFO_HAS_HASH)
+    if not ref:
+        raise HTTPException(404, f"Blob reference not found for {decoded}")
+
+    try:
+        data = read_blob(ref)
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+    fname = meta.get(NFO_FILE_NAME) or "download.bin"
+    safe_name = re.sub(r'[^a-zA-Z0-9._-]+', '_', fname) or "download.bin"
+    mime = meta.get(DCTERMS_FORMAT) or guess_mime_type(safe_name)
+    return Response(
+        content=data,
+        media_type=mime,
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_name}"',
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.get("/mounts/properties")

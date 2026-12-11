@@ -86,6 +86,11 @@ class RootCollection(DAVCollection):
         from app.vfs.mount_service import SyncMountService
         mount = SyncMountService(self._client).get_mount_by_prefix(name)
         if mount is not None:
+            if mount.has_subtrees:
+                from app.vfs.mount_collections import MultiSubtreeRootCollection
+                return MultiSubtreeRootCollection(
+                    member_path, self.environ, self._client, mount,
+                )
             from app.vfs.mount_collections import MountRootCollection
             return MountRootCollection(
                 member_path, self.environ, self._client, mount,

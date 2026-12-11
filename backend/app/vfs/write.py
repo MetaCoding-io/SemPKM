@@ -22,7 +22,27 @@ from __future__ import annotations
 
 import asyncio
 import io
+import json
+import re
 from typing import Any
+
+BPKM_EXTRA_FRONTMATTER = "urn:sempkm:model:basic-pkm:extraFrontmatter"
+DCTERMS_TITLE = "http://purl.org/dc/terms/title"
+
+
+class FrontmatterDriftError(ValueError):
+    """Raised when unknown frontmatter keys violate strict frontmatter_mode."""
+
+
+def to_camel_case(key: str) -> str:
+    """Convert snake_case, kebab-case, or Title Case frontmatter key to camelCase."""
+    parts = [p for p in re.split(r"[^a-zA-Z0-9]+", str(key).strip()) if p]
+    if not parts:
+        return "customField"
+    first = parts[0]
+    first_norm = first[:1].lower() + first[1:]
+    rest = [p[:1].upper() + p[1:] for p in parts[1:]]
+    return first_norm + "".join(rest)
 
 
 class DavWriteBuffer(io.BytesIO):
@@ -333,3 +353,227 @@ def _convert_fm_value(value: Any, shape) -> Any:
         return [_convert_fm_value(v, shape) for v in value]
 
     return value
+
+
+def diff_frontmatter_with_drift(
+    new_fm: dict,
+    old_fm: dict,
+    shapes: list,
+    *,
+    frontmatter_mode: str = "passthrough",
+    old_extra_json: str | None = None,
+    promoted_pred_map: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Diff frontmatter dicts respecting ``strict`` | ``passthrough`` | ``promote`` modes.
+
+    Raises ``FrontmatterDriftError`` in ``strict`` mode when unknown keys appear.
+    """
+    from app.vfs.blobs import BPKM_NS
+    from app.vfs.mount_resource import _BODY_LOCAL_NAMES, _SYSTEM_KEYS, _safe_fm_key
+
+    changed = _frontmatter_to_rdf_properties(new_fm, old_fm, shapes)
+
+    # Known SHACL keys (case-sensitive + lower-case aliases)
+    known_keys: set[str] = set(_SYSTEM_KEYS) | {"type", "Type", "label", "extra_frontmatter"}
+    has_title_shape = False
+    for shape in shapes:
+        pred_local = (
+            shape.path.rsplit("/", 1)[-1]
+            .rsplit("#", 1)[-1]
+            .rsplit(":", 1)[-1]
+        )
+        if pred_local in _BODY_LOCAL_NAMES:
+            continue
+        if shape.path == DCTERMS_TITLE:
+            has_title_shape = True
+        known_keys.add(_safe_fm_key(shape.name))
+        known_keys.add(shape.name)
+
+    # Allow title/Title convenience key even when no SHACL shape was found
+    if not has_title_shape:
+        for tkey in ("title", "Title"):
+            if tkey in new_fm and new_fm.get(tkey) != old_fm.get(tkey):
+                changed[DCTERMS_TITLE] = _convert_fm_value(new_fm.get(tkey), None)
+        known_keys.update({"title", "Title"})
+    else:
+        # Also allow lowercase 'title' if SHACL shape uses 'Title'
+        if "title" in new_fm and "Title" not in new_fm and new_fm.get("title") != old_fm.get("Title"):
+            changed[DCTERMS_TITLE] = _convert_fm_value(new_fm.get("title"), None)
+            known_keys.add("title")
+
+    unknown_items = {
+        k: v for k, v in new_fm.items()
+        if k not in known_keys
+    }
+    old_unknown_items = {
+        k: v for k, v in old_fm.items()
+        if k not in known_keys
+    }
+
+    if frontmatter_mode == "strict":
+        if unknown_items:
+            keys_str = ", ".join(sorted(unknown_items.keys()))
+            raise FrontmatterDriftError(
+                f"Unknown frontmatter key(s) rejected in strict mode: {keys_str}"
+            )
+    elif frontmatter_mode == "promote":
+        existing_promoted = promoted_pred_map or {}
+        for k, v in unknown_items.items():
+            if old_fm.get(k) != v:
+                pred_iri = existing_promoted.get(k) or f"{BPKM_NS}{to_camel_case(k)}"
+                changed[pred_iri] = _convert_fm_value(v, None)
+        # Clear removed promoted keys
+        for k in old_unknown_items:
+            if k not in unknown_items and k in existing_promoted:
+                changed[existing_promoted[k]] = ""
+    else:
+        # passthrough (default): store unknown keys as single JSON literal
+        old_extra: dict[str, Any] = {}
+        if old_extra_json:
+            try:
+                parsed = json.loads(old_extra_json)
+                if isinstance(parsed, dict):
+                    old_extra = parsed
+            except Exception:
+                old_extra = {}
+        if unknown_items != old_extra:
+            if unknown_items:
+                changed[BPKM_EXTRA_FRONTMATTER] = json.dumps(
+                    unknown_items, sort_keys=True, ensure_ascii=False
+                )
+            elif old_extra:
+                changed[BPKM_EXTRA_FRONTMATTER] = ""
+
+    return changed
+
+
+# ── Create & Delete bridges for WebDAV write-through ─────────────────
+
+
+async def _commit_object_create(
+    *,
+    type_iri: str,
+    properties: dict[str, Any],
+    body: str,
+    slug: str | None,
+    event_store: Any,
+    user_iri_str: str | None,
+    user_role: str,
+    body_predicate: str | None = None,
+    loop_local: bool = False,
+) -> str:
+    """Create a new object (+ optional body) atomically and return its minted IRI."""
+    from rdflib import URIRef
+
+    from app.commands.handlers.body_set import handle_body_set
+    from app.commands.handlers.object_create import handle_object_create
+    from app.commands.schemas import BodySetParams, ObjectCreateParams
+    from app.config import settings
+
+    create_params = ObjectCreateParams(type=type_iri, slug=slug, properties=properties)
+    create_op = await handle_object_create(create_params, settings.base_namespace)
+    object_iri = create_op.affected_iris[0]
+    operations = [create_op]
+
+    if body:
+        body_params = BodySetParams(iri=object_iri, body=body, predicate=body_predicate)
+        body_op = await handle_body_set(body_params, settings.base_namespace)
+        operations.append(body_op)
+
+    user_iri = URIRef(user_iri_str) if user_iri_str else None
+    await _commit_with_event_store(
+        event_store, operations, user_iri, user_role, loop_local=loop_local
+    )
+    return object_iri
+
+
+def create_object_via_event_store(
+    *,
+    type_iri: str,
+    properties: dict[str, Any],
+    body: str = "",
+    slug: str | None = None,
+    event_store: Any,
+    user_iri: str | None = None,
+    user_role: str = "member",
+    body_predicate: str | None = None,
+) -> str:
+    """Sync bridge to create an object (+ optional body) from a WSGI WebDAV thread."""
+    return asyncio.run(
+        _commit_object_create(
+            type_iri=type_iri,
+            properties=properties,
+            body=body,
+            slug=slug,
+            event_store=event_store,
+            user_iri_str=user_iri,
+            user_role=user_role,
+            body_predicate=body_predicate,
+            loop_local=True,
+        )
+    )
+
+
+async def _commit_object_delete(
+    *,
+    object_iri: str,
+    event_store: Any,
+    user_iri_str: str | None,
+    user_role: str,
+    loop_local: bool = False,
+) -> None:
+    """Delete an object globally via ``object.delete``."""
+    from rdflib import URIRef
+
+    from app.commands.handlers.object_delete import handle_object_delete
+    from app.commands.schemas import ObjectDeleteParams
+    from app.config import settings
+    from app.events.store import EventStore
+    from app.triplestore.client import TriplestoreClient
+
+    client = getattr(event_store, "_client", None)
+    temp_client = None
+    active_store = event_store
+    query_client = client
+    if (
+        loop_local
+        and isinstance(event_store, EventStore)
+        and isinstance(client, TriplestoreClient)
+        and isinstance(getattr(client, "base_url", None), str)
+        and isinstance(getattr(client, "repository_id", None), str)
+    ):
+        temp_client = TriplestoreClient(client.base_url, client.repository_id)
+        active_store = EventStore(temp_client)
+        query_client = temp_client
+
+    try:
+        params = ObjectDeleteParams(iri=object_iri)
+        op = await handle_object_delete(
+            params, settings.base_namespace, client=query_client
+        )
+        user_iri = URIRef(user_iri_str) if user_iri_str else None
+        await active_store.commit(
+            [op], performed_by=user_iri, performed_by_role=user_role
+        )
+    finally:
+        if temp_client is not None:
+            await temp_client.close()
+
+
+def delete_object_via_event_store(
+    *,
+    object_iri: str,
+    event_store: Any,
+    user_iri: str | None = None,
+    user_role: str = "member",
+) -> None:
+    """Sync bridge to delete an object globally from a WSGI WebDAV thread."""
+    asyncio.run(
+        _commit_object_delete(
+            object_iri=object_iri,
+            event_store=event_store,
+            user_iri_str=user_iri,
+            user_role=user_role,
+            loop_local=True,
+        )
+    )

@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+
+{% block title %}SemPKM - VFS Inspector{% endblock %}
+
+{% block layout_class %}workspace-layout{% endblock %}
+
+{% block page_css %}
+<link rel="stylesheet" href="{{ 'vfs-mounts.css' | asset_url }}">
+{% endblock page_css %}
+
+{% block content %}
+<div class="vfs-inspector-page" id="vfs-inspector-page" data-testid="vfs-inspector-page">
+  <div class="vfs-inspector-header">
+    <h2>Where Does This Appear? &mdash; VFS Inspector</h2>
+    <p class="settings-description">
+      Inspect any semantic object's IRI, RDF types, projected WebDAV paths across all mounts,
+      wiki-link backlinks, and blob download or type-promotion controls.
+    </p>
+  </div>
+
+  <form id="vfs-inspector-search-form"
+        class="vfs-inspector-search"
+        method="get"
+        action="/browser/vfs/inspector"
+        hx-get="/browser/vfs/inspector"
+        hx-target="#vfs-inspector-panel"
+        hx-swap="outerHTML">
+    <label class="mount-form-label" for="vfs-inspector-iri-input">Object IRI</label>
+    <input type="text"
+           id="vfs-inspector-iri-input"
+           name="iri"
+           class="settings-text-input"
+           value="{{ iri }}"
+           placeholder="urn:sempkm:obj:... or https://example.org/data/..."
+           required
+           data-testid="vfs-inspector-iri-input">
+    <button type="submit" class="btn-primary" data-testid="vfs-inspector-lookup-btn">Inspect</button>
+    <a href="/browser/vfs/mount-config" class="btn-secondary">Test in Mount Config</a>
+  </form>
+
+  {% block inspector_panel %}
+  <div id="vfs-inspector-panel" class="vfs-inspector-panel" data-testid="vfs-inspector-panel">
+    {% if error_msg %}
+    <div class="mount-form-error" role="alert" data-testid="vfs-inspector-error">{{ error_msg }}</div>
+    {% endif %}
+
+    {% if inspector %}
+    <div class="vfs-inspector-card" data-testid="vfs-inspector-card">
+      <div class="vfs-inspector-row">
+        <span class="settings-label">Label</span>
+        <strong data-testid="vfs-inspector-label">{{ inspector.label }}</strong>
+      </div>
+
+      <div class="vfs-inspector-row">
+        <span class="settings-label">Object IRI</span>
+        <div class="vfs-endpoint-display">
+          <code id="vfs-inspector-iri-value" data-testid="vfs-inspector-iri">{{ inspector.iri }}</code>
+          <button type="button"
+                  class="btn-icon"
+                  data-action="copy-text"
+                  data-copy-text="{{ inspector.iri }}"
+                  data-copied-label="Copied!"
+                  title="Copy IRI">
+            <i data-lucide="copy"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="vfs-inspector-row">
+        <span class="settings-label">RDF Types</span>
+        <div class="vfs-inspector-types" data-testid="vfs-inspector-types">
+          {% if inspector.types %}
+            {% for t in inspector.types %}
+            <span class="mount-list-badge">
+              <code>{{ t }}</code>
+              {% if inspector.is_blob and t != "urn:sempkm:model:basic-pkm:File" %}
+              <form method="post"
+                    action="/browser/vfs/inspector/demote"
+                    hx-post="/browser/vfs/inspector/demote"
+                    hx-target="#vfs-inspector-panel"
+                    hx-swap="outerHTML"
+                    class="vfs-inline-demote-form">
+                <input type="hidden" name="iri" value="{{ inspector.iri }}">
+                <input type="hidden" name="type_iri" value="{{ t }}">
+                <button type="submit" class="btn-danger-sm" title="Demote type" data-testid="vfs-demote-btn">&times;</button>
+              </form>
+              {% endif %}
+            </span>
+            {% endfor %}
+          {% else %}
+            <span class="mount-list-empty">No rdf:type triples found</span>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="vfs-inspector-row">
+        <span class="settings-label">Appears At (All VFS Paths)</span>
+        {% if inspector.appears_at %}
+        <ul class="vfs-inspector-paths" data-testid="vfs-inspector-appears-at">
+          {% for loc in inspector.appears_at %}
+          <li>
+            <code>{{ loc.vfs_path }}</code>
+            <span class="mount-list-badge">{{ loc.mount_name }} / {{ loc.subtree_name }}</span>
+            {% if not loc.writable %}
+            <span class="mount-list-badge mount-list-badge--readonly">Read-only</span>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="mount-list-empty" data-testid="vfs-inspector-appears-at">Does not match any active VFS mount.</p>
+        {% endif %}
+      </div>
+
+      <div class="vfs-inspector-row">
+        <span class="settings-label">Wiki-Links &amp; Backlinks</span>
+        <div>
+          <span><strong>Backlinks:</strong> {{ inspector.backlink_count }}</span>
+          {% if inspector.unresolved_refs %}
+          &middot; <span><strong>Unresolved refs:</strong> {{ inspector.unresolved_refs | join(', ') }}</span>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if inspector.is_blob %}
+      <div class="vfs-inspector-blob-section" data-testid="vfs-inspector-blob">
+        <span class="settings-label">Blob Storage &amp; Type Promotion</span>
+        <p>
+          <strong>File:</strong> {{ inspector.file_name }} &middot;
+          <strong>MIME:</strong> <code>{{ inspector.mime_type or 'application/octet-stream' }}</code> &middot;
+          <strong>Size:</strong> {{ inspector.file_size }} bytes &middot;
+          <strong>SHA-256:</strong> <code>{{ inspector.blob_ref }}</code>
+        </p>
+        <div class="mount-form-actions">
+          <a href="{{ inspector.download_url }}" class="btn-primary" data-testid="vfs-blob-download-link">
+            Download Blob
+          </a>
+        </div>
+
+        <form id="vfs-blob-promote-form"
+              method="post"
+              action="/browser/vfs/inspector/promote"
+              hx-post="/browser/vfs/inspector/promote"
+              hx-target="#vfs-inspector-panel"
+              hx-swap="outerHTML"
+              class="vfs-promote-form">
+          <input type="hidden" name="iri" value="{{ inspector.iri }}">
+          <label class="mount-form-label" for="vfs-promote-type-select">Promote to type&hellip;</label>
+          <select id="vfs-promote-type-select" name="type_iri" class="settings-select" data-testid="vfs-promote-select">
+            {% for t in inspector.available_types %}
+            {% if t not in inspector.types %}
+            <option value="{{ t }}">{{ t }}</option>
+            {% endif %}
+            {% endfor %}
+            <option value="urn:sempkm:model:basic-pkm:ResearchArticle">ResearchArticle (bpkm:ResearchArticle)</option>
+            <option value="urn:sempkm:model:basic-pkm:Note">Note (bpkm:Note)</option>
+          </select>
+          <button type="submit" class="btn-secondary" data-testid="vfs-promote-submit">Promote</button>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+    {% elif not error_msg %}
+    <p class="mount-list-empty">Enter an object IRI above to see every VFS mount path it projects to.</p>
+    {% endif %}
+  </div>
+  {% endblock inspector_panel %}
+</div>
+{% endblock %}

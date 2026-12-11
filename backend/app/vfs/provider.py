@@ -18,12 +18,16 @@ Write path:
 """
 
 import logging
+import re
+import threading
 
 from wsgidav.dav_provider import DAVProvider
 
 from app.triplestore.sync_client import SyncTriplestoreClient
 
 logger = logging.getLogger(__name__)
+
+_LOCK_TOKEN_RE = re.compile(r"opaquelocktoken:[A-Za-z0-9._-]+")
 
 
 class SemPKMDAVProvider(DAVProvider):
@@ -33,6 +37,8 @@ class SemPKMDAVProvider(DAVProvider):
         super().__init__()
         self._client = sync_client
         self._event_store = None  # Injected after startup via set_event_store()
+        self._lock_etags: dict[str, tuple[str, str]] = {}
+        self._lock_etags_guard = threading.Lock()
 
     def set_event_store(self, event_store) -> None:
         """Inject the async EventStore instance after app startup.
@@ -42,6 +48,79 @@ class SemPKMDAVProvider(DAVProvider):
         the lifespan runs.
         """
         self._event_store = event_store
+
+    def custom_request_handler(self, environ: dict, start_response, default_handler):
+        """Map WebDAV LOCK/UNLOCK to ETag-based optimistic concurrency."""
+        from wsgidav.dav_error import DAVError, HTTP_PRECONDITION_FAILED
+
+        method = environ.get("REQUEST_METHOD", "")
+        path = environ.get("PATH_INFO", "")
+
+        # Before mutating under an active LOCK, verify ETag hasn't drifted since LOCK
+        if method in ("PUT", "DELETE", "MOVE") and "HTTP_IF" in environ:
+            tokens = _LOCK_TOKEN_RE.findall(environ.get("HTTP_IF", ""))
+            if tokens:
+                res = self.get_resource_inst(path, environ)
+                if res is not None and getattr(res, "_object_iri", None) and res.support_etag():
+                    current_etag = res.get_etag()
+                    with self._lock_etags_guard:
+                        for tok in tokens:
+                            entry = self._lock_etags.get(tok)
+                            if entry is not None:
+                                locked_iri, locked_etag = entry
+                                if locked_iri == res._object_iri and locked_etag != current_etag:
+                                    raise DAVError(
+                                        HTTP_PRECONDITION_FAILED,
+                                        "ETag mismatch: object was modified since LOCK was acquired",
+                                    )
+
+        if method == "LOCK":
+            captured_headers: list[tuple[str, str]] = []
+            captured_status: list[str] = []
+
+            def _capture_sr(status, headers, exc_info=None):
+                captured_status.append(status)
+                captured_headers.extend(headers)
+                return start_response(status, headers, exc_info)
+
+            result = default_handler(environ, _capture_sr)
+            if captured_status and captured_status[0].startswith("20"):
+                lock_tok = next(
+                    (v.strip("<>") for k, v in captured_headers if k.lower() == "lock-token"),
+                    None,
+                )
+                if lock_tok:
+                    res = self.get_resource_inst(path, environ)
+                    if res is not None and getattr(res, "_object_iri", None) and res.support_etag():
+                        etag = res.get_etag()
+                        if etag:
+                            with self._lock_etags_guard:
+                                self._lock_etags[lock_tok] = (res._object_iri, etag)
+            return result
+
+        if method == "PUT" and "HTTP_IF" in environ:
+            tokens = _LOCK_TOKEN_RE.findall(environ.get("HTTP_IF", ""))
+            result = default_handler(environ, start_response)
+            if tokens:
+                res = self.get_resource_inst(path, environ)
+                if res is not None and getattr(res, "_object_iri", None) and res.support_etag():
+                    new_etag = res.get_etag()
+                    if new_etag:
+                        with self._lock_etags_guard:
+                            for tok in tokens:
+                                if tok in self._lock_etags and self._lock_etags[tok][0] == res._object_iri:
+                                    self._lock_etags[tok] = (res._object_iri, new_etag)
+            return result
+
+        if method == "UNLOCK":
+            tok = (environ.get("HTTP_LOCK_TOKEN") or "").strip("<>")
+            result = default_handler(environ, start_response)
+            if tok:
+                with self._lock_etags_guard:
+                    self._lock_etags.pop(tok, None)
+            return result
+
+        return default_handler(environ, start_response)
 
     def get_resource_inst(self, path: str, environ: dict):
         """Dispatch path to appropriate DAV resource.
@@ -88,6 +167,20 @@ class SemPKMDAVProvider(DAVProvider):
 
         if len(parts) == 0:
             return RootCollection("/", environ, self._client)
+
+        # Resolve canonical /__obj__/<b64> ref URLs used for cross-path LOCK/UNLOCK
+        from app.vfs.mount_resource import MountedResourceFile, decode_obj_ref_url
+        obj_iri = decode_obj_ref_url(path)
+        if obj_iri is not None:
+            return MountedResourceFile(
+                path,
+                environ,
+                self._client,
+                object_iri=obj_iri,
+                object_label=obj_iri.rsplit("/", 1)[-1].rsplit(":", 1)[-1],
+                type_iri="",
+                event_store=self._event_store,
+            )
 
         # Check if first segment is a mount prefix
         mount_resource = self._resolve_mount_path(path, parts, environ)
@@ -146,6 +239,23 @@ class SemPKMDAVProvider(DAVProvider):
         mount = SyncMountService(self._client).get_mount_by_prefix(parts[0])
         if mount is None:
             return None
+
+        # ── Multi-subtree mounts (v3 write-through) ──
+        if mount.has_subtrees:
+            from app.vfs.mount_collections import MultiSubtreeRootCollection
+
+            root_col = MultiSubtreeRootCollection(
+                f"/{parts[0]}", environ, self._client, mount,
+                event_store=self._event_store,
+            )
+            if len(parts) == 1:
+                return root_col
+            current = root_col
+            for seg in parts[1:]:
+                if current is None or not getattr(current, "is_collection", False):
+                    return None
+                current = current.get_member(seg)
+            return current
 
         # /mount-prefix/ -> MountRootCollection
         if len(parts) == 1:
