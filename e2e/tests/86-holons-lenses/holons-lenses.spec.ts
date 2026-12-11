@@ -197,7 +197,7 @@ test.describe('Holons, Lenses, View Picker, and Home-Dashboard Personas', () => 
       await expect(ownerPage.locator('.tab-outside-lens-pill')).toHaveCount(0);
 
       // 6. Persona with home_dashboard_id auto-opens dashboard tab on switch
-      const dashResp = await ownerRequest.post(`${BASE_URL}/api/dashboards`, {
+      const dashResp = await ownerRequest.post(`${BASE_URL}/api/dashboard`, {
         data: {
           name: `Home Dash ${suffix}`,
           layout: 'single',
@@ -258,7 +258,7 @@ test.describe('Holons, Lenses, View Picker, and Home-Dashboard Personas', () => 
         await ownerRequest.delete(`${BASE_URL}/api/personas/${testPersonaId}`).catch(() => {});
       }
       if (dashboardId) {
-        await ownerRequest.delete(`${BASE_URL}/api/dashboards/${dashboardId}`).catch(() => {});
+        await ownerRequest.delete(`${BASE_URL}/api/dashboard/${dashboardId}`).catch(() => {});
       }
       if (savedQueryId) {
         await ownerRequest
