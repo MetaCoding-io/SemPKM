@@ -253,6 +253,7 @@ test.describe('Spatial Canvas v3.0-4 Formalize & Narrate (NG-4)', () => {
     await ownerPage.evaluate(async (cid: string) => {
       const api = (window as any).SemPKMCanvas;
       const inst = api.getActiveInstance();
+      await inst.save();
       await fetch(`/api/canvas/${encodeURIComponent(cid)}/visit`, { method: 'POST' });
       const doc = api.exportState();
       doc.nodes.push({
