@@ -10,8 +10,8 @@
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
 | **Platform Version & Releases** | **v2.7.0** (last tag: `v2.6`, GH Releases: `0`, next PR: `bump=minor`) | Cut annotated tag v2.7.0 & publish first GitHub Release on next develop -> main promotion (v3.0.0 reserved for Spatial Canvas v3.0 + Adaptive UI) |
-| **Active Backlog Items** | **20** open · **4** in progress · **84** done | P0: 0, P1: 3, P2: 8, P3: 9 |
-| **Tracked Open GitHub Issues** | **4** | Just-in-time issues opened when dispatching unfiled items |
+| **Active Backlog Items** | **16** open · **0** in progress · **88** done | P0: 0, P1: 2, P2: 5, P3: 9 |
+| **Tracked Open GitHub Issues** | **0** | Just-in-time issues opened when dispatching unfiled items |
 | **TOUR.md Walkthrough** | **64 / 204** (31%) | 140 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
 | **Last Synced** | `2026-12-11` | Integration: `develop` · Prod: `main` |
@@ -26,11 +26,11 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | `app-sdk` | 🟢 Free | backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/ | 0 | — |
 | `backend-rdf` | 🟢 Free | backend/app/services/validation.py, backend/app/models/, models/, importers | 0 | — |
 | `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 0 | — |
-| `workspace-shell` | 🟡 Busy (GH #137 · WORKSPACE-UI-POLISH Part 1) | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 2 | `P2` docs/research/holons-comparison.md: Holonic Parameterized Views (?focus) & Stackable Workspace |
-| `views-graph` | 🟡 Busy (GH #136 · docs/research/spatial-canvas-ng.md NG-1) | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 7 | `P2` docs/research/spatial-canvas-ng.md NG-2: Spatial Canvas v3.0 Freeform Vocabulary (v3.0-2 / Pillar B; `P2` docs/research/spatial-canvas-ng.md NG-3: Spatial Canvas v3.0 Semantic Lens (v3.0-3 / Pillar C): Dat |
-| `research-pkm` | 🟡 Busy (GH #138 · docs/research/pkm-community-gap-analysis-2026.md) | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 2 | `P3` academic-workspace.md + personal-finance + notebook-sync: Academic Workspace v3 (Zotero/BibTeX, Literature Matrix, L |
+| `workspace-shell` | 🟢 Free | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 1 | `P2` docs/research/holons-comparison.md: Holonic Parameterized Views (?focus) & Stackable Workspace |
+| `views-graph` | 🟢 Free | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 6 | `P2` docs/research/spatial-canvas-ng.md NG-2: Spatial Canvas v3.0 Freeform Vocabulary (v3.0-2 / Pillar B; `P2` docs/research/spatial-canvas-ng.md NG-3: Spatial Canvas v3.0 Semantic Lens (v3.0-3 / Pillar C): Dat |
+| `research-pkm` | 🟢 Free | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 1 | `P3` academic-workspace.md + personal-finance + notebook-sync: Academic Workspace v3 (Zotero/BibTeX, Literature Matrix, L |
 | `vfs-sync` | 🟢 Free | backend/app/vfs/ | 1 | `P3` .gsd/research/VFS-WRITE-THROUGH-DESIGN.md: VFS Write-Through v3: Multi-subtree MountSpec, WebDAV PUT- |
-| `agents-ai` | 🟡 Busy (GH #135 · docs/research/adaptive-interface-mockups.html #1,#2,#6) | MCP server, PROV-O alignment, agent runtime, AI Copilot | 3 | `P2` docs/research/adaptive-interface-mockups.html #4,#5: Self-Adapting UI Phase 2: Weekly Sunday Digest & Mined Rou; `P3` SEMANTIC-AGENTS-EPIC §17.1 Steps 7–10: Semantic Agents Epic A Runtime: Epistemic quarantine, mode |
+| `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 2 | `P2` docs/research/adaptive-interface-mockups.html #4,#5: Self-Adapting UI Phase 2: Weekly Sunday Digest & Mined Rou; `P3` SEMANTIC-AGENTS-EPIC §17.1 Steps 7–10: Semantic Agents Epic A Runtime: Epistemic quarantine, mode |
 | `docs-hygiene` | 🟢 Free | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 1 | `P1` TOUR Pre-flight, Sec 1–23: Complete interactive walkthrough checks across TOUR.md (in |
 | `beta-community` | 🟢 Free | Beta doc annotations feedback loop, user onboarding/research, .marketing/ discovery & community | 2 | `P2` docs/guide/ + GH #121 (oa:Annotation) + Ch. 50 Shared Graphs: Beta Docs Annotation Feedback Loop (Hypothes.is + Shared G; `P3` .marketing/README.md + docs/research/structured-pkm/index.html: Beta Cohort Onboarding & Customer Discovery Loop (.marketi |
 | `cloud-readiness` | 🟢 Free | Dockerfile.cloud / packaging, GHCR image publishing, AppManager path sandbox & venv dedup, Cloud SSO & idle SSE hooks | 1 | — |
@@ -41,21 +41,17 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 
 _No active items._
 
-### P1 — High-ROI UX, Research Workflow & QA Pass (3)
+### P1 — High-ROI UX, Research Workflow & QA Pass (2)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
-| 🟡 In Progress | [GH #137 · WORKSPACE-UI-POLISH Part 1](https://github.com/MetaCoding-io/SemPKM/issues/137) | `workspace-shell` | **Workspace UI Tightening Pass: Close remaining 11 Part 1 polish & leakage stragglers** | Merge with any new TOUR.md UI complaints and dispatch in Wave 12 |
 | ⚪ Open | `TOUR Pre-flight, Sec 1–23` | `docs-hygiene` | **Complete interactive walkthrough checks across TOUR.md (including Waves 3–11 features)** | Active next step: run interactive QA walkthrough in dedicated TOUR session & commit findings |
 | ⚪ Open | `.meta/release.json · .github/workflows/publish-release.yml` | `setup-infra` | **Cut SemPKM v2.7.0 Annotated Git Tag & First GitHub Release on Next develop -> main PR** | Open develop -> main PR on GitHub when ready to cut v2.7.0 release |
 
-### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (8)
+### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (5)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
-| 🟡 In Progress | [GH #135 · docs/research/adaptive-interface-mockups.html #1,#2,#6](https://github.com/MetaCoding-io/SemPKM/issues/135) | `agents-ai` | **Self-Adapting UI Phase 1: Copilot Ask-Approve-Keep Views, Honest Fallback + Schema Diff & Elective Suggestion Strip** | Queue for Wave 13 after #116 & adaptive-ui-0-oracle-telemetry |
-| 🟡 In Progress | [GH #138 · docs/research/pkm-community-gap-analysis-2026.md](https://github.com/MetaCoding-io/SemPKM/issues/138) | `research-pkm` | **Hybrid Vector + SPARQL RRF GraphRAG, AI '/' Slash Commands (Tier 2) & Proactive Gardening** | Queue for Wave 13–14 (research-pkm lane) |
-| 🟡 In Progress | [GH #136 · docs/research/spatial-canvas-ng.md NG-1](https://github.com/MetaCoding-io/SemPKM/issues/136) | `views-graph` | **Spatial Canvas v3.0 Craft (v3.0-1 / Pillar A): Selectable/routable edges, clipboard, smart guides, align/tidy & 1k-card scale** | Queue for Wave 13 after v3.0-0 Hardening |
 | ⚪ Open | `docs/research/adaptive-interface-mockups.html #4,#5` | `agents-ai` | **Self-Adapting UI Phase 2: Weekly Sunday Digest & Mined Routine-to-Workflow Proposals** | Queue for Wave 14 after Self-Adapting UI Phase 1 |
 | ⚪ Open | `docs/guide/ + GH #121 (oa:Annotation) + Ch. 50 Shared Graphs` | `beta-community` | **Beta Docs Annotation Feedback Loop (Hypothes.is + Shared Graphs -> Clustered Triage -> Respond/Close)** | Design stable doc canonical URIs + opt-in annotation graph sharing + cluster triage view before opening external beta |
 | ⚪ Open | `docs/research/spatial-canvas-ng.md NG-2` | `views-graph` | **Spatial Canvas v3.0 Freeform Vocabulary (v3.0-2 / Pillar B): Shapes as proto-types, untyped arrows, media nodes & PNG/SVG/Mermaid** | Queue for Wave 14 after v3.0-1 Craft |
@@ -76,7 +72,7 @@ _No active items._
 | ⏸ Deferred | `backend/app/federation/ · docs/guide/50-federation.md` | `cloud-readiness` | **Outbound-only 'Cloud Companion' federation pairing for private behind-NAT local SemPKM instances (split-privacy hybrid mode)** | Postponed per user direction — revisit when pairing private behind-NAT local instances with SemPKMCloud |
 | ⏸ Deferred | `reports/Memory palace mode design research.md` | `views-graph` | **2D Memory Palace Mode (models/palace/ + apps/palace/ furnished rooms, locus pinning & recall walks)** | Deferred (lowest priority — revisit after core roadmap) |
 
-### Completed Since Transition (84)
+### Completed Since Transition (88)
 
 - ✅ [GH #68](https://github.com/MetaCoding-io/SemPKM/issues/68) — Setup wizard refuses instance configuration on every fresh install
 - ✅ [GH #69](https://github.com/MetaCoding-io/SemPKM/issues/69) — Basic PKM starter auto-installs seed data before setup wizard runs
@@ -154,9 +150,13 @@ _No active items._
 - ✅ [GH #111 · Website & Guide GUI Refresh](https://github.com/MetaCoding-io/SemPKM/issues/111) — Refresh User Guide & Website (docs/index.html) screenshots to showcase Waves 3–8 GUIs
 - ✅ [GH #127](https://github.com/MetaCoding-io/SemPKM/issues/127) — Version 2.7.0 single-source-of-truth, UI version display (User Menu & Health View), and GitHub Release process
 - ✅ [GH #128](https://github.com/MetaCoding-io/SemPKM/issues/128) — Declarative PR release automation (.meta/release.json + GitHub Actions) and live develop build stamp
+- ✅ [GH #137 · WORKSPACE-UI-POLISH Part 1](https://github.com/MetaCoding-io/SemPKM/issues/137) — Workspace UI Tightening Pass: Close remaining 11 Part 1 polish & leakage stragglers
 - ✅ [GH #129 · WORKSPACE-UI-POLISH Part 2 + Gap Analysis](https://github.com/MetaCoding-io/SemPKM/issues/129) — PKM Capture Inbox Triage & CodeMirror 6 '/' Slash Commands (Tier 1)
 - ✅ `docs/research/spatial-canvas-ng.md §2.3, NG-0` — Spatial Canvas v3.0 Hardening (v3.0-0): Fix 7 confirmed Canvas 2.1 data-loss/scale defects & input ergonomics
 - ✅ `docs/research/self-adapting-interfaces-research.md` — Self-Adapting UI Phase 0: Spec Validator Oracle, Provenance/Revert, View Telemetry & Model-Edit Benchmark
+- ✅ [GH #136 · docs/research/spatial-canvas-ng.md NG-1](https://github.com/MetaCoding-io/SemPKM/issues/136) — Spatial Canvas v3.0 Craft (v3.0-1 / Pillar A): Selectable/routable edges, clipboard, smart guides, align/tidy & 1k-card scale
+- ✅ [GH #135 · docs/research/adaptive-interface-mockups.html #1,#2,#6](https://github.com/MetaCoding-io/SemPKM/issues/135) — Self-Adapting UI Phase 1: Copilot Ask-Approve-Keep Views, Honest Fallback + Schema Diff & Elective Suggestion Strip
+- ✅ [GH #138 · docs/research/pkm-community-gap-analysis-2026.md](https://github.com/MetaCoding-io/SemPKM/issues/138) — Hybrid Vector + SPARQL RRF GraphRAG, AI '/' Slash Commands (Tier 2) & Proactive Gardening
 - ✅ [GH #130 · backend/app/apps/admin_router.py · backend/app/apps/manager.py](https://github.com/MetaCoding-io/SemPKM/issues/130) — Enforce /app/apps path containment on POST /admin/apps/install (prevent arbitrary subprocess RCE)
 - ✅ [GH #132 · backend/Dockerfile · frontend/Dockerfile · .github/workflows/publish-release.yml](https://github.com/MetaCoding-io/SemPKM/issues/132) — Build self-contained production/cloud Docker image (baked static assets & read-only bundles) + multi-arch GHCR publish
 - ✅ [GH #131 · backend/Dockerfile · backend/app/apps/manager.py](https://github.com/MetaCoding-io/SemPKM/issues/131) — Deduplicate per-app uv venv disk footprint (~78 MB -> <2 MB/app) via pre-installed SDK & --system-site-packages
