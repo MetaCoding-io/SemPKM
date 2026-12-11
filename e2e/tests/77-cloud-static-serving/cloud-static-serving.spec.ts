@@ -94,20 +94,28 @@ test.describe('Cloud Self-Contained Static Serving & CSP Parity', () => {
     }
   });
 
-  test('static auth pages serve strict script-src self with 0 CSP violations', async ({ page }) => {
-    await attachCspRecorder(page);
-
+  test('static auth pages serve strict script-src self with 0 CSP violations', async ({ context }) => {
     for (const path of ['/login.html', '/setup.html', '/invite.html']) {
-      const resp = await page.goto(`${BASE_URL}${path}`);
-      expect(resp?.status()).toBe(200);
-      const headers = resp?.headers() || {};
-      assertStrictStaticAuthCsp(headers['content-security-policy']);
-      expect(headers['x-content-type-options']).toBe('nosniff');
-      expect(headers['x-frame-options']).toBe('DENY');
-    }
+      const authPage = await context.newPage();
+      try {
+        await attachCspRecorder(authPage);
+        const resp = await authPage.goto(`${BASE_URL}${path}`);
+        expect(resp?.status()).toBe(200);
+        const headers = resp?.headers() || {};
+        assertStrictStaticAuthCsp(headers['content-security-policy']);
+        expect(headers['x-content-type-options']).toBe('nosniff');
+        expect(headers['x-frame-options']).toBe('DENY');
 
-    const violations = await collectViolations(page);
-    expect(violations).toEqual([]);
+        // /setup.html asynchronously redirects to /login.html once setup is complete;
+        // isolating each auth page in its own page and waiting for networkidle avoids
+        // racing that redirect against subsequent navigations or evaluate() calls.
+        await authPage.waitForLoadState('networkidle').catch(() => {});
+        const violations = await collectViolations(authPage);
+        expect(violations, `CSP violations on ${path}: ${JSON.stringify(violations)}`).toEqual([]);
+      } finally {
+        await authPage.close();
+      }
+    }
   });
 
   test('authenticated workspace preserves per-request nonce CSP with 0 violations', async ({ ownerPage }) => {

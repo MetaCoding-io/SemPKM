@@ -255,6 +255,31 @@ class TestCloudSsoEndpoint:
         assert resp.status_code == 401
 
     @pytest.mark.asyncio
+    async def test_allows_iat_clock_skew_within_30s_and_rejects_beyond(self, sso_env):
+        # Regression test: PyJWT's default verify_iat=True (leeway=0) rejects
+        # iat > now before verify_cloud_sso_jwt enforces MAX_IAT_CLOCK_SKEW_SECONDS (30s).
+        token_within_skew = _sign_cloud_sso_jwt(
+            sso_env["priv"], sub="owner", iat_offset=10, ttl=45
+        )
+        token_beyond_skew = _sign_cloud_sso_jwt(
+            sso_env["priv"], sub="owner", iat_offset=31, ttl=45
+        )
+        transport = ASGITransport(app=sso_env["app"])
+        async with AsyncClient(
+            transport=transport, base_url="http://test", follow_redirects=False
+        ) as client:
+            resp_ok = await client.get(
+                "/api/auth/cloud-sso", params={"token": token_within_skew}
+            )
+            assert resp_ok.status_code == 302
+            assert resp_ok.cookies.get("sempkm_session")
+
+            resp_bad = await client.get(
+                "/api/auth/cloud-sso", params={"token": token_beyond_skew}
+            )
+            assert resp_bad.status_code == 401
+
+    @pytest.mark.asyncio
     async def test_rejects_wrong_or_empty_audience(self, sso_env, monkeypatch):
         token_wrong_aud = _sign_cloud_sso_jwt(
             sso_env["priv"], aud="https://other.sempkm.cloud"

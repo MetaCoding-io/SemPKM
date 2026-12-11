@@ -149,6 +149,7 @@ def verify_cloud_sso_jwt(
             options={
                 "require": ["exp", "iat", "jti", "aud", "sub"],
                 "verify_aud": False,
+                "verify_iat": False,
             },
         )
     except jwt.ExpiredSignatureError as exc:
