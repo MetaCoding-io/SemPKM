@@ -7,9 +7,9 @@
   "last_synced": "2026-12-11",
   "release": {
     "current_version": "2.7.0",
-    "last_git_tag": "v2.6",
-    "github_releases_published": 0,
-    "next_release_action": "Cut annotated tag v2.7.0 & publish first GitHub Release on next develop -> main promotion (v3.0.0 reserved for Spatial Canvas v3.0 + Adaptive UI)"
+    "last_git_tag": "v2.7.0",
+    "github_releases_published": 1,
+    "next_release_action": "Next develop -> main PR after Wave 16 will cut v2.8.0 (bump=minor in .meta/release.json)"
   },
   "lanes": {
     "setup-infra": {
@@ -1409,16 +1409,16 @@
     {
       "id": "release-v2-7-0-tag-and-gh-release",
       "priority": "P1",
-      "status": "open",
+      "status": "done",
       "source": "Process",
-      "ref": ".meta/release.json · .github/workflows/publish-release.yml",
+      "ref": "PR #143 · v2.7.0",
       "gh_issue": null,
       "area": "Setup / Infra",
       "lane": "setup-infra",
-      "branch": null,
+      "branch": "main",
       "title": "Cut SemPKM v2.7.0 Annotated Git Tag & First GitHub Release on Next develop -> main PR",
-      "note": "MetaCoding-io/SemPKM has git tags v1.0–v2.6 (v2.6 at M042) and 0 GitHub Releases. When ready to promote develop -> main (v3.0.0 reserved for Spatial Canvas v3.0 + Self-Adapting UI), open a develop -> main PR: .github/workflows/prepare-release.yml verifies/prepares .meta/release.json and merges into main automatically trigger .github/workflows/publish-release.yml to cut v2.7.0 + the inaugural GitHub Release.",
-      "next_action": "Open develop -> main PR on GitHub when ready to cut v2.7.0 release"
+      "note": "MetaCoding-io/SemPKM promoted develop -> main via PR #143, triggering publish-release.yml to cut annotated tag v2.7.0, publish the inaugural GitHub Release, and publish multi-arch ghcr.io/metacoding-io/sempkm:2.7.0.",
+      "next_action": "Done in PR #143 (v2.7.0 tag + inaugural GitHub Release)"
     },
     {
       "id": "app-install-path-containment",

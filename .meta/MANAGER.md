@@ -9,10 +9,10 @@
 | Metric | Value | Notes |
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
-| **Platform Version & Releases** | **v2.7.0** (last tag: `v2.6`, GH Releases: `0`, next PR: `bump=patch`) | Cut annotated tag v2.7.0 & publish first GitHub Release on next develop -> main promotion (v3.0.0 reserved for Spatial Canvas v3.0 + Adaptive UI) |
-| **Active Backlog Items** | **12** open · **0** in progress · **92** done | P0: 0, P1: 2, P2: 1, P3: 9 |
+| **Platform Version & Releases** | **v2.7.0** (last tag: `v2.7.0`, GH Releases: `1`, next PR: `bump=minor`) | Next develop -> main PR after Wave 16 will cut v2.8.0 (bump=minor in .meta/release.json) |
+| **Active Backlog Items** | **11** open · **0** in progress · **93** done | P0: 0, P1: 1, P2: 1, P3: 9 |
 | **Tracked Open GitHub Issues** | **0** | Just-in-time issues opened when dispatching unfiled items |
-| **TOUR.md Walkthrough** | **60 / 204** (29%) | 144 unchecked across remaining sections |
+| **TOUR.md Walkthrough** | **64 / 204** (31%) | 140 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
 | **Last Synced** | `2026-12-11` | Integration: `develop` · Prod: `main` |
 
@@ -22,7 +22,7 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 
 | Lane | State | File Ownership | Active Queue | Top Next Candidates |
 |---|---|---|---|---|
-| `setup-infra` | 🟢 Free | Setup wizard, startup seed hooks, docker-compose, auth bootstrap | 1 | `P1` .meta/release.json · .github/workflows/publish-release.yml: Cut SemPKM v2.7.0 Annotated Git Tag & First GitHub Release |
+| `setup-infra` | 🟢 Free | Setup wizard, startup seed hooks, docker-compose, auth bootstrap | 0 | — |
 | `app-sdk` | 🟢 Free | backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/ | 0 | — |
 | `backend-rdf` | 🟢 Free | backend/app/services/validation.py, backend/app/models/, models/, importers | 0 | — |
 | `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 0 | — |
@@ -41,12 +41,11 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 
 _No active items._
 
-### P1 — High-ROI UX, Research Workflow & QA Pass (2)
+### P1 — High-ROI UX, Research Workflow & QA Pass (1)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
 | ⚪ Open | `TOUR Pre-flight, Sec 1–23` | `docs-hygiene` | **Complete interactive walkthrough checks across TOUR.md (including Waves 3–11 features)** | Active next step: run interactive QA walkthrough in dedicated TOUR session & commit findings |
-| ⚪ Open | `.meta/release.json · .github/workflows/publish-release.yml` | `setup-infra` | **Cut SemPKM v2.7.0 Annotated Git Tag & First GitHub Release on Next develop -> main PR** | Open develop -> main PR on GitHub when ready to cut v2.7.0 release |
 
 ### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (1)
 
@@ -68,7 +67,7 @@ _No active items._
 | ⏸ Deferred | `backend/app/federation/ · docs/guide/50-federation.md` | `cloud-readiness` | **Outbound-only 'Cloud Companion' federation pairing for private behind-NAT local SemPKM instances (split-privacy hybrid mode)** | Postponed per user direction — revisit when pairing private behind-NAT local instances with SemPKMCloud |
 | ⏸ Deferred | `reports/Memory palace mode design research.md` | `views-graph` | **2D Memory Palace Mode (models/palace/ + apps/palace/ furnished rooms, locus pinning & recall walks)** | Deferred (lowest priority — revisit after core roadmap) |
 
-### Completed Since Transition (92)
+### Completed Since Transition (93)
 
 - ✅ [GH #68](https://github.com/MetaCoding-io/SemPKM/issues/68) — Setup wizard refuses instance configuration on every fresh install
 - ✅ [GH #69](https://github.com/MetaCoding-io/SemPKM/issues/69) — Basic PKM starter auto-installs seed data before setup wizard runs
@@ -157,6 +156,7 @@ _No active items._
 - ✅ [GH #138 · docs/research/pkm-community-gap-analysis-2026.md](https://github.com/MetaCoding-io/SemPKM/issues/138) — Hybrid Vector + SPARQL RRF GraphRAG, AI '/' Slash Commands (Tier 2) & Proactive Gardening
 - ✅ [GH #139 · docs/research/adaptive-interface-mockups.html #4,#5](https://github.com/MetaCoding-io/SemPKM/issues/139) — Self-Adapting UI Phase 2: Weekly Sunday Digest & Mined Routine-to-Workflow Proposals
 - ✅ [GH #142 · docs/guide/ + GH #121 (oa:Annotation) + Ch. 50 Shared Graphs](https://github.com/MetaCoding-io/SemPKM/issues/142) — Beta Docs Annotation Feedback Loop (Hypothes.is + Shared Graphs -> Clustered Triage -> Respond/Close)
+- ✅ `PR #143 · v2.7.0` — Cut SemPKM v2.7.0 Annotated Git Tag & First GitHub Release on Next develop -> main PR
 - ✅ [GH #130 · backend/app/apps/admin_router.py · backend/app/apps/manager.py](https://github.com/MetaCoding-io/SemPKM/issues/130) — Enforce /app/apps path containment on POST /admin/apps/install (prevent arbitrary subprocess RCE)
 - ✅ [GH #132 · backend/Dockerfile · frontend/Dockerfile · .github/workflows/publish-release.yml](https://github.com/MetaCoding-io/SemPKM/issues/132) — Build self-contained production/cloud Docker image (baked static assets & read-only bundles) + multi-arch GHCR publish
 - ✅ [GH #131 · backend/Dockerfile · backend/app/apps/manager.py](https://github.com/MetaCoding-io/SemPKM/issues/131) — Deduplicate per-app uv venv disk footprint (~78 MB -> <2 MB/app) via pre-installed SDK & --system-site-packages
@@ -168,8 +168,8 @@ _No active items._
 | Section | Done | Open | Progress |
 |---|---:|---:|---:|
 | Pre-flight | 0 | 4 | 0% |
-| 1. Mental Model Management | 8 | 5 | 62% |
-| 2. Object CRUD | 13 | 5 | 72% |
+| 1. Mental Model Management | 11 | 2 | 85% |
+| 2. Object CRUD | 14 | 4 | 78% |
 | 3. Workspace & Navigation | 14 | 8 | 64% |
 | 4. Views & Data Browsing | 11 | 6 | 65% |
 | 5. Business Planning Renderers | 5 | 3 | 62% |
