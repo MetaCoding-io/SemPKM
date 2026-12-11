@@ -5,7 +5,9 @@ that reads and validates manifest files from model directories.
 """
 
 import logging
+import re
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -19,6 +21,143 @@ logger = logging.getLogger(__name__)
 SETTING_KEY_PATTERN = r"^[a-zA-Z][a-zA-Z0-9_]*$"
 
 MODEL_SETTING_INPUT_TYPES = frozenset({"toggle", "select", "text", "color"})
+
+# Custom Element tag and component renderer constraints
+CUSTOM_ELEMENT_TAG_RE = re.compile(r"^sempkm-[a-z0-9-]+$")
+RENDERER_TYPE_RE = re.compile(r"^[a-z][a-z0-9-]*$")
+VALID_COMPONENT_TRUST_LEVELS = frozenset({"trusted", "untrusted"})
+
+
+def validate_component_subpath(
+    raw: str,
+    *,
+    expected_exts: tuple[str, ...] | None = None,
+    require_components_dir: bool = True,
+) -> str:
+    """Validate and normalize a relative component asset path.
+
+    When ``require_components_dir=True`` (default for JS modules and CSS
+    styles), the path must be a relative path contained inside ``components/``
+    with no traversal segments, backslashes, or leading slashes.
+    """
+    if not isinstance(raw, str) or not raw.strip():
+        raise ValueError("Component path must not be empty")
+    path = raw.strip()
+    if "\\" in path:
+        raise ValueError(f"Component path must use forward slashes, got '{raw}'")
+    if path.startswith("/"):
+        raise ValueError(f"Component path must be relative, got '{raw}'")
+    parts = path.split("/")
+    if any(p in ("", ".", "..") for p in parts):
+        raise ValueError(
+            f"Component path must not contain empty, '.' or '..' segments, got '{raw}'"
+        )
+    if require_components_dir and (len(parts) < 2 or parts[0] != "components"):
+        raise ValueError(
+            f"Component asset path must be inside 'components/', got '{raw}'"
+        )
+    if expected_exts and not any(path.endswith(ext) for ext in expected_exts):
+        exts_str = ", ".join(expected_exts)
+        raise ValueError(
+            f"Component path '{raw}' must have extension {exts_str}"
+        )
+    return path
+
+
+class ComponentElementDef(BaseModel):
+    """Custom Element declaration inside a component JS module."""
+
+    tag: str
+    description: str = ""
+
+    @field_validator("tag")
+    @classmethod
+    def validate_tag(cls, v: str) -> str:
+        if not CUSTOM_ELEMENT_TAG_RE.match(v):
+            raise ValueError(
+                f"Custom element tag '{v}' must start with 'sempkm-' and contain "
+                "only lowercase [a-z0-9-]"
+            )
+        return v
+
+
+class ComponentModuleDef(BaseModel):
+    """ES module declaration inside a Mental Model's components section."""
+
+    path: str
+    elements: list[ComponentElementDef] = Field(default_factory=list)
+
+    @field_validator("path")
+    @classmethod
+    def validate_path(cls, v: str) -> str:
+        return validate_component_subpath(
+            v, expected_exts=(".js",), require_components_dir=True
+        )
+
+
+class ComponentRendererDef(BaseModel):
+    """Custom renderer registration contributed by a Mental Model."""
+
+    type: str
+    template: str | None = None
+    element: str | None = None
+
+    @field_validator("type")
+    @classmethod
+    def validate_type(cls, v: str) -> str:
+        if not RENDERER_TYPE_RE.match(v):
+            raise ValueError(
+                f"Renderer type '{v}' must match ^[a-z][a-z0-9-]*$"
+            )
+        return v
+
+    @field_validator("element")
+    @classmethod
+    def validate_element(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        if not CUSTOM_ELEMENT_TAG_RE.match(v):
+            raise ValueError(
+                f"Renderer element '{v}' must start with 'sempkm-' and contain "
+                "only lowercase [a-z0-9-]"
+            )
+        return v
+
+    @field_validator("template")
+    @classmethod
+    def validate_template(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        return validate_component_subpath(
+            v, expected_exts=(".html",), require_components_dir=False
+        )
+
+    @model_validator(mode="after")
+    def validate_target_present(self) -> "ComponentRendererDef":
+        if not self.template and not self.element:
+            raise ValueError(
+                "Component renderer must specify 'template' and/or 'element'"
+            )
+        return self
+
+
+class ManifestComponents(BaseModel):
+    """Optional components section in manifest.yaml for Web Components & custom renderers."""
+
+    trust_level: Literal["trusted", "untrusted"] = "untrusted"
+    modules: list[ComponentModuleDef] = Field(default_factory=list)
+    styles: list[str] = Field(default_factory=list)
+    renderers: list[ComponentRendererDef] = Field(default_factory=list)
+
+    @field_validator("styles")
+    @classmethod
+    def validate_styles(cls, v: list[str]) -> list[str]:
+        return [
+            validate_component_subpath(
+                s, expected_exts=(".css",), require_components_dir=True
+            )
+            for s in v
+        ]
 
 
 class ManifestSettingDef(BaseModel):
@@ -126,6 +265,7 @@ class ManifestSchema(BaseModel):
     settings: list[ManifestSettingDef] = Field(default_factory=list)
     icons: list[ManifestIconDef] = Field(default_factory=list)
     entailment_defaults: dict[str, bool] = Field(default_factory=dict)
+    components: ManifestComponents | None = None
 
     @field_validator("entailment_defaults")
     @classmethod
