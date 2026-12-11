@@ -197,6 +197,20 @@
       expandingNodes: {},
       // Ephemeral AI Convo streaming tracker (never serialized)
       streamingConvoIds: {},
+      // NG-3 Semantic Lens, Style Rules, Card Fields & Edge Filters
+      styleRules: [],
+      lenses: [],
+      legend: null,
+      cardFields: null,
+      edgeFilter: null,
+      lensPanelOpen: false,
+      edgeFilterOpen: false,
+      _lensNodeStyles: {},
+      _lensEdgeStyles: {},
+      _lensRuleResults: [],
+      _lensLegendEntries: [],
+      _nodePropertiesByIri: {},
+      _availablePropertiesByType: {},
     };
   }
 
@@ -245,6 +259,20 @@
     if (typeof f.zIndex === 'number' && f.zIndex !== 0) obj.zIndex = Math.round(f.zIndex);
     if (f.queryConfig) obj.queryConfig = deepClone(f.queryConfig);
     if (f.assertConfig) obj.assertConfig = deepClone(f.assertConfig);
+    if (f.refreshPolicy) obj.refreshPolicy = String(f.refreshPolicy);
+    if (f.layout && f.layout !== 'free') obj.layout = String(f.layout);
+    if (f.layoutConfig && typeof f.layoutConfig === 'object' && Object.keys(f.layoutConfig).length > 0) {
+      obj.layoutConfig = deepClone(f.layoutConfig);
+    }
+    if (Array.isArray(f.parkingStripIds) && f.parkingStripIds.length > 0) {
+      obj.parkingStripIds = f.parkingStripIds.map(String);
+    }
+    if (Array.isArray(f.ghostedNodeIds) && f.ghostedNodeIds.length > 0) {
+      obj.ghostedNodeIds = f.ghostedNodeIds.map(String);
+    }
+    if (Array.isArray(f.keptNodeIds) && f.keptNodeIds.length > 0) {
+      obj.keptNodeIds = f.keptNodeIds.map(String);
+    }
     return obj;
   }
 
@@ -357,6 +385,14 @@
         if (n.styleAttributes && typeof n.styleAttributes === 'object' && Object.keys(n.styleAttributes).length > 0) {
           serialized.styleAttributes = deepClone(n.styleAttributes);
         }
+        // NG-3 Semantic Lens per-node fields (omitted when unset)
+        if (Array.isArray(n.chipFields) && n.chipFields.length > 0) {
+          serialized.chipFields = n.chipFields.map(String);
+        }
+        if (Array.isArray(n.ghostedInFrames) && n.ghostedInFrames.length > 0) {
+          serialized.ghostedInFrames = n.ghostedInFrames.map(String);
+        }
+        if (n.parkedInFrameId) serialized.parkedInFrameId = String(n.parkedInFrameId);
         return serialized;
       }),
       edges: state.edges.map(function (e) {
@@ -406,6 +442,34 @@
     }
     if (state.metadata && typeof state.metadata === 'object' && Object.keys(state.metadata).length > 0) {
       doc.metadata = deepClone(state.metadata);
+    }
+    if (Array.isArray(state.styleRules) && state.styleRules.length > 0) {
+      doc.styleRules = deepClone(state.styleRules);
+    }
+    if (Array.isArray(state.lenses) && state.lenses.length > 0) {
+      doc.lenses = deepClone(state.lenses);
+    }
+    if (state.legend && typeof state.legend === 'object' && (
+      state.legend.visible === false
+      || (Array.isArray(state.legend.entries) && state.legend.entries.length > 0)
+      || typeof state.legend.x === 'number'
+    )) {
+      doc.legend = deepClone(state.legend);
+    }
+    if (state.cardFields && typeof state.cardFields === 'object' && (
+      Object.keys(state.cardFields.perType || {}).length > 0
+      || Object.keys(state.cardFields.perCard || {}).length > 0
+      || (Array.isArray(state.cardFields.progressProperties) && state.cardFields.progressProperties.length > 0)
+    )) {
+      doc.cardFields = deepClone(state.cardFields);
+    }
+    if (state.edgeFilter && typeof state.edgeFilter === 'object') {
+      var ef = state.edgeFilter;
+      var hasHiddenPreds = Array.isArray(ef.hiddenPredicates) && ef.hiddenPredicates.length > 0;
+      var hasFlagOff = ef.showInferred === false || ef.showInverse === false || ef.showAnnotation === false || ef.showAsserted === false || ef.showMirrored === false;
+      if (hasHiddenPreds || hasFlagOff) {
+        doc.edgeFilter = deepClone(ef);
+      }
     }
     return doc;
   }
@@ -513,6 +577,13 @@
         if (n.styleAttributes && typeof n.styleAttributes === 'object' && Object.keys(n.styleAttributes).length > 0) {
           node.styleAttributes = deepClone(n.styleAttributes);
         }
+        if (Array.isArray(n.chipFields) && n.chipFields.length > 0) {
+          node.chipFields = n.chipFields.map(String);
+        }
+        if (Array.isArray(n.ghostedInFrames) && n.ghostedInFrames.length > 0) {
+          node.ghostedInFrames = n.ghostedInFrames.map(String);
+        }
+        if (n.parkedInFrameId) node.parkedInFrameId = String(n.parkedInFrameId);
         dedupedNodes.push(node);
       }
       state.nodes = dedupedNodes;
@@ -569,6 +640,12 @@
         if (typeof f.zIndex === 'number' && f.zIndex !== 0) frame.zIndex = Math.round(f.zIndex);
         if (f.queryConfig) frame.queryConfig = deepClone(f.queryConfig);
         if (f.assertConfig) frame.assertConfig = deepClone(f.assertConfig);
+        if (f.refreshPolicy) frame.refreshPolicy = String(f.refreshPolicy);
+        if (f.layout) frame.layout = String(f.layout);
+        if (f.layoutConfig && typeof f.layoutConfig === 'object') frame.layoutConfig = deepClone(f.layoutConfig);
+        if (Array.isArray(f.parkingStripIds) && f.parkingStripIds.length > 0) frame.parkingStripIds = f.parkingStripIds.map(String);
+        if (Array.isArray(f.ghostedNodeIds) && f.ghostedNodeIds.length > 0) frame.ghostedNodeIds = f.ghostedNodeIds.map(String);
+        if (Array.isArray(f.keptNodeIds) && f.keptNodeIds.length > 0) frame.keptNodeIds = f.keptNodeIds.map(String);
         return frame;
       });
     } else {
@@ -586,6 +663,11 @@
     }
     state.expandProvenance = deepClone(doc.expandProvenance || {});
     state.metadata = (doc.metadata && typeof doc.metadata === 'object') ? deepClone(doc.metadata) : null;
+    state.styleRules = Array.isArray(doc.styleRules) ? deepClone(doc.styleRules) : [];
+    state.lenses = Array.isArray(doc.lenses) ? deepClone(doc.lenses) : [];
+    state.legend = (doc.legend && typeof doc.legend === 'object') ? deepClone(doc.legend) : null;
+    state.cardFields = (doc.cardFields && typeof doc.cardFields === 'object') ? deepClone(doc.cardFields) : null;
+    state.edgeFilter = (doc.edgeFilter && typeof doc.edgeFilter === 'object') ? deepClone(doc.edgeFilter) : null;
     return true;
   }
 
@@ -643,6 +725,10 @@
       frames: doc.frames || [],
       hiddenEdges: doc.hiddenEdges || [],
       expandProvenance: doc.expandProvenance,
+      styleRules: doc.styleRules || [],
+      lenses: doc.lenses || [],
+      cardFields: doc.cardFields || null,
+      edgeFilter: doc.edgeFilter || null,
     });
   }
 

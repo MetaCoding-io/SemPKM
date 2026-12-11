@@ -93,6 +93,12 @@
       || null;
   }
 
+  function getLensMod() {
+    return (root && root.SemPKMCanvasLens)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.lens)
+      || null;
+  }
+
   function createCanvasInstance(hostEl, props, ctx, deps) {
     var stateMod = deps.state;
     var viewportMod = deps.viewport;
@@ -250,12 +256,27 @@
       if (vocabMod && typeof vocabMod.renderProtoProposalBanner === 'function') {
         vocabMod.renderProtoProposalBanner(state, buildVocabCtx());
       }
+      var lensMod = getLensMod();
+      if (lensMod) {
+        if (typeof lensMod.renderLegendOverlay === 'function') {
+          lensMod.renderLegendOverlay(state, buildLensCtx());
+        }
+        if (typeof lensMod.syncLensToolbarStates === 'function') {
+          lensMod.syncLensToolbarStates(state);
+        }
+      }
     }
 
     function commitMutation(statusMsg, options) {
       var historyMeta = (options && options.eventIri)
         ? { eventIri: options.eventIri, label: statusMsg || '' }
         : null;
+      var lensModMut = getLensMod();
+      if (lensModMut && typeof lensModMut.evaluateRulesLocal === 'function'
+        && ((Array.isArray(state.styleRules) && state.styleRules.length > 0)
+          || (Array.isArray(state.lenses) && state.lenses.some(function (l) { return l && l.enabled; })))) {
+        lensModMut.evaluateRulesLocal(state);
+      }
       stateMod.pushHistory(state, historyMeta);
       render(options);
       if (statusMsg) setStatus(statusMsg);
@@ -500,6 +521,28 @@
         upgradeAnnotationEdge: upgradeAnnotationEdge,
         stateMod: stateMod,
       };
+    }
+
+    function buildLensCtx() {
+      return {
+        commitMutation: commitMutation,
+        render: render,
+        setStatus: setStatus,
+        selectNode: selectNode,
+        stateMod: stateMod,
+      };
+    }
+
+    function refreshAutomaticPullFrames() {
+      var framesMod = getFramesMod();
+      if (!framesMod || typeof framesMod.refreshPullFrame !== 'function') return;
+      var frames = Array.isArray(state.frames) ? state.frames : [];
+      for (var fi = 0; fi < frames.length; fi++) {
+        var f = frames[fi];
+        if (f && f.mode === 'pull' && f.refreshPolicy === 'automatic') {
+          framesMod.refreshPullFrame(state, f, buildFrameCallbacks());
+        }
+      }
     }
 
     function syncWorkspaceSelection(nodeId) {
@@ -4097,6 +4140,13 @@
         state.activeDropTargetFrameId = null;
 
         if (state.nodeDragMoved) {
+          if (draggedModel && draggedModel.parkedInFrameId) {
+            if (framesMod && typeof framesMod.unparkCard === 'function') {
+              framesMod.unparkCard(state, draggedModel.id, {});
+            } else {
+              delete draggedModel.parkedInFrameId;
+            }
+          }
           edgesMod.cancelEdgeUpdate(state);
           edgesMod.renderEdges(state, deps);
           if (wasDuplicated || (draggedModel && (draggedModel.x !== state.nodeDragInitialModelX || draggedModel.y !== state.nodeDragInitialModelY))) {
@@ -4448,6 +4498,42 @@
         var brNodeEl = branchBtn.closest('.spatial-node');
         if (brNodeEl && brNodeEl.dataset.nodeId) {
           toggleBranchCollapse(brNodeEl.dataset.nodeId);
+        }
+        return;
+      }
+
+      var ghostKeepBtn = target.closest('[data-action="keep-ghosted-card"]');
+      if (ghostKeepBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var keepId = ghostKeepBtn.getAttribute('data-node-id');
+        var fmKeep = getFramesMod();
+        if (fmKeep && typeof fmKeep.keepGhostedCard === 'function') {
+          fmKeep.keepGhostedCard(state, keepId, buildFrameCallbacks());
+        }
+        return;
+      }
+
+      var ghostDismissBtn = target.closest('[data-action="dismiss-ghosted-card"]');
+      if (ghostDismissBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var disId = ghostDismissBtn.getAttribute('data-node-id');
+        var fmDis = getFramesMod();
+        if (fmDis && typeof fmDis.dismissGhostedCard === 'function') {
+          fmDis.dismissGhostedCard(state, disId, buildFrameCallbacks());
+        }
+        return;
+      }
+
+      var unparkBtn = target.closest('[data-action="unpark-card"]');
+      if (unparkBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var upId = unparkBtn.getAttribute('data-node-id');
+        var fmUp = getFramesMod();
+        if (fmUp && typeof fmUp.unparkCard === 'function') {
+          fmUp.unparkCard(state, upId, buildFrameCallbacks());
         }
         return;
       }
@@ -5228,6 +5314,15 @@
       if (missingMetaIris.length > 0) {
         hydrateNodesMeta(missingMetaIris);
       }
+      var lensModImp = getLensMod();
+      if (lensModImp && typeof lensModImp.evaluateRules === 'function') {
+        var hasActiveLenses = (Array.isArray(state.lenses) && state.lenses.some(function (l) { return l && l.enabled; }))
+          || (Array.isArray(state.styleRules) && state.styleRules.some(function (r) { return r && r.enabled; }));
+        if (hasActiveLenses) {
+          lensModImp.evaluateRules(state, buildLensCtx());
+        }
+      }
+      refreshAutomaticPullFrames();
     }
 
     async function loadSessionList(opts) {
@@ -5725,6 +5820,16 @@
       document.addEventListener('keydown', onKeyDown, opt);
       document.addEventListener('paste', onPaste, opt);
       document.addEventListener('sempkm:event-undone', onBackendEventUndone, opt);
+      document.addEventListener('sempkm:command-executed', function () {
+        if (!state.mounted) return;
+        refreshAutomaticPullFrames();
+        var lmCmd = getLensMod();
+        if (lmCmd && typeof lmCmd.evaluateRules === 'function'
+          && ((Array.isArray(state.lenses) && state.lenses.some(function (l) { return l && l.enabled; }))
+            || (Array.isArray(state.styleRules) && state.styleRules.some(function (r) { return r && r.enabled; })))) {
+          lmCmd.evaluateRules(state, buildLensCtx());
+        }
+      }, opt);
       document.addEventListener('sempkm:canvas-shelf-changed', function () {
         var craftMod = getCraftMod();
         if (craftMod && state.shelfOpen && typeof craftMod.renderShelfDrawer === 'function') {
@@ -5839,6 +5944,10 @@
     var bootVocabMod = getVocabMod();
     if (bootVocabMod && typeof bootVocabMod.ensureVocabToolbarControls === 'function') {
       bootVocabMod.ensureVocabToolbarControls(state, buildVocabCtx());
+    }
+    var bootLensMod = getLensMod();
+    if (bootLensMod && typeof bootLensMod.ensureLensToolbarControls === 'function') {
+      bootLensMod.ensureLensToolbarControls(state, buildLensCtx());
     }
 
     // Render any toolbar Lucide icons cleanly
@@ -5975,6 +6084,44 @@
         return Promise.resolve(false);
       },
       getCullingStats: function () { return state.cullingStats || { totalNodes: state.nodes.length, visibleNodes: state.nodes.length, culledNodes: 0, totalEdges: state.edges.length, visibleEdges: state.edges.length }; },
+      // NG-3 Semantic Lens, Card Fields, Edge Filters, Frame Layouts & Subgraph Auto-Layout
+      toggleLens: function (lensName, enabled) {
+        notifyActive();
+        var lm = getLensMod();
+        return (lm && typeof lm.toggleLens === 'function') ? lm.toggleLens(state, lensName, enabled, buildLensCtx()) : false;
+      },
+      evaluateRules: function () {
+        notifyActive();
+        var lm = getLensMod();
+        return (lm && typeof lm.evaluateRules === 'function') ? lm.evaluateRules(state, buildLensCtx()) : Promise.resolve(null);
+      },
+      openLensPanel: function (tab) {
+        notifyActive();
+        var lm = getLensMod();
+        var anchor = state.hostEl ? state.hostEl.querySelector('[data-role="canvas-lens-menu"]') : null;
+        return (lm && typeof lm.openLensPanel === 'function') ? lm.openLensPanel(state, anchor || state.viewport, buildLensCtx(), tab) : null;
+      },
+      setEdgeFilter: function (patch) {
+        notifyActive();
+        var lm = getLensMod();
+        if (lm && typeof lm.setEdgeFilter === 'function') lm.setEdgeFilter(state, patch, buildLensCtx());
+      },
+      togglePredicateFilter: function (predicateIri, visible) {
+        notifyActive();
+        var lm = getLensMod();
+        if (lm && typeof lm.togglePredicateFilter === 'function') lm.togglePredicateFilter(state, predicateIri, visible, buildLensCtx());
+      },
+      applyFrameLayout: function (frameIdOrObj, layoutName, opts) {
+        notifyActive();
+        var lm = getLensMod();
+        var fr = typeof frameIdOrObj === 'string' ? stateMod.findFrame(state, frameIdOrObj) : frameIdOrObj;
+        return (lm && fr && typeof lm.applyFrameLayout === 'function') ? lm.applyFrameLayout(state, fr, layoutName, opts, buildLensCtx()) : null;
+      },
+      autoLayoutSubgraph: function (opts) {
+        notifyActive();
+        var lm = getLensMod();
+        return (lm && typeof lm.autoLayoutSubgraph === 'function') ? lm.autoLayoutSubgraph(state, opts, buildLensCtx()) : null;
+      },
       destroy: destroy,
       unmount: destroy,
     };

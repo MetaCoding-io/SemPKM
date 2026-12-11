@@ -841,12 +841,20 @@
       }
     });
 
+    var lensMod = (root && root.SemPKMCanvasLens)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.lens)
+      || null;
+
     // Combine persisted edges + live markdown/wikilink edges, skipping persisted
-    // wikilink edges that already have an active visible anchor-dot edge or hidden edges.
+    // wikilink edges that already have an active visible anchor-dot edge, hidden edges,
+    // or edges filtered out by active Predicate / Provenance Edge Filters.
     var combinedEdges = [];
     for (var sei = 0; sei < state.edges.length; sei++) {
       var persistedEdge = state.edges[sei];
       if (stateMod && typeof stateMod.isEdgeHidden === 'function' && stateMod.isEdgeHidden(state, persistedEdge)) {
+        continue;
+      }
+      if (lensMod && typeof lensMod.isEdgeFilteredOut === 'function' && lensMod.isEdgeFilteredOut(state, persistedEdge)) {
         continue;
       }
       var isPersistedWiki = !!persistedEdge.wikilink || persistedEdge.id.indexOf('wikilink|') === 0;
@@ -856,6 +864,9 @@
       combinedEdges.push(persistedEdge);
     }
     for (var mei = 0; mei < markdownEdges.length; mei++) {
+      if (lensMod && typeof lensMod.isEdgeFilteredOut === 'function' && lensMod.isEdgeFilteredOut(state, markdownEdges[mei])) {
+        continue;
+      }
       combinedEdges.push(markdownEdges[mei]);
     }
 
@@ -1245,13 +1256,24 @@
           markerAttr = ' marker-end="url(#' + markerArrowId + ')"';
         }
 
-        var edgeColorAttr = '';
+        var edgeStyleParts = [];
         if (edge.color && stateMod && typeof stateMod.resolveCanvasColorCss === 'function') {
           var resolvedEdgeColor = stateMod.resolveCanvasColorCss(edge.color);
           if (resolvedEdgeColor) {
-            edgeColorAttr = ' style="stroke:' + escapeHtml(resolvedEdgeColor) + '"';
+            edgeStyleParts.push('stroke:' + resolvedEdgeColor);
           }
         }
+        var lensEdgeStyle = (state._lensEdgeStyles && state._lensEdgeStyles[edge.id]) || null;
+        if (lensEdgeStyle) {
+          if (lensEdgeStyle.color) edgeStyleParts.push('stroke:' + lensEdgeStyle.color);
+          if (typeof lensEdgeStyle.opacity === 'number') edgeStyleParts.push('opacity:' + lensEdgeStyle.opacity);
+          if (lensEdgeStyle.edgeStyle === 'dashed') geom.dashAttr = ' stroke-dasharray="6 4"';
+          else if (lensEdgeStyle.edgeStyle === 'dotted') geom.dashAttr = ' stroke-dasharray="2 4"';
+          else if (lensEdgeStyle.edgeStyle === 'solid') geom.dashAttr = '';
+          else if (lensEdgeStyle.edgeStyle === 'bold') edgeStyleParts.push('stroke-width:3px');
+          else if (lensEdgeStyle.edgeStyle === 'muted') edgeStyleParts.push('opacity:0.35');
+        }
+        var edgeColorAttr = edgeStyleParts.length > 0 ? (' style="' + escapeHtml(edgeStyleParts.join(';')) + '"') : '';
 
         var safeEdgeId = escapeHtml(edge.id);
         var mx = geom.mx;

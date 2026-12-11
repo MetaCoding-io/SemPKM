@@ -5118,3 +5118,464 @@ html[data-theme="dark"] .spatial-node-ai-convo.has-node-color {
   line-height: 1;
   padding: 2px 4px;
 }
+
+/* ============================================================
+   Spatial Canvas v3.0-3 Semantic Lens (NG-3 / Pillar C)
+   ============================================================ */
+
+.spatial-node {
+  --lens-fill: var(--color-surface-elevated);
+  --lens-border: var(--color-border);
+}
+
+.spatial-node.has-lens-fill {
+  background: color-mix(in srgb, var(--lens-fill) 88%, var(--color-surface-elevated));
+}
+
+.spatial-node.has-lens-border {
+  border-color: var(--lens-border);
+  box-shadow: 0 0 0 1px var(--lens-border), var(--shadow-sm);
+}
+
+.spatial-lens-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-recessed);
+  color: var(--color-text);
+  font-size: 9.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.spatial-lens-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-accent);
+  flex-shrink: 0;
+}
+
+.spatial-lens-icon svg {
+  width: 13px;
+  height: 13px;
+  stroke: currentColor;
+}
+
+/* Auto-Generated Legend Overlay */
+.spatial-lens-legend {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 22;
+  min-width: 196px;
+  max-width: 280px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-elevated);
+  box-shadow: var(--shadow-md);
+  padding: 8px 10px;
+  font-size: 11px;
+  color: var(--color-text);
+}
+
+.spatial-legend-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.spatial-legend-title {
+  font-weight: 700;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.spatial-legend-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.spatial-legend-close:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+.spatial-legend-close svg {
+  width: 12px;
+  height: 12px;
+  stroke: currentColor;
+}
+
+.spatial-legend-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.spatial-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.spatial-legend-swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  border: 2px solid var(--color-accent);
+  flex-shrink: 0;
+}
+
+.spatial-legend-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.spatial-legend-badge,
+.spatial-legend-lens {
+  font-size: 9.5px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-recessed);
+  border: 1px solid var(--color-border-subtle);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.spatial-legend-count,
+.spatial-lens-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  padding: 0 5px;
+  height: 16px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
+  font-size: 10px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+/* Progress Bar Chip */
+.spatial-shacl-chip--progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.spatial-chip-progress-track {
+  display: inline-block;
+  width: 44px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-border-subtle);
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.spatial-chip-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+}
+
+/* Live Frame Parking Strip & Ghosted Cards */
+.spatial-node.is-frame-ghosted {
+  opacity: 0.62;
+  border-style: dashed;
+  border-color: var(--color-warning-border);
+}
+
+.spatial-ghost-affordance,
+.spatial-parked-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  margin-bottom: 6px;
+  border-radius: var(--radius-sm);
+  font-size: 10.5px;
+}
+
+.spatial-ghost-affordance {
+  background: var(--color-warning-bg);
+  border: 1px solid var(--color-warning-border);
+  color: var(--color-warning-text);
+}
+
+.spatial-parked-pill {
+  background: var(--color-info-bg);
+  border: 1px solid var(--color-info-border);
+  color: var(--color-info-text);
+}
+
+.spatial-ghost-actions {
+  display: inline-flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.spatial-ghost-btn,
+.spatial-parked-place-btn {
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.spatial-ghost-btn--dismiss {
+  border-color: var(--color-error-border);
+  color: var(--color-error-text);
+}
+
+/* Frame Policy Pill & Layout Overlays */
+.spatial-frame-policy-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-recessed);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.spatial-frame-layout-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.spatial-frame-layout-btn:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+.spatial-frame-layout-btn svg {
+  width: 13px;
+  height: 13px;
+  stroke: currentColor;
+}
+
+.spatial-frame-layout-overlay {
+  position: relative;
+  width: 100%;
+  pointer-events: none;
+}
+
+.spatial-frame-parking-strip {
+  display: inline-block;
+  margin: 4px 12px 0;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-info-bg);
+  border: 1px solid var(--color-info-border);
+  color: var(--color-info-text);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.spatial-frame-kanban-cols {
+  position: relative;
+  height: 28px;
+  margin-top: 6px;
+}
+
+.spatial-frame-kanban-col {
+  position: absolute;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  box-sizing: border-box;
+  border-bottom: 2px solid var(--color-accent-muted);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+
+.spatial-frame-table-head {
+  display: flex;
+  justify-content: space-between;
+  margin: 6px 24px 0;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.spatial-frame-timeline-axis {
+  position: relative;
+  height: 28px;
+  margin-top: 8px;
+  border-bottom: 2px solid var(--color-accent-muted);
+}
+
+.spatial-frame-timeline-tick {
+  position: absolute;
+  top: 4px;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+/* Semantic Lens, Card Fields & Edge Filter Popover */
+.spatial-lens-popover {
+  width: 392px;
+  max-height: 520px;
+}
+
+.spatial-lens-popover-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 430px;
+  overflow-y: auto;
+}
+
+.spatial-lens-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.spatial-lens-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.spatial-lens-pill-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.spatial-lens-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-recessed);
+  color: var(--color-text);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.spatial-lens-pill-btn.is-active {
+  border-color: var(--color-accent);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.spatial-rule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.spatial-rule-row,
+.spatial-field-config-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface);
+  font-size: 11.5px;
+}
+
+.spatial-rule-toggle,
+.spatial-lens-inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  cursor: pointer;
+  font-size: 11.5px;
+  color: var(--color-text);
+}
+
+.spatial-rule-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spatial-lens-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.spatial-edge-filter-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.spatial-frame-layout-popover,
+.spatial-autolayout-popover {
+  width: 280px;
+}
