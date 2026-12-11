@@ -1,0 +1,30 @@
+{
+  "@context": {
+    "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "prov": "http://www.w3.org/ns/prov#",
+    "agents": "urn:sempkm:model:agents:"
+  },
+  "@graph": [
+    {
+      "@id": "agents:seed-task-triage-agent",
+      "@type": "agents:Agent",
+      "dcterms:title": "Task Triage Assistant",
+      "dcterms:description": "Evaluates newly created or ambiguous bpkm:Task objects using shadow verification, reversible autonomous tagging with 1-click Undo, and approval-gated priority escalation.",
+      "agents:agentStatus": "active",
+      "agents:autonomyLevel": "act-reversible"
+    },
+    {
+      "@id": "agents:seed-task-triage-behavior",
+      "@type": "agents:BehaviorSpec",
+      "dcterms:title": "Ambiguous Task Triage (bpkm:Task)",
+      "dcterms:description": "Sequential behavior tree: verifies grants and task existence, interprets ambiguity via recorded LLMActivity, applies a reversible tag patch, and requests durable human approval before high-impact priority changes.",
+      "agents:behaviorVersion": "1.0.0",
+      "agents:autonomyLevel": "act-reversible",
+      "agents:shadowVerified": false,
+      "agents:forAgent": { "@id": "agents:seed-task-triage-agent" }
+    }
+  ]
+}

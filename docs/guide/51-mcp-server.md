@@ -287,12 +287,27 @@ In addition to tools, the MCP server exposes read-only resources via `resources/
 
 ---
 
+## Semantic Agent Runtime & Agent Studio Home
+
+Alongside external MCP clients, SemPKM includes a native **Semantic Agent Runtime** (Epic A) defined by the [`agents` Mental Model](model-agents.md). Resident agents execute compiled, skolemised sequential Behavior Trees (`Sequence`, `Selector`, `Guard`, `Condition`, `BudgetGuard`, `Retry`, `Timeout`) over SemPKM's event-sourced command layer with full **W3C PROV-O** provenance (`prov:Agent`, `prov:Activity`, `prov:hadPlan`, `prov:actedOnBehalfOf`).
+
+### Key Governance Controls
+
+- **Epistemic Quarantine (`urn:sempkm:agent:{agent_id}:hypotheses`):** Unconfirmed agent hypotheses (`agents:Hypothesis`) are written exclusively into the agent's quarantine named graph—never `urn:sempkm:current`—and are excluded from user views and search (`scope_to_current_graph()`) until explicitly promoted (`POST /api/agents/hypotheses/promote`) or retracted (`POST /api/agents/hypotheses/retract`).
+- **Shadow Mode Gate:** Every newly deployed `BehaviorSpec` version must complete at least one shadow run (`shadow=true`), recording `would_have_executed` proposals without mutating the graph or consuming grant budgets, before live execution is permitted.
+- **Durable Cursor Resume & Recorded Activities:** Suspended runs (`RequestApproval`) persist their tree cursor and working memory in SQLite (`agent_behavior_runs`) and replay recorded activity outputs (`agent_node_runs`) on resume after re-evaluating all ancestor `Guard`, `Condition`, and `BudgetGuard` nodes.
+- **Graduated Autonomy & 1-Click Undo:** Low-risk internal actions (`act-reversible`) execute with visible 1-click compensation via `EventStore` (`POST /api/agents/runs/{run_id}/undo`), while high-impact mutations suspend for durable human approval (`CommandApproval`) bound to an immutable canonical `payload_hash` and `precondition_hash`.
+- **Agent Studio Home (`/browser/agents`) & Global Kill Switch:** Visit `/browser/agents` for a strict-CSP overview answering *What is it waiting on?*, *What did it do recently?*, *What does it want to do next?*, and *What does it need from me?*, with an operator **Pause All / Kill Switch** (`POST /api/agents/control`) that immediately cancels all `running`, `suspended`, and `blocked` runs.
+
+---
+
 ## See Also
 
 - [Chapter 33: API Surface](33-api-surface.md) — Bearer tokens, scopes, and HTTP endpoints
 - [Chapter 18: The Command API](18-command-api.md) — underlying write commands and optimistic concurrency
 - [Chapter 19: The SPARQL Endpoint](19-sparql-endpoint.md) — SPARQL scoping and role restrictions
 - [Chapter 36: AI Features](36-ai-features.md) — in-app AI insights and Spatial Canvas AI Convo Notes
+- [Semantic Agents Mental Model](model-agents.md) — core Epic A agent ontology and shapes
 
 ---
 

@@ -1,0 +1,135 @@
+modelId: agents
+version: "1.0.0"
+name: "Semantic Agents"
+description: "Core Epic A ontology, SHACL shapes, views, and seed definitions for SemPKM's Semantic Agent Platform: Agents, BehaviorSpecs, BehaviorRuns, NodeRuns, Impasses, UncertaintySignals, Approvals, and epistemically quarantined Hypotheses aligned with PROV-O."
+namespace: "urn:sempkm:model:agents:"
+prefixes:
+  agents: "urn:sempkm:model:agents:"
+  prov: "http://www.w3.org/ns/prov#"
+entrypoints:
+  ontology: "ontology/agents.jsonld"
+  shapes: "shapes/agents.jsonld"
+  views: "views/agents.jsonld"
+  seed: "seed/agents.jsonld"
+  docs: "README.md"
+entailment_defaults:
+  owl_inverseOf: true
+  rdfs_subClassOf: true
+  rdfs_subPropertyOf: false
+  owl_TransitiveProperty: false
+  rdfs_domain_range: false
+  shacl_rules: false
+icons:
+  - type: "agents:Agent"
+    icon: "bot"
+    color: "#6366f1"
+    tree:
+      icon: "bot"
+      color: "#6366f1"
+      size: 16
+    tab:
+      icon: "bot"
+      color: "#6366f1"
+      size: 14
+    graph:
+      icon: "bot"
+      color: "#6366f1"
+  - type: "agents:BehaviorSpec"
+    icon: "workflow"
+    color: "#0ea5e9"
+    tree:
+      icon: "workflow"
+      color: "#0ea5e9"
+      size: 16
+    tab:
+      icon: "workflow"
+      color: "#0ea5e9"
+      size: 14
+    graph:
+      icon: "workflow"
+      color: "#0ea5e9"
+  - type: "agents:BehaviorRun"
+    icon: "play"
+    color: "#10b981"
+    tree:
+      icon: "play"
+      color: "#10b981"
+      size: 16
+    tab:
+      icon: "play"
+      color: "#10b981"
+      size: 14
+    graph:
+      icon: "play"
+      color: "#10b981"
+  - type: "agents:NodeRun"
+    icon: "git-commit"
+    color: "#14b8a6"
+    tree:
+      icon: "git-commit"
+      color: "#14b8a6"
+      size: 16
+    tab:
+      icon: "git-commit"
+      color: "#14b8a6"
+      size: 14
+    graph:
+      icon: "git-commit"
+      color: "#14b8a6"
+    browserVisible: false
+  - type: "agents:Impasse"
+    icon: "alert-octagon"
+    color: "#ef4444"
+    tree:
+      icon: "alert-octagon"
+      color: "#ef4444"
+      size: 16
+    tab:
+      icon: "alert-octagon"
+      color: "#ef4444"
+      size: 14
+    graph:
+      icon: "alert-octagon"
+      color: "#ef4444"
+  - type: "agents:UncertaintySignal"
+    icon: "help-circle"
+    color: "#f59e0b"
+    tree:
+      icon: "help-circle"
+      color: "#f59e0b"
+      size: 16
+    tab:
+      icon: "help-circle"
+      color: "#f59e0b"
+      size: 14
+    graph:
+      icon: "help-circle"
+      color: "#f59e0b"
+  - type: "agents:Approval"
+    icon: "shield-check"
+    color: "#8b5cf6"
+    tree:
+      icon: "shield-check"
+      color: "#8b5cf6"
+      size: 16
+    tab:
+      icon: "shield-check"
+      color: "#8b5cf6"
+      size: 14
+    graph:
+      icon: "shield-check"
+      color: "#8b5cf6"
+  - type: "agents:Hypothesis"
+    icon: "sparkles"
+    color: "#ec4899"
+    tree:
+      icon: "sparkles"
+      color: "#ec4899"
+      size: 16
+    tab:
+      icon: "sparkles"
+      color: "#ec4899"
+      size: 14
+    graph:
+      icon: "sparkles"
+      color: "#ec4899"

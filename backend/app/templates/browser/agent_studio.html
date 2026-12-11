@@ -1,0 +1,509 @@
+{% extends "base.html" %}
+
+{% block title %}SemPKM - Agent Studio Home{% endblock %}
+
+{% block layout_class %}workspace-layout{% endblock %}
+
+{% block content %}
+<div id="agent-studio-panel" class="agent-studio-page" data-testid="agent-studio-page">
+  <style>
+    .agent-studio-page {
+      padding: 24px 28px;
+      max-width: 1180px;
+      color: var(--color-text);
+    }
+    .agent-studio-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 14px 24px;
+      margin-bottom: 20px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--color-border);
+    }
+    .agent-studio-header h1 {
+      margin: 0;
+      font-size: 1.45rem;
+      font-weight: 600;
+    }
+    .agent-studio-subtitle {
+      margin: 4px 0 0;
+      font-size: 0.88rem;
+      color: var(--color-text-muted);
+    }
+    .agent-studio-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .agent-btn {
+      font: inherit;
+      font-size: 0.83rem;
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--color-border);
+      background: var(--color-surface);
+      color: var(--color-text);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+    }
+    .agent-btn--primary {
+      background: var(--color-accent);
+      border-color: var(--color-accent);
+      color: var(--color-on-accent);
+    }
+    .agent-btn--danger {
+      background: var(--color-error);
+      border-color: var(--color-error);
+      color: var(--color-on-accent);
+    }
+    .agent-btn--sm {
+      font-size: 0.78rem;
+      padding: 4px 10px;
+    }
+    .agent-banner {
+      padding: 10px 14px;
+      border-radius: 6px;
+      margin-bottom: 16px;
+      font-size: 0.86rem;
+      border: 1px solid var(--color-border);
+      background: var(--color-surface-recessed);
+    }
+    .agent-banner--ok {
+      background: var(--color-success-bg);
+      color: var(--color-success-text);
+      border-color: var(--color-success-border);
+    }
+    .agent-banner--err {
+      background: var(--color-error-bg);
+      color: var(--color-error-text);
+      border-color: var(--color-error-border);
+    }
+    .agent-banner--warn {
+      background: var(--color-warning-bg);
+      color: var(--color-warning-text);
+      border-color: var(--color-warning-border);
+    }
+    .agent-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(480px, 1fr));
+      gap: 18px;
+    }
+    .agent-card {
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      background: var(--color-surface);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .agent-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--color-border-subtle);
+    }
+    .agent-card-title {
+      margin: 0;
+      font-size: 1.02rem;
+      font-weight: 600;
+    }
+    .agent-card-question {
+      font-size: 0.8rem;
+      color: var(--color-text-muted);
+    }
+    .agent-badge {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 500;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--color-border);
+      background: var(--color-surface-recessed);
+      color: var(--color-text-muted);
+      white-space: nowrap;
+    }
+    .agent-badge--ok {
+      background: var(--color-success-bg);
+      color: var(--color-success-text);
+      border-color: var(--color-success-border);
+    }
+    .agent-badge--warn {
+      background: var(--color-warning-bg);
+      color: var(--color-warning-text);
+      border-color: var(--color-warning-border);
+    }
+    .agent-badge--err {
+      background: var(--color-error-bg);
+      color: var(--color-error-text);
+      border-color: var(--color-error-border);
+    }
+    .agent-item {
+      border: 1px solid var(--color-border-subtle);
+      border-radius: 6px;
+      background: var(--color-surface-raised);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.85rem;
+    }
+    .agent-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .agent-item-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-top: 4px;
+    }
+    .agent-mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.76rem;
+      color: var(--color-text-muted);
+      word-break: break-all;
+    }
+    .agent-empty {
+      padding: 16px 8px;
+      text-align: center;
+      color: var(--color-text-muted);
+      font-size: 0.85rem;
+    }
+  </style>
+
+  <header class="agent-studio-header">
+    <div>
+      <h1>Agent Studio Home</h1>
+      <p class="agent-studio-subtitle">
+        Inspectable governed automation: what agents are waiting on, did recently, want to do next, and need from you.
+      </p>
+    </div>
+
+    <div class="agent-studio-controls" data-testid="agent-global-controls">
+      {% if control.kill_switch_active %}
+      <span class="agent-badge agent-badge--err" data-testid="kill-switch-status">Kill Switch ACTIVE</span>
+      <form method="post"
+            action="/browser/agents/control"
+            hx-post="/browser/agents/control"
+            hx-target="#agent-studio-panel"
+            hx-swap="outerHTML">
+        <input type="hidden" name="action" value="release_kill_switch">
+        <button type="submit" class="agent-btn agent-btn--primary" data-testid="kill-switch-release-btn">
+          Release Kill Switch
+        </button>
+      </form>
+      {% else %}
+      <span class="agent-badge agent-badge--ok" data-testid="kill-switch-status">Runtime Active</span>
+      <form method="post"
+            action="/browser/agents/control"
+            hx-post="/browser/agents/control"
+            hx-target="#agent-studio-panel"
+            hx-swap="outerHTML">
+        <input type="hidden" name="action" value="activate_kill_switch">
+        <button type="submit" class="agent-btn agent-btn--danger" data-testid="kill-switch-activate-btn">
+          Pause All / Kill Switch
+        </button>
+      </form>
+      {% endif %}
+      <a href="/browser/agents"
+         class="agent-btn"
+         hx-get="/browser/agents"
+         hx-target="#agent-studio-panel"
+         hx-swap="outerHTML"
+         data-testid="agent-studio-refresh-btn">
+        Refresh
+      </a>
+    </div>
+  </header>
+
+  {% if status_message %}
+  <div class="agent-banner agent-banner--ok" data-testid="agent-status-banner">{{ status_message }}</div>
+  {% endif %}
+  {% if error_message %}
+  <div class="agent-banner agent-banner--err" data-testid="agent-error-banner">{{ error_message }}</div>
+  {% endif %}
+  {% if control.kill_switch_active %}
+  <div class="agent-banner agent-banner--warn" data-testid="kill-switch-warning">
+    Global Kill Switch is active{% if control.reason %}: {{ control.reason }}{% endif %}. New runs are blocked until released.
+  </div>
+  {% endif %}
+
+  <div class="agent-grid">
+    <!-- 1. What is it waiting on? -->
+    <section class="agent-card" data-testid="studio-section-waiting">
+      <div class="agent-card-head">
+        <div>
+          <h2 class="agent-card-title">What is it waiting on?</h2>
+          <div class="agent-card-question">Suspended or blocked runs holding a durable cursor</div>
+        </div>
+        <span class="agent-badge">{{ waiting_runs | length }}</span>
+      </div>
+      {% if waiting_runs %}
+        {% for run in waiting_runs %}
+        <div class="agent-item" data-testid="waiting-run-item" data-run-id="{{ run.id }}">
+          <div class="agent-item-top">
+            <strong>{{ run.behavior_iri }}</strong>
+            <span class="agent-badge agent-badge--warn">{{ run.state }}</span>
+          </div>
+          <div class="agent-mono">Run: {{ run.id }} · Cursor: {{ run.cursor.path | default('0') }}</div>
+          {% if run.impasse %}
+          <div class="agent-badge agent-badge--err">Impasse: {{ run.impasse.reason }} — {{ run.impasse.detail }}</div>
+          {% endif %}
+          <div class="agent-item-actions">
+            <form method="post"
+                  action="/browser/agents/runs/{{ run.id }}/resume"
+                  hx-post="/browser/agents/runs/{{ run.id }}/resume"
+                  hx-target="#agent-studio-panel"
+                  hx-swap="outerHTML">
+              <button type="submit" class="agent-btn agent-btn--sm" data-testid="resume-run-btn">Resume</button>
+            </form>
+            <form method="post"
+                  action="/browser/agents/runs/{{ run.id }}/cancel"
+                  hx-post="/browser/agents/runs/{{ run.id }}/cancel"
+                  hx-target="#agent-studio-panel"
+                  hx-swap="outerHTML">
+              <button type="submit" class="agent-btn agent-btn--sm" data-testid="cancel-run-btn">Cancel</button>
+            </form>
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+      <div class="agent-empty" data-testid="waiting-empty">No runs are currently suspended or blocked.</div>
+      {% endif %}
+    </section>
+
+    <!-- 2. What did it do recently? -->
+    <section class="agent-card" data-testid="studio-section-recent">
+      <div class="agent-card-head">
+        <div>
+          <h2 class="agent-card-title">What did it do recently?</h2>
+          <div class="agent-card-question">Completed, shadow, and cancelled runs plus 1-click Undo for reversible effects</div>
+        </div>
+        <span class="agent-badge">{{ recent_runs | length }}</span>
+      </div>
+      {% if undoable_effects %}
+        {% for eff in undoable_effects %}
+        <div class="agent-item" data-testid="undoable-effect-item" data-event-iri="{{ eff.event_iri }}">
+          <div class="agent-item-top">
+            <strong>Reversible Autonomous Effect</strong>
+            {% if eff.undone %}
+            <span class="agent-badge">Undone</span>
+            {% else %}
+            <span class="agent-badge agent-badge--ok">Undoable</span>
+            {% endif %}
+          </div>
+          <div class="agent-mono">Event: {{ eff.event_iri }}</div>
+          {% if not eff.undone %}
+          <div class="agent-item-actions">
+            <form method="post"
+                  action="/browser/agents/runs/{{ eff.run_id }}/undo"
+                  hx-post="/browser/agents/runs/{{ eff.run_id }}/undo"
+                  hx-target="#agent-studio-panel"
+                  hx-swap="outerHTML">
+              <input type="hidden" name="event_iri" value="{{ eff.event_iri }}">
+              <button type="submit" class="agent-btn agent-btn--sm" data-testid="undo-effect-btn">Undo Effect</button>
+            </form>
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      {% endif %}
+      {% if recent_runs %}
+        {% for run in recent_runs %}
+        <div class="agent-item" data-testid="recent-run-item" data-run-id="{{ run.id }}">
+          <div class="agent-item-top">
+            <strong>{{ run.behavior_iri }}</strong>
+            <div>
+              {% if run.is_shadow %}<span class="agent-badge">shadow</span>{% endif %}
+              <span class="agent-badge {% if run.state == 'completed' %}agent-badge--ok{% elif run.state == 'cancelled' or run.state == 'failed' %}agent-badge--err{% endif %}">{{ run.state }}</span>
+            </div>
+          </div>
+          <div class="agent-mono">Run: {{ run.id }} · IR: {{ run.pinned_ir_hash[:12] }}</div>
+          {% if run.last_error %}
+          <div class="agent-mono">{{ run.last_error }}</div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      {% else %}
+      <div class="agent-empty" data-testid="recent-empty">No completed or cancelled runs recorded yet.</div>
+      {% endif %}
+    </section>
+
+    <!-- 3. What does it want to do next? -->
+    <section class="agent-card" data-testid="studio-section-next">
+      <div class="agent-card-head">
+        <div>
+          <h2 class="agent-card-title">What does it want to do next?</h2>
+          <div class="agent-card-question">Deployed BehaviorSpecs, shadow verification gate, and shadow proposals</div>
+        </div>
+        <span class="agent-badge">{{ deployments | length }}</span>
+      </div>
+      {% if deployments %}
+        {% for dep in deployments %}
+        <div class="agent-item" data-testid="deployment-item" data-deployment-id="{{ dep.id }}">
+          <div class="agent-item-top">
+            <strong>{{ dep.name }} (v{{ dep.version }})</strong>
+            <div>
+              <span class="agent-badge">{{ dep.autonomy_level }}</span>
+              {% if dep.shadow_verified %}
+              <span class="agent-badge agent-badge--ok" data-testid="shadow-verified-badge">Shadow Verified ({{ dep.shadow_runs_count }})</span>
+              {% else %}
+              <span class="agent-badge agent-badge--warn" data-testid="shadow-unverified-badge">Shadow Required</span>
+              {% endif %}
+            </div>
+          </div>
+          <div class="agent-mono">{{ dep.behavior_iri }} · IR {{ dep.ir_hash[:12] }}</div>
+          <div class="agent-item-actions">
+            <form method="post"
+                  action="/browser/agents/behaviors/{{ dep.id }}/run"
+                  hx-post="/browser/agents/behaviors/{{ dep.id }}/run"
+                  hx-target="#agent-studio-panel"
+                  hx-swap="outerHTML">
+              <input type="hidden" name="shadow" value="true">
+              <button type="submit" class="agent-btn agent-btn--sm" data-testid="run-shadow-btn">Run Shadow</button>
+            </form>
+            <form method="post"
+                  action="/browser/agents/behaviors/{{ dep.id }}/run"
+                  hx-post="/browser/agents/behaviors/{{ dep.id }}/run"
+                  hx-target="#agent-studio-panel"
+                  hx-swap="outerHTML">
+              <input type="hidden" name="shadow" value="false">
+              <button type="submit" class="agent-btn agent-btn--primary agent-btn--sm" data-testid="run-live-btn">Run Live</button>
+            </form>
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+      <div class="agent-empty" data-testid="deployments-empty">No BehaviorSpecs deployed yet.</div>
+      {% endif %}
+
+      {% if shadow_proposals %}
+        {% for prop in shadow_proposals %}
+        <div class="agent-item" data-testid="shadow-proposal-item">
+          <div class="agent-item-top">
+            <strong>Shadow Proposal · {{ prop.kind }}</strong>
+            <span class="agent-badge">would_have_executed</span>
+          </div>
+          <div class="agent-mono">{{ prop }}</div>
+        </div>
+        {% endfor %}
+      {% endif %}
+    </section>
+
+    <!-- 4. What does it need from me? -->
+    <section class="agent-card" data-testid="studio-section-needs">
+      <div class="agent-card-head">
+        <div>
+          <h2 class="agent-card-title">What does it need from me?</h2>
+          <div class="agent-card-question">Pending durable approvals, uncertainty signals, and quarantined hypotheses</div>
+        </div>
+        <span class="agent-badge">{{ pending_approvals | length + quarantined_hypotheses | length }}</span>
+      </div>
+      {% if pending_approvals %}
+        {% for app in pending_approvals %}
+        <div class="agent-item" data-testid="pending-approval-item" data-approval-id="{{ app.id }}">
+          <div class="agent-item-top">
+            <strong>Approval Required</strong>
+            <span class="agent-badge agent-badge--warn">{{ app.autonomy_level }}</span>
+          </div>
+          <div class="agent-mono">Principal: {{ app.requesting_principal }} · Hash: {{ app.payload_hash[:12] }}</div>
+          <div class="agent-mono">Commands: {{ app.commands }}</div>
+          <div class="agent-item-actions">
+            <form method="post"
+                  action="/browser/agents/approvals/{{ app.id }}/approve"
+                  hx-post="/browser/agents/approvals/{{ app.id }}/approve"
+                  hx-target="#agent-studio-panel"
+                  hx-swap="outerHTML">
+              <button type="submit" class="agent-btn agent-btn--primary agent-btn--sm" data-testid="approve-resume-btn">
+                Approve &amp; Resume
+              </button>
+            </form>
+            <form method="post"
+                  action="/browser/agents/approvals/{{ app.id }}/reject"
+                  hx-post="/browser/agents/approvals/{{ app.id }}/reject"
+                  hx-target="#agent-studio-panel"
+                  hx-swap="outerHTML">
+              <button type="submit" class="agent-btn agent-btn--sm" data-testid="reject-approval-btn">
+                Reject
+              </button>
+            </form>
+          </div>
+        </div>
+        {% endfor %}
+      {% endif %}
+
+      {% if quarantined_hypotheses %}
+        {% for hyp in quarantined_hypotheses %}
+        <div class="agent-item" data-testid="quarantined-hypothesis-item" data-hypothesis-iri="{{ hyp.hypothesis_iri }}">
+          <div class="agent-item-top">
+            <strong>{{ hyp.title }}</strong>
+            <span class="agent-badge {% if hyp.epistemic_status == 'promoted' %}agent-badge--ok{% elif hyp.epistemic_status == 'hypothesis' %}agent-badge--warn{% endif %}">
+              {{ hyp.epistemic_status }} ({{ "%.0f" | format(hyp.confidence * 100) }}%)
+            </span>
+          </div>
+          <div class="agent-mono">Graph: {{ hyp.quarantine_graph }}</div>
+          {% if hyp.justification %}
+          <div>{{ hyp.justification }}</div>
+          {% endif %}
+          {% if hyp.epistemic_status == 'hypothesis' %}
+          <div class="agent-item-actions">
+            <form method="post"
+                  action="/browser/agents/hypotheses/promote"
+                  hx-post="/browser/agents/hypotheses/promote"
+                  hx-target="#agent-studio-panel"
+                  hx-swap="outerHTML">
+              <input type="hidden" name="hypothesis_iri" value="{{ hyp.hypothesis_iri }}">
+              <input type="hidden" name="agent_id" value="{{ hyp.agent_id }}">
+              <button type="submit" class="agent-btn agent-btn--primary agent-btn--sm" data-testid="promote-hypothesis-btn">
+                Promote to Current
+              </button>
+            </form>
+            <form method="post"
+                  action="/browser/agents/hypotheses/retract"
+                  hx-post="/browser/agents/hypotheses/retract"
+                  hx-target="#agent-studio-panel"
+                  hx-swap="outerHTML">
+              <input type="hidden" name="hypothesis_iri" value="{{ hyp.hypothesis_iri }}">
+              <input type="hidden" name="agent_id" value="{{ hyp.agent_id }}">
+              <button type="submit" class="agent-btn agent-btn--sm" data-testid="retract-hypothesis-btn">
+                Retract
+              </button>
+            </form>
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      {% endif %}
+
+      {% if uncertainties %}
+        {% for unc in uncertainties %}
+        <div class="agent-item" data-testid="uncertainty-signal-item">
+          <div class="agent-item-top">
+            <strong>Uncertainty Signal</strong>
+            <span class="agent-badge agent-badge--warn">Route: {{ unc.route }}</span>
+          </div>
+          <div>{{ unc.reason }}</div>
+        </div>
+        {% endfor %}
+      {% endif %}
+
+      {% if not pending_approvals and not quarantined_hypotheses and not uncertainties %}
+      <div class="agent-empty" data-testid="needs-empty">Nothing pending your decision right now.</div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}
