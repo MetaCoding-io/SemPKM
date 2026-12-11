@@ -701,9 +701,46 @@ a:hover {
     document.documentElement.style.scrollBehavior = prevBehavior;
   }
 
+  function slugFromFilename(filename) {
+    return String(filename || '')
+      .replace(/\.md$/, '')
+      .replace(/^\d{2}-/, '');
+  }
+
+  function updateCanonicalMetadata(filename) {
+    var slug = slugFromFilename(filename);
+    if (!slug) return;
+    var canonicalHref = 'https://docs.sempkm.metacoding.io/guide/' + slug;
+    var docUri = 'urn:sempkm:doc:' + slug;
+    var canonLink = document.querySelector('head link[rel="canonical"]');
+    if (!canonLink) {
+      canonLink = document.createElement('link');
+      canonLink.rel = 'canonical';
+      document.head.appendChild(canonLink);
+    }
+    canonLink.setAttribute('href', canonicalHref);
+
+    var metaUri = document.querySelector('head meta[name="sempkm-doc-uri"]');
+    if (!metaUri) {
+      metaUri = document.createElement('meta');
+      metaUri.name = 'sempkm-doc-uri';
+      document.head.appendChild(metaUri);
+    }
+    metaUri.setAttribute('content', docUri);
+
+    document.documentElement.setAttribute('data-doc-uri', docUri);
+    var targetEl = document.getElementById('guide-content');
+    if (targetEl) {
+      targetEl.setAttribute('data-doc-uri', docUri);
+      targetEl.setAttribute('data-doc-slug', slug);
+    }
+  }
+
   function loadArticle(filename, linkEl) {
     var target = document.getElementById('guide-content');
     if (!target) return;
+
+    updateCanonicalMetadata(filename);
 
     // Update active state
     document.querySelectorAll('.sidebar-chapter-list a').forEach(function (a) {
@@ -790,7 +827,16 @@ a:hover {
       return LEGACY_CHAPTERS[stem];
     }
     if (!/\.md$/.test(name)) name += '.md';
-    return sidebarLinkFor(name) ? name : null;
+    if (sidebarLinkFor(name)) return name;
+    var targetSlug = slugFromFilename(name);
+    var links = document.querySelectorAll('.sidebar-chapter-list a[data-file]');
+    for (var i = 0; i < links.length; i++) {
+      var candidate = links[i].getAttribute('data-file');
+      if (candidate && slugFromFilename(candidate) === targetSlug) {
+        return candidate;
+      }
+    }
+    return null;
   }
 
   function route() {

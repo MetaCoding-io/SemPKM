@@ -3,6 +3,11 @@
 <link rel="stylesheet" href="{{ 'workspace.css' | asset_url }}">
 {% endblock %}
 {% block title %}User Guide — SemPKM{% endblock %}
+{% block head %}
+<link rel="canonical" href="{{ canonical_url | default('https://docs.sempkm.metacoding.io/guide/' ~ (filename | replace('.md', ''))) }}">
+<meta name="sempkm-doc-uri" content="{{ doc_uri | default('urn:sempkm:doc:' ~ (filename | replace('.md', ''))) }}">
+<meta name="sempkm-docs-commit" content="{{ docs_commit | default('unknown') }}">
+{% endblock %}
 
 {% block content %}
 {# The docs pages need workspace.css, but htmx swaps only this block, so arriving
@@ -17,9 +22,43 @@
     link.href = href;
     document.head.appendChild(link);
   }
+  var canonicalUrl = {{ canonical_url | default('') | tojson }};
+  var docUri = {{ doc_uri | default('') | tojson }};
+  var docsCommit = {{ docs_commit | default('unknown') | tojson }};
+  if (canonicalUrl) {
+    var canon = document.querySelector('link[rel="canonical"]');
+    if (!canon) {
+      canon = document.createElement('link');
+      canon.rel = 'canonical';
+      document.head.appendChild(canon);
+    }
+    canon.href = canonicalUrl;
+  }
+  if (docUri) {
+    var metaUri = document.querySelector('meta[name="sempkm-doc-uri"]');
+    if (!metaUri) {
+      metaUri = document.createElement('meta');
+      metaUri.name = 'sempkm-doc-uri';
+      document.head.appendChild(metaUri);
+    }
+    metaUri.content = docUri;
+  }
+  if (docsCommit) {
+    var metaCommit = document.querySelector('meta[name="sempkm-docs-commit"]');
+    if (!metaCommit) {
+      metaCommit = document.createElement('meta');
+      metaCommit.name = 'sempkm-docs-commit';
+      document.head.appendChild(metaCommit);
+    }
+    metaCommit.content = docsCommit;
+  }
 })();
 </script>
-<div id="docs-viewer" class="docs-viewer">
+<div id="docs-viewer"
+     class="docs-viewer"
+     data-doc-uri="{{ doc_uri | default('') }}"
+     data-doc-slug="{{ doc_slug | default('') }}"
+     data-docs-commit="{{ docs_commit | default('unknown') }}">
 
   <div class="docs-viewer-header">
     <button class="docs-back-btn"

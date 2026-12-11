@@ -1,0 +1,454 @@
+{% extends "base.html" %}
+{% block page_css %}
+<link rel="stylesheet" href="{{ 'workspace.css' | asset_url }}">
+{% endblock %}
+{% block title %}Docs Feedback Triage — SemPKM{% endblock %}
+
+{% block content %}
+<style>
+  .df-dashboard {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 1.5rem;
+    color: var(--color-text);
+  }
+  .df-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .df-title {
+    margin: 0 0 0.25rem 0;
+    font-size: 1.35rem;
+  }
+  .df-subtitle {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 0.9rem;
+  }
+  .df-stats {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .df-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: var(--color-surface-recessed);
+    border: 1px solid var(--color-border);
+    color: var(--color-text);
+  }
+  .df-pill--warning {
+    background: var(--color-warning-bg);
+    border-color: var(--color-warning-border);
+    color: var(--color-warning-text);
+  }
+  .df-pill--success {
+    background: var(--color-success-bg);
+    border-color: var(--color-success-border);
+    color: var(--color-success-text);
+  }
+  .df-pill--info {
+    background: var(--color-info-bg);
+    border-color: var(--color-info-border);
+    color: var(--color-info-text);
+  }
+  .df-banner {
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    margin-bottom: 1rem;
+    font-size: 0.9rem;
+  }
+  .df-banner--success {
+    background: var(--color-success-bg);
+    border: 1px solid var(--color-success-border);
+    color: var(--color-success-text);
+  }
+  .df-banner--error {
+    background: var(--color-error-bg);
+    border: 1px solid var(--color-error-border);
+    color: var(--color-error-text);
+  }
+  .df-panel {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.25rem;
+  }
+  .df-panel-title {
+    margin: 0 0 0.65rem 0;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  .df-controls-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: flex-end;
+  }
+  .df-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 180px;
+  }
+  .df-field label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--color-text-muted);
+  }
+  .df-input,
+  .df-select,
+  .df-textarea {
+    padding: 0.45rem 0.65rem;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: 0.88rem;
+  }
+  .df-textarea {
+    width: 100%;
+    min-height: 64px;
+    resize: vertical;
+  }
+  .df-cluster-card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1rem;
+  }
+  .df-cluster-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.75rem;
+    align-items: flex-start;
+    margin-bottom: 0.65rem;
+  }
+  .df-cluster-heading {
+    margin: 0;
+    font-size: 1.05rem;
+  }
+  .df-cluster-sub {
+    font-size: 0.82rem;
+    color: var(--color-text-muted);
+    margin-top: 0.2rem;
+  }
+  .df-quote {
+    border-left: 3px solid var(--color-accent);
+    background: var(--color-surface-raised);
+    padding: 0.5rem 0.75rem;
+    margin: 0.6rem 0;
+    border-radius: 0 6px 6px 0;
+    font-size: 0.88rem;
+  }
+  .df-ann-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin: 0.75rem 0;
+  }
+  .df-ann-item {
+    background: var(--color-surface-raised);
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    padding: 0.6rem 0.8rem;
+    font-size: 0.86rem;
+  }
+  .df-ann-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    color: var(--color-text-muted);
+    font-size: 0.78rem;
+    margin-bottom: 0.25rem;
+  }
+  .df-replies {
+    margin: 0.75rem 0;
+    padding-left: 0.85rem;
+    border-left: 2px solid var(--color-border);
+  }
+  .df-reply-item {
+    background: var(--color-surface-recessed);
+    border-radius: 6px;
+    padding: 0.5rem 0.75rem;
+    margin-bottom: 0.4rem;
+    font-size: 0.85rem;
+  }
+  .df-actions-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: flex-end;
+    margin-top: 0.85rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--color-border);
+  }
+  .df-reply-form {
+    flex: 1 1 320px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+  .df-status-form {
+    display: flex;
+    gap: 0.45rem;
+    align-items: center;
+  }
+  .df-share-checklist {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin: 0.6rem 0;
+    max-height: 180px;
+    overflow-y: auto;
+  }
+  .df-share-check-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.84rem;
+  }
+</style>
+
+<div id="docs-feedback-dashboard"
+     class="df-dashboard"
+     data-testid="docs-feedback-dashboard">
+
+  <div class="df-header">
+    <div>
+      <h2 class="df-title">Beta Docs Annotation Feedback Triage</h2>
+      <p class="df-subtitle">
+        Clustered documentation hotspots across local and opt-in shared feedback graphs, with commit-drift re-anchoring.
+      </p>
+    </div>
+    <div class="df-stats">
+      <span class="df-pill" data-testid="docs-feedback-total-clusters">Clusters: {{ total_clusters }}</span>
+      <span class="df-pill" data-testid="docs-feedback-total-annotations">Annotations: {{ total_annotations }}</span>
+      <span class="df-pill" data-testid="docs-feedback-current-commit">Docs commit: {{ current_commit }}</span>
+    </div>
+  </div>
+
+  {% if feedback_status %}
+  <div class="df-banner df-banner--success" role="status" data-testid="docs-feedback-status">
+    {{ feedback_status }}
+  </div>
+  {% endif %}
+  {% if feedback_error %}
+  <div class="df-banner df-banner--error" role="alert" data-testid="docs-feedback-error">
+    {{ feedback_error }}
+  </div>
+  {% endif %}
+
+  <section class="df-panel">
+    <h3 class="df-panel-title">Filter Hotspots</h3>
+    <form hx-get="/browser/hypothesis/docs-feedback"
+          hx-target="#docs-feedback-dashboard"
+          hx-swap="outerHTML"
+          class="df-controls-row"
+          data-testid="docs-feedback-filter-form">
+      <div class="df-field">
+        <label for="df-filter-slug">Guide Slug</label>
+        <input id="df-filter-slug"
+               type="text"
+               name="doc_slug"
+               value="{{ doc_slug_filter }}"
+               placeholder="e.g. federation"
+               class="df-input">
+      </div>
+      <div class="df-field">
+        <label for="df-filter-status">Workflow Status</label>
+        <select id="df-filter-status" name="status" class="df-select">
+          <option value="">All statuses</option>
+          {% for st in valid_statuses %}
+          <option value="{{ st }}"{% if status_filter == st %} selected{% endif %}>{{ st }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn btn-sm btn-secondary">Apply Filters</button>
+    </form>
+  </section>
+
+  <section class="df-panel">
+    <h3 class="df-panel-title">Opt-In Shared Docs Feedback</h3>
+    <p class="df-subtitle">
+      Share only consented <code>urn:sempkm:doc:*</code> annotations to a shared feedback graph. Private PKM objects and links are never copied.
+    </p>
+    <form hx-post="/browser/hypothesis/docs-feedback/share"
+          hx-target="#docs-feedback-dashboard"
+          hx-swap="outerHTML"
+          data-testid="docs-feedback-share-form">
+      {% if clusters %}
+      <div class="df-share-checklist">
+        {% for cluster in clusters %}
+          {% for ann in cluster.annotations %}
+          <label class="df-share-check-item">
+            <input type="checkbox" name="annotation_iris" value="{{ ann.iri }}">
+            <span><strong>{{ cluster.doc_slug }}</strong> — {{ ann.exact | truncate(70, true, '…') }} ({{ ann.creator or 'local' }})</span>
+          </label>
+          {% endfor %}
+        {% endfor %}
+      </div>
+      {% endif %}
+      <div class="df-controls-row">
+        <label class="df-share-check-item">
+          <input type="checkbox" name="share_all_doc_annotations" value="true">
+          <span>Consent to share all local documentation annotations</span>
+        </label>
+        <div class="df-field">
+          <label for="df-maintainer-webid">Maintainer WebID / Handle (optional LDN)</label>
+          <input id="df-maintainer-webid"
+                 type="text"
+                 name="maintainer_webid"
+                 placeholder="e.g. maintainer@docs.sempkm.metacoding.io"
+                 class="df-input">
+        </div>
+        <button type="submit" class="btn btn-sm btn-primary" data-testid="docs-feedback-share-btn">
+          Share Consented Feedback
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <section data-testid="docs-feedback-cluster-list">
+    {% if clusters %}
+      {% for cluster in clusters %}
+      <article class="df-cluster-card"
+               data-testid="docs-feedback-cluster-card"
+               data-cluster-id="{{ cluster.cluster_id }}"
+               data-doc-slug="{{ cluster.doc_slug }}">
+        <div class="df-cluster-head">
+          <div>
+            <h3 class="df-cluster-heading">
+              <a href="/guide/{{ cluster.doc_slug }}">{{ cluster.doc_slug }}</a>
+              &mdash; {{ cluster.heading }}
+            </h3>
+            <div class="df-cluster-sub">
+              <span>Canonical URI: <code>{{ cluster.doc_uri }}</code></span>
+              &middot;
+              <span>Cluster: <code>{{ cluster.cluster_id }}</code></span>
+            </div>
+          </div>
+          <div class="df-stats">
+            <span class="df-pill" data-testid="cluster-reporter-count">
+              {{ cluster.reporter_count }} reporter{{ 's' if cluster.reporter_count != 1 else '' }}
+            </span>
+            <span class="df-pill">
+              {{ cluster.annotation_count }} annotation{{ 's' if cluster.annotation_count != 1 else '' }}
+            </span>
+            {% if cluster.is_shared %}
+            <span class="df-pill df-pill--info" data-testid="cluster-shared-badge">Shared Graph</span>
+            {% endif %}
+            <span class="df-pill {% if cluster.anchor_status == 'passage_rewritten' %}df-pill--warning{% elif cluster.anchor_status == 'exact' %}df-pill--success{% else %}df-pill--info{% endif %}"
+                  data-testid="cluster-anchor-badge">
+              {{ cluster.anchor_label }}
+            </span>
+            <span class="df-pill" data-testid="cluster-status-badge">{{ cluster.status }}</span>
+          </div>
+        </div>
+
+        {% if cluster.sample_quote %}
+        <blockquote class="df-quote">
+          {{ cluster.sample_quote }}
+        </blockquote>
+        {% endif %}
+
+        <div class="df-ann-list">
+          {% for ann in cluster.annotations %}
+          <div class="df-ann-item" data-annotation-iri="{{ ann.iri }}">
+            <div class="df-ann-meta">
+              <span>{{ ann.creator or 'Anonymous beta reader' }}</span>
+              {% if ann.docs_commit %}<span>commit: <code>{{ ann.docs_commit }}</code></span>{% endif %}
+              <span>anchor: {{ ann.anchor_status }} ({{ ann.anchor_score }})</span>
+            </div>
+            {% if ann.comment %}
+            <div>{{ ann.comment }}</div>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+
+        {% if cluster.replies %}
+        <div class="df-replies" data-testid="cluster-replies-list">
+          {% for reply in cluster.replies %}
+          <div class="df-reply-item" data-testid="cluster-reply-item">
+            <div class="df-ann-meta">
+              <strong>Maintainer Reply (oa:replying)</strong>
+              <span>{{ reply.creator }}</span>
+              {% if reply.created %}<span>{{ reply.created[:19] }}</span>{% endif %}
+            </div>
+            <div>{{ reply.body }}</div>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        <div class="df-actions-grid">
+          <form hx-post="/browser/hypothesis/docs-feedback/clusters/{{ cluster.cluster_id }}/respond"
+                hx-target="#docs-feedback-dashboard"
+                hx-swap="outerHTML"
+                class="df-reply-form"
+                data-testid="cluster-reply-form">
+            <textarea name="body"
+                      class="df-textarea"
+                      placeholder="Write a maintainer response (recorded as oa:Annotation motivated by oa:replying)..."
+                      required></textarea>
+            <div>
+              <button type="submit" class="btn btn-sm btn-primary" data-testid="cluster-reply-submit">
+                Reply
+              </button>
+            </div>
+          </form>
+
+          <form hx-post="/browser/hypothesis/docs-feedback/clusters/{{ cluster.cluster_id }}/status"
+                hx-target="#docs-feedback-dashboard"
+                hx-swap="outerHTML"
+                class="df-status-form"
+                data-testid="cluster-status-form">
+            <select name="status" class="df-select" aria-label="Cluster status">
+              {% for st in valid_statuses %}
+              <option value="{{ st }}"{% if cluster.status == st %} selected{% endif %}>{{ st }}</option>
+              {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-sm btn-secondary" data-testid="cluster-status-submit">
+              Update Status
+            </button>
+          </form>
+
+          {% if cluster.anchor_status == 'passage_rewritten' and cluster.status != 'closed' %}
+          <form hx-post="/browser/hypothesis/docs-feedback/clusters/{{ cluster.cluster_id }}/status"
+                hx-target="#docs-feedback-dashboard"
+                hx-swap="outerHTML"
+                data-testid="cluster-verify-close-form">
+            <input type="hidden" name="status" value="closed">
+            <button type="submit" class="btn btn-sm btn-primary" data-testid="cluster-verify-close-btn">
+              Verify &amp; Close
+            </button>
+          </form>
+          {% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    {% else %}
+      <div class="df-panel" data-testid="docs-feedback-empty">
+        No documentation feedback clusters match the current filters.
+      </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

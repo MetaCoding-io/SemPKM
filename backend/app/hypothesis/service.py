@@ -69,6 +69,14 @@ from .client import (
     parse_hypothesis_search_response,
     validate_hypothesis_base_url,
 )
+from .doc_feedback import (
+    SEMPKM_DOC_SLUG,
+    SEMPKM_DOC_URI,
+    SEMPKM_DOCS_COMMIT,
+    get_docs_commit_sha,
+    load_legacy_chapter_map,
+    normalize_doc_uri,
+)
 from .schemas import (
     DEFAULT_HYPOTHESIS_API_BASE,
     HypothesisAnnotationItem,
@@ -523,9 +531,33 @@ class HypothesisSyncService:
         token = await get_decrypted_hypothesis_token(user_id, db)
 
         pages_fetched = 1
+        raw_docs_commits: dict[str, str] = {}
         if req.fixture_annotations is not None:
+            for row in req.fixture_annotations:
+                if isinstance(row, dict) and row.get("id"):
+                    dc = str(row.get("docs_commit") or row.get("sempkm_docs_commit") or "").strip()
+                    if dc:
+                        raw_docs_commits[str(row["id"]).strip()] = dc
             items, _ = parse_hypothesis_search_response({"rows": req.fixture_annotations})
         elif req.fixture_payload is not None:
+            payload_obj = req.fixture_payload
+            if isinstance(payload_obj, str) and payload_obj.strip():
+                import json as _json
+                try:
+                    payload_obj = _json.loads(payload_obj)
+                except ValueError:
+                    payload_obj = req.fixture_payload
+            rows_raw = (
+                payload_obj.get("rows")
+                if isinstance(payload_obj, dict)
+                else (payload_obj if isinstance(payload_obj, list) else [])
+            )
+            if isinstance(rows_raw, list):
+                for row in rows_raw:
+                    if isinstance(row, dict) and row.get("id"):
+                        dc = str(row.get("docs_commit") or row.get("sempkm_docs_commit") or "").strip()
+                        if dc:
+                            raw_docs_commits[str(row["id"]).strip()] = dc
             items, _ = parse_hypothesis_search_response(req.fixture_payload)
         else:
             hyp_client = HypothesisClient(
@@ -546,6 +578,8 @@ class HypothesisSyncService:
 
         existing_map = await _fetch_existing_hypothesis_map(self._client)
         resource_index = await find_matching_resources_index(self._client)
+        legacy_map = load_legacy_chapter_map()
+        default_docs_commit = (req.docs_commit or "").strip() or get_docs_commit_sha()
 
         ns = settings.base_namespace.rstrip("/") + "/"
         operations: list[Operation] = []
@@ -635,8 +669,17 @@ class HypothesisSyncService:
                 selector_iris.append(pos_sel_iri)
 
             target_source = ann.source_url or ann.uri
+            doc_urn: str | None = None
+            doc_slug: str | None = None
+            for cand in [ann.source_url, ann.uri, *ann.document_links]:
+                doc_urn, doc_slug = normalize_doc_uri(cand, legacy_map=legacy_map)
+                if doc_urn:
+                    break
+
             spec_props: dict[str, Any] = {}
-            if target_source:
+            if doc_urn:
+                spec_props[OA_HAS_SOURCE] = doc_urn
+            elif target_source:
                 spec_props[OA_HAS_SOURCE] = target_source
             if selector_iris:
                 spec_props[OA_HAS_SELECTOR] = selector_iris
@@ -668,6 +711,10 @@ class HypothesisSyncService:
                 ann_props[OA_BODY_VALUE] = ann.text
             if target_source:
                 ann_props[RES_TARGET_URI] = target_source
+            if doc_urn and doc_slug:
+                ann_props[SEMPKM_DOC_URI] = doc_urn
+                ann_props[SEMPKM_DOC_SLUG] = doc_slug
+                ann_props[SEMPKM_DOCS_COMMIT] = raw_docs_commits.get(ann.id) or default_docs_commit
             if ann.user:
                 ann_props[DCTERMS_CREATOR] = ann.user
             if ann.group:
@@ -747,7 +794,7 @@ PREFIX res: <{RES_NS}>
 PREFIX sempkm: <urn:sempkm:>
 PREFIX bpkm: <urn:sempkm:model:basic-pkm:>
 
-SELECT ?ann ?hid ?title ?bodyValue ?targetUri ?creator ?created ?modified ?group
+SELECT ?ann ?hid ?title ?bodyValue ?targetUri ?docUri ?docSlug ?docsCommit ?creator ?created ?modified ?group
        ?exact ?prefix ?suffix ?start ?end ?tag ?resource ?promotedClaim ?promotedEvidence
 WHERE {{
   GRAPH <{CURRENT_GRAPH}> {{
@@ -756,6 +803,9 @@ WHERE {{
     OPTIONAL {{ ?ann dcterms:title ?title . }}
     OPTIONAL {{ ?ann oa:bodyValue ?bodyValue . }}
     OPTIONAL {{ ?ann res:targetUri ?targetUri . }}
+    OPTIONAL {{ ?ann <{SEMPKM_DOC_URI}> ?docUri . }}
+    OPTIONAL {{ ?ann <{SEMPKM_DOC_SLUG}> ?docSlug . }}
+    OPTIONAL {{ ?ann <{SEMPKM_DOCS_COMMIT}> ?docsCommit . }}
     OPTIONAL {{ ?ann dcterms:creator ?creator . }}
     OPTIONAL {{ ?ann dcterms:created ?created . }}
     OPTIONAL {{ ?ann dcterms:modified ?modified . }}
@@ -802,6 +852,9 @@ ORDER BY DESC(?created) ?ann"""
                     "title": b.get("title", {}).get("value", "") or ann_iri,
                     "comment": b.get("bodyValue", {}).get("value", ""),
                     "target_uri": b.get("targetUri", {}).get("value", ""),
+                    "doc_uri": b.get("docUri", {}).get("value", ""),
+                    "doc_slug": b.get("docSlug", {}).get("value", ""),
+                    "docs_commit": b.get("docsCommit", {}).get("value", ""),
                     "creator": b.get("creator", {}).get("value", ""),
                     "created": b.get("created", {}).get("value", ""),
                     "modified": b.get("modified", {}).get("value", ""),
