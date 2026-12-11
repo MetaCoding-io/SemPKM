@@ -84,6 +84,22 @@ The types behind the Media Scheduler app: **MediaSource** (podcast, YouTube, Spo
 
 Documentation: [Media Scheduler reference](model-media-scheduler.md) · Also see [Chapter 47: Media Scheduler](47-media-scheduler.md).
 
+### Personal Finance
+
+**Model ID:** `personal-finance` · **Prefix:** `pf:`
+
+GIST and REA/READY-grounded personal finance management with **Account**, **Transaction**, **Category**, **Budget**, **Goal**, and **RecurringRule**. Separates backward-looking transaction events from forward-looking budget and goal commitments, with saved queries for Active Budgets, Recent Expenses, Financial Goals in Progress, and Cash Flow Graph.
+
+Documentation: [Personal Finance reference](model-personal-finance.md)
+
+### Notebook Sync
+
+**Model ID:** `notebook-sync` · **Prefix:** `nb:`
+
+Analog and e-ink notebook digital twin with **Notebook**, **Page**, **BulletEntry**, **SyncChannel**, and **InkStrokeLayer**. Models BuJo-glyph extraction slots, deterministic geometry keys, and cross-channel provenance, with saved queries for Entries Needing Review, Open Notebook Tasks, and Notebook Digital Twin Graph.
+
+Documentation: [Notebook Sync reference](model-notebook-sync.md)
+
 ---
 
 ## Model comparison
@@ -93,11 +109,13 @@ Documentation: [Media Scheduler reference](model-media-scheduler.md) · Also see
 | Basic PKM | 7 | General PKM + projects + calendar | Yes | 8 | No | Yes |
 | Personal CRM | 4 | Relationships + deals | Yes | 4 | No | Yes |
 | Zettelkasten+ | 5 | Structured notes | Yes | 4 | No | Yes |
-| Research Workflow | 5 | Academic research | Yes | 8 | No | Yes |
+| Research Workflow | 6 | Academic research | Yes | 9 | No | Yes |
 | Business Planning | 32 | Strategy frameworks + custom renderers | No | 0 | No | Yes |
 | PPV | 12 | Life management + reviews | Yes | 0 (23 views) | Yes (5 + 5) | Yes |
 | RSS Feeds | 2 | RSS Reader app | No | 2 | No | No |
 | Media Scheduler | 5 | Media Scheduler app | No | 0 | No | No |
+| Personal Finance | 6 | GIST/REA personal finance | No | 4 | No | Yes |
+| Notebook Sync | 5 | Analog/e-ink notebook twin | No | 3 | No | Yes |
 
 Type counts, view lists, and rule details for the installed version are always visible on the model's detail page (**Schema** and **Documentation** tabs).
 

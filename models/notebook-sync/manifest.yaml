@@ -1,0 +1,91 @@
+modelId: notebook-sync
+version: "1.0.0"
+name: "Notebook Sync"
+description: "Analog and e-ink notebook digital twin with Notebook, Page, BulletEntry, SyncChannel, and InkStrokeLayer types. Models BuJo glyph capture, spatial slot reconciliation, and cross-channel provenance."
+namespace: "urn:sempkm:model:notebook-sync:"
+prefixes:
+  nb: "urn:sempkm:model:notebook-sync:"
+entrypoints:
+  ontology: "ontology/notebook-sync.jsonld"
+  shapes: "shapes/notebook-sync.jsonld"
+  views: "views/notebook-sync.jsonld"
+  seed: "seed/notebook-sync.jsonld"
+  docs: "README.md"
+entailment_defaults:
+  owl_inverseOf: true
+  rdfs_subClassOf: false
+  rdfs_subPropertyOf: false
+  owl_TransitiveProperty: false
+  rdfs_domain_range: false
+  shacl_rules: false
+icons:
+  - type: "nb:Notebook"
+    icon: "book-open"
+    color: "#6366f1"
+    tree:
+      icon: "book-open"
+      color: "#6366f1"
+      size: 16
+    tab:
+      icon: "book-open"
+      color: "#6366f1"
+      size: 14
+    graph:
+      icon: "book-open"
+      color: "#6366f1"
+  - type: "nb:Page"
+    icon: "file-text"
+    color: "#0ea5e9"
+    tree:
+      icon: "file-text"
+      color: "#0ea5e9"
+      size: 16
+    tab:
+      icon: "file-text"
+      color: "#0ea5e9"
+      size: 14
+    graph:
+      icon: "file-text"
+      color: "#0ea5e9"
+  - type: "nb:BulletEntry"
+    icon: "list-checks"
+    color: "#10b981"
+    tree:
+      icon: "list-checks"
+      color: "#10b981"
+      size: 16
+    tab:
+      icon: "list-checks"
+      color: "#10b981"
+      size: 14
+    graph:
+      icon: "list-checks"
+      color: "#10b981"
+  - type: "nb:SyncChannel"
+    icon: "radio-tower"
+    color: "#f59e0b"
+    tree:
+      icon: "radio-tower"
+      color: "#f59e0b"
+      size: 16
+    tab:
+      icon: "radio-tower"
+      color: "#f59e0b"
+      size: 14
+    graph:
+      icon: "radio-tower"
+      color: "#f59e0b"
+  - type: "nb:InkStrokeLayer"
+    icon: "pen-tool"
+    color: "#ec4899"
+    tree:
+      icon: "pen-tool"
+      color: "#ec4899"
+      size: 16
+    tab:
+      icon: "pen-tool"
+      color: "#ec4899"
+      size: 14
+    graph:
+      icon: "pen-tool"
+      color: "#ec4899"

@@ -1,0 +1,442 @@
+{
+  "@context": {
+    "sh": "http://www.w3.org/ns/shacl#",
+    "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "nb": "urn:sempkm:model:notebook-sync:",
+    "sempkm": "urn:sempkm:"
+  },
+  "@graph": [
+    {
+      "@id": "nb:NotebookDetailsGroup",
+      "@type": "sh:PropertyGroup",
+      "rdfs:label": "Notebook Details",
+      "sh:order": 1
+    },
+    {
+      "@id": "nb:NotebookShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": { "@id": "nb:Notebook" },
+      "rdfs:label": "Notebook Shape",
+      "sempkm:editHelpText": "Digital twin of a physical or e-ink notebook.",
+      "sh:property": [
+        {
+          "sh:path": { "@id": "nb:notebookName" },
+          "sh:name": "Notebook Name",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 1,
+          "sh:group": { "@id": "nb:NotebookDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:physicalFormat" },
+          "sh:name": "Physical Format",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["dotted-a5", "ruled-a5", "grid-b5", "remarkable", "supernote", "blank"] },
+          "sh:maxCount": 1,
+          "sh:order": 2,
+          "sh:group": { "@id": "nb:NotebookDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:totalPages" },
+          "sh:name": "Total Pages",
+          "sh:datatype": { "@id": "xsd:integer" },
+          "sh:maxCount": 1,
+          "sh:order": 3,
+          "sh:group": { "@id": "nb:NotebookDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:coverColor" },
+          "sh:name": "Cover Color",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:maxCount": 1,
+          "sh:order": 4,
+          "sh:group": { "@id": "nb:NotebookDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:syncStatus" },
+          "sh:name": "Status",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["active", "archived"] },
+          "sh:maxCount": 1,
+          "sh:order": 5,
+          "sh:group": { "@id": "nb:NotebookDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:defaultChannel" },
+          "sh:name": "Default Channel",
+          "sh:class": { "@id": "nb:SyncChannel" },
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:maxCount": 1,
+          "sh:order": 6,
+          "sh:group": { "@id": "nb:NotebookDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "dcterms:created" },
+          "sh:name": "Date Created",
+          "sh:datatype": { "@id": "xsd:date" },
+          "sh:maxCount": 1,
+          "sh:order": 7,
+          "sh:group": { "@id": "nb:NotebookDetailsGroup" }
+        }
+      ]
+    },
+
+    {
+      "@id": "nb:PageDetailsGroup",
+      "@type": "sh:PropertyGroup",
+      "rdfs:label": "Page Details",
+      "sh:order": 1
+    },
+    {
+      "@id": "nb:PageShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": { "@id": "nb:Page" },
+      "rdfs:label": "Page Shape",
+      "sempkm:editHelpText": "An explicit numbered page inside a notebook with a declared page type.",
+      "sh:property": [
+        {
+          "sh:path": { "@id": "nb:pageTitle" },
+          "sh:name": "Page Title",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 1,
+          "sh:group": { "@id": "nb:PageDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:pageNumber" },
+          "sh:name": "Page Number",
+          "sh:datatype": { "@id": "xsd:integer" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 2,
+          "sh:group": { "@id": "nb:PageDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:pageType" },
+          "sh:name": "Page Type",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["task", "project", "freeform", "meeting", "daily"] },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 3,
+          "sh:group": { "@id": "nb:PageDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:inNotebook" },
+          "sh:name": "Notebook",
+          "sh:class": { "@id": "nb:Notebook" },
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 4,
+          "sh:group": { "@id": "nb:PageDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:capturedFromChannel" },
+          "sh:name": "Captured From Channel",
+          "sh:class": { "@id": "nb:SyncChannel" },
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:maxCount": 1,
+          "sh:order": 5,
+          "sh:group": { "@id": "nb:PageDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:lastScannedAt" },
+          "sh:name": "Last Scanned At",
+          "sh:datatype": { "@id": "xsd:dateTime" },
+          "sh:maxCount": 1,
+          "sh:order": 6,
+          "sh:group": { "@id": "nb:PageDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:scanHash" },
+          "sh:name": "Scan Hash",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:maxCount": 1,
+          "sh:order": 7,
+          "sh:group": { "@id": "nb:PageDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:snapshotUrl" },
+          "sh:name": "Snapshot URI",
+          "sh:datatype": { "@id": "xsd:anyURI" },
+          "sh:maxCount": 1,
+          "sh:order": 8,
+          "sh:group": { "@id": "nb:PageDetailsGroup" }
+        }
+      ]
+    },
+
+    {
+      "@id": "nb:BulletEntryDetailsGroup",
+      "@type": "sh:PropertyGroup",
+      "rdfs:label": "Entry & Slot Geometry",
+      "sh:order": 1
+    },
+    {
+      "@id": "nb:BulletEntryShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": { "@id": "nb:BulletEntry" },
+      "rdfs:label": "Bullet Entry Shape",
+      "sempkm:editHelpText": "Capture a BuJo-glyph line slot from a notebook page with deterministic slot geometry.",
+      "sh:property": [
+        {
+          "sh:path": { "@id": "nb:entryText" },
+          "sh:name": "Entry Text",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 1,
+          "sh:group": { "@id": "nb:BulletEntryDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:glyph" },
+          "sh:name": "BuJo Glyph",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["task-bullet", "event-circle", "note-dash", "completed-x", "migrated-right", "scheduled-left", "priority-star"] },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 2,
+          "sh:group": { "@id": "nb:BulletEntryDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:entryStatus" },
+          "sh:name": "Status",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["open", "completed", "migrated", "scheduled", "cancelled"] },
+          "sh:maxCount": 1,
+          "sh:order": 3,
+          "sh:group": { "@id": "nb:BulletEntryDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:onPage" },
+          "sh:name": "Page",
+          "sh:class": { "@id": "nb:Page" },
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 4,
+          "sh:group": { "@id": "nb:BulletEntryDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:slotIndex" },
+          "sh:name": "Slot Index",
+          "sh:datatype": { "@id": "xsd:integer" },
+          "sh:maxCount": 1,
+          "sh:order": 5,
+          "sh:group": { "@id": "nb:BulletEntryDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:regionId" },
+          "sh:name": "Region ID",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:maxCount": 1,
+          "sh:order": 6,
+          "sh:group": { "@id": "nb:BulletEntryDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:confidenceScore" },
+          "sh:name": "Confidence Score",
+          "sh:datatype": { "@id": "xsd:decimal" },
+          "sh:maxCount": 1,
+          "sh:order": 7,
+          "sh:group": { "@id": "nb:BulletEntryDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:needsReview" },
+          "sh:name": "Needs Review",
+          "sh:datatype": { "@id": "xsd:boolean" },
+          "sh:maxCount": 1,
+          "sh:order": 8,
+          "sh:group": { "@id": "nb:BulletEntryDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:parentEntry" },
+          "sh:name": "Parent Entry",
+          "sh:class": { "@id": "nb:BulletEntry" },
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:maxCount": 1,
+          "sh:order": 9,
+          "sh:group": { "@id": "nb:BulletEntryDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:lastEditChannel" },
+          "sh:name": "Last Edit Channel",
+          "sh:class": { "@id": "nb:SyncChannel" },
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:maxCount": 1,
+          "sh:order": 10,
+          "sh:group": { "@id": "nb:BulletEntryDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:linkedTaskIri" },
+          "sh:name": "Linked Task IRI",
+          "sh:datatype": { "@id": "xsd:anyURI" },
+          "sh:maxCount": 1,
+          "sh:order": 11,
+          "sh:group": { "@id": "nb:BulletEntryDetailsGroup" }
+        }
+      ]
+    },
+
+    {
+      "@id": "nb:SyncChannelDetailsGroup",
+      "@type": "sh:PropertyGroup",
+      "rdfs:label": "Channel Configuration",
+      "sh:order": 1
+    },
+    {
+      "@id": "nb:SyncChannelShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": { "@id": "nb:SyncChannel" },
+      "rdfs:label": "Sync Channel Shape",
+      "sempkm:editHelpText": "Configure a capture, sync, or render-out channel for cross-channel provenance.",
+      "sh:property": [
+        {
+          "sh:path": { "@id": "nb:channelName" },
+          "sh:name": "Channel Name",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 1,
+          "sh:group": { "@id": "nb:SyncChannelDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:channelPattern" },
+          "sh:name": "Pattern",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["lossy-capture", "structured-sync", "render-out", "quick-capture"] },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 2,
+          "sh:group": { "@id": "nb:SyncChannelDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:channelMedium" },
+          "sh:name": "Medium",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["paper-camera", "remarkable-cloud", "e-ink-usb", "obsidian-vault", "mobile-widget"] },
+          "sh:maxCount": 1,
+          "sh:order": 3,
+          "sh:group": { "@id": "nb:SyncChannelDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:channelStatus" },
+          "sh:name": "Status",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["connected", "paused", "disconnected"] },
+          "sh:maxCount": 1,
+          "sh:order": 4,
+          "sh:group": { "@id": "nb:SyncChannelDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:lastSyncAt" },
+          "sh:name": "Last Synced At",
+          "sh:datatype": { "@id": "xsd:dateTime" },
+          "sh:maxCount": 1,
+          "sh:order": 5,
+          "sh:group": { "@id": "nb:SyncChannelDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:retentionMonths" },
+          "sh:name": "Retention (Months)",
+          "sh:datatype": { "@id": "xsd:integer" },
+          "sh:maxCount": 1,
+          "sh:order": 6,
+          "sh:group": { "@id": "nb:SyncChannelDetailsGroup" }
+        }
+      ]
+    },
+
+    {
+      "@id": "nb:InkStrokeLayerDetailsGroup",
+      "@type": "sh:PropertyGroup",
+      "rdfs:label": "Stroke Layer Details",
+      "sh:order": 1
+    },
+    {
+      "@id": "nb:InkStrokeLayerShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": { "@id": "nb:InkStrokeLayer" },
+      "rdfs:label": "Ink Stroke Layer Shape",
+      "sempkm:editHelpText": "Store ink vector strokes, bounding boxes, and OCR output for a notebook page.",
+      "sh:property": [
+        {
+          "sh:path": { "@id": "nb:layerLabel" },
+          "sh:name": "Layer Label",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 1,
+          "sh:group": { "@id": "nb:InkStrokeLayerDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:strokeFormat" },
+          "sh:name": "Stroke Format",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["svg-path", "rm-lines", "json-bbox", "image-crop"] },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 2,
+          "sh:group": { "@id": "nb:InkStrokeLayerDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:layerPage" },
+          "sh:name": "Page",
+          "sh:class": { "@id": "nb:Page" },
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 3,
+          "sh:group": { "@id": "nb:InkStrokeLayerDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:capturedFromChannel" },
+          "sh:name": "Captured From Channel",
+          "sh:class": { "@id": "nb:SyncChannel" },
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:maxCount": 1,
+          "sh:order": 4,
+          "sh:group": { "@id": "nb:InkStrokeLayerDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:boundingBox" },
+          "sh:name": "Bounding Box",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:maxCount": 1,
+          "sh:order": 5,
+          "sh:group": { "@id": "nb:InkStrokeLayerDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:ocrText" },
+          "sh:name": "OCR Text",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:maxCount": 1,
+          "sh:order": 6,
+          "sh:group": { "@id": "nb:InkStrokeLayerDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "nb:strokeData" },
+          "sh:name": "Stroke Data",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:maxCount": 1,
+          "sh:order": 7,
+          "sh:group": { "@id": "nb:InkStrokeLayerDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "dcterms:created" },
+          "sh:name": "Captured Date",
+          "sh:datatype": { "@id": "xsd:date" },
+          "sh:maxCount": 1,
+          "sh:order": 8,
+          "sh:group": { "@id": "nb:InkStrokeLayerDetailsGroup" }
+        }
+      ]
+    }
+  ]
+}

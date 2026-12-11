@@ -143,6 +143,8 @@ GUIDE_SECTIONS: list[dict] = [
             {"filename": "model-rss-feeds.md", "title": "RSS Feeds", "icon": "rss"},
             {"filename": "model-media-scheduler.md", "title": "Media Scheduler", "icon": "radio"},
             {"filename": "model-agents.md", "title": "Semantic Agents", "icon": "bot"},
+            {"filename": "model-personal-finance.md", "title": "Personal Finance", "icon": "landmark"},
+            {"filename": "model-notebook-sync.md", "title": "Notebook Sync", "icon": "book-open"},
         ],
     },
     {

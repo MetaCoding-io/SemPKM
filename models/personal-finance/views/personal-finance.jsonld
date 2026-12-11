@@ -1,0 +1,111 @@
+{
+  "@context": {
+    "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "pf": "urn:sempkm:model:personal-finance:",
+    "sempkm": "urn:sempkm:vocab:"
+  },
+  "@graph": [
+    {
+      "@id": "pf:AccountTableView",
+      "@type": "sempkm:ViewSpec",
+      "rdfs:label": "Accounts Table",
+      "dcterms:description": "Table view of all financial accounts with balances",
+      "sempkm:targetClass": { "@id": "pf:Account" },
+      "sempkm:rendererType": "table",
+      "sempkm:sparqlQuery": "SELECT ?s ?accountName ?accountType ?institution ?balance ?currency ?accountStatus WHERE { ?s a <urn:sempkm:model:personal-finance:Account> ; <urn:sempkm:model:personal-finance:accountName> ?accountName . OPTIONAL { ?s <urn:sempkm:model:personal-finance:accountType> ?accountType } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:institution> ?institution } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:balance> ?balance } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:currency> ?currency } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:accountStatus> ?accountStatus } }",
+      "sempkm:columns": "accountName,accountType,institution,balance,currency,accountStatus",
+      "sempkm:sortDefault": "accountName"
+    },
+    {
+      "@id": "pf:TransactionTableView",
+      "@type": "sempkm:ViewSpec",
+      "rdfs:label": "Transactions Table",
+      "dcterms:description": "Table view of all income, expense, and transfer transactions",
+      "sempkm:targetClass": { "@id": "pf:Transaction" },
+      "sempkm:rendererType": "table",
+      "sempkm:sparqlQuery": "SELECT ?s ?description ?transactionType ?amount ?currency ?transactionDate ?counterparty WHERE { ?s a <urn:sempkm:model:personal-finance:Transaction> ; <urn:sempkm:model:personal-finance:description> ?description . OPTIONAL { ?s <urn:sempkm:model:personal-finance:transactionType> ?transactionType } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:amount> ?amount } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:currency> ?currency } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:transactionDate> ?transactionDate } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:counterparty> ?counterparty } }",
+      "sempkm:columns": "description,transactionType,amount,currency,transactionDate,counterparty",
+      "sempkm:sortDefault": "transactionDate"
+    },
+    {
+      "@id": "pf:CategoryTableView",
+      "@type": "sempkm:ViewSpec",
+      "rdfs:label": "Categories Table",
+      "dcterms:description": "Table view of expense and income categories",
+      "sempkm:targetClass": { "@id": "pf:Category" },
+      "sempkm:rendererType": "table",
+      "sempkm:sparqlQuery": "SELECT ?s ?categoryName ?categoryKind ?taxDeductible WHERE { ?s a <urn:sempkm:model:personal-finance:Category> ; <urn:sempkm:model:personal-finance:categoryName> ?categoryName . OPTIONAL { ?s <urn:sempkm:model:personal-finance:categoryKind> ?categoryKind } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:taxDeductible> ?taxDeductible } }",
+      "sempkm:columns": "categoryName,categoryKind,taxDeductible",
+      "sempkm:sortDefault": "categoryName"
+    },
+    {
+      "@id": "pf:BudgetTableView",
+      "@type": "sempkm:ViewSpec",
+      "rdfs:label": "Budgets Table",
+      "dcterms:description": "Table view of category budget allocations vs actuals",
+      "sempkm:targetClass": { "@id": "pf:Budget" },
+      "sempkm:rendererType": "table",
+      "sempkm:sparqlQuery": "SELECT ?s ?budgetName ?period ?allocatedAmount ?actualAmount ?budgetStatus WHERE { ?s a <urn:sempkm:model:personal-finance:Budget> ; <urn:sempkm:model:personal-finance:budgetName> ?budgetName . OPTIONAL { ?s <urn:sempkm:model:personal-finance:period> ?period } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:allocatedAmount> ?allocatedAmount } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:actualAmount> ?actualAmount } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:budgetStatus> ?budgetStatus } }",
+      "sempkm:columns": "budgetName,period,allocatedAmount,actualAmount,budgetStatus",
+      "sempkm:sortDefault": "budgetName"
+    },
+    {
+      "@id": "pf:GoalTableView",
+      "@type": "sempkm:ViewSpec",
+      "rdfs:label": "Goals Table",
+      "dcterms:description": "Table view of financial goals and progress",
+      "sempkm:targetClass": { "@id": "pf:Goal" },
+      "sempkm:rendererType": "table",
+      "sempkm:sparqlQuery": "SELECT ?s ?goalName ?goalType ?targetAmount ?currentAmount ?targetDate ?goalStatus WHERE { ?s a <urn:sempkm:model:personal-finance:Goal> ; <urn:sempkm:model:personal-finance:goalName> ?goalName . OPTIONAL { ?s <urn:sempkm:model:personal-finance:goalType> ?goalType } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:targetAmount> ?targetAmount } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:currentAmount> ?currentAmount } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:targetDate> ?targetDate } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:goalStatus> ?goalStatus } }",
+      "sempkm:columns": "goalName,goalType,targetAmount,currentAmount,targetDate,goalStatus",
+      "sempkm:sortDefault": "targetDate"
+    },
+    {
+      "@id": "pf:RecurringRuleTableView",
+      "@type": "sempkm:ViewSpec",
+      "rdfs:label": "Recurring Rules Table",
+      "dcterms:description": "Table view of recurring bills, subscriptions, and income schedules",
+      "sempkm:targetClass": { "@id": "pf:RecurringRule" },
+      "sempkm:rendererType": "table",
+      "sempkm:sparqlQuery": "SELECT ?s ?ruleName ?frequency ?expectedAmount ?nextDueDate ?autoPay ?ruleStatus WHERE { ?s a <urn:sempkm:model:personal-finance:RecurringRule> ; <urn:sempkm:model:personal-finance:ruleName> ?ruleName . OPTIONAL { ?s <urn:sempkm:model:personal-finance:frequency> ?frequency } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:expectedAmount> ?expectedAmount } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:nextDueDate> ?nextDueDate } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:autoPay> ?autoPay } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:ruleStatus> ?ruleStatus } }",
+      "sempkm:columns": "ruleName,frequency,expectedAmount,nextDueDate,autoPay,ruleStatus",
+      "sempkm:sortDefault": "nextDueDate"
+    },
+
+    {
+      "@id": "urn:sempkm:model:personal-finance:query:active-budgets",
+      "@type": "sempkm:SavedQuery",
+      "rdfs:label": "Active Budgets",
+      "dcterms:description": "Open and tracking budgets with allocated vs actual spend",
+      "sempkm:queryText": "SELECT ?s ?budgetName ?period ?allocatedAmount ?actualAmount ?budgetStatus WHERE { ?s a <urn:sempkm:model:personal-finance:Budget> ; <urn:sempkm:model:personal-finance:budgetName> ?budgetName . OPTIONAL { ?s <urn:sempkm:model:personal-finance:period> ?period } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:allocatedAmount> ?allocatedAmount } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:actualAmount> ?actualAmount } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:budgetStatus> ?budgetStatus } FILTER(!BOUND(?budgetStatus) || ?budgetStatus != 'closed') } ORDER BY ?budgetName",
+      "sempkm:source": "model:personal-finance"
+    },
+    {
+      "@id": "urn:sempkm:model:personal-finance:query:recent-expenses",
+      "@type": "sempkm:SavedQuery",
+      "rdfs:label": "Recent Expenses",
+      "dcterms:description": "Expense transactions ordered by date",
+      "sempkm:queryText": "SELECT ?s ?description ?amount ?transactionDate ?counterparty WHERE { ?s a <urn:sempkm:model:personal-finance:Transaction> ; <urn:sempkm:model:personal-finance:description> ?description ; <urn:sempkm:model:personal-finance:transactionType> 'expense' ; <urn:sempkm:model:personal-finance:amount> ?amount ; <urn:sempkm:model:personal-finance:transactionDate> ?transactionDate . OPTIONAL { ?s <urn:sempkm:model:personal-finance:counterparty> ?counterparty } } ORDER BY DESC(?transactionDate)",
+      "sempkm:source": "model:personal-finance"
+    },
+    {
+      "@id": "urn:sempkm:model:personal-finance:query:goals-in-progress",
+      "@type": "sempkm:SavedQuery",
+      "rdfs:label": "Financial Goals in Progress",
+      "dcterms:description": "Active savings and debt-payoff goals",
+      "sempkm:queryText": "SELECT ?s ?goalName ?goalType ?currentAmount ?targetAmount ?targetDate WHERE { ?s a <urn:sempkm:model:personal-finance:Goal> ; <urn:sempkm:model:personal-finance:goalName> ?goalName . OPTIONAL { ?s <urn:sempkm:model:personal-finance:goalType> ?goalType } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:currentAmount> ?currentAmount } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:targetAmount> ?targetAmount } . OPTIONAL { ?s <urn:sempkm:model:personal-finance:targetDate> ?targetDate } } ORDER BY ?targetDate",
+      "sempkm:source": "model:personal-finance"
+    },
+    {
+      "@id": "urn:sempkm:model:personal-finance:query:cashflow-graph",
+      "@type": "sempkm:SavedQuery",
+      "rdfs:label": "Cash Flow Graph",
+      "dcterms:description": "Graph of accounts, transactions, categories, budgets, and goals",
+      "sempkm:queryText": "CONSTRUCT { ?tx a <urn:sempkm:model:personal-finance:Transaction> ; <urn:sempkm:model:personal-finance:description> ?desc ; <urn:sempkm:model:personal-finance:fromAccount> ?fromAcc ; <urn:sempkm:model:personal-finance:hasCategory> ?cat ; <urn:sempkm:model:personal-finance:fulfillsBudget> ?budget . ?fromAcc a <urn:sempkm:model:personal-finance:Account> ; <urn:sempkm:model:personal-finance:accountName> ?accName . ?cat a <urn:sempkm:model:personal-finance:Category> ; <urn:sempkm:model:personal-finance:categoryName> ?catName . ?budget a <urn:sempkm:model:personal-finance:Budget> ; <urn:sempkm:model:personal-finance:budgetName> ?budName } WHERE { ?tx a <urn:sempkm:model:personal-finance:Transaction> ; <urn:sempkm:model:personal-finance:description> ?desc . OPTIONAL { ?tx <urn:sempkm:model:personal-finance:fromAccount> ?fromAcc . ?fromAcc <urn:sempkm:model:personal-finance:accountName> ?accName } . OPTIONAL { ?tx <urn:sempkm:model:personal-finance:hasCategory> ?cat . ?cat <urn:sempkm:model:personal-finance:categoryName> ?catName } . OPTIONAL { ?tx <urn:sempkm:model:personal-finance:fulfillsBudget> ?budget . ?budget <urn:sempkm:model:personal-finance:budgetName> ?budName } }",
+      "sempkm:source": "model:personal-finance"
+    }
+  ]
+}

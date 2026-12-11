@@ -148,6 +148,17 @@
       "dcterms:description": "All Web and PDF annotations synced from Hypothes.is with linked resources and promotion status",
       "sempkm:queryText": "SELECT ?s ?title ?targetUri ?bodyValue ?resource ?promotedClaim ?promotedEvidence WHERE { ?s a <http://www.w3.org/ns/oa#Annotation> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:research:targetUri> ?targetUri } . OPTIONAL { ?s <http://www.w3.org/ns/oa#bodyValue> ?bodyValue } . OPTIONAL { ?s <urn:sempkm:model:research:annotatedResource> ?resource } . OPTIONAL { ?s <urn:sempkm:model:research:promotedClaim> ?promotedClaim } . OPTIONAL { ?s <urn:sempkm:model:research:promotedEvidence> ?promotedEvidence } } ORDER BY ?title",
       "sempkm:source": "model:research"
+    },
+    {
+      "@id": "res:AuthorTableView",
+      "@type": "sempkm:ViewSpec",
+      "rdfs:label": "Authors Table",
+      "dcterms:description": "Table view of all authors with ORCID identifiers and affiliations",
+      "sempkm:targetClass": { "@id": "res:Author" },
+      "sempkm:rendererType": "table",
+      "sempkm:sparqlQuery": "SELECT ?s ?authorName ?orcid ?affiliation WHERE { ?s a <urn:sempkm:model:research:Author> ; <urn:sempkm:model:research:authorName> ?authorName . OPTIONAL { ?s <urn:sempkm:model:research:orcid> ?orcid } . OPTIONAL { ?s <urn:sempkm:model:research:affiliation> ?affiliation } }",
+      "sempkm:columns": "authorName,orcid,affiliation",
+      "sempkm:sortDefault": "authorName"
     }
   ]
 }

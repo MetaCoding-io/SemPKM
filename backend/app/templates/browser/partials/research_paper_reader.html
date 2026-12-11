@@ -65,6 +65,22 @@
             <i data-lucide="quote"></i>
             <span>Use Selection as Quote</span>
           </button>
+          <a href="/browser/research/export-bib?format=bibtex&iri={{ paper.iri | urlencode }}"
+             class="btn btn-sm btn-secondary"
+             title="Export BibTeX for this paper"
+             data-testid="reader-export-bib-link">
+            <i data-lucide="book-marked"></i>
+            <span>BibTeX</span>
+          </a>
+          <a href="/browser/research/literature-matrix"
+             target="_blank"
+             rel="noopener"
+             class="btn btn-sm btn-secondary"
+             title="Open Literature Matrix"
+             data-testid="reader-open-matrix-link">
+            <i data-lucide="table-2"></i>
+            <span>Matrix</span>
+          </a>
         </div>
       </div>
     </header>

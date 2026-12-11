@@ -1,0 +1,336 @@
+{
+  "@context": {
+    "owl": "http://www.w3.org/2002/07/owl#",
+    "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "gist": "https://w3id.org/semanticarts/ns/ontology/gist/",
+    "nb": "urn:sempkm:model:notebook-sync:"
+  },
+  "@graph": [
+    {
+      "@id": "nb:ontology",
+      "@type": "owl:Ontology",
+      "rdfs:label": "Notebook Sync Ontology",
+      "dcterms:description": "Digital twin ontology for analog and e-ink notebooks, structured pages, BuJo-glyph bullet entries, multi-pattern sync channels, and spatial ink stroke layers."
+    },
+
+    {
+      "@id": "nb:Notebook",
+      "@type": "owl:Class",
+      "rdfs:label": "Notebook",
+      "rdfs:comment": "A physical or e-ink notebook represented as a digital twin collection of ordered pages.",
+      "rdfs:subClassOf": { "@id": "gist:Collection" }
+    },
+    {
+      "@id": "nb:Page",
+      "@type": "owl:Class",
+      "rdfs:label": "Page",
+      "rdfs:comment": "An explicit numbered page inside a notebook with a declared page type (task, project, freeform, meeting, daily).",
+      "rdfs:subClassOf": { "@id": "gist:Content" }
+    },
+    {
+      "@id": "nb:BulletEntry",
+      "@type": "owl:Class",
+      "rdfs:label": "Bullet Entry",
+      "rdfs:comment": "A line-slot entry captured from a notebook page with BuJo glyph semantics and deterministic geometry key.",
+      "rdfs:subClassOf": { "@id": "gist:FormattedContent" }
+    },
+    {
+      "@id": "nb:SyncChannel",
+      "@type": "owl:Class",
+      "rdfs:label": "Sync Channel",
+      "rdfs:comment": "A configured synchronization surface (lossy-capture, structured-sync, render-out, quick-capture) for provenance tracking.",
+      "rdfs:subClassOf": { "@id": "gist:Specification" }
+    },
+    {
+      "@id": "nb:InkStrokeLayer",
+      "@type": "owl:Class",
+      "rdfs:label": "Ink Stroke Layer",
+      "rdfs:comment": "Vector ink strokes, bounding boxes, or OCR crop layers extracted from a notebook page snapshot.",
+      "rdfs:subClassOf": { "@id": "gist:Content" }
+    },
+
+    {
+      "@id": "nb:notebookName",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Notebook Name",
+      "rdfs:domain": { "@id": "nb:Notebook" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "nb:physicalFormat",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Physical Format",
+      "rdfs:domain": { "@id": "nb:Notebook" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "nb:totalPages",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Total Pages",
+      "rdfs:domain": { "@id": "nb:Notebook" },
+      "rdfs:range": { "@id": "xsd:integer" }
+    },
+    {
+      "@id": "nb:coverColor",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Cover Color",
+      "rdfs:domain": { "@id": "nb:Notebook" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "nb:syncStatus",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Sync Status",
+      "rdfs:domain": { "@id": "nb:Notebook" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+
+    {
+      "@id": "nb:pageTitle",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Page Title",
+      "rdfs:domain": { "@id": "nb:Page" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "nb:pageNumber",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Page Number",
+      "rdfs:domain": { "@id": "nb:Page" },
+      "rdfs:range": { "@id": "xsd:integer" }
+    },
+    {
+      "@id": "nb:pageType",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Page Type",
+      "rdfs:domain": { "@id": "nb:Page" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "nb:lastScannedAt",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Last Scanned At",
+      "rdfs:domain": { "@id": "nb:Page" },
+      "rdfs:range": { "@id": "xsd:dateTime" }
+    },
+    {
+      "@id": "nb:scanHash",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Scan Hash",
+      "rdfs:domain": { "@id": "nb:Page" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "nb:snapshotUrl",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Snapshot URI",
+      "rdfs:domain": { "@id": "nb:Page" },
+      "rdfs:range": { "@id": "xsd:anyURI" }
+    },
+
+    {
+      "@id": "nb:entryText",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Entry Text",
+      "rdfs:domain": { "@id": "nb:BulletEntry" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "nb:glyph",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "BuJo Glyph",
+      "rdfs:domain": { "@id": "nb:BulletEntry" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "nb:entryStatus",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Entry Status",
+      "rdfs:domain": { "@id": "nb:BulletEntry" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "nb:slotIndex",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Slot Index",
+      "rdfs:domain": { "@id": "nb:BulletEntry" },
+      "rdfs:range": { "@id": "xsd:integer" }
+    },
+    {
+      "@id": "nb:regionId",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Region ID",
+      "rdfs:domain": { "@id": "nb:BulletEntry" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "nb:confidenceScore",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Confidence Score",
+      "rdfs:domain": { "@id": "nb:BulletEntry" },
+      "rdfs:range": { "@id": "xsd:decimal" }
+    },
+    {
+      "@id": "nb:needsReview",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Needs Review",
+      "rdfs:domain": { "@id": "nb:BulletEntry" },
+      "rdfs:range": { "@id": "xsd:boolean" }
+    },
+    {
+      "@id": "nb:linkedTaskIri",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Linked Task IRI",
+      "rdfs:domain": { "@id": "nb:BulletEntry" },
+      "rdfs:range": { "@id": "xsd:anyURI" }
+    },
+
+    {
+      "@id": "nb:channelName",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Channel Name",
+      "rdfs:domain": { "@id": "nb:SyncChannel" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "nb:channelPattern",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Channel Pattern",
+      "rdfs:domain": { "@id": "nb:SyncChannel" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "nb:channelMedium",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Channel Medium",
+      "rdfs:domain": { "@id": "nb:SyncChannel" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "nb:channelStatus",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Channel Status",
+      "rdfs:domain": { "@id": "nb:SyncChannel" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "nb:lastSyncAt",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Last Synced At",
+      "rdfs:domain": { "@id": "nb:SyncChannel" },
+      "rdfs:range": { "@id": "xsd:dateTime" }
+    },
+    {
+      "@id": "nb:retentionMonths",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Retention (Months)",
+      "rdfs:domain": { "@id": "nb:SyncChannel" },
+      "rdfs:range": { "@id": "xsd:integer" }
+    },
+
+    {
+      "@id": "nb:layerLabel",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Layer Label",
+      "rdfs:domain": { "@id": "nb:InkStrokeLayer" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "nb:strokeFormat",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Stroke Format",
+      "rdfs:domain": { "@id": "nb:InkStrokeLayer" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "nb:boundingBox",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Bounding Box",
+      "rdfs:domain": { "@id": "nb:InkStrokeLayer" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "nb:ocrText",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "OCR Text",
+      "rdfs:domain": { "@id": "nb:InkStrokeLayer" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "nb:strokeData",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Stroke Data",
+      "rdfs:domain": { "@id": "nb:InkStrokeLayer" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+
+    {
+      "@id": "nb:defaultChannel",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Default Channel",
+      "rdfs:domain": { "@id": "nb:Notebook" },
+      "rdfs:range": { "@id": "nb:SyncChannel" }
+    },
+    {
+      "@id": "nb:inNotebook",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "In Notebook",
+      "rdfs:domain": { "@id": "nb:Page" },
+      "rdfs:range": { "@id": "nb:Notebook" },
+      "owl:inverseOf": { "@id": "nb:hasPage" }
+    },
+    {
+      "@id": "nb:hasPage",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Has Page",
+      "rdfs:domain": { "@id": "nb:Notebook" },
+      "rdfs:range": { "@id": "nb:Page" },
+      "owl:inverseOf": { "@id": "nb:inNotebook" }
+    },
+    {
+      "@id": "nb:onPage",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "On Page",
+      "rdfs:domain": { "@id": "nb:BulletEntry" },
+      "rdfs:range": { "@id": "nb:Page" },
+      "owl:inverseOf": { "@id": "nb:hasBulletEntry" }
+    },
+    {
+      "@id": "nb:hasBulletEntry",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Has Bullet Entry",
+      "rdfs:domain": { "@id": "nb:Page" },
+      "rdfs:range": { "@id": "nb:BulletEntry" },
+      "owl:inverseOf": { "@id": "nb:onPage" }
+    },
+    {
+      "@id": "nb:parentEntry",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Parent Entry",
+      "rdfs:domain": { "@id": "nb:BulletEntry" },
+      "rdfs:range": { "@id": "nb:BulletEntry" }
+    },
+    {
+      "@id": "nb:capturedFromChannel",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Captured From Channel",
+      "rdfs:range": { "@id": "nb:SyncChannel" }
+    },
+    {
+      "@id": "nb:lastEditChannel",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Last Edit Channel",
+      "rdfs:range": { "@id": "nb:SyncChannel" }
+    },
+    {
+      "@id": "nb:layerPage",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Layer Page",
+      "rdfs:domain": { "@id": "nb:InkStrokeLayer" },
+      "rdfs:range": { "@id": "nb:Page" }
+    }
+  ]
+}
