@@ -18,8 +18,7 @@
 <link rel="apple-touch-icon" href="../../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;0,9..40,800;1,9..40,400&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<noscript><link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;0,9..40,800;1,9..40,400&display=swap" rel="stylesheet"></noscript>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;0,9..40,800;1,9..40,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../styles.css">
 <style>
   .research-hero { padding-bottom: 4.5rem; }
@@ -177,6 +176,43 @@
     background: rgba(255,255,255,.04);
     color: var(--text-primary);
   }
+  .fade-in { opacity: 1; transform: none; }
+  .beta-callout-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    margin-top: 2rem;
+  }
+  .beta-callout-card {
+    padding: 1.35rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: 16px;
+    background: var(--bg-card);
+  }
+  .beta-callout-card .eyebrow {
+    display: block;
+    margin-bottom: .55rem;
+    color: var(--accent-orange);
+    font-size: .75rem;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  .beta-callout-card h3 { margin: 0 0 .55rem; font-size: 1.05rem; }
+  .beta-callout-card p {
+    margin: 0;
+    color: var(--text-secondary);
+    line-height: 1.65;
+    font-size: .95rem;
+  }
+  .beta-callout-card code {
+    padding: .1rem .35rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    background: rgba(255,255,255,.04);
+    color: var(--text-primary);
+    font-size: .86rem;
+  }
   @media (prefers-reduced-motion: no-preference) {
     .hero-title { animation: fadeUp 0.5s ease-out both; }
     .hero-subtitle { animation: fadeUp 0.5s 0.08s ease-out both; }
@@ -192,7 +228,7 @@
     .call-details { grid-template-columns: 1fr 1fr; }
   }
   @media (max-width: 640px) {
-    .fit-grid, .conversation-grid, .interest-grid, .checklist, .call-details { grid-template-columns: 1fr; }
+    .fit-grid, .conversation-grid, .interest-grid, .checklist, .call-details, .beta-callout-grid { grid-template-columns: 1fr; }
   }
 </style>
 </head>
@@ -239,7 +275,7 @@
       <a href="#who" class="btn btn-secondary">See if You're a Fit</a>
     </div>
     <div class="research-note">
-      <strong>This is research, not a sales call.</strong> I'm building SemPKM, but the first part of the conversation is about your current system: what you built, what changed over time, what you rely on, and what has become painful or surprisingly effective. You do not need to be unhappy with your current tool.
+      <strong>This is research, not a sales call.</strong> I'm building <strong>SemPKM (v2.7.0+)</strong> — an open-source structured personal knowledge system with installable Mental Models, typed RDF/SHACL properties, SPARQL views, a WebDAV Markdown VFS, and federated shared graphs. The first part of the conversation is strictly about your current system: what you built, what changed over time, what you rely on, and what has become painful or surprisingly effective. You do not need to be unhappy with your current tool.
     </div>
   </div>
 </section>
@@ -342,8 +378,25 @@
       </div>
     </div>
 
-    <div class="research-note fade-in" style="opacity:1; animation:none;">
+    <div class="research-note">
       You never need to expose private note content. Structure, screenshots with sensitive content hidden, or a few representative examples are enough. If a quote or screenshot would ever be useful publicly, I'll ask before attributing it.
+    </div>
+
+    <div class="beta-callout-grid" id="beta-cohort">
+      <div class="beta-callout-card">
+        <span class="eyebrow">Beta Cohort Onboarding (v2.7.0+)</span>
+        <h3>Optional Wave 1 hands-on beta testing</h3>
+        <p>
+          After the interview, participants whose workflows require explicit types and relationships can optionally join the self-hosted <strong>SemPKM v2.7.0+</strong> beta cohort with a sample vault import or domain Mental Model — testing schema evolution, typed relationships, and WebDAV Markdown projection on real structure.
+        </p>
+      </div>
+      <div class="beta-callout-card">
+        <span class="eyebrow">Opt-In Docs Feedback Loop</span>
+        <h3>Share User Guide friction via Hypothes.is</h3>
+        <p>
+          Beta testers can annotate any chapter of the <a href="../../guide/index.html">User Guide</a> using Hypothes.is and sync locally. Nothing leaves your instance by default: only annotations you explicitly consent to share (<code>urn:sempkm:doc:*</code>) are copied into a shared feedback graph — private PKM notes and research links are never shared.
+        </p>
+      </div>
     </div>
   </div>
 </section>
@@ -393,6 +446,14 @@
           <label class="contact-field contact-field-full">
             <span>What has become difficult or surprisingly effective? <span class="contact-optional">(optional)</span></span>
             <textarea name="research_focus" placeholder="A migration, schema change, fragile workflow, useful convention, or something you simplified."></textarea>
+          </label>
+          <label class="contact-field contact-field-full">
+            <span>Hypothes.is handle or WebID <span class="contact-optional">(optional — for v2.7.0+ beta docs feedback)</span></span>
+            <input type="text" name="doc_feedback_webid" placeholder="e.g. acct:yourhandle@hypothes.is or WebID URL">
+          </label>
+          <label class="contact-consent">
+            <input type="checkbox" name="beta_cohort_opt_in" value="yes">
+            <span>Also send me SemPKM v2.7.0+ beta cohort &amp; opt-in docs-feedback onboarding details.</span>
           </label>
           <label class="contact-consent">
             <input type="checkbox" name="contact_permission" value="yes" required>

@@ -194,6 +194,17 @@ SemPKM uses shared graphs and Linked Data Notifications to close the feedback lo
 
 ---
 
+## Beta Cohort Onboarding & Customer Discovery Loop
+
+Alongside documentation annotation triage, SemPKM tracks structured customer discovery and beta cohort onboarding inside a dedicated named graph (`urn:sempkm:beta-discovery`), completely isolated from your `urn:sempkm:current` knowledge graph:
+
+1. **Public recruiting & opt-in onboarding.** Prospective structured-PKM builders (for example, from `https://sempkm.metacoding.io/research/structured-pkm/`) volunteer for 30–40 minute discovery walkthroughs and can optionally opt into `v2.7.0+` beta testing and Hypothes.is docs feedback.
+2. **Canonical 11-tag complaint taxonomy & corpus baseline.** `GET /api/hypothesis/discovery/corpus` exposes SemPKM's 59-discussion structured-PKM complaint corpus and canonical 11-tag taxonomy (`schema drift`, `plugin maintenance`, `capture friction`, `rigidity`, `relationship semantics`, `migration`, `portability`, `querying`, `complexity`, `simplification response`, `willingness to tinker`) with positioning hypotheses.
+3. **Cohort pipeline & structured interview capture.** Maintainers register participants (`POST /api/hypothesis/discovery/participants`, advancing stages `recruited` → `screened` → `interviewed` → `active_beta` → `graduated` via `PATCH .../participants/{id}`) and record structured interviews (`POST /api/hypothesis/discovery/interviews`) with 1–5 evidence scores, pain taxonomy tags, message resonance, verbatim quotes, and follow-up actions.
+4. **Validation summary & Docs Feedback cross-link.** `GET /api/hypothesis/discovery/summary` and the strict-CSP htmx dashboard at `/browser/hypothesis/discovery` compute cohort funnel counts, pain tags weighted by evidence score, progress toward the Wave 1 target of 5 interviews, and a live cross-link to open documentation confusion clusters from `/browser/hypothesis/docs-feedback` — matching participants via their `doc_feedback_webid` when they opt into sharing guide annotations.
+
+---
+
 ## Testing Federation Locally
 
 The repository ships a dedicated Compose stack that runs two complete SemPKM instances (A and B) side by side on a shared Docker network:
