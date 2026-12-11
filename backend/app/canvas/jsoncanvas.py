@@ -7,6 +7,7 @@ Obsidian / standard JSON Canvas tools AND round-trip back into SemPKM losslessly
 
 from __future__ import annotations
 
+import copy
 import os
 import re
 import uuid
@@ -46,6 +47,35 @@ _IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", "
 _VALID_SIDES = {"top", "right", "bottom", "left"}
 _VALID_ENDS = {"none", "arrow"}
 
+_VALID_SHAPES = {
+    "rectangle",
+    "rounded",
+    "ellipse",
+    "diamond",
+    "pill",
+    "parallelogram",
+    "cylinder",
+    "document",
+}
+_SHAPE_ALIASES = {
+    "rect": "rectangle",
+    "rectangle": "rectangle",
+    "predefined-process": "rectangle",
+    "rounded": "rounded",
+    "round": "rounded",
+    "ellipse": "ellipse",
+    "circle": "ellipse",
+    "oval": "ellipse",
+    "diamond": "diamond",
+    "decision": "diamond",
+    "pill": "pill",
+    "stadium": "pill",
+    "parallelogram": "parallelogram",
+    "cylinder": "cylinder",
+    "database": "cylinder",
+    "document": "document",
+}
+
 # Node metadata keys preserved inside ``sempkm`` for lossless SemPKM round-trip
 _NODE_SEMPKM_KEYS = (
     "uri",
@@ -71,6 +101,13 @@ _NODE_SEMPKM_KEYS = (
     "subpath",
     "url",
     "imageSrc",
+    "shape",
+    "style",
+    "mimeType",
+    "attachmentId",
+    "zIndex",
+    "locked",
+    "groupId",
 )
 
 _EDGE_SEMPKM_KEYS = (
@@ -79,6 +116,10 @@ _EDGE_SEMPKM_KEYS = (
     "inferred",
     "mirrored",
     "wikilink",
+    "routing",
+    "waypoints",
+    "labelOffset",
+    "arrowheads",
 )
 
 _FRAME_SEMPKM_KEYS = (
@@ -86,7 +127,101 @@ _FRAME_SEMPKM_KEYS = (
     "queryConfig",
     "assertConfig",
     "collapsed",
+    "expandedHeight",
+    "parentFrameId",
+    "zIndex",
+    "locked",
 )
+
+# Known internal SemPKM keys (anything else on node/edge/frame/doc is treated as an
+# external JSON Canvas / extension key and preserved verbatim across round-trips).
+_INTERNAL_NODE_KEYS = {
+    "id",
+    "x",
+    "y",
+    "width",
+    "height",
+    "title",
+    "markdown",
+    "color",
+    "styleAttributes",
+    *_NODE_SEMPKM_KEYS,
+}
+_INTERNAL_EDGE_KEYS = {
+    "id",
+    "source",
+    "target",
+    "label",
+    "fromSide",
+    "toSide",
+    "fromEnd",
+    "toEnd",
+    "color",
+    "styleAttributes",
+    *_EDGE_SEMPKM_KEYS,
+}
+_INTERNAL_FRAME_KEYS = {
+    "id",
+    "title",
+    "x",
+    "y",
+    "width",
+    "height",
+    "color",
+    "styleAttributes",
+    *_FRAME_SEMPKM_KEYS,
+}
+_INTERNAL_DOC_KEYS = {
+    "nodes",
+    "edges",
+    "frames",
+    "viewport",
+    "expandProvenance",
+    "hiddenEdges",
+    "groups",
+    "schemaVersion",
+    "revision",
+    "metadata",
+}
+
+_KNOWN_JC_NODE_KEYS = {
+    "id",
+    "type",
+    "x",
+    "y",
+    "width",
+    "height",
+    "color",
+    "text",
+    "file",
+    "subpath",
+    "url",
+    "label",
+    "sempkm",
+    "styleAttributes",
+    "zIndex",
+    "locked",
+    "collapsed",
+}
+_KNOWN_JC_EDGE_KEYS = {
+    "id",
+    "fromNode",
+    "toNode",
+    "fromSide",
+    "toSide",
+    "fromEnd",
+    "toEnd",
+    "color",
+    "label",
+    "sempkm",
+    "styleAttributes",
+}
+_KNOWN_JC_TOP_KEYS = {
+    "nodes",
+    "edges",
+    "sempkm",
+    "metadata",
+}
 
 
 def normalize_jsoncanvas_color(raw_color: Any) -> str | None:
@@ -198,6 +333,105 @@ def _parse_text_to_title_and_markdown(raw_text: str) -> tuple[str, str]:
     return title, text
 
 
+def _normalize_shape_name(raw_shape: Any) -> str | None:
+    if not isinstance(raw_shape, str):
+        return None
+    cleaned = raw_shape.strip().lower()
+    if not cleaned:
+        return None
+    return _SHAPE_ALIASES.get(cleaned)
+
+
+def _preserve_unknown_keys(
+    source: dict[str, Any],
+    dest: dict[str, Any],
+    known_keys: set[str],
+) -> None:
+    """Copy unknown extension keys verbatim from *source* to *dest*."""
+    for key, val in source.items():
+        if key in known_keys or key in dest:
+            continue
+        dest[key] = copy.deepcopy(val)
+
+
+def _apply_import_node_style_attributes(raw: dict[str, Any], target: dict[str, Any]) -> None:
+    """Map Advanced Canvas node styleAttributes, zIndex, locked, collapsed onto SemPKM node/frame."""
+    raw_sa = raw.get("styleAttributes")
+    if isinstance(raw_sa, dict) and raw_sa:
+        target["styleAttributes"] = copy.deepcopy(raw_sa)
+        mapped_shape = _normalize_shape_name(raw_sa.get("shape"))
+        if mapped_shape and not target.get("shape"):
+            target["shape"] = mapped_shape
+            if not target.get("uri") and target.get("nodeType") in (None, "mindmap", "draft"):
+                target["nodeType"] = "shape"
+
+        style_obj = dict(target.get("style")) if isinstance(target.get("style"), dict) else {}
+        if raw_sa.get("border") and "borderStyle" not in style_obj:
+            style_obj["borderStyle"] = str(raw_sa["border"])
+        if raw_sa.get("textAlign") and "textAlign" not in style_obj:
+            style_obj["textAlign"] = str(raw_sa["textAlign"])
+        if style_obj:
+            target["style"] = style_obj
+
+    if isinstance(raw.get("zIndex"), (int, float)) and not isinstance(raw.get("zIndex"), bool):
+        target["zIndex"] = int(raw["zIndex"])
+    if isinstance(raw.get("locked"), bool) and raw["locked"]:
+        target["locked"] = True
+    if isinstance(raw.get("collapsed"), bool) and raw["collapsed"]:
+        target["collapsed"] = True
+
+
+def _build_export_node_style_attributes(item: dict[str, Any]) -> dict[str, Any]:
+    """Build Advanced Canvas styleAttributes dict from native SemPKM node/frame fields."""
+    sa: dict[str, Any] = {}
+    if isinstance(item.get("styleAttributes"), dict):
+        sa.update(copy.deepcopy(item["styleAttributes"]))
+
+    shape = _normalize_shape_name(item.get("shape"))
+    if shape:
+        sa["shape"] = shape
+    style = item.get("style") if isinstance(item.get("style"), dict) else {}
+    if style.get("borderStyle"):
+        sa["border"] = str(style["borderStyle"])
+    if style.get("textAlign"):
+        sa["textAlign"] = str(style["textAlign"])
+    return sa
+
+
+def _apply_import_edge_style_attributes(raw_edge: dict[str, Any], edge: dict[str, Any]) -> None:
+    """Map Advanced Canvas edge styleAttributes (path, arrow, pathfindingMethod) onto SemPKM edge."""
+    raw_sa = raw_edge.get("styleAttributes")
+    if isinstance(raw_sa, dict) and raw_sa:
+        edge["styleAttributes"] = copy.deepcopy(raw_sa)
+        path_val = str(raw_sa.get("path") or "").strip().lower()
+        if path_val in ("orthogonal", "elbow") and not edge.get("routing"):
+            edge["routing"] = "elbow"
+        elif path_val in ("straight", "curved") and not edge.get("routing"):
+            edge["routing"] = path_val
+        arrow_val = str(raw_sa.get("arrow") or "").strip().lower()
+        if arrow_val == "none" and not edge.get("arrowheads"):
+            edge["arrowheads"] = "none"
+        elif arrow_val in ("both", "bidirectional") and not edge.get("arrowheads"):
+            edge["arrowheads"] = "both"
+        elif arrow_val in ("end", "triangle", "thin-triangle", "halved-triangle") and not edge.get("arrowheads"):
+            edge["arrowheads"] = "end"
+
+
+def _build_export_edge_style_attributes(edge: dict[str, Any]) -> dict[str, Any]:
+    """Build Advanced Canvas edge styleAttributes dict from SemPKM edge fields."""
+    sa: dict[str, Any] = {}
+    if isinstance(edge.get("styleAttributes"), dict):
+        sa.update(copy.deepcopy(edge["styleAttributes"]))
+    routing = str(edge.get("routing") or "").strip().lower()
+    if routing:
+        sa["path"] = routing
+    arrowheads = str(edge.get("arrowheads") or "").strip().lower()
+    if arrowheads:
+        if "arrow" not in sa or sa["arrow"] in ("none", "end", "both"):
+            sa["arrow"] = arrowheads
+    return sa
+
+
 def canvas_document_to_jsoncanvas(
     document: dict[str, Any] | None,
     *,
@@ -231,6 +465,17 @@ def canvas_document_to_jsoncanvas(
         if norm_frame_color:
             jc_group["color"] = norm_frame_color
 
+        if isinstance(frame.get("zIndex"), (int, float)) and not isinstance(frame.get("zIndex"), bool) and frame.get("zIndex") != 0:
+            jc_group["zIndex"] = int(frame["zIndex"])
+        if frame.get("locked"):
+            jc_group["locked"] = True
+        if frame.get("collapsed"):
+            jc_group["collapsed"] = True
+
+        frame_sa = _build_export_node_style_attributes(frame)
+        if frame_sa:
+            jc_group["styleAttributes"] = frame_sa
+
         frame_meta: dict[str, Any] = {}
         for key in _FRAME_SEMPKM_KEYS:
             if frame.get(key) is not None:
@@ -238,6 +483,7 @@ def canvas_document_to_jsoncanvas(
         if frame_meta:
             jc_group["sempkm"] = frame_meta
 
+        _preserve_unknown_keys(frame, jc_group, _INTERNAL_FRAME_KEYS)
         jc_nodes.append(jc_group)
 
     # 2. Nodes -> JSON Canvas 1.0 text / file / link nodes with lossless sempkm metadata
@@ -277,6 +523,17 @@ def canvas_document_to_jsoncanvas(
         if norm_color:
             jc_node["color"] = norm_color
 
+        if isinstance(node.get("zIndex"), (int, float)) and not isinstance(node.get("zIndex"), bool) and node.get("zIndex") != 0:
+            jc_node["zIndex"] = int(node["zIndex"])
+        if node.get("locked"):
+            jc_node["locked"] = True
+        if node.get("collapsed"):
+            jc_node["collapsed"] = True
+
+        node_sa = _build_export_node_style_attributes(node)
+        if node_sa:
+            jc_node["styleAttributes"] = node_sa
+
         sempkm_meta: dict[str, Any] = {}
         if title:
             sempkm_meta["title"] = title
@@ -288,6 +545,7 @@ def canvas_document_to_jsoncanvas(
         if sempkm_meta:
             jc_node["sempkm"] = sempkm_meta
 
+        _preserve_unknown_keys(node, jc_node, _INTERNAL_NODE_KEYS)
         jc_nodes.append(jc_node)
 
     # 3. Edges -> JSON Canvas 1.0 edges with lossless sempkm metadata
@@ -320,6 +578,10 @@ def canvas_document_to_jsoncanvas(
         if edge.get("label"):
             jc_edge["label"] = str(edge["label"])
 
+        edge_sa = _build_export_edge_style_attributes(edge)
+        if edge_sa:
+            jc_edge["styleAttributes"] = edge_sa
+
         edge_meta: dict[str, Any] = {}
         for key in _EDGE_SEMPKM_KEYS:
             if key in edge and edge[key] is not None:
@@ -327,12 +589,16 @@ def canvas_document_to_jsoncanvas(
         if edge_meta:
             jc_edge["sempkm"] = edge_meta
 
+        _preserve_unknown_keys(edge, jc_edge, _INTERNAL_EDGE_KEYS)
         jc_edges.append(jc_edge)
 
     result: dict[str, Any] = {
         "nodes": jc_nodes,
         "edges": jc_edges,
     }
+
+    if isinstance(doc.get("metadata"), dict):
+        result["metadata"] = copy.deepcopy(doc["metadata"])
 
     doc_meta: dict[str, Any] = {}
     if name:
@@ -344,6 +610,7 @@ def canvas_document_to_jsoncanvas(
     if doc_meta:
         result["sempkm"] = doc_meta
 
+    _preserve_unknown_keys(doc, result, _INTERNAL_DOC_KEYS)
     return result
 
 
@@ -412,9 +679,11 @@ def jsoncanvas_to_canvas_document(
             }
             if raw.get("color"):
                 frame["color"] = str(raw["color"])
-            for key in ("queryConfig", "assertConfig", "collapsed"):
+            for key in ("queryConfig", "assertConfig", "collapsed", "expandedHeight", "parentFrameId", "zIndex", "locked"):
                 if sempkm_meta.get(key) is not None:
                     frame[key] = sempkm_meta[key]
+            _apply_import_node_style_attributes(raw, frame)
+            _preserve_unknown_keys(raw, frame, _KNOWN_JC_NODE_KEYS)
             frames.append(frame)
             continue
 
@@ -427,7 +696,6 @@ def jsoncanvas_to_canvas_document(
         url_val = str(raw.get("url") or sempkm_meta.get("url") or "").strip()
 
         if raw_type == "file":
-            is_img = _is_image_path(file_path)
             derived_title = _derive_file_title(file_path, subpath)
             parsed_title = derived_title
             if subpath:
@@ -469,7 +737,7 @@ def jsoncanvas_to_canvas_document(
             if "color" not in node and raw.get("color"):
                 node["color"] = str(raw["color"])
         else:
-            # Plain JSON Canvas card -> Ephemeral Draft / file / image / link / restored special node
+            # Plain JSON Canvas card -> Ephemeral Draft / file / image / link / shape / restored special node
             storage = str(sempkm_meta.get("storage") or "ephemeral")
             if sempkm_meta.get("nodeType"):
                 node_type = str(sempkm_meta["nodeType"])
@@ -514,6 +782,8 @@ def jsoncanvas_to_canvas_document(
                 if key in sempkm_meta and sempkm_meta[key] is not None:
                     node[key] = sempkm_meta[key]
 
+        _apply_import_node_style_attributes(raw, node)
+        _preserve_unknown_keys(raw, node, _KNOWN_JC_NODE_KEYS)
         nodes.append(node)
 
     nodes_by_id = {n["id"]: n for n in nodes}
@@ -555,6 +825,9 @@ def jsoncanvas_to_canvas_document(
             if key in edge_meta and edge_meta[key] is not None:
                 edge[key] = edge_meta[key]
 
+        _apply_import_edge_style_attributes(raw_edge, edge)
+        _preserve_unknown_keys(raw_edge, edge, _KNOWN_JC_EDGE_KEYS)
+
         # Ensure non-RDF / draft / plain JSON Canvas edges do NOT masquerade as asserted RDF triples
         if not edge.get("edgeKind"):
             src_node = nodes_by_id.get(src)
@@ -570,6 +843,7 @@ def jsoncanvas_to_canvas_document(
             has_rdf_triple = bool(edge.get("predicate")) or bool(edge.get("inferred")) or bool(edge.get("mirrored"))
             if not (both_rdf and has_rdf_triple) and not edge.get("wikilink"):
                 edge["edgeKind"] = "annotation"
+                edge.setdefault("predicate", None)
 
         edges.append(edge)
 
@@ -588,6 +862,9 @@ def jsoncanvas_to_canvas_document(
     }
     if frames:
         document["frames"] = frames
+    if isinstance(json_canvas.get("metadata"), dict):
+        document["metadata"] = copy.deepcopy(json_canvas["metadata"])
+    _preserve_unknown_keys(json_canvas, document, _KNOWN_JC_TOP_KEYS)
 
     stats = {
         "node_count": len(nodes),

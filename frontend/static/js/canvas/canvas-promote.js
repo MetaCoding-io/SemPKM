@@ -138,17 +138,21 @@
    */
   function openPredicatePicker(state, sourceNode, targetNode, screenX, screenY, callbacks) {
     var cb = callbacks || {};
+    var edgeToUpgrade = cb.edgeToUpgrade || null;
+    var hintLabel = String(cb.label !== undefined ? cb.label : (edgeToUpgrade && edgeToUpgrade.label ? edgeToUpgrade.label : '')).trim();
     dismissActivePopover();
     if (!state || !sourceNode || !targetNode) return null;
 
     var popover = document.createElement('div');
     popover.className = 'spatial-popover spatial-predicate-popover';
     popover.setAttribute('role', 'dialog');
-    popover.setAttribute('aria-label', 'Choose Relationship Predicate');
+    popover.setAttribute('aria-label', edgeToUpgrade ? 'Upgrade annotation arrow to RDF relationship' : 'Choose Relationship Predicate');
 
     popover.innerHTML = [
       '<div class="spatial-popover-header">',
-        '<span class="spatial-popover-title">Connect: ', escapeHtml(sourceNode.title || sourceNode.id), ' \u2192 ', escapeHtml(targetNode.title || targetNode.id), '</span>',
+        '<span class="spatial-popover-title">',
+        edgeToUpgrade ? 'Upgrade Arrow: ' : 'Connect: ',
+        escapeHtml(sourceNode.title || sourceNode.id), ' \u2192 ', escapeHtml(targetNode.title || targetNode.id), '</span>',
         '<button type="button" class="spatial-popover-close" aria-label="Close">', SVG_X, '</button>',
       '</div>',
       '<div class="spatial-popover-search-wrap">',
@@ -223,31 +227,44 @@
         .then(function (data) {
           var eventIri = extractEventIri(data);
           if (!Array.isArray(state.edges)) state.edges = [];
-          var edgeId = 'edge_' + sourceNode.id + '->' + targetNode.id + ':' + item.predicate;
-          var existing = null;
-          for (var i = 0; i < state.edges.length; i++) {
-            var e = state.edges[i];
-            if (e.source === sourceNode.id && e.target === targetNode.id && e.predicate === item.predicate) {
-              existing = e;
-              break;
+          var edgeObj;
+          if (edgeToUpgrade) {
+            edgeToUpgrade.edgeKind = 'rdf-asserted';
+            edgeToUpgrade.predicate = item.predicate;
+            edgeToUpgrade.label = item.label || item.qname || item.predicate;
+            edgeToUpgrade.sourceIri = sourceNode.uri || sourceNode.id;
+            edgeToUpgrade.targetIri = targetNode.uri || targetNode.id;
+            if (eventIri) edgeToUpgrade.createdEventIri = eventIri;
+            edgeObj = edgeToUpgrade;
+          } else {
+            var edgeId = 'edge_' + sourceNode.id + '->' + targetNode.id + ':' + item.predicate;
+            var existing = null;
+            for (var i = 0; i < state.edges.length; i++) {
+              var e = state.edges[i];
+              if (e.source === sourceNode.id && e.target === targetNode.id && e.predicate === item.predicate) {
+                existing = e;
+                break;
+              }
+            }
+            edgeObj = existing || {
+              id: edgeId,
+              source: sourceNode.id,
+              target: targetNode.id,
+              predicate: item.predicate,
+              label: item.label || item.qname || item.predicate,
+              edgeKind: 'rdf-asserted',
+            };
+            if (eventIri) {
+              edgeObj.createdEventIri = eventIri;
+            }
+            if (!existing) {
+              state.edges.push(edgeObj);
             }
           }
-          var edgeObj = existing || {
-            id: edgeId,
-            source: sourceNode.id,
-            target: targetNode.id,
-            predicate: item.predicate,
-            label: item.label || item.qname || item.predicate,
-            edgeKind: 'rdf-asserted',
-          };
-          if (eventIri) {
-            edgeObj.createdEventIri = eventIri;
-          }
-          if (!existing) {
-            state.edges.push(edgeObj);
-          }
           close();
-          if (typeof cb.onEdgeCreated === 'function') {
+          if (edgeToUpgrade && typeof cb.onEdgeUpgraded === 'function') {
+            cb.onEdgeUpgraded(edgeObj, { eventIri: eventIri, response: data });
+          } else if (typeof cb.onEdgeCreated === 'function') {
             cb.onEdgeCreated(edgeObj, { eventIri: eventIri, response: data });
           }
           return edgeObj;
@@ -302,6 +319,9 @@
 
     var url = '/api/canvas/suggest-predicates?source_iri=' + encodeURIComponent(sourceNode.id)
       + '&target_iri=' + encodeURIComponent(targetNode.id);
+    if (hintLabel) {
+      url += '&label=' + encodeURIComponent(hintLabel);
+    }
 
     getApiFetch()(url, { silent: true })
       .then(function (r) { return r && r.ok ? r.json() : null; })
@@ -309,7 +329,17 @@
       .then(function (data) {
         var preds = (data && Array.isArray(data.predicates) && data.predicates.length > 0)
           ? data.predicates
-          : FALLBACK_PREDICATES;
+          : FALLBACK_PREDICATES.slice();
+        if (hintLabel && (!data || !Array.isArray(data.predicates) || data.predicates.length === 0)) {
+          var hl = hintLabel.toLowerCase();
+          preds.sort(function (a, b) {
+            var al = String(a.label || a.qname || '').toLowerCase();
+            var bl = String(b.label || b.qname || '').toLowerCase();
+            var am = al === hl ? 0 : (al.indexOf(hl) !== -1 || hl.indexOf(al) !== -1 ? 1 : 2);
+            var bm = bl === hl ? 0 : (bl.indexOf(hl) !== -1 || hl.indexOf(bl) !== -1 ? 1 : 2);
+            return am - bm;
+          });
+        }
         allPredicates = preds;
         filtered = preds.slice();
         activeIndex = 0;
@@ -700,6 +730,7 @@
       body: JSON.stringify({
         title: draftNode.title || '',
         markdown: draftNode.markdown || '',
+        shape: draftNode.shape || null,
         connectedRdfIris: connectedRdfIris,
         targetFrame: targetFramePayload,
       }),

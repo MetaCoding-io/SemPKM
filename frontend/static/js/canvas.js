@@ -26,6 +26,7 @@
     '/js/canvas/canvas-convo.js',
     '/js/canvas/canvas-interop.js',
     '/js/canvas/canvas-craft.js',
+    '/js/canvas/canvas-vocab.js',
     '/js/canvas/canvas-engine.js',
   ];
 
@@ -314,6 +315,25 @@
     hideEdgeOnCanvas: function (edgeIdOrObj, el) { var i = _resolveInstance(el); return i && i.hideEdgeOnCanvas ? i.hideEdgeOnCanvas(edgeIdOrObj) : false; },
     deleteEdgeFromGraph: function (edgeIdOrObj, el) { var i = _resolveInstance(el); return i && i.deleteEdgeFromGraph ? i.deleteEdgeFromGraph(edgeIdOrObj) : Promise.resolve(false); },
     getCullingStats: function (el) { var i = _resolveInstance(el); return i && i.getCullingStats ? i.getCullingStats() : null; },
+    // Pillar B Vocabulary, Annotation Arrows, Proto-Types, Mermaid & Export APIs
+    createShape: function (opts, el) { var i = _resolveInstance(el); return i && i.createShape ? i.createShape(opts) : null; },
+    createTextNode: function (opts, el) { var i = _resolveInstance(el); return i && i.createTextNode ? i.createTextNode(opts) : null; },
+    createLinkNode: function (opts, el) { var i = _resolveInstance(el); return i && i.createLinkNode ? i.createLinkNode(opts) : null; },
+    createFileNode: function (opts, el) { var i = _resolveInstance(el); return i && i.createFileNode ? i.createFileNode(opts) : null; },
+    createImageNode: function (opts, el) { var i = _resolveInstance(el); return i && i.createImageNode ? i.createImageNode(opts) : null; },
+    pasteMermaid: function (text, opts, el) { var i = _resolveInstance(el); return i && i.pasteMermaid ? i.pasteMermaid(text, opts) : null; },
+    parseMermaid: function (text) {
+      var v = typeof window !== 'undefined' ? window.SemPKMCanvasVocab : null;
+      return v && v.parseMermaidFlowchart ? v.parseMermaidFlowchart(text) : null;
+    },
+    exportSvg: function (opts, el) { var i = _resolveInstance(el); return i && i.exportSvg ? i.exportSvg(opts) : ''; },
+    exportPng: function (opts, el) { var i = _resolveInstance(el); return i && i.exportPng ? i.exportPng(opts) : Promise.resolve(false); },
+    copyAsPng: function (opts, el) { var i = _resolveInstance(el); return i && i.copyAsPng ? i.copyAsPng(opts) : Promise.resolve(false); },
+    getProtoShapes: function (el) { var i = _resolveInstance(el); return i && i.getProtoShapes ? i.getProtoShapes() : Promise.resolve([]); },
+    upgradeAnnotationEdge: function (edgeId, screenX, screenY, el) {
+      var i = _resolveInstance(el);
+      return i && i.upgradeAnnotationEdge ? i.upgradeAnnotationEdge(edgeId, screenX, screenY) : false;
+    },
     getActiveInstance: function () { return _resolveInstance(); },
     _getInstances: function () { return _instances; },
   };

@@ -141,18 +141,29 @@
     }
   }
 
+  function getVocabMod() {
+    return (root && root.SemPKMCanvasVocab)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.vocab)
+      || null;
+  }
+
   function isSafeMediaUrl(url) {
     if (!url || typeof url !== 'string') return false;
     var trimmed = url.trim();
     return /^https?:\/\//i.test(trimmed)
       || trimmed.indexOf('/') === 0
-      || /^data:image\/(?:png|jpeg|jpg|gif|webp|avif);base64,/i.test(trimmed);
+      || /^data:image\/(?:png|jpeg|jpg|gif|webp|avif|svg\+xml);base64,/i.test(trimmed);
   }
 
   function renderRichNodeMediaHtml(state, node) {
     var mediaParts = [];
-    if (node.nodeType === 'image' || (node.imageSrc && !node.uri)) {
-      var imgSrc = String(node.imageSrc || node.file || '').trim();
+    var vocabMod = getVocabMod();
+    var attachmentHref = node.attachmentId
+      ? ('/api/canvas/attachments/' + encodeURIComponent(String(node.attachmentId)))
+      : '';
+
+    if (node.nodeType === 'image' || ((node.imageSrc || (node.mimeType && String(node.mimeType).indexOf('image/') === 0)) && !node.uri)) {
+      var imgSrc = String(node.imageSrc || attachmentHref || node.file || '').trim();
       if (isSafeMediaUrl(imgSrc)) {
         mediaParts.push(
           '<div class="spatial-node-image-wrap"><img class="spatial-node-image" src="',
@@ -164,18 +175,58 @@
       } else if (imgSrc) {
         mediaParts.push('<div class="spatial-node-file-pill">', escapeHtml(imgSrc), '</div>');
       }
-    } else if (node.nodeType === 'file' && node.file) {
-      var label = String(node.file) + (node.subpath ? String(node.subpath) : '');
-      mediaParts.push('<div class="spatial-node-file-pill">', escapeHtml(label), '</div>');
+    } else if (node.nodeType === 'file' && (node.file || node.attachmentId || node.url)) {
+      var rawFileLabel = (node.attachmentId && node.title)
+        ? String(node.title)
+        : String(node.file || node.title || 'Attachment');
+      var label = rawFileLabel + (node.subpath ? String(node.subpath) : '');
+      var mime = node.mimeType ? String(node.mimeType) : '';
+      var isPdf = mime === 'application/pdf' || /\.pdf$/i.test(label);
+      var sizeLabel = (vocabMod && typeof vocabMod.formatBytes === 'function' && node.fileSize)
+        ? vocabMod.formatBytes(node.fileSize)
+        : '';
+      var metaBits = [];
+      if (mime) metaBits.push(mime);
+      if (sizeLabel) metaBits.push(sizeLabel);
+      var openUrl = '';
+      if (attachmentHref && isSafeMediaUrl(attachmentHref)) openUrl = attachmentHref;
+      else if (node.url && isSafeMediaUrl(node.url)) openUrl = String(node.url).trim();
+      mediaParts.push('<div class="spatial-node-file-card">');
+      mediaParts.push('<div class="spatial-node-file-head">');
+      mediaParts.push('<span class="spatial-node-file-icon" aria-hidden="true">', isPdf ? 'PDF' : 'FILE', '</span>');
+      mediaParts.push('<span class="spatial-node-file-name">', escapeHtml(label), '</span>');
+      mediaParts.push('</div>');
+      if (metaBits.length > 0 || openUrl) {
+        mediaParts.push('<div class="spatial-node-file-meta">');
+        if (metaBits.length > 0) {
+          mediaParts.push('<span class="spatial-node-file-pill">', escapeHtml(metaBits.join(' · ')), '</span>');
+        }
+        if (openUrl) {
+          mediaParts.push(
+            '<a class="spatial-node-file-open" href="',
+            escapeHtml(openUrl),
+            '" target="_blank" rel="noopener noreferrer">Open</a>'
+          );
+        }
+        mediaParts.push('</div>');
+      }
+      mediaParts.push('</div>');
     } else if (node.nodeType === 'link' && node.url) {
       var safeLink = String(node.url).trim();
-      if (/^https?:\/\//i.test(safeLink)) {
+      var host = (vocabMod && typeof vocabMod.deriveHostname === 'function')
+        ? vocabMod.deriveHostname(safeLink)
+        : '';
+      if (/^https?:\/\//i.test(safeLink) || safeLink.indexOf('/') === 0) {
+        mediaParts.push('<div class="spatial-node-link-card">');
+        if (host) {
+          mediaParts.push('<span class="spatial-node-link-host">', escapeHtml(host), '</span>');
+        }
         mediaParts.push(
           '<div class="spatial-node-link-pill"><a href="',
           escapeHtml(safeLink),
           '" target="_blank" rel="noopener noreferrer">',
           escapeHtml(safeLink),
-          '</a></div>'
+          '</a></div></div>'
         );
       } else {
         mediaParts.push('<div class="spatial-node-file-pill">', escapeHtml(safeLink), '</div>');
@@ -183,8 +234,7 @@
     }
     var mdHtml = renderMarkdown(state, node.markdown || '');
     if (node.nodeType === 'link' && node.url && mediaParts.length > 0 && mdHtml && mdHtml.indexOf(node.url) !== -1) {
-      // Avoid duplicating URL if markdown already renders it cleanly
-      return mdHtml;
+      return mediaParts.join('');
     }
     return mediaParts.join('') + mdHtml;
   }
@@ -213,6 +263,8 @@
     if (node.nodeType === 'ai-convo') return 'ai-convo';
     if (node.nodeType === 'portal') return 'portal';
     if (node.nodeType === 'htmx-embed') return 'htmx-embed';
+    if (node.nodeType === 'shape') return 'shape';
+    if (node.nodeType === 'text') return 'text';
     return 'standard';
   }
 
@@ -791,11 +843,235 @@
     return article;
   }
 
+  function createShapeElement(state, node) {
+    var article = document.createElement('article');
+    article.className = 'spatial-node spatial-node-ephemeral spatial-node-shape';
+    article.dataset.nodeId = node.id;
+    article.dataset.renderKind = 'shape';
+    article.dataset.nodeType = 'shape';
+    article.dataset.shape = (node.shape || 'rounded');
+
+    article.innerHTML = [
+      '<div class="spatial-shape-svg-host" aria-hidden="true"></div>',
+      '<div class="spatial-shape-hover-bar">',
+        '<span class="spatial-shape-kind-badge"></span>',
+        '<button class="spatial-node-edit" type="button" title="Edit text" aria-label="Edit text">', SVG_PENCIL, '</button>',
+        '<button class="spatial-node-promote" type="button" title="Promote shape to RDF Store">↑ Promote</button>',
+        '<button class="spatial-node-delete" type="button" title="Remove shape" aria-label="Remove shape">', SVG_X, '</button>',
+      '</div>',
+      '<div class="spatial-shape-content">',
+        '<div class="spatial-shape-text-block">',
+          '<div class="spatial-node-title spatial-shape-title" role="button" tabindex="0"></div>',
+          '<div class="spatial-node-markdown spatial-shape-markdown"></div>',
+        '</div>',
+        '<div class="spatial-node-editor-wrap" style="display:none">',
+          '<input type="text" class="spatial-node-title-editor" placeholder="Shape label…" />',
+          '<textarea class="spatial-node-editor" rows="3" placeholder="Optional notes…"></textarea>',
+          '<div class="spatial-node-editor-footer">',
+            '<span class="spatial-node-editor-hint">⌘/Ctrl+Enter Save</span>',
+            '<div class="spatial-node-editor-actions">',
+              '<button type="button" class="spatial-node-editor-cancel">Cancel</button>',
+              '<button type="button" class="spatial-node-editor-save">Save</button>',
+            '</div>',
+          '</div>',
+        '</div>',
+      '</div>',
+      '<div class="spatial-port spatial-port-top" data-port="top" title="Drag to connect"></div>',
+      '<div class="spatial-port spatial-port-right" data-port="right" title="Drag to connect"></div>',
+      '<div class="spatial-port spatial-port-bottom" data-port="bottom" title="Drag to connect"></div>',
+      '<div class="spatial-port spatial-port-left" data-port="left" title="Drag to connect"></div>',
+      '<div class="spatial-node-resize-handle"></div>',
+      '<div class="spatial-node-resize-handle-right"></div>',
+      '<div class="spatial-node-resize-handle-bottom"></div>',
+    ].join('');
+
+    return article;
+  }
+
+  function updateShapeElement(state, article, node, opts) {
+    var vocabMod = getVocabMod();
+    var shapeName = (vocabMod && typeof vocabMod.normalizeShapeName === 'function')
+      ? vocabMod.normalizeShapeName(node.shape)
+      : (node.shape || 'rounded');
+    var width = Number(node.width) || 192;
+    var height = Number(node.height) || 96;
+    var isSelected = state.selectedNodeId === node.id;
+    var isMultiSelected = !!(state.selectedNodeIds && state.selectedNodeIds.has(node.id));
+    var isEditing = state.editingNodeId === node.id && !node.showProperties;
+    var isBranchHidden = !!(opts && opts.hiddenIds && opts.hiddenIds.has(node.id));
+    var styleObj = (node.style && typeof node.style === 'object') ? node.style : {};
+
+    article.style.transform = 'translate3d(' + node.x + 'px, ' + node.y + 'px, 0)';
+    article.style.width = width + 'px';
+    article.style.height = height + 'px';
+
+    article.classList.toggle('spatial-node-selected', isSelected);
+    article.classList.toggle('is-multi-selected', isMultiSelected);
+    article.classList.toggle('is-editing', isEditing);
+    article.classList.toggle('is-branch-hidden', isBranchHidden);
+    if (article.setAttribute) {
+      article.setAttribute('data-storage', 'ephemeral');
+      article.setAttribute('data-node-type', 'shape');
+      article.setAttribute('data-shape', shapeName);
+    }
+
+    applyNodeColorStyling(article, node, opts && opts.deps);
+    applyCraftNodeState(article, node);
+
+    var svgHost = article.querySelector('.spatial-shape-svg-host');
+    if (svgHost) {
+      var resolvedStroke = styleObj.border || resolveNodeColorCss(node.color, opts && opts.deps) || '';
+      var fillVal = styleObj.fill || '';
+      var borderStyle = styleObj.borderStyle || '';
+      var svgSig = shapeName + '|' + width + '|' + height + '|' + fillVal + '|' + resolvedStroke + '|' + borderStyle;
+      if (article._renderedShapeSig !== svgSig) {
+        if (vocabMod && typeof vocabMod.buildShapeSvgMarkup === 'function') {
+          svgHost.innerHTML = vocabMod.buildShapeSvgMarkup(shapeName, width, height, {
+            fill: fillVal || undefined,
+            border: resolvedStroke || undefined,
+            borderStyle: borderStyle || undefined,
+          });
+        }
+        article._renderedShapeSig = svgSig;
+      }
+    }
+
+    var badge = article.querySelector('.spatial-shape-kind-badge');
+    if (badge && badge.textContent !== shapeName) {
+      badge.textContent = shapeName;
+    }
+
+    var contentEl = article.querySelector('.spatial-shape-content');
+    if (contentEl) {
+      contentEl.style.textAlign = styleObj.textAlign || 'center';
+      if (styleObj.textColor) contentEl.style.color = styleObj.textColor;
+      else contentEl.style.color = '';
+      if (styleObj.fontSize) contentEl.style.fontSize = Number(styleObj.fontSize) + 'px';
+      else contentEl.style.fontSize = '';
+    }
+
+    var textBlock = article.querySelector('.spatial-shape-text-block');
+    var titleEl = article.querySelector('.spatial-shape-title');
+    if (titleEl) {
+      var titleText = node.title || '';
+      if (titleEl.textContent !== titleText) titleEl.textContent = titleText;
+      titleEl.style.display = titleText ? '' : 'none';
+    }
+    var mdEl = article.querySelector('.spatial-shape-markdown');
+    if (mdEl) {
+      var mdSig = (node.markdown || '') + '||' + (state._wikiMapVersion || 0);
+      if (article._renderedMdSig !== mdSig) {
+        mdEl.innerHTML = node.markdown ? renderMarkdown(state, node.markdown) : '';
+        enhanceRenderedLinks(state, mdEl);
+        article._renderedMdSig = mdSig;
+      }
+      mdEl.style.display = (node.markdown && !isEditing) ? '' : 'none';
+    }
+    if (textBlock) textBlock.style.display = isEditing ? 'none' : '';
+
+    var editorWrap = article.querySelector('.spatial-node-editor-wrap');
+    if (editorWrap) editorWrap.style.display = isEditing ? '' : 'none';
+  }
+
+  function createTextElement(state, node) {
+    var article = document.createElement('article');
+    article.className = 'spatial-node spatial-node-ephemeral spatial-node-text';
+    article.dataset.nodeId = node.id;
+    article.dataset.renderKind = 'text';
+    article.dataset.nodeType = 'text';
+
+    article.innerHTML = [
+      '<div class="spatial-text-hover-bar">',
+        '<button class="spatial-node-edit" type="button" title="Edit text" aria-label="Edit text">', SVG_PENCIL, '</button>',
+        '<button class="spatial-node-promote" type="button" title="Promote text to RDF Store">↑ Promote</button>',
+        '<button class="spatial-node-delete" type="button" title="Remove text" aria-label="Remove text">', SVG_X, '</button>',
+      '</div>',
+      '<div class="spatial-text-body">',
+        '<div class="spatial-node-title spatial-text-title" role="button" tabindex="0"></div>',
+        '<div class="spatial-node-markdown spatial-text-markdown"></div>',
+        '<div class="spatial-node-editor-wrap" style="display:none">',
+          '<input type="text" class="spatial-node-title-editor" placeholder="Heading (optional)…" />',
+          '<textarea class="spatial-node-editor" rows="3" placeholder="Write freeform text…"></textarea>',
+          '<div class="spatial-node-editor-footer">',
+            '<span class="spatial-node-editor-hint">⌘/Ctrl+Enter Save</span>',
+            '<div class="spatial-node-editor-actions">',
+              '<button type="button" class="spatial-node-editor-cancel">Cancel</button>',
+              '<button type="button" class="spatial-node-editor-save">Save</button>',
+            '</div>',
+          '</div>',
+        '</div>',
+      '</div>',
+      '<div class="spatial-port spatial-port-top" data-port="top" title="Drag to connect"></div>',
+      '<div class="spatial-port spatial-port-right" data-port="right" title="Drag to connect"></div>',
+      '<div class="spatial-port spatial-port-bottom" data-port="bottom" title="Drag to connect"></div>',
+      '<div class="spatial-port spatial-port-left" data-port="left" title="Drag to connect"></div>',
+      '<div class="spatial-node-resize-handle"></div>',
+      '<div class="spatial-node-resize-handle-right"></div>',
+      '<div class="spatial-node-resize-handle-bottom"></div>',
+    ].join('');
+
+    return article;
+  }
+
+  function updateTextElement(state, article, node, opts) {
+    var isSelected = state.selectedNodeId === node.id;
+    var isMultiSelected = !!(state.selectedNodeIds && state.selectedNodeIds.has(node.id));
+    var isEditing = state.editingNodeId === node.id && !node.showProperties;
+    var isBranchHidden = !!(opts && opts.hiddenIds && opts.hiddenIds.has(node.id));
+    var styleObj = (node.style && typeof node.style === 'object') ? node.style : {};
+
+    article.style.transform = 'translate3d(' + node.x + 'px, ' + node.y + 'px, 0)';
+    article.style.width = (node.width !== undefined ? node.width : 220) + 'px';
+    article.style.height = (node.height !== undefined ? node.height + 'px' : '');
+
+    article.classList.toggle('spatial-node-selected', isSelected);
+    article.classList.toggle('is-multi-selected', isMultiSelected);
+    article.classList.toggle('is-editing', isEditing);
+    article.classList.toggle('is-branch-hidden', isBranchHidden);
+    if (article.setAttribute) {
+      article.setAttribute('data-storage', 'ephemeral');
+      article.setAttribute('data-node-type', 'text');
+    }
+
+    applyNodeColorStyling(article, node, opts && opts.deps);
+    applyCraftNodeState(article, node);
+
+    var textBody = article.querySelector('.spatial-text-body');
+    if (textBody) {
+      textBody.style.textAlign = styleObj.textAlign || '';
+      textBody.style.color = styleObj.textColor || '';
+      textBody.style.fontSize = styleObj.fontSize ? (Number(styleObj.fontSize) + 'px') : '';
+    }
+
+    var titleEl = article.querySelector('.spatial-text-title');
+    if (titleEl) {
+      var hasSeparateBody = !!(node.markdown && node.markdown.trim());
+      var displayTitle = node.title || (!hasSeparateBody ? 'Text' : '');
+      if (titleEl.textContent !== displayTitle) titleEl.textContent = displayTitle;
+      titleEl.style.display = (!isEditing && displayTitle) ? '' : 'none';
+    }
+    var mdEl = article.querySelector('.spatial-text-markdown');
+    if (mdEl) {
+      var mdSig = (node.markdown || '') + '||' + (state._wikiMapVersion || 0);
+      if (article._renderedMdSig !== mdSig) {
+        mdEl.innerHTML = node.markdown ? renderMarkdown(state, node.markdown) : '';
+        enhanceRenderedLinks(state, mdEl);
+        article._renderedMdSig = mdSig;
+      }
+      mdEl.style.display = (!isEditing && node.markdown) ? '' : 'none';
+    }
+
+    var editorWrap = article.querySelector('.spatial-node-editor-wrap');
+    if (editorWrap) editorWrap.style.display = isEditing ? '' : 'none';
+  }
+
   function createNodeElement(state, node) {
     var kind = getNodeRenderKind(node);
     if (kind === 'ai-convo') return createAiConvoElement(state, node);
     if (kind === 'portal') return createPortalElement(state, node);
     if (kind === 'htmx-embed') return createHtmxEmbedElement(state, node);
+    if (kind === 'shape') return createShapeElement(state, node);
+    if (kind === 'text') return createTextElement(state, node);
 
     var article = document.createElement('article');
     article.className = 'spatial-node';
@@ -1085,6 +1361,14 @@
       updateHtmxEmbedElement(state, article, node, opts);
       return;
     }
+    if (kind === 'shape') {
+      updateShapeElement(state, article, node, opts);
+      return;
+    }
+    if (kind === 'text') {
+      updateTextElement(state, article, node, opts);
+      return;
+    }
 
     var isEphemeral = node.storage === 'ephemeral';
     var isSticky = isEphemeral && node.nodeType === 'sticky';
@@ -1288,6 +1572,9 @@
         + '||' + (node.subpath || '')
         + '||' + (node.url || '')
         + '||' + (node.imageSrc || '')
+        + '||' + (node.mimeType || '')
+        + '||' + (node.attachmentId || '')
+        + '||' + (node.fileSize || 0)
         + '||' + (state._wikiMapVersion || 0);
       if (article._renderedMdSig !== mdSig) {
         mdEl.innerHTML = renderRichNodeMediaHtml(state, node);
@@ -1387,6 +1674,23 @@
     if (!el) return;
     if (width !== undefined) el.style.width = width + 'px';
     if (height !== undefined) el.style.height = height + 'px';
+    if (el.dataset && el.dataset.renderKind === 'shape' && state && typeof state.getNode === 'function') {
+      var node = state.getNode(nodeId);
+      var svgHost = el.querySelector('.spatial-shape-svg-host');
+      var vocabMod = getVocabMod();
+      if (node && svgHost && vocabMod && typeof vocabMod.buildShapeSvgMarkup === 'function') {
+        var styleObj = (node.style && typeof node.style === 'object') ? node.style : {};
+        var shapeName = vocabMod.normalizeShapeName(node.shape);
+        var w = width !== undefined ? width : (Number(node.width) || 192);
+        var h = height !== undefined ? height : (Number(node.height) || 96);
+        svgHost.innerHTML = vocabMod.buildShapeSvgMarkup(shapeName, w, h, {
+          fill: styleObj.fill || undefined,
+          border: styleObj.border || resolveNodeColorCss(node.color, null) || undefined,
+          borderStyle: styleObj.borderStyle || undefined,
+        });
+        el._renderedShapeSig = '';
+      }
+    }
   }
 
   /**

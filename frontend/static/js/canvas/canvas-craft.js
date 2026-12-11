@@ -362,6 +362,20 @@
         }
         return pastedFromSig;
       }
+      var vocabMod = root.SemPKMCanvasVocab || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.vocab);
+      if (vocabMod && typeof vocabMod.isMermaidDiagramText === 'function' && vocabMod.isMermaidDiagramText(o.text)) {
+        var mResult = vocabMod.importMermaidToCanvas(state, o.text, {
+          originX: worldPos.x,
+          originY: worldPos.y,
+          stateMod: stateMod,
+        });
+        if (mResult && mResult.nodes && mResult.nodes.length > 0) {
+          if (ctx && typeof ctx.commitMutation === 'function') {
+            ctx.commitMutation('Imported Mermaid diagram (' + mResult.nodes.length + ' shapes)');
+          }
+          return mResult.nodes;
+        }
+      }
       var textNode = createNodeFromPastedText(state, stateMod, o.text, worldPos, ctx);
       return textNode ? [textNode] : [];
     }
@@ -1255,6 +1269,11 @@
       var edge = targetInfo.edge;
       var curRouting = edge.routing || 'straight';
       var curArrow = edge.arrowheads || (edge.fromEnd === 'arrow' ? 'both' : (edge.toEnd === 'none' ? 'none' : 'end'));
+      var edgesMod = root.SemPKMCanvasEdges || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.edges);
+      if (edgesMod && typeof edgesMod.canUpgradeAnnotationEdge === 'function' && edgesMod.canUpgradeAnnotationEdge(state, edge, stateMod)) {
+        items.push({ id: 'edge-upgrade', label: '↑ Upgrade to Relationship…' });
+        items.push({ divider: true });
+      }
       items.push(
         { id: 'edge-label', label: 'Edit Label', hint: 'Double-click' },
         { divider: true },
@@ -1294,6 +1313,9 @@
         { divider: true },
         { id: 'node-lock', label: node.locked ? 'Unlock Card' : 'Lock Card' }
       );
+      if (node.nodeType === 'shape') {
+        items.push({ id: 'node-shape-cycle', label: 'Next Shape (' + (node.shape || 'rounded') + ')' });
+      }
       if (multiCount >= 2) {
         items.push(
           { id: 'group-create', label: 'Group Selection', hint: 'Ctrl+G' },
@@ -1334,8 +1356,11 @@
       items.push(
         { id: 'canvas-draft', label: 'New Draft Card Here' },
         { id: 'canvas-sticky', label: 'New Sticky Note Here' },
+        { id: 'canvas-shape', label: 'New Shape Here' },
+        { id: 'canvas-text', label: 'New Text Label Here' },
         { id: 'canvas-convo', label: 'New AI Convo Here' },
         { id: 'canvas-frame', label: 'New Smart Frame Here' },
+        { id: 'canvas-mermaid', label: 'Paste Mermaid Diagram…' },
         { divider: true },
         { id: 'canvas-paste', label: 'Paste Here', hint: 'Ctrl+V' },
         { id: 'canvas-select-all', label: 'Select All', hint: 'Ctrl+A' },
@@ -1415,7 +1440,10 @@
 
       if (kind === 'edge' && targetInfo.edge) {
         var ed = targetInfo.edge;
-        if (op === 'edge-label') openEdgeLabelEditor(state, ed, clientX, clientY, ctx);
+        if (op === 'edge-upgrade' && ctx && typeof ctx.upgradeAnnotationEdge === 'function') {
+          ctx.upgradeAnnotationEdge(ed.id, clientX, clientY);
+        }
+        else if (op === 'edge-label') openEdgeLabelEditor(state, ed, clientX, clientY, ctx);
         else if (op === 'edge-route-curved') { ed.routing = 'curved'; ctx.commitMutation('Edge routing: curved'); }
         else if (op === 'edge-route-straight') { ed.routing = 'straight'; ctx.commitMutation('Edge routing: straight'); }
         else if (op === 'edge-route-elbow') { ed.routing = 'elbow'; ctx.commitMutation('Edge routing: elbow'); }
@@ -1439,6 +1467,19 @@
         else if (op === 'z-backward') changeZIndex(state, stateMod, 'backward', ctx);
         else if (op === 'z-back') changeZIndex(state, stateMod, 'back', ctx);
         else if (op === 'node-lock') toggleLockSelection(state, stateMod, ctx);
+        else if (op === 'node-shape-cycle' && targetInfo.node) {
+          var vMod = root.SemPKMCanvasVocab || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.vocab);
+          if (vMod && Array.isArray(vMod.SHAPE_DEFINITIONS)) {
+            var defs = vMod.SHAPE_DEFINITIONS;
+            var curIdx = 0;
+            for (var si = 0; si < defs.length; si++) {
+              if (defs[si].id === targetInfo.node.shape) { curIdx = si; break; }
+            }
+            var nextDef = defs[(curIdx + 1) % defs.length];
+            targetInfo.node.shape = nextDef.id;
+            if (ctx && typeof ctx.commitMutation === 'function') ctx.commitMutation('Shape: ' + nextDef.label);
+          }
+        }
         else if (op === 'group-create') groupSelection(state, stateMod, ctx);
         else if (op === 'group-ungroup') ungroupSelection(state, stateMod, ctx);
         else if (op === 'align-left') alignSelection(state, stateMod, 'left', ctx);
@@ -1473,8 +1514,16 @@
       var wy = (typeof rawWy === 'number' && isFinite(rawWy)) ? rawWy : 0;
       if (op === 'canvas-draft' && ctx.createDraft) ctx.createDraft({ x: wx - 130, y: wy - 44 });
       else if (op === 'canvas-sticky' && ctx.createSticky) ctx.createSticky({ x: wx - 130, y: wy - 44 });
+      else if (op === 'canvas-shape' && ctx.createShape) ctx.createShape({ shape: 'rounded', x: wx - 96, y: wy - 48 });
+      else if (op === 'canvas-text' && ctx.createTextNode) ctx.createTextNode({ x: wx - 96, y: wy - 36 });
       else if (op === 'canvas-convo' && ctx.createAiConvo) ctx.createAiConvo({ x: wx - 170, y: wy - 120 });
       else if (op === 'canvas-frame' && ctx.openCreateFramePopover) ctx.openCreateFramePopover(null, wx, wy);
+      else if (op === 'canvas-mermaid') {
+        var vm = root.SemPKMCanvasVocab || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.vocab);
+        if (vm && typeof vm.openMermaidPasteDialog === 'function') {
+          vm.openMermaidPasteDialog(state, ctx);
+        }
+      }
       else if (op === 'canvas-paste') pasteFromClipboard(state, stateMod, ctx, { worldPos: { x: wx, y: wy } });
       else if (op === 'canvas-select-all') selectAllNodes(state, ctx);
       else if (op === 'canvas-find') openFindBar(state, stateMod, ctx);

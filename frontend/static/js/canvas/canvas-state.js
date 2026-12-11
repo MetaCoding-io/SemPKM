@@ -344,6 +344,19 @@
         }
         if (n.locked) serialized.locked = true;
         if (n.groupId) serialized.groupId = String(n.groupId);
+        // Vocabulary v3.0-2 fields (omitted when unset/None on regular RDF nodes)
+        if (n.shape) serialized.shape = String(n.shape);
+        if (n.style && typeof n.style === 'object' && Object.keys(n.style).length > 0) {
+          serialized.style = deepClone(n.style);
+        }
+        if (n.mimeType) serialized.mimeType = String(n.mimeType);
+        if (n.attachmentId) serialized.attachmentId = String(n.attachmentId);
+        if (typeof n.fileSize === 'number' && isFinite(n.fileSize)) {
+          serialized.fileSize = Math.round(n.fileSize);
+        }
+        if (n.styleAttributes && typeof n.styleAttributes === 'object' && Object.keys(n.styleAttributes).length > 0) {
+          serialized.styleAttributes = deepClone(n.styleAttributes);
+        }
         return serialized;
       }),
       edges: state.edges.map(function (e) {
@@ -373,6 +386,9 @@
           edgeObj.labelOffset = Math.max(0, Math.min(1, Number(e.labelOffset)));
         }
         if (e.arrowheads) edgeObj.arrowheads = String(e.arrowheads);
+        if (e.styleAttributes && typeof e.styleAttributes === 'object' && Object.keys(e.styleAttributes).length > 0) {
+          edgeObj.styleAttributes = deepClone(e.styleAttributes);
+        }
         return edgeObj;
       }),
       viewport: {
@@ -387,6 +403,9 @@
     }
     if (state.hiddenEdges && state.hiddenEdges.size > 0) {
       doc.hiddenEdges = Array.from(state.hiddenEdges);
+    }
+    if (state.metadata && typeof state.metadata === 'object' && Object.keys(state.metadata).length > 0) {
+      doc.metadata = deepClone(state.metadata);
     }
     return doc;
   }
@@ -410,7 +429,9 @@
           || n.nodeType === 'htmx-embed'
           || n.nodeType === 'file'
           || n.nodeType === 'link'
-          || n.nodeType === 'image';
+          || n.nodeType === 'image'
+          || n.nodeType === 'shape'
+          || n.nodeType === 'text';
         var rawId = String(n.id || '');
         var rawUri = (isEphemeral || isSpecialNode) ? String(n.uri || '') : String(n.uri || n.id || '');
         var normId = (isEphemeral || isSpecialNode) ? rawId : normalizeIri(rawId);
@@ -480,6 +501,18 @@
         }
         if (n.locked) node.locked = true;
         if (n.groupId) node.groupId = String(n.groupId);
+        if (n.shape) node.shape = String(n.shape);
+        if (n.style && typeof n.style === 'object' && Object.keys(n.style).length > 0) {
+          node.style = deepClone(n.style);
+        }
+        if (n.mimeType) node.mimeType = String(n.mimeType);
+        if (n.attachmentId) node.attachmentId = String(n.attachmentId);
+        if (typeof n.fileSize === 'number' && isFinite(n.fileSize)) {
+          node.fileSize = Math.round(n.fileSize);
+        }
+        if (n.styleAttributes && typeof n.styleAttributes === 'object' && Object.keys(n.styleAttributes).length > 0) {
+          node.styleAttributes = deepClone(n.styleAttributes);
+        }
         dedupedNodes.push(node);
       }
       state.nodes = dedupedNodes;
@@ -512,6 +545,9 @@
           edge.labelOffset = Math.max(0, Math.min(1, Number(e.labelOffset)));
         }
         if (e.arrowheads) edge.arrowheads = String(e.arrowheads);
+        if (e.styleAttributes && typeof e.styleAttributes === 'object' && Object.keys(e.styleAttributes).length > 0) {
+          edge.styleAttributes = deepClone(e.styleAttributes);
+        }
         return edge;
       });
     }
@@ -549,7 +585,42 @@
       state.scale = Number(doc.viewport.zoom || 1);
     }
     state.expandProvenance = deepClone(doc.expandProvenance || {});
+    state.metadata = (doc.metadata && typeof doc.metadata === 'object') ? deepClone(doc.metadata) : null;
     return true;
+  }
+
+  function makeId(prefix) {
+    return (prefix || 'node') + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+  }
+
+  function normalizeNode(n) {
+    if (!n || typeof n !== 'object') return n;
+    var node = {
+      id: String(n.id || makeId('node')),
+      title: String(n.title || n.id || 'Untitled'),
+      uri: String(n.uri || ''),
+      x: Number(n.x || 0),
+      y: Number(n.y || 0),
+      markdown: String(n.markdown || ''),
+      collapsed: !!n.collapsed,
+    };
+    if (n.width !== undefined && n.width !== null) node.width = Number(n.width);
+    if (n.height !== undefined && n.height !== null) node.height = Number(n.height);
+    if (n.showProperties) node.showProperties = true;
+    if (typeof n.marginNotes === 'string' && n.marginNotes.length > 0) node.marginNotes = n.marginNotes;
+    if (n.nodeType) node.nodeType = String(n.nodeType);
+    if (n.storage && n.storage !== 'rdf') node.storage = String(n.storage);
+    if (n.color) node.color = String(n.color);
+    if (n.file) node.file = String(n.file);
+    if (n.subpath) node.subpath = String(n.subpath);
+    if (n.url) node.url = String(n.url);
+    if (n.imageSrc) node.imageSrc = String(n.imageSrc);
+    if (n.shape) node.shape = String(n.shape);
+    if (n.style && typeof n.style === 'object') node.style = deepClone(n.style);
+    if (n.mimeType) node.mimeType = String(n.mimeType);
+    if (n.attachmentId) node.attachmentId = String(n.attachmentId);
+    if (typeof n.fileSize === 'number' && isFinite(n.fileSize)) node.fileSize = Math.round(n.fileSize);
+    return node;
   }
 
   function deepClone(obj) {
@@ -682,6 +753,8 @@
     normalizeIri: normalizeIri,
     resolveCanvasColorCss: resolveCanvasColorCss,
     createState: createState,
+    makeId: makeId,
+    normalizeNode: normalizeNode,
     findNode: findNode,
     findNodeByIri: findNodeByIri,
     findFrame: findFrame,
