@@ -367,6 +367,30 @@ Spatial Canvas v3.0 Craft brings studio-grade canvas ergonomics across edges, cl
 
 ---
 
+## Spatial Canvas v3.0-2 Freeform Vocabulary & Export
+
+Spatial Canvas v3.0-2 extends the canvas with Excalidraw-grade freeform diagramming shapes, bare labels, rich media attachments, upgradeable untyped arrows, Mermaid import, Advanced Canvas interop, and vector/raster export:
+
+### 8 Diagram Shapes, Bare Text, Link & File Cards
+
+- **8 Freeform Shapes (`nodeType: "shape"`):** Open **Shape** in the toolbar (or run `/shape` from the `/` slash palette, or right-click empty canvas → **New Shape Here**) to insert any of eight theme-aware SVG shapes: **Rectangle** (`rectangle`), **Rounded** (`rounded`), **Ellipse** (`ellipse`), **Diamond** (`diamond`), **Pill** (`pill`), **Parallelogram** (`parallelogram`), **Cylinder** (`cylinder`), and **Document** (`document`). Every shape supports centered editable labels, live-scaled SVG resize handles, four magnetic connection ports, palette colors, and custom `style` overrides (`fill`, `border`, `textColor`, `borderStyle`, `textAlign`, `fontSize`).
+- **Shapes-as-Proto-Types:** `GET /api/canvas/proto-shapes` maps shape names to suggested RDF object types using ontology `urn:sempkm:vocab:canvasShape` annotations and built-in heuristics (for example, `diamond` → Decision, `cylinder` → Dataset/Source, `document` → Note/Document, `ellipse` → Concept/Topic, `pill` → Concept/Status). Promoting a shape pre-selects the matched RDF type automatically. When three or more unpromoted shapes share the same `(shape, color)` pair, a non-intrusive **"Propose custom type"** banner offers quick ontology/type creation or promotion.
+- **Chromeless Bare Text & Link Cards:** Create borderless typographic headings/labels via `/text` (`nodeType: "text"`) or bookmark cards via `/link` (`nodeType: "link"`) showing an editable title, clickable URL, and derived hostname badge.
+- **Image & PDF/File Attachments:** Drag and drop or paste PNG, JPEG, WebP, GIF, SVG, or PDF files (up to 10 MB) onto the canvas to upload them via `POST /api/canvas/attachments` (with magic-byte validation and path-confined storage under `data/canvas-attachments/`). Images render inline previews; PDFs and files display filename, MIME type, byte size, and a safe open link (`GET /api/canvas/attachments/{attachment_id}`).
+
+### Upgradeable Untyped Annotation Arrows
+
+- **Annotation Arrows (`edgeKind: "annotation"`, `predicate: null`):** Toggle **Arrow** in the toolbar (or hold `Alt` while dragging from a port, or connect freeform shapes/text cards) to draw lightweight untyped arrows with optional editable labels (`dashed` styling by default, zero RDF triples written).
+- **Upgrade to RDF Relationship:** When a selected annotation arrow connects two RDF object cards (`node.uri` set on both endpoints), an **Upgrade to Relationship** pill appears along the edge (and in the edge right-click menu). Clicking it opens the predicate picker ranking label matches first (`GET /api/canvas/suggest-predicates?label=...`) and executes `POST /api/commands` (`edge.create`) to convert the arrow into an `rdf-asserted` relationship.
+
+### Mermaid Paste, SVG/PNG Export & Advanced Canvas Interop
+
+- **Mermaid Flowchart Paste (`/` → `/mermaid` or direct `Ctrl+V`):** Paste `flowchart` / `graph` definitions (`TD`, `TB`, `LR`, or `RL`) directly onto the canvas or via **Shape → Paste Mermaid…** to generate native shape nodes (mapping `[rect]`, `(rounded)`, `((circle))`, `{diamond}`, `[(cylinder)]`, `[/parallelogram/]`, `([pill])`) and annotation arrows arranged on a 24 px layered grid.
+- **Client-Side SVG & PNG Export:** Open **Export** in the toolbar to export the full canvas, selected frame, or current selection as standalone theme-aware **SVG** (`.svg`), rasterized 2x **PNG** (`.png`), or **Copy as PNG** to the clipboard.
+- **Lossless Advanced Canvas (`styleAttributes`) & Unknown-Key Round-Trip:** JSON Canvas export/import (`jsoncanvas.py`) maps `styleAttributes` (`shape`, `border`, `textAlign`, `path`, `arrow`, `pathfindingMethod`), `zIndex`, `locked`, `collapsed`, and top-level `metadata` bidirectionally and preserves unknown keys verbatim across round-trips. Export and import dialogs include a compatibility note explaining that strict JSON Canvas 1.0 viewers gracefully ignore extended SemPKM semantic fields while preserving standard cards, shapes, and colors.
+
+---
+
 ## Dark Mode
 
 Spatial Canvas 2.1, its curved SVG edges, glassmorphic Smart Frames, 3D card faces, floating popovers, minimap, htmx Live Blocks, and `?embed=1` iframes all adapt automatically to SemPKM's **Dark** and **Light** themes.

@@ -87,6 +87,12 @@
       || null;
   }
 
+  function getVocabMod() {
+    return (root && root.SemPKMCanvasVocab)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.vocab)
+      || null;
+  }
+
   function createCanvasInstance(hostEl, props, ctx, deps) {
     var stateMod = deps.state;
     var viewportMod = deps.viewport;
@@ -240,6 +246,10 @@
       if (craftMod && state.outlineOpen && typeof craftMod.renderOutlinePanel === 'function') {
         craftMod.renderOutlinePanel(state, stateMod, buildCraftCtx());
       }
+      var vocabMod = getVocabMod();
+      if (vocabMod && typeof vocabMod.renderProtoProposalBanner === 'function') {
+        vocabMod.renderProtoProposalBanner(state, buildVocabCtx());
+      }
     }
 
     function commitMutation(statusMsg, options) {
@@ -346,10 +356,149 @@
         deleteSelection: deleteSelectedNodes,
         createDraft: function (opts) { return createDraftNode(opts); },
         createSticky: function (opts) { return createStickyNode(opts); },
+        createShape: function (opts) { return createShapeCard(opts); },
+        createTextNode: function (opts) { return createBareTextCard(opts); },
         createAiConvo: function (opts) { return createAiConvoNode(opts); },
+        upgradeAnnotationEdge: upgradeAnnotationEdge,
         openCreateFramePopover: openCreateFramePopover,
         fitView: function () { viewportMod.fitView(state); },
         frameCallbacks: buildFrameCallbacks(),
+      };
+    }
+
+    function createShapeCard(opts) {
+      var vocabMod = getVocabMod();
+      if (!vocabMod || typeof vocabMod.createShapeNode !== 'function') return null;
+      var o = Object.assign({}, opts || {});
+      if (typeof o.x !== 'number' || typeof o.y !== 'number') {
+        var center = getViewportCenterWorld();
+        var spot = findFreeSpot(Math.max(48, center.x - 96), Math.max(48, center.y - 48));
+        o.x = spot.x;
+        o.y = spot.y;
+      }
+      var created = vocabMod.createShapeNode(state, o);
+      clearMultiSelection();
+      commitMutation('Added ' + (created.shape || 'shape') + ' shape');
+      selectNode(created.id);
+      return created;
+    }
+
+    function createBareTextCard(opts) {
+      var vocabMod = getVocabMod();
+      if (!vocabMod || typeof vocabMod.createTextNode !== 'function') return null;
+      var o = Object.assign({}, opts || {});
+      if (typeof o.x !== 'number' || typeof o.y !== 'number') {
+        var center = getViewportCenterWorld();
+        var spot = findFreeSpot(Math.max(48, center.x - 108), Math.max(48, center.y - 36));
+        o.x = spot.x;
+        o.y = spot.y;
+      }
+      var created = vocabMod.createTextNode(state, o);
+      clearMultiSelection();
+      commitMutation('Added bare text node');
+      selectNode(created.id);
+      return created;
+    }
+
+    function createLinkCard(opts) {
+      var vocabMod = getVocabMod();
+      if (!vocabMod || typeof vocabMod.createLinkNode !== 'function') return null;
+      var o = Object.assign({}, opts || {});
+      if (typeof o.x !== 'number' || typeof o.y !== 'number') {
+        var center = getViewportCenterWorld();
+        var spot = findFreeSpot(Math.max(48, center.x - 132), Math.max(48, center.y - 72));
+        o.x = spot.x;
+        o.y = spot.y;
+      }
+      var created = vocabMod.createLinkNode(state, o);
+      clearMultiSelection();
+      commitMutation('Added link card');
+      selectNode(created.id);
+      return created;
+    }
+
+    function createFileCard(opts) {
+      var vocabMod = getVocabMod();
+      if (!vocabMod || typeof vocabMod.createFileNode !== 'function') return null;
+      var o = Object.assign({}, opts || {});
+      if (typeof o.x !== 'number' || typeof o.y !== 'number') {
+        var center = getViewportCenterWorld();
+        var spot = findFreeSpot(Math.max(48, center.x - 132), Math.max(48, center.y - 84));
+        o.x = spot.x;
+        o.y = spot.y;
+      }
+      var created = vocabMod.createFileNode(state, o);
+      clearMultiSelection();
+      commitMutation('Added file card');
+      selectNode(created.id);
+      return created;
+    }
+
+    function createImageCard(opts) {
+      var vocabMod = getVocabMod();
+      if (!vocabMod || typeof vocabMod.createImageNode !== 'function') return null;
+      var o = Object.assign({}, opts || {});
+      if (typeof o.x !== 'number' || typeof o.y !== 'number') {
+        var center = getViewportCenterWorld();
+        var spot = findFreeSpot(Math.max(48, center.x - 144), Math.max(48, center.y - 108));
+        o.x = spot.x;
+        o.y = spot.y;
+      }
+      var created = vocabMod.createImageNode(state, o);
+      clearMultiSelection();
+      commitMutation('Added image card');
+      selectNode(created.id);
+      return created;
+    }
+
+    function upgradeAnnotationEdge(edgeId, screenX, screenY) {
+      var edge = findEdgeById(edgeId);
+      if (!edge || !edgesMod || typeof edgesMod.canUpgradeAnnotationEdge !== 'function') return false;
+      if (!edgesMod.canUpgradeAnnotationEdge(state, edge, stateMod)) return false;
+      var srcNode = stateMod.findNode(state, edge.source);
+      var tgtNode = stateMod.findNode(state, edge.target);
+      var promoteMod = getPromoteMod();
+      if (!srcNode || !tgtNode || !promoteMod || typeof promoteMod.openPredicatePicker !== 'function') return false;
+      var sx = typeof screenX === 'number' ? screenX : 360;
+      var sy = typeof screenY === 'number' ? screenY : 240;
+      if (typeof screenX !== 'number' && state.viewport && state.viewport.getBoundingClientRect) {
+        var rect = state.viewport.getBoundingClientRect();
+        sx = Math.round(rect.left + rect.width / 2);
+        sy = Math.round(rect.top + rect.height / 2);
+      }
+      promoteMod.openPredicatePicker(state, srcNode, tgtNode, sx, sy, {
+        edgeToUpgrade: edge,
+        label: edge.label || '',
+        onEdgeUpgraded: function (upgraded, meta) {
+          var evIri = meta && meta.eventIri ? meta.eventIri : (upgraded && upgraded.createdEventIri ? upgraded.createdEventIri : null);
+          commitMutation('Upgraded annotation arrow', evIri ? { eventIri: evIri } : undefined);
+        },
+      });
+      return true;
+    }
+
+    function snapNodeCoords(x, y) {
+      return {
+        x: stateMod.snapToGrid(x),
+        y: stateMod.snapToGrid(y),
+      };
+    }
+
+    function buildVocabCtx() {
+      return {
+        commitMutation: commitMutation,
+        render: render,
+        setStatus: setStatus,
+        selectNode: selectNode,
+        clearMultiSelection: clearMultiSelection,
+        getViewportCenterWorld: getViewportCenterWorld,
+        findFreeSpot: findFreeSpot,
+        snapNodeCoords: snapNodeCoords,
+        enterInlineEdit: enterInlineEdit,
+        exportJsonCanvas: exportJsonCanvas,
+        openImportDialog: openImportDialog,
+        upgradeAnnotationEdge: upgradeAnnotationEdge,
+        stateMod: stateMod,
       };
     }
 
@@ -1663,15 +1812,30 @@
             '<span class="spatial-popover-item-title">Export .canvas</span>',
             '<span class="spatial-popover-badge">JSON Canvas 1.0</span>',
           '</button>',
+          '<button type="button" class="spatial-popover-item" data-io-action="export-svg" role="menuitem">',
+            '<span class="spatial-popover-item-title">Export SVG (.svg)</span>',
+            '<span class="spatial-popover-badge">Vector</span>',
+          '</button>',
+          '<button type="button" class="spatial-popover-item" data-io-action="export-png" role="menuitem">',
+            '<span class="spatial-popover-item-title">Export PNG (.png)</span>',
+            '<span class="spatial-popover-badge">Image</span>',
+          '</button>',
           '<button type="button" class="spatial-popover-item" data-io-action="import" role="menuitem">',
             '<span class="spatial-popover-item-title">Import .canvas…</span>',
             '<span class="spatial-popover-badge">Obsidian</span>',
+          '</button>',
+          '<button type="button" class="spatial-popover-item" data-io-action="mermaid" role="menuitem">',
+            '<span class="spatial-popover-item-title">Paste Mermaid Diagram…</span>',
+            '<span class="spatial-popover-badge">flowchart</span>',
           '</button>',
           '<div class="spatial-popover-divider"></div>',
           '<button type="button" class="spatial-popover-item" data-io-action="portal" role="menuitem">',
             '<span class="spatial-popover-item-title">Insert Canvas Portal…</span>',
             '<span class="spatial-popover-badge">/portal</span>',
           '</button>',
+        '</div>',
+        '<div class="spatial-interop-compat-note" data-role="jsoncanvas-compat-note">',
+          'External JSON Canvas readers ignore SemPKM semantic fields &amp; Smart Frames while keeping cards, shapes, and colors.',
         '</div>',
       ].join('');
 
@@ -1687,8 +1851,19 @@
           close();
           if (action === 'export') {
             exportJsonCanvas();
+          } else if (action === 'export-svg') {
+            var vModSvg = getVocabMod();
+            if (vModSvg && typeof vModSvg.exportSvg === 'function') vModSvg.exportSvg(state, { scope: 'all' });
+          } else if (action === 'export-png') {
+            var vModPng = getVocabMod();
+            if (vModPng && typeof vModPng.exportPng === 'function') vModPng.exportPng(state, { scope: 'all' });
           } else if (action === 'import') {
             openImportDialog();
+          } else if (action === 'mermaid') {
+            var vModMer = getVocabMod();
+            if (vModMer && typeof vModMer.openMermaidPasteDialog === 'function') {
+              vModMer.openMermaidPasteDialog(state, buildVocabCtx());
+            }
           } else if (action === 'portal') {
             openPortalPicker(anchor);
           }
@@ -2684,6 +2859,48 @@
         || (payload && payload.iri) || '';
       var label = (dataTransfer && dataTransfer.getData && dataTransfer.getData('text/label'))
         || (payload && payload.label) || '';
+      if (!iri && dataTransfer && dataTransfer.files && dataTransfer.files.length > 0) {
+        var vocabMod = getVocabMod();
+        if (vocabMod && typeof vocabMod.uploadAttachment === 'function') {
+          var droppedWorld = viewportMod.screenToWorld(state, clientX, clientY);
+          Array.prototype.slice.call(dataTransfer.files).forEach(function (file, idx) {
+            vocabMod.uploadAttachment(file, { filename: file.name })
+              .then(function (saved) {
+                var isImg = String(saved.mimeType || '').indexOf('image/') === 0;
+                var px = droppedWorld.x - 132 + idx * 36;
+                var py = droppedWorld.y - 84 + idx * 36;
+                if (isImg) {
+                  createImageCard({
+                    attachmentId: saved.attachmentId,
+                    mimeType: saved.mimeType,
+                    imageSrc: saved.url,
+                    file: saved.filename,
+                    fileSize: saved.sizeBytes,
+                    title: saved.filename,
+                    x: px,
+                    y: py,
+                  });
+                } else {
+                  createFileCard({
+                    attachmentId: saved.attachmentId,
+                    mimeType: saved.mimeType,
+                    file: saved.url,
+                    fileSize: saved.sizeBytes,
+                    title: saved.filename,
+                    x: px,
+                    y: py,
+                  });
+                }
+              })
+              .catch(function (err) {
+                if (root.SemPKM && typeof root.SemPKM.showToast === 'function') {
+                  root.SemPKM.showToast((err && err.message) ? err.message : 'File upload failed', { type: 'error' });
+                }
+              });
+          });
+          return;
+        }
+      }
       addNodeFromDrag(iri, label, clientX, clientY);
     }
 
@@ -2963,6 +3180,15 @@
           state.edgeWaypointDrag = { edgeId: awEdgeId, idx: awEdge.waypoints.length - 1 };
           edgesMod.renderEdges(state, deps);
         }
+        return;
+      }
+
+      // Interactive SVG Annotation Upgrade Pill
+      var upgradePill = target && target.closest ? target.closest('.spatial-edge-upgrade-pill, [data-action="upgrade-annotation"]') : null;
+      if (upgradePill && upgradePill.getAttribute('data-edge-id')) {
+        event.preventDefault();
+        event.stopPropagation();
+        upgradeAnnotationEdge(upgradePill.getAttribute('data-edge-id'), event.clientX, event.clientY);
         return;
       }
 
@@ -3649,7 +3875,7 @@
                 && srcNode.nodeType !== 'portal' && tgtNode.nodeType !== 'portal'
                 && srcNode.nodeType !== 'htmx-embed' && tgtNode.nodeType !== 'htmx-embed';
               var promoteMod = getPromoteMod();
-              if (bothRdf && promoteMod && typeof promoteMod.openPredicatePicker === 'function') {
+              if (bothRdf && !state.annotationArrowMode && !event.altKey && promoteMod && typeof promoteMod.openPredicatePicker === 'function') {
                 promoteMod.openPredicatePicker(state, srcNode, tgtNode, sx, sy, {
                   onEdgeCreated: function (edge, meta) {
                     if (edge && !state.edges.some(function (e) { return e.id === edge.id; })) {
@@ -3659,6 +3885,20 @@
                     commitMutation('Connected cards', edgeEventIri ? { eventIri: edgeEventIri } : undefined);
                   },
                 });
+              } else if (state.annotationArrowMode || bothRdf || srcNode.nodeType === 'shape' || tgtNode.nodeType === 'shape' || srcNode.nodeType === 'text' || tgtNode.nodeType === 'text') {
+                var annEdge = {
+                  id: 'ann_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+                  source: srcNode.id,
+                  target: tgtNode.id,
+                  edgeKind: 'annotation',
+                  predicate: null,
+                  label: '',
+                  arrowheads: 'end',
+                  toEnd: 'arrow',
+                };
+                state.edges.push(annEdge);
+                selectEdge(annEdge.id);
+                commitMutation('Added annotation arrow');
               } else {
                 state.edges.push({
                   id: 'eph-link|' + srcNode.id + '|' + tgtNode.id + '|' + Date.now().toString(36),
@@ -5395,28 +5635,50 @@
             if (file && typeof FileReader !== 'undefined') {
               event.preventDefault();
               (function (imgFile, pos) {
-                var reader = new FileReader();
-                reader.onload = function () {
-                  var dataUrl = String(reader.result || '');
-                  if (!dataUrl) return;
-                  var newId = stateMod.makeId('image');
-                  var snapped = snapNodeCoords(pos.x - 140, pos.y - 90);
-                  state.nodes.push(stateMod.normalizeNode({
-                    id: newId,
-                    title: imgFile.name || 'Pasted Image',
-                    storage: 'ephemeral',
-                    nodeType: 'image',
-                    imageSrc: dataUrl,
-                    markdown: '',
-                    x: snapped.x,
-                    y: snapped.y,
-                    width: 280,
-                  }));
-                  clearMultiSelection();
-                  selectNode(newId);
-                  commitMutation('Pasted image card');
+                var createFallbackDataUrl = function () {
+                  var reader = new FileReader();
+                  reader.onload = function () {
+                    var dataUrl = String(reader.result || '');
+                    if (!dataUrl) return;
+                    var newId = stateMod.makeId('image');
+                    var snapped = snapNodeCoords(pos.x - 140, pos.y - 90);
+                    state.nodes.push(stateMod.normalizeNode({
+                      id: newId,
+                      title: imgFile.name || 'Pasted Image',
+                      storage: 'ephemeral',
+                      nodeType: 'image',
+                      imageSrc: dataUrl,
+                      markdown: '',
+                      x: snapped.x,
+                      y: snapped.y,
+                      width: 280,
+                    }));
+                    clearMultiSelection();
+                    selectNode(newId);
+                    commitMutation('Pasted image card');
+                  };
+                  reader.readAsDataURL(imgFile);
                 };
-                reader.readAsDataURL(imgFile);
+                var vMod = getVocabMod();
+                if (vMod && typeof vMod.uploadAttachment === 'function') {
+                  vMod.uploadAttachment(imgFile, { filename: imgFile.name || 'pasted-image.png' })
+                    .then(function (saved) {
+                      var snapped = snapNodeCoords(pos.x - 140, pos.y - 90);
+                      createImageCard({
+                        attachmentId: saved.attachmentId,
+                        mimeType: saved.mimeType,
+                        imageSrc: saved.url,
+                        file: saved.filename,
+                        fileSize: saved.sizeBytes,
+                        title: saved.filename,
+                        x: snapped.x,
+                        y: snapped.y,
+                      });
+                    })
+                    .catch(createFallbackDataUrl);
+                } else {
+                  createFallbackDataUrl();
+                }
               })(file, wp);
               return;
             }
@@ -5574,6 +5836,10 @@
         bootCraftMod.loadShelfFromBackend(state);
       }
     }
+    var bootVocabMod = getVocabMod();
+    if (bootVocabMod && typeof bootVocabMod.ensureVocabToolbarControls === 'function') {
+      bootVocabMod.ensureVocabToolbarControls(state, buildVocabCtx());
+    }
 
     // Render any toolbar Lucide icons cleanly
     if (typeof window !== 'undefined' && window.lucide && typeof window.lucide.createIcons === 'function') {
@@ -5615,6 +5881,44 @@
       saveInlineEdit: saveInlineEdit,
       createDraft: function (opts) { notifyActive(); return createDraftNode(opts); },
       createSticky: function (opts) { notifyActive(); return createStickyNode(opts); },
+      createShape: function (opts) { notifyActive(); return createShapeCard(opts); },
+      createTextNode: function (opts) { notifyActive(); return createBareTextCard(opts); },
+      createLinkNode: function (opts) { notifyActive(); return createLinkCard(opts); },
+      createFileNode: function (opts) { notifyActive(); return createFileCard(opts); },
+      createImageNode: function (opts) { notifyActive(); return createImageCard(opts); },
+      pasteMermaid: function (text, opts) {
+        notifyActive();
+        var vm = getVocabMod();
+        if (!vm || typeof vm.importMermaidToCanvas !== 'function') return null;
+        var res = vm.importMermaidToCanvas(state, text, Object.assign({ stateMod: stateMod }, opts || {}));
+        if (res && res.nodes && res.nodes.length > 0) {
+          commitMutation('Imported Mermaid diagram (' + res.nodes.length + ' shapes)');
+        }
+        return res;
+      },
+      exportSvg: function (opts) {
+        notifyActive();
+        var vm = getVocabMod();
+        return (vm && typeof vm.exportSvg === 'function') ? vm.exportSvg(state, opts) : '';
+      },
+      exportPng: function (opts) {
+        notifyActive();
+        var vm = getVocabMod();
+        return (vm && typeof vm.exportPng === 'function') ? vm.exportPng(state, opts) : Promise.resolve(false);
+      },
+      copyAsPng: function (opts) {
+        notifyActive();
+        var vm = getVocabMod();
+        return (vm && typeof vm.copyAsPng === 'function') ? vm.copyAsPng(state, opts) : Promise.resolve(false);
+      },
+      getProtoShapes: function () {
+        var vm = getVocabMod();
+        return (vm && typeof vm.fetchProtoShapes === 'function') ? vm.fetchProtoShapes() : Promise.resolve([]);
+      },
+      upgradeAnnotationEdge: function (edgeId, screenX, screenY) {
+        notifyActive();
+        return upgradeAnnotationEdge(edgeId, screenX, screenY);
+      },
       createAiConvo: function (opts) { notifyActive(); return createAiConvoNode(opts); },
       createPortal: function (opts) { notifyActive(); return createPortalNode(opts); },
       exportJsonCanvas: function () { notifyActive(); return exportJsonCanvas(); },

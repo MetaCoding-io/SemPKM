@@ -169,7 +169,24 @@
       if (n.typeIri) sempkmMeta.typeIri = n.typeIri;
       if (n.typeLabel) sempkmMeta.typeLabel = n.typeLabel;
       if (n.embedConfig) sempkmMeta.embedConfig = n.embedConfig;
+      if (n.shape) sempkmMeta.shape = n.shape;
+      if (n.style) sempkmMeta.style = n.style;
+      if (n.mimeType) sempkmMeta.mimeType = n.mimeType;
+      if (n.attachmentId) sempkmMeta.attachmentId = n.attachmentId;
+      if (n.fileSize) sempkmMeta.fileSize = n.fileSize;
       jcNode.sempkm = sempkmMeta;
+
+      if (n.styleAttributes && typeof n.styleAttributes === 'object') {
+        jcNode.styleAttributes = Object.assign({}, n.styleAttributes);
+      } else if (n.shape || (n.style && (n.style.borderStyle || n.style.textAlign))) {
+        var sa = {};
+        if (n.shape) sa.shape = n.shape;
+        if (n.style && n.style.borderStyle) sa.border = n.style.borderStyle;
+        if (n.style && n.style.textAlign) sa.textAlign = n.style.textAlign;
+        if (Object.keys(sa).length > 0) jcNode.styleAttributes = sa;
+      }
+      if (n.zIndex != null) jcNode.zIndex = n.zIndex;
+      if (n.locked) jcNode.locked = true;
 
       jcNodes.push(jcNode);
     }
@@ -196,13 +213,20 @@
       if (e.mirrored) edgeMeta.mirrored = true;
       if (e.wikilink) edgeMeta.wikilink = true;
       if (Object.keys(edgeMeta).length > 0) jcEdge.sempkm = edgeMeta;
+      if (e.styleAttributes && typeof e.styleAttributes === 'object') {
+        jcEdge.styleAttributes = Object.assign({}, e.styleAttributes);
+      }
       jcEdges.push(jcEdge);
     }
 
-    return {
+    var docOut = {
       nodes: jcNodes,
       edges: jcEdges,
     };
+    if (state && state.metadata && typeof state.metadata === 'object' && Object.keys(state.metadata).length > 0) {
+      docOut.metadata = Object.assign({}, state.metadata);
+    }
+    return docOut;
   }
 
   /**
@@ -327,6 +351,9 @@
           '<span>Or Paste JSON Canvas 1.0</span>',
           '<textarea name="jsonCanvas" class="spatial-popover-textarea" rows="6" placeholder="{ &quot;nodes&quot;: [...], &quot;edges&quot;: [...] }"></textarea>',
         '</label>',
+        '<div class="spatial-interop-compat-note">',
+          'Supports JSON Canvas 1.0 and Advanced Canvas <code>styleAttributes</code> (shapes, borders, path styles). Strict JSON Canvas 1.0 viewers gracefully ignore extended fields.',
+        '</div>',
         '<div class="spatial-popover-error" hidden></div>',
         '<div class="spatial-popover-actions">',
           '<button type="button" class="spatial-popover-btn-secondary" data-action="cancel">Cancel</button>',

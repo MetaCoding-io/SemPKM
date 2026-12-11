@@ -26,11 +26,15 @@
   var SLASH_COMMANDS = [
     { id: 'note', cmd: '/note', label: 'Ephemeral Draft', hint: 'Quick scratchpad idea card' },
     { id: 'sticky', cmd: '/sticky', label: 'Sticky Note', hint: 'Warm amber sticky note' },
+    { id: 'shape', cmd: '/shape', label: 'Shape Node', hint: 'Freeform diagram shape (rectangle, diamond, pill…)' },
+    { id: 'text', cmd: '/text', label: 'Bare Text', hint: 'Chromeless canvas label / heading' },
+    { id: 'link', cmd: '/link', label: 'Web Link Card', hint: 'URL bookmark card with hostname pill' },
     { id: 'mindmap', cmd: '/mindmap', label: 'Mind-Map Root', hint: 'Start a collapsible idea tree' },
     { id: 'frame', cmd: '/frame', label: 'Smart Frame', hint: 'Group, SPARQL Pull, or Drop-to-Assert' },
     { id: 'object', cmd: '/object', label: 'Add Existing RDF Object', hint: 'Search knowledge graph objects' },
     { id: 'convo', cmd: '/convo', label: 'AI Convo Note', hint: 'Growing Markdown LLM thread + canvas synthesis' },
     { id: 'portal', cmd: '/portal', label: 'Canvas Portal', hint: 'Link to another saved canvas' },
+    { id: 'mermaid', cmd: '/mermaid', label: 'Paste Mermaid', hint: 'Convert Mermaid flowchart to shapes & arrows' },
     { id: 'import', cmd: '/import', label: 'Import .canvas', hint: 'Obsidian JSON Canvas 1.0' },
   ];
 
@@ -578,6 +582,28 @@
         } else {
           createEphemeralNode(state, { nodeType: 'mindmap', x: worldX, y: worldY, title: 'Central Idea' });
           if (typeof cb.onMutated === 'function') cb.onMutated('Added mind-map root');
+        }
+      } else if (item.id === 'shape') {
+        if (typeof cb.onCreateShape === 'function') {
+          cb.onCreateShape({ shape: 'rounded', x: worldX, y: worldY });
+        } else if (root.SemPKMCanvasVocab && typeof root.SemPKMCanvasVocab.createShapeNode === 'function') {
+          root.SemPKMCanvasVocab.createShapeNode(state, { shape: 'rounded', x: worldX, y: worldY });
+          if (typeof cb.onMutated === 'function') cb.onMutated('Added shape node');
+        }
+      } else if (item.id === 'text') {
+        if (typeof cb.onCreateTextNode === 'function') {
+          cb.onCreateTextNode({ x: worldX, y: worldY });
+        } else if (root.SemPKMCanvasVocab && typeof root.SemPKMCanvasVocab.createTextNode === 'function') {
+          root.SemPKMCanvasVocab.createTextNode(state, { x: worldX, y: worldY });
+          if (typeof cb.onMutated === 'function') cb.onMutated('Added bare text node');
+        }
+      } else if (item.id === 'link') {
+        if (root.SemPKMCanvasVocab && typeof root.SemPKMCanvasVocab.openLinkPromptDialog === 'function') {
+          root.SemPKMCanvasVocab.openLinkPromptDialog(state, { commitMutation: cb.onMutated }, { x: worldX, y: worldY });
+        }
+      } else if (item.id === 'mermaid') {
+        if (root.SemPKMCanvasVocab && typeof root.SemPKMCanvasVocab.openMermaidPasteDialog === 'function') {
+          root.SemPKMCanvasVocab.openMermaidPasteDialog(state, { commitMutation: cb.onMutated, worldPos: { x: worldX, y: worldY } });
         }
       } else if (item.id === 'frame') {
         if (typeof cb.onOpenCreateFrame === 'function') {

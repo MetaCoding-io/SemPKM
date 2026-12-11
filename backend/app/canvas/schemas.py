@@ -60,6 +60,19 @@ class CanvasNode(BaseModel):
     zIndex: int | None = None
     locked: bool | None = None
     groupId: str | None = None
+    shape: Literal[
+        "rectangle",
+        "rounded",
+        "ellipse",
+        "diamond",
+        "pill",
+        "parallelogram",
+        "cylinder",
+        "document",
+    ] | None = None
+    style: dict[str, Any] | None = None
+    mimeType: str | None = None
+    attachmentId: str | None = None
 
 
 class CanvasEdge(BaseModel):
@@ -338,6 +351,7 @@ class SuggestPromotionRequest(BaseModel):
     markdown: str = ""
     connectedRdfIris: list[str] = Field(default_factory=list, max_length=50)
     targetFrame: dict[str, Any] | None = None
+    shape: str | None = None
 
 
 class PromotionTypeOption(BaseModel):
@@ -492,3 +506,35 @@ class CanvasShelfPayload(BaseModel):
                 f"maximum allowed {MAX_SHELF_PAYLOAD_BYTES} bytes"
             )
         return self
+
+
+# ------------------------------------------------------------------
+# Spatial Canvas v3.0 Freeform Vocabulary (Pillar B) schemas
+# ------------------------------------------------------------------
+
+
+class ProtoShapeEntry(BaseModel):
+    """Mapping from a canvas shape primitive to an installed or heuristic RDF type."""
+
+    shape: str
+    typeIri: str
+    typeLabel: str
+    typeIcon: str = "shapes"
+    typeColor: str = "var(--color-accent)"
+    source: Literal["ontology", "heuristic"] = "heuristic"
+
+
+class ProtoShapesResponse(BaseModel):
+    """Response payload for GET /api/canvas/proto-shapes."""
+
+    shapes: list[ProtoShapeEntry] = Field(default_factory=list)
+
+
+class AttachmentUploadResponse(BaseModel):
+    """Response payload for POST /api/canvas/attachments."""
+
+    attachmentId: str
+    filename: str
+    mimeType: str
+    sizeBytes: int
+    url: str

@@ -1121,7 +1121,20 @@
         geom.my = Math.round(labelPt.y) - 8;
       }
 
+      if (!geom.dashAttr && edge.styleAttributes && edge.styleAttributes.path === 'dashed') {
+        geom.dashAttr = ' stroke-dasharray="6 4"';
+      } else if (!geom.dashAttr && isAnnotation) {
+        geom.dashAttr = ' stroke-dasharray="6 4"';
+      }
+
       return geom;
+    }
+
+    function canUpgradeAnnotationEdge(edge) {
+      if (!edge || edge.edgeKind !== 'annotation') return false;
+      var src = findNode(edge.source);
+      var tgt = findNode(edge.target);
+      return !!(src && tgt && src.uri && tgt.uri && src.storage !== 'ephemeral' && tgt.storage !== 'ephemeral');
     }
 
     // Group renderable edges by canonical unordered node pair [min(src,tgt), max(src,tgt)]
@@ -1255,7 +1268,7 @@
         if (geom.tag === 'line') {
           linesHtml.push(
             '<line class="', lineClasses.join(' '), '" data-edge-id="', safeEdgeId,
-            '" x1="', geom.x1, '" y1="', geom.y1, '" x2="', geom.x2, '" y2="', geom.y2, '"',
+            '"', geom.dashAttr || '', ' x1="', geom.x1, '" y1="', geom.y1, '" x2="', geom.x2, '" y2="', geom.y2, '"',
             edgeColorAttr, markerAttr, '></line>'
           );
         } else {
@@ -1297,9 +1310,20 @@
             '<text class="spatial-edge-label spatial-edge-label-synthesized', labelSelCls, '" data-edge-id="', safeEdgeId, '" x="', mx, '" y="', my, '">', escapeHtml(synText), '</text>'
           );
         } else if (edge.label) {
-          var labelClass = 'spatial-edge-label' + (edge.inferred ? ' spatial-edge-label-inferred' : (edge.mirrored ? ' spatial-edge-label-mirrored' : '')) + labelSelCls;
+          var labelClass = 'spatial-edge-label' + (edge.inferred ? ' spatial-edge-label-inferred' : (edge.mirrored ? ' spatial-edge-label-mirrored' : (geom.isAnnotation ? ' spatial-edge-label-annotation' : ''))) + labelSelCls;
           labelsHtml.push(
             '<text class="', labelClass, '" data-edge-id="', safeEdgeId, '" x="', mx, '" y="', my, '">', escapeHtml(edge.label), '</text>'
+          );
+        }
+
+        if (selected && !geom.isMarkdown && canUpgradeAnnotationEdge(edge)) {
+          var upgradeY = edge.label ? (my + 20) : my;
+          labelsHtml.push(
+            '<g class="spatial-edge-upgrade-pill" data-edge-id="', safeEdgeId,
+            '" data-action="upgrade-annotation" role="button" tabindex="0" transform="translate(', mx, ',', upgradeY, ')">',
+              '<rect class="spatial-edge-upgrade-bg" x="-78" y="-11" width="156" height="22" rx="11" ry="11"></rect>',
+              '<text class="spatial-edge-upgrade-text" x="0" y="0">Upgrade to Relationship</text>',
+            '</g>'
           );
         }
 
@@ -1484,6 +1508,22 @@
     }
   }
 
+  function canUpgradeAnnotationEdgeForState(state, edge, stateMod) {
+    if (!state || !edge || edge.edgeKind !== 'annotation') return false;
+    var findFn = (stateMod && typeof stateMod.findNode === 'function')
+      ? function (id) { return stateMod.findNode(state, id); }
+      : function (id) {
+        var nodes = state.nodes || [];
+        for (var i = 0; i < nodes.length; i++) {
+          if (nodes[i] && nodes[i].id === id) return nodes[i];
+        }
+        return null;
+      };
+    var src = findFn(edge.source);
+    var tgt = findFn(edge.target);
+    return !!(src && tgt && src.uri && tgt.uri && src.storage !== 'ephemeral' && tgt.storage !== 'ephemeral');
+  }
+
   var api = {
     PARALLEL_EDGE_SPACING: PARALLEL_EDGE_SPACING,
     edgePoint: edgePoint,
@@ -1503,6 +1543,7 @@
     collectNodeBoxes: collectNodeBoxes,
     computeScaledAnchorY: computeScaledAnchorY,
     renderPortPreview: renderPortPreview,
+    canUpgradeAnnotationEdge: canUpgradeAnnotationEdgeForState,
     renderEdges: renderEdges,
     scheduleEdgeUpdate: scheduleEdgeUpdate,
     cancelEdgeUpdate: cancelEdgeUpdate,
