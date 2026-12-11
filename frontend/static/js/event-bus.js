@@ -67,11 +67,13 @@
     var releaseLockFn = null;
     var reconnectTimer = null;
     var reconnectAttempts = 0;
+    var wakeVisibilityHandler = null;
+    var wakeFocusHandler = null;
     var started = false;
     var generation = 0;
 
     var state = {
-      status: 'idle', // idle | connecting | open | reconnecting | stopped
+      status: 'idle', // idle | connecting | open | reconnecting | hibernated | stopped
       role: 'none', // none | leader | follower | standalone
       connected: false,
       lastEventAt: null,
@@ -200,6 +202,17 @@
       }
     }
 
+    function _clearWakeListeners() {
+      if (wakeVisibilityHandler && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+        document.removeEventListener('visibilitychange', wakeVisibilityHandler);
+      }
+      wakeVisibilityHandler = null;
+      if (wakeFocusHandler && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('focus', wakeFocusHandler);
+      }
+      wakeFocusHandler = null;
+    }
+
     function _closeEventSource() {
       _clearReconnectTimer();
       if (eventSource) {
@@ -220,12 +233,14 @@
         return;
       }
 
+      _clearWakeListeners();
       _closeEventSource();
       state.status = reconnectAttempts > 0 ? 'reconnecting' : 'connecting';
       state.connected = false;
       _broadcastLeaderState();
 
       var es = new EventSource(streamUrl);
+      var closedByIdle = false;
       eventSource = es;
 
       es.onopen = function () {
@@ -240,7 +255,7 @@
       };
 
       es.onerror = function () {
-        if (myGen !== generation) return;
+        if (myGen !== generation || closedByIdle) return;
         state.status = 'reconnecting';
         state.connected = false;
         _broadcastLeaderState();
@@ -259,6 +274,57 @@
           }, delay);
         }
       };
+
+      es.addEventListener('server:idle-close', function () {
+        if (myGen !== generation || !started) return;
+        closedByIdle = true;
+        _closeEventSource();
+
+        var isHidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+        if (isHidden) {
+          state.status = 'hibernated';
+          state.connected = false;
+          _broadcastLeaderState();
+          _clearWakeListeners();
+
+          var _wake = function () {
+            if (!started || myGen !== generation) {
+              _clearWakeListeners();
+              return;
+            }
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+              return;
+            }
+            _clearWakeListeners();
+            reconnectAttempts = 0;
+            _openEventSource(myGen);
+          };
+
+          if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+            wakeVisibilityHandler = function () {
+              if (document.visibilityState === 'visible') {
+                _wake();
+              }
+            };
+            document.addEventListener('visibilitychange', wakeVisibilityHandler);
+          }
+          if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+            wakeFocusHandler = function () {
+              _wake();
+            };
+            window.addEventListener('focus', wakeFocusHandler);
+          }
+          return;
+        }
+
+        state.status = 'reconnecting';
+        state.connected = false;
+        _broadcastLeaderState();
+        reconnectTimer = setTimeout(function () {
+          reconnectTimer = null;
+          _openEventSource(myGen);
+        }, 15000);
+      });
 
       // Register listeners for all known typed SSE channels
       for (var i = 0; i < KNOWN_EVENTS.length; i++) {
@@ -385,6 +451,7 @@
       }
       started = false;
       generation += 1;
+      _clearWakeListeners();
       _closeEventSource();
 
       if (releaseLockFn) {

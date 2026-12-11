@@ -12,14 +12,27 @@ import logging
 from pathlib import Path
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi.responses import RedirectResponse
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.audit import log_security_event
+from app.auth.cloud_sso import (
+    consume_cloud_sso_jti,
+    is_cloud_sso_disabled,
+    parse_ed25519_public_key,
+    resolve_cloud_sso_user,
+    sanitize_next_url,
+    set_cloud_sso_disabled,
+    verify_cloud_sso_jwt,
+)
 from app.auth.dependencies import get_current_user, get_session_token, require_role
 from app.auth.models import User
 from app.auth.rate_limit import limiter
 from app.auth.schemas import (
     AuthResponse,
+    CloudSsoSettingsResponse,
+    CloudSsoSettingsUpdateRequest,
     CreateTokenRequest,
     CreateTokenResponse,
     InviteRequest,
@@ -37,6 +50,7 @@ from app.auth.schemas import (
 from app.auth.service import AuthService
 from app.auth.tokens import create_magic_link_token, delete_setup_token, verify_magic_link_token
 from app.config import settings
+from app.db.session import get_db_session
 
 logger = logging.getLogger(__name__)
 
@@ -497,4 +511,120 @@ async def revoke_api_token(
         "token_revoked",
         user_id=current_user.id,
         detail={"token_id": str(token_id)},
+    )
+
+
+@router.get("/cloud-sso")
+@limiter.limit("20/minute")
+async def cloud_sso_login(
+    request: Request,
+    token: str = "",
+    next_url: str = Query(default="/browser/", alias="next"),
+    db: AsyncSession = Depends(get_db_session),
+):
+    """Opt-in Ed25519 Cloud SSO handoff endpoint.
+
+    Disabled (404) on self-hosted installs where ``CLOUD_SSO_PUBLIC_KEY`` is unset.
+    When enabled and not blocked by the owner Zero-Peek toggle, verifies a
+    short-lived (<=60s) EdDSA JWT, enforces single-use replay protection via
+    ``used_magic_tokens``, creates a session cookie, and redirects to a safe
+    relative ``next`` path.
+    """
+    if not settings.cloud_sso_public_key.strip():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Not found",
+        )
+
+    if await is_cloud_sso_disabled(db):
+        await _audit(request, "cloud_sso_blocked_zero_peek")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cloud SSO is disabled by instance owner",
+        )
+
+    try:
+        public_key = parse_ed25519_public_key(settings.cloud_sso_public_key)
+    except Exception:
+        logger.error("Cloud SSO public key could not be parsed", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Cloud SSO public key is misconfigured",
+        )
+
+    claims = verify_cloud_sso_jwt(token, public_key, settings.app_base_url)
+    jti = claims["jti"].strip()
+    exp = claims["exp"]
+    sub = claims["sub"].strip()
+
+    consumed = await consume_cloud_sso_jti(db, jti, exp)
+    if not consumed:
+        await _audit(
+            request,
+            "cloud_sso_replay_rejected",
+            detail={"jti": jti},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Cloud SSO token already used",
+        )
+
+    auth_service = _get_auth_service(request)
+    if not await auth_service.is_setup_complete():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Instance setup incomplete",
+        )
+
+    user = await resolve_cloud_sso_user(db, sub)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Target user not found or setup incomplete",
+        )
+
+    user_session = await auth_service.create_session(user)
+    await _audit(
+        request,
+        "cloud_sso_login",
+        user_id=user.id,
+        detail={"email": user.email, "jti": jti},
+    )
+
+    safe_next = sanitize_next_url(next_url)
+    resp = RedirectResponse(url=safe_next, status_code=status.HTTP_302_FOUND)
+    _set_session_cookie(resp, user_session.token)
+    return resp
+
+
+@router.get("/cloud-sso/settings", response_model=CloudSsoSettingsResponse)
+async def get_cloud_sso_settings(
+    current_user: User = Depends(require_role("owner")),
+    db: AsyncSession = Depends(get_db_session),
+):
+    """Return Cloud SSO configuration and owner Zero-Peek status (owner only)."""
+    return CloudSsoSettingsResponse(
+        configured=bool(settings.cloud_sso_public_key.strip()),
+        zero_peek_disabled=await is_cloud_sso_disabled(db),
+    )
+
+
+@router.post("/cloud-sso/settings", response_model=CloudSsoSettingsResponse)
+async def update_cloud_sso_settings(
+    body: CloudSsoSettingsUpdateRequest,
+    request: Request,
+    current_user: User = Depends(require_role("owner")),
+    db: AsyncSession = Depends(get_db_session),
+):
+    """Persist owner Zero-Peek Cloud SSO disable toggle (owner only)."""
+    await set_cloud_sso_disabled(db, body.zero_peek_disabled)
+    await _audit(
+        request,
+        "cloud_sso_zero_peek_updated",
+        user_id=current_user.id,
+        detail={"zero_peek_disabled": body.zero_peek_disabled},
+    )
+    return CloudSsoSettingsResponse(
+        configured=bool(settings.cloud_sso_public_key.strip()),
+        zero_peek_disabled=body.zero_peek_disabled,
     )

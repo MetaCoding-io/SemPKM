@@ -171,9 +171,20 @@ Session revocation is done by deleting all `sessions` rows for the target user I
 | `/api/auth/setup` | POST | No (requires setup token) | Claim the instance and create the owner account |
 | `/api/auth/magic-link` | POST | No | Request a magic link token for an email |
 | `/api/auth/verify` | POST | No | Verify a magic link or invitation token, create session |
+| `/api/auth/cloud-sso` | GET | No (signed Ed25519 JWT; 404 when unconfigured) | Opt-in Cloud SSO handoff login (when `CLOUD_SSO_PUBLIC_KEY` is set) |
+| `/api/auth/cloud-sso/settings` | GET / POST | Owner only | Read or update the Zero-Peek Cloud SSO disable toggle |
 | `/api/auth/me` | GET | Yes | Get the current authenticated user's info |
 | `/api/auth/logout` | POST | Yes | Revoke current session and clear cookie |
 | `/api/auth/invite` | POST | Owner only | Invite a user with a specified email and role |
+
+## Opt-In Cloud SSO & Zero-Peek Mode
+
+On self-hosted instances, `CLOUD_SSO_PUBLIC_KEY` is unset by default, so `/api/auth/cloud-sso` returns `404 Not Found` and passwordless magic links remain the only login flow.
+
+For managed SemPKMCloud deployments where `CLOUD_SSO_PUBLIC_KEY` (an Ed25519 public key in PEM or raw 32-byte base64/hex form) is configured:
+
+- **Short-lived Ed25519 handoff:** `GET /api/auth/cloud-sso?token=<jwt>&next=/browser/` verifies an `EdDSA` JWT whose `aud` matches `APP_BASE_URL`, whose lifetime (`exp - iat`) is at most 60 seconds, and whose `jti` has not been used before (enforced atomically in `used_magic_tokens`). Successful handoff resolves an existing user (`sub` email or `owner`), issues an `httpOnly` `sempkm_session` cookie, records `cloud_sso_login` in the security audit log, and redirects to the validated relative `next` path.
+- **Owner Zero-Peek Toggle:** Instance owners can disable Cloud SSO at any time from **Settings > Cloud & Zero-Peek** (**Disable Cloud SSO — Direct Workspace Login Only (Zero-Peek)**) or via `POST /api/auth/cloud-sso/settings`. When Zero-Peek is active, `/api/auth/cloud-sso` returns `403 Forbidden` and logs `cloud_sso_blocked_zero_peek`, restricting access to direct workspace login only.
 
 ## Session Cookie Details
 

@@ -132,3 +132,16 @@ class RevokeAllSessionsResponse(BaseModel):
 
     revoked_count: int
     message: str
+
+
+class CloudSsoSettingsResponse(BaseModel):
+    """Response for Cloud SSO / Zero-Peek configuration."""
+
+    configured: bool
+    zero_peek_disabled: bool
+
+
+class CloudSsoSettingsUpdateRequest(BaseModel):
+    """Request to update owner Zero-Peek Cloud SSO disable toggle."""
+
+    zero_peek_disabled: bool

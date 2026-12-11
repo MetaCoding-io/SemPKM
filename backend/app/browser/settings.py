@@ -41,9 +41,17 @@ async def settings_page(
         categories[s.category].append(s)
 
     llm_config = None
+    cloud_sso_config = None
     if user.role == "owner":
+        from app.auth.cloud_sso import is_cloud_sso_disabled
+        from app.config import settings as app_settings
+
         llm_svc = LLMConfigService()
         llm_config = await llm_svc.get_config(db)
+        cloud_sso_config = {
+            "configured": bool(app_settings.cloud_sso_public_key.strip()),
+            "zero_peek_disabled": await is_cloud_sso_disabled(db),
+        }
 
     auth_service = request.app.state.auth_service
     api_tokens = await auth_service.list_api_tokens(user.id)
@@ -59,6 +67,7 @@ async def settings_page(
         "resolved": resolved,
         "all_settings": all_settings,
         "llm_config": llm_config,
+        "cloud_sso_config": cloud_sso_config,
         "hypothesis_config": hypothesis_config,
         "user": user,
         "api_tokens": api_tokens,
