@@ -65,6 +65,15 @@
         <i data-lucide="highlighter" aria-hidden="true"></i>
         <span>Hypothes.is</span>
       </button>
+      {% if cloud_sso_config is not none %}
+      <button class="settings-category-btn"
+              data-category="cloud-security"
+              data-action="show-settings-category"
+              data-testid="settings-tab-cloud-security">
+        <i data-lucide="shield-check" aria-hidden="true"></i>
+        <span>Cloud &amp; Zero-Peek</span>
+      </button>
+      {% endif %}
     </nav>
 
     <!-- Right: settings detail panels -->
@@ -175,6 +184,45 @@
         </div>
         {% include "browser/partials/hypothesis_settings.html" %}
       </div>
+      {% if cloud_sso_config is not none %}
+      <div class="settings-category-panel" id="category-cloud-security"
+           data-category="cloud-security"
+           style="display:none">
+        <div class="settings-category-header">
+          <h2 class="settings-category-title">Cloud &amp; Zero-Peek</h2>
+        </div>
+        <div class="settings-row" data-key="cloud.zero_peek"
+             data-search="cloud sso zero peek direct workspace login security">
+          <div class="settings-row-info">
+            <span class="settings-label">Disable Cloud SSO — Direct Workspace Login Only (Zero-Peek)</span>
+            <span class="settings-description">
+              When enabled, platform Cloud SSO logins (<code>/api/auth/cloud-sso</code>) are blocked even when a Cloud SSO public key is configured.
+              {% if cloud_sso_config.configured %}
+              Cloud SSO public key is configured on this instance.
+              {% else %}
+              No Cloud SSO public key is currently configured on this instance.
+              {% endif %}
+            </span>
+          </div>
+          <div class="settings-row-control">
+            <span id="cloud-zero-peek-status" class="settings-description" role="status" aria-live="polite">
+              {% if cloud_sso_config.zero_peek_disabled %}Zero-Peek enabled{% else %}Cloud SSO allowed{% endif %}
+            </span>
+            <label class="settings-toggle">
+              <input type="checkbox"
+                     id="cloud-zero-peek-toggle"
+                     class="settings-toggle-input"
+                     data-testid="cloud-zero-peek-toggle"
+                     {% if cloud_sso_config.zero_peek_disabled %}checked{% endif %}
+                     data-change-action="call"
+                     data-change-fn="toggleCloudZeroPeek"
+                     data-pass-checked="true">
+              <span class="settings-toggle-slider"></span>
+            </label>
+          </div>
+        </div>
+      </div>
+      {% endif %}
     </div>
 
   </div>

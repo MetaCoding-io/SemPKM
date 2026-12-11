@@ -102,6 +102,12 @@ class Settings(BaseSettings):
     otel_enabled: bool = False
     otel_exporter_endpoint: str = "http://jaeger:4318/v1/traces"
 
+    # SemPKMCloud SaaS settings (all opt-in; self-hosted defaults unchanged)
+    cloud_sso_public_key: str = ""
+    cloud_upgrade_url: str = ""
+    serve_static_assets: bool = False
+    sse_max_idle_seconds: int = 0
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 

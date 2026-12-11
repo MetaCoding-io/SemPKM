@@ -22,7 +22,7 @@ from fastapi.responses import StreamingResponse
 
 from app.auth.dependencies import get_current_user
 from app.auth.models import User
-from app.config import TIMEOUT_DEFAULT
+from app.config import TIMEOUT_DEFAULT, settings
 from app.lint.broadcast import SSEEvent
 
 logger = logging.getLogger(__name__)
@@ -220,15 +220,28 @@ async def unified_event_stream(
                 subscriptions.append((broadcaster, src_q))
                 forward_tasks.append(asyncio.create_task(_forward(src_q, domain)))
 
+            last_event_time = asyncio.get_running_loop().time()
+
             while not shutdown_event.is_set():
                 if await request.is_disconnected():
                     break
+                max_idle = float(getattr(settings, "sse_max_idle_seconds", 0) or 0)
+                now = asyncio.get_running_loop().time()
+                if max_idle > 0:
+                    remaining_idle = max(0.0, max_idle - (now - last_event_time))
+                    if remaining_idle <= 0:
+                        yield 'retry: 15000\nevent: server:idle-close\ndata: {"reason":"idle_timeout"}\n\n'
+                        break
+                    wait_timeout = min(KEEPALIVE_INTERVAL, remaining_idle)
+                else:
+                    wait_timeout = KEEPALIVE_INTERVAL
+
                 try:
                     get_task = asyncio.ensure_future(merged_queue.get())
                     shutdown_task = asyncio.ensure_future(shutdown_event.wait())
                     done, pending = await asyncio.wait(
                         {get_task, shutdown_task},
-                        timeout=KEEPALIVE_INTERVAL,
+                        timeout=wait_timeout,
                         return_when=asyncio.FIRST_COMPLETED,
                     )
                     for task in pending:
@@ -238,8 +251,13 @@ async def unified_event_stream(
                     if shutdown_task in done:
                         break
                     if get_task in done:
+                        last_event_time = asyncio.get_running_loop().time()
                         yield get_task.result().format()
                     else:
+                        now = asyncio.get_running_loop().time()
+                        if max_idle > 0 and (now - last_event_time) >= max_idle:
+                            yield 'retry: 15000\nevent: server:idle-close\ndata: {"reason":"idle_timeout"}\n\n'
+                            break
                         yield ": keepalive\n\n"
                 except asyncio.CancelledError:
                     break

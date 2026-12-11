@@ -28,6 +28,10 @@ This appendix lists every environment variable recognized by SemPKM, drawn direc
 | `POSTHOG_HOST` | PostHog ingestion endpoint URL. | `https://us.i.posthog.com` | No |
 | `DEMO_MODE` | Enable demo mode for the hosted demo instance. Makes all auth dependencies return a synthetic read-only guest user, bypasses the setup wizard, and exposes demo-specific UI (tour auto-start, CTA banner). Combine with `nginx.demo.conf` for write-blocking. | `false` | No |
 | `DEBUG` | Enable debug mode. When `true`, produces verbose logging and enables development-only features. Do not enable in production. | `false` | No |
+| `CLOUD_SSO_PUBLIC_KEY` | Ed25519 public key (PEM or 32-byte base64/hex) enabling opt-in `GET /api/auth/cloud-sso` JWT handoff. When empty, `/api/auth/cloud-sso` returns `404`. | (empty -- disabled) | No |
+| `CLOUD_UPGRADE_URL` | Optional HTTPS/HTTP upgrade CTA URL shown on the Admin Performance dashboard when configured. | (empty -- hidden) | No |
+| `SERVE_STATIC_ASSETS` | Serve built frontend `/assets/*`, `/css/*`, `/js/*`, `/app-static/*`, and static auth pages directly from the FastAPI process (used by `Dockerfile.cloud`). | `false` | No |
+| `SSE_MAX_IDLE_SECONDS` | Close idle `/api/events/stream` SSE connections after this many seconds without domain events by emitting `server:idle-close` (`0` keeps connections open with periodic `: keepalive`). | `0` | No |
 
 ## Docker Compose Variables
 
