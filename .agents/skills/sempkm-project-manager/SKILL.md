@@ -58,6 +58,7 @@ Inspect the **Parallel Execution Lanes** table in `.meta/MANAGER.md` (or click t
 | `agents-ai` | MCP server, PROV-O alignment, agent runtime, AI Copilot |
 | `docs-hygiene` | `docs/guide/`, `TOUR.md`, `.gsd/QUEUE.md`, branch triage |
 | `beta-community` | Beta doc annotations feedback loop, user onboarding/research, `.marketing/` discovery & community |
+| `cloud-readiness` | `Dockerfile.cloud` / packaging, GHCR image publishing, `AppManager` path sandbox & venv dedup, Cloud SSO & idle SSE hooks |
 
 **Dispatch rule:** Pick up to 2–4 items in **disjoint free lanes** (never assign two concurrent worktrees to the same lane).
 

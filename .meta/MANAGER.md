@@ -10,11 +10,11 @@
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
 | **Platform Version & Releases** | **v2.7.0** (last tag: `v2.6`, GH Releases: `0`, next PR: `bump=minor`) | Cut annotated tag v2.7.0 & publish first GitHub Release on next develop -> main promotion (v3.0.0 reserved for Spatial Canvas v3.0 + Adaptive UI) |
-| **Active Backlog Items** | **25** open · **0** in progress · **79** done | P0: 0, P1: 8, P2: 9, P3: 8 |
+| **Active Backlog Items** | **20** open · **0** in progress · **84** done | P0: 0, P1: 3, P2: 9, P3: 8 |
 | **Tracked Open GitHub Issues** | **0** | Just-in-time issues opened when dispatching unfiled items |
 | **TOUR.md Walkthrough** | **64 / 204** (31%) | 140 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
-| **Last Synced** | `2026-12-10` | Integration: `develop` · Prod: `main` |
+| **Last Synced** | `2026-12-11` | Integration: `develop` · Prod: `main` |
 
 ## Parallel Execution Lanes
 
@@ -33,7 +33,7 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 3 | `P2` docs/research/adaptive-interface-mockups.html #1,#2,#6: Self-Adapting UI Phase 1: Copilot Ask-Approve-Keep Views, ; `P2` docs/research/adaptive-interface-mockups.html #4,#5: Self-Adapting UI Phase 2: Weekly Sunday Digest & Mined Rou |
 | `docs-hygiene` | 🟢 Free | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 1 | `P1` TOUR Pre-flight, Sec 1–23: Complete interactive walkthrough checks across TOUR.md (in |
 | `beta-community` | 🟢 Free | Beta doc annotations feedback loop, user onboarding/research, .marketing/ discovery & community | 2 | `P2` docs/guide/ + GH #121 (oa:Annotation) + Ch. 50 Shared Graphs: Beta Docs Annotation Feedback Loop (Hypothes.is + Shared G; `P3` .marketing/README.md + docs/research/structured-pkm/index.html: Beta Cohort Onboarding & Customer Discovery Loop (.marketi |
-| `cloud-readiness` | 🟢 Free | Dockerfile.cloud / packaging, GHCR image publishing, AppManager path sandbox & venv dedup, Cloud SSO & idle SSE hooks | 6 | `P1` backend/app/apps/admin_router.py · backend/app/apps/manager.py: Enforce /app/apps path containment on POST /admin/apps/ins; `P1` backend/Dockerfile · backend/app/apps/manager.py: Deduplicate per-app uv venv disk footprint (~78 MB -> <2 M |
+| `cloud-readiness` | 🟢 Free | Dockerfile.cloud / packaging, GHCR image publishing, AppManager path sandbox & venv dedup, Cloud SSO & idle SSE hooks | 1 | `P2` backend/app/federation/ · docs/guide/50-federation.md: Outbound-only 'Cloud Companion' federation pairing for pri |
 
 ## Prioritized Backlog
 
@@ -41,15 +41,10 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 
 _No active items._
 
-### P1 — High-ROI UX, Research Workflow & QA Pass (8)
+### P1 — High-ROI UX, Research Workflow & QA Pass (3)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
-| ⚪ Open | `backend/app/apps/admin_router.py · backend/app/apps/manager.py` | `cloud-readiness` | **Enforce /app/apps path containment on POST /admin/apps/install (prevent arbitrary subprocess RCE)** | Patch admin_router.py + AppManager.install() with realpath containment & regression tests before SemPKMCloud multi-tenant rollout |
-| ⚪ Open | `backend/Dockerfile · backend/app/apps/manager.py` | `cloud-readiness` | **Deduplicate per-app uv venv disk footprint (~78 MB -> <2 MB/app) via pre-installed SDK & --system-site-packages** | Pre-install sempkm-app-sdk in base image and switch AppManager.install() to uv venv --system-site-packages --no-cache |
-| ⚪ Open | `backend/app/middleware/timing.py · backend/app/templates/admin/performance.html` | `cloud-readiness` | **Expose cgroup-v2 & ZFS-quota-aware CPU, Memory, and Disk gauges in Admin Performance Dashboard (+ optional CLOUD_UPGRADE_URL CTA)** | Implement cgroup-v2 + statvfs resource collector, /api/admin/resources, and gauges + optional upgrade CTA on /admin/performance |
-| ⚪ Open | `backend/Dockerfile · frontend/Dockerfile · .github/workflows/publish-release.yml` | `cloud-readiness` | **Build self-contained production/cloud Docker image (baked static assets & read-only bundles) + multi-arch GHCR publish** | Author multi-stage root-context Dockerfile.cloud + StaticFiles/Caddy asset serving + GHCR workflow |
-| ⚪ Open | `backend/app/auth/router.py · backend/app/auth/models.py · backend/app/config.py` | `cloud-readiness` | **Opt-in Ed25519 Cloud SSO launch endpoint (/api/auth/cloud-sso) + user-controlled 'Disable Cloud SSO' Zero-Peek toggle** | Implement /api/auth/cloud-sso with Ed25519 + UsedMagicToken replay guard, audit log entry, and Owner Zero-Peek disable toggle |
 | ⚪ Open | `TOUR Pre-flight, Sec 1–23` | `docs-hygiene` | **Complete interactive walkthrough checks across TOUR.md (including Waves 3–11 features)** | Active next step: run interactive QA walkthrough in dedicated TOUR session & commit findings |
 | ⚪ Open | `.meta/release.json · .github/workflows/publish-release.yml` | `setup-infra` | **Cut SemPKM v2.7.0 Annotated Git Tag & First GitHub Release on Next develop -> main PR** | Open develop -> main PR on GitHub when ready to cut v2.7.0 release |
 | ⚪ Open | `WORKSPACE-UI-POLISH Part 1` | `workspace-shell` | **Workspace UI Tightening Pass: Close remaining 11 Part 1 polish & leakage stragglers** | Merge with any new TOUR.md UI complaints and dispatch in Wave 12 |
@@ -81,7 +76,7 @@ _No active items._
 | ⚪ Open | `docs/research/web-components-for-mental-models.md` | `views-graph` | **Web Components / Custom Renderers packaged inside Mental Models** | Future extensibility epic |
 | ⏸ Deferred | `reports/Memory palace mode design research.md` | `views-graph` | **2D Memory Palace Mode (models/palace/ + apps/palace/ furnished rooms, locus pinning & recall walks)** | Deferred (lowest priority — revisit after core roadmap) |
 
-### Completed Since Transition (79)
+### Completed Since Transition (84)
 
 - ✅ [GH #68](https://github.com/MetaCoding-io/SemPKM/issues/68) — Setup wizard refuses instance configuration on every fresh install
 - ✅ [GH #69](https://github.com/MetaCoding-io/SemPKM/issues/69) — Basic PKM starter auto-installs seed data before setup wizard runs
@@ -162,6 +157,11 @@ _No active items._
 - ✅ [GH #129 · WORKSPACE-UI-POLISH Part 2 + Gap Analysis](https://github.com/MetaCoding-io/SemPKM/issues/129) — PKM Capture Inbox Triage & CodeMirror 6 '/' Slash Commands (Tier 1)
 - ✅ `docs/research/spatial-canvas-ng.md §2.3, NG-0` — Spatial Canvas v3.0 Hardening (v3.0-0): Fix 7 confirmed Canvas 2.1 data-loss/scale defects & input ergonomics
 - ✅ `docs/research/self-adapting-interfaces-research.md` — Self-Adapting UI Phase 0: Spec Validator Oracle, Provenance/Revert, View Telemetry & Model-Edit Benchmark
+- ✅ [GH #130 · backend/app/apps/admin_router.py · backend/app/apps/manager.py](https://github.com/MetaCoding-io/SemPKM/issues/130) — Enforce /app/apps path containment on POST /admin/apps/install (prevent arbitrary subprocess RCE)
+- ✅ [GH #132 · backend/Dockerfile · frontend/Dockerfile · .github/workflows/publish-release.yml](https://github.com/MetaCoding-io/SemPKM/issues/132) — Build self-contained production/cloud Docker image (baked static assets & read-only bundles) + multi-arch GHCR publish
+- ✅ [GH #131 · backend/Dockerfile · backend/app/apps/manager.py](https://github.com/MetaCoding-io/SemPKM/issues/131) — Deduplicate per-app uv venv disk footprint (~78 MB -> <2 MB/app) via pre-installed SDK & --system-site-packages
+- ✅ [GH #133 · backend/app/middleware/timing.py · backend/app/templates/admin/performance.html](https://github.com/MetaCoding-io/SemPKM/issues/133) — Expose cgroup-v2 & ZFS-quota-aware CPU, Memory, and Disk gauges in Admin Performance Dashboard (+ optional CLOUD_UPGRADE_URL CTA)
+- ✅ [GH #134 · backend/app/auth/router.py · backend/app/auth/models.py · backend/app/config.py](https://github.com/MetaCoding-io/SemPKM/issues/134) — Opt-in Ed25519 Cloud SSO launch endpoint (/api/auth/cloud-sso) + user-controlled 'Disable Cloud SSO' Zero-Peek toggle
 
 ## TOUR.md Walkthrough Coverage
 
