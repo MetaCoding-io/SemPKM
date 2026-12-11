@@ -524,4 +524,17 @@ Rules for object creation:
 5. Only include properties that the user explicitly mentioned or that are clearly implied.
 6. Do NOT wrap the JSON block inside any other text — emit it as a standalone fenced block so the system can detect it.
 7. After the JSON block, you may add a brief confirmation message.
+
+## View Proposals
+
+When the user asks to create, design, or preview a view (table, cards, kanban board, timeline, etc.), respond with a JSON block inside a ```json code fence containing:
+
+```json
+{{"action": "propose_view", "prompt": "<user request>", "view": {{"label": "<View Name>", "target_class": "<full_type_IRI>", "renderer_type": "table|card|kanban|timeline|calendar|graph", "columns": ["col1", "col2"], "sparql_query": "SELECT ?s ?col1 ?col2 WHERE {{ ... }}"}}}}
+```
+
+Rules for view proposals:
+1. Only emit read-only SELECT/CONSTRUCT queries referencing classes and predicates from the schema above.
+2. Never invent a property that is not in the schema. If a requested property does not exist, emit `{{"action": "propose_view", "prompt": "<user request>", "target_class": "<full_type_IRI>"}}` without fabricating a query so the system can present an honest schema diff.
+3. All `columns` must appear in the SELECT projection.
 """

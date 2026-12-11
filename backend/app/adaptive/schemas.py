@@ -30,6 +30,7 @@ class ValidateSpecResponse(BaseModel):
     unknown_classes: list[str] = Field(default_factory=list)
     unknown_predicates: list[str] = Field(default_factory=list)
     plain_language_reading: str = ""
+    semantic_gaps: list[dict[str, Any]] = Field(default_factory=list)
     dry_run_ok: bool | None = None
     dry_run_row_count: int | None = None
     dry_run_error: str | None = None
@@ -99,3 +100,43 @@ class BenchmarkCandidateSubmission(BaseModel):
 class BenchmarkEvaluateRequest(BaseModel):
     submissions: list[BenchmarkCandidateSubmission] | None = None
     case_ids: list[str] | None = None
+
+
+# ---------------------------------------------------------------------------
+# Adaptive UI Phase 1: Proposals, Refinements, Honest Fallback & Suggestions
+# ---------------------------------------------------------------------------
+
+
+class CreateProposalRequest(BaseModel):
+    prompt: str = Field(default="", max_length=2000)
+    spec: dict[str, Any] | None = None
+    view: dict[str, Any] | None = None
+    action: str | None = None
+    target_class: str | None = None
+    renderer_type: str | None = None
+    group_by: str | None = None
+    label: str | None = None
+    conversation_id: str | None = None
+    dry_run: bool = True
+
+
+class RefineProposalRequest(BaseModel):
+    prompt: str = Field(default="", max_length=2000)
+    spec: dict[str, Any] | None = None
+    renderer_type: str | None = None
+    group_by: str | None = None
+    clarify_property_path: str | None = None
+    include_optional: bool | None = None
+    label: str | None = None
+
+
+class KeepProposalRequest(BaseModel):
+    label: str | None = None
+    pin_to_dashboard_id: str | None = None
+    actor: str = Field(default="ai_copilot", min_length=1, max_length=255)
+
+
+class ApproveSchemaDiffRequest(BaseModel):
+    property_name: str | None = None
+    datatype_iri: str | None = None
+    description: str | None = None

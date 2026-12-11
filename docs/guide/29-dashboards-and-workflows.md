@@ -519,6 +519,26 @@ Before saving or applying proposed views, dashboards, workflows, or context rule
 - **Everything Directory (`/browser/everything`, `GET /api/adaptive/everything`):** Lists every installed model view, user view, saved query, dashboard, and workflow regardless of active persona or demotion so nothing is ever hidden or lost.
 - **Usage Telemetry (`POST /api/adaptive/telemetry`, `GET /api/adaptive/telemetry/summary`):** Records `open`, `dwell`, and `query` events for views, dashboards, blocks, and workflows.
 
+## On-Request Adaptive Views, Honest Fallback & Elective Suggestions
+
+SemPKM builds model-backed views on request without mutating your existing workspace layout:
+
+### Ask, Approve, Keep (View Proposals)
+
+- **Propose a view (`POST /api/adaptive/proposals` or Copilot `propose_view` / `create_view`):** Describe a view in plain language (or use Copilot's **View** mode). Every proposed `ViewSpec` is validated through `SpecOracle`, attached with a **plain-language query reading**, and checked by the **missing-`OPTIONAL`-join semantic gap detector** to flag inner joins that exclude instances with zero linked values (offering a one-click **Include them** `OPTIONAL` rewrite).
+- **Iterative refinement (`PATCH /api/adaptive/proposals/{proposal_id}`):** Refine an active proposal conversationally (e.g., *"Group by company instead"*, *"Include them"*, or switching renderer type) and inspect it in a dashed-amber Dockview preview tab (`GET /browser/adaptive/preview/{proposal_id}`).
+- **Keep (`POST /api/adaptive/proposals/{proposal_id}/keep`):** Freezes a validated proposal into a permanent user `sempkm:ViewSpec` stamped via `ProvenanceService` (`actor="ai_copilot"`) with an undo record, and optionally pins a `view-embed` block to an existing dashboard (`pin_to_dashboard_id`).
+
+### Honest Fallback (Clarify or Refuse with Schema Diff)
+
+- **Underspecified requests (`outcome: "clarify"`):** When a prompt omits a required axis (e.g., *"a board for my reading"* without a grouping property), SemPKM points to the generic table view for the nearest installed class and surfaces clickable clarifying chips derived from real SHACL properties on that shape.
+- **Missing schema properties (`outcome: "refusal_with_schema_diff"`):** When a prompt requests a property absent from the target class/shape (e.g., *"a timeline by date finished"*), SemPKM declines to fabricate a view or control and instead presents a reviewable dashed-amber OWL + SHACL property diff. Approving (`POST /api/adaptive/proposals/{proposal_id}/approve-schema-diff`) adds the custom property to `urn:sempkm:user-types` via `OntologyService` with a `ProvenanceService` undo record.
+
+### Elective Suggestion Strip
+
+- **Non-moving suggestion card (`GET /api/adaptive/suggestions`):** Mines recent `EventStore` edits and `view_usage_events` telemetry to propose at most **one** additive `ViewSpec` in the Details sidebar without shifting existing tabs or panels.
+- **Evidence & control:** Includes a **Why?** disclosure listing the concrete `{timestamp, summary, event_iri}` evidence, **Preview** (dashed-amber Dockview preview tab), **Keep**, and **Dismiss** (`POST /api/adaptive/suggestions/{suggestion_id}/dismiss`, persisted per user in `user_settings`).
+
 ---
 
 **Previous:** [Chapter 28: Spatial Canvas](28-spatial-canvas.md) | **Next:** [Chapter 30: App Platform](30-app-platform.md)
