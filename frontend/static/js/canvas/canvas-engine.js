@@ -5546,7 +5546,17 @@
 
     async function saveCanvas(opts) {
       var options = opts || {};
-      if (state.isSaving) return;
+      if (state.isSaving) {
+        if (options.isAutoSave) {
+          state._pendingAutoSave = true;
+          return state._inFlightSavePromise;
+        }
+        while (state.isSaving && state._inFlightSavePromise) {
+          try { await state._inFlightSavePromise; } catch (_) {}
+        }
+        if (state.isSaving) return state._inFlightSavePromise;
+      }
+      state._pendingAutoSave = false;
       stateMod.cancelAutoSave(state);
       if (!state.currentSessionId) {
         if (options.isAutoSave) return;
@@ -5557,6 +5567,7 @@
       updateAutoSavePill(state, 'saving');
       function applyConflictState(conflictMsg) {
         stateMod.cancelAutoSave(state);
+        state._pendingAutoSave = false;
         state.saveStatus = 'conflict';
         updateAutoSavePill(state, 'conflict');
         setStatus('Revision conflict — reload canvas to avoid overwriting newer edits', true);
@@ -5568,65 +5579,74 @@
         }
       }
 
-      try {
-        var putPayload = { document: exportState() };
-        if (typeof state.revision === 'number') {
-          putPayload.revision = state.revision;
-        }
-        var response = await getApiFetch()('/api/canvas/' + encodeURIComponent(state.canvasId || 'default'), {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(putPayload),
-          silent: true,
-        });
-        if (response && response.status === 409) {
-          var conflictMsg = 'Canvas modified in another tab (revision conflict). Reload canvas before saving.';
-          try {
-            var errBody = response.json ? await response.json() : null;
-            if (errBody && errBody.detail) conflictMsg = String(errBody.detail);
-          } catch (_) {}
-          applyConflictState(conflictMsg);
-          return false;
-        }
-        if (!response || !response.ok) throw new Error('HTTP ' + (response ? response.status : 'network'));
-        var data = await response.json();
-        if (data && typeof data.revision === 'number') {
-          state.revision = data.revision;
-        }
-        state.saveStatus = 'saved';
-        updateAutoSavePill(state, 'saved');
-        setStatus('Saved ' + (data.updated_at || ''));
-        if (!options.silent && root.SemPKM && root.SemPKM.showToast) {
-          root.SemPKM.showToast('Canvas saved');
-        }
+      var runSave = (async function () {
         try {
-          document.dispatchEvent(new CustomEvent('sempkm:canvas-saved', {
-            detail: { sessionId: state.currentSessionId, revision: state.revision },
-          }));
-        } catch (_) {}
-        return true;
-      } catch (err) {
-        if (err && (err.status === 409 || (err.response && err.response.status === 409))) {
-          var thrownConflictMsg = 'Canvas modified in another tab (revision conflict). Reload canvas before saving.';
-          if (err.body && typeof err.body === 'string') {
-            try {
-              var parsedBody = JSON.parse(err.body);
-              if (parsedBody && parsedBody.detail) thrownConflictMsg = String(parsedBody.detail);
-            } catch (_) {}
+          var putPayload = { document: exportState() };
+          if (typeof state.revision === 'number') {
+            putPayload.revision = state.revision;
           }
-          applyConflictState(thrownConflictMsg);
+          var response = await getApiFetch()('/api/canvas/' + encodeURIComponent(state.canvasId || 'default'), {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(putPayload),
+            silent: true,
+          });
+          if (response && response.status === 409) {
+            var conflictMsg = 'Canvas modified in another tab (revision conflict). Reload canvas before saving.';
+            try {
+              var errBody = response.json ? await response.json() : null;
+              if (errBody && errBody.detail) conflictMsg = String(errBody.detail);
+            } catch (_) {}
+            applyConflictState(conflictMsg);
+            return false;
+          }
+          if (!response || !response.ok) throw new Error('HTTP ' + (response ? response.status : 'network'));
+          var data = await response.json();
+          if (data && typeof data.revision === 'number') {
+            state.revision = data.revision;
+          }
+          state.saveStatus = 'saved';
+          updateAutoSavePill(state, 'saved');
+          setStatus('Saved ' + (data.updated_at || ''));
+          if (!options.silent && root.SemPKM && root.SemPKM.showToast) {
+            root.SemPKM.showToast('Canvas saved');
+          }
+          try {
+            document.dispatchEvent(new CustomEvent('sempkm:canvas-saved', {
+              detail: { sessionId: state.currentSessionId, revision: state.revision },
+            }));
+          } catch (_) {}
+          return true;
+        } catch (err) {
+          if (err && (err.status === 409 || (err.response && err.response.status === 409))) {
+            var thrownConflictMsg = 'Canvas modified in another tab (revision conflict). Reload canvas before saving.';
+            if (err.body && typeof err.body === 'string') {
+              try {
+                var parsedBody = JSON.parse(err.body);
+                if (parsedBody && parsedBody.detail) thrownConflictMsg = String(parsedBody.detail);
+              } catch (_) {}
+            }
+            applyConflictState(thrownConflictMsg);
+            return false;
+          }
+          state.saveStatus = 'error';
+          updateAutoSavePill(state, 'error');
+          setStatus('Save failed', true);
+          if (!options.silent && root.SemPKM && root.SemPKM.showToast) {
+            root.SemPKM.showToast('Canvas save failed');
+          }
           return false;
+        } finally {
+          state.isSaving = false;
+          state._inFlightSavePromise = null;
+          if (state._pendingAutoSave && state.saveStatus !== 'conflict') {
+            state._pendingAutoSave = false;
+            stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+          }
         }
-        state.saveStatus = 'error';
-        updateAutoSavePill(state, 'error');
-        setStatus('Save failed', true);
-        if (!options.silent && root.SemPKM && root.SemPKM.showToast) {
-          root.SemPKM.showToast('Canvas save failed');
-        }
-        return false;
-      } finally {
-        state.isSaving = false;
-      }
+      })();
+      state._inFlightSavePromise = runSave;
+      return runSave;
     }
 
     async function loadCanvas(silent) {
