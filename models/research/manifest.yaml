@@ -105,3 +105,17 @@ icons:
     graph:
       icon: "highlighter"
       color: "#0ea5e9"
+  - type: "res:Author"
+    icon: "user-round"
+    color: "#14b8a6"
+    tree:
+      icon: "user-round"
+      color: "#14b8a6"
+      size: 16
+    tab:
+      icon: "user-round"
+      color: "#14b8a6"
+      size: 14
+    graph:
+      icon: "user-round"
+      color: "#14b8a6"

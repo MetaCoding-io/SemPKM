@@ -1,0 +1,92 @@
+{
+  "@context": {
+    "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "nb": "urn:sempkm:model:notebook-sync:",
+    "sempkm": "urn:sempkm:vocab:"
+  },
+  "@graph": [
+    {
+      "@id": "nb:NotebookTableView",
+      "@type": "sempkm:ViewSpec",
+      "rdfs:label": "Notebooks Table",
+      "dcterms:description": "Table view of all digital twin notebooks",
+      "sempkm:targetClass": { "@id": "nb:Notebook" },
+      "sempkm:rendererType": "table",
+      "sempkm:sparqlQuery": "SELECT ?s ?notebookName ?physicalFormat ?totalPages ?syncStatus WHERE { ?s a <urn:sempkm:model:notebook-sync:Notebook> ; <urn:sempkm:model:notebook-sync:notebookName> ?notebookName . OPTIONAL { ?s <urn:sempkm:model:notebook-sync:physicalFormat> ?physicalFormat } . OPTIONAL { ?s <urn:sempkm:model:notebook-sync:totalPages> ?totalPages } . OPTIONAL { ?s <urn:sempkm:model:notebook-sync:syncStatus> ?syncStatus } }",
+      "sempkm:columns": "notebookName,physicalFormat,totalPages,syncStatus",
+      "sempkm:sortDefault": "notebookName"
+    },
+    {
+      "@id": "nb:PageTableView",
+      "@type": "sempkm:ViewSpec",
+      "rdfs:label": "Pages Table",
+      "dcterms:description": "Table view of all notebook pages",
+      "sempkm:targetClass": { "@id": "nb:Page" },
+      "sempkm:rendererType": "table",
+      "sempkm:sparqlQuery": "SELECT ?s ?pageTitle ?pageNumber ?pageType ?lastScannedAt WHERE { ?s a <urn:sempkm:model:notebook-sync:Page> ; <urn:sempkm:model:notebook-sync:pageTitle> ?pageTitle . OPTIONAL { ?s <urn:sempkm:model:notebook-sync:pageNumber> ?pageNumber } . OPTIONAL { ?s <urn:sempkm:model:notebook-sync:pageType> ?pageType } . OPTIONAL { ?s <urn:sempkm:model:notebook-sync:lastScannedAt> ?lastScannedAt } }",
+      "sempkm:columns": "pageTitle,pageNumber,pageType,lastScannedAt",
+      "sempkm:sortDefault": "pageNumber"
+    },
+    {
+      "@id": "nb:BulletEntryTableView",
+      "@type": "sempkm:ViewSpec",
+      "rdfs:label": "Bullet Entries Table",
+      "dcterms:description": "Table view of all extracted BuJo bullet entries",
+      "sempkm:targetClass": { "@id": "nb:BulletEntry" },
+      "sempkm:rendererType": "table",
+      "sempkm:sparqlQuery": "SELECT ?s ?entryText ?glyph ?entryStatus ?slotIndex ?needsReview WHERE { ?s a <urn:sempkm:model:notebook-sync:BulletEntry> ; <urn:sempkm:model:notebook-sync:entryText> ?entryText . OPTIONAL { ?s <urn:sempkm:model:notebook-sync:glyph> ?glyph } . OPTIONAL { ?s <urn:sempkm:model:notebook-sync:entryStatus> ?entryStatus } . OPTIONAL { ?s <urn:sempkm:model:notebook-sync:slotIndex> ?slotIndex } . OPTIONAL { ?s <urn:sempkm:model:notebook-sync:needsReview> ?needsReview } }",
+      "sempkm:columns": "entryText,glyph,entryStatus,slotIndex,needsReview",
+      "sempkm:sortDefault": "slotIndex"
+    },
+    {
+      "@id": "nb:SyncChannelTableView",
+      "@type": "sempkm:ViewSpec",
+      "rdfs:label": "Sync Channels Table",
+      "dcterms:description": "Table view of configured capture and sync channels",
+      "sempkm:targetClass": { "@id": "nb:SyncChannel" },
+      "sempkm:rendererType": "table",
+      "sempkm:sparqlQuery": "SELECT ?s ?channelName ?channelPattern ?channelMedium ?channelStatus ?lastSyncAt WHERE { ?s a <urn:sempkm:model:notebook-sync:SyncChannel> ; <urn:sempkm:model:notebook-sync:channelName> ?channelName . OPTIONAL { ?s <urn:sempkm:model:notebook-sync:channelPattern> ?channelPattern } . OPTIONAL { ?s <urn:sempkm:model:notebook-sync:channelMedium> ?channelMedium } . OPTIONAL { ?s <urn:sempkm:model:notebook-sync:channelStatus> ?channelStatus } . OPTIONAL { ?s <urn:sempkm:model:notebook-sync:lastSyncAt> ?lastSyncAt } }",
+      "sempkm:columns": "channelName,channelPattern,channelMedium,channelStatus,lastSyncAt",
+      "sempkm:sortDefault": "channelName"
+    },
+    {
+      "@id": "nb:InkStrokeLayerTableView",
+      "@type": "sempkm:ViewSpec",
+      "rdfs:label": "Ink Stroke Layers Table",
+      "dcterms:description": "Table view of captured ink stroke and OCR layers",
+      "sempkm:targetClass": { "@id": "nb:InkStrokeLayer" },
+      "sempkm:rendererType": "table",
+      "sempkm:sparqlQuery": "SELECT ?s ?layerLabel ?strokeFormat ?boundingBox ?ocrText WHERE { ?s a <urn:sempkm:model:notebook-sync:InkStrokeLayer> ; <urn:sempkm:model:notebook-sync:layerLabel> ?layerLabel . OPTIONAL { ?s <urn:sempkm:model:notebook-sync:strokeFormat> ?strokeFormat } . OPTIONAL { ?s <urn:sempkm:model:notebook-sync:boundingBox> ?boundingBox } . OPTIONAL { ?s <urn:sempkm:model:notebook-sync:ocrText> ?ocrText } }",
+      "sempkm:columns": "layerLabel,strokeFormat,boundingBox,ocrText",
+      "sempkm:sortDefault": "layerLabel"
+    },
+
+    {
+      "@id": "urn:sempkm:model:notebook-sync:query:pending-review",
+      "@type": "sempkm:SavedQuery",
+      "rdfs:label": "Entries Needing Review",
+      "dcterms:description": "Low-confidence or unparsed notebook bullet entries awaiting confirmation",
+      "sempkm:queryText": "SELECT ?s ?entryText ?glyph ?confidenceScore ?slotIndex WHERE { ?s a <urn:sempkm:model:notebook-sync:BulletEntry> ; <urn:sempkm:model:notebook-sync:entryText> ?entryText ; <urn:sempkm:model:notebook-sync:needsReview> true . OPTIONAL { ?s <urn:sempkm:model:notebook-sync:glyph> ?glyph } . OPTIONAL { ?s <urn:sempkm:model:notebook-sync:confidenceScore> ?confidenceScore } . OPTIONAL { ?s <urn:sempkm:model:notebook-sync:slotIndex> ?slotIndex } } ORDER BY ?slotIndex",
+      "sempkm:source": "model:notebook-sync"
+    },
+    {
+      "@id": "urn:sempkm:model:notebook-sync:query:open-tasks",
+      "@type": "sempkm:SavedQuery",
+      "rdfs:label": "Open Notebook Tasks",
+      "dcterms:description": "Open task bullet entries across all notebooks",
+      "sempkm:queryText": "SELECT ?s ?entryText ?glyph ?entryStatus ?slotIndex WHERE { ?s a <urn:sempkm:model:notebook-sync:BulletEntry> ; <urn:sempkm:model:notebook-sync:entryText> ?entryText ; <urn:sempkm:model:notebook-sync:entryStatus> 'open' . OPTIONAL { ?s <urn:sempkm:model:notebook-sync:glyph> ?glyph } . OPTIONAL { ?s <urn:sempkm:model:notebook-sync:slotIndex> ?slotIndex } } ORDER BY ?slotIndex",
+      "sempkm:source": "model:notebook-sync"
+    },
+    {
+      "@id": "urn:sempkm:model:notebook-sync:query:twin-graph",
+      "@type": "sempkm:SavedQuery",
+      "rdfs:label": "Notebook Digital Twin Graph",
+      "dcterms:description": "Graph of notebooks, pages, bullet entries, ink stroke layers, and sync channels",
+      "sempkm:queryText": "CONSTRUCT { ?page a <urn:sempkm:model:notebook-sync:Page> ; <urn:sempkm:model:notebook-sync:pageTitle> ?pTitle ; <urn:sempkm:model:notebook-sync:inNotebook> ?nb . ?nb a <urn:sempkm:model:notebook-sync:Notebook> ; <urn:sempkm:model:notebook-sync:notebookName> ?nbName . ?entry a <urn:sempkm:model:notebook-sync:BulletEntry> ; <urn:sempkm:model:notebook-sync:entryText> ?eText ; <urn:sempkm:model:notebook-sync:onPage> ?page } WHERE { ?page a <urn:sempkm:model:notebook-sync:Page> ; <urn:sempkm:model:notebook-sync:pageTitle> ?pTitle . OPTIONAL { ?page <urn:sempkm:model:notebook-sync:inNotebook> ?nb . ?nb <urn:sempkm:model:notebook-sync:notebookName> ?nbName } . OPTIONAL { ?entry <urn:sempkm:model:notebook-sync:onPage> ?page ; <urn:sempkm:model:notebook-sync:entryText> ?eText } }",
+      "sempkm:source": "model:notebook-sync"
+    }
+  ]
+}

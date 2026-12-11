@@ -1,0 +1,135 @@
+{
+  "@context": {
+    "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "pf": "urn:sempkm:model:personal-finance:"
+  },
+  "@graph": [
+    {
+      "@id": "pf:seed-account-checking",
+      "@type": "pf:Account",
+      "pf:accountName": "Primary Checking",
+      "pf:accountType": "checking",
+      "pf:institution": "Summit Credit Union",
+      "pf:balance": { "@value": "4850.00", "@type": "xsd:decimal" },
+      "pf:currency": "USD",
+      "pf:accountStatus": "active",
+      "dcterms:created": { "@value": "2026-01-01", "@type": "xsd:date" }
+    },
+    {
+      "@id": "pf:seed-account-savings",
+      "@type": "pf:Account",
+      "pf:accountName": "High-Yield Savings",
+      "pf:accountType": "savings",
+      "pf:institution": "Ally Bank",
+      "pf:balance": { "@value": "12500.00", "@type": "xsd:decimal" },
+      "pf:currency": "USD",
+      "pf:interestRate": { "@value": "4.25", "@type": "xsd:decimal" },
+      "pf:accountStatus": "active",
+      "dcterms:created": { "@value": "2026-01-01", "@type": "xsd:date" }
+    },
+    {
+      "@id": "pf:seed-cat-housing",
+      "@type": "pf:Category",
+      "pf:categoryName": "Housing",
+      "pf:categoryKind": "expense",
+      "pf:taxDeductible": false
+    },
+    {
+      "@id": "pf:seed-cat-groceries",
+      "@type": "pf:Category",
+      "pf:categoryName": "Groceries",
+      "pf:categoryKind": "expense",
+      "pf:taxDeductible": false
+    },
+    {
+      "@id": "pf:seed-cat-salary",
+      "@type": "pf:Category",
+      "pf:categoryName": "Salary",
+      "pf:categoryKind": "income",
+      "pf:taxDeductible": false
+    },
+    {
+      "@id": "pf:seed-budget-groceries-2026",
+      "@type": "pf:Budget",
+      "pf:budgetName": "Monthly Groceries Budget",
+      "pf:period": "monthly",
+      "pf:allocatedAmount": { "@value": "650.00", "@type": "xsd:decimal" },
+      "pf:actualAmount": { "@value": "245.50", "@type": "xsd:decimal" },
+      "pf:currency": "USD",
+      "pf:budgetStatus": "tracking",
+      "pf:forCategory": { "@id": "pf:seed-cat-groceries" },
+      "pf:startDate": { "@value": "2026-05-01", "@type": "xsd:date" },
+      "pf:endDate": { "@value": "2026-05-31", "@type": "xsd:date" }
+    },
+    {
+      "@id": "pf:seed-goal-emergency",
+      "@type": "pf:Goal",
+      "pf:goalName": "6-Month Emergency Fund",
+      "pf:goalType": "emergency-fund",
+      "pf:targetAmount": { "@value": "18000.00", "@type": "xsd:decimal" },
+      "pf:currentAmount": { "@value": "12500.00", "@type": "xsd:decimal" },
+      "pf:currency": "USD",
+      "pf:targetDate": { "@value": "2026-12-31", "@type": "xsd:date" },
+      "pf:goalStatus": "in-progress",
+      "pf:linkedAccount": { "@id": "pf:seed-account-savings" }
+    },
+    {
+      "@id": "pf:seed-tx-salary-may",
+      "@type": "pf:Transaction",
+      "pf:description": "May Payroll Direct Deposit",
+      "pf:transactionType": "income",
+      "pf:amount": { "@value": "4200.00", "@type": "xsd:decimal" },
+      "pf:currency": "USD",
+      "pf:transactionDate": { "@value": "2026-05-01", "@type": "xsd:date" },
+      "pf:counterparty": "Acme Research Labs",
+      "pf:paymentMethod": "ach",
+      "pf:toAccount": { "@id": "pf:seed-account-checking" },
+      "pf:hasCategory": { "@id": "pf:seed-cat-salary" }
+    },
+    {
+      "@id": "pf:seed-tx-groceries-may",
+      "@type": "pf:Transaction",
+      "pf:description": "Weekly Market Groceries",
+      "pf:transactionType": "expense",
+      "pf:amount": { "@value": "245.50", "@type": "xsd:decimal" },
+      "pf:currency": "USD",
+      "pf:transactionDate": { "@value": "2026-05-04", "@type": "xsd:date" },
+      "pf:counterparty": "Green Valley Co-op",
+      "pf:paymentMethod": "card",
+      "pf:fromAccount": { "@id": "pf:seed-account-checking" },
+      "pf:hasCategory": { "@id": "pf:seed-cat-groceries" },
+      "pf:fulfillsBudget": { "@id": "pf:seed-budget-groceries-2026" }
+    },
+    {
+      "@id": "pf:seed-tx-emergency-transfer",
+      "@type": "pf:Transaction",
+      "pf:description": "Monthly Emergency Fund Contribution",
+      "pf:transactionType": "transfer",
+      "pf:amount": { "@value": "500.00", "@type": "xsd:decimal" },
+      "pf:currency": "USD",
+      "pf:transactionDate": { "@value": "2026-05-05", "@type": "xsd:date" },
+      "pf:counterparty": "Ally Bank",
+      "pf:paymentMethod": "ach",
+      "pf:fromAccount": { "@id": "pf:seed-account-checking" },
+      "pf:toAccount": { "@id": "pf:seed-account-savings" },
+      "pf:contributesToGoal": { "@id": "pf:seed-goal-emergency" }
+    },
+    {
+      "@id": "pf:seed-rule-rent",
+      "@type": "pf:RecurringRule",
+      "pf:ruleName": "Monthly Apartment Rent",
+      "pf:transactionType": "expense",
+      "pf:frequency": "monthly",
+      "pf:expectedAmount": { "@value": "1650.00", "@type": "xsd:decimal" },
+      "pf:currency": "USD",
+      "pf:nextDueDate": { "@value": "2026-06-01", "@type": "xsd:date" },
+      "pf:autoPay": true,
+      "pf:ruleStatus": "active",
+      "pf:ruleAccount": { "@id": "pf:seed-account-checking" },
+      "pf:ruleCategory": { "@id": "pf:seed-cat-housing" }
+    }
+  ]
+}
