@@ -9,9 +9,9 @@
 | Metric | Value | Notes |
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
-| **Platform Version & Releases** | **v2.8.0** (last tag: `v2.8.0`, GH Releases: `2`, next PR: `bump=patch`) | Next develop -> main PR follows .meta/release.json (patch by default; set bump=minor or target_version=3.0.0 when ready for Wave 17 / Spatial Canvas v3.0) |
-| **Active Backlog Items** | **7** open · **3** in progress · **97** done | P0: 0, P1: 1, P2: 0, P3: 6 |
-| **Tracked Open GitHub Issues** | **3** | Just-in-time issues opened when dispatching unfiled items |
+| **Platform Version & Releases** | **v2.8.0** (last tag: `v2.8.0`, GH Releases: `2`, next PR: `bump=minor`) | Next develop -> main PR follows .meta/release.json (patch by default; set bump=minor or target_version=3.0.0 when ready for Wave 17 / Spatial Canvas v3.0) |
+| **Active Backlog Items** | **4** open · **0** in progress · **100** done | P0: 0, P1: 1, P2: 0, P3: 3 |
+| **Tracked Open GitHub Issues** | **0** | Just-in-time issues opened when dispatching unfiled items |
 | **TOUR.md Walkthrough** | **64 / 204** (31%) | 140 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
 | **Last Synced** | `2026-12-11` | Integration: `develop` · Prod: `main` |
@@ -27,8 +27,8 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | `backend-rdf` | 🟢 Free | backend/app/services/validation.py, backend/app/models/, models/, importers | 0 | — |
 | `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 0 | — |
 | `workspace-shell` | 🟢 Free | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 0 | — |
-| `views-graph` | 🟡 Busy (GH #151 · docs/research/web-components-for-mental-models.md, GH #149 · docs/research/spatial-canvas-ng.md NG-4) | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 4 | `P3` docs/research/spatial-canvas-ng.md NG-5: Spatial Canvas v3.0 Sources, Narrow AI Instruments & Later |
-| `research-pkm` | 🟡 Busy (GH #150 · academic-workspace.md + personal-finance + notebook-sync) | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 1 | — |
+| `views-graph` | 🟢 Free | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 2 | `P3` docs/research/spatial-canvas-ng.md NG-5: Spatial Canvas v3.0 Sources, Narrow AI Instruments & Later |
+| `research-pkm` | 🟢 Free | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 0 | — |
 | `vfs-sync` | 🟢 Free | backend/app/vfs/ | 0 | — |
 | `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 0 | — |
 | `docs-hygiene` | 🟢 Free | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 1 | `P1` TOUR Pre-flight, Sec 1–23: Complete interactive walkthrough checks across TOUR.md (in |
@@ -51,18 +51,15 @@ _No active items._
 
 _No active items._
 
-### P3 — Next Scheduled Milestones & Strategic Bets (6)
+### P3 — Next Scheduled Milestones & Strategic Bets (3)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
-| 🟡 In Progress | [GH #150 · academic-workspace.md + personal-finance + notebook-sync](https://github.com/MetaCoding-io/SemPKM/issues/150) | `research-pkm` | **Academic Workspace v3 (Zotero/BibTeX, Literature Matrix, LaTeX Draft-from-Graph) & Domain Models (Personal Finance, Notebook Sync)** | In progress on agent/research-pkm-w17 (Slot 2) |
-| 🟡 In Progress | [GH #149 · docs/research/spatial-canvas-ng.md NG-4](https://github.com/MetaCoding-io/SemPKM/issues/149) | `views-graph` | **Spatial Canvas v3.0 Formalize & Narrate (v3.0-4 / Pillars D & E): Trails, Linearize, Snapshots, Structure Lens & Embeds** | In progress on agent/views-graph-w17 (Slot 1) |
-| 🟡 In Progress | [GH #151 · docs/research/web-components-for-mental-models.md](https://github.com/MetaCoding-io/SemPKM/issues/151) | `views-graph` | **Web Components / Custom Renderers packaged inside Mental Models** | In progress on agent/web-components-w17 (Slot 3) |
 | ⚪ Open | `docs/research/spatial-canvas-ng.md NG-5` | `views-graph` | **Spatial Canvas v3.0 Sources, Narrow AI Instruments & Later (v3.0-5 / Pillar F)** | Schedule after v3.0-4 |
 | ⏸ Deferred | `backend/app/federation/ · docs/guide/50-federation.md` | `cloud-readiness` | **Outbound-only 'Cloud Companion' federation pairing for private behind-NAT local SemPKM instances (split-privacy hybrid mode)** | Postponed per user direction — revisit when pairing private behind-NAT local instances with SemPKMCloud |
 | ⏸ Deferred | `reports/Memory palace mode design research.md` | `views-graph` | **2D Memory Palace Mode (models/palace/ + apps/palace/ furnished rooms, locus pinning & recall walks)** | Deferred (lowest priority — revisit after core roadmap) |
 
-### Completed Since Transition (97)
+### Completed Since Transition (100)
 
 - ✅ [GH #68](https://github.com/MetaCoding-io/SemPKM/issues/68) — Setup wizard refuses instance configuration on every fresh install
 - ✅ [GH #69](https://github.com/MetaCoding-io/SemPKM/issues/69) — Basic PKM starter auto-installs seed data before setup wizard runs
@@ -123,6 +120,7 @@ _No active items._
 - ✅ [GH #38](https://github.com/MetaCoding-io/SemPKM/issues/38) — Experimental SPARQL-RL inference support
 - ✅ [GH #122](https://github.com/MetaCoding-io/SemPKM/issues/122) — Block-Based Custom Multi-Object SHACL Forms & Widget Library
 - ✅ [GH #121](https://github.com/MetaCoding-io/SemPKM/issues/121) — Hypothes.is Web/PDF Annotation Integration
+- ✅ [GH #151 · docs/research/web-components-for-mental-models.md](https://github.com/MetaCoding-io/SemPKM/issues/151) — Web Components / Custom Renderers packaged inside Mental Models
 - ✅ [GH #82](https://github.com/MetaCoding-io/SemPKM/issues/82) — Missing browser/right_pane_sections.html template in GET /browser/apps/right-pane-sections
 - ✅ [GH #86](https://github.com/MetaCoding-io/SemPKM/issues/86) — Obsidian import_page() omits warning_categories when reloading existing scan_result.json
 - ✅ [GH #92](https://github.com/MetaCoding-io/SemPKM/issues/92) — Broken internal guide link 04-workspace-interface.md -> 30-personas.md fails test_guide_structure.py
@@ -151,8 +149,10 @@ _No active items._
 - ✅ [GH #138 · docs/research/pkm-community-gap-analysis-2026.md](https://github.com/MetaCoding-io/SemPKM/issues/138) — Hybrid Vector + SPARQL RRF GraphRAG, AI '/' Slash Commands (Tier 2) & Proactive Gardening
 - ✅ [GH #144 · docs/research/spatial-canvas-ng.md NG-3](https://github.com/MetaCoding-io/SemPKM/issues/144) — Spatial Canvas v3.0 Semantic Lens (v3.0-3 / Pillar C): Data-driven style rules + auto-legend, live frame policies & frame layouts
 - ✅ [GH #139 · docs/research/adaptive-interface-mockups.html #4,#5](https://github.com/MetaCoding-io/SemPKM/issues/139) — Self-Adapting UI Phase 2: Weekly Sunday Digest & Mined Routine-to-Workflow Proposals
+- ✅ [GH #149 · docs/research/spatial-canvas-ng.md NG-4](https://github.com/MetaCoding-io/SemPKM/issues/149) — Spatial Canvas v3.0 Formalize & Narrate (v3.0-4 / Pillars D & E): Trails, Linearize, Snapshots, Structure Lens & Embeds
 - ✅ [GH #145 · SEMANTIC-AGENTS-EPIC §17.1 Steps 7–10](https://github.com/MetaCoding-io/SemPKM/issues/145) — Semantic Agents Epic A Runtime: Epistemic quarantine, models/agents/, sequential BT runtime, shadow mode & Agent Studio
 - ✅ [GH #146 · .gsd/research/VFS-WRITE-THROUGH-DESIGN.md](https://github.com/MetaCoding-io/SemPKM/issues/146) — VFS Write-Through v3: Multi-subtree MountSpec, WebDAV PUT-create/MOVE/LOCK, /data/blobs/ & rename propagation
+- ✅ [GH #150 · academic-workspace.md + personal-finance + notebook-sync](https://github.com/MetaCoding-io/SemPKM/issues/150) — Academic Workspace v3 (Zotero/BibTeX, Literature Matrix, LaTeX Draft-from-Graph) & Domain Models (Personal Finance, Notebook Sync)
 - ✅ [GH #142 · docs/guide/ + GH #121 (oa:Annotation) + Ch. 50 Shared Graphs](https://github.com/MetaCoding-io/SemPKM/issues/142) — Beta Docs Annotation Feedback Loop (Hypothes.is + Shared Graphs -> Clustered Triage -> Respond/Close)
 - ✅ [GH #147 · .marketing/README.md + docs/research/structured-pkm/index.html](https://github.com/MetaCoding-io/SemPKM/issues/147) — Beta Cohort Onboarding & Customer Discovery Loop (.marketing/ Kit + Cohort Tracking)
 - ✅ `PR #143 · v2.7.0` — Cut SemPKM v2.7.0 Annotated Git Tag & First GitHub Release on Next develop -> main PR

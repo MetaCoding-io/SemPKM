@@ -905,7 +905,7 @@
     {
       "id": "res-wc",
       "priority": "P3",
-      "status": "in_progress",
+      "status": "done",
       "source": "Research",
       "ref": "GH #151 · docs/research/web-components-for-mental-models.md",
       "gh_issue": 151,
@@ -914,7 +914,7 @@
       "branch": "agent/web-components-w17",
       "title": "Web Components / Custom Renderers packaged inside Mental Models",
       "note": "Allow Mental Models to ship encapsulated custom view renderers cleanly.",
-      "next_action": "In progress on agent/web-components-w17 (Slot 3)"
+      "next_action": "Done in d17bbca8"
     },
     {
       "id": "app-right-pane-tpl",
@@ -1311,7 +1311,7 @@
     {
       "id": "canvas-v3-4-formalize-trails",
       "priority": "P3",
-      "status": "in_progress",
+      "status": "done",
       "source": "Research",
       "ref": "GH #149 · docs/research/spatial-canvas-ng.md NG-4",
       "gh_issue": 149,
@@ -1320,7 +1320,7 @@
       "branch": "agent/views-graph-w17",
       "title": "Spatial Canvas v3.0 Formalize & Narrate (v3.0-4 / Pillars D & E): Trails, Linearize, Snapshots, Structure Lens & Embeds",
       "note": "RDF Trail presentations + Linearize to Markdown + outline-to-tree, named Snapshots + since-last-visit diff, Structure Lens spatial cluster detector, border-overlap tentative membership, batch promote, draft property extraction, assert-vs-graph diff, Discourse Pack, and canvas dashboard/note embeds + card deep links.",
-      "next_action": "In progress on agent/views-graph-w17 (Slot 1)"
+      "next_action": "Done in 2e4b6dce (fix in a74f5ef0)"
     },
     {
       "id": "canvas-v3-5-sources-ai-ink",
@@ -1367,7 +1367,7 @@
     {
       "id": "academic-v3-and-domain-models",
       "priority": "P3",
-      "status": "in_progress",
+      "status": "done",
       "source": "Research",
       "ref": "GH #150 · academic-workspace.md + personal-finance + notebook-sync",
       "gh_issue": 150,
@@ -1376,7 +1376,7 @@
       "branch": "agent/research-pkm-w17",
       "title": "Academic Workspace v3 (Zotero/BibTeX, Literature Matrix, LaTeX Draft-from-Graph) & Domain Models (Personal Finance, Notebook Sync)",
       "note": "Zotero/BibTeX/CSL-JSON sync, Literature Matrix & Citation Network views, Draft-from-Graph Markdown/LaTeX/Quarto export, Nanopublications/ORCID, plus optional personal-finance (GIST/REA + Sankey/Waterfall/CSV) and notebook-sync (Bullet Journal VLM + Digital Twin) models.",
-      "next_action": "In progress on agent/research-pkm-w17 (Slot 2)"
+      "next_action": "Done in b2c9fb24"
     },
     {
       "id": "beta-doc-annotations-loop",
