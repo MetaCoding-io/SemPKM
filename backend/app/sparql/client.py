@@ -493,23 +493,39 @@ def scope_to_current_graph(
     return query[:raw_pos] + leading_ws + from_clause + query[raw_pos:]
 
 
-def inject_prefixes(query: str) -> str:
-    """Prepend common PREFIX declarations to the query.
+def inject_prefixes(
+    query: str,
+    extra_prefixes: dict[str, str] | None = None,
+) -> str:
+    """Prepend common and installed-model PREFIX declarations to the query.
 
-    Adds PREFIX lines for rdf:, rdfs:, xsd:, sempkm:, schema:, dcterms:,
-    and skos: unless they are already declared in the query. This enables
-    users to write queries using prefixed names without declaring them.
+    Adds PREFIX lines for COMMON_PREFIXES plus any ``extra_prefixes`` (such as
+    installed Mental Model and user prefixes from PrefixRegistry) unless they
+    are already declared in the query.
 
     Args:
         query: The SPARQL query string.
+        extra_prefixes: Optional mapping of additional prefix -> namespace IRI.
 
     Returns:
         The query with missing PREFIX declarations prepended.
     """
+    merged: dict[str, str] = dict(COMMON_PREFIXES)
+    if extra_prefixes:
+        for prefix, namespace in extra_prefixes.items():
+            if (
+                isinstance(prefix, str)
+                and isinstance(namespace, str)
+                and prefix
+                and namespace
+                and re.match(r"^[A-Za-z][A-Za-z0-9_.\-]*$", prefix)
+            ):
+                merged[prefix] = namespace
+
     prefix_lines = []
     upper = query.upper()
 
-    for prefix, namespace in COMMON_PREFIXES.items():
+    for prefix, namespace in merged.items():
         # Check if this prefix is already declared (case-insensitive)
         pattern = rf'\bPREFIX\s+{re.escape(prefix)}:'
         if not re.search(pattern, upper, re.IGNORECASE):

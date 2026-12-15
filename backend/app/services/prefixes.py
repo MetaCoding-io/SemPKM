@@ -103,6 +103,19 @@ class PrefixRegistry:
         merged.update(self._user_prefixes)
         return merged
 
+    def get_query_prefixes(self) -> dict[str, str]:
+        """Return compact prefix map for SPARQL auto-injection.
+
+        Includes built-in vocabularies, installed Mental Model prefixes
+        (e.g. ``ppv``, ``bpkm``, ``crm``, ``zk``, ``res``), and user overrides,
+        excluding bulk LOV imports to keep injected prologues concise.
+        """
+        merged: dict[str, str] = {}
+        merged.update(self.BUILTIN)
+        merged.update(self._model_prefixes)
+        merged.update(self._user_prefixes)
+        return merged
+
     async def import_lov_prefixes(self, http_client: httpx.AsyncClient) -> int:
         """Fetch vocabulary prefixes from LOV (Linked Open Vocabularies).
 
