@@ -1329,6 +1329,8 @@
         items.push({ id: 'node-extract-prop', label: 'Extract Property Chip…' });
         items.push({ id: 'node-batch-promote', label: 'Batch Promote to RDF…' });
       }
+      items.push({ id: 'node-narrow-section', label: 'Narrow to Heading Section…' });
+      items.push({ id: 'node-lens-frame', label: 'AI Lens (Extract Claims / Counter)…' });
       items.push({ id: 'node-copy-deeplink', label: 'Copy Deep Link' });
       if (node.nodeType === 'shape') {
         items.push({ id: 'node-shape-cycle', label: 'Next Shape (' + (node.shape || 'rounded') + ')' });
@@ -1371,6 +1373,7 @@
       }
       items.push(
         { id: 'frame-batch-promote', label: 'Batch Promote Contents…' },
+        { id: 'frame-lens-run', label: 'Run AI Lens Frame…' },
         { id: 'frame-linearize', label: 'Linearize Frame to Markdown…' },
         { id: 'frame-copy-deeplink', label: 'Copy Frame Deep Link' }
       );
@@ -1514,6 +1517,20 @@
             fModBp.openBatchPromoteDialog(state, bpNodeEl || state.viewport, ctx);
           }
         }
+        else if (op === 'node-narrow-section') {
+          var saModNar = root.SemPKMCanvasSourcesAi || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.sourcesAi);
+          if (saModNar && typeof saModNar.openNarrowToSectionDialog === 'function') {
+            var narNodeEl = state.nodeElements && state.nodeElements.get(targetInfo.node.id);
+            saModNar.openNarrowToSectionDialog(state, targetInfo.node, narNodeEl || state.viewport, ctx);
+          }
+        }
+        else if (op === 'node-lens-frame') {
+          var saModLens = root.SemPKMCanvasSourcesAi || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.sourcesAi);
+          if (saModLens && typeof saModLens.openLensFrameDialog === 'function') {
+            var lensNodeEl = state.nodeElements && state.nodeElements.get(targetInfo.node.id);
+            saModLens.openLensFrameDialog(state, targetInfo.node, lensNodeEl || state.viewport, ctx);
+          }
+        }
         else if (op === 'node-copy-deeplink') {
           var cid = state.currentSessionId || state.canvasId || 'default';
           var link = (typeof window !== 'undefined' ? window.location.origin : '') + '/browser/?canvas=' + encodeURIComponent(cid) + '&node=' + encodeURIComponent(targetInfo.node.id);
@@ -1578,6 +1595,12 @@
           var fModFrBp = root.SemPKMCanvasFormalize || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.formalize);
           if (fModFrBp && typeof fModFrBp.openBatchPromoteDialog === 'function') {
             fModFrBp.openBatchPromoteDialog(state, frameEl || state.viewport, ctx, fr.id);
+          }
+        }
+        else if (op === 'frame-lens-run') {
+          var saModFr = root.SemPKMCanvasSourcesAi || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.sourcesAi);
+          if (saModFr && typeof saModFr.openLensFrameDialog === 'function') {
+            saModFr.openLensFrameDialog(state, fr, frameEl || state.viewport, ctx);
           }
         }
         else if (op === 'frame-linearize') {

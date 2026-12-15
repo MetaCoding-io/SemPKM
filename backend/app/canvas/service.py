@@ -237,7 +237,37 @@ class CanvasService:
 
         next_revision = current_revision + 1
         updated_at = datetime.now(tz=timezone.utc).isoformat()
-        doc_value = json.dumps(document)
+
+        # Load previous document to append compact operation-log entries
+        prev_doc_row = await db.execute(
+            select(UserSetting).where(
+                UserSetting.user_id == user_id,
+                UserSetting.key == self._doc_key(canvas_id),
+            )
+        )
+        prev_doc_setting = prev_doc_row.scalar_one_or_none()
+        prev_doc: dict[str, Any] = {}
+        if prev_doc_setting and prev_doc_setting.value:
+            try:
+                parsed_prev = json.loads(prev_doc_setting.value)
+                if isinstance(parsed_prev, dict):
+                    prev_doc = parsed_prev
+            except Exception:
+                prev_doc = {}
+
+        doc_to_save = dict(document) if isinstance(document, dict) else {}
+        merged_oplog = merge_canvas_op_log(
+            prev_doc,
+            doc_to_save,
+            actor=str(user_id),
+            timestamp=updated_at,
+        )
+        if merged_oplog:
+            doc_to_save["opLog"] = merged_oplog
+            if isinstance(document, dict):
+                document["opLog"] = merged_oplog
+
+        doc_value = json.dumps(doc_to_save)
         meta_value = json.dumps({"updated_at": updated_at, "revision": next_revision})
 
         await self._upsert_setting(db, user_id, self._doc_key(canvas_id), doc_value)
@@ -2794,4 +2824,996 @@ def parse_outline_to_tree(
         "nodes": nodes,
         "edges": edges,
         "rootIds": root_ids,
+    }
+
+
+# ----------------------------------------------------------------------
+# Spatial Canvas v3.0-5 Pillar F & NG-5 Later helpers
+# ----------------------------------------------------------------------
+
+_MAX_OP_LOG_ENTRIES = 200
+_HEADING_LINE_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
+_VALID_OP_LOG_KINDS = {
+    "placed",
+    "moved",
+    "promoted",
+    "styled",
+    "edge_added",
+    "removed",
+    "ai_batch",
+    "ink",
+}
+
+
+def _slugify_heading(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", (text or "").strip().lower()).strip("-")
+
+
+def list_markdown_headings(markdown: str) -> list[dict[str, Any]]:
+    """Return all ATX Markdown headings (with line index and level) outside code fences."""
+    headings: list[dict[str, Any]] = []
+    in_fence = False
+    for idx, line in enumerate((markdown or "").splitlines()):
+        stripped = line.strip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        m = _HEADING_LINE_RE.match(line)
+        if m:
+            headings.append({
+                "line": idx,
+                "level": len(m.group(1)),
+                "text": m.group(2).strip(),
+                "slug": _slugify_heading(m.group(2)),
+            })
+    return headings
+
+
+def extract_markdown_section(markdown: str, heading_query: str) -> dict[str, Any]:
+    """Extract a single Markdown heading section (including its nested subheadings)."""
+    lines = (markdown or "").splitlines()
+    headings = list_markdown_headings(markdown)
+    available = [h["text"] for h in headings]
+
+    cleaned_query = (heading_query or "").strip().lstrip("#").strip()
+    query_lower = cleaned_query.lower()
+    query_slug = _slugify_heading(cleaned_query)
+
+    chosen: dict[str, Any] | None = None
+    for h in headings:
+        if h["text"].lower() == query_lower:
+            chosen = h
+            break
+    if chosen is None and query_slug:
+        for h in headings:
+            if h["slug"] == query_slug:
+                chosen = h
+                break
+    if chosen is None and query_lower:
+        for h in headings:
+            if query_lower in h["text"].lower():
+                chosen = h
+                break
+
+    if chosen is None:
+        return {
+            "found": False,
+            "heading": cleaned_query or "Section",
+            "level": 1,
+            "body": "",
+            "availableHeadings": available,
+        }
+
+    start_line = chosen["line"]
+    target_level = chosen["level"]
+    end_line = len(lines)
+    for h in headings:
+        if h["line"] > start_line and h["level"] <= target_level:
+            end_line = h["line"]
+            break
+
+    section_lines = lines[start_line:end_line]
+    body_text = "\n".join(section_lines).strip()
+    return {
+        "found": True,
+        "heading": chosen["text"],
+        "level": target_level,
+        "body": body_text,
+        "availableHeadings": available,
+    }
+
+
+def compute_canvas_op_log_entries(
+    prev_doc: dict[str, Any] | None,
+    new_doc: dict[str, Any] | None,
+    *,
+    actor: str = "user",
+    timestamp: str | None = None,
+) -> list[dict[str, Any]]:
+    """Compute compact operation-log entries between two canvas document states."""
+    ts = timestamp or datetime.now(tz=timezone.utc).isoformat()
+    prev = prev_doc if isinstance(prev_doc, dict) else {}
+    curr = new_doc if isinstance(new_doc, dict) else {}
+
+    prev_nodes = {
+        str(n["id"]): n
+        for n in (prev.get("nodes") or [])
+        if isinstance(n, dict) and n.get("id")
+    }
+    curr_nodes = {
+        str(n["id"]): n
+        for n in (curr.get("nodes") or [])
+        if isinstance(n, dict) and n.get("id")
+    }
+
+    entries: list[dict[str, Any]] = []
+
+    def _emit(kind: str, target_ids: list[str], summary: str, op_actor: str | None = None) -> None:
+        if kind not in _VALID_OP_LOG_KINDS or not target_ids:
+            return
+        entries.append({
+            "opId": f"op_{uuid.uuid4().hex[:10]}",
+            "timestamp": ts,
+            "actor": op_actor or actor,
+            "kind": kind,
+            "targetIds": target_ids[:32],
+            "summary": summary[:160],
+        })
+
+    # 1. Placed / AI batch nodes
+    added_ids = [nid for nid in curr_nodes if nid not in prev_nodes]
+    if added_ids:
+        ai_ids = [
+            nid for nid in added_ids
+            if curr_nodes[nid].get("tentative") and curr_nodes[nid].get("provenance") == "ai"
+        ]
+        normal_ids = [nid for nid in added_ids if nid not in ai_ids]
+        if normal_ids:
+            titles = [str(curr_nodes[nid].get("title") or nid) for nid in normal_ids[:3]]
+            suffix = f" (+{len(normal_ids) - 3})" if len(normal_ids) > 3 else ""
+            _emit("placed", normal_ids, f"Placed {len(normal_ids)} card(s): {', '.join(titles)}{suffix}")
+        if ai_ids:
+            _emit("ai_batch", ai_ids, f"AI proposed {len(ai_ids)} tentative card(s)", op_actor="ai")
+
+    # 2. Removed nodes
+    removed_ids = [nid for nid in prev_nodes if nid not in curr_nodes]
+    if removed_ids:
+        _emit("removed", removed_ids, f"Removed {len(removed_ids)} card(s)")
+
+    # 3. Promoted / Moved / Styled existing nodes
+    promoted_ids: list[str] = []
+    moved_ids: list[str] = []
+    styled_ids: list[str] = []
+    for nid, cn in curr_nodes.items():
+        pn = prev_nodes.get(nid)
+        if pn is None:
+            continue
+        was_ephem = _is_ephemeral_node(pn)
+        is_ephem = _is_ephemeral_node(cn)
+        if was_ephem and not is_ephem:
+            promoted_ids.append(nid)
+        if abs(float(cn.get("x") or 0) - float(pn.get("x") or 0)) > 0.5 or abs(float(cn.get("y") or 0) - float(pn.get("y") or 0)) > 0.5:
+            moved_ids.append(nid)
+        if (
+            pn.get("color") != cn.get("color")
+            or pn.get("shape") != cn.get("shape")
+            or pn.get("style") != cn.get("style")
+        ):
+            styled_ids.append(nid)
+
+    if promoted_ids:
+        _emit("promoted", promoted_ids, f"Promoted {len(promoted_ids)} card(s) to RDF")
+    if moved_ids:
+        _emit("moved", moved_ids, f"Moved {len(moved_ids)} card(s)")
+    if styled_ids:
+        _emit("styled", styled_ids, f"Restyled {len(styled_ids)} card(s)")
+    elif (prev.get("styleRules") or []) != (curr.get("styleRules") or []) or (prev.get("lenses") or []) != (curr.get("lenses") or []):
+        _emit("styled", ["canvas"], "Updated canvas style rules or lenses")
+
+    # 4. Added edges
+    prev_edges = {
+        str(e.get("id") or f"{e.get('source')}->{e.get('target')}|{e.get('predicate') or ''}"): e
+        for e in (prev.get("edges") or [])
+        if isinstance(e, dict)
+    }
+    curr_edges = {
+        str(e.get("id") or f"{e.get('source')}->{e.get('target')}|{e.get('predicate') or ''}"): e
+        for e in (curr.get("edges") or [])
+        if isinstance(e, dict)
+    }
+    added_edge_ids = [eid for eid in curr_edges if eid not in prev_edges]
+    if added_edge_ids:
+        ai_edge_ids = [
+            eid for eid in added_edge_ids
+            if curr_edges[eid].get("tentative") and curr_edges[eid].get("provenance") == "ai"
+        ]
+        user_edge_ids = [eid for eid in added_edge_ids if eid not in ai_edge_ids]
+        if user_edge_ids:
+            _emit("edge_added", user_edge_ids, f"Added {len(user_edge_ids)} edge(s)")
+        if ai_edge_ids and not added_ids:
+            _emit("ai_batch", ai_edge_ids, f"AI proposed {len(ai_edge_ids)} tentative edge(s)", op_actor="ai")
+
+    # 5. Ink strokes
+    prev_strokes = [s for s in (prev.get("inkStrokes") or []) if isinstance(s, dict)]
+    curr_strokes = [s for s in (curr.get("inkStrokes") or []) if isinstance(s, dict)]
+    if curr_strokes != prev_strokes:
+        prev_sids = {str(s.get("id") or idx) for idx, s in enumerate(prev_strokes)}
+        changed_sids = [
+            str(s.get("id") or f"stroke_{idx}")
+            for idx, s in enumerate(curr_strokes)
+            if str(s.get("id") or idx) not in prev_sids
+        ] or ["ink_layer"]
+        delta_desc = f"Added {len(changed_sids)} ink stroke(s)" if len(curr_strokes) >= len(prev_strokes) else "Erased ink stroke(s)"
+        _emit("ink", changed_sids, delta_desc)
+
+    return entries
+
+
+def merge_canvas_op_log(
+    prev_doc: dict[str, Any] | None,
+    new_doc: dict[str, Any] | None,
+    *,
+    actor: str = "user",
+    timestamp: str | None = None,
+) -> list[dict[str, Any]]:
+    """Merge existing/client opLog entries with newly detected save-diff operations."""
+    prev_log = [
+        e for e in ((prev_doc or {}).get("opLog") or [])
+        if isinstance(e, dict) and e.get("opId")
+    ]
+    incoming_log = [
+        e for e in ((new_doc or {}).get("opLog") or [])
+        if isinstance(e, dict) and e.get("opId")
+    ]
+
+    seen: set[str] = set()
+    merged: list[dict[str, Any]] = []
+    for entry in prev_log + incoming_log:
+        op_id = str(entry.get("opId") or "").strip()
+        kind = str(entry.get("kind") or "").strip()
+        if not op_id or op_id in seen or kind not in _VALID_OP_LOG_KINDS:
+            continue
+        seen.add(op_id)
+        merged.append({
+            "opId": op_id,
+            "timestamp": str(entry.get("timestamp") or timestamp or datetime.now(tz=timezone.utc).isoformat()),
+            "actor": str(entry.get("actor") or actor),
+            "kind": kind,
+            "targetIds": [str(t) for t in (entry.get("targetIds") or [])][:32],
+            "summary": str(entry.get("summary") or "")[:160],
+        })
+
+    new_entries = compute_canvas_op_log_entries(
+        prev_doc,
+        new_doc,
+        actor=actor,
+        timestamp=timestamp,
+    )
+    # Avoid duplicating an op kind/target already emitted explicitly by client in this save
+    recent_sigs = {
+        (e["kind"], tuple(sorted(e["targetIds"])))
+        for e in incoming_log
+        if isinstance(e, dict) and e.get("kind")
+    }
+    for ne in new_entries:
+        sig = (ne["kind"], tuple(sorted(ne["targetIds"])))
+        if sig in recent_sigs:
+            continue
+        merged.append(ne)
+
+    if len(merged) > _MAX_OP_LOG_ENTRIES:
+        merged = merged[-_MAX_OP_LOG_ENTRIES:]
+    return merged
+
+
+def build_canvas_timeline(
+    document: dict[str, Any] | None,
+    *,
+    node_id: str | None = None,
+) -> dict[str, Any]:
+    """Build timeline scrubber response + per-node history index from canvas opLog."""
+    doc = document if isinstance(document, dict) else {}
+    raw_entries = [e for e in (doc.get("opLog") or []) if isinstance(e, dict) and e.get("opId")]
+    node_history: dict[str, list[dict[str, Any]]] = {}
+
+    for entry in raw_entries:
+        for tid in (entry.get("targetIds") or []):
+            s_tid = str(tid)
+            node_history.setdefault(s_tid, []).append(entry)
+
+    filtered = (
+        [e for e in raw_entries if node_id in [str(t) for t in (e.get("targetIds") or [])]]
+        if node_id
+        else raw_entries
+    )
+    return {
+        "totalOps": len(filtered),
+        "entries": filtered,
+        "nodeHistory": ({node_id: node_history.get(node_id, [])} if node_id else node_history),
+    }
+
+
+def _extract_claim_sentences(node: dict[str, Any]) -> list[str]:
+    """Deterministically extract concise candidate claim statements from a card."""
+    title = str(node.get("title") or "").strip()
+    md = str(node.get("markdown") or "").strip()
+    candidates: list[str] = []
+
+    for line in md.splitlines():
+        clean = re.sub(r"^[\s>*\-+\d.)#]+", "", line).strip()
+        if len(clean) < 12:
+            continue
+        # Split long lines into sentences
+        parts = re.split(r"(?<=[.!?])\s+", clean)
+        for part in parts:
+            p = part.strip()
+            if len(p) >= 12 and p not in candidates:
+                candidates.append(p[:280])
+            if len(candidates) >= 2:
+                break
+        if len(candidates) >= 2:
+            break
+
+    if not candidates and title:
+        candidates.append(f"Claim derived from {title}")
+    return candidates[:2]
+
+
+def run_lens_frame(
+    document: dict[str, Any] | None,
+    *,
+    frame_id: str | None = None,
+    lens_kind: str = "extract_claims",
+    node_ids: list[str] | None = None,
+    commit_then_reveal: bool = False,
+    user_edges: list[dict[str, Any]] | None = None,
+    graph_counter_items: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Execute a narrow AI Lens Frame ('extract_claims' or 'find_counter_evidence')."""
+    doc = document if isinstance(document, dict) else {}
+    nodes = [n for n in (doc.get("nodes") or []) if isinstance(n, dict) and n.get("id")]
+    frames = [f for f in (doc.get("frames") or []) if isinstance(f, dict) and f.get("id")]
+
+    target_frame = next((f for f in frames if f.get("id") == frame_id), None) if frame_id else None
+    selected_nodes: list[dict[str, Any]] = []
+    if node_ids:
+        wanted = set(node_ids)
+        selected_nodes = [n for n in nodes if str(n["id"]) in wanted]
+    elif target_frame is not None:
+        selected_nodes = [
+            n for n in nodes
+            if classify_frame_overlap(n, target_frame) != "outside"
+            and not (n.get("tentative") and n.get("provenance") == "ai")
+        ]
+    else:
+        selected_nodes = [
+            n for n in nodes
+            if not (n.get("tentative") and n.get("provenance") == "ai")
+        ][:4]
+
+    batch_id = f"lens_{uuid.uuid4().hex[:8]}"
+    base_x = float(target_frame.get("x") or 120) + float(target_frame.get("width") or 420) + 48 if target_frame else 480.0
+    base_y = float(target_frame.get("y") or 120) if target_frame else 120.0
+    if selected_nodes and not target_frame:
+        base_x = max(float(n.get("x") or 0) for n in selected_nodes) + 312.0
+        base_y = min(float(n.get("y") or 0) for n in selected_nodes)
+
+    out_nodes: list[dict[str, Any]] = []
+    out_edges: list[dict[str, Any]] = []
+    cursor_y = _snap24(base_y)
+
+    if lens_kind == "extract_claims":
+        idx = 0
+        for src_node in selected_nodes[:4]:
+            claims = _extract_claim_sentences(src_node)
+            for claim_text in claims:
+                idx += 1
+                cid = f"tent_claim_{batch_id}_{idx}"
+                short_title = claim_text[:68].rstrip(" .")
+                if len(claim_text) > 68:
+                    short_title += "..."
+                out_nodes.append({
+                    "id": cid,
+                    "title": short_title or f"Claim {idx}",
+                    "uri": "",
+                    "x": _snap24(base_x),
+                    "y": _snap24(cursor_y),
+                    "width": 260,
+                    "height": 140,
+                    "markdown": f"{claim_text}\n\n_Extracted from [[{src_node.get('title') or src_node['id']}]]_",
+                    "collapsed": False,
+                    "storage": "ephemeral",
+                    "nodeType": "shape",
+                    "shape": "rounded",
+                    "color": "5",
+                    "discourseRole": "claim",
+                    "tentative": True,
+                    "provenance": "ai",
+                    "tentativeBatchId": batch_id,
+                    "sourcePointer": {
+                        "sourceUri": str(src_node.get("uri") or src_node["id"]),
+                        "selectorExact": claim_text[:200],
+                    },
+                })
+                out_edges.append({
+                    "id": f"tent_e_{batch_id}_{idx}",
+                    "source": str(src_node["id"]),
+                    "target": cid,
+                    "label": "informs",
+                    "predicate": None,
+                    "edgeKind": "annotation",
+                    "color": "#3b82f6",
+                    "tentative": True,
+                    "provenance": "ai",
+                    "batchId": batch_id,
+                })
+                cursor_y += 168
+    else:
+        # find_counter_evidence
+        idx = 0
+        # First include any graph-sourced counter-evidence hits
+        for g_item in (graph_counter_items or [])[:3]:
+            if not selected_nodes:
+                break
+            idx += 1
+            target_src = selected_nodes[(idx - 1) % len(selected_nodes)]
+            cid = f"tent_counter_{batch_id}_{idx}"
+            out_nodes.append({
+                "id": cid,
+                "title": str(g_item.get("title") or "Counter-Evidence")[:120],
+                "uri": str(g_item.get("iri") or ""),
+                "x": _snap24(base_x),
+                "y": _snap24(cursor_y),
+                "width": 260,
+                "height": 140,
+                "markdown": str(g_item.get("snippet") or f"Graph evidence challenging **{target_src.get('title') or target_src['id']}**"),
+                "collapsed": False,
+                "storage": "ephemeral" if not g_item.get("iri") else "rdf",
+                "nodeType": "shape" if not g_item.get("iri") else None,
+                "shape": "rectangle" if not g_item.get("iri") else None,
+                "color": "1",
+                "discourseRole": "evidence",
+                "tentative": True,
+                "provenance": "ai",
+                "tentativeBatchId": batch_id,
+            })
+            # Clean None keys if rdf
+            out_nodes[-1] = {k: v for k, v in out_nodes[-1].items() if v is not None}
+            out_edges.append({
+                "id": f"tent_e_{batch_id}_{idx}",
+                "source": cid,
+                "target": str(target_src["id"]),
+                "label": "opposes",
+                "predicate": None,
+                "edgeKind": "annotation",
+                "color": "#ef4444",
+                "tentative": True,
+                "provenance": "ai",
+                "batchId": batch_id,
+            })
+            cursor_y += 168
+
+        if not out_nodes:
+            for src_node in selected_nodes[:3]:
+                idx += 1
+                src_title = str(src_node.get("title") or src_node["id"]).strip()
+                cid = f"tent_counter_{batch_id}_{idx}"
+                out_nodes.append({
+                    "id": cid,
+                    "title": f"Counter-check: {src_title[:56]}",
+                    "uri": "",
+                    "x": _snap24(base_x),
+                    "y": _snap24(cursor_y),
+                    "width": 260,
+                    "height": 140,
+                    "markdown": (
+                        f"- What boundary condition or counter-example would falsify **{src_title}**?\n"
+                        "- Check contradicting sources or alternative interpretations."
+                    ),
+                    "collapsed": False,
+                    "storage": "ephemeral",
+                    "nodeType": "shape",
+                    "shape": "rectangle",
+                    "color": "1",
+                    "discourseRole": "evidence",
+                    "tentative": True,
+                    "provenance": "ai",
+                    "tentativeBatchId": batch_id,
+                })
+                out_edges.append({
+                    "id": f"tent_e_{batch_id}_{idx}",
+                    "source": cid,
+                    "target": str(src_node["id"]),
+                    "label": "opposes",
+                    "predicate": None,
+                    "edgeKind": "annotation",
+                    "color": "#ef4444",
+                    "tentative": True,
+                    "provenance": "ai",
+                    "batchId": batch_id,
+                })
+                cursor_y += 168
+
+    comparison_diff: dict[str, Any] | None = None
+    if commit_then_reveal:
+        raw_user_edges = list(user_edges or [])
+        if not raw_user_edges:
+            sel_ids = {str(n["id"]) for n in selected_nodes}
+            raw_user_edges = [
+                e for e in (doc.get("edges") or [])
+                if isinstance(e, dict)
+                and not e.get("tentative")
+                and (str(e.get("source") or "") in sel_ids or str(e.get("target") or "") in sel_ids)
+            ]
+
+        def _edge_sig(e: dict[str, Any]) -> tuple[str, str]:
+            lbl = str(e.get("label") or _local_name_ci(str(e.get("predicate") or "")) or "").strip().lower()
+            tgt = str(e.get("target") or "")
+            src = str(e.get("source") or "")
+            # Normalize by anchor node (selected node) + normalized label
+            return (lbl, f"{src}->{tgt}")
+
+        user_sigs: list[dict[str, Any]] = []
+        user_labels_by_node: set[tuple[str, str]] = set()
+        for ue in raw_user_edges:
+            if not isinstance(ue, dict):
+                continue
+            lbl = str(ue.get("label") or _local_name_ci(str(ue.get("predicate") or "")) or "link").strip().lower()
+            s_id = str(ue.get("source") or "")
+            t_id = str(ue.get("target") or "")
+            user_sigs.append({"source": s_id, "target": t_id, "label": lbl})
+            user_labels_by_node.add((s_id, lbl))
+            user_labels_by_node.add((t_id, lbl))
+
+        matched: list[dict[str, Any]] = []
+        ai_only: list[dict[str, Any]] = []
+        matched_user_keys: set[tuple[str, str]] = set()
+        for ae in out_edges:
+            lbl = str(ae.get("label") or "link").strip().lower()
+            s_id = str(ae.get("source") or "")
+            t_id = str(ae.get("target") or "")
+            if (s_id, lbl) in user_labels_by_node or (t_id, lbl) in user_labels_by_node:
+                matched.append({"source": s_id, "target": t_id, "label": lbl})
+                matched_user_keys.add((s_id, lbl))
+                matched_user_keys.add((t_id, lbl))
+            else:
+                ai_only.append({"source": s_id, "target": t_id, "label": lbl})
+
+        user_only = [
+            u for u in user_sigs
+            if (u["source"], u["label"]) not in matched_user_keys
+            and (u["target"], u["label"]) not in matched_user_keys
+        ]
+        denom = max(1, len(matched) + len(user_only) + len(ai_only))
+        comparison_diff = {
+            "matched": matched,
+            "userOnly": user_only,
+            "aiOnly": ai_only,
+            "userEdgeCount": len(user_sigs),
+            "aiEdgeCount": len(out_edges),
+            "agreementRatio": round(len(matched) / denom, 2),
+        }
+
+    return {
+        "frameId": frame_id,
+        "lensKind": lens_kind,
+        "batchId": batch_id,
+        "nodes": out_nodes,
+        "edges": out_edges,
+        "commitThenReveal": bool(commit_then_reveal),
+        "comparisonDiff": comparison_diff,
+    }
+
+
+def compute_canvas_nudges(
+    document: dict[str, Any] | None,
+    *,
+    dismissed_ids: set[str] | None = None,
+) -> dict[str, Any]:
+    """Generate dismissible, graph-grounded provocateur nudges for the current board."""
+    doc = document if isinstance(document, dict) else {}
+    nodes = [n for n in (doc.get("nodes") or []) if isinstance(n, dict) and n.get("id")]
+    edges = [e for e in (doc.get("edges") or []) if isinstance(e, dict)]
+    doc_dismissed = {str(x) for x in (doc.get("dismissedNudges") or []) if x}
+    ignored = doc_dismissed | (dismissed_ids or set())
+
+    nudges: list[dict[str, Any]] = []
+
+    # 1. Claims lacking opposing evidence
+    opposing_words = ("oppose", "opposes", "contradict", "contradicts", "refute", "refutes", "counter", "critique")
+    incident_edges: dict[str, list[dict[str, Any]]] = {str(n["id"]): [] for n in nodes}
+    adj: dict[str, set[str]] = {str(n["id"]): set() for n in nodes}
+    for e in edges:
+        src = str(e.get("source") or "")
+        tgt = str(e.get("target") or "")
+        if src in incident_edges and tgt in incident_edges:
+            incident_edges[src].append(e)
+            incident_edges[tgt].append(e)
+            adj[src].add(tgt)
+            adj[tgt].add(src)
+
+    for n in nodes:
+        nid = str(n["id"])
+        role = str(n.get("discourseRole") or "").strip().lower()
+        t_lbl = str(n.get("typeLabel") or "").strip().lower()
+        is_claim = role == "claim" or "claim" in t_lbl
+        if not is_claim:
+            continue
+        has_opposing = False
+        for e in incident_edges.get(nid, []):
+            lbl = str(e.get("label") or _local_name_ci(str(e.get("predicate") or "")) or "").strip().lower()
+            if any(w in lbl for w in opposing_words):
+                has_opposing = True
+                break
+        if not has_opposing:
+            nudge_id = f"nudge_no_counter_{nid}"
+            if nudge_id not in ignored:
+                nudges.append({
+                    "id": nudge_id,
+                    "kind": "claim_no_opposing_evidence",
+                    "title": f"Claim lacks opposing evidence: {str(n.get('title') or nid)[:48]}",
+                    "detail": "No 'opposes' or counter-evidence link is connected to this claim yet.",
+                    "targetNodeIds": [nid],
+                    "suggestedAction": "find_counter_evidence",
+                })
+
+    # 2. Source-excerpt cards with no outgoing synthesis/claim edges
+    for n in nodes:
+        nid = str(n["id"])
+        if n.get("sourcePointer") and len(incident_edges.get(nid, [])) == 0:
+            nudge_id = f"nudge_unlinked_source_{nid}"
+            if nudge_id not in ignored:
+                nudges.append({
+                    "id": nudge_id,
+                    "kind": "source_no_derived_claims",
+                    "title": f"Unconnected source excerpt: {str(n.get('title') or nid)[:48]}",
+                    "detail": "Link this excerpt to a claim or run Extract Claims to synthesize.",
+                    "targetNodeIds": [nid],
+                    "suggestedAction": "extract_claims",
+                })
+
+    # 3. Unlinked adjacent connected components
+    if len(nodes) >= 2:
+        visited: set[str] = set()
+        components: list[list[dict[str, Any]]] = []
+        node_by_id = {str(n["id"]): n for n in nodes}
+        for n in nodes:
+            nid = str(n["id"])
+            if nid in visited:
+                continue
+            comp: list[dict[str, Any]] = []
+            stack = [nid]
+            visited.add(nid)
+            while stack:
+                cur = stack.pop()
+                comp.append(node_by_id[cur])
+                for nxt in adj.get(cur, set()):
+                    if nxt not in visited:
+                        visited.add(nxt)
+                        stack.append(nxt)
+            components.append(comp)
+
+        if len(components) >= 2:
+            # Find closest pair of multi-node (or nearby) components with zero edges between them
+            best_pair: tuple[float, list[dict[str, Any]], list[dict[str, Any]]] | None = None
+            for i in range(len(components)):
+                for j in range(i + 1, len(components)):
+                    c1 = components[i]
+                    c2 = components[j]
+                    if len(c1) < 2 and len(c2) < 2 and len(nodes) > 3:
+                        continue
+                    cx1 = sum(float(x.get("x") or 0) for x in c1) / len(c1)
+                    cy1 = sum(float(x.get("y") or 0) for x in c1) / len(c1)
+                    cx2 = sum(float(x.get("x") or 0) for x in c2) / len(c2)
+                    cy2 = sum(float(x.get("y") or 0) for x in c2) / len(c2)
+                    dist = ((cx1 - cx2) ** 2 + (cy1 - cy2) ** 2) ** 0.5
+                    if dist <= 650.0 and (best_pair is None or dist < best_pair[0]):
+                        best_pair = (dist, c1, c2)
+            if best_pair is not None:
+                _, c1, c2 = best_pair
+                ids1 = sorted(str(x["id"]) for x in c1)
+                ids2 = sorted(str(x["id"]) for x in c2)
+                nudge_id = f"nudge_unlinked_clusters_{ids1[0]}_{ids2[0]}"
+                if nudge_id not in ignored:
+                    t1 = str(c1[0].get("title") or ids1[0])[:24]
+                    t2 = str(c2[0].get("title") or ids2[0])[:24]
+                    nudges.append({
+                        "id": nudge_id,
+                        "kind": "unlinked_adjacent_clusters",
+                        "title": f"Adjacent clusters share no edge ({t1} ↔ {t2})",
+                        "detail": f"These two nearby groups ({len(c1)} and {len(c2)} cards) have no connecting relationship.",
+                        "targetNodeIds": (ids1[:2] + ids2[:2]),
+                        "suggestedAction": "connect_clusters",
+                    })
+
+    # 4. 3+ unpromoted drafts cluster
+    ephem_nodes = [n for n in nodes if _is_ephemeral_node(n) and not n.get("tentative")]
+    if len(ephem_nodes) >= 3:
+        nudge_id = "nudge_unpromoted_drafts_batch"
+        if nudge_id not in ignored:
+            nudges.append({
+                "id": nudge_id,
+                "kind": "unpromoted_draft_cluster",
+                "title": f"{len(ephem_nodes)} unpromoted draft cards on board",
+                "detail": "Ready to formalize? Use Batch Promote or Structure Lens to commit drafts as RDF.",
+                "targetNodeIds": [str(n["id"]) for n in ephem_nodes[:6]],
+                "suggestedAction": "batch_promote",
+            })
+
+    return {
+        "nudges": nudges[:8],
+        "dismissedCount": len(doc_dismissed),
+    }
+
+
+def build_transitive_tree_diagram(
+    root_iri: str,
+    predicate_iri: str,
+    edge_pairs: list[tuple[str, str]],
+    labels_map: dict[str, str],
+    *,
+    predicate_label: str = "",
+    origin_x: float = 120.0,
+    origin_y: float = 120.0,
+) -> dict[str, Any]:
+    """Lay out a BFS transitive tree from *root_iri* along *edge_pairs* on a 24 px grid."""
+    children_map: dict[str, list[str]] = {}
+    all_iris: set[str] = {root_iri}
+    for src, tgt in edge_pairs:
+        if src == tgt:
+            continue
+        all_iris.add(src)
+        all_iris.add(tgt)
+        children_map.setdefault(src, [])
+        if tgt not in children_map[src]:
+            children_map[src].append(tgt)
+
+    depth_map: dict[str, int] = {root_iri: 0}
+    tree_children: dict[str, list[str]] = {root_iri: []}
+    queue = [root_iri]
+    while queue:
+        cur = queue.pop(0)
+        d = depth_map[cur]
+        for nxt in children_map.get(cur, []):
+            if nxt not in depth_map:
+                depth_map[nxt] = d + 1
+                tree_children.setdefault(cur, []).append(nxt)
+                tree_children.setdefault(nxt, [])
+                queue.append(nxt)
+
+    # Bottom-up tidy Y assignment
+    row_cursor = float(origin_y)
+    y_map: dict[str, float] = {}
+
+    def _assign_y(iri: str) -> float:
+        nonlocal row_cursor
+        ch = tree_children.get(iri, [])
+        if not ch:
+            y_map[iri] = _snap24(row_cursor)
+            row_cursor += 168.0
+            return y_map[iri]
+        ys = [_assign_y(c) for c in ch]
+        y_map[iri] = _snap24((ys[0] + ys[-1]) / 2.0)
+        return y_map[iri]
+
+    _assign_y(root_iri)
+
+    nodes: list[dict[str, Any]] = []
+    node_positions: dict[str, dict[str, float]] = {}
+    for iri, depth in depth_map.items():
+        nx = _snap24(origin_x + depth * 312.0)
+        ny = y_map.get(iri, _snap24(origin_y))
+        lbl = labels_map.get(iri) or _local_name_ci(iri) or iri
+        node_positions[iri] = {"x": nx, "y": ny}
+        nodes.append({
+            "id": iri,
+            "uri": iri,
+            "title": lbl,
+            "x": nx,
+            "y": ny,
+            "width": 260,
+            "height": 120,
+            "collapsed": False,
+        })
+
+    pred_lbl = predicate_label or _local_name_ci(predicate_iri) or "related"
+    edges: list[dict[str, Any]] = []
+    for src, tgt in edge_pairs:
+        if src in depth_map and tgt in depth_map:
+            edges.append({
+                "id": f"{src}|{predicate_iri}|{tgt}",
+                "source": src,
+                "target": tgt,
+                "predicate": predicate_iri,
+                "label": pred_lbl,
+                "edgeKind": "rdf-asserted",
+            })
+
+    return {
+        "nodes": nodes,
+        "edges": edges,
+        "nodePositions": node_positions,
+        "summary": f"Generated transitive tree ({len(nodes)} nodes, {len(edges)} edges)",
+    }
+
+
+def build_shacl_class_diagram(
+    forms: list[Any],
+    labels_map: dict[str, str] | None = None,
+    *,
+    origin_x: float = 120.0,
+    origin_y: float = 120.0,
+) -> dict[str, Any]:
+    """Generate a UML-like SHACL Class Diagram from installed Mental Model NodeShapeForms."""
+    labels = labels_map or {}
+    nodes: list[dict[str, Any]] = []
+    edges: list[dict[str, Any]] = []
+    node_positions: dict[str, dict[str, float]] = {}
+
+    # Deduplicate by target_class
+    forms_by_class: dict[str, Any] = {}
+    for form in forms:
+        tc = str(getattr(form, "target_class", "") or "").strip()
+        if tc and tc not in forms_by_class:
+            forms_by_class[tc] = form
+
+    class_iris = list(forms_by_class.keys())
+    cols = max(1, min(3, len(class_iris)))
+    col_w = 336.0
+    row_h = 240.0
+
+    for idx, tc in enumerate(class_iris):
+        form = forms_by_class[tc]
+        col = idx % cols
+        row = idx // cols
+        nx = _snap24(origin_x + col * col_w)
+        ny = _snap24(origin_y + row * row_h)
+        c_label = labels.get(tc) or str(getattr(form, "label", "") or _local_name_ci(tc))
+        props = getattr(form, "properties", []) or []
+        prop_lines = []
+        for p in props[:8]:
+            p_name = str(getattr(p, "name", "") or _local_name_ci(str(getattr(p, "path", ""))))
+            t_cls = getattr(p, "target_class", None)
+            dt = getattr(p, "datatype", None)
+            type_hint = (labels.get(t_cls) or _local_name_ci(str(t_cls))) if t_cls else (_local_name_ci(str(dt)) if dt else "Literal")
+            prop_lines.append(f"- **{p_name}**: `{type_hint}`")
+            if t_cls and str(t_cls) in forms_by_class:
+                p_path = str(getattr(p, "path", "") or p_name)
+                edges.append({
+                    "id": f"shacl_{tc}_{p_path}_{t_cls}",
+                    "source": tc,
+                    "target": str(t_cls),
+                    "label": p_name,
+                    "predicate": p_path if p_path.startswith(("http://", "https://", "urn:")) else None,
+                    "edgeKind": "annotation",
+                })
+
+        nid = f"shacl_class_{_slugify_heading(c_label) or idx}"
+        # Remap edge source/target to nid cleanly below
+        node_positions[tc] = {"x": nx, "y": ny}
+        nodes.append({
+            "id": nid,
+            "uri": "",
+            "title": c_label,
+            "x": nx,
+            "y": ny,
+            "width": 260,
+            "height": 168,
+            "markdown": "\n".join(prop_lines) if prop_lines else "_No SHACL properties_",
+            "collapsed": False,
+            "storage": "ephemeral",
+            "nodeType": "shape",
+            "shape": "rectangle",
+            "color": "5",
+            "provenance": "shacl-diagram",
+            "_targetClass": tc,
+        })
+
+    tc_to_nid = {n["_targetClass"]: n["id"] for n in nodes}
+    clean_edges: list[dict[str, Any]] = []
+    for e in edges:
+        s_nid = tc_to_nid.get(e["source"])
+        t_nid = tc_to_nid.get(e["target"])
+        if s_nid and t_nid:
+            clean_edges.append({
+                "id": e["id"],
+                "source": s_nid,
+                "target": t_nid,
+                "label": e["label"],
+                "predicate": e["predicate"],
+                "edgeKind": "annotation",
+            })
+    for n in nodes:
+        n.pop("_targetClass", None)
+
+    return {
+        "nodes": nodes,
+        "edges": clean_edges,
+        "nodePositions": {n["id"]: {"x": n["x"], "y": n["y"]} for n in nodes},
+        "summary": f"Generated SHACL class diagram ({len(nodes)} classes, {len(clean_edges)} associations)",
+    }
+
+
+def _classify_predicate_compass(predicate: str, direction: str) -> str:
+    """Map a predicate + direction onto ExcaliBrain compass quadrant N/S/E/W."""
+    low = (predicate or "").lower()
+    north_tokens = ("broader", "parent", "ispartof", "subclassof", "type", "belongs", "super", "category")
+    south_tokens = ("narrower", "child", "haspart", "part", "subtask", "contains", "includes")
+    west_tokens = ("source", "derivedfrom", "informs", "evidence", "opposes", "contradict", "citedby", "author")
+    if any(tok in low for tok in north_tokens):
+        return "N" if direction == "out" else "S"
+    if any(tok in low for tok in south_tokens):
+        return "S" if direction == "out" else "N"
+    if any(tok in low for tok in west_tokens):
+        return "W" if direction == "out" else "E"
+    return "E" if direction == "out" else "W"
+
+
+def build_brain_layout_diagram(
+    document: dict[str, Any] | None,
+    focus_id: str,
+    *,
+    origin_x: float = 480.0,
+    origin_y: float = 360.0,
+) -> dict[str, Any]:
+    """Re-center around *focus_id* mapping connected predicates to compass N/S/E/W quadrants."""
+    doc = document if isinstance(document, dict) else {}
+    nodes = [dict(n) for n in (doc.get("nodes") or []) if isinstance(n, dict) and n.get("id")]
+    edges = [e for e in (doc.get("edges") or []) if isinstance(e, dict)]
+    node_by_id = {str(n["id"]): n for n in nodes}
+
+    focus_node = node_by_id.get(focus_id)
+    if focus_node is None and nodes:
+        focus_node = nodes[0]
+        focus_id = str(focus_node["id"])
+    if focus_node is None:
+        return {"nodes": [], "edges": [], "nodePositions": {}, "summary": "No focus node found"}
+
+    cx = _snap24(float(focus_node.get("x") or origin_x))
+    cy = _snap24(float(focus_node.get("y") or origin_y))
+
+    buckets: dict[str, list[str]] = {"N": [], "S": [], "E": [], "W": []}
+    placed: set[str] = {focus_id}
+    for e in edges:
+        src = str(e.get("source") or "")
+        tgt = str(e.get("target") or "")
+        pred = str(e.get("predicate") or e.get("label") or "")
+        if src == focus_id and tgt in node_by_id and tgt not in placed:
+            q = _classify_predicate_compass(pred, "out")
+            buckets[q].append(tgt)
+            placed.add(tgt)
+        elif tgt == focus_id and src in node_by_id and src not in placed:
+            q = _classify_predicate_compass(pred, "in")
+            buckets[q].append(src)
+            placed.add(src)
+
+    positions: dict[str, dict[str, float]] = {focus_id: {"x": cx, "y": cy}}
+
+    # Place N above, S below, E right, W left with clean 24px spacing
+    for idx, nid in enumerate(buckets["N"]):
+        offset_x = (idx - (len(buckets["N"]) - 1) / 2.0) * 288.0
+        positions[nid] = {"x": _snap24(cx + offset_x), "y": _snap24(cy - 216.0)}
+
+    for idx, nid in enumerate(buckets["S"]):
+        offset_x = (idx - (len(buckets["S"]) - 1) / 2.0) * 288.0
+        positions[nid] = {"x": _snap24(cx + offset_x), "y": _snap24(cy + 216.0)}
+
+    for idx, nid in enumerate(buckets["E"]):
+        offset_y = (idx - (len(buckets["E"]) - 1) / 2.0) * 168.0
+        positions[nid] = {"x": _snap24(cx + 336.0), "y": _snap24(cy + offset_y)}
+
+    for idx, nid in enumerate(buckets["W"]):
+        offset_y = (idx - (len(buckets["W"]) - 1) / 2.0) * 168.0
+        positions[nid] = {"x": _snap24(cx - 336.0), "y": _snap24(cy + offset_y)}
+
+    return {
+        "nodes": [],
+        "edges": [],
+        "nodePositions": positions,
+        "summary": (
+            f"Brain layout centered on {focus_node.get('title') or focus_id} "
+            f"(N:{len(buckets['N'])}, S:{len(buckets['S'])}, E:{len(buckets['E'])}, W:{len(buckets['W'])})"
+        ),
     }

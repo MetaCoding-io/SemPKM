@@ -105,6 +105,12 @@
       || null;
   }
 
+  function getSourcesAiMod() {
+    return (root && root.SemPKMCanvasSourcesAi)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.sourcesAi)
+      || null;
+  }
+
   function createCanvasInstance(hostEl, props, ctx, deps) {
     var stateMod = deps.state;
     var viewportMod = deps.viewport;
@@ -286,6 +292,22 @@
         }
         if (typeof formalizeMod.syncFormalizeToolbarStates === 'function') {
           formalizeMod.syncFormalizeToolbarStates(state);
+        }
+      }
+      var srcAiMod = getSourcesAiMod();
+      if (srcAiMod) {
+        var saCtx = buildSourcesAiCtx();
+        if (typeof srcAiMod.renderMacroClustersOverlay === 'function') {
+          srcAiMod.renderMacroClustersOverlay(state, saCtx);
+        }
+        if (typeof srcAiMod.renderInkStrokes === 'function') {
+          srcAiMod.renderInkStrokes(state, saCtx);
+        }
+        if (typeof srcAiMod.renderNudgesOverlay === 'function') {
+          srcAiMod.renderNudgesOverlay(state, saCtx);
+        }
+        if (typeof srcAiMod.syncSourcesAiToolbarStates === 'function') {
+          srcAiMod.syncSourcesAiToolbarStates(state);
         }
       }
     }
@@ -565,6 +587,20 @@
         getViewportCenterWorld: getViewportCenterWorld,
         loadSession: loadSession,
         frameCallbacks: buildFrameCallbacks(),
+        stateMod: stateMod,
+      };
+    }
+
+    function buildSourcesAiCtx() {
+      return {
+        commitMutation: commitMutation,
+        render: render,
+        setStatus: setStatus,
+        selectNode: selectNode,
+        getViewportCenterWorld: getViewportCenterWorld,
+        scheduleAutoSave: function () {
+          stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+        },
         stateMod: stateMod,
       };
     }
@@ -1520,6 +1556,11 @@
 
     function spawnClusterFromConvo(convoNode, op) {
       if (!convoNode || !op) return [];
+      var srcAiMod = getSourcesAiMod();
+      if (srcAiMod && typeof srcAiMod.applyTentativeCanvasOp === 'function') {
+        var applied = srcAiMod.applyTentativeCanvasOp(state, convoNode, op, buildSourcesAiCtx());
+        return applied ? applied.nodes : [];
+      }
       var rawItems = Array.isArray(op.nodes)
         ? op.nodes
         : (Array.isArray(op.items)
@@ -4609,6 +4650,43 @@
         return;
       }
 
+      var jumpSrcBtn = target.closest('[data-action="jump-source-pointer"]');
+      if (jumpSrcBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var jNodeId = jumpSrcBtn.getAttribute('data-node-id');
+        var jNode = jNodeId ? stateMod.findNode(state, jNodeId) : null;
+        var saModJump = getSourcesAiMod();
+        if (jNode && saModJump && typeof saModJump.jumpToSourcePointer === 'function') {
+          saModJump.jumpToSourcePointer(state, jNode);
+        }
+        return;
+      }
+
+      var acceptAiBtn = target.closest('[data-action="accept-tentative-ai"]');
+      if (acceptAiBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var accId = acceptAiBtn.getAttribute('data-node-id');
+        var saModAcc = getSourcesAiMod();
+        if (accId && saModAcc && typeof saModAcc.acceptTentativeBatch === 'function') {
+          saModAcc.acceptTentativeBatch(state, accId, buildSourcesAiCtx());
+        }
+        return;
+      }
+
+      var dismissAiBtn = target.closest('[data-action="dismiss-tentative-ai"]');
+      if (dismissAiBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var disAiId = dismissAiBtn.getAttribute('data-node-id');
+        var saModDis = getSourcesAiMod();
+        if (disAiId && saModDis && typeof saModDis.dismissTentativeBatch === 'function') {
+          saModDis.dismissTentativeBatch(state, disAiId, buildSourcesAiCtx());
+        }
+        return;
+      }
+
       var unparkBtn = target.closest('[data-action="unpark-card"]');
       if (unparkBtn) {
         event.preventDefault();
@@ -5605,6 +5683,9 @@
           if (data && typeof data.revision === 'number') {
             state.revision = data.revision;
           }
+          if (data && data.document && Array.isArray(data.document.opLog)) {
+            state.opLog = data.document.opLog;
+          }
           state.saveStatus = 'saved';
           updateAutoSavePill(state, 'saved');
           setStatus('Saved ' + (data.updated_at || ''));
@@ -5663,6 +5744,10 @@
             || (Array.isArray(data.document.frames) && data.document.frames.length > 0);
           if (hasContent) {
             importState(data.document);
+            var saLoad = getSourcesAiMod();
+            if (saLoad && typeof saLoad.fetchNudges === 'function') {
+              saLoad.fetchNudges(state, buildSourcesAiCtx());
+            }
             if (!silent) {
               setStatus('Loaded ' + (data.updated_at || ''));
               if (root.SemPKM && root.SemPKM.showToast) root.SemPKM.showToast('Canvas loaded');
@@ -6068,6 +6153,9 @@
       state.svgWorldG = null;
       state.svgPreviewG = null;
       state.svgGuidesG = null;
+      state.inkLayer = null;
+      state.inkWorldG = null;
+      state.macroClustersLayer = null;
     }
 
     // Boot instance
@@ -6099,6 +6187,10 @@
     var bootFormalizeMod = getFormalizeMod();
     if (bootFormalizeMod && typeof bootFormalizeMod.ensureFormalizeToolbarControls === 'function') {
       bootFormalizeMod.ensureFormalizeToolbarControls(state, buildFormalizeCtx());
+    }
+    var bootSourcesAiMod = getSourcesAiMod();
+    if (bootSourcesAiMod && typeof bootSourcesAiMod.ensureSourcesAiToolbarControls === 'function') {
+      bootSourcesAiMod.ensureSourcesAiToolbarControls(state, buildSourcesAiCtx());
     }
 
     // Read-only embed mode: disable canvas editing mutations while keeping pan/zoom/trails/fit interactive
@@ -6372,6 +6464,84 @@
         notifyActive();
         var fm = getFormalizeMod();
         return (fm && typeof fm.focusDeepLinkTarget === 'function') ? fm.focusDeepLinkTarget(state, target, buildFormalizeCtx()) : false;
+      },
+      // NG-5 Pillar F & Later (Sources, Tentative AI, Lens Frames, Nudges, Diagrams, Macro Clusters, Timeline, Ink)
+      openSourceExcerpts: function () {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        var anchor = state.hostEl ? state.hostEl.querySelector('[data-role="canvas-sources-btn"]') : null;
+        return (sm && typeof sm.openSourceExcerptPicker === 'function') ? sm.openSourceExcerptPicker(state, anchor || state.viewport, buildSourcesAiCtx()) : null;
+      },
+      placeSourceExcerpt: function (excerpt, opts) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.placeSourceExcerpt === 'function') ? sm.placeSourceExcerpt(state, excerpt, opts, buildSourcesAiCtx()) : null;
+      },
+      narrowToSection: function (nodeId, heading) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.narrowCardToSection === 'function') ? sm.narrowCardToSection(state, nodeId, heading, buildSourcesAiCtx()) : Promise.resolve(null);
+      },
+      acceptTentativeBatch: function (batchIdOrNodeId) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.acceptTentativeBatch === 'function') ? sm.acceptTentativeBatch(state, batchIdOrNodeId, buildSourcesAiCtx()) : 0;
+      },
+      dismissTentativeBatch: function (batchIdOrNodeId) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.dismissTentativeBatch === 'function') ? sm.dismissTentativeBatch(state, batchIdOrNodeId, buildSourcesAiCtx()) : 0;
+      },
+      runLensFrame: function (opts) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.runLensFrame === 'function') ? sm.runLensFrame(state, opts, buildSourcesAiCtx()) : Promise.resolve(null);
+      },
+      fetchNudges: function () {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.fetchNudges === 'function') ? sm.fetchNudges(state, buildSourcesAiCtx()) : Promise.resolve([]);
+      },
+      dismissNudge: function (nudgeId) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.dismissNudge === 'function') ? sm.dismissNudge(state, nudgeId, buildSourcesAiCtx()) : false;
+      },
+      generateDiagram: function (opts) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.generateDiagram === 'function') ? sm.generateDiagram(state, opts, buildSourcesAiCtx()) : Promise.resolve(null);
+      },
+      toggleMacroClusters: function (forceVal) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.toggleMacroClusters === 'function') ? sm.toggleMacroClusters(state, forceVal, buildSourcesAiCtx()) : false;
+      },
+      stepDownMacroCluster: function (clusterKey) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.stepDownMacroCluster === 'function') ? sm.stepDownMacroCluster(state, clusterKey, buildSourcesAiCtx()) : false;
+      },
+      openTimelineScrubber: function () {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        var anchor = state.hostEl ? state.hostEl.querySelector('[data-role="canvas-timeline-btn"]') : null;
+        return (sm && typeof sm.openTimelineScrubber === 'function') ? sm.openTimelineScrubber(state, anchor || state.viewport, buildSourcesAiCtx()) : null;
+      },
+      toggleInkMode: function (enabled) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.toggleInkMode === 'function') ? sm.toggleInkMode(state, enabled, buildSourcesAiCtx()) : false;
+      },
+      setInkTool: function (tool) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        if (sm && typeof sm.setInkTool === 'function') sm.setInkTool(state, tool, buildSourcesAiCtx());
+      },
+      addInkStroke: function (stroke) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.addInkStroke === 'function') ? sm.addInkStroke(state, stroke, buildSourcesAiCtx()) : null;
       },
       destroy: destroy,
       unmount: destroy,

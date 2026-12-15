@@ -286,6 +286,12 @@
     if (formalizeMod && typeof formalizeMod.applyFormalizeNodeVisuals === 'function') {
       formalizeMod.applyFormalizeNodeVisuals(state, article, node);
     }
+    var srcAiMod = (root && root.SemPKMCanvasSourcesAi)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.sourcesAi)
+      || null;
+    if (srcAiMod && typeof srcAiMod.applySourcesAiNodeVisuals === 'function') {
+      srcAiMod.applySourcesAiNodeVisuals(state, article, node);
+    }
   }
 
   function isSafeHrefUrl(url) {

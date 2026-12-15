@@ -477,6 +477,7 @@ async function build() {
     'canvas-vocab.js',
     'canvas-lens.js',
     'canvas-formalize.js',
+    'canvas-sources-ai.js',
     'canvas-engine.js',
   ];
 

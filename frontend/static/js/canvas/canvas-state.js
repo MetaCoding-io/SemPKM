@@ -76,7 +76,7 @@
       mounted: false,
       visible: true,
       scale: 1,
-      minScale: 0.3,
+      minScale: 0.2,
       maxScale: 2.5,
       translateX: 0,
       translateY: 0,
@@ -225,6 +225,22 @@
       sinceLastVisitDiff: null,
       deepLinkHighlightId: null,
       embedMode: null,
+      // NG-5 Pillar F & Later (Sources, Tentative AI, Macro Clusters, Timeline, Ink)
+      opLog: [],
+      inkStrokes: [],
+      dismissedNudges: [],
+      inkMode: false,
+      inkTool: 'pen',
+      inkColor: '#0d9488',
+      inkWidth: 2.5,
+      inkLayer: null,
+      inkWorldG: null,
+      inkPreviewPath: null,
+      macroClusterForce: null,
+      macroClusterExpandedTypes: new Set(),
+      macroClustersLayer: null,
+      timelinePreviewIndex: null,
+      nudgesList: [],
     };
   }
 
@@ -287,6 +303,9 @@
     if (Array.isArray(f.keptNodeIds) && f.keptNodeIds.length > 0) {
       obj.keptNodeIds = f.keptNodeIds.map(String);
     }
+    if (f.tentative) obj.tentative = true;
+    if (f.provenance) obj.provenance = String(f.provenance);
+    if (f.lensMode) obj.lensMode = String(f.lensMode);
     return obj;
   }
 
@@ -417,6 +436,14 @@
         if (n.pinned) serialized.pinned = true;
         if (n.discourseRole) serialized.discourseRole = String(n.discourseRole);
         if (n.promotedFromId) serialized.promotedFromId = String(n.promotedFromId);
+        // NG-5 Pillar F fields (omitted when unset)
+        if (n.sourcePointer && typeof n.sourcePointer === 'object') {
+          serialized.sourcePointer = deepClone(n.sourcePointer);
+        }
+        if (n.sectionHeading) serialized.sectionHeading = String(n.sectionHeading);
+        if (n.tentative) serialized.tentative = true;
+        if (n.provenance) serialized.provenance = String(n.provenance);
+        if (n.tentativeBatchId) serialized.tentativeBatchId = String(n.tentativeBatchId);
         return serialized;
       }),
       edges: state.edges.map(function (e) {
@@ -449,6 +476,9 @@
         if (e.styleAttributes && typeof e.styleAttributes === 'object' && Object.keys(e.styleAttributes).length > 0) {
           edgeObj.styleAttributes = deepClone(e.styleAttributes);
         }
+        if (e.tentative) edgeObj.tentative = true;
+        if (e.provenance) edgeObj.provenance = String(e.provenance);
+        if (e.batchId) edgeObj.batchId = String(e.batchId);
         return edgeObj;
       }),
       viewport: {
@@ -503,6 +533,15 @@
     }
     if (state.focusQuestion) {
       doc.focusQuestion = deepClone(state.focusQuestion);
+    }
+    if (Array.isArray(state.opLog) && state.opLog.length > 0) {
+      doc.opLog = deepClone(state.opLog);
+    }
+    if (Array.isArray(state.inkStrokes) && state.inkStrokes.length > 0) {
+      doc.inkStrokes = deepClone(state.inkStrokes);
+    }
+    if (Array.isArray(state.dismissedNudges) && state.dismissedNudges.length > 0) {
+      doc.dismissedNudges = state.dismissedNudges.map(String);
     }
     return doc;
   }
@@ -626,6 +665,13 @@
         if (n.pinned) node.pinned = true;
         if (n.discourseRole) node.discourseRole = String(n.discourseRole);
         if (n.promotedFromId) node.promotedFromId = String(n.promotedFromId);
+        if (n.sourcePointer && typeof n.sourcePointer === 'object') {
+          node.sourcePointer = deepClone(n.sourcePointer);
+        }
+        if (n.sectionHeading) node.sectionHeading = String(n.sectionHeading);
+        if (n.tentative) node.tentative = true;
+        if (n.provenance) node.provenance = String(n.provenance);
+        if (n.tentativeBatchId) node.tentativeBatchId = String(n.tentativeBatchId);
         dedupedNodes.push(node);
       }
       state.nodes = dedupedNodes;
@@ -661,6 +707,9 @@
         if (e.styleAttributes && typeof e.styleAttributes === 'object' && Object.keys(e.styleAttributes).length > 0) {
           edge.styleAttributes = deepClone(e.styleAttributes);
         }
+        if (e.tentative) edge.tentative = true;
+        if (e.provenance) edge.provenance = String(e.provenance);
+        if (e.batchId) edge.batchId = String(e.batchId);
         return edge;
       });
     }
@@ -688,6 +737,9 @@
         if (Array.isArray(f.parkingStripIds) && f.parkingStripIds.length > 0) frame.parkingStripIds = f.parkingStripIds.map(String);
         if (Array.isArray(f.ghostedNodeIds) && f.ghostedNodeIds.length > 0) frame.ghostedNodeIds = f.ghostedNodeIds.map(String);
         if (Array.isArray(f.keptNodeIds) && f.keptNodeIds.length > 0) frame.keptNodeIds = f.keptNodeIds.map(String);
+        if (f.tentative) frame.tentative = true;
+        if (f.provenance) frame.provenance = String(f.provenance);
+        if (f.lensMode) frame.lensMode = String(f.lensMode);
         return frame;
       });
     } else {
@@ -713,6 +765,9 @@
     state.trails = Array.isArray(doc.trails) ? deepClone(doc.trails) : [];
     state.patterns = Array.isArray(doc.patterns) ? deepClone(doc.patterns) : [];
     state.focusQuestion = doc.focusQuestion !== undefined ? deepClone(doc.focusQuestion) : null;
+    state.opLog = Array.isArray(doc.opLog) ? deepClone(doc.opLog) : [];
+    state.inkStrokes = Array.isArray(doc.inkStrokes) ? deepClone(doc.inkStrokes) : [];
+    state.dismissedNudges = Array.isArray(doc.dismissedNudges) ? doc.dismissedNudges.map(String) : [];
     return true;
   }
 
@@ -747,6 +802,11 @@
     if (n.mimeType) node.mimeType = String(n.mimeType);
     if (n.attachmentId) node.attachmentId = String(n.attachmentId);
     if (typeof n.fileSize === 'number' && isFinite(n.fileSize)) node.fileSize = Math.round(n.fileSize);
+    if (n.sourcePointer && typeof n.sourcePointer === 'object') node.sourcePointer = deepClone(n.sourcePointer);
+    if (n.sectionHeading) node.sectionHeading = String(n.sectionHeading);
+    if (n.tentative) node.tentative = true;
+    if (n.provenance) node.provenance = String(n.provenance);
+    if (n.tentativeBatchId) node.tentativeBatchId = String(n.tentativeBatchId);
     return node;
   }
 
@@ -774,6 +834,7 @@
       lenses: doc.lenses || [],
       cardFields: doc.cardFields || null,
       edgeFilter: doc.edgeFilter || null,
+      inkStrokes: doc.inkStrokes || [],
     });
   }
 
