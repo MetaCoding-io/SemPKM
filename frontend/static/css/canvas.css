@@ -480,13 +480,62 @@
 }
 
 .canvas-embed-picker-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 7px 12px;
   font-size: 12.5px;
   color: var(--color-text);
   cursor: pointer;
+}
+
+.canvas-embed-picker-item-label {
+  flex: 1 1 auto;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.canvas-embed-picker-badge {
+  flex: 0 0 auto;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-recessed);
+  color: var(--color-text-muted);
+}
+
+.canvas-embed-picker-search {
+  position: sticky;
+  top: 0;
+  padding: 6px 8px;
+  background: var(--color-surface-elevated);
+  border-bottom: 1px solid var(--color-border);
+  z-index: 1;
+}
+
+.canvas-embed-picker-filter {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 8px;
+  font-size: 12px;
+  color: var(--color-text);
+  background: var(--color-surface-recessed);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.canvas-embed-picker-section {
+  padding: 6px 12px 3px;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
 }
 
 .canvas-embed-picker-item:hover {

@@ -33,19 +33,29 @@
     var defaultLayout = {{ default_layout | default('fcose') | tojson }};
 
     var initialFilter = '{{ current_filter | e }}';
+    var graphJsUrl = {{ 'graph.js' | asset_url | tojson }};
 
-    // Wait for graph.js to be loaded, then initialize
-    function tryInit() {
-        if (typeof SemPKM.initGraph === 'function') {
-            SemPKM.initGraph('cy-container', specIri, typeColors, availableLayouts, customDataUrl, defaultLayout);
-            // Apply carried-over filter after graph data loads
-            if (initialFilter && typeof SemPKM.filterGraph === 'function') {
-                setTimeout(function() { SemPKM.filterGraph(initialFilter); }, 500);
-            }
-        } else {
-            setTimeout(tryInit, 50);
+    function _runInit() {
+        SemPKM.initGraph('cy-container', specIri, typeColors, availableLayouts, customDataUrl, defaultLayout);
+        if (initialFilter && typeof SemPKM.filterGraph === 'function') {
+            setTimeout(function() { SemPKM.filterGraph(initialFilter); }, 500);
         }
     }
-    tryInit();
+
+    // Ensure graph.js is loaded (handles embedded dashboards & htmx view swaps)
+    if (window.SemPKM && typeof SemPKM.initGraph === 'function') {
+        _runInit();
+    } else {
+        var existing = document.querySelector('script[data-sempkm-view-script="graph"]');
+        if (existing) {
+            existing.addEventListener('load', _runInit, { once: true });
+        } else {
+            var s = document.createElement('script');
+            s.src = graphJsUrl;
+            s.setAttribute('data-sempkm-view-script', 'graph');
+            s.onload = _runInit;
+            document.head.appendChild(s);
+        }
+    }
 })();
 </script>

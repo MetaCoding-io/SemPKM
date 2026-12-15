@@ -26,21 +26,32 @@
     var availableLayouts = {{ available_layouts | tojson }};
     var customDataUrl = {{ graph_data_url | tojson if graph_data_url is defined and graph_data_url else 'null' }};
     var initialFilter = '{{ current_filter | e }}';
+    var graph3dJsUrl = {{ 'graph-3d.js' | asset_url | tojson }};
 
-    // Wait for graph-3d.js to register SemPKM.initGraph3D, which lazily loads vendor-graph-3d.js
-    function tryInit() {
-        if (window.SemPKM && typeof window.SemPKM.initGraph3D === 'function') {
-            Promise.resolve(
-                window.SemPKM.initGraph3D('fg3d-container', specIri, typeColors, availableLayouts, customDataUrl)
-            ).then(function() {
-                if (initialFilter && typeof window.SemPKM.filterGraph3D === 'function') {
-                    setTimeout(function() { window.SemPKM.filterGraph3D(initialFilter); }, 500);
-                }
-            });
+    function _runInit() {
+        Promise.resolve(
+            window.SemPKM.initGraph3D('fg3d-container', specIri, typeColors, availableLayouts, customDataUrl)
+        ).then(function() {
+            if (initialFilter && typeof window.SemPKM.filterGraph3D === 'function') {
+                setTimeout(function() { window.SemPKM.filterGraph3D(initialFilter); }, 500);
+            }
+        });
+    }
+
+    // Ensure graph-3d.js is loaded (handles embedded dashboards & htmx view swaps)
+    if (window.SemPKM && typeof window.SemPKM.initGraph3D === 'function') {
+        _runInit();
+    } else {
+        var existing = document.querySelector('script[data-sempkm-view-script="graph-3d"]');
+        if (existing) {
+            existing.addEventListener('load', _runInit, { once: true });
         } else {
-            setTimeout(tryInit, 50);
+            var s = document.createElement('script');
+            s.src = graph3dJsUrl;
+            s.setAttribute('data-sempkm-view-script', 'graph-3d');
+            s.onload = _runInit;
+            document.head.appendChild(s);
         }
     }
-    tryInit();
 })();
 </script>

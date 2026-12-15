@@ -45,4 +45,29 @@
 {% endif %}
 </div>
 
-<script>if (window.SemPKM && typeof SemPKM.initKanban === 'function') { SemPKM.initKanban(document.querySelector('.kanban-board')); }</script>
+<script>
+(function() {
+    var kanbanJsUrl = {{ 'kanban.js' | asset_url | tojson }};
+    function _boot() {
+        if (window.SemPKM && typeof SemPKM.initKanban === 'function') {
+            document.querySelectorAll('.kanban-board').forEach(function(board) {
+                SemPKM.initKanban(board);
+            });
+        }
+    }
+    if (window.SemPKM && typeof SemPKM.initKanban === 'function') {
+        _boot();
+    } else {
+        var existing = document.querySelector('script[data-sempkm-view-script="kanban"]');
+        if (existing) {
+            existing.addEventListener('load', _boot, { once: true });
+        } else {
+            var s = document.createElement('script');
+            s.src = kanbanJsUrl;
+            s.setAttribute('data-sempkm-view-script', 'kanban');
+            s.onload = _boot;
+            document.head.appendChild(s);
+        }
+    }
+})();
+</script>

@@ -68,7 +68,10 @@
       "gridstack.css": {{ 'gridstack.css' | asset_url | tojson }}
     }</script>
     <script src="{{ 'lazy-loader.js' | asset_url }}"></script>
+    <script src="{{ 'command-client.js' | asset_url }}"></script>
+    <script src="{{ 'cleanup.js' | asset_url }}"></script>
     <script src="{{ 'actions.js' | asset_url }}"></script>
+    <script src="{{ 'model-components.js' | asset_url }}"></script>
     <script src="{{ 'markdown-render.js' | asset_url }}"></script>
     <script>
     (function(){
@@ -98,6 +101,33 @@
               return window.parent.openDashboardBuilderTab(id);
             }
           } catch (e) {}
+        };
+      }
+      if (typeof window.SemPKM.applyScopeQuery !== 'function') {
+        window.SemPKM.applyScopeQuery = function(queryId, renderer, selectedType, sourceEl) {
+          document.dispatchEvent(new CustomEvent('sempkm:scope-changed', {
+            detail: {
+              scopeQuery: queryId || '',
+              renderer: renderer || '',
+              selectedType: selectedType || '',
+              sourcePanel: ''
+            }
+          }));
+          var url = '/browser/views/generic/' + encodeURIComponent(renderer || 'table');
+          var params = [];
+          if (selectedType) params.push('type=' + encodeURIComponent(selectedType));
+          if (queryId) params.push('scope_query=' + encodeURIComponent(queryId));
+          var toolbar = sourceEl && typeof sourceEl.closest === 'function' ? sourceEl.closest('.view-toolbar') : null;
+          var filterInput = toolbar ? toolbar.querySelector('.view-filter-input') : null;
+          if (filterInput && filterInput.value && filterInput.value.trim()) {
+            params.push('filter=' + encodeURIComponent(filterInput.value.trim()));
+          }
+          if (params.length) url += '?' + params.join('&');
+          var target = (sourceEl && typeof sourceEl.closest === 'function' && sourceEl.closest('.group-editor-area'))
+            || document.querySelector('.group-editor-area');
+          if (target && typeof window.htmx !== 'undefined') {
+            window.htmx.ajax('GET', url, { target: target, swap: 'innerHTML' });
+          }
         };
       }
     })();
