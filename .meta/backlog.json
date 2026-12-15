@@ -4,7 +4,7 @@
   "repo": "MetaCoding-io/SemPKM",
   "integration_branch": "develop",
   "production_branch": "main",
-  "last_synced": "2026-12-11",
+  "last_synced": "2026-12-15",
   "release": {
     "current_version": "2.8.0",
     "last_git_tag": "v2.8.0",
@@ -1325,16 +1325,30 @@
     {
       "id": "canvas-v3-5-sources-ai-ink",
       "priority": "P3",
-      "status": "open",
+      "status": "in_progress",
       "source": "Research",
-      "ref": "docs/research/spatial-canvas-ng.md NG-5",
-      "gh_issue": null,
+      "ref": "GH #152 · docs/research/spatial-canvas-ng.md NG-5",
+      "gh_issue": 152,
       "area": "Views / Graph",
       "lane": "views-graph",
-      "branch": null,
+      "branch": "agent/views-graph-w18",
       "title": "Spatial Canvas v3.0 Sources, Narrow AI Instruments & Later (v3.0-5 / Pillar F)",
       "note": "Source-linked PDF/web highlight drag-to-canvas (oa:Annotation span pointer), narrow-to-heading cards, tentative <canvas_ops> + Lens Frames ('extract claims', 'find counter-evidence') + 'commit, then reveal' + provocateur nudges, generated transitive/SHACL diagrams, Macro cluster aggregation, op-log canvas timeline, and deferred desktop ink.",
-      "next_action": "Schedule after v3.0-4"
+      "next_action": "In progress on agent/views-graph-w18 (GH #152)"
+    },
+    {
+      "id": "docs-guide-w16-18-audit",
+      "priority": "P2",
+      "status": "in_progress",
+      "source": "Audit",
+      "ref": "GH #153 · Waves 16–18 Docs",
+      "gh_issue": 153,
+      "area": "Docs / Hygiene",
+      "lane": "docs-hygiene",
+      "branch": "agent/docs-guide-w18",
+      "title": "Waves 16–18 User Guide Completeness & Mirror Audit (docs-guide-w16-18-audit)",
+      "note": "Audit and complete User Guide gaps from Waves 16–17 across 11-mental-model-catalog.md (11 models incl. agents + <sempkm-zettel-card-deck>), models/zettelkasten/README.md + model-zettelkasten.md, 33-api-surface.md, 51-mcp-server.md, appendix-a, appendix-b, and appendix-d.",
+      "next_action": "In progress on agent/docs-guide-w18 (GH #153)"
     },
     {
       "id": "agents-epic-a-runtime",

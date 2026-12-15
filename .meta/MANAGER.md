@@ -10,11 +10,11 @@
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
 | **Platform Version & Releases** | **v2.8.0** (last tag: `v2.8.0`, GH Releases: `2`, next PR: `bump=minor`) | Next develop -> main PR follows .meta/release.json (patch by default; set bump=minor or target_version=3.0.0 when ready for Wave 17 / Spatial Canvas v3.0) |
-| **Active Backlog Items** | **4** open · **0** in progress · **100** done | P0: 0, P1: 1, P2: 0, P3: 3 |
-| **Tracked Open GitHub Issues** | **0** | Just-in-time issues opened when dispatching unfiled items |
+| **Active Backlog Items** | **5** open · **2** in progress · **100** done | P0: 0, P1: 1, P2: 1, P3: 3 |
+| **Tracked Open GitHub Issues** | **2** | Just-in-time issues opened when dispatching unfiled items |
 | **TOUR.md Walkthrough** | **64 / 204** (31%) | 140 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
-| **Last Synced** | `2026-12-11` | Integration: `develop` · Prod: `main` |
+| **Last Synced** | `2026-12-15` | Integration: `develop` · Prod: `main` |
 
 ## Parallel Execution Lanes
 
@@ -27,11 +27,11 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | `backend-rdf` | 🟢 Free | backend/app/services/validation.py, backend/app/models/, models/, importers | 0 | — |
 | `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 0 | — |
 | `workspace-shell` | 🟢 Free | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 0 | — |
-| `views-graph` | 🟢 Free | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 2 | `P3` docs/research/spatial-canvas-ng.md NG-5: Spatial Canvas v3.0 Sources, Narrow AI Instruments & Later |
+| `views-graph` | 🟡 Busy (GH #152 · docs/research/spatial-canvas-ng.md NG-5) | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 2 | — |
 | `research-pkm` | 🟢 Free | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 0 | — |
 | `vfs-sync` | 🟢 Free | backend/app/vfs/ | 0 | — |
 | `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 0 | — |
-| `docs-hygiene` | 🟢 Free | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 1 | `P1` TOUR Pre-flight, Sec 1–23: Complete interactive walkthrough checks across TOUR.md (in |
+| `docs-hygiene` | 🟡 Busy (GH #153 · Waves 16–18 Docs) | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 2 | `P1` TOUR Pre-flight, Sec 1–23: Complete interactive walkthrough checks across TOUR.md (in |
 | `beta-community` | 🟢 Free | Beta doc annotations feedback loop, user onboarding/research, .marketing/ discovery & community | 0 | — |
 | `cloud-readiness` | 🟢 Free | Dockerfile.cloud / packaging, GHCR image publishing, AppManager path sandbox & venv dedup, Cloud SSO & idle SSE hooks | 1 | — |
 
@@ -47,15 +47,17 @@ _No active items._
 |---|---|---|---|---|
 | ⚪ Open | `TOUR Pre-flight, Sec 1–23` | `docs-hygiene` | **Complete interactive walkthrough checks across TOUR.md (including Waves 3–11 features)** | Active next step: run interactive QA walkthrough in dedicated TOUR session & commit findings |
 
-### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (0)
+### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (1)
 
-_No active items._
+| Status | Ref | Lane | Item | Next Action |
+|---|---|---|---|---|
+| 🟡 In Progress | [GH #153 · Waves 16–18 Docs](https://github.com/MetaCoding-io/SemPKM/issues/153) | `docs-hygiene` | **Waves 16–18 User Guide Completeness & Mirror Audit (docs-guide-w16-18-audit)** | In progress on agent/docs-guide-w18 (GH #153) |
 
 ### P3 — Next Scheduled Milestones & Strategic Bets (3)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
-| ⚪ Open | `docs/research/spatial-canvas-ng.md NG-5` | `views-graph` | **Spatial Canvas v3.0 Sources, Narrow AI Instruments & Later (v3.0-5 / Pillar F)** | Schedule after v3.0-4 |
+| 🟡 In Progress | [GH #152 · docs/research/spatial-canvas-ng.md NG-5](https://github.com/MetaCoding-io/SemPKM/issues/152) | `views-graph` | **Spatial Canvas v3.0 Sources, Narrow AI Instruments & Later (v3.0-5 / Pillar F)** | In progress on agent/views-graph-w18 (GH #152) |
 | ⏸ Deferred | `backend/app/federation/ · docs/guide/50-federation.md` | `cloud-readiness` | **Outbound-only 'Cloud Companion' federation pairing for private behind-NAT local SemPKM instances (split-privacy hybrid mode)** | Postponed per user direction — revisit when pairing private behind-NAT local instances with SemPKMCloud |
 | ⏸ Deferred | `reports/Memory palace mode design research.md` | `views-graph` | **2D Memory Palace Mode (models/palace/ + apps/palace/ furnished rooms, locus pinning & recall walks)** | Deferred (lowest priority — revisit after core roadmap) |
 
