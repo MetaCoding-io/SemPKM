@@ -299,6 +299,18 @@ Alongside external MCP clients, SemPKM includes a native **Semantic Agent Runtim
 - **Graduated Autonomy & 1-Click Undo:** Low-risk internal actions (`act-reversible`) execute with visible 1-click compensation via `EventStore` (`POST /api/agents/runs/{run_id}/undo`), while high-impact mutations suspend for durable human approval (`CommandApproval`) bound to an immutable canonical `payload_hash` and `precondition_hash`.
 - **Agent Studio Home (`/browser/agents`) & Global Kill Switch:** Visit `/browser/agents` for a strict-CSP overview answering *What is it waiting on?*, *What did it do recently?*, *What does it want to do next?*, and *What does it need from me?*, with an operator **Pause All / Kill Switch** (`POST /api/agents/control`) that immediately cancels all `running`, `suspended`, and `blocked` runs.
 
+### Step-by-Step Workflow
+
+1. **Install the `agents` Mental Model:** Open **Admin > Models** and install **Semantic Agents** (`/app/models/agents`), or call `POST /api/models/install` with `{"path": "/app/models/agents"}` as an `owner`. This registers the PROV-O agent classes (`Agent`, `BehaviorSpec`, `BehaviorRun`, `NodeRun`, `Impasse`, `UncertaintySignal`, `Approval`, `Hypothesis`), four Agent Studio table views, and the seed `Task Triage Assistant` agent.
+2. **Deploy a `BehaviorSpec`:** Call `POST /api/agents/behaviors` (session or Bearer token with `owner`/`member` role) with either a compiled sequential Behavior Tree `tree` or `{"preset": "task_triage", "task_iri": "<task-iri>", ...}`. SemPKM skolemises the graph, forbids blank nodes and `Parallel` nodes, computes a deterministic SHA-256 `ir_hash`, and pins `handler_version` (`shadow_verified` starts `false`).
+3. **Run the Mandatory Shadow Pass:** Execute `POST /api/agents/behaviors/{deployment_id}/run` with `{"shadow": true}` (or click **Run Shadow** in **Agent Studio Home** at `/browser/agents`). The runtime walks the Behavior Tree and records `would_have_executed` proposals in `agent_behavior_runs` without mutating `urn:sempkm:current` or consuming grant budgets. Attempting a live run (`"shadow": false`) before at least one shadow run completes is rejected with HTTP `409 Conflict`.
+4. **Execute Live, Review Approvals & Undo or Triage Hypotheses:**
+   - Trigger a live run via `POST /api/agents/behaviors/{deployment_id}/run` with `{"shadow": false}` (or **Run Live** in `/browser/agents`).
+   - Low-risk `act-reversible` mutations execute immediately and appear under **Recent Runs / Undoable Effects** with 1-click compensation (`POST /api/agents/runs/{run_id}/undo` or `POST /browser/agents/runs/{run_id}/undo`; human principals only).
+   - High-impact mutations suspend the run at a `RequestApproval` node; inspect the canonical `payload_hash` and precondition check in `/browser/agents`, then **Approve & Resume** (`POST /browser/agents/approvals/{approval_id}/approve`) or **Reject** (`POST /browser/agents/approvals/{approval_id}/reject`).
+   - Candidate claims written to `urn:sempkm:agent:{agent_id}:hypotheses` remain quarantined until a human promotes (`POST /api/agents/hypotheses/promote`) or retracts (`POST /api/agents/hypotheses/retract`) them.
+5. **Engage or Release the Global Kill Switch:** If an agent misbehaves or needs maintenance, activate the **Kill Switch** in `/browser/agents` (`POST /browser/agents/control` with `action=activate_kill_switch`) or via `POST /api/agents/control` (`{"kill_switch_active": true, "pause_all": true, "reason": "..."}`; human principals only). This immediately cancels every `running`, `suspended`, and `blocked` run and blocks new admissions until released (`"kill_switch_active": false, "pause_all": false`).
+
 ---
 
 ## See Also

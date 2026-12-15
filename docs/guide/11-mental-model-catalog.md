@@ -1,6 +1,6 @@
 # Chapter 11: Mental Model Catalog
 
-SemPKM ships eight bundled Mental Models. Each one defines domain-specific types, forms, views, and (for most) validation rules and saved queries. This chapter is the catalog: a short profile of every bundled model and where to find its full documentation.
+SemPKM ships eleven bundled Mental Models. Each one defines domain-specific types, forms, views, and (for most) validation rules and saved queries. This chapter is the catalog: a short profile of every bundled model and where to find its full documentation.
 
 > **Where the detailed docs live.** Every model archive ships its own `README.md` with field-by-field type references, relationship diagrams, saved queries, validation rules, and recommended dashboards. SemPKM renders it in the admin portal under **Admin > Models > *model* > Documentation** and serves the raw Markdown at `/api/models/{modelId}/docs`, so what you read always matches the installed version. The same pages are mirrored into this guide under **Mental Model Reference** (linked from each profile below) so everything is readable in one place; the mirrors are generated from the archives, not hand-maintained. This chapter deliberately does not repeat their content or version numbers.
 
@@ -40,7 +40,7 @@ Documentation: [Personal CRM reference](model-crm.md)
 
 **Model ID:** `zettelkasten` · **Prefix:** `zk:`
 
-The Zettelkasten method with a full provenance chain: **FleetingNote → Source → LiteratureNote → PermanentNote → StructureNote**. Permanent notes connect through `supports`, `contradicts`, `followsFrom`, and `relatedTo` argumentation links; a Contradiction Map graph visualizes tensions. Rules flag unprocessed fleeting notes, isolated permanent notes, and unsourced ideas.
+The Zettelkasten method with a full provenance chain: **FleetingNote → Source → LiteratureNote → PermanentNote → StructureNote**. Permanent notes connect through `supports`, `contradicts`, `followsFrom`, and `relatedTo` argumentation links; a Contradiction Map graph visualizes tensions, **Trains of Thought** renders a Folgezettel branching tree, and a bundled `<sempkm-zettel-card-deck>` light-DOM Web Component (`zettel-deck` custom renderer) provides a live-filtered card deck with an inline `htmx` inspector drawer. Rules flag unprocessed fleeting notes, isolated permanent notes, and unsourced ideas.
 
 Documentation: [Zettelkasten+ reference](model-zettelkasten.md)
 
@@ -100,6 +100,14 @@ Analog and e-ink notebook digital twin with **Notebook**, **Page**, **BulletEntr
 
 Documentation: [Notebook Sync reference](model-notebook-sync.md)
 
+### Semantic Agents
+
+**Model ID:** `agents` · **Prefix:** `agents:`
+
+Core Epic A ontology and SHACL shapes for SemPKM's **Semantic Agent Platform**, aligned with W3C PROV-O (`prov:Agent`, `prov:Activity`, `prov:Plan`, `prov:hadPlan`, `prov:actedOnBehalfOf`). Defines eight classes (**Agent**, **BehaviorSpec**, **BehaviorRun**, **NodeRun** with `browserVisible: false`, **Impasse**, **UncertaintySignal**, **Approval**, and epistemically quarantined **Hypothesis**) plus four table views (Agents, Behavior Specs, Behavior Runs, and Quarantined Hypotheses) and seed definitions for the Task Triage Assistant.
+
+Documentation: [Semantic Agents reference](model-agents.md) · Also see [Chapter 51: MCP Server](51-mcp-server.md#semantic-agent-runtime--agent-studio-home).
+
 ---
 
 ## Model comparison
@@ -116,6 +124,7 @@ Documentation: [Notebook Sync reference](model-notebook-sync.md)
 | Media Scheduler | 5 | Media Scheduler app | No | 0 | No | No |
 | Personal Finance | 6 | GIST/REA personal finance | No | 4 | No | Yes |
 | Notebook Sync | 5 | Analog/e-ink notebook twin | No | 3 | No | Yes |
+| Semantic Agents | 8 | Durable governed AI agents (PROV-O) | No | 0 (4 views) | No | Yes |
 
 Type counts, view lists, and rule details for the installed version are always visible on the model's detail page (**Schema** and **Documentation** tabs).
 
