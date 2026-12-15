@@ -1,0 +1,471 @@
+{% extends "base.html" %}
+
+{% block title %}SemPKM - Literature Matrix{% endblock %}
+
+{% block page_css %}
+<link rel="stylesheet" href="{{ 'research-workflow.css' | asset_url }}">
+{% endblock page_css %}
+
+{% block content %}
+<div class="res-v3-shell" data-testid="literature-matrix-page">
+  <header class="res-v3-header">
+    <div class="res-v3-title-group">
+      <div class="res-v3-nav-pills">
+        <a href="/browser/research/literature-matrix" class="res-v3-nav-pill is-active" data-testid="nav-literature-matrix">
+          <i data-lucide="table-2"></i>
+          <span>Literature Matrix</span>
+        </a>
+        <a href="/browser/research/citation-network" class="res-v3-nav-pill" data-testid="nav-citation-network">
+          <i data-lucide="git-fork"></i>
+          <span>Citation Network</span>
+        </a>
+        <a href="/browser/research/draft-from-graph" class="res-v3-nav-pill" data-testid="nav-draft-from-graph">
+          <i data-lucide="file-pen-line"></i>
+          <span>Draft from Graph</span>
+        </a>
+        <a href="/browser/" class="res-v3-nav-pill" data-testid="nav-back-workspace">
+          <i data-lucide="arrow-left"></i>
+          <span>Workspace</span>
+        </a>
+      </div>
+      <h1 class="res-v3-heading">Literature Synthesis Matrix</h1>
+      <p class="res-v3-subtitle">
+        Cross-tabulate Papers against Research Questions, extracted Claims, Methodologies, and Evidence Strength with automated gap highlighting.
+      </p>
+    </div>
+
+    <div class="res-v3-export-actions">
+      <a href="/browser/research/literature-matrix?format=csv{% if filters.question_iri %}&question_iri={{ filters.question_iri | urlencode }}{% endif %}{% if filters.confidence %}&confidence={{ filters.confidence | urlencode }}{% endif %}{% if filters.methodology %}&methodology={{ filters.methodology | urlencode }}{% endif %}{% if filters.only_gaps %}&only_gaps=true{% endif %}"
+         class="btn btn-sm btn-secondary"
+         data-testid="matrix-export-csv">
+        <i data-lucide="download"></i>
+        <span>Export CSV</span>
+      </a>
+      <a href="/browser/research/literature-matrix?format=markdown{% if filters.question_iri %}&question_iri={{ filters.question_iri | urlencode }}{% endif %}{% if filters.confidence %}&confidence={{ filters.confidence | urlencode }}{% endif %}{% if filters.methodology %}&methodology={{ filters.methodology | urlencode }}{% endif %}{% if filters.only_gaps %}&only_gaps=true{% endif %}"
+         class="btn btn-sm btn-secondary"
+         data-testid="matrix-export-md">
+        <i data-lucide="file-text"></i>
+        <span>Export Markdown</span>
+      </a>
+      <a href="/browser/research/export-bib?format=bibtex"
+         class="btn btn-sm btn-secondary"
+         data-testid="matrix-export-bib">
+        <i data-lucide="book-marked"></i>
+        <span>Export BibTeX</span>
+      </a>
+    </div>
+  </header>
+
+  <section class="res-v3-filters" aria-label="Matrix filters">
+    <form class="res-v3-filter-form"
+          hx-get="/browser/research/literature-matrix"
+          hx-target="#literature-matrix-results"
+          hx-swap="innerHTML"
+          hx-trigger="change">
+      <div class="res-field">
+        <label for="matrix-rq-filter" class="res-field-label">Research Question</label>
+        <select id="matrix-rq-filter"
+                name="question_iri"
+                class="sempkm-dialog-input"
+                data-matrix-filter="1"
+                data-testid="matrix-filter-question">
+          <option value="">All Questions</option>
+          {% for q in matrix.questions %}
+          <option value="{{ q.iri }}"{% if filters.question_iri == q.iri %} selected{% endif %}>{{ q.question | truncate(70, true, '…') }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="res-field">
+        <label for="matrix-conf-filter" class="res-field-label">Claim Confidence</label>
+        <select id="matrix-conf-filter"
+                name="confidence"
+                class="sempkm-dialog-input"
+                data-matrix-filter="1"
+                data-testid="matrix-filter-confidence">
+          <option value="">All Confidence Levels</option>
+          {% for c in confidence_levels %}
+          <option value="{{ c }}"{% if filters.confidence == c %} selected{% endif %}>{{ c }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="res-field">
+        <label for="matrix-method-filter" class="res-field-label">Methodology</label>
+        <select id="matrix-method-filter"
+                name="methodology"
+                class="sempkm-dialog-input"
+                data-matrix-filter="1"
+                data-testid="matrix-filter-methodology">
+          <option value="">All Methodologies</option>
+          {% for m in matrix.methodologies %}
+          <option value="{{ m }}"{% if filters.methodology == m %} selected{% endif %}>{{ m }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <label class="res-v3-checkbox-label">
+        <input type="checkbox"
+               name="only_gaps"
+               value="true"
+               data-matrix-filter="1"
+               data-testid="matrix-filter-gaps"
+               {% if filters.only_gaps %}checked{% endif %}>
+        <span>Show gap papers only</span>
+      </label>
+    </form>
+  </section>
+
+  <div id="literature-matrix-results" data-testid="literature-matrix-results">
+    {% block matrix_results %}
+    <div class="res-v3-summary-strip" data-testid="matrix-summary-strip">
+      <div class="res-v3-stat-card">
+        <span class="res-v3-stat-label">Papers</span>
+        <strong class="res-v3-stat-value" data-testid="matrix-total-papers">{{ matrix.summary.total_papers }}</strong>
+      </div>
+      <div class="res-v3-stat-card res-v3-stat-card--warn">
+        <span class="res-v3-stat-label">Papers with Gaps</span>
+        <strong class="res-v3-stat-value" data-testid="matrix-gap-papers">{{ matrix.summary.papers_with_gaps }}</strong>
+      </div>
+      <div class="res-v3-stat-card">
+        <span class="res-v3-stat-label">Research Questions</span>
+        <strong class="res-v3-stat-value">{{ matrix.summary.total_questions }}</strong>
+      </div>
+      <div class="res-v3-stat-card res-v3-stat-card--warn">
+        <span class="res-v3-stat-label">Unaddressed Questions</span>
+        <strong class="res-v3-stat-value">{{ matrix.summary.unaddressed_questions }}</strong>
+      </div>
+    </div>
+
+    {% if matrix.questions %}
+    <section class="res-v3-rq-strip" aria-label="Research Question coverage">
+      <h2 class="research-section-heading">Research Question Coverage</h2>
+      <div class="res-v3-rq-grid">
+        {% for q in matrix.questions %}
+        <div class="res-v3-rq-card {% if q.argument_count == 0 and q.claim_count == 0 %}is-gap{% endif %}" data-testid="matrix-rq-card">
+          <div class="res-v3-rq-meta">
+            <span class="research-pill">{{ q.status }}</span>
+            {% if q.argument_count == 0 and q.claim_count == 0 %}
+            <span class="res-v3-gap-badge">Research Gap</span>
+            {% endif %}
+          </div>
+          <p class="res-v3-rq-text">{{ q.question }}</p>
+          <div class="res-v3-rq-counts">
+            <span>{{ q.paper_count }} paper{{ '' if q.paper_count == 1 else 's' }}</span>
+            <span>{{ q.claim_count }} claim{{ '' if q.claim_count == 1 else 's' }}</span>
+            <span>{{ q.argument_count }} argument{{ '' if q.argument_count == 1 else 's' }}</span>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    {% if matrix.rows %}
+    <div class="res-v3-table-wrap">
+      <table class="view-table res-v3-matrix-table" data-testid="literature-matrix-table">
+        <thead>
+          <tr>
+            <th>Paper</th>
+            <th>Research Questions</th>
+            <th>Claims</th>
+            <th>Methodology</th>
+            <th>Evidence Strength</th>
+            <th>Gaps</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in matrix.rows %}
+          <tr class="{% if row.has_gap %}res-v3-row-gap{% endif %}" data-testid="literature-matrix-row">
+            <td>
+              <div class="res-v3-paper-cell">
+                <strong>{{ row.paper.title }}</strong>
+                <div class="res-v3-meta-line">
+                  {% if row.paper.authors %}{{ row.paper.authors }}{% endif %}
+                  {% if row.paper.year %} ({{ row.paper.year }}){% endif %}
+                </div>
+                {% if row.paper.venue %}
+                <div class="res-v3-meta-line">{{ row.paper.venue }}</div>
+                {% endif %}
+              </div>
+            </td>
+            <td>
+              {% if row.questions %}
+                <ul class="res-v3-cell-list">
+                  {% for q in row.questions %}
+                  <li>{{ q.question }}</li>
+                  {% endfor %}
+                </ul>
+              {% else %}
+                <span class="res-v3-muted">Unmapped</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if row.claims %}
+                <ul class="res-v3-cell-list">
+                  {% for c in row.claims %}
+                  <li>
+                    <span class="research-confidence-badge research-confidence--{{ c.confidence }}">{{ c.confidence }}</span>
+                    <span>{{ c.statement }}</span>
+                    <a href="/browser/research/nanopub?iri={{ c.iri | urlencode }}&format=trig"
+                       class="res-v3-mini-link"
+                       title="Export Nanopublication (TriG)">Nanopub</a>
+                  </li>
+                  {% endfor %}
+                </ul>
+              {% else %}
+                <span class="res-v3-muted">No claims extracted</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if row.methodologies %}
+                {% for m in row.methodologies %}
+                <span class="research-pill">{{ m }}</span>
+                {% endfor %}
+              {% else %}
+                <span class="res-v3-muted">—</span>
+              {% endif %}
+            </td>
+            <td>
+              <div class="res-v3-strength-cell">
+                <span class="research-pill">{{ row.top_strength }}</span>
+                <span class="res-v3-meta-line">+{{ row.support_count }} / -{{ row.refute_count }}</span>
+              </div>
+            </td>
+            <td>
+              {% if row.gaps %}
+                <div class="res-v3-gap-list">
+                  {% for g in row.gaps %}
+                  <span class="res-v3-gap-badge" data-gap="{{ g }}">{{ g | replace('_', ' ') }}</span>
+                  {% endfor %}
+                </div>
+              {% else %}
+                <span class="res-v3-ok-badge">Complete</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="research-empty-claims" data-testid="literature-matrix-empty">
+      <p>No papers match the selected matrix filters.</p>
+    </div>
+    {% endif %}
+    {% endblock matrix_results %}
+  </div>
+</div>
+
+<style>
+.res-v3-shell {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 24px 28px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  color: var(--color-text);
+}
+.res-v3-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.res-v3-nav-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.res-v3-nav-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.res-v3-nav-pill.is-active {
+  background: var(--color-accent-subtle);
+  border-color: var(--color-accent-border);
+  color: var(--color-accent);
+}
+.res-v3-nav-pill svg,
+.res-v3-export-actions .btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+.res-v3-heading {
+  margin: 0 0 4px;
+  font-size: 1.5rem;
+}
+.res-v3-subtitle {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+}
+.res-v3-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.res-v3-filter-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-raised);
+}
+.res-v3-filter-form .res-field {
+  min-width: 200px;
+  flex: 1;
+}
+.res-v3-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+  padding-bottom: 6px;
+  cursor: pointer;
+}
+.res-v3-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.res-v3-stat-card {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.res-v3-stat-card--warn {
+  border-color: var(--color-warning-border);
+  background: var(--color-warning-bg);
+}
+.res-v3-stat-label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+.res-v3-stat-value {
+  font-size: 1.4rem;
+}
+.res-v3-rq-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.res-v3-rq-card {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.res-v3-rq-card.is-gap {
+  border-color: var(--color-warning-border);
+  background: var(--color-warning-bg);
+}
+.res-v3-rq-meta,
+.res-v3-rq-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+.res-v3-rq-text {
+  margin: 0;
+  font-weight: 600;
+  font-size: 0.88rem;
+}
+.res-v3-table-wrap {
+  overflow-x: auto;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.res-v3-matrix-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.res-v3-matrix-table th,
+.res-v3-matrix-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  vertical-align: top;
+  text-align: left;
+  font-size: 0.84rem;
+}
+.res-v3-row-gap {
+  background: var(--color-surface-raised);
+}
+.res-v3-cell-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.res-v3-meta-line,
+.res-v3-muted {
+  font-size: 0.76rem;
+  color: var(--color-text-muted);
+}
+.res-v3-gap-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.res-v3-gap-badge {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-warning-border);
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.res-v3-ok-badge {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-success-border);
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.res-v3-mini-link {
+  margin-left: 6px;
+  font-size: 0.72rem;
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+</style>
+{% endblock content %}

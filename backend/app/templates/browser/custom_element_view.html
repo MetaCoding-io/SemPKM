@@ -1,0 +1,22 @@
+{% include "browser/view_toolbar.html" %}
+<div class="custom-element-view-container"
+     data-testid="custom-element-view"
+     data-renderer="{{ renderer }}"
+     data-model-id="{{ model_id }}">
+    {% if element_tag %}
+    <{{ element_tag }}
+        data-type-iri="{{ type_iri }}"
+        data-view-spec="{{ spec.spec_iri }}"
+        data-model-id="{{ model_id }}"
+        data-query="{{ spec.sparql_query }}"
+        data-bindings="{{ bindings_json }}"
+        data-columns="{{ columns_json }}"
+        data-data-url="{{ custom_data_url }}"
+        data-filter="{{ current_filter }}">
+    </{{ element_tag }}>
+    {% else %}
+    <div class="view-empty-state">
+        <p>No custom element is registered for renderer "{{ renderer }}".</p>
+    </div>
+    {% endif %}
+</div>

@@ -4,12 +4,12 @@
   "repo": "MetaCoding-io/SemPKM",
   "integration_branch": "develop",
   "production_branch": "main",
-  "last_synced": "2026-12-11",
+  "last_synced": "2026-12-15",
   "release": {
-    "current_version": "2.8.0",
-    "last_git_tag": "v2.7.0",
-    "github_releases_published": 1,
-    "next_release_action": "Next develop -> main PR after Wave 16 will cut v2.8.0 (bump=minor in .meta/release.json)"
+    "current_version": "2.9.0",
+    "last_git_tag": "v2.8.0",
+    "github_releases_published": 2,
+    "next_release_action": "Next develop -> main PR follows .meta/release.json (patch by default; set bump=minor or target_version=3.0.0 when ready for Wave 17 / Spatial Canvas v3.0)"
   },
   "lanes": {
     "setup-infra": {
@@ -905,16 +905,16 @@
     {
       "id": "res-wc",
       "priority": "P3",
-      "status": "open",
+      "status": "done",
       "source": "Research",
-      "ref": "docs/research/web-components-for-mental-models.md",
-      "gh_issue": null,
+      "ref": "GH #151 · docs/research/web-components-for-mental-models.md",
+      "gh_issue": 151,
       "area": "Models / RDF",
       "lane": "views-graph",
-      "branch": null,
+      "branch": "agent/web-components-w17",
       "title": "Web Components / Custom Renderers packaged inside Mental Models",
       "note": "Allow Mental Models to ship encapsulated custom view renderers cleanly.",
-      "next_action": "Future extensibility epic"
+      "next_action": "Done in d17bbca8"
     },
     {
       "id": "app-right-pane-tpl",
@@ -1311,30 +1311,44 @@
     {
       "id": "canvas-v3-4-formalize-trails",
       "priority": "P3",
-      "status": "open",
+      "status": "done",
       "source": "Research",
-      "ref": "docs/research/spatial-canvas-ng.md NG-4",
-      "gh_issue": null,
+      "ref": "GH #149 · docs/research/spatial-canvas-ng.md NG-4",
+      "gh_issue": 149,
       "area": "Views / Graph",
       "lane": "views-graph",
-      "branch": null,
+      "branch": "agent/views-graph-w17",
       "title": "Spatial Canvas v3.0 Formalize & Narrate (v3.0-4 / Pillars D & E): Trails, Linearize, Snapshots, Structure Lens & Embeds",
       "note": "RDF Trail presentations + Linearize to Markdown + outline-to-tree, named Snapshots + since-last-visit diff, Structure Lens spatial cluster detector, border-overlap tentative membership, batch promote, draft property extraction, assert-vs-graph diff, Discourse Pack, and canvas dashboard/note embeds + card deep links.",
-      "next_action": "Schedule after v3.0-3"
+      "next_action": "Done in 2e4b6dce (fix in a74f5ef0)"
     },
     {
       "id": "canvas-v3-5-sources-ai-ink",
       "priority": "P3",
-      "status": "open",
+      "status": "done",
       "source": "Research",
-      "ref": "docs/research/spatial-canvas-ng.md NG-5",
-      "gh_issue": null,
+      "ref": "GH #152 · docs/research/spatial-canvas-ng.md NG-5",
+      "gh_issue": 152,
       "area": "Views / Graph",
       "lane": "views-graph",
-      "branch": null,
+      "branch": "agent/views-graph-w18",
       "title": "Spatial Canvas v3.0 Sources, Narrow AI Instruments & Later (v3.0-5 / Pillar F)",
       "note": "Source-linked PDF/web highlight drag-to-canvas (oa:Annotation span pointer), narrow-to-heading cards, tentative <canvas_ops> + Lens Frames ('extract claims', 'find counter-evidence') + 'commit, then reveal' + provocateur nudges, generated transitive/SHACL diagrams, Macro cluster aggregation, op-log canvas timeline, and deferred desktop ink.",
-      "next_action": "Schedule after v3.0-4"
+      "next_action": "Done in cf89f6cc (verified in a1ee428d)"
+    },
+    {
+      "id": "docs-guide-w16-18-audit",
+      "priority": "P2",
+      "status": "done",
+      "source": "Audit",
+      "ref": "GH #153 · Waves 16–18 Docs",
+      "gh_issue": 153,
+      "area": "Docs / Hygiene",
+      "lane": "docs-hygiene",
+      "branch": "agent/docs-guide-w18",
+      "title": "Waves 16–18 User Guide Completeness & Mirror Audit (docs-guide-w16-18-audit)",
+      "note": "Audit and complete User Guide gaps from Waves 16–17 across 11-mental-model-catalog.md (11 models incl. agents + <sempkm-zettel-card-deck>), models/zettelkasten/README.md + model-zettelkasten.md, 33-api-surface.md, 51-mcp-server.md, appendix-a, appendix-b, and appendix-d.",
+      "next_action": "Done in 11adedb7 (verified in a1ee428d)"
     },
     {
       "id": "agents-epic-a-runtime",
@@ -1367,16 +1381,16 @@
     {
       "id": "academic-v3-and-domain-models",
       "priority": "P3",
-      "status": "open",
+      "status": "done",
       "source": "Research",
-      "ref": "academic-workspace.md + personal-finance + notebook-sync",
-      "gh_issue": null,
+      "ref": "GH #150 · academic-workspace.md + personal-finance + notebook-sync",
+      "gh_issue": 150,
       "area": "Research / PKM",
       "lane": "research-pkm",
-      "branch": null,
+      "branch": "agent/research-pkm-w17",
       "title": "Academic Workspace v3 (Zotero/BibTeX, Literature Matrix, LaTeX Draft-from-Graph) & Domain Models (Personal Finance, Notebook Sync)",
       "note": "Zotero/BibTeX/CSL-JSON sync, Literature Matrix & Citation Network views, Draft-from-Graph Markdown/LaTeX/Quarto export, Nanopublications/ORCID, plus optional personal-finance (GIST/REA + Sankey/Waterfall/CSV) and notebook-sync (Bullet Journal VLM + Digital Twin) models.",
-      "next_action": "Future domain expansion epics"
+      "next_action": "Done in b2c9fb24"
     },
     {
       "id": "beta-doc-annotations-loop",

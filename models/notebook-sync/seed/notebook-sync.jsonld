@@ -1,0 +1,105 @@
+{
+  "@context": {
+    "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "nb": "urn:sempkm:model:notebook-sync:"
+  },
+  "@graph": [
+    {
+      "@id": "nb:seed-channel-paper-cam",
+      "@type": "nb:SyncChannel",
+      "nb:channelName": "Paper Camera Capture",
+      "nb:channelPattern": "lossy-capture",
+      "nb:channelMedium": "paper-camera",
+      "nb:channelStatus": "connected",
+      "nb:lastSyncAt": { "@value": "2026-05-15T09:30:00Z", "@type": "xsd:dateTime" },
+      "nb:retentionMonths": 6
+    },
+    {
+      "@id": "nb:seed-notebook-field-a5",
+      "@type": "nb:Notebook",
+      "nb:notebookName": "Leuchtturm1917 Dotted A5 (Vol. 4)",
+      "nb:physicalFormat": "dotted-a5",
+      "nb:totalPages": 249,
+      "nb:coverColor": "#1e3a5f",
+      "nb:syncStatus": "active",
+      "nb:defaultChannel": { "@id": "nb:seed-channel-paper-cam" },
+      "dcterms:created": { "@value": "2026-05-01", "@type": "xsd:date" }
+    },
+    {
+      "@id": "nb:seed-page-12",
+      "@type": "nb:Page",
+      "nb:pageTitle": "Page 12 — Weekly Sprint Tasks",
+      "nb:pageNumber": 12,
+      "nb:pageType": "task",
+      "nb:inNotebook": { "@id": "nb:seed-notebook-field-a5" },
+      "nb:capturedFromChannel": { "@id": "nb:seed-channel-paper-cam" },
+      "nb:lastScannedAt": { "@value": "2026-05-15T09:30:00Z", "@type": "xsd:dateTime" },
+      "nb:scanHash": "sha256:9f86d081884c7d659a2feaa0c55ad015"
+    },
+    {
+      "@id": "nb:seed-page-13",
+      "@type": "nb:Page",
+      "nb:pageTitle": "Page 13 — Literature Review Notes",
+      "nb:pageNumber": 13,
+      "nb:pageType": "project",
+      "nb:inNotebook": { "@id": "nb:seed-notebook-field-a5" },
+      "nb:capturedFromChannel": { "@id": "nb:seed-channel-paper-cam" },
+      "nb:lastScannedAt": { "@value": "2026-05-15T09:32:00Z", "@type": "xsd:dateTime" },
+      "nb:scanHash": "sha256:4e07408562bedb8b60ce05c1decfe3ad"
+    },
+    {
+      "@id": "nb:seed-entry-12-1",
+      "@type": "nb:BulletEntry",
+      "nb:entryText": "Export BibTeX library for literature matrix",
+      "nb:glyph": "completed-x",
+      "nb:entryStatus": "completed",
+      "nb:onPage": { "@id": "nb:seed-page-12" },
+      "nb:slotIndex": 1,
+      "nb:regionId": "bujo-list",
+      "nb:confidenceScore": { "@value": "0.96", "@type": "xsd:decimal" },
+      "nb:needsReview": false,
+      "nb:lastEditChannel": { "@id": "nb:seed-channel-paper-cam" }
+    },
+    {
+      "@id": "nb:seed-entry-12-2",
+      "@type": "nb:BulletEntry",
+      "nb:entryText": "Reconcile contested claims on PKM retention",
+      "nb:glyph": "priority-star",
+      "nb:entryStatus": "open",
+      "nb:onPage": { "@id": "nb:seed-page-12" },
+      "nb:slotIndex": 2,
+      "nb:regionId": "bujo-list",
+      "nb:confidenceScore": { "@value": "0.91", "@type": "xsd:decimal" },
+      "nb:needsReview": false,
+      "nb:lastEditChannel": { "@id": "nb:seed-channel-paper-cam" }
+    },
+    {
+      "@id": "nb:seed-entry-13-1",
+      "@type": "nb:BulletEntry",
+      "nb:entryText": "Verify ORCID normalization for co-authors",
+      "nb:glyph": "task-bullet",
+      "nb:entryStatus": "open",
+      "nb:onPage": { "@id": "nb:seed-page-13" },
+      "nb:slotIndex": 1,
+      "nb:regionId": "project-list",
+      "nb:confidenceScore": { "@value": "0.64", "@type": "xsd:decimal" },
+      "nb:needsReview": true,
+      "nb:lastEditChannel": { "@id": "nb:seed-channel-paper-cam" }
+    },
+    {
+      "@id": "nb:seed-ink-page-12",
+      "@type": "nb:InkStrokeLayer",
+      "nb:layerLabel": "Page 12 BuJo Region Overlay",
+      "nb:strokeFormat": "json-bbox",
+      "nb:layerPage": { "@id": "nb:seed-page-12" },
+      "nb:capturedFromChannel": { "@id": "nb:seed-channel-paper-cam" },
+      "nb:boundingBox": "{\"x\": 48, \"y\": 120, \"w\": 520, \"h\": 640}",
+      "nb:ocrText": "x Export BibTeX library for literature matrix\n* Reconcile contested claims on PKM retention",
+      "nb:strokeData": "[{\"slot\":1,\"y\":140},{\"slot\":2,\"y\":185}]",
+      "dcterms:created": { "@value": "2026-05-15", "@type": "xsd:date" }
+    }
+  ]
+}

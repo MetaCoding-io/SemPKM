@@ -843,8 +843,80 @@
     return bestAny && bestAny.mode === 'push' ? bestAny : (bestPush || bestAny || null);
   }
 
-  function buildDropPreviewText(frame, draggedNode) {
+  /**
+   * Classify a card's bounding-box overlap against a frame:
+   *   'inside'    -> all 4 corners inside frame bounds
+   *   'tentative' -> intersects frame bounds while straddling a border edge
+   *   'outside'   -> disjoint (or frame is collapsed)
+   */
+  function classifyFrameOverlap(state, frame, node) {
+    if (!frame || !node || frame.collapsed) return 'outside';
+    var el = (state && state.nodeElements && state.nodeElements.get(node.id))
+      || (state && state.embedElements && state.embedElements.get(node.id))
+      || null;
+    var nx = Number(node.x || 0);
+    var ny = Number(node.y || 0);
+    var nw = node.width !== undefined ? Number(node.width) : (el && el.offsetWidth ? el.offsetWidth : 260);
+    var nh = node.height !== undefined ? Number(node.height) : (el && el.offsetHeight ? el.offsetHeight : 140);
+    var fx = Number(frame.x || 0);
+    var fy = Number(frame.y || 0);
+    var fw = Number(frame.width || DEFAULT_FRAME_W);
+    var fh = getFrameEffectiveHeight(frame);
+
+    var intersects = !(nx + nw <= fx || nx >= fx + fw || ny + nh <= fy || ny >= fy + fh);
+    if (!intersects) return 'outside';
+    var fullyInside = nx >= fx && (nx + nw) <= (fx + fw) && ny >= fy && (ny + nh) <= (fy + fh);
+    return fullyInside ? 'inside' : 'tentative';
+  }
+
+  /**
+   * Recompute node.tentativeFrameIds for all Drop-to-Assert ('push') frames without writing RDF.
+   */
+  function syncTentativeMembership(state) {
+    if (!state || !Array.isArray(state.nodes)) return;
+    var frames = Array.isArray(state.frames) ? state.frames : [];
+    var pushFrames = frames.filter(function (f) { return f && f.mode === 'push' && !f.collapsed; });
+    for (var ni = 0; ni < state.nodes.length; ni++) {
+      var n = state.nodes[ni];
+      if (!n || n.nodeType === 'embed' || n.nodeType === 'portal' || n.nodeType === 'htmx-embed') continue;
+      if (pushFrames.length === 0) {
+        if (n.tentativeFrameIds) delete n.tentativeFrameIds;
+        continue;
+      }
+      var tIds = [];
+      for (var fi = 0; fi < pushFrames.length; fi++) {
+        var rel = classifyFrameOverlap(state, pushFrames[fi], n);
+        if (rel === 'tentative') {
+          tIds.push(pushFrames[fi].id);
+        }
+      }
+      if (tIds.length > 0) {
+        n.tentativeFrameIds = tIds;
+      } else if (n.tentativeFrameIds) {
+        delete n.tentativeFrameIds;
+      }
+    }
+  }
+
+  function findBorderOverlapPushFrame(state, node) {
+    if (!state || !node) return null;
+    var frames = Array.isArray(state.frames) ? state.frames : [];
+    for (var i = 0; i < frames.length; i++) {
+      var f = frames[i];
+      if (!f || f.mode !== 'push' || f.collapsed) continue;
+      var rel = classifyFrameOverlap(state, f, node);
+      if (rel === 'tentative' || rel === 'inside') {
+        return { frame: f, overlap: rel };
+      }
+    }
+    return null;
+  }
+
+  function buildDropPreviewText(frame, draggedNode, overlapKind) {
     if (!frame) return '';
+    if (frame.mode === 'push' && overlapKind === 'tentative') {
+      return 'Tentative candidate \u2014 drop fully inside to assert';
+    }
     var isEphemeral = !!(draggedNode && draggedNode.storage === 'ephemeral');
     var cfg = frame.assertConfig || {};
 
@@ -870,15 +942,28 @@
    */
   function highlightDropTarget(state, framesLayerEl, frame, draggedNode) {
     if (!framesLayerEl) return;
+    var effectiveFrame = frame;
+    var overlapKind = 'inside';
+    if (!effectiveFrame && draggedNode && typeof draggedNode.x === 'number') {
+      var borderHit = findBorderOverlapPushFrame(state, draggedNode);
+      if (borderHit) {
+        effectiveFrame = borderHit.frame;
+        overlapKind = borderHit.overlap;
+      }
+    } else if (effectiveFrame && effectiveFrame.mode === 'push' && draggedNode && typeof draggedNode.x === 'number') {
+      overlapKind = classifyFrameOverlap(state, effectiveFrame, draggedNode);
+    }
+
     var allFrames = framesLayerEl.querySelectorAll ? framesLayerEl.querySelectorAll('.spatial-frame') : [];
     for (var i = 0; i < allFrames.length; i++) {
       var el = allFrames[i];
-      var match = !!(frame && (el.dataset.frameId === frame.id || el.getAttribute('data-frame-id') === frame.id));
-      el.classList.toggle('is-drop-target', match);
+      var match = !!(effectiveFrame && (el.dataset.frameId === effectiveFrame.id || el.getAttribute('data-frame-id') === effectiveFrame.id));
+      el.classList.toggle('is-drop-target', match && overlapKind !== 'tentative');
+      el.classList.toggle('is-tentative-drop-target', match && overlapKind === 'tentative');
       var pill = el.querySelector ? el.querySelector('.spatial-frame-drop-preview') : null;
       if (pill) {
         if (match) {
-          pill.textContent = buildDropPreviewText(frame, draggedNode);
+          pill.textContent = buildDropPreviewText(effectiveFrame, draggedNode, overlapKind);
           pill.hidden = false;
         } else {
           pill.textContent = '';
@@ -1757,6 +1842,9 @@
     FRAME_COLLAPSED_H: FRAME_COLLAPSED_H,
     renderFrames: renderFrames,
     findDropTargetFrame: findDropTargetFrame,
+    classifyFrameOverlap: classifyFrameOverlap,
+    syncTentativeMembership: syncTentativeMembership,
+    findBorderOverlapPushFrame: findBorderOverlapPushFrame,
     highlightDropTarget: highlightDropTarget,
     handleDropIntoFrame: handleDropIntoFrame,
     refreshPullFrame: refreshPullFrame,

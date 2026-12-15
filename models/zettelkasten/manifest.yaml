@@ -90,3 +90,15 @@ icons:
     graph:
       icon: "network"
       color: "#0ea5e9"
+components:
+  trust_level: trusted
+  modules:
+    - path: "components/zettel-card-deck.js"
+      elements:
+        - tag: "sempkm-zettel-card-deck"
+          description: "Interactive card deck of Zettelkasten notes with live type filter pills and light-DOM htmx inspector links"
+  styles:
+    - "components/zettel-card-deck.css"
+  renderers:
+    - type: "zettel-deck"
+      element: "sempkm-zettel-card-deck"

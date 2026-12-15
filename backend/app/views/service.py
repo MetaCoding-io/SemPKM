@@ -272,6 +272,9 @@ class ViewSpecService:
             views_iri = f"urn:sempkm:model:{model_id}:views"
             graph_to_model[views_iri] = model_id
 
+        # Keep RENDERER_REGISTRY synchronized with installed model manifests
+        await self.sync_registered_renderers(model_ids)
+
         # VALUES clause constrains ?g to only model view graphs
         values_entries = " ".join(safe_iri(iri) for iri in graph_to_model)
 
@@ -342,6 +345,153 @@ WHERE {{
         """Clear cached view specs after model install/uninstall."""
         self._specs_cache.clear()
         logger.info("ViewSpec cache invalidated")
+
+    async def sync_registered_renderers(
+        self, model_ids: list[str] | None = None
+    ) -> None:
+        """Synchronize RENDERER_REGISTRY custom renderers with installed models."""
+        from app.config import settings
+        from app.models.manifest import parse_manifest
+        from app.models.paths import resolve_model_dir
+        from app.views.registry import (
+            RENDERER_REGISTRY,
+            _BUILTIN_RENDERERS,
+            sync_model_renderers,
+            unregister_model_renderers,
+        )
+
+        if model_ids is None:
+            model_sparql = f"""SELECT ?modelId WHERE {{
+  GRAPH <{MODELS_GRAPH}> {{
+    ?model a <{SEMPKM_NS}MentalModel> ;
+           <{SEMPKM_NS}modelId> ?modelId .
+  }}
+}}"""
+            try:
+                res = await self._client.query(model_sparql)
+                model_ids = [
+                    b["modelId"]["value"]
+                    for b in res.get("results", {}).get("bindings", [])
+                    if "modelId" in b
+                ]
+            except Exception:
+                logger.debug("Failed to query installed models for renderer sync", exc_info=True)
+                return
+
+        installed_set = set(model_ids)
+        # Remove stale custom renderers whose owning model is no longer installed
+        stale_models = {
+            entry.get("model_id")
+            for rtype, entry in RENDERER_REGISTRY.items()
+            if rtype not in _BUILTIN_RENDERERS
+            and entry.get("model_id")
+            and entry.get("model_id") not in installed_set
+        }
+        for stale_mid in stale_models:
+            unregister_model_renderers(stale_mid)
+
+        for mid in model_ids:
+            try:
+                model_dir = resolve_model_dir(
+                    mid, extra_dirs=[settings.marketplace_models_dir]
+                )
+                if model_dir is None:
+                    continue
+                manifest = parse_manifest(model_dir)
+                comps = getattr(manifest, "components", None)
+                if comps and comps.renderers:
+                    sync_model_renderers(
+                        mid,
+                        [
+                            {
+                                "type": r.type,
+                                "template": r.template,
+                                "element": r.element,
+                            }
+                            for r in comps.renderers
+                        ],
+                    )
+                else:
+                    unregister_model_renderers(mid)
+            except Exception:
+                logger.debug(
+                    "Skipping custom renderer sync for model '%s'",
+                    mid,
+                    exc_info=True,
+                )
+
+    async def ensure_renderer_registered(self, renderer_type: str) -> dict | None:
+        """Return renderer handler for ``renderer_type``, syncing installed models if needed."""
+        from app.views.registry import get_renderer
+
+        handler = get_renderer(renderer_type)
+        if handler is not None:
+            return handler
+        await self.sync_registered_renderers()
+        return get_renderer(renderer_type)
+
+    async def execute_custom_query(
+        self,
+        spec: ViewSpec,
+        *,
+        filter_text: str = "",
+        focus_iri: str | None = None,
+        lens_iri: str | None = None,
+        limit: int = 200,
+    ) -> dict[str, Any]:
+        """Execute a ViewSpec SPARQL SELECT query for a model-contributed custom renderer."""
+        if not spec.sparql_query:
+            return {
+                "bindings": [],
+                "columns": list(spec.columns),
+                "total": 0,
+            }
+
+        effective = spec
+        if focus_iri or lens_iri:
+            effective = apply_view_bindings(
+                spec, focus_iri=focus_iri, lens_iri=lens_iri
+            )
+
+        scoped = inject_prefixes(scope_to_current_graph(effective.sparql_query))
+        if limit and not re.search(r"\bLIMIT\s+\d+\b", scoped, re.IGNORECASE):
+            scoped = f"{scoped}\nLIMIT {int(limit)}"
+
+        try:
+            result = await self._client.query(scoped)
+        except Exception:
+            logger.warning(
+                "Custom renderer query failed for view spec %s",
+                spec.spec_iri,
+                exc_info=True,
+            )
+            return {
+                "bindings": [],
+                "columns": list(spec.columns),
+                "total": 0,
+            }
+
+        head_vars = list(result.get("head", {}).get("vars", []))
+        raw_bindings = result.get("results", {}).get("bindings", [])
+        columns = head_vars or list(spec.columns) or _extract_select_var_names(spec.sparql_query)
+
+        rows: list[dict[str, str]] = []
+        filter_lower = filter_text.strip().lower() if filter_text else ""
+        for b in raw_bindings:
+            row: dict[str, str] = {}
+            for k, cell in b.items():
+                if isinstance(cell, dict) and "value" in cell:
+                    row[k] = str(cell["value"])
+            if filter_lower:
+                if not any(filter_lower in val.lower() for val in row.values()):
+                    continue
+            rows.append(row)
+
+        return {
+            "bindings": rows,
+            "columns": columns,
+            "total": len(rows),
+        }
 
     # ── Generic views ──────────────────────────────────────────
 

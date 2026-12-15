@@ -9,12 +9,14 @@ Uses ViewSpecService for loading view specs and executing SPARQL queries,
 and LabelService for resolving column header and row labels.
 """
 
+import json
 import logging
 import uuid
 from urllib.parse import unquote, quote
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
+from jinja2.sandbox import SandboxedEnvironment
 from pydantic import BaseModel
 from app.auth.dependencies import get_current_user
 from app.auth.models import User
@@ -27,6 +29,7 @@ from app.sparql.query_service import QueryService
 from app.browser._helpers import get_hidden_types, get_icon_service
 from app.sparql.builder import safe_iri
 from app.sparql.query_service import substitute_bindings
+from app.views.registry import DEFAULT_CUSTOM_ELEMENT_TEMPLATE
 from app.views.service import ViewSpec, ViewSpecService, apply_view_bindings, extract_scope_where_body, inject_values_binding
 from app.triplestore.client import TriplestoreClient
 from app.validation.queue import AsyncValidationQueue
@@ -3280,3 +3283,231 @@ async def tree_spec_view(
     if embed:
         return _embed_response(templates, request, "browser/tree_view.html", context, embed_kind="tree")
     return templates.TemplateResponse(request, "browser/tree_view.html", context)
+
+
+def _build_custom_effective_spec(
+    spec: ViewSpec,
+    context_iri: str,
+    context_var: str,
+    focus_iri: str,
+    lens_iri: str,
+) -> ViewSpec:
+    effective = spec
+    if context_iri and context_var and spec.sparql_query:
+        modified = inject_values_binding(spec.sparql_query, context_var, context_iri)
+        if modified != spec.sparql_query:
+            effective = ViewSpec(
+                spec_iri=spec.spec_iri,
+                label=spec.label,
+                target_class=spec.target_class,
+                renderer_type=spec.renderer_type,
+                sparql_query=modified,
+                columns=spec.columns,
+                sort_default=spec.sort_default,
+                card_title=spec.card_title,
+                card_subtitle=spec.card_subtitle,
+                source_model=spec.source_model,
+                parameters=list(spec.parameters),
+            )
+    if focus_iri or lens_iri:
+        effective = apply_view_bindings(
+            effective,
+            focus_iri=focus_iri or None,
+            lens_iri=lens_iri or None,
+        )
+    return effective
+
+
+@router.get("/{renderer_type}/{spec_iri:path}/data")
+async def custom_renderer_data(
+    request: Request,
+    renderer_type: str,
+    spec_iri: str,
+    filter: str = Query(default=""),
+    context_iri: str = Query(default=""),
+    context_var: str = Query(default=""),
+    focus: str = Query(default=""),
+    lens: str = Query(default=""),
+    user: User = Depends(get_current_user),
+    view_spec_service: ViewSpecService = Depends(get_view_spec_service),
+):
+    """Return JSON query bindings for a model-contributed custom renderer ViewSpec."""
+    handler = await view_spec_service.ensure_renderer_registered(renderer_type)
+    if not handler or not handler.get("custom"):
+        return JSONResponse(content={"error": "Custom renderer not found"}, status_code=404)
+
+    decoded_iri = unquote(spec_iri)
+    try:
+        focus_iri = _validate_opt_iri(focus)
+        lens_iri = _validate_opt_iri(lens)
+    except ValueError:
+        return JSONResponse(content={"error": "Invalid focus or lens IRI"}, status_code=400)
+
+    spec = await view_spec_service.get_view_spec_by_iri(decoded_iri, user_id=user.id)
+    if not spec:
+        return JSONResponse(content={"error": "View spec not found"}, status_code=404)
+
+    effective = _build_custom_effective_spec(
+        spec, context_iri, context_var, focus_iri, lens_iri
+    )
+    result = await view_spec_service.execute_custom_query(
+        effective, filter_text=filter
+    )
+    return JSONResponse(content={
+        "spec_iri": spec.spec_iri,
+        "type_iri": spec.target_class,
+        "model_id": handler.get("model_id") or spec.source_model,
+        "renderer": renderer_type,
+        "element": handler.get("element") or "",
+        **result,
+    })
+
+
+@router.get("/{renderer_type}/{spec_iri:path}")
+async def custom_renderer_view(
+    request: Request,
+    renderer_type: str,
+    spec_iri: str,
+    filter: str = Query(default=""),
+    context_iri: str = Query(default=""),
+    context_var: str = Query(default=""),
+    focus: str = Query(default=""),
+    lens: str = Query(default=""),
+    dashboard_mode: int = Query(default=0),
+    embed: int = Query(default=0),
+    user: User = Depends(get_current_user),
+    view_spec_service: ViewSpecService = Depends(get_view_spec_service),
+    label_service: LabelService = Depends(get_label_service),
+):
+    """Render a model-declared custom renderer ViewSpec (Web Component or Jinja template)."""
+    from app.config import settings
+    from app.models.loader import resolve_component_asset_path
+    from app.models.manifest import CUSTOM_ELEMENT_TAG_RE
+    from app.models.paths import resolve_model_dir
+
+    handler = await view_spec_service.ensure_renderer_registered(renderer_type)
+    if not handler or not handler.get("custom"):
+        return HTMLResponse(
+            content='<div class="editor-empty"><p>View renderer not found.</p></div>',
+            status_code=404,
+        )
+
+    templates = request.app.state.templates
+    decoded_iri = unquote(spec_iri)
+    try:
+        focus_iri = _validate_opt_iri(focus)
+        lens_iri = _validate_opt_iri(lens)
+    except ValueError:
+        return HTMLResponse(
+            content='<div class="editor-empty"><p>Invalid focus or lens IRI.</p></div>',
+            status_code=400,
+        )
+
+    spec = await view_spec_service.get_view_spec_by_iri(decoded_iri, user_id=user.id)
+    if not spec:
+        return HTMLResponse(
+            content='<div class="editor-empty"><p>View spec not found.</p></div>',
+            status_code=404,
+        )
+
+    effective = _build_custom_effective_spec(
+        spec, context_iri, context_var, focus_iri, lens_iri
+    )
+    query_result = await view_spec_service.execute_custom_query(
+        effective, filter_text=filter
+    )
+
+    type_iri = spec.target_class
+    type_labels = await label_service.resolve_batch([type_iri]) if type_iri else {}
+    type_label = type_labels.get(type_iri, type_iri or "Objects")
+    encoded_spec_iri = quote(decoded_iri, safe="")
+    model_id = handler.get("model_id") or spec.source_model or ""
+    raw_element = handler.get("element") or ""
+    element_tag = raw_element if (raw_element and CUSTOM_ELEMENT_TAG_RE.match(raw_element)) else ""
+
+    pag_extra = _build_pag_extra(
+        focus=focus_iri, lens=lens_iri, context_iri=context_iri, context_var=context_var
+    )
+    custom_data_url = _append_url_params(
+        f"/browser/views/{quote(renderer_type, safe='')}/{encoded_spec_iri}/data",
+        focus=focus_iri, lens=lens_iri, context_iri=context_iri, context_var=context_var,
+    )
+
+    template_path = handler.get("template") or DEFAULT_CUSTOM_ELEMENT_TEMPLATE
+    context = {
+        "request": request,
+        "spec": spec,
+        "spec_iri": decoded_iri,
+        "spec_iri_encoded": encoded_spec_iri,
+        "type_label": type_label,
+        "type_iri": type_iri,
+        "model_id": model_id,
+        "element_tag": element_tag,
+        "view_type": renderer_type,
+        "renderer": renderer_type,
+        "source_model": spec.source_model,
+        "dashboard_mode": dashboard_mode,
+        "is_generic": False,
+        "bindings": query_result["bindings"],
+        "bindings_json": json.dumps(query_result["bindings"]),
+        "columns": query_result["columns"],
+        "columns_json": json.dumps(query_result["columns"]),
+        "total": query_result["total"],
+        "current_filter": filter,
+        "sort_col": "",
+        "sort_dir": "asc",
+        "page_size": 25,
+        "pagination_base_url": f"/browser/views/{quote(renderer_type, safe='')}/{encoded_spec_iri}",
+        "pag_extra": pag_extra,
+        "custom_data_url": custom_data_url,
+    }
+
+    if template_path != DEFAULT_CUSTOM_ELEMENT_TEMPLATE:
+        model_dir = resolve_model_dir(
+            model_id, extra_dirs=[settings.marketplace_models_dir]
+        )
+        if model_dir is None:
+            return HTMLResponse(
+                content='<div class="editor-empty"><p>Model directory not found for custom renderer.</p></div>',
+                status_code=404,
+            )
+        try:
+            resolved_tpl = resolve_component_asset_path(
+                model_dir,
+                template_path,
+                expected_exts=(".html",),
+                require_components_dir=False,
+            )
+            tpl_source = resolved_tpl.read_text(encoding="utf-8")
+            sandbox_env = SandboxedEnvironment(autoescape=True)
+            rendered = sandbox_env.from_string(tpl_source).render({
+                "spec": spec,
+                "spec_iri": decoded_iri,
+                "spec_iri_encoded": encoded_spec_iri,
+                "type_label": type_label,
+                "type_iri": type_iri,
+                "model_id": model_id,
+                "element_tag": element_tag,
+                "renderer": renderer_type,
+                "bindings": query_result["bindings"],
+                "columns": query_result["columns"],
+                "total": query_result["total"],
+                "current_filter": filter,
+            })
+            return HTMLResponse(content=rendered)
+        except (ValueError, FileNotFoundError) as exc:
+            logger.warning("Custom renderer template error for '%s': %s", renderer_type, exc)
+            return HTMLResponse(
+                content='<div class="editor-empty"><p>Custom renderer template unavailable.</p></div>',
+                status_code=404,
+            )
+
+    if embed:
+        return _embed_response(
+            templates,
+            request,
+            DEFAULT_CUSTOM_ELEMENT_TEMPLATE,
+            context,
+            embed_kind=renderer_type,
+        )
+    return templates.TemplateResponse(request, DEFAULT_CUSTOM_ELEMENT_TEMPLATE, context)

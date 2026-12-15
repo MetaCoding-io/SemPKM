@@ -112,6 +112,9 @@ The process of deriving new triples from existing data using ontological reasoni
 **Ephemeral Draft**
 A lightweight, canvas-local scratchpad or mind-map card (`storage: "ephemeral"`, including Mind-Map cards and Yellow Sticky Notes) that lives in a Spatial Canvas session without cluttering the RDF triplestore. Supports `Tab` child branching, `Enter` sibling creation, Auto-Tidy tree layout, and one-click atomic promotion into a full RDF object. See [Chapter 28: Spatial Canvas](28-spatial-canvas.md).
 
+**Epistemic Quarantine**
+The Semantic Agent Platform isolation invariant that stores unconfirmed agent claims (`agents:Hypothesis`) exclusively in an agent-scoped named graph (`urn:sempkm:agent:{agent_id}:hypotheses`) rather than `urn:sempkm:current`. Quarantined hypotheses are excluded from user views and search until a human principal explicitly promotes them via `EventStore` or retracts them. See [Chapter 51: MCP Server](51-mcp-server.md#semantic-agent-runtime--agent-studio-home) and [Semantic Agents](model-agents.md).
+
 **Evidence** (Research Workflow)
 Empirical data, experimental results, or observations that support or refute research claims. Each piece of evidence has a type (e.g., empirical-data, case-study) and a strength assessment (strong through preliminary). See [Chapter 11: Mental Model Catalog](11-mental-model-catalog.md).
 
@@ -126,6 +129,9 @@ Objects starred by the user for quick access. Shown in the FAVORITES section of 
 
 **Federation (Shared Graphs & Instance Sync)**
 Instance-to-instance collaboration using WebIDs, WebFinger, signed Linked Data Notifications (LDN), and RDF Patch sync across shared named graphs (`urn:sempkm:shared:{uuid}`). Managed in the workspace **SHARED GRAPHS**, **COLLABORATION**, and **INBOX** panels (backed by `/api/federation/*`). Distinct from **SPARQL Remote Endpoints**. See [Chapter 50: Federation and Shared Graphs](50-federation.md).
+
+**Filter Satisfiability**
+A static check (`check_filter_satisfiability`) on a VFS `SubtreeSpec` filter expression that determines whether new objects created via WebDAV `PUT` can automatically satisfy the subtree's filter by deriving `rdf:type` and initial properties. Conjunctions of simple equality predicates (`type=Task`, `type=Task AND priority=high`, `tag=urgent`, `*`) are satisfiable; temporal, regex, disjunction (`OR`), negation, or raw SPARQL filters make the subtree read-only for new-file creation (`403 Forbidden`). See [Chapter 25: Virtual Filesystem](25-vfs.md).
 
 **FleetingNote** (Zettelkasten+)
 A quick-capture note in the Zettelkasten workflow — the entry point for raw ideas and thoughts that will be processed later into literature or permanent notes. See [Chapter 11: Mental Model Catalog](11-mental-model-catalog.md).
@@ -175,6 +181,12 @@ The side panel (Chrome) or sidebar (Firefox) showing related objects from SemPKM
 **Layout** (dashboard)
 The CSS Grid template that arranges blocks on a dashboard. Five options: single, sidebar-main, grid-2x2, grid-3, and top-bottom. Each layout defines named slots where blocks are placed. See [Chapter 29: Dashboards and Workflows](29-dashboards-and-workflows.md).
 
+**Lens Frame**
+A purpose-built AI action frame on the Spatial Canvas (such as **Extract Claims** or **Find Counter-Evidence**) that runs an epistemic pass over enclosed or selected cards and surfaces tentative suggestions (`tentative: true`, `provenance: "ai"`) for explicit Accept or Dismiss review. See [Chapter 28: Spatial Canvas](28-spatial-canvas.md).
+
+**Light-DOM Custom Element**
+A `sempkm-*` Web Component (such as `<sempkm-zettel-card-deck>` or `<sempkm-island>`) that renders directly into the document's light DOM rather than an encapsulated Shadow DOM, allowing SemPKM CSS theme tokens and `htmx.process()` attributes to work natively under strict Content Security Policy (`'self'`). See [Chapter 20: Creating Mental Models](20-creating-mental-models.md) and [Zettelkasten+](model-zettelkasten.md).
+
 **LiteratureNote** (Zettelkasten+)
 A note that summarizes a key idea from a source in your own words. Each literature note references a single source and preserves the original quote for attribution. Part of the Zettelkasten provenance chain. See [Chapter 11: Mental Model Catalog](11-mental-model-catalog.md).
 
@@ -213,6 +225,9 @@ An app that synchronizes Monday.com board items with SemPKM `bpkm:Task` objects.
 
 **Named Graph**
 An RDF concept where a set of triples is associated with a graph IRI. SemPKM uses named graphs extensively: the current state lives in `urn:sempkm:current`, each event occupies its own named graph, and each Mental Model's ontology, shapes, and views are stored in separate named graphs. Named graphs enable SemPKM to organize, query, and manage different sets of triples independently.
+
+**Nanopublication**
+A minimal, self-contained W3C-aligned RDF publishing unit (`np:Nanopublication`) packaging a scientific assertion (`res:Claim`) alongside separate **Assertion**, **Provenance**, and **Publication Info** named graphs (with ORCID attribution). SemPKM exports any `res:Claim` as a Nanopublication in TriG or JSON-LD via `/browser/research/nanopub`. See [Research Workflow](model-research.md).
 
 **Nested Canvas Portal**
 A lightweight, cap-free Spatial Canvas card that links to another saved canvas session, displaying its card count and an **Enter Portal →** button to open the linked board in a tab. Inserted via **Embed → Portals**, `/portal`, or `⋯` → **Insert Canvas Portal…**. See [Chapter 28: Spatial Canvas](28-spatial-canvas.md).
@@ -262,6 +277,9 @@ A repeating schedule defined by an iCalendar RRULE string (e.g., `FREQ=WEEKLY;BY
 **RDF**
 Resource Description Framework. The W3C standard data model that underpins SemPKM. All data is stored as triples: subject-predicate-object statements. For example, "Alice Chen" (subject) "has job title" (predicate) "Lead Developer" (object). RDF enables flexible, schema-on-read data that can be queried, linked, and extended without migrations.
 
+**RDF Trail**
+A named, ordered sequence of Spatial Canvas stops (`targetNodeOrFrameId`, `viewport`, `narration`, and optional `branchToTrailId`) stored both in the canvas session and synced to `urn:sempkm:current` as `urn:sempkm:vocab:Trail` and `urn:sempkm:vocab:TrailStop` RDF resources. Played interactively in the Spatial Canvas Presentation Player. See [Chapter 28: Spatial Canvas](28-spatial-canvas.md).
+
 **ResearchQuestion** (Research Workflow)
 An open question driving a research investigation. Research questions can be addressed by arguments that synthesize claims and evidence. Status tracks progress from open through partially-answered to answered. See [Chapter 11: Mental Model Catalog](11-mental-model-catalog.md).
 
@@ -280,6 +298,9 @@ The mechanism by which a Saved View's scope query filters data across different 
 **Semantic Zoom**
 Adaptive level-of-detail rendering on the Spatial Canvas across four visual tiers: the floating interactive **Minimap**, **Macro** (`< 50%` compact title badges with counter-scaled frame labels), **Meso** (`50%–89%` type cards with SHACL chips and scrollable Markdown previews), and **Micro** (`≥ 90%` full prose and inline editing). See [Chapter 28: Spatial Canvas](28-spatial-canvas.md).
 
+**Shadow Mode**
+A mandatory pre-live safety gate in the Semantic Agent Runtime where a newly deployed `BehaviorSpec` version executes with `shadow: true`, walking its Behavior Tree and recording `would_have_executed` proposals without mutating `urn:sempkm:current` or consuming grant budgets. Live runs are blocked (`409 Conflict`) until at least one shadow run completes. See [Chapter 51: MCP Server](51-mcp-server.md#semantic-agent-runtime--agent-studio-home).
+
 **Shape**
 A SHACL node shape that describes the expected structure of a specific type. Each shape lists property constraints (what fields should exist, their data types, whether they are required, allowed values) and property groups (how fields are organized in the form). Shapes drive both form generation and data validation. See also: SHACL, Mental Model.
 
@@ -297,6 +318,12 @@ Jira's three-way classification of all issue statuses: `new` (not started), `ind
 
 **StructureNote** (Zettelkasten+)
 An organizing note that curates permanent notes into coherent topics — argument maps, field surveys, or indexes. Structure notes sit at the top of the Zettelkasten provenance chain. See [Chapter 11: Mental Model Catalog](11-mental-model-catalog.md).
+
+**Structure Lens**
+A non-destructive Spatial Canvas analysis tool (`POST /api/canvas/{canvas_id}/structure-lens`) that detects spatial stacks, lists, and proximity clusters from card coordinates and surfaces dashed candidate overlays for explicit acceptance into frames, ordered chains, or atomic `edge.create` batches. See [Chapter 28: Spatial Canvas](28-spatial-canvas.md).
+
+**SubtreeSpec**
+A declarative subtree configuration inside a multi-subtree WebDAV VFS mount (`subtrees[]`) specifying a `path_pattern`, `filter` expression, `default_type`, `accepts` media formats (`markdown`, `blob`, `all`), `frontmatter_mode` (`passthrough` | `strict` | `ignore`), and `read_only` flag. Evaluated live via `POST /api/vfs/mounts/preview-subtree`. See [Chapter 25: Virtual Filesystem](25-vfs.md).
 
 **SPARQL**
 SPARQL Protocol and RDF Query Language. The standard query language for RDF data, analogous to SQL for relational databases. SemPKM uses SPARQL internally for all data retrieval and manipulation. View specifications contain SPARQL queries that power table, card, and graph views. The bottom panel includes a SPARQL console for running ad-hoc queries.

@@ -590,4 +590,140 @@ Content-Type: application/json
 
 ---
 
+## Semantic Agent Runtime & Studio API (`/api/agents/*`)
+
+The Semantic Agent Runtime exposes REST endpoints under `/api/agents/*` (and matching htmx form actions under `/browser/agents/*`) for deploying compiled Behavior Trees, enforcing the mandatory Shadow Mode gate, managing durable runs, toggling the global kill switch, and triaging epistemically quarantined hypotheses.
+
+- **Auth & Roles:** All `/api/agents/*` endpoints accept either a `sempkm_session` cookie or a Bearer token (`require_role_or_api("owner", "member")`). Human-governance endpoints (`POST /api/agents/runs/{run_id}/undo`, `POST /api/agents/control`, `POST /api/agents/hypotheses/promote`, and `POST /api/agents/hypotheses/retract`) explicitly forbid agent/service principals (`403 Forbidden`).
+- **Studio UI Routes:** `/browser/agents` and its action routes (`POST /browser/agents/control`, `/behaviors/{deployment_id}/run`, `/runs/{run_id}/resume`, `/runs/{run_id}/cancel`, `/runs/{run_id}/undo`, `/approvals/{approval_id}/approve`, `/approvals/{approval_id}/reject`, `/hypotheses/promote`, `/hypotheses/retract`) require a browser session (`get_current_user` for `GET`, `owner`/`member` for `POST`).
+
+| Endpoint | Method | Auth / Role | Purpose |
+|---|---|---|---|
+| `/api/agents/behaviors` | `POST` | `owner`/`member` (session or Bearer) | Compile and deploy a `BehaviorSpec` tree (or `preset="task_triage"` with `task_iri`) (`201 Created`) |
+| `/api/agents/behaviors` | `GET` | `owner`/`member` (session or Bearer) | List deployed `BehaviorSpec` versions, `ir_hash`, `handler_version`, and `shadow_verified` status |
+| `/api/agents/behaviors/{deployment_id}/run` | `POST` | `owner`/`member` (session or Bearer) | Start a `BehaviorRun` (`shadow: true\|false`); live runs return `409` until shadow-verified or when kill switch is active |
+| `/api/agents/runs` | `GET` | `owner`/`member` (session or Bearer) | List behavior runs (optional `state` and `limit` `1..200` query params) |
+| `/api/agents/runs/{run_id}` | `GET` | `owner`/`member` (session or Bearer) | Retrieve run state, `working_memory`, `would_have_executed`, and recorded `node_runs` |
+| `/api/agents/runs/{run_id}/resume` | `POST` | `owner`/`member` (session or Bearer) | Resume a `suspended` or `blocked` run with optional `wake_signal` after ancestor guard re-evaluation |
+| `/api/agents/runs/{run_id}/cancel` | `POST` | `owner`/`member` (session or Bearer) | Immediately cancel an active or waiting run |
+| `/api/agents/runs/{run_id}/undo` | `POST` | `owner`/`member` *(human only)* | Compensate a reversible `act-reversible` run effect via `EventStore` |
+| `/api/agents/control` | `GET` | `owner`/`member` (session or Bearer) | Read global `kill_switch_active` and `pause_all` status |
+| `/api/agents/control` | `POST` | `owner`/`member` *(human only)* | Activate/release the global kill switch or `pause_all` (cancels active/waiting runs) |
+| `/api/agents/hypotheses` | `GET` | `owner`/`member` (session or Bearer) | List quarantined `agents:Hypothesis` records (filter by `agent_id`, `status`) |
+| `/api/agents/hypotheses/write` | `POST` | `owner`/`member` (session or Bearer) | Write a candidate `agents:Hypothesis` exclusively into `urn:sempkm:agent:{agent_id}:hypotheses` (`201 Created`) |
+| `/api/agents/hypotheses/promote` | `POST` | `owner`/`member` *(human only)* | Promote a quarantined hypothesis into `urn:sempkm:current` via `EventStore` + SHACL validation |
+| `/api/agents/hypotheses/retract` | `POST` | `owner`/`member` *(human only)* | Retract a quarantined hypothesis with an optional reason |
+
+---
+
+## VFS Mounts, Subtree Preview, Inspector & Blobs (`/api/vfs/*`)
+
+The Virtual Filesystem API manages WebDAV mount specifications, live `SubtreeSpec` satisfiability previews, cross-mount object inspection, and content-addressed binary blobs (`bpkm:File`).
+
+- **Auth & Scopes:** Most `/api/vfs/*` endpoints require a valid session or Bearer token (`get_current_user`); `GET /api/vfs/mounts/{mount_id}/export` additionally requires the `sparql:read` Bearer scope (`scope_required("sparql:read")`). Blob promote/demote endpoints use `require_role_or_api("owner", "member")`, and `POST /api/vfs/mounts/preview-subtree` requires `owner`/`member`.
+
+| Endpoint | Method | Auth / Scope | Purpose |
+|---|---|---|---|
+| `/api/vfs/mounts/strategies` | `GET` | Any authenticated user | List registered mount strategies (including `template` and `multi-subtree`) |
+| `/api/vfs/mounts` | `GET` | Any authenticated user | List read-only model mounts (`model:*`) and visible custom mounts |
+| `/api/vfs/mounts` | `POST` | `owner`/`member` (`owner` for `shared`) | Create a mount definition (supports `subtrees: SubtreeSpec[]`) (`201 Created`) |
+| `/api/vfs/mounts/{mount_id}` | `PUT` | Creator or `owner` | Update a custom mount definition |
+| `/api/vfs/mounts/{mount_id}` | `DELETE` | Creator or `owner` | Delete a custom mount definition (`204 No Content`) |
+| `/api/vfs/mounts/{mount_id}/tree` | `GET` | Creator or `owner` (if personal) | List folders and files at `path` inside a template mount |
+| `/api/vfs/mounts/{mount_id}/export` | `GET` | `sparql:read` | Export a saved mount (or `model:<id>`) as a ZIP archive (`?include_attachments=true`) |
+| `/api/vfs/mounts/properties` | `GET` | Any authenticated user | List SHACL properties across installed models for strategy dropdowns |
+| `/api/vfs/mounts/preview` | `POST` | Any authenticated user | Dry-run directory tree preview for a mount configuration |
+| `/api/vfs/mounts/preview-subtree` | `POST` | `owner`/`member` | Live `SubtreeSpec` preview: filter satisfiability, sample objects, overlaps, and collisions |
+| `/api/vfs/inspector` | `GET` | Any authenticated user | Return where `?iri=` appears across all mounts plus blob/type metadata |
+| `/api/vfs/blobs/{iri}/promote` | `POST` | `owner`/`member` (session or Bearer) | Add a higher `rdf:type` (`type_iri`) to a `bpkm:File` blob without removing `bpkm:File` |
+| `/api/vfs/blobs/{iri}/demote` | `POST` | `owner`/`member` (session or Bearer) | Remove a promoted `rdf:type` (`type_iri`) while keeping `bpkm:File` |
+| `/api/vfs/blobs/by-hash/{sha256}` | `GET` | Any authenticated user | Download raw content-addressed blob bytes by SHA-256 hex digest (`?filename=`) |
+| `/api/vfs/blobs/{iri}/download` | `GET` | Any authenticated user | Download raw blob bytes for a `bpkm:File` object IRI (or 64-char SHA-256 hash) |
+
+Companion strict-CSP htmx UI routes live under `/browser/vfs/inspector` (`GET`), `/browser/vfs/inspector/promote` (`POST`), `/browser/vfs/inspector/demote` (`POST`), `/browser/vfs/mount-config` (`GET`), and `/browser/vfs/mount-config/preview-subtree` (`POST`).
+
+---
+
+## Mental Model Components & Management (`/api/models/*`)
+
+Mental Model endpoints manage model installation/upgrades and serve model-bundled Web Components (`.js` ES modules, `.css` stylesheets, and custom renderer bindings) under strict CSP (`'self'`).
+
+| Endpoint | Method | Auth / Role | Purpose |
+|---|---|---|---|
+| `/api/models` | `GET` | Any authenticated user | List installed Mental Models and metadata |
+| `/api/models/install` | `POST` | `owner` | Install a Mental Model archive from disk (`201 Created`) |
+| `/api/models/{model_id}` | `DELETE` | `owner` | Remove an installed model (returns `409` if user data exists) |
+| `/api/models/components` | `GET` | Any authenticated user | Discover installed model Web Component modules, styles, and custom renderers |
+| `/api/models/{model_id}/components/{asset_path}` | `GET` | Any authenticated user | Serve a validated `.js` or `.css` asset from a model's `components/` directory (`nosniff`, 1 h cache) |
+| `/api/models/{model_id}/docs` | `GET` | Any authenticated user | Serve the model's bundled Markdown documentation (`text/markdown`) |
+| `/api/models/{model_id}/upgrade-plan` | `GET` | `owner` | Preview pending migration triple deletes/inserts without mutating the graph |
+| `/api/models/{model_id}/upgrade` | `POST` | `owner` | Upgrade an installed model in place, migrating instance data atomically |
+| `/api/models/{model_id}/migrations` | `GET` | `owner` | List applied migrations for a model (newest first) |
+| `/api/models/{model_id}/migrations/{version}/rollback` | `POST` | `owner` | Reverse the latest applied migration from its journal |
+
+---
+
+## Hypothes.is, Docs Feedback & Beta Discovery (`/api/hypothesis/*`)
+
+The Hypothes.is router exposes per-user Hypothes.is annotation sync, maintainer documentation feedback clustering, and the **Beta Customer Discovery** API (`/api/hypothesis/discovery/*`) backed by `urn:sempkm:beta-discovery`.
+
+| Endpoint | Method | Auth / Role | Purpose |
+|---|---|---|---|
+| `/api/hypothesis/config` | `GET` / `PUT` | Any authenticated user | Read or update masked per-user Hypothes.is API configuration (with SSRF check) |
+| `/api/hypothesis/test` | `POST` | Any authenticated user | Test configured Hypothes.is API connectivity and token |
+| `/api/hypothesis/sync` | `POST` | `owner`/`member` | Sync Hypothes.is annotations (or offline fixture payload) into `urn:sempkm:current` |
+| `/api/hypothesis/annotations` | `GET` | Any authenticated user | List synced `oa:Annotation` items (filter by `resource_iri`, `paper_iri`, `target_uri`) |
+| `/api/hypothesis/annotations/promote` | `POST` | `owner`/`member` | Promote a synced `oa:Annotation` into a `res:Claim` or `res:Evidence` |
+| `/api/hypothesis/docs-feedback/share` | `POST` | `owner`/`member` | Opt-in copy of consented `urn:sempkm:doc:*` annotations into a shared graph |
+| `/api/hypothesis/docs-feedback/clusters` | `GET` | Any authenticated user | Aggregate and cluster documentation feedback (filter by `doc_slug`, `status`, `current_commit`) |
+| `/api/hypothesis/docs-feedback/clusters/{cluster_id}/respond` | `POST` | `owner`/`member` | Record a maintainer `oa:replying` annotation on a feedback cluster (`201 Created`) |
+| `/api/hypothesis/docs-feedback/clusters/{cluster_id}/status` | `POST` | `owner`/`member` | Transition cluster status (`open\|responded\|verify_close\|closed`) |
+| `/api/hypothesis/discovery/corpus` | `GET` | Any authenticated user | Return the coded PKM complaint corpus summary and 11-tag taxonomy |
+| `/api/hypothesis/discovery/participants` | `GET` | Any authenticated user | List beta cohort participants (filter by `stage`, `cohort_wave`, `tag`) |
+| `/api/hypothesis/discovery/participants` | `POST` | `owner`/`member` | Register a beta cohort participant in `urn:sempkm:beta-discovery` (`201 Created`) |
+| `/api/hypothesis/discovery/participants/{participant_id}` | `PATCH` | `owner`/`member` | Update a participant's stage, complaint tags, tools, or feedback link |
+| `/api/hypothesis/discovery/interviews` | `GET` | Any authenticated user | List structured discovery interviews (filter by `participant_id`, `pain_tag`, `min_evidence`) |
+| `/api/hypothesis/discovery/interviews` | `POST` | `owner`/`member` | Record a structured customer discovery interview (`201 Created`) |
+| `/api/hypothesis/discovery/summary` | `GET` | Any authenticated user | Return cohort funnel, weighted pain tags, Wave 1 progress, and docs-feedback cross-link |
+
+---
+
+## Research Workflow Endpoints (`/browser/research/*`)
+
+The Research Workflow sub-router (`/browser/research/*`) provides DOI/arXiv/PDF paper import, the Split-Pane Paper Reader, claim/evidence extraction, bibliography import/export, W3C Nanopublication export, Literature Matrix, Citation Network, and Draft-from-Graph synthesis.
+
+| Endpoint | Method | Auth / Role | Purpose |
+|---|---|---|---|
+| `/browser/research/import` | `GET` | Any authenticated user | Render the DOI / arXiv / PDF import `<dialog>` modal |
+| `/browser/research/import/preview` | `POST` | `owner`/`member` | Fetch Crossref/arXiv metadata or extract PDF metadata/text and stage uploaded PDF |
+| `/browser/research/import` | `POST` | `owner`/`member` | Create an event-sourced `res:Paper` object with optional body and attached PDF (`201 Created`) |
+| `/browser/research/paper/pdf` | `GET` | Any authenticated user | Serve the uploaded PDF (`application/pdf`) attached to `?iri=` |
+| `/browser/research/reader` | `GET` | Any authenticated user | Render the Split-Pane Paper Reader + Claim/Evidence extraction panel (`?iri=`) |
+| `/browser/research/paper-panel` | `GET` | Any authenticated user | Render refreshed Claims & Evidence panel partial (`?iri=`) |
+| `/browser/research/claims` | `POST` | `owner`/`member` | Create a `res:Claim` (and optional inline `res:Evidence`) from the Paper Reader (`201 Created`) |
+| `/browser/research/evidence` | `POST` | `owner`/`member` | Create a `res:Evidence` linked to a `res:Claim` (`supports`/`refutes`) and `res:Paper` (`201 Created`) |
+| `/browser/research/import-bib` | `POST` | `owner`/`member` | Import BibTeX, CSL-JSON, or Zotero JSON into `res:Paper` & `res:Author` with deduplication |
+| `/browser/research/export-bib` | `GET` | Any authenticated user | Export Paper library as BibTeX, CSL-JSON, or RIS (`?format=bibtex\|csl-json\|ris`, optional `iri`) |
+| `/browser/research/nanopub` | `GET` | Any authenticated user | Export a `res:Claim` (`?iri=`) as a W3C Nanopublication (`?format=trig\|json-ld`) |
+| `/browser/research/nanopub/{claim_iri}` | `GET` | Any authenticated user | Path-parameter variant for exporting a `res:Claim` Nanopublication |
+| `/browser/research/literature-matrix` | `GET` | Any authenticated user | Render or export JSON (`?format=json`) for the Papers × RQ/Claims/Methodology/Strength matrix |
+| `/browser/research/citation-network` | `GET` | Any authenticated user | Render or return JSON (`?format=json`) for the Citation Network & learning metrics |
+| `/browser/research/draft-from-graph` | `GET` / `POST` | `GET`: any user; `POST`: `owner`/`member` | Render the Draft-from-Graph workspace or synthesize Markdown/LaTeX/Quarto drafts |
+
+---
+
+## Spatial Canvas API (`/api/canvas/*`)
+
+The Spatial Canvas router (`/api/canvas/*`, plus `/browser/canvas/{canvas_id}/embed` and `/browser/canvas/explorer`) manages user-scoped canvas sessions, JSON Canvas 1.0 import/export, semantic graph hydration, Smart Frames, AI Convo SSE streaming, and v3.0 Formalize & Narrate workflows. All endpoints require an authenticated user (`get_current_user`).
+
+| Endpoint Group | Endpoints & Methods | Purpose |
+|---|---|---|
+| **Sessions & Documents** | `GET /api/canvas/sessions/list`, `POST /api/canvas/sessions`, `PATCH/DELETE /api/canvas/sessions/{session_id}`, `PUT /api/canvas/sessions/{session_id}/activate`, `GET/PUT /api/canvas/{canvas_id}` | List, create, rename, delete, activate, load, and save canvas sessions (with optimistic `revision` checks and `urn:sempkm:Canvas` RDF sync) |
+| **JSON Canvas & Embeds** | `POST /api/canvas/sessions/import-jsoncanvas`, `GET /api/canvas/sessions/{session_id}/export-jsoncanvas`, `GET /api/canvas/{canvas_id}/embed`, `GET /browser/canvas/{canvas_id}/embed` | Lossless JSON Canvas 1.0 `.canvas` import/export and strict-CSP iframe/dashboard canvas embeds |
+| **Graph Hydration & Shelf** | `GET /api/canvas/subgraph`, `POST /api/canvas/nodes-meta`, `GET /api/canvas/body`, `GET /api/canvas/properties`, `POST /api/canvas/nodes-properties`, `GET/PUT /api/canvas/shelf` | Expand neighborhoods, hydrate type/icon/SHACL metadata in batch, read bodies/properties, and persist the cross-canvas Shelf |
+| **Links, Frames & Convo** | `POST /api/canvas/resolve-wikilinks`, `POST /api/canvas/batch-edges`, `GET /api/canvas/suggest-predicates`, `GET /api/canvas/smart-frame/presets`, `POST /api/canvas/smart-frame/query`, `POST /api/canvas/suggest-promotion`, `GET /api/canvas/inbound-count`, `GET /api/canvas/expand-facets`, `POST /api/canvas/convo/turn`, `GET /api/canvas/htmx-block`, `GET /api/canvas/proto-shapes`, `POST /api/canvas/attachments`, `GET /api/canvas/attachments/{attachment_id}`, `POST /api/canvas/{canvas_id}/evaluate-rules` | Wikilink edges, Smart Frame live queries, promotion suggestions, AI Convo SSE (`markdown_delta`, `canvas_op`, `done`), htmx Live Blocks, proto-type shapes, image attachments, and server-side style rule / lens evaluation |
+| **Formalize & Narrate (v3.0-4)** | `POST /api/canvas/presets/discourse`, `POST /api/canvas/{canvas_id}/structure-lens`, `POST /api/canvas/{canvas_id}/structure-lens/accept`, `POST /api/canvas/{canvas_id}/batch-promote`, `POST /api/canvas/{canvas_id}/extract-property`, `GET/POST /api/canvas/{canvas_id}/graph-diff`, `POST /api/canvas/{canvas_id}/graph-diff/commit`, `POST /api/canvas/{canvas_id}/patterns/detect`, `GET/POST /api/canvas/{canvas_id}/trails`, `PATCH/DELETE /api/canvas/{canvas_id}/trails/{trail_id}`, `POST /api/canvas/{canvas_id}/linearize`, `POST /api/canvas/{canvas_id}/outline-to-tree`, `GET/POST /api/canvas/{canvas_id}/snapshots`, `GET/POST /api/canvas/{canvas_id}/snapshots/{snap_id}/restore`, `GET /api/canvas/{canvas_id}/since-last-visit`, `POST /api/canvas/{canvas_id}/visit` | Discourse synthesis preset, Structure Lens detection/acceptance, atomic Batch Promote, property chip extraction, Assert-vs-Graph diff & commit, recurring pattern detection, RDF Narrative Trails, Linearize/Outline-to-Tree, named Snapshots, and Since-Last-Visit diffing |
+
+---
+
 **Previous:** [Chapter 32: Workspace Personas](32-personas.md) | **Next:** [Chapter 34: Browser Extension](34-browser-extension.md)

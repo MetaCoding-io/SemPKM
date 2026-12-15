@@ -152,6 +152,42 @@
           "sh:group": { "@id": "res:PaperReferencesGroup" },
           "sh:description": "Claims extracted from this paper.",
           "sempkm:editHelpText": "Link to claims you've extracted from this paper."
+        },
+        {
+          "sh:path": { "@id": "res:authoredBy" },
+          "sh:name": "Author Entities",
+          "sh:class": { "@id": "res:Author" },
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:order": 4,
+          "sh:group": { "@id": "res:PaperReferencesGroup" },
+          "sh:description": "Structured Author objects for this paper."
+        },
+        {
+          "sh:path": { "@id": "res:citationKey" },
+          "sh:name": "Citation Key",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:maxCount": 1,
+          "sh:order": 8,
+          "sh:group": { "@id": "res:PaperMetadataGroup" },
+          "sh:description": "BibTeX / CSL-JSON citation key."
+        },
+        {
+          "sh:path": { "@id": "dcterms:identifier" },
+          "sh:name": "Identifier",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:maxCount": 1,
+          "sh:order": 9,
+          "sh:group": { "@id": "res:PaperMetadataGroup" },
+          "sh:description": "Canonical external identifier (DOI, arXiv, or citation key)."
+        },
+        {
+          "sh:path": { "@id": "res:bibtexType" },
+          "sh:name": "BibTeX Type",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:maxCount": 1,
+          "sh:order": 10,
+          "sh:group": { "@id": "res:PaperMetadataGroup" },
+          "sh:description": "Original BibTeX entry type."
         }
       ]
     },
@@ -303,6 +339,15 @@
           "sh:group": { "@id": "res:ClaimArgumentsGroup" },
           "sh:description": "Arguments that use this claim.",
           "sempkm:editHelpText": "Link to arguments that incorporate this claim as a premise."
+        },
+        {
+          "sh:path": { "@id": "res:addressesQuestion" },
+          "sh:name": "Addresses Question",
+          "sh:class": { "@id": "res:ResearchQuestion" },
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:order": 2,
+          "sh:group": { "@id": "res:ClaimArgumentsGroup" },
+          "sh:description": "Research question directly informed by this claim."
         }
       ]
     },
@@ -750,6 +795,65 @@
           "sh:order": 5,
           "sh:group": { "@id": "res:AnnotationLinksGroup" },
           "sh:description": "Evidence promoted from this annotation."
+        }
+      ]
+    },
+
+    {
+      "@id": "res:AuthorDetailsGroup",
+      "@type": "sh:PropertyGroup",
+      "rdfs:label": "Author Details",
+      "sh:order": 1
+    },
+    {
+      "@id": "res:AuthorWorksGroup",
+      "@type": "sh:PropertyGroup",
+      "rdfs:label": "Publications",
+      "sh:order": 2
+    },
+    {
+      "@id": "res:AuthorShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": { "@id": "res:Author" },
+      "rdfs:label": "Author Shape",
+      "sempkm:editHelpText": "Researchers and scholars who author papers, optionally linked to an ORCID identifier.",
+      "sh:property": [
+        {
+          "sh:path": { "@id": "res:authorName" },
+          "sh:name": "Name",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 1,
+          "sh:group": { "@id": "res:AuthorDetailsGroup" },
+          "sh:description": "Full name of the author."
+        },
+        {
+          "sh:path": { "@id": "res:orcid" },
+          "sh:name": "ORCID",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:maxCount": 1,
+          "sh:order": 2,
+          "sh:group": { "@id": "res:AuthorDetailsGroup" },
+          "sh:description": "Normalized ORCID URI (orcid:0000-0002-1825-0097)."
+        },
+        {
+          "sh:path": { "@id": "res:affiliation" },
+          "sh:name": "Affiliation",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:maxCount": 1,
+          "sh:order": 3,
+          "sh:group": { "@id": "res:AuthorDetailsGroup" },
+          "sh:description": "Institutional affiliation."
+        },
+        {
+          "sh:path": { "@id": "res:authored" },
+          "sh:name": "Authored Papers",
+          "sh:class": { "@id": "res:Paper" },
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:order": 1,
+          "sh:group": { "@id": "res:AuthorWorksGroup" },
+          "sh:description": "Papers authored by this researcher."
         }
       ]
     }

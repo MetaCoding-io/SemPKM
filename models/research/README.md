@@ -88,6 +88,17 @@ A structured reasoning unit that synthesizes claims and evidence to address a re
 | Uses Claims | → Claim | | Claims used as premises |
 | Uses Evidence | → Evidence | | Evidence incorporated in the argument |
 
+### Author
+
+A researcher or scholar who authors papers, optionally identified by an ORCID URI.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| Name | string | ✓ | Full name of the author |
+| ORCID | string | | Canonical ORCID URI (`orcid:0000-0002-1825-0097`) |
+| Affiliation | string | | Institutional affiliation |
+| Authored Papers | → Paper | | Papers authored by this researcher (`res:authored`) |
+
 ### Annotation (`oa:Annotation`)
 
 A W3C Web Annotation (highlight, note, or comment) synced from Hypothes.is.
@@ -148,6 +159,19 @@ via `sempkm:hypothesisId` and deterministic `object.upsert` IRIs, stores W3C Web
 (`oa:Annotation`, `oa:SpecificResource`, `oa:TextQuoteSelector` `exact`/`prefix`/`suffix`,
 `oa:TextPositionSelector` `start`/`end`, `bpkm:tags`, `res:targetUri`), and auto-links annotations whose
 URL/DOI/arXiv identifier matches existing `res:Paper`, `zk:Source`, or `schema:Article` objects.
+
+## Academic Workspace v3 (BibTeX/Zotero, Literature Matrix, Citation Network & Draft-from-Graph)
+
+- **Bibliographic Import & Export (`POST /browser/research/import-bib`, `GET /browser/research/export-bib`):**
+  Import BibTeX (`.bib`), CSL-JSON, or Zotero JSON payloads into `res:Paper` and `res:Author` objects with `dcterms:identifier`, DOI normalization, `orcid:` URI normalization, and deduplication by DOI or citation key. Export your library as BibTeX (`?format=bibtex`), CSL-JSON (`?format=csl-json`), or RIS (`?format=ris`).
+- **Nanopublication Export (`GET /browser/research/nanopub/{claim_iri}`):**
+  Export any `res:Claim` as a W3C Nanopublication with assertion, provenance, and publication-info named graphs in TriG (`?format=trig`) or JSON-LD (`?format=json-ld`) with ORCID attribution.
+- **Literature Matrix (`GET /browser/research/literature-matrix`):**
+  Interactive htmx tabular view comparing Papers × Research Questions, Claims, Methodologies, and Evidence Strength with automated gap highlighting and CSV/Markdown export.
+- **Citation Network & Learning Metrics (`GET /browser/research/citation-network`):**
+  Directed graph of `cito:cites` / `res:cites`, `res:supports`, and `res:refutes` links alongside non-gamified learning metrics (*papers annotated but not integrated*, *claims with weak or contested evidence*).
+- **Draft-from-Graph (`GET/POST /browser/research/draft-from-graph`):**
+  Synthesize structured academic outlines and drafts with inline citations and bibliography from Research Questions, Claims, and Evidence in Markdown, LaTeX (`\section`, `\cite{...}`, `\bibliography`), or Quarto (`.qmd`).
 
 ## Relationships
 

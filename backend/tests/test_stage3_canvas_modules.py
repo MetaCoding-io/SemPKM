@@ -388,6 +388,8 @@ def test_stage3_modules_syntax_and_build_order() -> None:
         "canvas-craft.js",
         "canvas-vocab.js",
         "canvas-lens.js",
+        "canvas-formalize.js",
+        "canvas-sources-ai.js",
         "canvas-engine.js",
     ]
 
@@ -596,8 +598,8 @@ const framesMod = require('./frontend/static/js/canvas/canvas-frames.js');
       },
     ],
     nodes: [
-      { id: 'urn:task:1', uri: 'urn:task:1', title: 'Ship v2', x: 10, y: 10, shaclChips: [{ label: 'bpkm:status', path: 'bpkm:status', value: 'Todo' }] },
-      { id: 'eph_draft_1', storage: 'ephemeral', nodeType: 'mindmap', title: 'Idea', x: 20, y: 20 },
+      { id: 'urn:task:1', uri: 'urn:task:1', title: 'Ship v2', x: 60, y: 60, shaclChips: [{ label: 'bpkm:status', path: 'bpkm:status', value: 'Todo' }] },
+      { id: 'eph_draft_1', storage: 'ephemeral', nodeType: 'mindmap', title: 'Idea', x: 80, y: 80 },
     ],
     edges: [],
   };

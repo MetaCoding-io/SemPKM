@@ -6,7 +6,7 @@ Provides endpoints for installing, removing, and listing Mental Models.
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, Response
 from pydantic import BaseModel, Field
 
 from app.auth.dependencies import get_current_user, require_role
@@ -215,6 +215,106 @@ async def list_models(
             for m in models
         ],
         count=len(models),
+    )
+
+
+class ComponentElementInfo(BaseModel):
+    """Custom element tag metadata returned by component discovery."""
+
+    tag: str
+    description: str = ""
+
+
+class ComponentModuleInfo(BaseModel):
+    """ES module metadata returned by component discovery."""
+
+    path: str
+    url: str
+    elements: list[ComponentElementInfo] = Field(default_factory=list)
+
+
+class ComponentStyleInfo(BaseModel):
+    """Stylesheet metadata returned by component discovery."""
+
+    path: str
+    url: str
+
+
+class ComponentRendererInfo(BaseModel):
+    """Custom renderer registration metadata returned by component discovery."""
+
+    type: str
+    element: str | None = None
+    template: str | None = None
+
+
+class ModelComponentsInfo(BaseModel):
+    """Discovered components for an installed Mental Model."""
+
+    model_id: str
+    version: str
+    trust_level: str
+    modules: list[ComponentModuleInfo] = Field(default_factory=list)
+    styles: list[ComponentStyleInfo] = Field(default_factory=list)
+    renderers: list[ComponentRendererInfo] = Field(default_factory=list)
+
+
+class ComponentDiscoveryResponse(BaseModel):
+    """Response for GET /api/models/components."""
+
+    components: list[ModelComponentsInfo]
+    count: int
+
+
+@router.get(
+    "/components",
+    response_model=ComponentDiscoveryResponse,
+)
+async def list_model_components(
+    user: User = Depends(get_current_user),
+    model_service: ModelService = Depends(get_model_service),
+) -> ComponentDiscoveryResponse:
+    """Discover Web Components, styles, and custom renderers for installed models."""
+    items = await model_service.get_installed_components()
+    return ComponentDiscoveryResponse(
+        components=[ModelComponentsInfo(**item) for item in items],
+        count=len(items),
+    )
+
+
+@router.get(
+    "/{model_id}/components/{asset_path:path}",
+    responses={
+        400: {"model": ErrorResponse},
+        403: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
+    },
+)
+async def get_model_component_asset(
+    model_id: str,
+    asset_path: str,
+    user: User = Depends(get_current_user),
+    model_service: ModelService = Depends(get_model_service),
+) -> Response:
+    """Serve a validated .js or .css asset from an installed model's components/ dir."""
+    try:
+        content, media_type = await model_service.get_component_asset(
+            model_id, asset_path
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except (LookupError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "public, max-age=3600",
+        },
     )
 
 

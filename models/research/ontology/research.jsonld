@@ -56,6 +56,13 @@
       "rdfs:subClassOf": { "@id": "gist:FormattedContent" }
     },
     {
+      "@id": "res:Author",
+      "@type": "owl:Class",
+      "rdfs:label": "Author",
+      "rdfs:comment": "A researcher or scholar who authors academic papers, optionally identified by an ORCID URI",
+      "rdfs:subClassOf": { "@id": "gist:Person" }
+    },
+    {
       "@id": "oa:Annotation",
       "@type": "owl:Class",
       "rdfs:label": "Annotation",
@@ -453,6 +460,72 @@
       "rdfs:comment": "Links an annotation to Evidence created from it",
       "rdfs:domain": { "@id": "oa:Annotation" },
       "rdfs:range": { "@id": "res:Evidence" }
+    },
+    {
+      "@id": "res:authorName",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Author Name",
+      "rdfs:comment": "Full name of the author",
+      "rdfs:domain": { "@id": "res:Author" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "res:orcid",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "ORCID",
+      "rdfs:comment": "Canonical ORCID identifier URI (e.g. orcid:0000-0002-1825-0097)",
+      "rdfs:domain": { "@id": "res:Author" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "res:affiliation",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Affiliation",
+      "rdfs:comment": "Institutional affiliation of the author",
+      "rdfs:domain": { "@id": "res:Author" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "res:citationKey",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Citation Key",
+      "rdfs:comment": "BibTeX / CSL-JSON citation key for the paper",
+      "rdfs:domain": { "@id": "res:Paper" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "res:bibtexType",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "BibTeX Entry Type",
+      "rdfs:comment": "Original BibTeX entry type (article, inproceedings, book, etc.)",
+      "rdfs:domain": { "@id": "res:Paper" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "res:authoredBy",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Authored By",
+      "rdfs:comment": "Links a paper to an Author entity",
+      "rdfs:domain": { "@id": "res:Paper" },
+      "rdfs:range": { "@id": "res:Author" },
+      "owl:inverseOf": { "@id": "res:authored" }
+    },
+    {
+      "@id": "res:authored",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Authored",
+      "rdfs:comment": "Links an Author to papers they authored",
+      "rdfs:domain": { "@id": "res:Author" },
+      "rdfs:range": { "@id": "res:Paper" },
+      "owl:inverseOf": { "@id": "res:authoredBy" }
+    },
+    {
+      "@id": "res:addressesQuestion",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Addresses Question",
+      "rdfs:comment": "Links a claim directly to a ResearchQuestion it informs",
+      "rdfs:domain": { "@id": "res:Claim" },
+      "rdfs:range": { "@id": "res:ResearchQuestion" }
     }
   ]
 }

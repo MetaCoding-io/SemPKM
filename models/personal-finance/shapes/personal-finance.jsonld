@@ -1,0 +1,564 @@
+{
+  "@context": {
+    "sh": "http://www.w3.org/ns/shacl#",
+    "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "pf": "urn:sempkm:model:personal-finance:",
+    "sempkm": "urn:sempkm:"
+  },
+  "@graph": [
+    {
+      "@id": "pf:AccountDetailsGroup",
+      "@type": "sh:PropertyGroup",
+      "rdfs:label": "Account Details",
+      "sh:order": 1
+    },
+    {
+      "@id": "pf:AccountShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": { "@id": "pf:Account" },
+      "rdfs:label": "Account Shape",
+      "sempkm:editHelpText": "Track checking, savings, credit card, investment, and loan accounts with current balances.",
+      "sh:property": [
+        {
+          "sh:path": { "@id": "pf:accountName" },
+          "sh:name": "Account Name",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 1,
+          "sh:group": { "@id": "pf:AccountDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:accountType" },
+          "sh:name": "Account Type",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["checking", "savings", "credit-card", "investment", "loan", "retirement", "cash"] },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 2,
+          "sh:group": { "@id": "pf:AccountDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:institution" },
+          "sh:name": "Institution",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:maxCount": 1,
+          "sh:order": 3,
+          "sh:group": { "@id": "pf:AccountDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:balance" },
+          "sh:name": "Balance",
+          "sh:datatype": { "@id": "xsd:decimal" },
+          "sh:maxCount": 1,
+          "sh:order": 4,
+          "sh:group": { "@id": "pf:AccountDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:currency" },
+          "sh:name": "Currency",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["USD", "EUR", "GBP", "CAD", "JPY"] },
+          "sh:maxCount": 1,
+          "sh:order": 5,
+          "sh:group": { "@id": "pf:AccountDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:interestRate" },
+          "sh:name": "Interest Rate (%)",
+          "sh:datatype": { "@id": "xsd:decimal" },
+          "sh:maxCount": 1,
+          "sh:order": 6,
+          "sh:group": { "@id": "pf:AccountDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:accountStatus" },
+          "sh:name": "Status",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["active", "dormant", "closed"] },
+          "sh:maxCount": 1,
+          "sh:order": 7,
+          "sh:group": { "@id": "pf:AccountDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "dcterms:created" },
+          "sh:name": "Date Added",
+          "sh:datatype": { "@id": "xsd:date" },
+          "sh:maxCount": 1,
+          "sh:order": 8,
+          "sh:group": { "@id": "pf:AccountDetailsGroup" }
+        }
+      ]
+    },
+
+    {
+      "@id": "pf:TxDetailsGroup",
+      "@type": "sh:PropertyGroup",
+      "rdfs:label": "Transaction Details",
+      "sh:order": 1
+    },
+    {
+      "@id": "pf:TxLinksGroup",
+      "@type": "sh:PropertyGroup",
+      "rdfs:label": "Accounts & Commitments",
+      "sh:order": 2
+    },
+    {
+      "@id": "pf:TransactionShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": { "@id": "pf:Transaction" },
+      "rdfs:label": "Transaction Shape",
+      "sempkm:editHelpText": "Record income, expenses, and account transfers with REA/EREN roles and budget/goal fulfillment links.",
+      "sh:property": [
+        {
+          "sh:path": { "@id": "pf:description" },
+          "sh:name": "Description",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 1,
+          "sh:group": { "@id": "pf:TxDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:transactionType" },
+          "sh:name": "Type",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["expense", "income", "transfer"] },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 2,
+          "sh:group": { "@id": "pf:TxDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:amount" },
+          "sh:name": "Amount",
+          "sh:datatype": { "@id": "xsd:decimal" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 3,
+          "sh:group": { "@id": "pf:TxDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:currency" },
+          "sh:name": "Currency",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["USD", "EUR", "GBP", "CAD", "JPY"] },
+          "sh:maxCount": 1,
+          "sh:order": 4,
+          "sh:group": { "@id": "pf:TxDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:transactionDate" },
+          "sh:name": "Date",
+          "sh:datatype": { "@id": "xsd:date" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 5,
+          "sh:group": { "@id": "pf:TxDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:counterparty" },
+          "sh:name": "Counterparty",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:maxCount": 1,
+          "sh:order": 6,
+          "sh:group": { "@id": "pf:TxDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:paymentMethod" },
+          "sh:name": "Payment Method",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["card", "ach", "wire", "cash", "check"] },
+          "sh:maxCount": 1,
+          "sh:order": 7,
+          "sh:group": { "@id": "pf:TxDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:fromAccount" },
+          "sh:name": "From Account",
+          "sh:class": { "@id": "pf:Account" },
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:maxCount": 1,
+          "sh:order": 1,
+          "sh:group": { "@id": "pf:TxLinksGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:toAccount" },
+          "sh:name": "To Account",
+          "sh:class": { "@id": "pf:Account" },
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:maxCount": 1,
+          "sh:order": 2,
+          "sh:group": { "@id": "pf:TxLinksGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:hasCategory" },
+          "sh:name": "Category",
+          "sh:class": { "@id": "pf:Category" },
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:maxCount": 1,
+          "sh:order": 3,
+          "sh:group": { "@id": "pf:TxLinksGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:fulfillsBudget" },
+          "sh:name": "Fulfills Budget",
+          "sh:class": { "@id": "pf:Budget" },
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:maxCount": 1,
+          "sh:order": 4,
+          "sh:group": { "@id": "pf:TxLinksGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:contributesToGoal" },
+          "sh:name": "Contributes To Goal",
+          "sh:class": { "@id": "pf:Goal" },
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:maxCount": 1,
+          "sh:order": 5,
+          "sh:group": { "@id": "pf:TxLinksGroup" }
+        }
+      ]
+    },
+
+    {
+      "@id": "pf:CategoryDetailsGroup",
+      "@type": "sh:PropertyGroup",
+      "rdfs:label": "Category Details",
+      "sh:order": 1
+    },
+    {
+      "@id": "pf:CategoryShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": { "@id": "pf:Category" },
+      "rdfs:label": "Category Shape",
+      "sempkm:editHelpText": "Define hierarchical expense, income, transfer, or savings categories.",
+      "sh:property": [
+        {
+          "sh:path": { "@id": "pf:categoryName" },
+          "sh:name": "Category Name",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 1,
+          "sh:group": { "@id": "pf:CategoryDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:categoryKind" },
+          "sh:name": "Kind",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["expense", "income", "transfer", "savings"] },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 2,
+          "sh:group": { "@id": "pf:CategoryDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:parentCategory" },
+          "sh:name": "Parent Category",
+          "sh:class": { "@id": "pf:Category" },
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:maxCount": 1,
+          "sh:order": 3,
+          "sh:group": { "@id": "pf:CategoryDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:taxDeductible" },
+          "sh:name": "Tax Deductible",
+          "sh:datatype": { "@id": "xsd:boolean" },
+          "sh:maxCount": 1,
+          "sh:order": 4,
+          "sh:group": { "@id": "pf:CategoryDetailsGroup" }
+        }
+      ]
+    },
+
+    {
+      "@id": "pf:BudgetDetailsGroup",
+      "@type": "sh:PropertyGroup",
+      "rdfs:label": "Budget Allocation",
+      "sh:order": 1
+    },
+    {
+      "@id": "pf:BudgetShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": { "@id": "pf:Budget" },
+      "rdfs:label": "Budget Shape",
+      "sempkm:editHelpText": "Plan category spending allocations for a budget period and track actuals against the commitment.",
+      "sh:property": [
+        {
+          "sh:path": { "@id": "pf:budgetName" },
+          "sh:name": "Budget Name",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 1,
+          "sh:group": { "@id": "pf:BudgetDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:period" },
+          "sh:name": "Period",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["weekly", "monthly", "quarterly", "annual"] },
+          "sh:maxCount": 1,
+          "sh:order": 2,
+          "sh:group": { "@id": "pf:BudgetDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:allocatedAmount" },
+          "sh:name": "Allocated Amount",
+          "sh:datatype": { "@id": "xsd:decimal" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 3,
+          "sh:group": { "@id": "pf:BudgetDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:actualAmount" },
+          "sh:name": "Actual Amount",
+          "sh:datatype": { "@id": "xsd:decimal" },
+          "sh:maxCount": 1,
+          "sh:order": 4,
+          "sh:group": { "@id": "pf:BudgetDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:currency" },
+          "sh:name": "Currency",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["USD", "EUR", "GBP", "CAD", "JPY"] },
+          "sh:maxCount": 1,
+          "sh:order": 5,
+          "sh:group": { "@id": "pf:BudgetDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:budgetStatus" },
+          "sh:name": "Status",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["open", "tracking", "over-budget", "closed"] },
+          "sh:maxCount": 1,
+          "sh:order": 6,
+          "sh:group": { "@id": "pf:BudgetDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:forCategory" },
+          "sh:name": "Category",
+          "sh:class": { "@id": "pf:Category" },
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:maxCount": 1,
+          "sh:order": 7,
+          "sh:group": { "@id": "pf:BudgetDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:startDate" },
+          "sh:name": "Start Date",
+          "sh:datatype": { "@id": "xsd:date" },
+          "sh:maxCount": 1,
+          "sh:order": 8,
+          "sh:group": { "@id": "pf:BudgetDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:endDate" },
+          "sh:name": "End Date",
+          "sh:datatype": { "@id": "xsd:date" },
+          "sh:maxCount": 1,
+          "sh:order": 9,
+          "sh:group": { "@id": "pf:BudgetDetailsGroup" }
+        }
+      ]
+    },
+
+    {
+      "@id": "pf:GoalDetailsGroup",
+      "@type": "sh:PropertyGroup",
+      "rdfs:label": "Financial Goal",
+      "sh:order": 1
+    },
+    {
+      "@id": "pf:GoalShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": { "@id": "pf:Goal" },
+      "rdfs:label": "Goal Shape",
+      "sempkm:editHelpText": "Define savings, debt-payoff, or investment targets with target dates and progress tracking.",
+      "sh:property": [
+        {
+          "sh:path": { "@id": "pf:goalName" },
+          "sh:name": "Goal Name",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 1,
+          "sh:group": { "@id": "pf:GoalDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:goalType" },
+          "sh:name": "Goal Type",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["emergency-fund", "savings", "debt-payoff", "investment", "purchase"] },
+          "sh:maxCount": 1,
+          "sh:order": 2,
+          "sh:group": { "@id": "pf:GoalDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:targetAmount" },
+          "sh:name": "Target Amount",
+          "sh:datatype": { "@id": "xsd:decimal" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 3,
+          "sh:group": { "@id": "pf:GoalDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:currentAmount" },
+          "sh:name": "Current Amount",
+          "sh:datatype": { "@id": "xsd:decimal" },
+          "sh:maxCount": 1,
+          "sh:order": 4,
+          "sh:group": { "@id": "pf:GoalDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:currency" },
+          "sh:name": "Currency",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["USD", "EUR", "GBP", "CAD", "JPY"] },
+          "sh:maxCount": 1,
+          "sh:order": 5,
+          "sh:group": { "@id": "pf:GoalDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:targetDate" },
+          "sh:name": "Target Date",
+          "sh:datatype": { "@id": "xsd:date" },
+          "sh:maxCount": 1,
+          "sh:order": 6,
+          "sh:group": { "@id": "pf:GoalDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:goalStatus" },
+          "sh:name": "Status",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["planned", "in-progress", "achieved", "abandoned"] },
+          "sh:maxCount": 1,
+          "sh:order": 7,
+          "sh:group": { "@id": "pf:GoalDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:linkedAccount" },
+          "sh:name": "Linked Account",
+          "sh:class": { "@id": "pf:Account" },
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:maxCount": 1,
+          "sh:order": 8,
+          "sh:group": { "@id": "pf:GoalDetailsGroup" }
+        }
+      ]
+    },
+
+    {
+      "@id": "pf:RecurringRuleDetailsGroup",
+      "@type": "sh:PropertyGroup",
+      "rdfs:label": "Recurring Schedule",
+      "sh:order": 1
+    },
+    {
+      "@id": "pf:RecurringRuleShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": { "@id": "pf:RecurringRule" },
+      "rdfs:label": "Recurring Rule Shape",
+      "sempkm:editHelpText": "Track recurring bills, subscriptions, and salary deposits.",
+      "sh:property": [
+        {
+          "sh:path": { "@id": "pf:ruleName" },
+          "sh:name": "Rule Name",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 1,
+          "sh:group": { "@id": "pf:RecurringRuleDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:transactionType" },
+          "sh:name": "Type",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["expense", "income", "transfer"] },
+          "sh:maxCount": 1,
+          "sh:order": 2,
+          "sh:group": { "@id": "pf:RecurringRuleDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:frequency" },
+          "sh:name": "Frequency",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["weekly", "biweekly", "monthly", "quarterly", "annual"] },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 3,
+          "sh:group": { "@id": "pf:RecurringRuleDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:expectedAmount" },
+          "sh:name": "Expected Amount",
+          "sh:datatype": { "@id": "xsd:decimal" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 4,
+          "sh:group": { "@id": "pf:RecurringRuleDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:currency" },
+          "sh:name": "Currency",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["USD", "EUR", "GBP", "CAD", "JPY"] },
+          "sh:maxCount": 1,
+          "sh:order": 5,
+          "sh:group": { "@id": "pf:RecurringRuleDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:nextDueDate" },
+          "sh:name": "Next Due Date",
+          "sh:datatype": { "@id": "xsd:date" },
+          "sh:maxCount": 1,
+          "sh:order": 6,
+          "sh:group": { "@id": "pf:RecurringRuleDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:autoPay" },
+          "sh:name": "Auto-Pay",
+          "sh:datatype": { "@id": "xsd:boolean" },
+          "sh:maxCount": 1,
+          "sh:order": 7,
+          "sh:group": { "@id": "pf:RecurringRuleDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:ruleStatus" },
+          "sh:name": "Status",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:in": { "@list": ["active", "paused", "cancelled"] },
+          "sh:maxCount": 1,
+          "sh:order": 8,
+          "sh:group": { "@id": "pf:RecurringRuleDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:ruleAccount" },
+          "sh:name": "Account",
+          "sh:class": { "@id": "pf:Account" },
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:maxCount": 1,
+          "sh:order": 9,
+          "sh:group": { "@id": "pf:RecurringRuleDetailsGroup" }
+        },
+        {
+          "sh:path": { "@id": "pf:ruleCategory" },
+          "sh:name": "Category",
+          "sh:class": { "@id": "pf:Category" },
+          "sh:nodeKind": { "@id": "sh:IRI" },
+          "sh:maxCount": 1,
+          "sh:order": 10,
+          "sh:group": { "@id": "pf:RecurringRuleDetailsGroup" }
+        }
+      ]
+    }
+  ]
+}

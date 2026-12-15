@@ -111,6 +111,15 @@ _NODE_SEMPKM_KEYS = (
     "chipFields",
     "ghostedInFrames",
     "parkedInFrameId",
+    "tentativeFrameIds",
+    "extractedProperties",
+    "pinned",
+    "discourseRole",
+    "sourcePointer",
+    "sectionHeading",
+    "tentative",
+    "provenance",
+    "tentativeBatchId",
 )
 
 _EDGE_SEMPKM_KEYS = (
@@ -123,6 +132,9 @@ _EDGE_SEMPKM_KEYS = (
     "waypoints",
     "labelOffset",
     "arrowheads",
+    "tentative",
+    "provenance",
+    "batchId",
 )
 
 _FRAME_SEMPKM_KEYS = (
@@ -140,6 +152,9 @@ _FRAME_SEMPKM_KEYS = (
     "parkingStripIds",
     "ghostedNodeIds",
     "keptNodeIds",
+    "tentative",
+    "provenance",
+    "lensMode",
 )
 
 # Known internal SemPKM keys (anything else on node/edge/frame/doc is treated as an
@@ -186,6 +201,12 @@ _DOC_SEMPKM_KEYS = (
     "legend",
     "cardFields",
     "edgeFilter",
+    "trails",
+    "patterns",
+    "focusQuestion",
+    "opLog",
+    "inkStrokes",
+    "dismissedNudges",
 )
 
 _INTERNAL_DOC_KEYS = {
@@ -714,6 +735,9 @@ def jsoncanvas_to_canvas_document(
                 "parkingStripIds",
                 "ghostedNodeIds",
                 "keptNodeIds",
+                "tentative",
+                "provenance",
+                "lensMode",
             ):
                 if sempkm_meta.get(key) is not None:
                     frame[key] = sempkm_meta[key]
@@ -898,8 +922,36 @@ def jsoncanvas_to_canvas_document(
     if frames:
         document["frames"] = frames
     for key in _DOC_SEMPKM_KEYS:
-        if top_meta.get(key) is not None:
-            document[key] = copy.deepcopy(top_meta[key])
+        val = top_meta.get(key)
+        if val is None:
+            continue
+        if key == "inkStrokes":
+            if isinstance(val, list):
+                valid_strokes = [
+                    copy.deepcopy(st)
+                    for st in val
+                    if isinstance(st, dict) and isinstance(st.get("points"), list)
+                ]
+                if valid_strokes:
+                    document[key] = valid_strokes
+            continue
+        if key == "opLog":
+            if isinstance(val, list):
+                valid_ops = [
+                    copy.deepcopy(op)
+                    for op in val
+                    if isinstance(op, dict) and op.get("opId") and op.get("kind")
+                ]
+                if valid_ops:
+                    document[key] = valid_ops
+            continue
+        if key == "dismissedNudges":
+            if isinstance(val, list):
+                valid_nudges = [str(n) for n in val if isinstance(n, str) and n]
+                if valid_nudges:
+                    document[key] = valid_nudges
+            continue
+        document[key] = copy.deepcopy(val)
     if isinstance(json_canvas.get("metadata"), dict):
         document["metadata"] = copy.deepcopy(json_canvas["metadata"])
     _preserve_unknown_keys(json_canvas, document, _KNOWN_JC_TOP_KEYS)

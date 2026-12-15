@@ -99,6 +99,18 @@
       || null;
   }
 
+  function getFormalizeMod() {
+    return (root && root.SemPKMCanvasFormalize)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.formalize)
+      || null;
+  }
+
+  function getSourcesAiMod() {
+    return (root && root.SemPKMCanvasSourcesAi)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.sourcesAi)
+      || null;
+  }
+
   function createCanvasInstance(hostEl, props, ctx, deps) {
     var stateMod = deps.state;
     var viewportMod = deps.viewport;
@@ -137,8 +149,9 @@
       || null;
     if (initialSessionId === '') initialSessionId = null;
 
-    var canvasId = initialSessionId || rootEl.getAttribute('data-canvas-id') || 'default';
+    var canvasId = (props && props.canvasId) || initialSessionId || rootEl.getAttribute('data-canvas-id') || 'default';
     var state = stateMod.createState(canvasId, initialSessionId);
+    state.embedMode = (props && props.embedMode) || rootEl.getAttribute('data-embed-mode') || null;
     state.hostEl = hostEl;
     state.rootEl = rootEl;
     state.viewport = viewport;
@@ -242,6 +255,10 @@
         portalCallbacks: buildPortalCallbacks(),
       }, options || {});
       state._lastRenderOpts = renderOpts;
+      var framesSyncMod = getFramesMod();
+      if (framesSyncMod && typeof framesSyncMod.syncTentativeMembership === 'function') {
+        framesSyncMod.syncTentativeMembership(state);
+      }
       nodesMod.renderAll(state, deps, renderOpts);
       renderFramesLayer();
       if (viewportMod && typeof viewportMod.updateLodAndMinimap === 'function') {
@@ -263,6 +280,34 @@
         }
         if (typeof lensMod.syncLensToolbarStates === 'function') {
           lensMod.syncLensToolbarStates(state);
+        }
+      }
+      var formalizeMod = getFormalizeMod();
+      if (formalizeMod) {
+        if (typeof formalizeMod.renderStructureOverlay === 'function') {
+          formalizeMod.renderStructureOverlay(state, buildFormalizeCtx());
+        }
+        if (typeof formalizeMod.renderTrailPlayerBar === 'function') {
+          formalizeMod.renderTrailPlayerBar(state, buildFormalizeCtx());
+        }
+        if (typeof formalizeMod.syncFormalizeToolbarStates === 'function') {
+          formalizeMod.syncFormalizeToolbarStates(state);
+        }
+      }
+      var srcAiMod = getSourcesAiMod();
+      if (srcAiMod) {
+        var saCtx = buildSourcesAiCtx();
+        if (typeof srcAiMod.renderMacroClustersOverlay === 'function') {
+          srcAiMod.renderMacroClustersOverlay(state, saCtx);
+        }
+        if (typeof srcAiMod.renderInkStrokes === 'function') {
+          srcAiMod.renderInkStrokes(state, saCtx);
+        }
+        if (typeof srcAiMod.renderNudgesOverlay === 'function') {
+          srcAiMod.renderNudgesOverlay(state, saCtx);
+        }
+        if (typeof srcAiMod.syncSourcesAiToolbarStates === 'function') {
+          srcAiMod.syncSourcesAiToolbarStates(state);
         }
       }
     }
@@ -529,6 +574,33 @@
         render: render,
         setStatus: setStatus,
         selectNode: selectNode,
+        stateMod: stateMod,
+      };
+    }
+
+    function buildFormalizeCtx() {
+      return {
+        commitMutation: commitMutation,
+        render: render,
+        setStatus: setStatus,
+        selectNode: selectNode,
+        getViewportCenterWorld: getViewportCenterWorld,
+        loadSession: loadSession,
+        frameCallbacks: buildFrameCallbacks(),
+        stateMod: stateMod,
+      };
+    }
+
+    function buildSourcesAiCtx() {
+      return {
+        commitMutation: commitMutation,
+        render: render,
+        setStatus: setStatus,
+        selectNode: selectNode,
+        getViewportCenterWorld: getViewportCenterWorld,
+        scheduleAutoSave: function () {
+          stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+        },
         stateMod: stateMod,
       };
     }
@@ -1484,6 +1556,11 @@
 
     function spawnClusterFromConvo(convoNode, op) {
       if (!convoNode || !op) return [];
+      var srcAiMod = getSourcesAiMod();
+      if (srcAiMod && typeof srcAiMod.applyTentativeCanvasOp === 'function') {
+        var applied = srcAiMod.applyTentativeCanvasOp(state, convoNode, op, buildSourcesAiCtx());
+        return applied ? applied.nodes : [];
+      }
       var rawItems = Array.isArray(op.nodes)
         ? op.nodes
         : (Array.isArray(op.items)
@@ -2888,6 +2965,40 @@
         return;
       }
 
+      if (payload && payload.type === 'source-excerpt' && payload.excerpt) {
+        var saModDrop = getSourcesAiMod();
+        if (saModDrop && typeof saModDrop.placeSourceExcerpt === 'function') {
+          var excerptPos = viewportMod.screenToWorld(state, clientX, clientY);
+          saModDrop.placeSourceExcerpt(
+            state,
+            payload.excerpt,
+            { x: excerptPos.x - 130, y: excerptPos.y - 70 },
+            buildSourcesAiCtx()
+          );
+          return;
+        }
+      }
+
+      if (dataTransfer && dataTransfer.getData) {
+        var rawExcerpt = dataTransfer.getData('application/x-sempkm-excerpt');
+        if (rawExcerpt) {
+          try {
+            var parsedExcerpt = JSON.parse(rawExcerpt);
+            var saModDt = getSourcesAiMod();
+            if (parsedExcerpt && saModDt && typeof saModDt.placeSourceExcerpt === 'function') {
+              var dtPos = viewportMod.screenToWorld(state, clientX, clientY);
+              saModDt.placeSourceExcerpt(
+                state,
+                parsedExcerpt,
+                { x: dtPos.x - 130, y: dtPos.y - 70 },
+                buildSourcesAiCtx()
+              );
+              return;
+            }
+          } catch (_) {}
+        }
+      }
+
       if (payload && payload.type && EMBED_TYPES.indexOf(payload.type) !== -1) {
         addEmbedNode({
           type: payload.type,
@@ -4158,13 +4269,34 @@
             }
             stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
 
-            // Drop-to-Assert / Drop-to-Promote Smart Frame execution
+            // Drop-to-Assert / Drop-to-Promote Smart Frame execution (with Tentative border overlap check)
             if (framesMod && typeof framesMod.findDropTargetFrame === 'function' && typeof framesMod.handleDropIntoFrame === 'function') {
               var dw = draggedModel.width !== undefined ? draggedModel.width : (draggedEl && draggedEl.offsetWidth ? draggedEl.offsetWidth : 260);
               var dh = draggedModel.height !== undefined ? draggedModel.height : (draggedEl && draggedEl.offsetHeight ? draggedEl.offsetHeight : 140);
               var dropFrame = framesMod.findDropTargetFrame(state, draggedModel.x + dw / 2, draggedModel.y + dh / 2);
+              var overlapHit = (!dropFrame && typeof framesMod.findBorderOverlapPushFrame === 'function')
+                ? framesMod.findBorderOverlapPushFrame(state, draggedModel)
+                : null;
+              if (!dropFrame && overlapHit) dropFrame = overlapHit.frame;
               if (dropFrame && dropFrame.mode === 'push') {
-                framesMod.handleDropIntoFrame(state, dropFrame, draggedModel, buildFrameCallbacks());
+                var overlapRel = typeof framesMod.classifyFrameOverlap === 'function'
+                  ? framesMod.classifyFrameOverlap(state, dropFrame, draggedModel)
+                  : 'inside';
+                if (overlapRel === 'tentative') {
+                  if (typeof framesMod.syncTentativeMembership === 'function') {
+                    framesMod.syncTentativeMembership(state);
+                  }
+                  render();
+                  setStatus('Tentative candidate (partially on frame border — drop fully inside or click Confirm Assert)');
+                } else {
+                  if (typeof framesMod.syncTentativeMembership === 'function') {
+                    framesMod.syncTentativeMembership(state);
+                  }
+                  framesMod.handleDropIntoFrame(state, dropFrame, draggedModel, buildFrameCallbacks());
+                }
+              } else if (typeof framesMod.syncTentativeMembership === 'function') {
+                framesMod.syncTentativeMembership(state);
+                render();
               }
             }
           }
@@ -4502,6 +4634,32 @@
         return;
       }
 
+      var tentConfirmBtn = target.closest('[data-action="confirm-tentative-assert"]');
+      if (tentConfirmBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var tcNodeEl = tentConfirmBtn.closest('.spatial-node');
+        var tcNodeId = tentConfirmBtn.getAttribute('data-node-id') || (tcNodeEl && tcNodeEl.dataset.nodeId);
+        var fModTc = getFormalizeMod();
+        if (tcNodeId && fModTc && typeof fModTc.confirmTentativeAssert === 'function') {
+          fModTc.confirmTentativeAssert(state, tcNodeId, buildFormalizeCtx());
+        }
+        return;
+      }
+
+      var trailBadgeBtn = target.closest('[data-play-trail-id]');
+      if (trailBadgeBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var tId = trailBadgeBtn.getAttribute('data-play-trail-id');
+        var sIdx = parseInt(trailBadgeBtn.getAttribute('data-play-stop-idx') || '0', 10);
+        var fModTr = getFormalizeMod();
+        if (tId && fModTr && typeof fModTr.playTrail === 'function') {
+          fModTr.playTrail(state, tId, isNaN(sIdx) ? 0 : sIdx, buildFormalizeCtx());
+        }
+        return;
+      }
+
       var ghostKeepBtn = target.closest('[data-action="keep-ghosted-card"]');
       if (ghostKeepBtn) {
         event.preventDefault();
@@ -4522,6 +4680,43 @@
         var fmDis = getFramesMod();
         if (fmDis && typeof fmDis.dismissGhostedCard === 'function') {
           fmDis.dismissGhostedCard(state, disId, buildFrameCallbacks());
+        }
+        return;
+      }
+
+      var jumpSrcBtn = target.closest('[data-action="jump-source-pointer"]');
+      if (jumpSrcBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var jNodeId = jumpSrcBtn.getAttribute('data-node-id');
+        var jNode = jNodeId ? stateMod.findNode(state, jNodeId) : null;
+        var saModJump = getSourcesAiMod();
+        if (jNode && saModJump && typeof saModJump.jumpToSourcePointer === 'function') {
+          saModJump.jumpToSourcePointer(state, jNode);
+        }
+        return;
+      }
+
+      var acceptAiBtn = target.closest('[data-action="accept-tentative-ai"]');
+      if (acceptAiBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var accId = acceptAiBtn.getAttribute('data-node-id');
+        var saModAcc = getSourcesAiMod();
+        if (accId && saModAcc && typeof saModAcc.acceptTentativeBatch === 'function') {
+          saModAcc.acceptTentativeBatch(state, accId, buildSourcesAiCtx());
+        }
+        return;
+      }
+
+      var dismissAiBtn = target.closest('[data-action="dismiss-tentative-ai"]');
+      if (dismissAiBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        var disAiId = dismissAiBtn.getAttribute('data-node-id');
+        var saModDis = getSourcesAiMod();
+        if (disAiId && saModDis && typeof saModDis.dismissTentativeBatch === 'function') {
+          saModDis.dismissTentativeBatch(state, disAiId, buildSourcesAiCtx());
         }
         return;
       }
@@ -4896,6 +5091,28 @@
       var key = event.key;
       var mod = event.ctrlKey || event.metaKey;
       var craftMod = getCraftMod();
+
+      // Presentation Trail Player keyboard navigation
+      if (state.activeTrailId && !mod && !event.altKey) {
+        var fModKey = getFormalizeMod();
+        if (fModKey) {
+          if (key === 'ArrowRight' || key === 'ArrowDown' || key === ' ') {
+            event.preventDefault();
+            fModKey.stepTrail(state, 1, buildFormalizeCtx());
+            return;
+          }
+          if (key === 'ArrowLeft' || key === 'ArrowUp') {
+            event.preventDefault();
+            fModKey.stepTrail(state, -1, buildFormalizeCtx());
+            return;
+          }
+          if (key === 'Escape') {
+            event.preventDefault();
+            fModKey.stopTrailPlayer(state, buildFormalizeCtx());
+            return;
+          }
+        }
+      }
 
       // Ctrl+S / Cmd+S — save canvas
       if ((key === 's' || key === 'S') && mod) {
@@ -5364,6 +5581,20 @@
         } else {
           updateAutoSavePill(state, 'idle');
         }
+
+        // Resolve pending deep-link target (?canvas=...&node=... / ?frame=... / ?trail=...)
+        var pendingDl = (props && (props.focusNodeId || props.focusFrameId || props.focusTrailId))
+          ? { nodeId: props.focusNodeId || '', frameId: props.focusFrameId || '', trailId: props.focusTrailId || '' }
+          : (root.__sempkmCanvasDeepLink || null);
+        if (pendingDl && (pendingDl.nodeId || pendingDl.frameId || pendingDl.trailId)) {
+          var fModDl = getFormalizeMod();
+          if (fModDl && typeof fModDl.focusDeepLinkTarget === 'function') {
+            fModDl.focusDeepLinkTarget(state, pendingDl, buildFormalizeCtx());
+          }
+          if (root.__sempkmCanvasDeepLink === pendingDl) {
+            root.__sempkmCanvasDeepLink = null;
+          }
+        }
       } catch (_) {
         // Fall back gracefully to empty canvas
       }
@@ -5427,7 +5658,17 @@
 
     async function saveCanvas(opts) {
       var options = opts || {};
-      if (state.isSaving) return;
+      if (state.isSaving) {
+        if (options.isAutoSave) {
+          state._pendingAutoSave = true;
+          return state._inFlightSavePromise;
+        }
+        while (state.isSaving && state._inFlightSavePromise) {
+          try { await state._inFlightSavePromise; } catch (_) {}
+        }
+        if (state.isSaving) return state._inFlightSavePromise;
+      }
+      state._pendingAutoSave = false;
       stateMod.cancelAutoSave(state);
       if (!state.currentSessionId) {
         if (options.isAutoSave) return;
@@ -5438,6 +5679,7 @@
       updateAutoSavePill(state, 'saving');
       function applyConflictState(conflictMsg) {
         stateMod.cancelAutoSave(state);
+        state._pendingAutoSave = false;
         state.saveStatus = 'conflict';
         updateAutoSavePill(state, 'conflict');
         setStatus('Revision conflict — reload canvas to avoid overwriting newer edits', true);
@@ -5449,65 +5691,77 @@
         }
       }
 
-      try {
-        var putPayload = { document: exportState() };
-        if (typeof state.revision === 'number') {
-          putPayload.revision = state.revision;
-        }
-        var response = await getApiFetch()('/api/canvas/' + encodeURIComponent(state.canvasId || 'default'), {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(putPayload),
-          silent: true,
-        });
-        if (response && response.status === 409) {
-          var conflictMsg = 'Canvas modified in another tab (revision conflict). Reload canvas before saving.';
-          try {
-            var errBody = response.json ? await response.json() : null;
-            if (errBody && errBody.detail) conflictMsg = String(errBody.detail);
-          } catch (_) {}
-          applyConflictState(conflictMsg);
-          return false;
-        }
-        if (!response || !response.ok) throw new Error('HTTP ' + (response ? response.status : 'network'));
-        var data = await response.json();
-        if (data && typeof data.revision === 'number') {
-          state.revision = data.revision;
-        }
-        state.saveStatus = 'saved';
-        updateAutoSavePill(state, 'saved');
-        setStatus('Saved ' + (data.updated_at || ''));
-        if (!options.silent && root.SemPKM && root.SemPKM.showToast) {
-          root.SemPKM.showToast('Canvas saved');
-        }
+      var runSave = (async function () {
         try {
-          document.dispatchEvent(new CustomEvent('sempkm:canvas-saved', {
-            detail: { sessionId: state.currentSessionId, revision: state.revision },
-          }));
-        } catch (_) {}
-        return true;
-      } catch (err) {
-        if (err && (err.status === 409 || (err.response && err.response.status === 409))) {
-          var thrownConflictMsg = 'Canvas modified in another tab (revision conflict). Reload canvas before saving.';
-          if (err.body && typeof err.body === 'string') {
-            try {
-              var parsedBody = JSON.parse(err.body);
-              if (parsedBody && parsedBody.detail) thrownConflictMsg = String(parsedBody.detail);
-            } catch (_) {}
+          var putPayload = { document: exportState() };
+          if (typeof state.revision === 'number') {
+            putPayload.revision = state.revision;
           }
-          applyConflictState(thrownConflictMsg);
+          var response = await getApiFetch()('/api/canvas/' + encodeURIComponent(state.canvasId || 'default'), {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(putPayload),
+            silent: true,
+          });
+          if (response && response.status === 409) {
+            var conflictMsg = 'Canvas modified in another tab (revision conflict). Reload canvas before saving.';
+            try {
+              var errBody = response.json ? await response.json() : null;
+              if (errBody && errBody.detail) conflictMsg = String(errBody.detail);
+            } catch (_) {}
+            applyConflictState(conflictMsg);
+            return false;
+          }
+          if (!response || !response.ok) throw new Error('HTTP ' + (response ? response.status : 'network'));
+          var data = await response.json();
+          if (data && typeof data.revision === 'number') {
+            state.revision = data.revision;
+          }
+          if (data && data.document && Array.isArray(data.document.opLog)) {
+            state.opLog = data.document.opLog;
+          }
+          state.saveStatus = 'saved';
+          updateAutoSavePill(state, 'saved');
+          setStatus('Saved ' + (data.updated_at || ''));
+          if (!options.silent && root.SemPKM && root.SemPKM.showToast) {
+            root.SemPKM.showToast('Canvas saved');
+          }
+          try {
+            document.dispatchEvent(new CustomEvent('sempkm:canvas-saved', {
+              detail: { sessionId: state.currentSessionId, revision: state.revision },
+            }));
+          } catch (_) {}
+          return true;
+        } catch (err) {
+          if (err && (err.status === 409 || (err.response && err.response.status === 409))) {
+            var thrownConflictMsg = 'Canvas modified in another tab (revision conflict). Reload canvas before saving.';
+            if (err.body && typeof err.body === 'string') {
+              try {
+                var parsedBody = JSON.parse(err.body);
+                if (parsedBody && parsedBody.detail) thrownConflictMsg = String(parsedBody.detail);
+              } catch (_) {}
+            }
+            applyConflictState(thrownConflictMsg);
+            return false;
+          }
+          state.saveStatus = 'error';
+          updateAutoSavePill(state, 'error');
+          setStatus('Save failed', true);
+          if (!options.silent && root.SemPKM && root.SemPKM.showToast) {
+            root.SemPKM.showToast('Canvas save failed');
+          }
           return false;
+        } finally {
+          state.isSaving = false;
+          state._inFlightSavePromise = null;
+          if (state._pendingAutoSave && state.saveStatus !== 'conflict') {
+            state._pendingAutoSave = false;
+            stateMod.scheduleAutoSave(state, saveCanvas, updateAutoSavePill);
+          }
         }
-        state.saveStatus = 'error';
-        updateAutoSavePill(state, 'error');
-        setStatus('Save failed', true);
-        if (!options.silent && root.SemPKM && root.SemPKM.showToast) {
-          root.SemPKM.showToast('Canvas save failed');
-        }
-        return false;
-      } finally {
-        state.isSaving = false;
-      }
+      })();
+      state._inFlightSavePromise = runSave;
+      return runSave;
     }
 
     async function loadCanvas(silent) {
@@ -5524,6 +5778,10 @@
             || (Array.isArray(data.document.frames) && data.document.frames.length > 0);
           if (hasContent) {
             importState(data.document);
+            var saLoad = getSourcesAiMod();
+            if (saLoad && typeof saLoad.fetchNudges === 'function') {
+              saLoad.fetchNudges(state, buildSourcesAiCtx());
+            }
             if (!silent) {
               setStatus('Loaded ' + (data.updated_at || ''));
               if (root.SemPKM && root.SemPKM.showToast) root.SemPKM.showToast('Canvas loaded');
@@ -5783,6 +6041,14 @@
 
       var text = cd && typeof cd.getData === 'function' ? cd.getData('text/plain') : '';
       event.preventDefault();
+      // Detect multi-line indented Markdown outline (e.g. "- Root\n  - Child") -> Outline-to-Tree
+      var fModPaste = getFormalizeMod();
+      if (fModPaste && typeof fModPaste.importOutlineToTree === 'function'
+        && /\n\s+(?:[-*+]|\d+[.)])\s+\S/.test(text || '')
+        && /^\s*(?:[-*+]|\d+[.)]|#{1,6})\s+\S/.test((text || '').trim())) {
+        fModPaste.importOutlineToTree(state, text, { originX: wp.x, originY: wp.y }, buildFormalizeCtx());
+        return;
+      }
       craftMod.pasteFromClipboard(state, stateMod, buildCraftCtx(), { text: text, worldPos: wp });
     }
 
@@ -5921,6 +6187,9 @@
       state.svgWorldG = null;
       state.svgPreviewG = null;
       state.svgGuidesG = null;
+      state.inkLayer = null;
+      state.inkWorldG = null;
+      state.macroClustersLayer = null;
     }
 
     // Boot instance
@@ -5949,14 +6218,29 @@
     if (bootLensMod && typeof bootLensMod.ensureLensToolbarControls === 'function') {
       bootLensMod.ensureLensToolbarControls(state, buildLensCtx());
     }
+    var bootFormalizeMod = getFormalizeMod();
+    if (bootFormalizeMod && typeof bootFormalizeMod.ensureFormalizeToolbarControls === 'function') {
+      bootFormalizeMod.ensureFormalizeToolbarControls(state, buildFormalizeCtx());
+    }
+    var bootSourcesAiMod = getSourcesAiMod();
+    if (bootSourcesAiMod && typeof bootSourcesAiMod.ensureSourcesAiToolbarControls === 'function') {
+      bootSourcesAiMod.ensureSourcesAiToolbarControls(state, buildSourcesAiCtx());
+    }
+
+    // Read-only embed mode: disable canvas editing mutations while keeping pan/zoom/trails/fit interactive
+    if (state.embedMode === 'readonly' && rootEl.setAttribute) {
+      rootEl.setAttribute('data-readonly', 'true');
+    }
 
     // Render any toolbar Lucide icons cleanly
     if (typeof window !== 'undefined' && window.lucide && typeof window.lucide.createIcons === 'function') {
       try { window.lucide.createIcons({ root: hostEl }); } catch (_) {}
     }
 
-    // Load sessions (skips silently in offline/unit-test environments)
-    loadSessionList();
+    // Load sessions (skips silently in offline/unit-test environments unless non-embed)
+    if (!(props && props.initialDocument)) {
+      loadSessionList();
+    }
 
     var instance = {
       state: state,
@@ -6121,6 +6405,177 @@
         notifyActive();
         var lm = getLensMod();
         return (lm && typeof lm.autoLayoutSubgraph === 'function') ? lm.autoLayoutSubgraph(state, opts, buildLensCtx()) : null;
+      },
+      // NG-4 Formalize & Narrate (Pillars D & E)
+      toggleStructureLens: function (enabled) {
+        notifyActive();
+        var fm = getFormalizeMod();
+        return (fm && typeof fm.toggleStructureLens === 'function') ? fm.toggleStructureLens(state, enabled, buildFormalizeCtx()) : Promise.resolve([]);
+      },
+      acceptStructureCandidate: function (candidateId, action) {
+        notifyActive();
+        var fm = getFormalizeMod();
+        return (fm && typeof fm.acceptStructureCandidate === 'function') ? fm.acceptStructureCandidate(state, candidateId, action, buildFormalizeCtx()) : Promise.resolve(null);
+      },
+      confirmTentativeAssert: function (nodeId) {
+        notifyActive();
+        var fm = getFormalizeMod();
+        return (fm && typeof fm.confirmTentativeAssert === 'function') ? fm.confirmTentativeAssert(state, nodeId, buildFormalizeCtx()) : Promise.resolve(false);
+      },
+      batchPromote: function (opts) {
+        notifyActive();
+        var fm = getFormalizeMod();
+        return (fm && typeof fm.batchPromote === 'function') ? fm.batchPromote(state, opts, buildFormalizeCtx()) : Promise.resolve(null);
+      },
+      extractPropertyToChip: function (opts) {
+        notifyActive();
+        var fm = getFormalizeMod();
+        return (fm && typeof fm.extractPropertyToChip === 'function') ? fm.extractPropertyToChip(state, opts, buildFormalizeCtx()) : Promise.resolve(null);
+      },
+      openFormalizePanel: function (tab) {
+        notifyActive();
+        var fm = getFormalizeMod();
+        var anchor = state.hostEl ? state.hostEl.querySelector('[data-role="canvas-formalize-menu"]') : null;
+        return (fm && typeof fm.openFormalizePanel === 'function') ? fm.openFormalizePanel(state, anchor || state.viewport, buildFormalizeCtx(), tab) : null;
+      },
+      createDiscourseCanvas: function (opts) {
+        notifyActive();
+        var fm = getFormalizeMod();
+        return (fm && typeof fm.createDiscourseCanvas === 'function') ? fm.createDiscourseCanvas(opts, buildFormalizeCtx()) : Promise.resolve(null);
+      },
+      playTrail: function (trailId, startIndex) {
+        notifyActive();
+        var fm = getFormalizeMod();
+        return (fm && typeof fm.playTrail === 'function') ? fm.playTrail(state, trailId, startIndex, buildFormalizeCtx()) : false;
+      },
+      playFirstTrail: function () {
+        notifyActive();
+        var fm = getFormalizeMod();
+        var first = (Array.isArray(state.trails) && state.trails[0]) ? state.trails[0].id : null;
+        return (fm && first && typeof fm.playTrail === 'function') ? fm.playTrail(state, first, 0, buildFormalizeCtx()) : false;
+      },
+      stepTrail: function (delta) {
+        notifyActive();
+        var fm = getFormalizeMod();
+        return (fm && typeof fm.stepTrail === 'function') ? fm.stepTrail(state, delta, buildFormalizeCtx()) : false;
+      },
+      stopTrailPlayer: function () {
+        notifyActive();
+        var fm = getFormalizeMod();
+        return (fm && typeof fm.stopTrailPlayer === 'function') ? fm.stopTrailPlayer(state, buildFormalizeCtx()) : false;
+      },
+      saveTrail: function (trailPayload) {
+        notifyActive();
+        var fm = getFormalizeMod();
+        return (fm && typeof fm.saveTrail === 'function') ? fm.saveTrail(state, trailPayload, buildFormalizeCtx()) : Promise.resolve([]);
+      },
+      linearizeToMarkdown: function (opts) {
+        notifyActive();
+        var fm = getFormalizeMod();
+        return (fm && typeof fm.linearizeToMarkdown === 'function') ? fm.linearizeToMarkdown(state, opts) : Promise.resolve(null);
+      },
+      importOutlineToTree: function (markdown, opts) {
+        notifyActive();
+        var fm = getFormalizeMod();
+        return (fm && typeof fm.importOutlineToTree === 'function') ? fm.importOutlineToTree(state, markdown, opts, buildFormalizeCtx()) : Promise.resolve(null);
+      },
+      createSnapshot: function (name) {
+        notifyActive();
+        var fm = getFormalizeMod();
+        return (fm && typeof fm.createSnapshot === 'function') ? fm.createSnapshot(state, name) : Promise.resolve(null);
+      },
+      restoreSnapshot: function (snapId) {
+        notifyActive();
+        var fm = getFormalizeMod();
+        return (fm && typeof fm.restoreSnapshot === 'function') ? fm.restoreSnapshot(state, snapId, buildFormalizeCtx()) : Promise.resolve(null);
+      },
+      toggleSinceLastVisit: function (enabled) {
+        notifyActive();
+        var fm = getFormalizeMod();
+        return (fm && typeof fm.toggleSinceLastVisit === 'function') ? fm.toggleSinceLastVisit(state, enabled, buildFormalizeCtx()) : Promise.resolve(null);
+      },
+      focusDeepLinkTarget: function (target) {
+        notifyActive();
+        var fm = getFormalizeMod();
+        return (fm && typeof fm.focusDeepLinkTarget === 'function') ? fm.focusDeepLinkTarget(state, target, buildFormalizeCtx()) : false;
+      },
+      // NG-5 Pillar F & Later (Sources, Tentative AI, Lens Frames, Nudges, Diagrams, Macro Clusters, Timeline, Ink)
+      openSourceExcerpts: function () {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        var anchor = state.hostEl ? state.hostEl.querySelector('[data-role="canvas-sources-btn"]') : null;
+        return (sm && typeof sm.openSourceExcerptPicker === 'function') ? sm.openSourceExcerptPicker(state, anchor || state.viewport, buildSourcesAiCtx()) : null;
+      },
+      placeSourceExcerpt: function (excerpt, opts) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.placeSourceExcerpt === 'function') ? sm.placeSourceExcerpt(state, excerpt, opts, buildSourcesAiCtx()) : null;
+      },
+      narrowToSection: function (nodeId, heading) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.narrowCardToSection === 'function') ? sm.narrowCardToSection(state, nodeId, heading, buildSourcesAiCtx()) : Promise.resolve(null);
+      },
+      acceptTentativeBatch: function (batchIdOrNodeId) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.acceptTentativeBatch === 'function') ? sm.acceptTentativeBatch(state, batchIdOrNodeId, buildSourcesAiCtx()) : 0;
+      },
+      dismissTentativeBatch: function (batchIdOrNodeId) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.dismissTentativeBatch === 'function') ? sm.dismissTentativeBatch(state, batchIdOrNodeId, buildSourcesAiCtx()) : 0;
+      },
+      runLensFrame: function (opts) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.runLensFrame === 'function') ? sm.runLensFrame(state, opts, buildSourcesAiCtx()) : Promise.resolve(null);
+      },
+      fetchNudges: function () {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.fetchNudges === 'function') ? sm.fetchNudges(state, buildSourcesAiCtx()) : Promise.resolve([]);
+      },
+      dismissNudge: function (nudgeId) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.dismissNudge === 'function') ? sm.dismissNudge(state, nudgeId, buildSourcesAiCtx()) : false;
+      },
+      generateDiagram: function (opts) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.generateDiagram === 'function') ? sm.generateDiagram(state, opts, buildSourcesAiCtx()) : Promise.resolve(null);
+      },
+      toggleMacroClusters: function (forceVal) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.toggleMacroClusters === 'function') ? sm.toggleMacroClusters(state, forceVal, buildSourcesAiCtx()) : false;
+      },
+      stepDownMacroCluster: function (clusterKey) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.stepDownMacroCluster === 'function') ? sm.stepDownMacroCluster(state, clusterKey, buildSourcesAiCtx()) : false;
+      },
+      openTimelineScrubber: function () {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        var anchor = state.hostEl ? state.hostEl.querySelector('[data-role="canvas-timeline-btn"]') : null;
+        return (sm && typeof sm.openTimelineScrubber === 'function') ? sm.openTimelineScrubber(state, anchor || state.viewport, buildSourcesAiCtx()) : null;
+      },
+      toggleInkMode: function (enabled) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.toggleInkMode === 'function') ? sm.toggleInkMode(state, enabled, buildSourcesAiCtx()) : false;
+      },
+      setInkTool: function (tool) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        if (sm && typeof sm.setInkTool === 'function') sm.setInkTool(state, tool, buildSourcesAiCtx());
+      },
+      addInkStroke: function (stroke) {
+        notifyActive();
+        var sm = getSourcesAiMod();
+        return (sm && typeof sm.addInkStroke === 'function') ? sm.addInkStroke(state, stroke, buildSourcesAiCtx()) : null;
       },
       destroy: destroy,
       unmount: destroy,

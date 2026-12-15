@@ -1,0 +1,387 @@
+{
+  "@context": {
+    "owl": "http://www.w3.org/2002/07/owl#",
+    "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dcterms": "http://purl.org/dc/terms/",
+    "gist": "https://w3id.org/semanticarts/ns/ontology/gist/",
+    "schema": "https://schema.org/",
+    "skos": "http://www.w3.org/2004/02/skos/core#",
+    "pf": "urn:sempkm:model:personal-finance:"
+  },
+  "@graph": [
+    {
+      "@id": "pf:ontology",
+      "@type": "owl:Ontology",
+      "rdfs:label": "Personal Finance Ontology",
+      "dcterms:description": "GIST and REA/READY-grounded personal finance ontology covering financial accounts (Resources), transactions (Events), categories (Taxonomies), budgets, financial goals, and recurring rules (Commitments)."
+    },
+
+    {
+      "@id": "pf:Account",
+      "@type": "owl:Class",
+      "rdfs:label": "Account",
+      "rdfs:comment": "A financial account or balance-bearing resource (checking, savings, credit card, investment, loan, or cash), grounded in gist:FinancialAgreement and aligned with schema:BankAccount.",
+      "rdfs:subClassOf": { "@id": "gist:FinancialAgreement" },
+      "skos:closeMatch": { "@id": "schema:BankAccount" }
+    },
+    {
+      "@id": "pf:Transaction",
+      "@type": "owl:Class",
+      "rdfs:label": "Transaction",
+      "rdfs:comment": "An economic exchange event (income, expense, or transfer) following the REA Event and EREN thematic-role pattern, grounded in gist:Event.",
+      "rdfs:subClassOf": { "@id": "gist:Event" }
+    },
+    {
+      "@id": "pf:Category",
+      "@type": "owl:Class",
+      "rdfs:label": "Category",
+      "rdfs:comment": "A hierarchical classification category for expenses, income, transfers, or savings, grounded in gist:Category.",
+      "rdfs:subClassOf": { "@id": "gist:Category" }
+    },
+    {
+      "@id": "pf:Budget",
+      "@type": "owl:Class",
+      "rdfs:label": "Budget",
+      "rdfs:comment": "A forward-looking spending commitment for a category and period (READY commitment-fulfillment pattern), grounded in gist:Commitment.",
+      "rdfs:subClassOf": { "@id": "gist:Commitment" }
+    },
+    {
+      "@id": "pf:Goal",
+      "@type": "owl:Class",
+      "rdfs:label": "Goal",
+      "rdfs:comment": "A financial target such as an emergency fund, debt payoff, or investment milestone, grounded in gist:Goal.",
+      "rdfs:subClassOf": { "@id": "gist:Goal" }
+    },
+    {
+      "@id": "pf:RecurringRule",
+      "@type": "owl:Class",
+      "rdfs:label": "Recurring Rule",
+      "rdfs:comment": "A recurring financial obligation or expected income schedule (subscriptions, rent, salary deposits) following the READY commitment pattern.",
+      "rdfs:subClassOf": { "@id": "gist:Commitment" }
+    },
+
+    {
+      "@id": "pf:accountName",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Account Name",
+      "rdfs:domain": { "@id": "pf:Account" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "pf:accountType",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Account Type",
+      "rdfs:domain": { "@id": "pf:Account" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "pf:institution",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Institution",
+      "rdfs:domain": { "@id": "pf:Account" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "pf:balance",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Balance",
+      "rdfs:domain": { "@id": "pf:Account" },
+      "rdfs:range": { "@id": "xsd:decimal" }
+    },
+    {
+      "@id": "pf:currency",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Currency",
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "pf:accountStatus",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Account Status",
+      "rdfs:domain": { "@id": "pf:Account" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "pf:interestRate",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Interest Rate (%)",
+      "rdfs:domain": { "@id": "pf:Account" },
+      "rdfs:range": { "@id": "xsd:decimal" }
+    },
+
+    {
+      "@id": "pf:description",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Description",
+      "rdfs:domain": { "@id": "pf:Transaction" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "pf:transactionType",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Transaction Type",
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "pf:amount",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Amount",
+      "rdfs:domain": { "@id": "pf:Transaction" },
+      "rdfs:range": { "@id": "xsd:decimal" }
+    },
+    {
+      "@id": "pf:transactionDate",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Transaction Date",
+      "rdfs:domain": { "@id": "pf:Transaction" },
+      "rdfs:range": { "@id": "xsd:date" }
+    },
+    {
+      "@id": "pf:counterparty",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Counterparty",
+      "rdfs:comment": "REA Agent / merchant or payer involved in the transaction",
+      "rdfs:domain": { "@id": "pf:Transaction" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "pf:paymentMethod",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Payment Method",
+      "rdfs:comment": "EREN manner thematic role (card, ach, wire, cash, check)",
+      "rdfs:domain": { "@id": "pf:Transaction" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+
+    {
+      "@id": "pf:categoryName",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Category Name",
+      "rdfs:domain": { "@id": "pf:Category" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "pf:categoryKind",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Category Kind",
+      "rdfs:domain": { "@id": "pf:Category" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "pf:taxDeductible",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Tax Deductible",
+      "rdfs:domain": { "@id": "pf:Category" },
+      "rdfs:range": { "@id": "xsd:boolean" }
+    },
+
+    {
+      "@id": "pf:budgetName",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Budget Name",
+      "rdfs:domain": { "@id": "pf:Budget" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "pf:period",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Budget Period",
+      "rdfs:domain": { "@id": "pf:Budget" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "pf:allocatedAmount",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Allocated Amount",
+      "rdfs:domain": { "@id": "pf:Budget" },
+      "rdfs:range": { "@id": "xsd:decimal" }
+    },
+    {
+      "@id": "pf:actualAmount",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Actual Amount",
+      "rdfs:domain": { "@id": "pf:Budget" },
+      "rdfs:range": { "@id": "xsd:decimal" }
+    },
+    {
+      "@id": "pf:budgetStatus",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Budget Status",
+      "rdfs:domain": { "@id": "pf:Budget" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "pf:startDate",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Start Date",
+      "rdfs:domain": { "@id": "pf:Budget" },
+      "rdfs:range": { "@id": "xsd:date" }
+    },
+    {
+      "@id": "pf:endDate",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "End Date",
+      "rdfs:domain": { "@id": "pf:Budget" },
+      "rdfs:range": { "@id": "xsd:date" }
+    },
+
+    {
+      "@id": "pf:goalName",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Goal Name",
+      "rdfs:domain": { "@id": "pf:Goal" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "pf:goalType",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Goal Type",
+      "rdfs:domain": { "@id": "pf:Goal" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "pf:targetAmount",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Target Amount",
+      "rdfs:domain": { "@id": "pf:Goal" },
+      "rdfs:range": { "@id": "xsd:decimal" }
+    },
+    {
+      "@id": "pf:currentAmount",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Current Amount",
+      "rdfs:domain": { "@id": "pf:Goal" },
+      "rdfs:range": { "@id": "xsd:decimal" }
+    },
+    {
+      "@id": "pf:targetDate",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Target Date",
+      "rdfs:domain": { "@id": "pf:Goal" },
+      "rdfs:range": { "@id": "xsd:date" }
+    },
+    {
+      "@id": "pf:goalStatus",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Goal Status",
+      "rdfs:domain": { "@id": "pf:Goal" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+
+    {
+      "@id": "pf:ruleName",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Rule Name",
+      "rdfs:domain": { "@id": "pf:RecurringRule" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "pf:frequency",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Frequency",
+      "rdfs:domain": { "@id": "pf:RecurringRule" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "pf:expectedAmount",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Expected Amount",
+      "rdfs:domain": { "@id": "pf:RecurringRule" },
+      "rdfs:range": { "@id": "xsd:decimal" }
+    },
+    {
+      "@id": "pf:nextDueDate",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Next Due Date",
+      "rdfs:domain": { "@id": "pf:RecurringRule" },
+      "rdfs:range": { "@id": "xsd:date" }
+    },
+    {
+      "@id": "pf:autoPay",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Auto-Pay",
+      "rdfs:domain": { "@id": "pf:RecurringRule" },
+      "rdfs:range": { "@id": "xsd:boolean" }
+    },
+    {
+      "@id": "pf:ruleStatus",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Rule Status",
+      "rdfs:domain": { "@id": "pf:RecurringRule" },
+      "rdfs:range": { "@id": "xsd:string" }
+    },
+
+    {
+      "@id": "pf:fromAccount",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "From Account",
+      "rdfs:domain": { "@id": "pf:Transaction" },
+      "rdfs:range": { "@id": "pf:Account" }
+    },
+    {
+      "@id": "pf:toAccount",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "To Account",
+      "rdfs:domain": { "@id": "pf:Transaction" },
+      "rdfs:range": { "@id": "pf:Account" }
+    },
+    {
+      "@id": "pf:hasCategory",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Category",
+      "rdfs:domain": { "@id": "pf:Transaction" },
+      "rdfs:range": { "@id": "pf:Category" }
+    },
+    {
+      "@id": "pf:fulfillsBudget",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Fulfills Budget",
+      "rdfs:domain": { "@id": "pf:Transaction" },
+      "rdfs:range": { "@id": "pf:Budget" }
+    },
+    {
+      "@id": "pf:contributesToGoal",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Contributes To Goal",
+      "rdfs:domain": { "@id": "pf:Transaction" },
+      "rdfs:range": { "@id": "pf:Goal" }
+    },
+    {
+      "@id": "pf:parentCategory",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Parent Category",
+      "rdfs:domain": { "@id": "pf:Category" },
+      "rdfs:range": { "@id": "pf:Category" }
+    },
+    {
+      "@id": "pf:forCategory",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "For Category",
+      "rdfs:domain": { "@id": "pf:Budget" },
+      "rdfs:range": { "@id": "pf:Category" }
+    },
+    {
+      "@id": "pf:linkedAccount",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Linked Account",
+      "rdfs:domain": { "@id": "pf:Goal" },
+      "rdfs:range": { "@id": "pf:Account" }
+    },
+    {
+      "@id": "pf:ruleAccount",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Account",
+      "rdfs:domain": { "@id": "pf:RecurringRule" },
+      "rdfs:range": { "@id": "pf:Account" }
+    },
+    {
+      "@id": "pf:ruleCategory",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Category",
+      "rdfs:domain": { "@id": "pf:RecurringRule" },
+      "rdfs:range": { "@id": "pf:Category" }
+    }
+  ]
+}

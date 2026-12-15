@@ -58,6 +58,9 @@
 
     if (state) {
       state.lod = tier;
+      if (scale >= 0.35 && state.macroClusterForce !== true && state.macroClusterExpandedTypes && typeof state.macroClusterExpandedTypes.clear === 'function') {
+        state.macroClusterExpandedTypes.clear();
+      }
     }
 
     if (rootEl) {
@@ -88,6 +91,16 @@
         if (typeof btn.setAttribute === 'function') {
           btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
         }
+      }
+    }
+
+    var srcAiMod = root.SemPKMCanvasSourcesAi
+      || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.sourcesAi)
+      || null;
+    if (srcAiMod && typeof srcAiMod.renderMacroClustersOverlay === 'function') {
+      srcAiMod.renderMacroClustersOverlay(state, state._sourcesAiCtx || null);
+      if (typeof srcAiMod.syncSourcesAiToolbarStates === 'function') {
+        srcAiMod.syncSourcesAiToolbarStates(state);
       }
     }
 

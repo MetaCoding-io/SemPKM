@@ -1,0 +1,333 @@
+{% extends "base.html" %}
+
+{% block title %}SemPKM - Draft from Graph{% endblock %}
+
+{% block page_css %}
+<link rel="stylesheet" href="{{ 'research-workflow.css' | asset_url }}">
+{% endblock page_css %}
+
+{% block content %}
+<div class="res-v3-shell" data-testid="draft-from-graph-page">
+  <header class="res-v3-header">
+    <div class="res-v3-title-group">
+      <div class="res-v3-nav-pills">
+        <a href="/browser/research/literature-matrix" class="res-v3-nav-pill" data-testid="nav-literature-matrix">
+          <i data-lucide="table-2"></i>
+          <span>Literature Matrix</span>
+        </a>
+        <a href="/browser/research/citation-network" class="res-v3-nav-pill" data-testid="nav-citation-network">
+          <i data-lucide="git-fork"></i>
+          <span>Citation Network</span>
+        </a>
+        <a href="/browser/research/draft-from-graph" class="res-v3-nav-pill is-active" data-testid="nav-draft-from-graph">
+          <i data-lucide="file-pen-line"></i>
+          <span>Draft from Graph</span>
+        </a>
+        <a href="/browser/" class="res-v3-nav-pill" data-testid="nav-back-workspace">
+          <i data-lucide="arrow-left"></i>
+          <span>Workspace</span>
+        </a>
+      </div>
+      <h1 class="res-v3-heading">Draft from Knowledge Graph</h1>
+      <p class="res-v3-subtitle">
+        Synthesize a structured academic outline and full draft with inline citations and bibliography in Markdown, LaTeX, or Quarto.
+      </p>
+    </div>
+  </header>
+
+  <div class="res-v3-draft-layout">
+    <section class="res-v3-draft-config" aria-label="Draft synthesis configuration">
+      <form class="res-v3-draft-form"
+            method="post"
+            action="/browser/research/draft-from-graph"
+            hx-post="/browser/research/draft-from-graph"
+            hx-target="#draft-output-region"
+            hx-swap="innerHTML"
+            data-testid="draft-from-graph-form">
+        <div class="res-field">
+          <label for="draft-question" class="res-field-label">Research Question</label>
+          <select id="draft-question"
+                  name="question_iri"
+                  class="sempkm-dialog-input"
+                  data-testid="draft-question-select">
+            <option value="">All Questions &amp; Claims</option>
+            {% for q in questions %}
+            <option value="{{ q.iri }}"{% if selected_question_iri == q.iri %} selected{% endif %}>{{ q.question }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="res-field">
+          <label for="draft-format" class="res-field-label">Output Format</label>
+          <select id="draft-format"
+                  name="format"
+                  class="sempkm-dialog-input"
+                  data-testid="draft-format-select">
+            <option value="markdown" selected>Markdown (.md)</option>
+            <option value="latex">LaTeX (.tex)</option>
+            <option value="quarto">Quarto (.qmd)</option>
+          </select>
+        </div>
+
+        <div class="res-field">
+          <label for="draft-title" class="res-field-label">Custom Title (optional)</label>
+          <input type="text"
+                 id="draft-title"
+                 name="title"
+                 class="sempkm-dialog-input"
+                 data-testid="draft-title-input"
+                 placeholder="Leave blank to derive from Research Question">
+        </div>
+
+        <div class="res-field">
+          <label for="draft-author" class="res-field-label">Author</label>
+          <input type="text"
+                 id="draft-author"
+                 name="author"
+                 class="sempkm-dialog-input"
+                 data-testid="draft-author-input"
+                 value="{{ user.email if user else 'SemPKM Researcher' }}">
+        </div>
+
+        {% if claims %}
+        <div class="res-field">
+          <span class="res-field-label">Filter Claims (optional — defaults to all linked claims)</span>
+          <div class="res-v3-checklist">
+            {% for c in claims %}
+            <label class="res-v3-check-item">
+              <input type="checkbox" name="claim_iris" value="{{ c.iri }}" data-testid="draft-claim-checkbox">
+              <span>{{ c.statement | truncate(95, true, '…') }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+
+        <label class="res-v3-checkbox-label">
+          <input type="checkbox" name="save_as_object" value="true" data-testid="draft-save-checkbox">
+          <span>Save generated draft as a Note object in workspace</span>
+        </label>
+
+        <div class="res-v3-form-actions">
+          <button type="submit" class="btn btn-primary btn-sm" data-testid="draft-generate-btn">
+            <i data-lucide="sparkles"></i>
+            <span>Synthesize Draft</span>
+          </button>
+          <button type="submit"
+                  name="download"
+                  value="true"
+                  formaction="/browser/research/draft-from-graph"
+                  class="btn btn-secondary btn-sm"
+                  data-testid="draft-download-btn">
+            <i data-lucide="download"></i>
+            <span>Download File</span>
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <section class="res-v3-draft-preview" id="draft-output-region" data-testid="draft-output-region" aria-label="Synthesized draft preview">
+      {% block draft_output %}
+      {% if draft %}
+      <div class="res-v3-draft-result" data-testid="draft-result">
+        <div class="res-v3-draft-result-head">
+          <div>
+            <span class="research-pill research-pill--type">{{ draft.format | upper }}</span>
+            <span class="research-pill">{{ draft.citations | length }} citation(s)</span>
+            {% if saved_iri %}
+            <span class="res-v3-ok-badge" data-testid="draft-saved-badge">Saved as {{ saved_iri }}</span>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="res-v3-outline-box">
+          <h2 class="research-section-heading">Synthesized Outline</h2>
+          <ul class="res-v3-outline-list" data-testid="draft-outline-list">
+            {% for sec in draft.outline %}
+            <li><strong>{{ sec.heading }}</strong> — <span class="res-v3-meta-line">{{ sec.summary }}</span></li>
+            {% endfor %}
+          </ul>
+        </div>
+
+        <div class="res-v3-code-box">
+          <h2 class="research-section-heading">Generated Document</h2>
+          <pre class="res-v3-pre" data-testid="draft-generated-content">{{ draft.content }}</pre>
+        </div>
+      </div>
+      {% else %}
+      <div class="research-empty-claims" data-testid="draft-empty-state">
+        <p>Choose a Research Question and output format, then click <strong>Synthesize Draft</strong> to generate an outline, body with inline citations, and bibliography.</p>
+      </div>
+      {% endif %}
+      {% endblock draft_output %}
+    </section>
+  </div>
+</div>
+
+<style>
+.res-v3-shell {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 24px 28px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  color: var(--color-text);
+}
+.res-v3-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.res-v3-nav-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.res-v3-nav-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.res-v3-nav-pill.is-active {
+  background: var(--color-accent-subtle);
+  border-color: var(--color-accent-border);
+  color: var(--color-accent);
+}
+.res-v3-nav-pill svg,
+.res-v3-form-actions .btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+.res-v3-heading {
+  margin: 0 0 4px;
+  font-size: 1.5rem;
+}
+.res-v3-subtitle {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+}
+.res-v3-draft-layout {
+  display: grid;
+  grid-template-columns: minmax(300px, 400px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .res-v3-draft-layout {
+    grid-template-columns: 1fr;
+  }
+}
+.res-v3-draft-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.res-v3-checklist {
+  max-height: 180px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-raised);
+}
+.res-v3-check-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.res-v3-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.83rem;
+  cursor: pointer;
+}
+.res-v3-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.res-v3-draft-preview {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  padding: 16px;
+  min-height: 360px;
+}
+.res-v3-draft-result {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.res-v3-draft-result-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.res-v3-outline-box {
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-raised);
+}
+.res-v3-outline-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.84rem;
+}
+.res-v3-pre {
+  margin: 0;
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-recessed);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-x: auto;
+  max-height: 520px;
+}
+.res-v3-meta-line {
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+.res-v3-ok-badge {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-success-border);
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+</style>
+{% endblock content %}

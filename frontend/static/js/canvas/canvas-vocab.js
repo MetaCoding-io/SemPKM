@@ -1100,6 +1100,23 @@
       if (ny + sz.h > maxY) maxY = ny + sz.h;
     }
 
+    var inkStrokes = (state && Array.isArray(state.inkStrokes)) ? state.inkStrokes : [];
+    for (var si = 0; si < inkStrokes.length; si++) {
+      var st = inkStrokes[si];
+      if (!st || !Array.isArray(st.points)) continue;
+      for (var spi = 0; spi < st.points.length; spi++) {
+        var pt = st.points[spi];
+        if (!pt || typeof pt !== 'object') continue;
+        var px = Number(pt.x);
+        var py = Number(pt.y);
+        if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
+        if (px < minX) minX = px;
+        if (py < minY) minY = py;
+        if (px > maxX) maxX = px;
+        if (py > maxY) maxY = py;
+      }
+    }
+
     if (!isFinite(minX)) {
       minX = 0; minY = 0; maxX = 800; maxY = 500;
     }
@@ -1217,6 +1234,42 @@
       }
 
       parts.push('</g>');
+    }
+
+    // 4. Desktop Ink Annotation Layer
+    var srcAiMod = root.SemPKMCanvasSourcesAi
+      || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.sourcesAi)
+      || null;
+    if (srcAiMod && typeof srcAiMod.buildInkSvgExportMarkup === 'function') {
+      parts.push(srcAiMod.buildInkSvgExportMarkup(state));
+    } else if (Array.isArray(state.inkStrokes) && state.inkStrokes.length > 0) {
+      var inkParts = [];
+      for (var isIdx = 0; isIdx < state.inkStrokes.length; isIdx++) {
+        var ist = state.inkStrokes[isIdx];
+        if (!ist || !Array.isArray(ist.points) || ist.points.length === 0) continue;
+        var dParts = [];
+        for (var ipi = 0; ipi < ist.points.length; ipi++) {
+          var ipt = ist.points[ipi];
+          if (!ipt || typeof ipt !== 'object') continue;
+          var ix = Number(ipt.x);
+          var iy = Number(ipt.y);
+          if (!Number.isFinite(ix) || !Number.isFinite(iy)) continue;
+          dParts.push((dParts.length === 0 ? 'M ' : 'L ') + (Math.round(ix * 10) / 10) + ' ' + (Math.round(iy * 10) / 10));
+        }
+        if (dParts.length === 0) continue;
+        var rawW = Number(ist.width);
+        var safeW = Number.isFinite(rawW) && rawW > 0 ? Math.min(80, rawW) : (ist.tool === 'highlighter' ? 14 : 2.5);
+        var rawOp = Number(ist.opacity);
+        var safeOp = Number.isFinite(rawOp) && rawOp >= 0 && rawOp <= 1 ? rawOp : (ist.tool === 'highlighter' ? 0.38 : 0.92);
+        inkParts.push(
+          '<path d="', escapeHtml(dParts.join(' ')), '" fill="none" stroke="', escapeHtml(String(ist.color || '#0d9488')),
+          '" stroke-width="', safeW, '" stroke-opacity="', safeOp,
+          '" stroke-linecap="round" stroke-linejoin="round"></path>'
+        );
+      }
+      if (inkParts.length > 0) {
+        parts.push('<g class="spatial-export-ink">' + inkParts.join('') + '</g>');
+      }
     }
 
     parts.push('</svg>');

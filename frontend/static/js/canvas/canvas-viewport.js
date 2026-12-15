@@ -58,8 +58,16 @@
     if (state.framesLayer) state.framesLayer.style.transform = t;
     if (state.layer) state.layer.style.transform = t;
     if (state.embedLayer) state.embedLayer.style.transform = t;
+    if (state.structureLayer) state.structureLayer.style.transform = t;
+    if (state.macroClustersLayer) state.macroClustersLayer.style.transform = t;
     if (state.svgWorldG) {
       state.svgWorldG.setAttribute(
+        'transform',
+        'translate(' + state.translateX + ' ' + state.translateY + ') scale(' + state.scale + ')'
+      );
+    }
+    if (state.inkWorldG) {
+      state.inkWorldG.setAttribute(
         'transform',
         'translate(' + state.translateX + ' ' + state.translateY + ') scale(' + state.scale + ')'
       );

@@ -32,10 +32,13 @@ _CLOSE_TAG_LEN = len(_CLOSE_TAG)
 _SAFE_COLOR_RE = re.compile(r"^(#[0-9a-fA-F]{3,8}|[a-zA-Z0-9_-]{1,24})$")
 _CODE_FENCE_RE = re.compile(r"^\s*```(?:json)?\s*\n?(.*?)\n?\s*```\s*$", re.DOTALL | re.IGNORECASE)
 
-_ALLOWED_NODE_TYPES = {"mindmap", "sticky"}
-_ALLOWED_EDGE_KINDS = {"mindmap-branch", "synthesized", "context-wire"}
+_ALLOWED_NODE_TYPES = {"mindmap", "sticky", "shape", "draft"}
+_ALLOWED_EDGE_KINDS = {"mindmap-branch", "synthesized", "context-wire", "annotation"}
+_ALLOWED_FRAME_MODES = {"group", "pull", "push"}
 _MAX_SPAWN_NODES = 8
 _MAX_SPAWN_EDGES = 16
+_MAX_SPAWN_FRAMES = 4
+_MAX_ARRANGEMENTS = 12
 
 
 def format_sse(event: str, payload: dict[str, Any]) -> str:
@@ -131,10 +134,16 @@ class CanvasOpsStreamParser:
         return 0
 
 
-def sanitize_canvas_op(raw_text: str) -> dict[str, Any] | None:
+def sanitize_canvas_op(
+    raw_text: str,
+    *,
+    existing_node_ids: set[str] | None = None,
+) -> dict[str, Any] | None:
     """Parse and defensively sanitize a `<canvas_ops>` JSON block.
 
-    Returns a normalized ``spawn_cluster`` payload or ``None`` if invalid/empty.
+    Supports both ``spawn_cluster`` (backward compatible) and wider tentative
+    ``propose_ops`` referencing existing card IDs (``targetNodeIds``),
+    tentative annotation arrows, tentative frames, and selection arrangements.
     """
     if not raw_text or not isinstance(raw_text, str):
         return None
@@ -154,57 +163,78 @@ def sanitize_canvas_op(raw_text: str) -> dict[str, Any] | None:
         return None
 
     op_name = str(parsed.get("op") or "spawn_cluster").strip()
-    if op_name != "spawn_cluster":
+    if op_name not in ("spawn_cluster", "propose_ops"):
         return None
+
+    known_existing_ids: set[str] = set()
+    if existing_node_ids:
+        for eid in existing_node_ids:
+            s_eid = str(eid or "").strip()[:120]
+            if s_eid:
+                known_existing_ids.add(s_eid)
+
+    raw_target_ids = parsed.get("targetNodeIds")
+    target_node_ids: list[str] = []
+    if isinstance(raw_target_ids, list):
+        for tid in raw_target_ids[:24]:
+            s_tid = str(tid or "").strip()[:120]
+            if not s_tid or s_tid in target_node_ids:
+                continue
+            if existing_node_ids is not None and s_tid not in known_existing_ids:
+                continue
+            target_node_ids.append(s_tid)
+            known_existing_ids.add(s_tid)
 
     raw_nodes = parsed.get("nodes")
-    if not isinstance(raw_nodes, list) or not raw_nodes:
-        return None
-
     sanitized_nodes: list[dict[str, Any]] = []
     valid_temp_ids: set[str] = set()
 
-    for idx, item in enumerate(raw_nodes[:_MAX_SPAWN_NODES]):
-        if not isinstance(item, dict):
-            continue
-        temp_id = str(item.get("tempId") or f"tmp_{idx + 1}").strip()[:48]
-        if not temp_id:
-            temp_id = f"tmp_{idx + 1}"
-        if temp_id in valid_temp_ids:
-            temp_id = f"{temp_id}_{idx + 1}"
+    if isinstance(raw_nodes, list):
+        for idx, item in enumerate(raw_nodes[:_MAX_SPAWN_NODES]):
+            if not isinstance(item, dict):
+                continue
+            temp_id = str(item.get("tempId") or f"tmp_{idx + 1}").strip()[:48]
+            if not temp_id:
+                temp_id = f"tmp_{idx + 1}"
+            if temp_id in valid_temp_ids:
+                temp_id = f"{temp_id}_{idx + 1}"
 
-        node_type = str(item.get("nodeType") or "mindmap").strip().lower()
-        if node_type not in _ALLOWED_NODE_TYPES:
-            node_type = "mindmap"
+            node_type = str(item.get("nodeType") or "mindmap").strip().lower()
+            if node_type not in _ALLOWED_NODE_TYPES:
+                node_type = "mindmap"
 
-        title = str(item.get("title") or "").strip()[:120]
-        markdown = str(item.get("markdown") or "").strip()[:4000]
-        if not title and not markdown:
-            continue
-        if not title:
-            title = markdown.splitlines()[0].lstrip("#").strip()[:80] or f"Idea {idx + 1}"
+            title = str(item.get("title") or "").strip()[:120]
+            markdown = str(item.get("markdown") or "").strip()[:4000]
+            if not title and not markdown:
+                continue
+            if not title:
+                title = markdown.splitlines()[0].lstrip("#").strip()[:80] or f"Idea {idx + 1}"
 
-        suggested_rdf_type = str(item.get("suggestedRdfType") or "").strip()[:120]
-        raw_color = str(item.get("color") or "").strip()
-        if raw_color and _SAFE_COLOR_RE.match(raw_color):
-            color = raw_color
-        else:
-            color = "amber" if node_type == "sticky" else "teal"
+            suggested_rdf_type = str(item.get("suggestedRdfType") or "").strip()[:120]
+            raw_color = str(item.get("color") or "").strip()
+            if raw_color and _SAFE_COLOR_RE.match(raw_color):
+                color = raw_color
+            else:
+                color = "amber" if node_type == "sticky" else "teal"
 
-        valid_temp_ids.add(temp_id)
-        sanitized_nodes.append(
-            {
+            valid_temp_ids.add(temp_id)
+            node_out: dict[str, Any] = {
                 "tempId": temp_id,
                 "nodeType": node_type,
                 "title": title,
                 "markdown": markdown,
                 "suggestedRdfType": suggested_rdf_type,
                 "color": color,
+                "tentative": True,
+                "provenance": "ai",
             }
-        )
+            if item.get("discourseRole"):
+                node_out["discourseRole"] = str(item["discourseRole"]).strip()[:40]
+            if item.get("shape"):
+                node_out["shape"] = str(item["shape"]).strip()[:32]
+            sanitized_nodes.append(node_out)
 
-    if not sanitized_nodes:
-        return None
+    all_ref_ids = valid_temp_ids | known_existing_ids
 
     raw_edges = parsed.get("edges")
     sanitized_edges: list[dict[str, Any]] = []
@@ -212,16 +242,16 @@ def sanitize_canvas_op(raw_text: str) -> dict[str, Any] | None:
         for edge in raw_edges[:_MAX_SPAWN_EDGES]:
             if not isinstance(edge, dict):
                 continue
-            src = str(edge.get("from") or edge.get("source") or "").strip()[:48]
-            tgt = str(edge.get("to") or edge.get("target") or "").strip()[:48]
+            src = str(edge.get("from") or edge.get("source") or "").strip()[:120]
+            tgt = str(edge.get("to") or edge.get("target") or "").strip()[:120]
             if not src or not tgt or src == tgt:
                 continue
             src_lower = src.lower()
             if src_lower in ("root", "convo"):
                 src = src_lower
-            if tgt not in valid_temp_ids:
+            if tgt not in all_ref_ids:
                 continue
-            if src not in valid_temp_ids and src not in ("root", "convo"):
+            if src not in all_ref_ids and src not in ("root", "convo"):
                 continue
 
             edge_kind = str(edge.get("edgeKind") or "mindmap-branch").strip().lower()
@@ -234,26 +264,98 @@ def sanitize_canvas_op(raw_text: str) -> dict[str, Any] | None:
                     "from": src,
                     "to": tgt,
                     "edgeKind": edge_kind,
-                    "label": label or "branch",
+                    "label": label or ("related" if edge_kind == "annotation" else "branch"),
                 }
             )
 
-    return {
-        "op": "spawn_cluster",
+    raw_frames = parsed.get("frames")
+    sanitized_frames: list[dict[str, Any]] = []
+    if isinstance(raw_frames, list):
+        for idx, fr in enumerate(raw_frames[:_MAX_SPAWN_FRAMES]):
+            if not isinstance(fr, dict):
+                continue
+            fr_title = str(fr.get("title") or "").strip()[:120]
+            if not fr_title:
+                continue
+            fr_mode = str(fr.get("mode") or "group").strip().lower()
+            if fr_mode not in _ALLOWED_FRAME_MODES:
+                fr_mode = "group"
+            raw_fc = str(fr.get("color") or "").strip()
+            fr_color = raw_fc if (raw_fc and _SAFE_COLOR_RE.match(raw_fc)) else "5"
+            fr_node_ids = [
+                str(nid).strip()[:120]
+                for nid in (fr.get("nodeIds") or [])
+                if str(nid).strip()[:120] in all_ref_ids
+            ]
+            fr_obj: dict[str, Any] = {
+                "tempId": str(fr.get("tempId") or f"frame_tmp_{idx + 1}").strip()[:48],
+                "title": fr_title,
+                "mode": fr_mode,
+                "color": fr_color,
+                "nodeIds": fr_node_ids,
+                "tentative": True,
+                "provenance": "ai",
+            }
+            for coord_key in ("x", "y", "width", "height"):
+                val = fr.get(coord_key)
+                if isinstance(val, (int, float)) and not isinstance(val, bool):
+                    fr_obj[coord_key] = float(val)
+            sanitized_frames.append(fr_obj)
+
+    raw_arrangements = parsed.get("arrangements")
+    sanitized_arrangements: list[dict[str, Any]] = []
+    if isinstance(raw_arrangements, list):
+        for arr in raw_arrangements[:_MAX_ARRANGEMENTS]:
+            if not isinstance(arr, dict):
+                continue
+            nid = str(arr.get("nodeId") or "").strip()[:120]
+            if not nid or nid not in all_ref_ids:
+                continue
+            arr_obj: dict[str, Any] = {
+                "nodeId": nid,
+                "tentative": True,
+                "provenance": "ai",
+            }
+            for num_key in ("x", "y", "dx", "dy"):
+                val = arr.get(num_key)
+                if isinstance(val, (int, float)) and not isinstance(val, bool):
+                    arr_obj[num_key] = float(val)
+            if arr.get("role"):
+                arr_obj["role"] = str(arr["role"]).strip()[:40]
+            if any(k in arr_obj for k in ("x", "y", "dx", "dy")):
+                sanitized_arrangements.append(arr_obj)
+
+    if not sanitized_nodes and not sanitized_edges and not sanitized_frames and not sanitized_arrangements:
+        return None
+
+    result: dict[str, Any] = {
+        "op": op_name,
         "nodes": sanitized_nodes,
         "edges": sanitized_edges,
+        "tentative": True,
+        "provenance": "ai",
     }
+    if target_node_ids:
+        result["targetNodeIds"] = target_node_ids
+    if sanitized_frames:
+        result["frames"] = sanitized_frames
+    if sanitized_arrangements:
+        result["arrangements"] = sanitized_arrangements
+    return result
 
 
 def _summarize_wired_node_line(node: dict[str, Any]) -> str:
     """Format a compact one-line summary of a wired canvas node."""
-    title = str(node.get("title") or node.get("label") or node.get("uri") or node.get("id") or "Untitled").strip()[:100]
+    nid = str(node.get("id") or "").strip()
+    title = str(node.get("title") or node.get("label") or node.get("uri") or nid or "Untitled").strip()[:100]
     type_label = str(node.get("typeLabel") or node.get("nodeType") or "").strip()[:40]
     uri = str(node.get("uri") or "").strip()
     md_text = str(node.get("markdown") or node.get("body") or "").strip()
     snippet = " ".join(md_text.split())[:180] if md_text else ""
 
     header = f"**{title}**"
+    if nid:
+        header += f" [id:{nid}]"
     if type_label:
         header += f" ({type_label})"
     if uri:
@@ -287,13 +389,17 @@ def build_convo_system_prompt(
     if spawn_nodes:
         sections.append(
             "## Optional Spatial Canvas Card Synthesis\n"
-            "When the user's prompt benefits from spawning structured follow-up cards on the canvas, "
+            "When the user's prompt benefits from spawning or arranging tentative canvas items, "
             "append ONE valid JSON block wrapped in <canvas_ops>...</canvas_ops> at the very end of your response "
-            "(never mention the XML tag in prose). Use this exact schema:\n"
+            "(never mention the XML tag in prose). You may reference existing card IDs via `targetNodeIds`, "
+            "propose tentative `annotation` arrows, `frames`, and `arrangements`. Use this schema:\n"
             "<canvas_ops>\n"
-            '{"op": "spawn_cluster", "nodes": [{"tempId": "c1", "nodeType": "mindmap", '
+            '{"op": "spawn_cluster", "targetNodeIds": ["existing_id"], '
+            '"nodes": [{"tempId": "c1", "nodeType": "mindmap", '
             '"title": "Concise Title", "markdown": "- Bullet point", "suggestedRdfType": "Note", "color": "teal"}], '
-            '"edges": [{"from": "c1", "to": "c2", "edgeKind": "mindmap-branch", "label": "next step"}]}\n'
+            '"edges": [{"from": "c1", "to": "existing_id", "edgeKind": "annotation", "label": "informs"}], '
+            '"frames": [{"tempId": "f1", "title": "Cluster Frame", "mode": "group", "nodeIds": ["c1", "existing_id"]}], '
+            '"arrangements": [{"nodeId": "existing_id", "dx": 48, "dy": 0}]}\n'
             "</canvas_ops>"
         )
 
@@ -381,11 +487,25 @@ def build_heuristic_fallback_response(
                 "label": "action items",
             }
         ]
+        target_ids = [str(n.get("id")).strip() for n in active_nodes if n.get("id")]
+        if target_ids:
+            edges.append(
+                {
+                    "from": "synth_1",
+                    "to": target_ids[0],
+                    "edgeKind": "annotation",
+                    "label": "synthesizes",
+                }
+            )
         canvas_op = {
             "op": "spawn_cluster",
             "nodes": nodes,
             "edges": edges,
+            "tentative": True,
+            "provenance": "ai",
         }
+        if target_ids:
+            canvas_op["targetNodeIds"] = target_ids
 
     return chunks, canvas_op
 
@@ -538,9 +658,14 @@ async def stream_convo_turn(
     if trailing:
         yield format_sse("markdown_delta", {"delta": trailing})
 
+    existing_ids = {
+        str(n.get("id")).strip()
+        for n in req.wiredNodes
+        if isinstance(n, dict) and n.get("id")
+    }
     if req.spawnNodes:
         for raw_block in parser.raw_ops_blocks:
-            sanitized = sanitize_canvas_op(raw_block)
+            sanitized = sanitize_canvas_op(raw_block, existing_node_ids=existing_ids)
             if sanitized:
                 spawned_count += len(sanitized.get("nodes", []))
                 yield format_sse("canvas_op", sanitized)

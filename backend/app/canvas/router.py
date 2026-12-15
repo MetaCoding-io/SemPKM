@@ -7,11 +7,14 @@ import inspect
 import json
 import logging
 import re
+import uuid
+from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from pydantic import TypeAdapter
 from rdflib import URIRef
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,31 +31,62 @@ from app.canvas.rdf_sync import (
     SEMPKM_CANVAS_TYPE,
     delete_canvas_from_rdf,
     sync_canvas_to_rdf,
+    sync_trails_to_rdf,
+    trail_resource_iri,
 )
 from app.canvas.schemas import (
     AttachmentUploadResponse,
     BatchEdge,
     BatchEdgesRequest,
     BatchEdgesResponse,
+    BatchPromoteRequest,
+    BatchPromoteResponse,
+    BatchPromoteResultEntry,
     CanvasPutBody,
+    CanvasNudgeItem,
+    CanvasNudgesResponse,
+    CanvasOpLogEntry,
     CanvasResponse,
     CanvasShelfPayload,
+    CanvasTimelineResponse,
     ConvoTurnRequest,
+    DiscoursePresetRequest,
+    DiscoursePresetResponse,
     EvaluateRulesRequest,
     EvaluateRulesResponse,
     ExpandFacetGroup,
     ExpandFacetItem,
     ExpandFacetsResponse,
+    ExtractedPropertyChip,
+    ExtractPropertyRequest,
+    ExtractPropertyResponse,
+    GenerateDiagramRequest,
+    GenerateDiagramResponse,
+    GraphDiffCommitRequest,
+    GraphDiffCommitResponse,
+    GraphDiffItem,
+    GraphDiffRequest,
+    GraphDiffResponse,
     InboundCountResponse,
     InboundSampleSource,
     JsonCanvasImportRequest,
     JsonCanvasImportResponse,
+    LensFrameRunRequest,
+    LensFrameRunResponse,
+    LinearizeRequest,
+    LinearizeResponse,
+    NarrowToSectionRequest,
+    NarrowToSectionResponse,
     NodeMetaEntry,
     NodePropertyEntry,
     NodesMetaRequest,
     NodesMetaResponse,
     NodesPropertiesRequest,
     NodesPropertiesResponse,
+    OutlineToTreeRequest,
+    OutlineToTreeResponse,
+    PatternDetectRequest,
+    PatternDetectResponse,
     PredicateSuggestion,
     PromotionEdgeSuggestion,
     PromotionPropertySuggestion,
@@ -65,15 +99,32 @@ from app.canvas.schemas import (
     SessionRenameBody,
     SessionRenameResponse,
     ShaclChip,
+    SinceLastVisitResponse,
     SmartFrameNodeEntry,
     SmartFramePresetProperty,
     SmartFramePresetType,
     SmartFramePresetsResponse,
     SmartFrameQueryRequest,
     SmartFrameQueryResponse,
+    SnapshotCreateRequest,
+    SnapshotCreateResponse,
+    SnapshotListResponse,
+    SnapshotRestoreResponse,
+    SnapshotSummary,
+    SourceExcerptItem,
+    SourceExcerptsResponse,
+    StructureAcceptRequest,
+    StructureAcceptResponse,
+    StructureCandidate,
+    StructureLensRequest,
+    StructureLensResponse,
     SuggestPredicatesResponse,
     SuggestPromotionRequest,
     SuggestPromotionResponse,
+    TrailCreateRequest,
+    TrailListResponse,
+    TrailMutationResponse,
+    TrailUpdateRequest,
     WikilinkResolveRequest,
     WikilinkResolveResponse,
 )
@@ -86,17 +137,38 @@ from app.canvas.service import (
     CanvasService,
     RevisionConflictError,
     RuleValidationError,
+    _is_ephemeral_node,
+    _snap24,
+    build_brain_layout_diagram,
+    build_canvas_timeline,
+    build_discourse_synthesis_document,
+    build_shacl_class_diagram,
+    build_transitive_tree_diagram,
+    compute_canvas_graph_diff,
+    compute_canvas_nudges,
+    detect_canvas_structures,
+    detect_recurring_patterns,
     evaluate_canvas_style_rules,
+    extract_markdown_section,
+    linearize_canvas_to_markdown,
     load_canvas_attachment,
+    parse_outline_to_tree,
+    run_lens_frame,
     save_canvas_attachment,
 )
+from app.commands.dispatcher import dispatch
+from app.commands.schemas import Command
+from app.config import settings
 from app.db.session import get_db_session
 from app.dependencies import (
+    get_event_store,
     get_label_service,
     get_shapes_service,
     get_triplestore_client,
+    get_validation_queue,
     get_view_spec_service,
 )
+from app.events.store import EventStore, Operation
 from app.rdf.namespaces import CURRENT_GRAPH, INFERRED_GRAPH, MIRRORED_GRAPH, QUERIES_GRAPH
 from app.services.icons import IconService
 from app.services.labels import LabelService, humanize_iri, strip_shape_suffix
@@ -187,6 +259,98 @@ async def get_optional_label_service(request: Request) -> LabelService | None:
 async def get_optional_shapes_service(request: Request) -> ShapesService | None:
     """Return ShapesService when configured or overridden, else None."""
     return await _resolve_optional_dep(request, get_shapes_service, "shapes_service")
+
+
+async def get_optional_event_store(request: Request) -> EventStore | None:
+    """Return EventStore when configured or overridden, else None."""
+    return await _resolve_optional_dep(request, get_event_store, "event_store")
+
+
+async def get_optional_validation_queue(request: Request):
+    """Return AsyncValidationQueue when configured or overridden, else None."""
+    return await _resolve_optional_dep(request, get_validation_queue, "validation_queue")
+
+
+_canvas_batch_adapter = TypeAdapter(list[Command])
+_CANVAS_SLOT_FIELDS: dict[str, tuple[str, ...]] = {
+    "edge.create": ("source", "target"),
+    "body.set": ("iri",),
+    "body.diff": ("iri",),
+    "object.patch": ("iri",),
+    "object.upsert": ("iri",),
+    "object.delete": ("iri",),
+}
+
+
+async def _execute_canvas_command_batch(
+    *,
+    raw_commands: list[dict[str, Any]],
+    user: User,
+    client: TriplestoreClient | None,
+    shapes_service: ShapesService | None,
+    event_store: EventStore | None,
+    validation_queue: Any = None,
+) -> tuple[str | None, list[dict[str, str]]]:
+    """Dispatch and commit a list of SemPKM commands as ONE atomic EventStore transaction."""
+    if not raw_commands:
+        return None, []
+
+    commands = _canvas_batch_adapter.validate_python(raw_commands)
+    operations: list[Operation] = []
+    command_iris: list[tuple[str, str]] = []
+    slot_map: dict[str, str] = {}
+    batch_types: dict[str, list[str] | str] = {}
+
+    for cmd in commands:
+        fields = _CANVAS_SLOT_FIELDS.get(cmd.command, ())
+        for field_name in fields:
+            val = getattr(cmd.params, field_name)
+            if isinstance(val, str) and val.startswith("@slot:"):
+                slot_name = val[6:]
+                if slot_name not in slot_map:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Unresolved slot reference: @slot:{slot_name}",
+                    )
+                object.__setattr__(cmd.params, field_name, slot_map[slot_name])
+
+        op = await dispatch(
+            cmd,
+            settings.base_namespace,
+            client=client,
+            shapes_service=shapes_service,
+            batch_types=batch_types,
+            pending_operations=operations,
+        )
+        primary_iri = op.affected_iris[0] if op.affected_iris else ""
+        operations.append(op)
+        command_iris.append((primary_iri, cmd.command))
+        if cmd.command in ("object.create", "object.upsert") and getattr(cmd, "slot", None):
+            slot_map[cmd.slot] = primary_iri
+
+    store = event_store if event_store is not None else (EventStore(client) if client is not None else None)
+    event_iri_str: str | None = None
+    if store is not None:
+        event_res = await store.commit(
+            operations,
+            performed_by=URIRef(f"urn:sempkm:user:{user.id}"),
+            performed_by_role=user.role,
+        )
+        event_iri_str = str(event_res.event_iri)
+        if validation_queue is not None:
+            try:
+                await validation_queue.enqueue(
+                    event_iri=event_iri_str,
+                    timestamp=event_res.timestamp,
+                )
+            except Exception:
+                logger.warning("Failed to enqueue validation after canvas batch", exc_info=True)
+
+    results = [
+        {"iri": iri, "command": cmd_type, "event_iri": event_iri_str or ""}
+        for iri, cmd_type in command_iris
+    ]
+    return event_iri_str, results
 
 
 def _clean_type_label(type_iri: str, resolved_label: str | None) -> str:
@@ -3175,6 +3339,1410 @@ async def evaluate_canvas_rules(
         edgeStyles=result["edgeStyles"],
         ruleResults=[RuleMatchSummary(**r) for r in result["ruleResults"]],
         legend=result["legend"],
+    )
+
+
+# ------------------------------------------------------------------
+# Spatial Canvas v3.0-4 Formalize & Narrate (Pillars D & E / NG-4)
+# (MUST be declared before wildcard /{canvas_id} routes!)
+# ------------------------------------------------------------------
+
+
+@api_router.post("/presets/discourse", response_model=DiscoursePresetResponse)
+async def create_discourse_preset(
+    body: DiscoursePresetRequest | None = None,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+):
+    """Create a one-click Discourse Synthesis Canvas preset session."""
+    req = body or DiscoursePresetRequest()
+    document = build_discourse_synthesis_document(req.focusQuestion)
+    service.validate_document(document)
+    session_id = await service.save_session_as(user.id, req.name.strip() or "Discourse Synthesis", document, db)
+    await sync_canvas_to_rdf(client, session_id, req.name.strip() or "Discourse Synthesis", document, user_id=user.id)
+    return DiscoursePresetResponse(
+        session_id=session_id,
+        name=req.name.strip() or "Discourse Synthesis",
+        revision=1,
+        document=document,
+    )
+
+
+@api_router.post("/{canvas_id}/structure-lens", response_model=StructureLensResponse)
+async def analyze_structure_lens(
+    canvas_id: str,
+    body: StructureLensRequest | None = None,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+):
+    """Detect spatial lists, stacks, and proximity clusters without writing RDF."""
+    if body and body.document is not None:
+        doc = body.document
+    else:
+        doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+
+    raw_candidates = detect_canvas_structures(doc)
+    candidates = [StructureCandidate(**c) for c in raw_candidates]
+    return StructureLensResponse(
+        canvas_id=canvas_id,
+        candidates=candidates,
+        summary={
+            "total": len(candidates),
+            "stacks": sum(1 for c in candidates if c.kind in ("vertical_stack", "horizontal_stack", "spatial_list")),
+            "clusters": sum(1 for c in candidates if c.kind == "proximity_cluster"),
+        },
+    )
+
+
+@api_router.post("/{canvas_id}/structure-lens/accept", response_model=StructureAcceptResponse)
+async def accept_structure_candidate(
+    canvas_id: str,
+    body: StructureAcceptRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+    shapes_service: ShapesService | None = Depends(get_optional_shapes_service),
+    event_store: EventStore | None = Depends(get_optional_event_store),
+    validation_queue: Any = Depends(get_optional_validation_queue),
+):
+    """Accept a Structure Lens candidate: create frame, ordering, and/or atomic RDF edge batch."""
+    if body.document is not None:
+        doc = body.document
+    else:
+        doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+
+    nodes = doc.get("nodes") if isinstance(doc.get("nodes"), list) else []
+    node_by_id = {str(n["id"]): n for n in nodes if isinstance(n, dict) and n.get("id")}
+    ordered_ids = [nid for nid in body.nodeIds if nid in node_by_id]
+
+    created_frame: dict[str, Any] | None = None
+    if body.action in ("frame", "all") and body.bounds:
+        created_frame = {
+            "id": f"frame_{uuid.uuid4().hex[:8]}",
+            "title": (body.frameTitle or "Structure Frame").strip()[:100],
+            "mode": "group",
+            "x": float(body.bounds.get("x", 0)),
+            "y": float(body.bounds.get("y", 0)),
+            "width": float(body.bounds.get("width", 360)),
+            "height": float(body.bounds.get("height", 300)),
+        }
+
+    raw_commands: list[dict[str, Any]] = []
+    created_edges: list[dict[str, Any]] = []
+    if body.action in ("ordering", "edge.create", "all"):
+        edge_specs = list(body.edges)
+        if not edge_specs and len(ordered_ids) >= 2:
+            default_pred = (body.predicate or "http://purl.org/dc/terms/references").strip()
+            for idx in range(len(ordered_ids) - 1):
+                edge_specs.append({
+                    "source": ordered_ids[idx],
+                    "target": ordered_ids[idx + 1],
+                    "predicate": default_pred,
+                })
+
+        for idx, spec in enumerate(edge_specs):
+            src = str(spec.get("source") or "")
+            tgt = str(spec.get("target") or "")
+            if src not in node_by_id or tgt not in node_by_id:
+                continue
+            src_node = node_by_id[src]
+            tgt_node = node_by_id[tgt]
+            pred = str(spec.get("predicate") or body.predicate or "http://purl.org/dc/terms/references").strip()
+            both_rdf = not _is_ephemeral_node(src_node) and not _is_ephemeral_node(tgt_node)
+            if both_rdf and _is_valid_iri(pred):
+                src_iri = str(src_node.get("uri") or src)
+                tgt_iri = str(tgt_node.get("uri") or tgt)
+                raw_commands.append({
+                    "command": "edge.create",
+                    "params": {"source": src_iri, "target": tgt_iri, "predicate": pred},
+                })
+                created_edges.append({
+                    "id": f"edge_{src}->{tgt}:{pred}",
+                    "source": src,
+                    "target": tgt,
+                    "predicate": pred,
+                    "label": _local_name(pred),
+                    "edgeKind": "rdf-asserted",
+                })
+            else:
+                created_edges.append({
+                    "id": f"ann_{uuid.uuid4().hex[:8]}",
+                    "source": src,
+                    "target": tgt,
+                    "predicate": None,
+                    "label": str(spec.get("label") or "next"),
+                    "edgeKind": "annotation",
+                })
+
+    event_iri_str: str | None = None
+    if raw_commands:
+        event_iri_str, _ = await _execute_canvas_command_batch(
+            raw_commands=raw_commands,
+            user=user,
+            client=client,
+            shapes_service=shapes_service,
+            event_store=event_store,
+            validation_queue=validation_queue,
+        )
+
+    return StructureAcceptResponse(
+        canvas_id=canvas_id,
+        action=body.action,
+        frame=created_frame,
+        ordering=ordered_ids if body.action in ("ordering", "all") else [],
+        createdEdges=created_edges,
+        event_iri=event_iri_str,
+    )
+
+
+@api_router.post("/{canvas_id}/batch-promote", response_model=BatchPromoteResponse)
+async def batch_promote_nodes(
+    canvas_id: str,
+    body: BatchPromoteRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+    shapes_service: ShapesService | None = Depends(get_optional_shapes_service),
+    event_store: EventStore | None = Depends(get_optional_event_store),
+    validation_queue: Any = Depends(get_optional_validation_queue),
+):
+    """Promote a multi-selection or frame's draft/shape contents in one atomic EventStore batch."""
+    if body.document is not None:
+        doc = body.document
+    else:
+        doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+
+    nodes = doc.get("nodes") if isinstance(doc.get("nodes"), list) else []
+    edges = doc.get("edges") if isinstance(doc.get("edges"), list) else []
+    frames = doc.get("frames") if isinstance(doc.get("frames"), list) else []
+    from app.canvas.service import classify_frame_overlap
+
+    target_nodes: list[dict[str, Any]] = []
+    if body.nodeIds:
+        wanted = set(body.nodeIds)
+        for n in nodes:
+            if isinstance(n, dict) and n.get("id") in wanted and _is_ephemeral_node(n):
+                target_nodes.append(n)
+    elif body.frameId:
+        frame = next((f for f in frames if isinstance(f, dict) and f.get("id") == body.frameId), None)
+        if not frame:
+            raise HTTPException(status_code=404, detail="Frame not found")
+        for n in nodes:
+            if isinstance(n, dict) and _is_ephemeral_node(n) and classify_frame_overlap(n, frame) != "outside":
+                target_nodes.append(n)
+    else:
+        raise HTTPException(status_code=400, detail="Provide nodeIds or frameId for batch-promote")
+
+    if not target_nodes:
+        return BatchPromoteResponse(canvas_id=canvas_id, count=0, promoted=[], upgradedEdges=0)
+
+    raw_commands: list[dict[str, Any]] = []
+    slot_to_node: dict[str, dict[str, Any]] = {}
+    node_id_to_slot: dict[str, str] = {}
+
+    for idx, n in enumerate(target_nodes):
+        nid = str(n["id"])
+        slot = f"batch_{idx}"
+        slot_to_node[slot] = n
+        node_id_to_slot[nid] = slot
+        title = str(n.get("title") or "Untitled").strip() or "Untitled"
+        props: dict[str, Any] = {"http://purl.org/dc/terms/title": title}
+        for pk, pv in (body.defaultProperties or {}).items():
+            if pk and pv is not None and str(pv).strip() != "":
+                props[pk] = pv
+        for ep in (n.get("extractedProperties") or []):
+            if isinstance(ep, dict) and ep.get("path") and ep.get("value") is not None:
+                props.setdefault(str(ep["path"]), str(ep["value"]))
+        raw_commands.append({
+            "command": "object.create",
+            "slot": slot,
+            "params": {"type": body.typeIri, "properties": props},
+        })
+        md = str(n.get("markdown") or "").strip()
+        if md:
+            raw_commands.append({
+                "command": "body.set",
+                "params": {"iri": f"@slot:{slot}", "body": md},
+            })
+
+    upgraded_edges_count = 0
+    if body.upgradeEdges:
+        node_by_id = {str(n["id"]): n for n in nodes if isinstance(n, dict) and n.get("id")}
+        for e in edges:
+            if not isinstance(e, dict):
+                continue
+            src = str(e.get("source") or "")
+            tgt = str(e.get("target") or "")
+            if src not in node_by_id or tgt not in node_by_id:
+                continue
+            src_ref = f"@slot:{node_id_to_slot[src]}" if src in node_id_to_slot else (str(node_by_id[src].get("uri") or "") if not _is_ephemeral_node(node_by_id[src]) else "")
+            tgt_ref = f"@slot:{node_id_to_slot[tgt]}" if tgt in node_id_to_slot else (str(node_by_id[tgt].get("uri") or "") if not _is_ephemeral_node(node_by_id[tgt]) else "")
+            if src_ref and tgt_ref and (src in node_id_to_slot or tgt in node_id_to_slot):
+                pred = str(e.get("predicate") or "http://purl.org/dc/terms/references")
+                if not _is_valid_iri(pred):
+                    pred = "http://purl.org/dc/terms/references"
+                raw_commands.append({
+                    "command": "edge.create",
+                    "params": {"source": src_ref, "target": tgt_ref, "predicate": pred},
+                })
+                upgraded_edges_count += 1
+
+    event_iri_str, results = await _execute_canvas_command_batch(
+        raw_commands=raw_commands,
+        user=user,
+        client=client,
+        shapes_service=shapes_service,
+        event_store=event_store,
+        validation_queue=validation_queue,
+    )
+
+    promoted_entries: list[BatchPromoteResultEntry] = []
+    create_results = [r for r in results if r["command"] == "object.create"]
+    for idx, n in enumerate(target_nodes):
+        minted_iri = create_results[idx]["iri"] if idx < len(create_results) else ""
+        promoted_entries.append(
+            BatchPromoteResultEntry(
+                nodeId=str(n["id"]),
+                iri=minted_iri,
+                title=str(n.get("title") or "Untitled"),
+                typeIri=body.typeIri,
+            )
+        )
+
+    return BatchPromoteResponse(
+        canvas_id=canvas_id,
+        event_iri=event_iri_str,
+        count=len(promoted_entries),
+        promoted=promoted_entries,
+        upgradedEdges=upgraded_edges_count,
+    )
+
+
+@api_router.post("/{canvas_id}/extract-property", response_model=ExtractPropertyResponse)
+async def extract_property_chip(
+    canvas_id: str,
+    body: ExtractPropertyRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+):
+    """Extract selected text from a draft card into a typed property chip without promoting the card."""
+    doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+    nodes = doc.get("nodes") if isinstance(doc.get("nodes"), list) else []
+    target_node = next((n for n in nodes if isinstance(n, dict) and n.get("id") == body.nodeId), None)
+
+    prop_path = body.propertyPath.strip()
+    prop_label = (body.propertyLabel or _local_name(prop_path) or prop_path).strip()
+    val = (body.value if body.value is not None else body.selectedText).strip()
+    datatype = (body.datatype or "xsd:string").strip()
+
+    chip = ExtractedPropertyChip(
+        path=prop_path,
+        label=prop_label,
+        value=val,
+        datatype=datatype,
+        extractedFromText=body.selectedText.strip(),
+    )
+
+    existing_chips: list[dict[str, Any]] = []
+    if target_node is not None:
+        raw_existing = target_node.get("extractedProperties")
+        if isinstance(raw_existing, list):
+            existing_chips = [c for c in raw_existing if isinstance(c, dict) and c.get("path") != prop_path]
+        existing_chips.append(chip.model_dump())
+        target_node["extractedProperties"] = existing_chips
+        await service.save_document_with_meta(user.id, canvas_id, doc, db)
+    else:
+        existing_chips = [chip.model_dump()]
+
+    return ExtractPropertyResponse(
+        canvas_id=canvas_id,
+        nodeId=body.nodeId,
+        promoted=False,
+        chip=chip,
+        extractedProperties=[ExtractedPropertyChip(**c) for c in existing_chips],
+    )
+
+
+@api_router.get("/{canvas_id}/graph-diff", response_model=GraphDiffResponse)
+async def get_canvas_graph_diff(
+    canvas_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+):
+    """List everything the canvas implies that urn:sempkm:current does not yet hold."""
+    doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+    diff = await compute_canvas_graph_diff(doc, client=client)
+    return GraphDiffResponse(
+        canvas_id=canvas_id,
+        totalCount=diff["totalCount"],
+        counts=diff["counts"],
+        items=[GraphDiffItem(**item) for item in diff["items"]],
+    )
+
+
+@api_router.post("/{canvas_id}/graph-diff", response_model=GraphDiffResponse)
+async def post_canvas_graph_diff(
+    canvas_id: str,
+    body: GraphDiffRequest | None = None,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+):
+    """Compute Assert-vs-Graph diff against an optional live document payload."""
+    if body and body.document is not None:
+        doc = body.document
+    else:
+        doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+    diff = await compute_canvas_graph_diff(doc, client=client)
+    return GraphDiffResponse(
+        canvas_id=canvas_id,
+        totalCount=diff["totalCount"],
+        counts=diff["counts"],
+        items=[GraphDiffItem(**item) for item in diff["items"]],
+    )
+
+
+@api_router.post("/{canvas_id}/graph-diff/commit", response_model=GraphDiffCommitResponse)
+async def commit_canvas_graph_diff(
+    canvas_id: str,
+    body: GraphDiffCommitRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+    shapes_service: ShapesService | None = Depends(get_optional_shapes_service),
+    event_store: EventStore | None = Depends(get_optional_event_store),
+    validation_queue: Any = Depends(get_optional_validation_queue),
+):
+    """Selectively commit Assert-vs-Graph diff items in one atomic EventStore batch."""
+    if body.document is not None:
+        doc = body.document
+    else:
+        doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+
+    diff = await compute_canvas_graph_diff(doc, client=client)
+    wanted = set(body.itemIds) if body.itemIds else {i["id"] for i in diff["items"]}
+    selected_items = [i for i in diff["items"] if i["id"] in wanted]
+    if not selected_items:
+        return GraphDiffCommitResponse(canvas_id=canvas_id, committedCount=0)
+
+    nodes = doc.get("nodes") if isinstance(doc.get("nodes"), list) else []
+    node_by_id = {str(n["id"]): n for n in nodes if isinstance(n, dict) and n.get("id")}
+
+    raw_commands: list[dict[str, Any]] = []
+    promoted_meta: list[tuple[str, str, str]] = []
+    upgraded_edge_ids: list[str] = []
+    asserted_members: list[dict[str, Any]] = []
+    slot_by_node_id: dict[str, str] = {}
+
+    for idx, item in enumerate(selected_items):
+        if item["diffKind"] == "unpromoted_node" and item.get("nodeId") in node_by_id:
+            nid = item["nodeId"]
+            n = node_by_id[nid]
+            slot = f"diff_{idx}"
+            slot_by_node_id[nid] = slot
+            t_iri = item.get("suggestedTypeIri") or body.defaultTypeIri
+            title = str(n.get("title") or "Untitled").strip() or "Untitled"
+            props = {"http://purl.org/dc/terms/title": title}
+            for ep in (n.get("extractedProperties") or []):
+                if isinstance(ep, dict) and ep.get("path") and ep.get("value") is not None:
+                    props.setdefault(str(ep["path"]), str(ep["value"]))
+            raw_commands.append({
+                "command": "object.create",
+                "slot": slot,
+                "params": {"type": t_iri, "properties": props},
+            })
+            md = str(n.get("markdown") or "").strip()
+            if md:
+                raw_commands.append({
+                    "command": "body.set",
+                    "params": {"iri": f"@slot:{slot}", "body": md},
+                })
+            promoted_meta.append((nid, title, t_iri))
+        elif item["diffKind"] == "untyped_edge" and item.get("source") and item.get("target"):
+            pred = item.get("suggestedPredicate") or body.defaultPredicate
+            raw_commands.append({
+                "command": "edge.create",
+                "params": {"source": item["source"], "target": item["target"], "predicate": pred},
+            })
+            if item.get("edgeId"):
+                upgraded_edge_ids.append(item["edgeId"])
+        elif item["diffKind"] == "tentative_frame_assertion" and item.get("nodeId") in node_by_id:
+            nid = item["nodeId"]
+            n = node_by_id[nid]
+            prop_path = item.get("propertyPath")
+            prop_val = item.get("propertyValue")
+            if prop_path:
+                target_iri = f"@slot:{slot_by_node_id[nid]}" if nid in slot_by_node_id else (str(n.get("uri") or nid) if not _is_ephemeral_node(n) else "")
+                if target_iri:
+                    raw_commands.append({
+                        "command": "object.patch",
+                        "params": {"iri": target_iri, "properties": {prop_path: prop_val}},
+                    })
+                    asserted_members.append({
+                        "nodeId": nid,
+                        "frameId": item.get("frameId"),
+                        "property": prop_path,
+                        "value": prop_val,
+                    })
+
+    event_iri_str, results = await _execute_canvas_command_batch(
+        raw_commands=raw_commands,
+        user=user,
+        client=client,
+        shapes_service=shapes_service,
+        event_store=event_store,
+        validation_queue=validation_queue,
+    )
+    create_results = [r for r in results if r["command"] == "object.create"]
+    promoted_out: list[BatchPromoteResultEntry] = []
+    for idx, (nid, title, t_iri) in enumerate(promoted_meta):
+        minted = create_results[idx]["iri"] if idx < len(create_results) else ""
+        promoted_out.append(BatchPromoteResultEntry(nodeId=nid, iri=minted, title=title, typeIri=t_iri))
+
+    return GraphDiffCommitResponse(
+        canvas_id=canvas_id,
+        committedCount=len(selected_items),
+        event_iri=event_iri_str,
+        promoted=promoted_out,
+        upgradedEdgeIds=upgraded_edge_ids,
+        assertedMembers=asserted_members,
+    )
+
+
+@api_router.post("/{canvas_id}/patterns/detect", response_model=PatternDetectResponse)
+async def detect_canvas_patterns(
+    canvas_id: str,
+    body: PatternDetectRequest | None = None,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+):
+    """Detect recurring subgraph motifs on a canvas for Stamp Recurring Pattern."""
+    if body and body.document is not None:
+        doc = body.document
+    else:
+        doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+    patterns = detect_recurring_patterns(doc)
+    return PatternDetectResponse(canvas_id=canvas_id, patterns=patterns)
+
+
+@api_router.get("/{canvas_id}/trails", response_model=TrailListResponse)
+async def list_canvas_trails(
+    canvas_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+):
+    """List ordered Narrative Trails persisted on *canvas_id*."""
+    doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+    trails = doc.get("trails") if isinstance(doc.get("trails"), list) else []
+    return TrailListResponse(canvas_id=canvas_id, trails=trails)
+
+
+@api_router.post("/{canvas_id}/trails", response_model=TrailMutationResponse)
+async def create_canvas_trail(
+    canvas_id: str,
+    body: TrailCreateRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+):
+    """Create a named Narrative Trail and sync it to urn:sempkm:vocab:Trail in RDF."""
+    doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+    trails = list(doc.get("trails") or []) if isinstance(doc.get("trails"), list) else []
+    now_iso = datetime.now(tz=timezone.utc).isoformat()
+    trail_id = (body.id or f"trail_{uuid.uuid4().hex[:8]}").strip()
+    trail_obj = {
+        "id": trail_id,
+        "title": body.title.strip(),
+        "description": body.description.strip(),
+        "stops": [s.model_dump() for s in body.stops],
+        "createdAt": now_iso,
+        "updatedAt": now_iso,
+        "rdfIri": trail_resource_iri(canvas_id, trail_id, user_id=user.id),
+    }
+    trails = [t for t in trails if not (isinstance(t, dict) and t.get("id") == trail_id)]
+    trails.append(trail_obj)
+    doc["trails"] = trails
+    _, revision = await service.save_document_with_meta(user.id, canvas_id, doc, db)
+    rdf_ok = await sync_trails_to_rdf(client, canvas_id, doc, user_id=user.id)
+    return TrailMutationResponse(
+        canvas_id=canvas_id,
+        trail=trail_obj,
+        trails=trails,
+        revision=revision,
+        rdfSynced=rdf_ok,
+    )
+
+
+@api_router.patch("/{canvas_id}/trails/{trail_id}", response_model=TrailMutationResponse)
+async def update_canvas_trail(
+    canvas_id: str,
+    trail_id: str,
+    body: TrailUpdateRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+):
+    """Update a named Narrative Trail and re-sync RDF."""
+    doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+    trails = list(doc.get("trails") or []) if isinstance(doc.get("trails"), list) else []
+    target = next((t for t in trails if isinstance(t, dict) and t.get("id") == trail_id), None)
+    if target is None:
+        raise HTTPException(status_code=404, detail="Trail not found")
+    if body.title is not None:
+        target["title"] = body.title.strip()
+    if body.description is not None:
+        target["description"] = body.description.strip()
+    if body.stops is not None:
+        target["stops"] = [s.model_dump() for s in body.stops]
+    target["updatedAt"] = datetime.now(tz=timezone.utc).isoformat()
+    target["rdfIri"] = trail_resource_iri(canvas_id, trail_id, user_id=user.id)
+    doc["trails"] = trails
+    _, revision = await service.save_document_with_meta(user.id, canvas_id, doc, db)
+    rdf_ok = await sync_trails_to_rdf(client, canvas_id, doc, user_id=user.id)
+    return TrailMutationResponse(
+        canvas_id=canvas_id,
+        trail=target,
+        trails=trails,
+        revision=revision,
+        rdfSynced=rdf_ok,
+    )
+
+
+@api_router.delete("/{canvas_id}/trails/{trail_id}", response_model=TrailMutationResponse)
+async def delete_canvas_trail(
+    canvas_id: str,
+    trail_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+):
+    """Delete a named Narrative Trail and clean up its RDF triples."""
+    doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+    trails = list(doc.get("trails") or []) if isinstance(doc.get("trails"), list) else []
+    next_trails = [t for t in trails if not (isinstance(t, dict) and t.get("id") == trail_id)]
+    if len(next_trails) == len(trails):
+        raise HTTPException(status_code=404, detail="Trail not found")
+    doc["trails"] = next_trails
+    _, revision = await service.save_document_with_meta(user.id, canvas_id, doc, db)
+    rdf_ok = await sync_trails_to_rdf(client, canvas_id, doc, user_id=user.id)
+    return TrailMutationResponse(
+        canvas_id=canvas_id,
+        trail=None,
+        trails=next_trails,
+        revision=revision,
+        rdfSynced=rdf_ok,
+    )
+
+
+@api_router.post("/{canvas_id}/linearize", response_model=LinearizeResponse)
+async def linearize_canvas(
+    canvas_id: str,
+    body: LinearizeRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+    shapes_service: ShapesService | None = Depends(get_optional_shapes_service),
+    event_store: EventStore | None = Depends(get_optional_event_store),
+    validation_queue: Any = Depends(get_optional_validation_queue),
+):
+    """Export a Trail, Frame, or selected tree to structured Markdown with [[wikilink]] / IRI refs."""
+    if body.document is not None:
+        doc = body.document
+    else:
+        doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+
+    result = linearize_canvas_to_markdown(
+        doc,
+        source_type=body.sourceType,
+        trail_id=body.trailId,
+        frame_id=body.frameId,
+        node_ids=body.nodeIds,
+        title=body.title,
+    )
+
+    saved_note_iri: str | None = None
+    event_iri_str: str | None = None
+    if body.saveAsDraftNote:
+        raw_commands = [
+            {
+                "command": "object.create",
+                "slot": "lin_note",
+                "params": {
+                    "type": body.noteTypeIri,
+                    "properties": {"http://purl.org/dc/terms/title": result["title"]},
+                },
+            },
+            {
+                "command": "body.set",
+                "params": {"iri": "@slot:lin_note", "body": result["markdown"]},
+            },
+        ]
+        event_iri_str, cmd_results = await _execute_canvas_command_batch(
+            raw_commands=raw_commands,
+            user=user,
+            client=client,
+            shapes_service=shapes_service,
+            event_store=event_store,
+            validation_queue=validation_queue,
+        )
+        if cmd_results:
+            saved_note_iri = cmd_results[0]["iri"]
+
+    return LinearizeResponse(
+        canvas_id=canvas_id,
+        title=result["title"],
+        markdown=result["markdown"],
+        itemCount=result["itemCount"],
+        backReferences=result["backReferences"],
+        savedNoteIri=saved_note_iri,
+        event_iri=event_iri_str,
+    )
+
+
+@api_router.post("/{canvas_id}/outline-to-tree", response_model=OutlineToTreeResponse)
+async def outline_to_tree(
+    canvas_id: str,
+    body: OutlineToTreeRequest,
+    user: User = Depends(get_current_user),
+):
+    """Convert an indented Markdown outline into a hierarchical tree of draft cards and annotation arrows."""
+    parsed = parse_outline_to_tree(
+        body.markdown,
+        origin_x=body.originX,
+        origin_y=body.originY,
+        edge_kind=body.edgeKind,
+    )
+    return OutlineToTreeResponse(
+        canvas_id=canvas_id,
+        nodes=parsed["nodes"],
+        edges=parsed["edges"],
+        rootIds=parsed["rootIds"],
+    )
+
+
+@api_router.get("/{canvas_id}/snapshots", response_model=SnapshotListResponse)
+async def list_canvas_snapshots(
+    canvas_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+):
+    """List named immutable snapshots for *canvas_id*."""
+    snaps = await service.list_snapshots(user.id, canvas_id, db)
+    return SnapshotListResponse(
+        canvas_id=canvas_id,
+        snapshots=[SnapshotSummary(**s) for s in snaps],
+    )
+
+
+@api_router.post("/{canvas_id}/snapshots", response_model=SnapshotCreateResponse)
+async def create_canvas_snapshot(
+    canvas_id: str,
+    body: SnapshotCreateRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+):
+    """Capture a named immutable snapshot for *canvas_id*."""
+    stored_doc, _, revision = await service.load_document_with_meta(user.id, canvas_id, db)
+    doc = body.document if body.document is not None else stored_doc
+    summary = await service.create_snapshot(
+        user.id,
+        canvas_id,
+        body.name,
+        doc,
+        db,
+        revision=revision,
+    )
+    return SnapshotCreateResponse(canvas_id=canvas_id, snapshot=SnapshotSummary(**summary))
+
+
+@api_router.get("/{canvas_id}/snapshots/{snap_id}/restore", response_model=SnapshotRestoreResponse)
+async def inspect_snapshot_for_restore(
+    canvas_id: str,
+    snap_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+):
+    """Inspect a named snapshot's immutable document payload before restoring."""
+    snap = await service.get_snapshot(user.id, canvas_id, snap_id, db)
+    if snap is None:
+        raise HTTPException(status_code=404, detail="Snapshot not found")
+    summary = SnapshotSummary(
+        id=str(snap["id"]),
+        name=str(snap["name"]),
+        created_at=str(snap["created_at"]),
+        revision=int(snap.get("revision") or 0),
+        node_count=int(snap.get("node_count") or 0),
+        edge_count=int(snap.get("edge_count") or 0),
+    )
+    return SnapshotRestoreResponse(
+        canvas_id=canvas_id,
+        snapshot=summary,
+        document=snap.get("document") or {},
+    )
+
+
+@api_router.post("/{canvas_id}/snapshots/{snap_id}/restore", response_model=SnapshotRestoreResponse)
+async def restore_canvas_snapshot(
+    canvas_id: str,
+    snap_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+):
+    """Restore *snap_id* as active canvas document, returning previous_document for single-step undo."""
+    restored = await service.restore_snapshot(user.id, canvas_id, snap_id, db)
+    if restored is None:
+        raise HTTPException(status_code=404, detail="Snapshot not found")
+    summary, restored_doc, prev_doc, new_rev = restored
+    entry = await service.get_session_entry(user.id, canvas_id, db)
+    canvas_name = (
+        entry.get("name")
+        if entry and entry.get("name")
+        else ("My Canvas" if canvas_id == "default" else canvas_id)
+    )
+    await sync_canvas_to_rdf(client, canvas_id, canvas_name, restored_doc, user_id=user.id)
+    return SnapshotRestoreResponse(
+        canvas_id=canvas_id,
+        snapshot=SnapshotSummary(**summary),
+        document=restored_doc,
+        previous_document=prev_doc,
+        revision=new_rev,
+    )
+
+
+@api_router.get("/{canvas_id}/since-last-visit", response_model=SinceLastVisitResponse)
+async def get_since_last_visit_diff(
+    canvas_id: str,
+    baseline_snapshot_id: str | None = Query(None, description="Optional snapshot ID baseline"),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+):
+    """Compute Since-Last-Visit highlight diff (added, moved, promoted cards)."""
+    doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+    diff = await service.compute_since_last_visit(
+        user.id,
+        canvas_id,
+        doc,
+        db,
+        baseline_snapshot_id=baseline_snapshot_id,
+    )
+    return SinceLastVisitResponse(canvas_id=canvas_id, **diff)
+
+
+@api_router.post("/{canvas_id}/visit")
+async def record_canvas_visit(
+    canvas_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+):
+    """Record current canvas state as the baseline for future Since-Last-Visit diffs."""
+    doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+    visited_at = await service.record_visit(user.id, canvas_id, doc, db)
+    return {"canvas_id": canvas_id, "visitedAt": visited_at}
+
+
+async def _render_canvas_embed_response(
+    *,
+    request: Request,
+    canvas_id: str,
+    node: str | None,
+    frame: str | None,
+    trail: str | None,
+    interactive: bool,
+    user: User,
+    db: AsyncSession,
+    service: CanvasService,
+) -> HTMLResponse:
+    document, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+    entry = await service.get_session_entry(user.id, canvas_id, db)
+    canvas_title = (
+        entry.get("name")
+        if entry and entry.get("name")
+        else ("Spatial Canvas" if canvas_id == "default" else canvas_id)
+    )
+    templates = request.app.state.templates
+    return templates.TemplateResponse(
+        request,
+        "browser/canvas_embed.html",
+        {
+            "request": request,
+            "user": user,
+            "canvas_id": canvas_id,
+            "canvas_title": canvas_title,
+            "canvas_document": document,
+            "focus_node": node or "",
+            "focus_frame": frame or "",
+            "focus_trail": trail or "",
+            "interactive": interactive,
+        },
+    )
+
+
+@api_router.get("/{canvas_id}/embed", response_class=HTMLResponse)
+async def get_canvas_embed(
+    request: Request,
+    canvas_id: str,
+    node: str | None = Query(None, description="Optional node ID to focus and highlight"),
+    frame: str | None = Query(None, description="Optional frame ID to focus and highlight"),
+    trail: str | None = Query(None, description="Optional trail ID to start"),
+    interactive: bool = Query(False, description="Allow interactive pan/zoom/trail controls"),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+):
+    """Render strict-CSP canvas embed HTML for dashboards or object pages."""
+    return await _render_canvas_embed_response(
+        request=request,
+        canvas_id=canvas_id,
+        node=node,
+        frame=frame,
+        trail=trail,
+        interactive=interactive,
+        user=user,
+        db=db,
+        service=service,
+    )
+
+
+@browser_router.get("/{canvas_id}/embed", response_class=HTMLResponse)
+async def get_browser_canvas_embed(
+    request: Request,
+    canvas_id: str,
+    node: str | None = Query(None, description="Optional node ID to focus and highlight"),
+    frame: str | None = Query(None, description="Optional frame ID to focus and highlight"),
+    trail: str | None = Query(None, description="Optional trail ID to start"),
+    interactive: bool = Query(False, description="Allow interactive pan/zoom/trail controls"),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+):
+    """Same-origin iframeable canvas embed route under /browser/canvas/{id}/embed."""
+    return await _render_canvas_embed_response(
+        request=request,
+        canvas_id=canvas_id,
+        node=node,
+        frame=frame,
+        trail=trail,
+        interactive=interactive,
+        user=user,
+        db=db,
+        service=service,
+    )
+
+
+# ------------------------------------------------------------------
+# Spatial Canvas v3.0-5 Pillar F & NG-5 Later endpoints
+# (Static /source-excerpts MUST precede wildcard /{canvas_id}!)
+# ------------------------------------------------------------------
+
+_OA_NS = "http://www.w3.org/ns/oa#"
+_RES_NS = "urn:sempkm:model:research:"
+
+
+@api_router.get("/source-excerpts", response_model=SourceExcerptsResponse)
+async def get_canvas_source_excerpts(
+    q: str | None = Query(None, description="Optional text filter on quote, title, comment, or source URI"),
+    source_uri: str | None = Query(None, description="Optional source URI filter"),
+    limit: int = Query(50, ge=1, le=200),
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+):
+    """Query Web/PDF oa:Annotation highlights from urn:sempkm:current for canvas placement."""
+    if client is None:
+        return SourceExcerptsResponse(excerpts=[], total=0)
+
+    sparql = f"""PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX oa: <{_OA_NS}>
+PREFIX res: <{_RES_NS}>
+PREFIX sempkm: <urn:sempkm:>
+PREFIX bpkm: <urn:sempkm:model:basic-pkm:>
+
+SELECT ?ann ?title ?bodyValue ?targetUri ?docUri ?hasSource ?created ?exact ?prefix ?suffix ?pageNum ?tag ?resource
+WHERE {{
+  GRAPH <{CURRENT_GRAPH}> {{
+    ?ann a oa:Annotation .
+    OPTIONAL {{ ?ann dcterms:title ?title . }}
+    OPTIONAL {{ ?ann oa:bodyValue ?bodyValue . }}
+    OPTIONAL {{ ?ann res:targetUri ?targetUri . }}
+    OPTIONAL {{ ?ann sempkm:docUri ?docUri . }}
+    OPTIONAL {{ ?ann dcterms:created ?created . }}
+    OPTIONAL {{ ?ann bpkm:tags ?tag . }}
+    OPTIONAL {{ ?ann res:annotatedResource ?resource . }}
+    OPTIONAL {{
+      ?ann oa:hasTarget ?targetRes .
+      OPTIONAL {{ ?targetRes oa:hasSource ?hasSource . }}
+      OPTIONAL {{ ?targetRes sempkm:pageNumber ?pageNum . }}
+      OPTIONAL {{ ?targetRes oa:page ?pageNum . }}
+      OPTIONAL {{
+        ?targetRes oa:hasSelector ?qSel .
+        ?qSel a oa:TextQuoteSelector ;
+              oa:exact ?exact .
+        OPTIONAL {{ ?qSel oa:prefix ?prefix . }}
+        OPTIONAL {{ ?qSel oa:suffix ?suffix . }}
+      }}
+    }}
+  }}
+}}
+ORDER BY DESC(?created) ?ann
+LIMIT {int(limit) * 4}"""
+
+    bindings: list[dict[str, Any]] = []
+    try:
+        res = await client.query(sparql)
+        bindings = res.get("results", {}).get("bindings", [])
+    except Exception:
+        logger.warning("canvas.source_excerpts.query_failed", exc_info=True)
+        return SourceExcerptsResponse(excerpts=[], total=0)
+
+    by_iri: dict[str, dict[str, Any]] = {}
+    for b in bindings:
+        ann_iri = b.get("ann", {}).get("value", "")
+        if not ann_iri:
+            continue
+        item = by_iri.get(ann_iri)
+        if item is None:
+            raw_source = (
+                b.get("targetUri", {}).get("value", "")
+                or b.get("docUri", {}).get("value", "")
+                or b.get("hasSource", {}).get("value", "")
+                or ""
+            )
+            raw_page = b.get("pageNum", {}).get("value")
+            page_num: int | None = None
+            if raw_page is not None and str(raw_page).strip().isdigit():
+                page_num = int(str(raw_page).strip())
+            exact_text = b.get("exact", {}).get("value", "")
+            raw_title = b.get("title", {}).get("value", "")
+            derived_title = raw_title or (exact_text[:72] if exact_text else humanize_iri(ann_iri))
+            item = {
+                "annotationIri": ann_iri,
+                "title": derived_title,
+                "comment": b.get("bodyValue", {}).get("value", ""),
+                "sourceUri": raw_source,
+                "selectorExact": exact_text,
+                "selectorPrefix": b.get("prefix", {}).get("value", ""),
+                "selectorSuffix": b.get("suffix", {}).get("value", ""),
+                "pageNumber": page_num,
+                "created": b.get("created", {}).get("value", ""),
+                "tags": [],
+                "linkedResources": [],
+            }
+            by_iri[ann_iri] = item
+
+        tag = b.get("tag", {}).get("value", "")
+        if tag and tag not in item["tags"]:
+            item["tags"].append(tag)
+        res_lnk = b.get("resource", {}).get("value", "")
+        if res_lnk and res_lnk not in item["linkedResources"]:
+            item["linkedResources"].append(res_lnk)
+        if not item["sourceUri"] and res_lnk:
+            item["sourceUri"] = res_lnk
+
+    items = list(by_iri.values())
+    if source_uri and source_uri.strip():
+        src_filter = source_uri.strip().lower()
+        items = [
+            it for it in items
+            if src_filter in (it["sourceUri"] or "").lower()
+            or any(src_filter in lr.lower() for lr in it["linkedResources"])
+        ]
+    if q and q.strip():
+        ql = q.strip().lower()
+        items = [
+            it for it in items
+            if ql in (it["title"] or "").lower()
+            or ql in (it["comment"] or "").lower()
+            or ql in (it["selectorExact"] or "").lower()
+            or ql in (it["sourceUri"] or "").lower()
+        ]
+
+    sliced = items[:limit]
+    return SourceExcerptsResponse(
+        excerpts=[SourceExcerptItem(**it) for it in sliced],
+        total=len(sliced),
+    )
+
+
+@api_router.post("/{canvas_id}/narrow-to-section", response_model=NarrowToSectionResponse)
+async def narrow_canvas_card_to_section(
+    canvas_id: str,
+    body: NarrowToSectionRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+):
+    """Extract a single Markdown heading section from an object/node into a focused section card."""
+    doc = body.document
+    if doc is None:
+        doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+
+    nodes = doc.get("nodes") if isinstance(doc, dict) and isinstance(doc.get("nodes"), list) else []
+    source_node = None
+    if body.nodeId:
+        source_node = next((n for n in nodes if isinstance(n, dict) and n.get("id") == body.nodeId), None)
+
+    markdown_text = (body.markdown or "").strip()
+    source_uri = (body.sourceUri or (source_node.get("uri") if source_node else "") or (source_node.get("id") if source_node else "") or "").strip()
+    source_title = str((source_node.get("title") if source_node else "") or source_uri or "Source").strip()
+
+    if not markdown_text and source_node is not None:
+        markdown_text = str(source_node.get("markdown") or "").strip()
+
+    if not markdown_text and source_uri and _is_valid_iri(source_uri) and client is not None:
+        try:
+            iri_ref = safe_iri(source_uri)
+            body_sparql = f"""
+            SELECT ?body WHERE {{
+              GRAPH <{CURRENT_GRAPH}> {{
+                {iri_ref} ?p ?body .
+                FILTER(STRENDS(STR(?p), ":body") || STR(?p) = "urn:sempkm:body")
+              }}
+            }} LIMIT 1
+            """
+            res = await client.query(body_sparql)
+            bindings = res.get("results", {}).get("bindings", [])
+            if bindings:
+                markdown_text = bindings[0].get("body", {}).get("value", "") or ""
+        except Exception:
+            logger.warning("canvas.narrow_to_section.body_lookup_failed", exc_info=True)
+
+    if not markdown_text:
+        raise HTTPException(status_code=404, detail="No Markdown body available to extract section from")
+
+    extracted = extract_markdown_section(markdown_text, body.heading)
+    if not extracted["found"]:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Heading '{body.heading}' not found",
+        )
+
+    sec_heading = extracted["heading"]
+    base_x = body.originX if body.originX is not None else (
+        float(source_node.get("x") or 120) + float(source_node.get("width") or 260) + 72
+        if source_node
+        else 144.0
+    )
+    base_y = body.originY if body.originY is not None else (
+        float(source_node.get("y") or 120) if source_node else 144.0
+    )
+
+    new_id = f"sec_{uuid.uuid4().hex[:8]}"
+    first_content = next(
+        (ln.strip() for ln in extracted["body"].splitlines()[1:] if ln.strip()),
+        sec_heading,
+    )
+    section_node: dict[str, Any] = {
+        "id": new_id,
+        "title": f"{source_title} § {sec_heading}"[:120],
+        "uri": "",
+        "x": _snap24(base_x),
+        "y": _snap24(base_y),
+        "width": 260,
+        "height": 160,
+        "markdown": extracted["body"],
+        "collapsed": False,
+        "storage": "ephemeral",
+        "nodeType": "draft",
+        "sectionHeading": sec_heading,
+        "provenance": "narrow-to-section",
+        "sourcePointer": {
+            "sourceUri": source_uri,
+            "selectorExact": first_content[:240],
+        },
+    }
+
+    section_edge: dict[str, Any] | None = None
+    source_edge_id = str((source_node.get("id") if source_node else None) or body.nodeId or "").strip()
+    if source_edge_id:
+        section_edge = {
+            "id": f"sec_e_{source_edge_id}->{new_id}",
+            "source": source_edge_id,
+            "target": new_id,
+            "label": f"§ {sec_heading[:28]}",
+            "predicate": None,
+            "edgeKind": "annotation",
+        }
+
+    return NarrowToSectionResponse(
+        canvas_id=canvas_id,
+        sectionHeading=sec_heading,
+        node=section_node,
+        edge=section_edge,
+        availableHeadings=extracted["availableHeadings"],
+    )
+
+
+@api_router.post("/{canvas_id}/lens-frames/run", response_model=LensFrameRunResponse)
+async def run_canvas_lens_frame(
+    canvas_id: str,
+    body: LensFrameRunRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+):
+    """Run a narrow AI Lens Frame ('extract_claims' or 'find_counter_evidence') with optional commit-then-reveal."""
+    doc = body.document
+    if doc is None:
+        doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+
+    graph_counter_items: list[dict[str, Any]] = []
+    if body.lensKind == "find_counter_evidence" and client is not None:
+        try:
+            counter_q = f"""PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT DISTINCT ?s ?lbl WHERE {{
+  GRAPH <{CURRENT_GRAPH}> {{
+    {{ ?s <urn:sempkm:vocab:opposes> ?other . }}
+    UNION
+    {{ ?s a <urn:sempkm:vocab:Evidence> . }}
+    OPTIONAL {{ ?s dcterms:title ?lbl . }}
+    OPTIONAL {{ ?s rdfs:label ?lbl . }}
+    FILTER(isIRI(?s))
+  }}
+}} LIMIT 3"""
+            q_res = await client.query(counter_q)
+            for row in q_res.get("results", {}).get("bindings", []):
+                s_iri = row.get("s", {}).get("value", "")
+                if s_iri:
+                    graph_counter_items.append({
+                        "iri": s_iri,
+                        "title": row.get("lbl", {}).get("value", "") or humanize_iri(s_iri),
+                    })
+        except Exception:
+            logger.warning("canvas.lens_frames.counter_query_failed", exc_info=True)
+
+    result = run_lens_frame(
+        doc,
+        frame_id=body.frameId,
+        lens_kind=body.lensKind,
+        node_ids=body.nodeIds or None,
+        commit_then_reveal=body.commit_then_reveal,
+        user_edges=body.userEdges or None,
+        graph_counter_items=graph_counter_items,
+    )
+    return LensFrameRunResponse(canvas_id=canvas_id, **result)
+
+
+@api_router.get("/{canvas_id}/nudges", response_model=CanvasNudgesResponse)
+async def get_canvas_nudges(
+    canvas_id: str,
+    dismissed: str | None = Query(None, description="Comma-separated dismissed nudge IDs"),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+):
+    """Return dismissible graph-grounded provocateur nudges for the current board."""
+    doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+    extra_dismissed = {
+        part.strip()
+        for part in (dismissed or "").split(",")
+        if part.strip()
+    }
+    res = compute_canvas_nudges(doc, dismissed_ids=extra_dismissed)
+    return CanvasNudgesResponse(
+        canvas_id=canvas_id,
+        nudges=[CanvasNudgeItem(**n) for n in res["nudges"]],
+        dismissedCount=res["dismissedCount"],
+    )
+
+
+@api_router.post("/{canvas_id}/generate-diagram", response_model=GenerateDiagramResponse)
+async def generate_canvas_diagram(
+    canvas_id: str,
+    body: GenerateDiagramRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+    shapes_service: ShapesService | None = Depends(get_optional_shapes_service),
+    label_service: LabelService | None = Depends(get_optional_label_service),
+    icon_service: IconService = Depends(get_canvas_icon_service),
+):
+    """Generate a Transitive Tree, SHACL Class Diagram, or ExcaliBrain Compass Layout."""
+    if body.mode == "transitive_tree":
+        if not body.rootIri or not body.predicateIri:
+            raise HTTPException(
+                status_code=400,
+                detail="rootIri and predicateIri are required for transitive_tree mode",
+            )
+        try:
+            root_ref = safe_iri(body.rootIri)
+            pred_ref = safe_iri(body.predicateIri)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid IRI: {exc}") from exc
+
+        clean_root = body.rootIri.strip()
+        clean_pred = body.predicateIri.strip()
+        edge_pairs: list[tuple[str, str]] = []
+        all_iris: set[str] = {clean_root}
+
+        if client is not None:
+            frontier: list[str] = [clean_root]
+            visited: set[str] = {clean_root}
+            for _ in range(body.depth):
+                if not frontier:
+                    break
+                try:
+                    values_clause = " ".join(str(safe_iri(iri)) for iri in frontier[:40])
+                except ValueError:
+                    break
+                sparql = f"""
+                SELECT DISTINCT ?src ?tgt WHERE {{
+                  GRAPH <{CURRENT_GRAPH}> {{
+                    VALUES ?src {{ {values_clause} }}
+                    ?src {pred_ref} ?tgt .
+                    FILTER(isIRI(?tgt))
+                  }}
+                }} LIMIT 200
+                """
+                next_frontier: list[str] = []
+                try:
+                    q_res = await client.query(sparql)
+                    for row in q_res.get("results", {}).get("bindings", []):
+                        s_val = row.get("src", {}).get("value", "")
+                        t_val = row.get("tgt", {}).get("value", "")
+                        if _is_valid_iri(s_val) and _is_valid_iri(t_val):
+                            edge_pairs.append((s_val, t_val))
+                            all_iris.add(s_val)
+                            all_iris.add(t_val)
+                            if t_val not in visited:
+                                visited.add(t_val)
+                                next_frontier.append(t_val)
+                except Exception:
+                    logger.warning("canvas.generate_diagram.transitive_query_failed", exc_info=True)
+                    break
+                frontier = next_frontier
+
+        labels_map: dict[str, str] = {}
+        if label_service is not None:
+            try:
+                labels_map = await label_service.resolve_batch(list(all_iris) + [clean_pred])
+            except Exception:
+                labels_map = {}
+
+        diagram = build_transitive_tree_diagram(
+            clean_root,
+            clean_pred,
+            edge_pairs,
+            labels_map,
+            predicate_label=labels_map.get(clean_pred, ""),
+            origin_x=body.originX,
+            origin_y=body.originY,
+        )
+
+        # Enrich generated RDF nodes with type metadata if available
+        if client is not None and diagram["nodes"]:
+            try:
+                iri_list = [n["uri"] for n in diagram["nodes"] if _is_valid_iri(n.get("uri", ""))]
+                type_cands = await _fetch_types_for_iris(client, iri_list) if iri_list else {}
+                type_iris = list({
+                    t for cands in type_cands.values()
+                    for t in [_select_primary_type(cands)] if t
+                })
+                t_labels = await label_service.resolve_batch(type_iris) if (type_iris and label_service is not None) else {}
+                for node in diagram["nodes"]:
+                    t_iri = _select_primary_type(type_cands.get(node["uri"], []))
+                    if t_iri:
+                        enriched = enrich_node_with_type_meta({"type": t_iri}, t_labels, icon_service)
+                        node["typeIri"] = enriched["typeIri"]
+                        node["typeLabel"] = enriched["typeLabel"]
+                        node["typeIcon"] = enriched["typeIcon"]
+                        node["typeColor"] = enriched["typeColor"]
+            except Exception:
+                logger.warning("canvas.generate_diagram.enrich_failed", exc_info=True)
+
+        return GenerateDiagramResponse(canvas_id=canvas_id, mode=body.mode, **diagram)
+
+    if body.mode == "shacl_class_diagram":
+        forms: list[NodeShapeForm] = []
+        if shapes_service is not None:
+            try:
+                forms = await shapes_service.get_node_shapes()
+            except Exception:
+                logger.warning("canvas.generate_diagram.shapes_failed", exc_info=True)
+                forms = []
+
+        class_iris = [
+            f.target_class for f in forms if getattr(f, "target_class", None)
+        ]
+        labels_map = {}
+        if class_iris and label_service is not None:
+            try:
+                labels_map = await label_service.resolve_batch(class_iris)
+            except Exception:
+                labels_map = {}
+
+        diagram = build_shacl_class_diagram(
+            forms,
+            labels_map,
+            origin_x=body.originX,
+            origin_y=body.originY,
+        )
+        return GenerateDiagramResponse(canvas_id=canvas_id, mode=body.mode, **diagram)
+
+    # mode == "brain_layout"
+    doc = body.document
+    if doc is None:
+        doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+
+    focus_id = (body.rootIri or "").strip()
+    if not focus_id:
+        nodes = doc.get("nodes") if isinstance(doc, dict) and isinstance(doc.get("nodes"), list) else []
+        focus_id = str(nodes[0]["id"]) if nodes and isinstance(nodes[0], dict) and nodes[0].get("id") else ""
+
+    diagram = build_brain_layout_diagram(
+        doc,
+        focus_id,
+        origin_x=body.originX,
+        origin_y=body.originY,
+    )
+    return GenerateDiagramResponse(canvas_id=canvas_id, mode=body.mode, **diagram)
+
+
+@api_router.get("/{canvas_id}/timeline", response_model=CanvasTimelineResponse)
+async def get_canvas_timeline(
+    canvas_id: str,
+    node_id: str | None = Query(None, description="Optional node ID filter"),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+):
+    """Return operation-log timeline records answering when cards were placed, moved, or promoted."""
+    doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+    tl = build_canvas_timeline(doc, node_id=node_id)
+    return CanvasTimelineResponse(
+        canvas_id=canvas_id,
+        totalOps=tl["totalOps"],
+        entries=[CanvasOpLogEntry(**e) for e in tl["entries"]],
+        nodeHistory={
+            k: [CanvasOpLogEntry(**item) for item in v]
+            for k, v in tl["nodeHistory"].items()
+        },
     )
 
 

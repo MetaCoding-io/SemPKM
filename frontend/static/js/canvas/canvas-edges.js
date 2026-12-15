@@ -1149,11 +1149,13 @@
     }
 
     // Group renderable edges by canonical unordered node pair [min(src,tgt), max(src,tgt)]
+    var macroClustered = state._macroClusteredNodeIds || null;
     var pairGroups = Object.create(null);
     var pairOrder = [];
     for (var ei = 0; ei < combinedEdges.length; ei++) {
       var candidate = combinedEdges[ei];
       if (hiddenIds.has(candidate.source) || hiddenIds.has(candidate.target)) continue;
+      if (macroClustered && macroClustered.has(candidate.source) && macroClustered.has(candidate.target)) continue;
       if (!nodeBoxes[candidate.source] || !nodeBoxes[candidate.target]) continue;
       var canonA = candidate.source <= candidate.target ? candidate.source : candidate.target;
       var canonB = candidate.source <= candidate.target ? candidate.target : candidate.source;
@@ -1210,6 +1212,7 @@
 
         var lineClasses = ['spatial-edge-line'];
         if (selected) lineClasses.push('is-edge-selected');
+        if (edge.tentative) lineClasses.push('spatial-edge-tentative');
         var markerArrowId = arrowIds.asserted;
 
         if (geom.isContextWire) {

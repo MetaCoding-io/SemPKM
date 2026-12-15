@@ -112,7 +112,17 @@ Use the **Contradiction Map** saved query to visualize debates and tensions acro
 
 ## Views and saved queries
 
-Table views for Fleeting Notes, Sources, and Structure Notes; Cards for Literature Notes; **Zettelkasten Graph** for Permanent Notes; and **Trains of Thought** (Zettel Tree View) for visualizing Permanent Notes as a Folgezettel branching tree ordered by `sequenceId` (with `followsFrom` fallback, section/StructureNote scoping, Train focus mode, Chain/See/Linked-from detail pane, drag-to-reparent subtree renumbering, and `+ child` / `+ sibling` quick-create). Saved queries:
+Table views for Fleeting Notes, Sources, and Structure Notes; Cards for Literature Notes; **Zettelkasten Graph** for Permanent Notes; **Trains of Thought** (Zettel Tree View) for visualizing Permanent Notes as a Folgezettel branching tree ordered by `sequenceId` (with `followsFrom` fallback, section/StructureNote scoping, Train focus mode, Chain/See/Linked-from detail pane, drag-to-reparent subtree renumbering, and `+ child` / `+ sibling` quick-create); and **Zettelkasten Card Deck** (`zk:view-zettel-card-deck`, custom renderer `zettel-deck`) powered by the bundled `<sempkm-zettel-card-deck>` Web Component.
+
+### Bundled `<sempkm-zettel-card-deck>` Web Component
+
+Zettelkasten+ ships a reference **light-DOM Custom Element** (`trust_level: trusted`) declared under `components` in `manifest.yaml`:
+
+- **Module:** `components/zettel-card-deck.js` — registers `<sempkm-zettel-card-deck>` via `window.SemPKMComponents.register('sempkm-zettel-card-deck', ...)` (with `customElements.define` fallback) and serves as the `zettel-deck` custom renderer (`renderers: [{ type: "zettel-deck", element: "sempkm-zettel-card-deck" }]`).
+- **Stylesheet:** `components/zettel-card-deck.css` — styles the deck exclusively with SemPKM CSS theme tokens (`--color-surface`, `--color-accent`, `--font-sans`, etc.) so it automatically follows Light and Dark themes.
+- **Capabilities & Strict-CSP Integration:** Renders Fleeting, Literature, Permanent, and Structure notes in a responsive card grid with live type-filter pills (`All`, `Permanent`, `Literature`, `Fleeting`, `Structure`), `sequenceId` badges, **Open Tab** links (`data-action="open-tab"`), and light-DOM **Inspect** buttons that load `/browser/views/tree/detail?uri=...` into an inline drawer via `htmx.process(this)` (no Shadow DOM and no inline script/style handlers).
+
+Saved queries:
 
 | Query | Description |
 |-------|-------------|

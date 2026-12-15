@@ -35,6 +35,12 @@
     { id: 'convo', cmd: '/convo', label: 'AI Convo Note', hint: 'Growing Markdown LLM thread + canvas synthesis' },
     { id: 'portal', cmd: '/portal', label: 'Canvas Portal', hint: 'Link to another saved canvas' },
     { id: 'mermaid', cmd: '/mermaid', label: 'Paste Mermaid', hint: 'Convert Mermaid flowchart to shapes & arrows' },
+    { id: 'outline', cmd: '/outline', label: 'Outline to Tree', hint: 'Paste indented Markdown outline as mind-map tree' },
+    { id: 'linearize', cmd: '/linearize', label: 'Linearize to Markdown', hint: 'Export canvas, frame, or trail to Markdown' },
+    { id: 'discourse', cmd: '/discourse', label: 'New Discourse Canvas', hint: 'Start a Question / Claim / Evidence synthesis board' },
+    { id: 'structure', cmd: '/structure', label: 'Structure Lens', hint: 'Detect spatial stacks & clusters' },
+    { id: 'trails', cmd: '/trails', label: 'Narrative Trails', hint: 'Author & play guided canvas presentations' },
+    { id: 'snapshots', cmd: '/snapshots', label: 'Snapshots & Diff', hint: 'Capture immutable snapshots & Since-Last-Visit diff' },
     { id: 'import', cmd: '/import', label: 'Import .canvas', hint: 'Obsidian JSON Canvas 1.0' },
   ];
 
@@ -608,6 +614,16 @@
       } else if (item.id === 'frame') {
         if (typeof cb.onOpenCreateFrame === 'function') {
           cb.onOpenCreateFrame(worldX, worldY);
+        }
+      } else if (item.id === 'outline' || item.id === 'linearize' || item.id === 'discourse' || item.id === 'structure' || item.id === 'trails' || item.id === 'snapshots') {
+        var fMod = root.SemPKMCanvasFormalize || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.formalize);
+        if (fMod) {
+          var fCtx = { commitMutation: cb.onMutated };
+          if (item.id === 'outline' || item.id === 'linearize') fMod.openFormalizePanel(state, state.viewport, fCtx, 'linearize');
+          else if (item.id === 'discourse') fMod.openFormalizePanel(state, state.viewport, fCtx, 'discourse');
+          else if (item.id === 'structure') fMod.toggleStructureLens(state, undefined, fCtx);
+          else if (item.id === 'trails') fMod.openTrailsPanel(state, state.viewport, fCtx);
+          else if (item.id === 'snapshots') fMod.openSnapshotsPanel(state, state.viewport, fCtx);
         }
       }
     }

@@ -32,6 +32,38 @@ This appendix lists every environment variable recognized by SemPKM, drawn direc
 | `CLOUD_UPGRADE_URL` | Optional HTTPS/HTTP upgrade CTA URL shown on the Admin Performance dashboard when configured. | (empty -- hidden) | No |
 | `SERVE_STATIC_ASSETS` | Serve built frontend `/assets/*`, `/css/*`, `/js/*`, `/app-static/*`, and static auth pages directly from the FastAPI process (used by `Dockerfile.cloud`). | `false` | No |
 | `SSE_MAX_IDLE_SECONDS` | Close idle `/api/events/stream` SSE connections after this many seconds without domain events by emitting `server:idle-close` (`0` keeps connections open with periodic `: keepalive`). | `0` | No |
+| `FEDERATION_ALLOWED_ENDPOINTS` | Comma-separated allowlist of external SPARQL endpoints permitted for federated `SERVICE` queries and mirroring. Empty disables remote endpoints. | (empty -- none allowed) | No |
+| `RATE_LIMIT_ENABLED` | Enable or disable `slowapi` rate limiting across auth and API endpoints. Set to `false` in automated E2E test environments. | `true` | No |
+| `FIREBASE_CREDENTIALS_PATH` | Path to a Firebase Cloud Messaging service account JSON file. Empty disables push notifications. | (empty -- disabled) | No |
+| `MARKETPLACE_REGISTRY_URL` | Base URL for a remote Mental Model marketplace registry. Empty disables the remote marketplace. | (empty -- disabled) | No |
+| `MARKETPLACE_MODELS_DIR` | Filesystem directory where marketplace-installed Mental Model archives are stored. | `/app/data/models` | No |
+| `OTEL_ENABLED` | Enable OpenTelemetry distributed tracing export. | `false` | No |
+| `OTEL_EXPORTER_ENDPOINT` | OTLP HTTP endpoint for OpenTelemetry trace export when `OTEL_ENABLED=true`. | `http://jaeger:4318/v1/traces` | No |
+
+## Storage, Rate-Limit, Research & Component Overrides
+
+The following environment variables are read directly by backend subsystem modules (`os.environ.get(...)`) rather than `Settings` in `config.py`:
+
+| Variable | Description | Default | Module |
+|----------|-------------|---------|--------|
+| `SEMPKM_BLOBS_DIR` | Root directory for content-addressed SHA-256 binary blobs (`bpkm:File` WebDAV ingest and `/api/vfs/blobs/*`). When unset, falls back to `/app/data/blobs` (if writable), `/data/blobs` (if writable), or `./data/blobs`. | Auto-detected (`/app/data/blobs` or `./data/blobs`) | `app/vfs/blobs.py` |
+| `SEMPKM_APPROVED_COMPONENT_MODELS` | Comma-separated list of Mental Model IDs approved to serve Web Component ES modules (`.js`) when a non-bundled model requests component trust elevation. | (empty) | `app/services/models.py` |
+| `SEMPKM_ATTACHMENTS_DIR` | Directory where uploaded object file attachments are stored and included in VFS ZIP exports. | `./data/attachments` | `app/browser/attachments.py` |
+| `SEMPKM_CANVAS_ATTACHMENTS_DIR` | Directory where Spatial Canvas uploaded image attachments are stored. | `./data/canvas-attachments` | `app/canvas/service.py` |
+| `SEMPKM_RESEARCH_PDF_DIR` | Directory where Research Workflow uploaded paper PDFs and their SHA-256 index (`index.json`) are stored. | `./data/research_pdfs` | `app/browser/research.py` |
+| `SEMPKM_CROSSREF_API_URL` | Override the Crossref `/works` base URL used by Research Workflow DOI import previews (useful for offline mirrors or test mocks). | `https://api.crossref.org/works` | `app/browser/research.py` |
+| `SEMPKM_ARXIV_API_URL` | Override the arXiv Atom query URL used by Research Workflow arXiv import previews. | `https://export.arxiv.org/api/query` | `app/browser/research.py` |
+| `SEMPKM_SESSION_RATE_LIMIT` | Override `slowapi` rate limit string for cookie-authenticated browser sessions. | `120/minute` | `app/auth/rate_limit.py` |
+| `SEMPKM_API_RATE_LIMIT` | Override `slowapi` rate limit string for personal human API Bearer tokens and anonymous callers. | `20/minute` | `app/auth/rate_limit.py` |
+| `SEMPKM_SERVICE_RATE_LIMIT` | Override `slowapi` rate limit string for authenticated agent/service principals (also falls back to `SERVICE_RATE_LIMIT`). | `120/minute` | `app/auth/rate_limit.py` |
+| `SEMPKM_URL` | Target SemPKM base URL used by the `python -m app.mcp.stdio` MCP stdio bridge. | `http://localhost:8000` | `app/mcp/stdio.py` |
+| `SEMPKM_API_TOKEN` | Bearer API token used by `app.mcp.stdio` when forwarding JSON-RPC requests to `{SEMPKM_URL}/api/mcp`. | (empty) | `app/mcp/stdio.py` |
+| `SEMPKM_MCP_TIMEOUT` | Request timeout in seconds for the `app.mcp.stdio` HTTP bridge. | `30.0` | `app/mcp/stdio.py` |
+| `SEMPKM_CHANNEL` | Override the build channel reported by version metadata (e.g., `release`, `dev`). | `release` | `app/_version.py` |
+| `SEMPKM_GIT_SHA` | Override the Git commit SHA reported by version metadata. | (from `.meta` / empty) | `app/_version.py` |
+| `SEMPKM_COMMITS_AHEAD` | Override the commits-ahead count reported by version metadata. | (from `.meta` / empty) | `app/_version.py` |
+| `ASSET_MANIFEST_PATH` | Override the built frontend `manifest.json` path used to resolve hashed `/assets/*` URLs. | (auto-detected) | `app/template_helpers.py` |
+| `APP_PLATFORM_URL` | Override the platform base URL passed to sandboxed App Platform subprocesses. | (empty -- derived) | `app/apps/manager.py` |
 
 ## Docker Compose Variables
 

@@ -1,0 +1,478 @@
+{% extends "base.html" %}
+
+{% block title %}SemPKM - Citation Network &amp; Learning Metrics{% endblock %}
+
+{% block page_css %}
+<link rel="stylesheet" href="{{ 'research-workflow.css' | asset_url }}">
+{% endblock page_css %}
+
+{% block content %}
+<div class="res-v3-shell" data-testid="citation-network-page">
+  <header class="res-v3-header">
+    <div class="res-v3-title-group">
+      <div class="res-v3-nav-pills">
+        <a href="/browser/research/literature-matrix" class="res-v3-nav-pill" data-testid="nav-literature-matrix">
+          <i data-lucide="table-2"></i>
+          <span>Literature Matrix</span>
+        </a>
+        <a href="/browser/research/citation-network" class="res-v3-nav-pill is-active" data-testid="nav-citation-network">
+          <i data-lucide="git-fork"></i>
+          <span>Citation Network</span>
+        </a>
+        <a href="/browser/research/draft-from-graph" class="res-v3-nav-pill" data-testid="nav-draft-from-graph">
+          <i data-lucide="file-pen-line"></i>
+          <span>Draft from Graph</span>
+        </a>
+        <a href="/browser/" class="res-v3-nav-pill" data-testid="nav-back-workspace">
+          <i data-lucide="arrow-left"></i>
+          <span>Workspace</span>
+        </a>
+      </div>
+      <h1 class="res-v3-heading">Citation Network &amp; Learning Metrics</h1>
+      <p class="res-v3-subtitle">
+        Directed citation and argumentation graph (<code>cites</code>, <code>supports</code>, <code>refutes</code>) with non-gamified knowledge-integration indicators.
+      </p>
+    </div>
+
+    <div class="res-v3-export-actions">
+      <a href="/browser/research/citation-network?format=json"
+         class="btn btn-sm btn-secondary"
+         data-testid="network-export-json">
+        <i data-lucide="braces"></i>
+        <span>Graph JSON</span>
+      </a>
+    </div>
+  </header>
+
+  <div class="res-v3-summary-strip" data-testid="network-summary-strip">
+    <div class="res-v3-stat-card">
+      <span class="res-v3-stat-label">Papers</span>
+      <strong class="res-v3-stat-value" data-testid="metric-total-papers">{{ network.metrics.total_papers }}</strong>
+    </div>
+    <div class="res-v3-stat-card">
+      <span class="res-v3-stat-label">Citation Edges</span>
+      <strong class="res-v3-stat-value" data-testid="metric-total-citations">{{ network.metrics.total_citations }}</strong>
+    </div>
+    <div class="res-v3-stat-card">
+      <span class="res-v3-stat-label">Claims</span>
+      <strong class="res-v3-stat-value" data-testid="metric-total-claims">{{ network.metrics.total_claims }}</strong>
+    </div>
+    <div class="res-v3-stat-card">
+      <span class="res-v3-stat-label">Evidence Items</span>
+      <strong class="res-v3-stat-value" data-testid="metric-total-evidence">{{ network.metrics.total_evidence }}</strong>
+    </div>
+  </div>
+
+  <section class="res-v3-network-card" aria-label="Directed citation and argumentation graph">
+    <div class="res-v3-network-toolbar">
+      <div class="res-v3-edge-toggles" id="citation-edge-filters">
+        <label class="res-v3-checkbox-label">
+          <input type="checkbox" value="cites" checked data-edge-filter="cites">
+          <span>Citations (<code>cites</code>)</span>
+        </label>
+        <label class="res-v3-checkbox-label">
+          <input type="checkbox" value="supports" checked data-edge-filter="supports">
+          <span>Supports</span>
+        </label>
+        <label class="res-v3-checkbox-label">
+          <input type="checkbox" value="refutes" checked data-edge-filter="refutes">
+          <span>Refutes</span>
+        </label>
+        <label class="res-v3-checkbox-label">
+          <input type="checkbox" value="extractedFrom" checked data-edge-filter="extractedFrom">
+          <span>Extracted From</span>
+        </label>
+      </div>
+      <span class="res-v3-meta-line" id="citation-network-status">
+        {{ network.nodes | length }} nodes · {{ network.edges | length }} directed edges
+      </span>
+    </div>
+
+    <div class="res-v3-svg-host">
+      <svg id="citation-network-svg"
+           class="res-v3-network-svg"
+           viewBox="0 0 960 440"
+           role="img"
+           aria-label="Directed citation and evidence network graph"
+           data-testid="citation-network-svg"></svg>
+    </div>
+  </section>
+
+  <section class="res-v3-metrics-grid" aria-label="Research learning metrics">
+    <article class="res-v3-metric-panel" data-testid="metric-annotated-unintegrated">
+      <h2 class="research-section-heading">Papers Annotated but Not Integrated ({{ network.metrics.papers_annotated_not_integrated | length }})</h2>
+      <p class="res-v3-meta-line">
+        Papers with synced annotations that have not yet been synthesized into extracted claims.
+      </p>
+      {% if network.metrics.papers_annotated_not_integrated %}
+      <ul class="res-v3-metric-list">
+        {% for item in network.metrics.papers_annotated_not_integrated %}
+        <li class="res-v3-metric-item" data-testid="annotated-unintegrated-item">
+          <strong>{{ item.title }}</strong>
+          <span class="res-v3-meta-line">
+            {{ item.annotation_count }} annotation(s) · {{ item.unpromoted_count }} unpromoted · {{ item.claim_count }} claim(s)
+          </span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="res-v3-muted">All annotated papers have integrated claims.</p>
+      {% endif %}
+    </article>
+
+    <article class="res-v3-metric-panel" data-testid="metric-weak-contested-claims">
+      <h2 class="research-section-heading">Claims with Weak or Contested Evidence ({{ network.metrics.claims_weak_or_contested | length }})</h2>
+      <p class="res-v3-meta-line">
+        Claims lacking strong supporting evidence or exhibiting conflicting support and counter-evidence.
+      </p>
+      {% if network.metrics.claims_weak_or_contested %}
+      <ul class="res-v3-metric-list">
+        {% for item in network.metrics.claims_weak_or_contested %}
+        <li class="res-v3-metric-item" data-testid="weak-contested-claim-item">
+          <div>
+            <span class="research-confidence-badge research-confidence--{{ item.confidence }}">{{ item.confidence }}</span>
+            <strong>{{ item.statement }}</strong>
+          </div>
+          <div class="res-v3-gap-list">
+            {% for r in item.reasons %}
+            <span class="res-v3-gap-badge">{{ r | replace('_', ' ') }}</span>
+            {% endfor %}
+            <span class="res-v3-meta-line">+{{ item.support_count }} / -{{ item.refute_count }}</span>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="res-v3-muted">All claims are backed by moderate or strong uncontested evidence.</p>
+      {% endif %}
+    </article>
+  </section>
+</div>
+
+<script type="application/json" id="citation-network-json">{{ network | tojson }}</script>
+<script>
+(function () {
+  var dataEl = document.getElementById('citation-network-json');
+  var svg = document.getElementById('citation-network-svg');
+  var filterBox = document.getElementById('citation-edge-filters');
+  var statusEl = document.getElementById('citation-network-status');
+  if (!dataEl || !svg) return;
+
+  var payload = {};
+  try {
+    payload = JSON.parse(dataEl.textContent || '{}');
+  } catch (e) {
+    return;
+  }
+
+  var nodes = Array.isArray(payload.nodes) ? payload.nodes : [];
+  var edges = Array.isArray(payload.edges) ? payload.edges : [];
+  var svgNs = 'http://www.w3.org/2000/svg';
+
+  function activePredicates() {
+    var set = {};
+    if (!filterBox) return set;
+    var inputs = filterBox.querySelectorAll('input[data-edge-filter]');
+    for (var i = 0; i < inputs.length; i++) {
+      if (inputs[i].checked) set[inputs[i].getAttribute('data-edge-filter')] = true;
+    }
+    return set;
+  }
+
+  function layoutPositions() {
+    var lanes = { paper: [], claim: [], evidence: [] };
+    for (var i = 0; i < nodes.length; i++) {
+      var k = nodes[i].kind || 'paper';
+      if (!lanes[k]) lanes[k] = [];
+      lanes[k].push(nodes[i]);
+    }
+    var laneX = { paper: 160, claim: 480, evidence: 800 };
+    var pos = {};
+    var keys = Object.keys(lanes);
+    for (var li = 0; li < keys.length; li++) {
+      var laneKey = keys[li];
+      var list = lanes[laneKey];
+      var x = laneX[laneKey] || 480;
+      var step = 380 / Math.max(1, list.length);
+      for (var j = 0; j < list.length; j++) {
+        pos[list[j].id] = { x: x, y: 45 + step * (j + 0.5), node: list[j] };
+      }
+    }
+    return pos;
+  }
+
+  function render() {
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+    var defs = document.createElementNS(svgNs, 'defs');
+    var marker = document.createElementNS(svgNs, 'marker');
+    marker.setAttribute('id', 'res-arrow');
+    marker.setAttribute('viewBox', '0 0 10 10');
+    marker.setAttribute('refX', '9');
+    marker.setAttribute('refY', '5');
+    marker.setAttribute('markerWidth', '6');
+    marker.setAttribute('markerHeight', '6');
+    marker.setAttribute('orient', 'auto-start-reverse');
+    var arrowPath = document.createElementNS(svgNs, 'path');
+    arrowPath.setAttribute('d', 'M 0 1 L 10 5 L 0 9 z');
+    arrowPath.setAttribute('fill', 'currentColor');
+    marker.appendChild(arrowPath);
+    defs.appendChild(marker);
+    svg.appendChild(defs);
+
+    var pos = layoutPositions();
+    var enabled = activePredicates();
+    var visibleEdges = 0;
+
+    for (var ei = 0; ei < edges.length; ei++) {
+      var edge = edges[ei];
+      var normPred = edge.predicate === 'cito:cites' ? 'cites' : edge.predicate;
+      if (!enabled[normPred] && !enabled[edge.predicate]) continue;
+      var src = pos[edge.source];
+      var dst = pos[edge.target];
+      if (!src || !dst) continue;
+      visibleEdges += 1;
+
+      var line = document.createElementNS(svgNs, 'line');
+      line.setAttribute('x1', String(src.x));
+      line.setAttribute('y1', String(src.y));
+      line.setAttribute('x2', String(dst.x));
+      line.setAttribute('y2', String(dst.y));
+      line.setAttribute('class', 'res-v3-edge res-v3-edge--' + normPred);
+      line.setAttribute('marker-end', 'url(#res-arrow)');
+      svg.appendChild(line);
+    }
+
+    var colorMap = { paper: '#6366f1', claim: '#f59e0b', evidence: '#10b981' };
+    var ids = Object.keys(pos);
+    for (var ni = 0; ni < ids.length; ni++) {
+      var item = pos[ids[ni]];
+      var g = document.createElementNS(svgNs, 'g');
+      g.setAttribute('class', 'res-v3-node');
+      var circle = document.createElementNS(svgNs, 'circle');
+      circle.setAttribute('cx', String(item.x));
+      circle.setAttribute('cy', String(item.y));
+      circle.setAttribute('r', '13');
+      circle.setAttribute('fill', colorMap[item.node.kind] || '#6366f1');
+      g.appendChild(circle);
+
+      var text = document.createElementNS(svgNs, 'text');
+      text.setAttribute('x', String(item.x));
+      text.setAttribute('y', String(item.y + 26));
+      text.setAttribute('text-anchor', 'middle');
+      text.setAttribute('class', 'res-v3-node-label');
+      var rawLbl = String(item.node.label || item.node.id);
+      text.textContent = rawLbl.length > 34 ? rawLbl.slice(0, 32) + '…' : rawLbl;
+      g.appendChild(text);
+      svg.appendChild(g);
+    }
+
+    if (statusEl) {
+      statusEl.textContent = nodes.length + ' nodes · ' + visibleEdges + ' visible directed edges';
+    }
+  }
+
+  if (filterBox) {
+    filterBox.addEventListener('change', render);
+  }
+  render();
+})();
+</script>
+
+<style>
+.res-v3-shell {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 24px 28px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  color: var(--color-text);
+}
+.res-v3-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.res-v3-nav-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.res-v3-nav-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.res-v3-nav-pill.is-active {
+  background: var(--color-accent-subtle);
+  border-color: var(--color-accent-border);
+  color: var(--color-accent);
+}
+.res-v3-nav-pill svg,
+.res-v3-export-actions .btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+.res-v3-heading {
+  margin: 0 0 4px;
+  font-size: 1.5rem;
+}
+.res-v3-subtitle {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+}
+.res-v3-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+.res-v3-stat-card {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.res-v3-stat-label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+.res-v3-stat-value {
+  font-size: 1.4rem;
+}
+.res-v3-network-card {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.res-v3-network-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.res-v3-edge-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.res-v3-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+.res-v3-svg-host {
+  width: 100%;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-raised);
+  overflow: hidden;
+}
+.res-v3-network-svg {
+  width: 100%;
+  height: 400px;
+  display: block;
+  color: var(--color-text-muted);
+}
+.res-v3-edge {
+  stroke: var(--color-border-strong);
+  stroke-width: 1.75;
+  opacity: 0.85;
+}
+.res-v3-edge--supports {
+  stroke: var(--color-success);
+}
+.res-v3-edge--refutes {
+  stroke: var(--color-error);
+  stroke-dasharray: 5 3;
+}
+.res-v3-edge--cites {
+  stroke: var(--color-accent);
+}
+.res-v3-node-label {
+  fill: var(--color-text);
+  font-size: 11px;
+  font-family: var(--font-sans);
+}
+.res-v3-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 16px;
+}
+.res-v3-metric-panel {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.res-v3-metric-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.res-v3-metric-item {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-surface-raised);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.res-v3-meta-line,
+.res-v3-muted {
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+.res-v3-gap-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.res-v3-gap-badge {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-warning-border);
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+</style>
+{% endblock content %}
