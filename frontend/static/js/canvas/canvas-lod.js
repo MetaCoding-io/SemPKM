@@ -91,6 +91,16 @@
       }
     }
 
+    var srcAiMod = root.SemPKMCanvasSourcesAi
+      || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.sourcesAi)
+      || null;
+    if (srcAiMod && typeof srcAiMod.renderMacroClustersOverlay === 'function') {
+      srcAiMod.renderMacroClustersOverlay(state, state._sourcesAiCtx || null);
+      if (typeof srcAiMod.syncSourcesAiToolbarStates === 'function') {
+        srcAiMod.syncSourcesAiToolbarStates(state);
+      }
+    }
+
     return tier;
   }
 

@@ -452,6 +452,38 @@ Spatial Canvas v3.0-4 bridges informal spatial thinking with structured knowledg
 
 ---
 
+## Spatial Canvas v3.0-5 Sources, AI Instruments, Diagrams, Timeline & Ink (`NG-5`)
+
+Spatial Canvas v3.0-5 completes the NG roadmap with **Pillar F (Sources & Narrow AI Instruments)** alongside **Generated Diagrams**, **Macro-Zoom Cluster Aggregation**, the **Operation-Log Timeline Scrubber**, and a desktop-first **Ink Annotation Layer**:
+
+### Source-Linked Excerpts & Narrow-to-Section
+
+- **Source Excerpts (`Sources` toolbar button / `GET /api/canvas/source-excerpts`):** Browse Web and PDF `oa:Annotation` highlights stored in `urn:sempkm:current` (including Hypothes.is clips with `TextQuoteSelector` spans and page numbers), filter by quote or source URI, and place them onto the canvas as source-linked excerpt cards (`sourcePointer` preserving `sourceUri`, `selectorExact`, `selectorPrefix`, `selectorSuffix`, `pageNumber`, and `annotationIri`). Every excerpt card displays a clickable **`↗ Source`** jump badge that opens the linked object tab or source URL.
+- **Narrow to Heading Section (`Sources → Narrow Selected §` or right-click card → `Narrow to Heading Section…` / `POST /api/canvas/{canvas_id}/narrow-to-section`):** Extract a single Markdown heading section (`#`–`######`, including nested subheadings) from a long RDF object or draft card into a focused section card (`sectionHeading`, `sourcePointer`, `provenance: "narrow-to-section"`) connected back to the original card via an annotation arrow.
+
+### Wider Tentative `<canvas_ops>`, Lens Frames & Graph-Grounded Nudges
+
+- **Wider Tentative `<canvas_ops>` (`convo.py`):** AI Convo Notes can reference existing canvas cards (`targetNodeIds`), propose tentative `annotation` arrows, propose tentative Smart Frames, and suggest selection `arrangements` alongside spawned cards. Everything arrives stamped `tentative: true` and `provenance: "ai"` in a single undoable batch with one-click **Accept** and **Dismiss** controls on tentative items.
+- **Lens Frames (`POST /api/canvas/{canvas_id}/lens-frames/run` / right-click frame or card → `Run AI Lens Frame…`):** Narrow, single-purpose AI instruments supporting **`extract_claims`** and **`find_counter_evidence`**:
+  - Outputs arrive as tentative draft cards and `informs` / `opposes` annotation arrows in one undoable batch.
+  - Enable **Commit, then reveal** (`commit_then_reveal: true`) to place your own edges first and compare them against the model's suggestions (`matched`, `userOnly`, `aiOnly`, and agreement ratio).
+- **Graph-Grounded Provocateur Nudges (`GET /api/canvas/{canvas_id}/nudges`):** Non-blocking, dismissible margin pills surfaced from the board and knowledge graph — such as claims lacking opposing evidence, unconnected source excerpts, unlinked adjacent spatial clusters, or unpromoted draft clusters. Click a nudge pill to focus the target cards or `×` to dismiss it permanently for that board (`dismissedNudges`).
+
+### Generated Diagrams & Macro-Zoom Cluster Aggregation
+
+- **Generated Diagrams (`Diagram` toolbar button / `POST /api/canvas/{canvas_id}/generate-diagram`):** Generate structured layouts onto the 24 px grid as one undoable operation:
+  - **Transitive Tree (`transitive_tree`):** Expand a hierarchical tree from a root IRI along any chosen predicate IRI (validated via `safe_iri()`).
+  - **SHACL Class Diagram (`shacl_class_diagram`):** Visualize installed Mental Model `NodeShape` classes, property lists, and object-reference associations.
+  - **Brain Layout (`brain_layout`):** Recenter on a focus node and map predicates into compass **N / S / E / W** quadrants (broader/parents North, narrower/children South, sources/evidence West, related/references East).
+- **Macro-Zoom Cluster Aggregation (`Clusters` toolbar button or zoom `< 35%`):** When zoomed below `0.35` (or toggled manually via **Clusters**), dense card clusters collapse into type-level aggregate nodes (`"N × Type"`, e.g. `"4 × Note"`) with bundled inter-cluster edge count badges. Click any aggregate cluster node to step back down into its individual cards.
+
+### Operation-Log Timeline Scrubber & Desktop-First Ink Layer
+
+- **Operation-Log Canvas Timeline Scrubber (`Timeline` toolbar button / `GET /api/canvas/{canvas_id}/timeline`):** Every canvas save appends compact `opLog` records (`opId`, `timestamp`, `actor`, `kind` in `placed | moved | promoted | styled | edge_added | removed | ai_batch | ink`, `targetIds`, `summary`). Open **Timeline** and filter by any card or scrub the slider to answer *"when was this card placed, moved, or promoted?"* with live target highlighting.
+- **Desktop-First Ink Annotation Layer (`Ink` toolbar button):** Toggle an opt-in SVG ink overlay (`inkStrokes`) with conventional desktop **Pen**, **Highlighter**, and **Eraser** tools plus palette swatches and **Clear** (zero novel gestures). Ink strokes undo/redo cleanly, persist in the canvas document, round-trip losslessly through JSON Canvas 1.0 (`jsoncanvas.py`), and are included in **SVG** and **PNG** exports.
+
+---
+
 ## Dark Mode
 
 Spatial Canvas 2.1, its curved SVG edges, glassmorphic Smart Frames, 3D card faces, floating popovers, minimap, htmx Live Blocks, and `?embed=1` iframes all adapt automatically to SemPKM's **Dark** and **Light** themes.

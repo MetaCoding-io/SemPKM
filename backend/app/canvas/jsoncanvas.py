@@ -115,6 +115,11 @@ _NODE_SEMPKM_KEYS = (
     "extractedProperties",
     "pinned",
     "discourseRole",
+    "sourcePointer",
+    "sectionHeading",
+    "tentative",
+    "provenance",
+    "tentativeBatchId",
 )
 
 _EDGE_SEMPKM_KEYS = (
@@ -127,6 +132,9 @@ _EDGE_SEMPKM_KEYS = (
     "waypoints",
     "labelOffset",
     "arrowheads",
+    "tentative",
+    "provenance",
+    "batchId",
 )
 
 _FRAME_SEMPKM_KEYS = (
@@ -144,6 +152,9 @@ _FRAME_SEMPKM_KEYS = (
     "parkingStripIds",
     "ghostedNodeIds",
     "keptNodeIds",
+    "tentative",
+    "provenance",
+    "lensMode",
 )
 
 # Known internal SemPKM keys (anything else on node/edge/frame/doc is treated as an
@@ -193,6 +204,9 @@ _DOC_SEMPKM_KEYS = (
     "trails",
     "patterns",
     "focusQuestion",
+    "opLog",
+    "inkStrokes",
+    "dismissedNudges",
 )
 
 _INTERNAL_DOC_KEYS = {
@@ -721,6 +735,9 @@ def jsoncanvas_to_canvas_document(
                 "parkingStripIds",
                 "ghostedNodeIds",
                 "keptNodeIds",
+                "tentative",
+                "provenance",
+                "lensMode",
             ):
                 if sempkm_meta.get(key) is not None:
                     frame[key] = sempkm_meta[key]

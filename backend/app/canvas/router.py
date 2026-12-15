@@ -43,8 +43,12 @@ from app.canvas.schemas import (
     BatchPromoteResponse,
     BatchPromoteResultEntry,
     CanvasPutBody,
+    CanvasNudgeItem,
+    CanvasNudgesResponse,
+    CanvasOpLogEntry,
     CanvasResponse,
     CanvasShelfPayload,
+    CanvasTimelineResponse,
     ConvoTurnRequest,
     DiscoursePresetRequest,
     DiscoursePresetResponse,
@@ -56,6 +60,8 @@ from app.canvas.schemas import (
     ExtractedPropertyChip,
     ExtractPropertyRequest,
     ExtractPropertyResponse,
+    GenerateDiagramRequest,
+    GenerateDiagramResponse,
     GraphDiffCommitRequest,
     GraphDiffCommitResponse,
     GraphDiffItem,
@@ -65,8 +71,12 @@ from app.canvas.schemas import (
     InboundSampleSource,
     JsonCanvasImportRequest,
     JsonCanvasImportResponse,
+    LensFrameRunRequest,
+    LensFrameRunResponse,
     LinearizeRequest,
     LinearizeResponse,
+    NarrowToSectionRequest,
+    NarrowToSectionResponse,
     NodeMetaEntry,
     NodePropertyEntry,
     NodesMetaRequest,
@@ -101,6 +111,8 @@ from app.canvas.schemas import (
     SnapshotListResponse,
     SnapshotRestoreResponse,
     SnapshotSummary,
+    SourceExcerptItem,
+    SourceExcerptsResponse,
     StructureAcceptRequest,
     StructureAcceptResponse,
     StructureCandidate,
@@ -126,14 +138,22 @@ from app.canvas.service import (
     RevisionConflictError,
     RuleValidationError,
     _is_ephemeral_node,
+    _snap24,
+    build_brain_layout_diagram,
+    build_canvas_timeline,
     build_discourse_synthesis_document,
+    build_shacl_class_diagram,
+    build_transitive_tree_diagram,
     compute_canvas_graph_diff,
+    compute_canvas_nudges,
     detect_canvas_structures,
     detect_recurring_patterns,
     evaluate_canvas_style_rules,
+    extract_markdown_section,
     linearize_canvas_to_markdown,
     load_canvas_attachment,
     parse_outline_to_tree,
+    run_lens_frame,
     save_canvas_attachment,
 )
 from app.commands.dispatcher import dispatch
@@ -4229,6 +4249,500 @@ async def get_browser_canvas_embed(
         user=user,
         db=db,
         service=service,
+    )
+
+
+# ------------------------------------------------------------------
+# Spatial Canvas v3.0-5 Pillar F & NG-5 Later endpoints
+# (Static /source-excerpts MUST precede wildcard /{canvas_id}!)
+# ------------------------------------------------------------------
+
+_OA_NS = "http://www.w3.org/ns/oa#"
+_RES_NS = "urn:sempkm:model:research:"
+
+
+@api_router.get("/source-excerpts", response_model=SourceExcerptsResponse)
+async def get_canvas_source_excerpts(
+    q: str | None = Query(None, description="Optional text filter on quote, title, comment, or source URI"),
+    source_uri: str | None = Query(None, description="Optional source URI filter"),
+    limit: int = Query(50, ge=1, le=200),
+    user: User = Depends(get_current_user),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+):
+    """Query Web/PDF oa:Annotation highlights from urn:sempkm:current for canvas placement."""
+    if client is None:
+        return SourceExcerptsResponse(excerpts=[], total=0)
+
+    sparql = f"""PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX oa: <{_OA_NS}>
+PREFIX res: <{_RES_NS}>
+PREFIX sempkm: <urn:sempkm:>
+PREFIX bpkm: <urn:sempkm:model:basic-pkm:>
+
+SELECT ?ann ?title ?bodyValue ?targetUri ?docUri ?hasSource ?created ?exact ?prefix ?suffix ?pageNum ?tag ?resource
+WHERE {{
+  GRAPH <{CURRENT_GRAPH}> {{
+    ?ann a oa:Annotation .
+    OPTIONAL {{ ?ann dcterms:title ?title . }}
+    OPTIONAL {{ ?ann oa:bodyValue ?bodyValue . }}
+    OPTIONAL {{ ?ann res:targetUri ?targetUri . }}
+    OPTIONAL {{ ?ann sempkm:docUri ?docUri . }}
+    OPTIONAL {{ ?ann dcterms:created ?created . }}
+    OPTIONAL {{ ?ann bpkm:tags ?tag . }}
+    OPTIONAL {{ ?ann res:annotatedResource ?resource . }}
+    OPTIONAL {{
+      ?ann oa:hasTarget ?targetRes .
+      OPTIONAL {{ ?targetRes oa:hasSource ?hasSource . }}
+      OPTIONAL {{ ?targetRes sempkm:pageNumber ?pageNum . }}
+      OPTIONAL {{ ?targetRes oa:page ?pageNum . }}
+      OPTIONAL {{
+        ?targetRes oa:hasSelector ?qSel .
+        ?qSel a oa:TextQuoteSelector ;
+              oa:exact ?exact .
+        OPTIONAL {{ ?qSel oa:prefix ?prefix . }}
+        OPTIONAL {{ ?qSel oa:suffix ?suffix . }}
+      }}
+    }}
+  }}
+}}
+ORDER BY DESC(?created) ?ann
+LIMIT {int(limit) * 4}"""
+
+    bindings: list[dict[str, Any]] = []
+    try:
+        res = await client.query(sparql)
+        bindings = res.get("results", {}).get("bindings", [])
+    except Exception:
+        logger.warning("canvas.source_excerpts.query_failed", exc_info=True)
+        return SourceExcerptsResponse(excerpts=[], total=0)
+
+    by_iri: dict[str, dict[str, Any]] = {}
+    for b in bindings:
+        ann_iri = b.get("ann", {}).get("value", "")
+        if not ann_iri:
+            continue
+        item = by_iri.get(ann_iri)
+        if item is None:
+            raw_source = (
+                b.get("targetUri", {}).get("value", "")
+                or b.get("docUri", {}).get("value", "")
+                or b.get("hasSource", {}).get("value", "")
+                or ""
+            )
+            raw_page = b.get("pageNum", {}).get("value")
+            page_num: int | None = None
+            if raw_page is not None and str(raw_page).strip().isdigit():
+                page_num = int(str(raw_page).strip())
+            exact_text = b.get("exact", {}).get("value", "")
+            raw_title = b.get("title", {}).get("value", "")
+            derived_title = raw_title or (exact_text[:72] if exact_text else humanize_iri(ann_iri))
+            item = {
+                "annotationIri": ann_iri,
+                "title": derived_title,
+                "comment": b.get("bodyValue", {}).get("value", ""),
+                "sourceUri": raw_source,
+                "selectorExact": exact_text,
+                "selectorPrefix": b.get("prefix", {}).get("value", ""),
+                "selectorSuffix": b.get("suffix", {}).get("value", ""),
+                "pageNumber": page_num,
+                "created": b.get("created", {}).get("value", ""),
+                "tags": [],
+                "linkedResources": [],
+            }
+            by_iri[ann_iri] = item
+
+        tag = b.get("tag", {}).get("value", "")
+        if tag and tag not in item["tags"]:
+            item["tags"].append(tag)
+        res_lnk = b.get("resource", {}).get("value", "")
+        if res_lnk and res_lnk not in item["linkedResources"]:
+            item["linkedResources"].append(res_lnk)
+        if not item["sourceUri"] and res_lnk:
+            item["sourceUri"] = res_lnk
+
+    items = list(by_iri.values())
+    if source_uri and source_uri.strip():
+        src_filter = source_uri.strip().lower()
+        items = [
+            it for it in items
+            if src_filter in (it["sourceUri"] or "").lower()
+            or any(src_filter in lr.lower() for lr in it["linkedResources"])
+        ]
+    if q and q.strip():
+        ql = q.strip().lower()
+        items = [
+            it for it in items
+            if ql in (it["title"] or "").lower()
+            or ql in (it["comment"] or "").lower()
+            or ql in (it["selectorExact"] or "").lower()
+            or ql in (it["sourceUri"] or "").lower()
+        ]
+
+    sliced = items[:limit]
+    return SourceExcerptsResponse(
+        excerpts=[SourceExcerptItem(**it) for it in sliced],
+        total=len(sliced),
+    )
+
+
+@api_router.post("/{canvas_id}/narrow-to-section", response_model=NarrowToSectionResponse)
+async def narrow_canvas_card_to_section(
+    canvas_id: str,
+    body: NarrowToSectionRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+):
+    """Extract a single Markdown heading section from an object/node into a focused section card."""
+    doc = body.document
+    if doc is None:
+        doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+
+    nodes = doc.get("nodes") if isinstance(doc, dict) and isinstance(doc.get("nodes"), list) else []
+    source_node = None
+    if body.nodeId:
+        source_node = next((n for n in nodes if isinstance(n, dict) and n.get("id") == body.nodeId), None)
+
+    markdown_text = (body.markdown or "").strip()
+    source_uri = (body.sourceUri or (source_node.get("uri") if source_node else "") or (source_node.get("id") if source_node else "") or "").strip()
+    source_title = str((source_node.get("title") if source_node else "") or source_uri or "Source").strip()
+
+    if not markdown_text and source_node is not None:
+        markdown_text = str(source_node.get("markdown") or "").strip()
+
+    if not markdown_text and source_uri and _is_valid_iri(source_uri) and client is not None:
+        try:
+            iri_ref = safe_iri(source_uri)
+            body_sparql = f"""
+            SELECT ?body WHERE {{
+              GRAPH <{CURRENT_GRAPH}> {{
+                {iri_ref} ?p ?body .
+                FILTER(STRENDS(STR(?p), ":body") || STR(?p) = "urn:sempkm:body")
+              }}
+            }} LIMIT 1
+            """
+            res = await client.query(body_sparql)
+            bindings = res.get("results", {}).get("bindings", [])
+            if bindings:
+                markdown_text = bindings[0].get("body", {}).get("value", "") or ""
+        except Exception:
+            logger.warning("canvas.narrow_to_section.body_lookup_failed", exc_info=True)
+
+    if not markdown_text:
+        raise HTTPException(status_code=404, detail="No Markdown body available to extract section from")
+
+    extracted = extract_markdown_section(markdown_text, body.heading)
+    if not extracted["found"]:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Heading '{body.heading}' not found",
+        )
+
+    sec_heading = extracted["heading"]
+    base_x = body.originX if body.originX is not None else (
+        float(source_node.get("x") or 120) + float(source_node.get("width") or 260) + 72
+        if source_node
+        else 144.0
+    )
+    base_y = body.originY if body.originY is not None else (
+        float(source_node.get("y") or 120) if source_node else 144.0
+    )
+
+    new_id = f"sec_{uuid.uuid4().hex[:8]}"
+    first_content = next(
+        (ln.strip() for ln in extracted["body"].splitlines()[1:] if ln.strip()),
+        sec_heading,
+    )
+    section_node: dict[str, Any] = {
+        "id": new_id,
+        "title": f"{source_title} § {sec_heading}"[:120],
+        "uri": "",
+        "x": _snap24(base_x),
+        "y": _snap24(base_y),
+        "width": 260,
+        "height": 160,
+        "markdown": extracted["body"],
+        "collapsed": False,
+        "storage": "ephemeral",
+        "nodeType": "draft",
+        "sectionHeading": sec_heading,
+        "provenance": "narrow-to-section",
+        "sourcePointer": {
+            "sourceUri": source_uri,
+            "selectorExact": first_content[:240],
+        },
+    }
+
+    section_edge: dict[str, Any] | None = None
+    source_edge_id = str((source_node.get("id") if source_node else None) or body.nodeId or "").strip()
+    if source_edge_id:
+        section_edge = {
+            "id": f"sec_e_{source_edge_id}->{new_id}",
+            "source": source_edge_id,
+            "target": new_id,
+            "label": f"§ {sec_heading[:28]}",
+            "predicate": None,
+            "edgeKind": "annotation",
+        }
+
+    return NarrowToSectionResponse(
+        canvas_id=canvas_id,
+        sectionHeading=sec_heading,
+        node=section_node,
+        edge=section_edge,
+        availableHeadings=extracted["availableHeadings"],
+    )
+
+
+@api_router.post("/{canvas_id}/lens-frames/run", response_model=LensFrameRunResponse)
+async def run_canvas_lens_frame(
+    canvas_id: str,
+    body: LensFrameRunRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+):
+    """Run a narrow AI Lens Frame ('extract_claims' or 'find_counter_evidence') with optional commit-then-reveal."""
+    doc = body.document
+    if doc is None:
+        doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+
+    graph_counter_items: list[dict[str, Any]] = []
+    if body.lensKind == "find_counter_evidence" and client is not None:
+        try:
+            counter_q = f"""PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT DISTINCT ?s ?lbl WHERE {{
+  GRAPH <{CURRENT_GRAPH}> {{
+    {{ ?s <urn:sempkm:vocab:opposes> ?other . }}
+    UNION
+    {{ ?s a <urn:sempkm:vocab:Evidence> . }}
+    OPTIONAL {{ ?s dcterms:title ?lbl . }}
+    OPTIONAL {{ ?s rdfs:label ?lbl . }}
+    FILTER(isIRI(?s))
+  }}
+}} LIMIT 3"""
+            q_res = await client.query(counter_q)
+            for row in q_res.get("results", {}).get("bindings", []):
+                s_iri = row.get("s", {}).get("value", "")
+                if s_iri:
+                    graph_counter_items.append({
+                        "iri": s_iri,
+                        "title": row.get("lbl", {}).get("value", "") or humanize_iri(s_iri),
+                    })
+        except Exception:
+            logger.warning("canvas.lens_frames.counter_query_failed", exc_info=True)
+
+    result = run_lens_frame(
+        doc,
+        frame_id=body.frameId,
+        lens_kind=body.lensKind,
+        node_ids=body.nodeIds or None,
+        commit_then_reveal=body.commit_then_reveal,
+        user_edges=body.userEdges or None,
+        graph_counter_items=graph_counter_items,
+    )
+    return LensFrameRunResponse(canvas_id=canvas_id, **result)
+
+
+@api_router.get("/{canvas_id}/nudges", response_model=CanvasNudgesResponse)
+async def get_canvas_nudges(
+    canvas_id: str,
+    dismissed: str | None = Query(None, description="Comma-separated dismissed nudge IDs"),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+):
+    """Return dismissible graph-grounded provocateur nudges for the current board."""
+    doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+    extra_dismissed = {
+        part.strip()
+        for part in (dismissed or "").split(",")
+        if part.strip()
+    }
+    res = compute_canvas_nudges(doc, dismissed_ids=extra_dismissed)
+    return CanvasNudgesResponse(
+        canvas_id=canvas_id,
+        nudges=[CanvasNudgeItem(**n) for n in res["nudges"]],
+        dismissedCount=res["dismissedCount"],
+    )
+
+
+@api_router.post("/{canvas_id}/generate-diagram", response_model=GenerateDiagramResponse)
+async def generate_canvas_diagram(
+    canvas_id: str,
+    body: GenerateDiagramRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+    client: TriplestoreClient | None = Depends(get_optional_triplestore_client),
+    shapes_service: ShapesService | None = Depends(get_optional_shapes_service),
+    label_service: LabelService | None = Depends(get_optional_label_service),
+    icon_service: IconService = Depends(get_canvas_icon_service),
+):
+    """Generate a Transitive Tree, SHACL Class Diagram, or ExcaliBrain Compass Layout."""
+    if body.mode == "transitive_tree":
+        if not body.rootIri or not body.predicateIri:
+            raise HTTPException(
+                status_code=400,
+                detail="rootIri and predicateIri are required for transitive_tree mode",
+            )
+        try:
+            root_ref = safe_iri(body.rootIri)
+            pred_ref = safe_iri(body.predicateIri)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid IRI: {exc}") from exc
+
+        clean_root = body.rootIri.strip()
+        clean_pred = body.predicateIri.strip()
+        edge_pairs: list[tuple[str, str]] = []
+        all_iris: set[str] = {clean_root}
+
+        if client is not None:
+            frontier: list[str] = [clean_root]
+            visited: set[str] = {clean_root}
+            for _ in range(body.depth):
+                if not frontier:
+                    break
+                try:
+                    values_clause = " ".join(str(safe_iri(iri)) for iri in frontier[:40])
+                except ValueError:
+                    break
+                sparql = f"""
+                SELECT DISTINCT ?src ?tgt WHERE {{
+                  GRAPH <{CURRENT_GRAPH}> {{
+                    VALUES ?src {{ {values_clause} }}
+                    ?src {pred_ref} ?tgt .
+                    FILTER(isIRI(?tgt))
+                  }}
+                }} LIMIT 200
+                """
+                next_frontier: list[str] = []
+                try:
+                    q_res = await client.query(sparql)
+                    for row in q_res.get("results", {}).get("bindings", []):
+                        s_val = row.get("src", {}).get("value", "")
+                        t_val = row.get("tgt", {}).get("value", "")
+                        if _is_valid_iri(s_val) and _is_valid_iri(t_val):
+                            edge_pairs.append((s_val, t_val))
+                            all_iris.add(s_val)
+                            all_iris.add(t_val)
+                            if t_val not in visited:
+                                visited.add(t_val)
+                                next_frontier.append(t_val)
+                except Exception:
+                    logger.warning("canvas.generate_diagram.transitive_query_failed", exc_info=True)
+                    break
+                frontier = next_frontier
+
+        labels_map: dict[str, str] = {}
+        if label_service is not None:
+            try:
+                labels_map = await label_service.resolve_batch(list(all_iris) + [clean_pred])
+            except Exception:
+                labels_map = {}
+
+        diagram = build_transitive_tree_diagram(
+            clean_root,
+            clean_pred,
+            edge_pairs,
+            labels_map,
+            predicate_label=labels_map.get(clean_pred, ""),
+            origin_x=body.originX,
+            origin_y=body.originY,
+        )
+
+        # Enrich generated RDF nodes with type metadata if available
+        if client is not None and diagram["nodes"]:
+            try:
+                iri_list = [n["uri"] for n in diagram["nodes"] if _is_valid_iri(n.get("uri", ""))]
+                type_cands = await _fetch_types_for_iris(client, iri_list) if iri_list else {}
+                type_iris = list({
+                    t for cands in type_cands.values()
+                    for t in [_select_primary_type(cands)] if t
+                })
+                t_labels = await label_service.resolve_batch(type_iris) if (type_iris and label_service is not None) else {}
+                for node in diagram["nodes"]:
+                    t_iri = _select_primary_type(type_cands.get(node["uri"], []))
+                    if t_iri:
+                        enriched = enrich_node_with_type_meta({"type": t_iri}, t_labels, icon_service)
+                        node["typeIri"] = enriched["typeIri"]
+                        node["typeLabel"] = enriched["typeLabel"]
+                        node["typeIcon"] = enriched["typeIcon"]
+                        node["typeColor"] = enriched["typeColor"]
+            except Exception:
+                logger.warning("canvas.generate_diagram.enrich_failed", exc_info=True)
+
+        return GenerateDiagramResponse(canvas_id=canvas_id, mode=body.mode, **diagram)
+
+    if body.mode == "shacl_class_diagram":
+        forms: list[NodeShapeForm] = []
+        if shapes_service is not None:
+            try:
+                forms = await shapes_service.get_node_shapes()
+            except Exception:
+                logger.warning("canvas.generate_diagram.shapes_failed", exc_info=True)
+                forms = []
+
+        class_iris = [
+            f.target_class for f in forms if getattr(f, "target_class", None)
+        ]
+        labels_map = {}
+        if class_iris and label_service is not None:
+            try:
+                labels_map = await label_service.resolve_batch(class_iris)
+            except Exception:
+                labels_map = {}
+
+        diagram = build_shacl_class_diagram(
+            forms,
+            labels_map,
+            origin_x=body.originX,
+            origin_y=body.originY,
+        )
+        return GenerateDiagramResponse(canvas_id=canvas_id, mode=body.mode, **diagram)
+
+    # mode == "brain_layout"
+    doc = body.document
+    if doc is None:
+        doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+
+    focus_id = (body.rootIri or "").strip()
+    if not focus_id:
+        nodes = doc.get("nodes") if isinstance(doc, dict) and isinstance(doc.get("nodes"), list) else []
+        focus_id = str(nodes[0]["id"]) if nodes and isinstance(nodes[0], dict) and nodes[0].get("id") else ""
+
+    diagram = build_brain_layout_diagram(
+        doc,
+        focus_id,
+        origin_x=body.originX,
+        origin_y=body.originY,
+    )
+    return GenerateDiagramResponse(canvas_id=canvas_id, mode=body.mode, **diagram)
+
+
+@api_router.get("/{canvas_id}/timeline", response_model=CanvasTimelineResponse)
+async def get_canvas_timeline(
+    canvas_id: str,
+    node_id: str | None = Query(None, description="Optional node ID filter"),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+    service: CanvasService = Depends(get_canvas_service),
+):
+    """Return operation-log timeline records answering when cards were placed, moved, or promoted."""
+    doc, _, _ = await service.load_document_with_meta(user.id, canvas_id, db)
+    tl = build_canvas_timeline(doc, node_id=node_id)
+    return CanvasTimelineResponse(
+        canvas_id=canvas_id,
+        totalOps=tl["totalOps"],
+        entries=[CanvasOpLogEntry(**e) for e in tl["entries"]],
+        nodeHistory={
+            k: [CanvasOpLogEntry(**item) for item in v]
+            for k, v in tl["nodeHistory"].items()
+        },
     )
 
 

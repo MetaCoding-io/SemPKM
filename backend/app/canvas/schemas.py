@@ -80,6 +80,12 @@ class CanvasNode(BaseModel):
     extractedProperties: list[dict[str, Any]] | None = None
     pinned: bool | None = None
     discourseRole: str | None = None
+    # Pillar F / NG-5 fields (Source Excerpts, Narrow-to-Section, Tentative AI ops)
+    sourcePointer: dict[str, Any] | None = None
+    sectionHeading: str | None = None
+    tentative: bool | None = None
+    provenance: str | None = None
+    tentativeBatchId: str | None = None
 
 
 class CanvasEdge(BaseModel):
@@ -104,6 +110,9 @@ class CanvasEdge(BaseModel):
     waypoints: list[dict[str, float]] | None = None
     labelOffset: float | None = Field(default=None, ge=0.0, le=1.0)
     arrowheads: Literal["none", "end", "both"] | None = None
+    tentative: bool | None = None
+    provenance: str | None = None
+    batchId: str | None = None
 
 
 class CanvasFrame(BaseModel):
@@ -131,6 +140,9 @@ class CanvasFrame(BaseModel):
     parkingStripIds: list[str] | None = None
     ghostedNodeIds: list[str] | None = None
     keptNodeIds: list[str] | None = None
+    tentative: bool | None = None
+    provenance: str | None = None
+    lensMode: Literal["extract_claims", "find_counter_evidence"] | None = None
 
 
 class CanvasDocument(BaseModel):
@@ -155,6 +167,9 @@ class CanvasDocument(BaseModel):
     trails: list[dict[str, Any]] | None = None
     patterns: list[dict[str, Any]] | None = None
     focusQuestion: dict[str, Any] | str | None = None
+    opLog: list[dict[str, Any]] | None = None
+    inkStrokes: list[dict[str, Any]] | None = None
+    dismissedNudges: list[str] | None = None
 
 
 class CanvasPutBody(BaseModel):
@@ -1057,3 +1072,173 @@ class SinceLastVisitResponse(BaseModel):
     movedNodes: list[dict[str, Any]] = Field(default_factory=list)
     promotedNodeIds: list[str] = Field(default_factory=list)
     summary: dict[str, int] = Field(default_factory=dict)
+
+
+# ------------------------------------------------------------------
+# Spatial Canvas v3.0-5 Pillar F & NG-5 Later API schemas
+# ------------------------------------------------------------------
+
+
+class SourcePointer(BaseModel):
+    """Exact source span / annotation pointer attached to a canvas card."""
+
+    model_config = ConfigDict(extra="allow")
+
+    sourceUri: str = ""
+    selectorExact: str | None = None
+    selectorPrefix: str | None = None
+    selectorSuffix: str | None = None
+    pageNumber: int | None = None
+    annotationIri: str | None = None
+
+
+class SourceExcerptItem(BaseModel):
+    """A Web/PDF oa:Annotation highlight ready to place on the canvas."""
+
+    annotationIri: str
+    title: str
+    comment: str = ""
+    sourceUri: str = ""
+    selectorExact: str = ""
+    selectorPrefix: str = ""
+    selectorSuffix: str = ""
+    pageNumber: int | None = None
+    created: str = ""
+    tags: list[str] = Field(default_factory=list)
+    linkedResources: list[str] = Field(default_factory=list)
+
+
+class SourceExcerptsResponse(BaseModel):
+    """Response payload for GET /api/canvas/source-excerpts."""
+
+    excerpts: list[SourceExcerptItem] = Field(default_factory=list)
+    total: int = 0
+
+
+class NarrowToSectionRequest(BaseModel):
+    """Request payload for POST /api/canvas/{canvas_id}/narrow-to-section."""
+
+    nodeId: str | None = None
+    sourceUri: str | None = None
+    heading: str = Field(..., min_length=1, max_length=300)
+    markdown: str | None = None
+    originX: float | None = None
+    originY: float | None = None
+    document: dict[str, Any] | None = None
+
+
+class NarrowToSectionResponse(BaseModel):
+    """Response payload for POST /api/canvas/{canvas_id}/narrow-to-section."""
+
+    canvas_id: str
+    sectionHeading: str
+    node: dict[str, Any]
+    edge: dict[str, Any] | None = None
+    availableHeadings: list[str] = Field(default_factory=list)
+
+
+class LensFrameRunRequest(BaseModel):
+    """Request payload for POST /api/canvas/{canvas_id}/lens-frames/run."""
+
+    frameId: str | None = None
+    lensKind: Literal["extract_claims", "find_counter_evidence"]
+    nodeIds: list[str] = Field(default_factory=list)
+    commit_then_reveal: bool = False
+    commitThenReveal: bool | None = None
+    userEdges: list[dict[str, Any]] = Field(default_factory=list)
+    document: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def sync_commit_then_reveal(self) -> "LensFrameRunRequest":
+        if self.commitThenReveal is not None:
+            self.commit_then_reveal = bool(self.commitThenReveal)
+        return self
+
+
+class LensFrameRunResponse(BaseModel):
+    """Response payload for POST /api/canvas/{canvas_id}/lens-frames/run."""
+
+    canvas_id: str
+    frameId: str | None = None
+    lensKind: str
+    batchId: str
+    nodes: list[dict[str, Any]] = Field(default_factory=list)
+    edges: list[dict[str, Any]] = Field(default_factory=list)
+    commitThenReveal: bool = False
+    comparisonDiff: dict[str, Any] | None = None
+
+
+class CanvasNudgeItem(BaseModel):
+    """A single dismissible graph-grounded provocateur nudge."""
+
+    id: str
+    kind: Literal[
+        "claim_no_opposing_evidence",
+        "unlinked_adjacent_clusters",
+        "unpromoted_draft_cluster",
+        "source_no_derived_claims",
+    ]
+    title: str
+    detail: str
+    targetNodeIds: list[str] = Field(default_factory=list)
+    suggestedAction: str | None = None
+
+
+class CanvasNudgesResponse(BaseModel):
+    """Response payload for GET /api/canvas/{canvas_id}/nudges."""
+
+    canvas_id: str
+    nudges: list[CanvasNudgeItem] = Field(default_factory=list)
+    dismissedCount: int = 0
+
+
+class GenerateDiagramRequest(BaseModel):
+    """Request payload for POST /api/canvas/{canvas_id}/generate-diagram."""
+
+    mode: Literal["transitive_tree", "shacl_class_diagram", "brain_layout"]
+    rootIri: str | None = None
+    predicateIri: str | None = None
+    depth: int = Field(default=3, ge=1, le=5)
+    originX: float = 120
+    originY: float = 120
+    document: dict[str, Any] | None = None
+
+
+class GenerateDiagramResponse(BaseModel):
+    """Response payload for POST /api/canvas/{canvas_id}/generate-diagram."""
+
+    canvas_id: str
+    mode: str
+    nodes: list[dict[str, Any]] = Field(default_factory=list)
+    edges: list[dict[str, Any]] = Field(default_factory=list)
+    nodePositions: dict[str, dict[str, float]] = Field(default_factory=dict)
+    summary: str = ""
+
+
+class CanvasOpLogEntry(BaseModel):
+    """Compact operation-log record for the Canvas Timeline Scrubber."""
+
+    opId: str
+    timestamp: str
+    actor: str = "user"
+    kind: Literal[
+        "placed",
+        "moved",
+        "promoted",
+        "styled",
+        "edge_added",
+        "removed",
+        "ai_batch",
+        "ink",
+    ]
+    targetIds: list[str] = Field(default_factory=list)
+    summary: str = ""
+
+
+class CanvasTimelineResponse(BaseModel):
+    """Response payload for GET /api/canvas/{canvas_id}/timeline."""
+
+    canvas_id: str
+    totalOps: int = 0
+    entries: list[CanvasOpLogEntry] = Field(default_factory=list)
+    nodeHistory: dict[str, list[CanvasOpLogEntry]] = Field(default_factory=dict)

@@ -5996,3 +5996,408 @@ html[data-theme="dark"] .spatial-node-ai-convo.has-node-color {
   display: none;
 }
 
+/* ============================================================================
+   Spatial Canvas v3.0-5 Pillar F & NG-5 Later
+   (Source Excerpts, Tentative AI Ops, Nudges, Macro Clusters, Timeline, Ink)
+   ============================================================================ */
+
+.spatial-source-jump-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.spatial-source-jump-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-accent-border);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spatial-source-jump-badge:hover {
+  background: var(--color-accent-muted);
+}
+
+.spatial-node.is-tentative-ai {
+  border-style: dashed;
+  border-color: var(--color-info);
+}
+
+.spatial-edge-line.spatial-edge-tentative {
+  stroke-dasharray: 6 4;
+  stroke: var(--color-info);
+}
+
+.spatial-tentative-ai-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px;
+  margin-bottom: 6px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--color-info-border);
+  background: var(--color-info-bg);
+  font-size: 10.5px;
+}
+
+.spatial-tentative-ai-label {
+  color: var(--color-info-text);
+  font-weight: 600;
+}
+
+.spatial-tentative-ai-actions {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.spatial-tentative-accept-btn,
+.spatial-tentative-dismiss-btn {
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.spatial-tentative-accept-btn {
+  border-color: var(--color-success-border);
+  background: var(--color-success-bg);
+  color: var(--color-success-text);
+}
+
+.spatial-tentative-dismiss-btn {
+  border-color: var(--color-error-border);
+  color: var(--color-error-text);
+}
+
+.spatial-sources-toolbar-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px 4px;
+}
+
+.spatial-excerpt-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.spatial-excerpt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.spatial-excerpt-title {
+  font-size: 12px;
+  color: var(--color-text);
+}
+
+.spatial-excerpt-quote {
+  margin: 0;
+  padding: 4px 8px;
+  border-left: 2px solid var(--color-accent);
+  background: var(--color-surface-recessed);
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.spatial-excerpt-source {
+  font-size: 10.5px;
+  color: var(--color-text-faint);
+  word-break: break-all;
+}
+
+.spatial-lens-diff-result {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-info-border);
+  background: var(--color-info-bg);
+  color: var(--color-text);
+  font-size: 11.5px;
+}
+
+/* Graph-Grounded Provocateur Nudges */
+.spatial-nudges-bar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 28;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 340px;
+  pointer-events: none;
+}
+
+.spatial-nudge-pill {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-warning-border);
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+  box-shadow: var(--shadow-md);
+  font-size: 11px;
+  pointer-events: auto;
+}
+
+.spatial-nudge-focus {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  padding: 0;
+}
+
+.spatial-nudge-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-warning);
+  flex-shrink: 0;
+}
+
+.spatial-nudge-dismiss {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 3px;
+  opacity: 0.75;
+}
+
+.spatial-nudge-dismiss:hover {
+  opacity: 1;
+}
+
+/* Macro-Zoom Cluster Aggregation */
+.spatial-node.is-macro-clustered {
+  opacity: 0.08;
+  pointer-events: none;
+}
+
+.spatial-macro-clusters-layer {
+  position: absolute;
+  inset: 0;
+  transform-origin: top left;
+  z-index: 22;
+  pointer-events: none;
+}
+
+.spatial-macro-cluster-edges {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.spatial-macro-bundle-line {
+  stroke: var(--color-accent);
+  stroke-width: 3;
+  stroke-opacity: 0.65;
+}
+
+.spatial-macro-bundle-pill {
+  fill: var(--color-surface);
+  stroke: var(--color-accent);
+  stroke-width: 1.5;
+}
+
+.spatial-macro-bundle-text {
+  fill: var(--color-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.spatial-macro-cluster-node {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: var(--radius-md);
+  border: 2px solid var(--color-accent);
+  background: var(--color-surface-elevated);
+  color: var(--color-text);
+  box-shadow: var(--shadow-lg);
+  cursor: pointer;
+  pointer-events: auto;
+  padding: 12px;
+}
+
+.spatial-macro-cluster-node:hover {
+  border-color: var(--color-accent-hover);
+}
+
+.spatial-macro-cluster-count {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.spatial-macro-cluster-sub {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+/* Timeline Scrubber */
+.spatial-timeline-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.spatial-timeline-scrubber-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.spatial-timeline-slider {
+  flex: 1;
+}
+
+.spatial-timeline-counter {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.spatial-timeline-active-readout {
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-recessed);
+  font-size: 11.5px;
+  color: var(--color-text);
+}
+
+.spatial-timeline-kind {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin-right: 6px;
+}
+
+.spatial-timeline-row.is-active {
+  background: var(--color-accent-subtle);
+}
+
+.spatial-node.is-timeline-highlight {
+  box-shadow: 0 0 0 3px var(--color-accent);
+}
+
+/* Desktop-First Ink Annotation Layer */
+.spatial-ink-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 25;
+  pointer-events: none;
+}
+
+.spatial-ink-overlay.is-ink-active {
+  pointer-events: auto;
+  cursor: crosshair;
+}
+
+.spatial-ink-toolbar {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 35;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-elevated);
+  box-shadow: var(--shadow-lg);
+}
+
+.spatial-ink-btn {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.spatial-ink-btn.is-active {
+  border-color: var(--color-accent);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
+}
+
+.spatial-ink-btn--done {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-surface);
+}
+
+.spatial-ink-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--color-border);
+}
+
+.spatial-ink-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--color-surface);
+  box-shadow: 0 0 0 1px var(--color-border);
+  cursor: pointer;
+  padding: 0;
+}
+
+.spatial-ink-swatch.is-active {
+  box-shadow: 0 0 0 2px var(--color-accent);
+}
+

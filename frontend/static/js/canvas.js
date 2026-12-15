@@ -29,6 +29,7 @@
     '/js/canvas/canvas-vocab.js',
     '/js/canvas/canvas-lens.js',
     '/js/canvas/canvas-formalize.js',
+    '/js/canvas/canvas-sources-ai.js',
     '/js/canvas/canvas-engine.js',
   ];
 
@@ -481,6 +482,67 @@
     focusDeepLinkTarget: function (target, el) {
       var i = _resolveInstance(el);
       return i && i.focusDeepLinkTarget ? i.focusDeepLinkTarget(target) : false;
+    },
+    // NG-5 Pillar F & Later APIs
+    openSourceExcerpts: function (el) {
+      var i = _resolveInstance(el);
+      return i && i.openSourceExcerpts ? i.openSourceExcerpts() : null;
+    },
+    placeSourceExcerpt: function (excerpt, opts, el) {
+      var i = _resolveInstance(el);
+      return i && i.placeSourceExcerpt ? i.placeSourceExcerpt(excerpt, opts) : null;
+    },
+    narrowToSection: function (nodeId, heading, el) {
+      var i = _resolveInstance(el);
+      return i && i.narrowToSection ? i.narrowToSection(nodeId, heading) : Promise.resolve(null);
+    },
+    acceptTentativeBatch: function (batchIdOrNodeId, el) {
+      var i = _resolveInstance(el);
+      return i && i.acceptTentativeBatch ? i.acceptTentativeBatch(batchIdOrNodeId) : 0;
+    },
+    dismissTentativeBatch: function (batchIdOrNodeId, el) {
+      var i = _resolveInstance(el);
+      return i && i.dismissTentativeBatch ? i.dismissTentativeBatch(batchIdOrNodeId) : 0;
+    },
+    runLensFrame: function (opts, el) {
+      var i = _resolveInstance(el);
+      return i && i.runLensFrame ? i.runLensFrame(opts) : Promise.resolve(null);
+    },
+    fetchNudges: function (el) {
+      var i = _resolveInstance(el);
+      return i && i.fetchNudges ? i.fetchNudges() : Promise.resolve([]);
+    },
+    dismissNudge: function (nudgeId, el) {
+      var i = _resolveInstance(el);
+      return i && i.dismissNudge ? i.dismissNudge(nudgeId) : false;
+    },
+    generateDiagram: function (opts, el) {
+      var i = _resolveInstance(el);
+      return i && i.generateDiagram ? i.generateDiagram(opts) : Promise.resolve(null);
+    },
+    toggleMacroClusters: function (forceVal, el) {
+      var i = _resolveInstance(el);
+      return i && i.toggleMacroClusters ? i.toggleMacroClusters(forceVal) : false;
+    },
+    stepDownMacroCluster: function (clusterKey, el) {
+      var i = _resolveInstance(el);
+      return i && i.stepDownMacroCluster ? i.stepDownMacroCluster(clusterKey) : false;
+    },
+    openTimelineScrubber: function (el) {
+      var i = _resolveInstance(el);
+      return i && i.openTimelineScrubber ? i.openTimelineScrubber() : null;
+    },
+    toggleInkMode: function (enabled, el) {
+      var i = _resolveInstance(el);
+      return i && i.toggleInkMode ? i.toggleInkMode(enabled) : false;
+    },
+    setInkTool: function (tool, el) {
+      var i = _resolveInstance(el);
+      if (i && i.setInkTool) i.setInkTool(tool);
+    },
+    addInkStroke: function (stroke, el) {
+      var i = _resolveInstance(el);
+      return i && i.addInkStroke ? i.addInkStroke(stroke) : null;
     },
     getActiveInstance: function () { return _resolveInstance(); },
     _getInstances: function () { return _instances; },

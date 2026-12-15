@@ -781,10 +781,18 @@
    * Default collision-free cluster spawner used when callbacks.onSpawnCluster is not supplied.
    */
   function spawnClusterFallback(state, convoNode, op) {
-    if (!state || !convoNode || !op || !Array.isArray(op.nodes)) return { nodes: [], edges: [] };
+    if (!state || !convoNode || !op) return { nodes: [], edges: [] };
+    var srcAiMod = root.SemPKMCanvasSourcesAi
+      || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.sourcesAi)
+      || null;
+    if (srcAiMod && typeof srcAiMod.applyTentativeCanvasOp === 'function') {
+      return srcAiMod.applyTentativeCanvasOp(state, convoNode, op, null);
+    }
+    if (!Array.isArray(op.nodes)) return { nodes: [], edges: [] };
     if (!Array.isArray(state.nodes)) state.nodes = [];
     if (!Array.isArray(state.edges)) state.edges = [];
 
+    var batchId = String(op.batchId || ('ai_batch_' + Date.now().toString(36)));
     var baseX = snap(Number(convoNode.x || 0) + Number(convoNode.width || DEFAULT_CONVO_W) + BRANCH_GAP_X);
     var cursorY = snap(Number(convoNode.y || 0));
     var tempToReal = Object.create(null);
@@ -810,6 +818,9 @@
         parentId: convoNode.id,
         collapsed: false,
         color: spec.color || (nType === 'sticky' ? 'amber' : 'teal'),
+        tentative: true,
+        provenance: 'ai',
+        tentativeBatchId: batchId,
       };
       if (spec.suggestedRdfType) created.suggestedRdfType = String(spec.suggestedRdfType);
 
@@ -823,6 +834,9 @@
         target: created.id,
         edgeKind: 'synthesized',
         label: 'synthesized',
+        tentative: true,
+        provenance: 'ai',
+        batchId: batchId,
       };
       state.edges.push(synthEdge);
       spawnedEdges.push(synthEdge);
@@ -861,6 +875,9 @@
           target: toId,
           edgeKind: es.edgeKind || 'synthesized',
           label: String(es.label || ''),
+          tentative: true,
+          provenance: 'ai',
+          batchId: batchId,
         };
         state.edges.push(extraEdge);
         spawnedEdges.push(extraEdge);

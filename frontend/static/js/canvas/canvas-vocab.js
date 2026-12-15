@@ -1100,6 +1100,19 @@
       if (ny + sz.h > maxY) maxY = ny + sz.h;
     }
 
+    var inkStrokes = (state && Array.isArray(state.inkStrokes)) ? state.inkStrokes : [];
+    for (var si = 0; si < inkStrokes.length; si++) {
+      var st = inkStrokes[si];
+      if (!st || !Array.isArray(st.points)) continue;
+      for (var spi = 0; spi < st.points.length; spi++) {
+        var pt = st.points[spi];
+        if (pt.x < minX) minX = pt.x;
+        if (pt.y < minY) minY = pt.y;
+        if (pt.x > maxX) maxX = pt.x;
+        if (pt.y > maxY) maxY = pt.y;
+      }
+    }
+
     if (!isFinite(minX)) {
       minX = 0; minY = 0; maxX = 800; maxY = 500;
     }
@@ -1216,6 +1229,30 @@
         }
       }
 
+      parts.push('</g>');
+    }
+
+    // 4. Desktop Ink Annotation Layer
+    var srcAiMod = root.SemPKMCanvasSourcesAi
+      || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.sourcesAi)
+      || null;
+    if (srcAiMod && typeof srcAiMod.buildInkSvgExportMarkup === 'function') {
+      parts.push(srcAiMod.buildInkSvgExportMarkup(state));
+    } else if (Array.isArray(state.inkStrokes) && state.inkStrokes.length > 0) {
+      parts.push('<g class="spatial-export-ink">');
+      for (var isIdx = 0; isIdx < state.inkStrokes.length; isIdx++) {
+        var ist = state.inkStrokes[isIdx];
+        if (!ist || !Array.isArray(ist.points) || ist.points.length === 0) continue;
+        var dParts = ['M ' + ist.points[0].x + ' ' + ist.points[0].y];
+        for (var ipi = 1; ipi < ist.points.length; ipi++) {
+          dParts.push('L ' + ist.points[ipi].x + ' ' + ist.points[ipi].y);
+        }
+        parts.push(
+          '<path d="', dParts.join(' '), '" fill="none" stroke="', escapeHtml(ist.color || '#0d9488'),
+          '" stroke-width="', (ist.width || 2.5), '" stroke-opacity="', (ist.opacity || 0.9),
+          '" stroke-linecap="round" stroke-linejoin="round"></path>'
+        );
+      }
       parts.push('</g>');
     }
 
