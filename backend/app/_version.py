@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-__version__ = "2.9.1"
+__version__ = "2.9.2"
 
 _BUILD_META_PATH = Path(__file__).resolve().with_name("_build_meta.json")
 _meta_cache: tuple[str, tuple[int, int] | None, dict[str, Any]] | None = None
