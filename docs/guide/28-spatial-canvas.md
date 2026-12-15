@@ -68,7 +68,7 @@ The toolbar spans the top of the canvas tab:
 
 ### Auto-Save, Conflict Guard & 40-Step Undo/Redo (with Event Log Integration)
 
-- **Debounced auto-save & revision conflict guard:** Once a canvas is saved as a named session, layout and content mutations automatically persist after a 2-second debounce. The toolbar pill transitions through `Unsaved` → `Saving…` → `Saved`. Every save includes the session's `revision` counter so if another tab saves a newer version first (`409 Conflict`), SemPKM switches the pill to `Conflict` and warns you instead of silently overwriting newer work. Unsaved unnamed canvases show `Draft` until you click **Save** or **Save as…**.
+- **Debounced auto-save, tab-switch persistence & revision conflict guard:** Once a canvas is saved as a named session, layout and content mutations automatically persist after a 2-second debounce. The toolbar pill transitions through `Unsaved` → `Saving…` → `Saved`. Every save includes the session's `revision` counter so if another tab saves a newer version first (`409 Conflict`), SemPKM switches the pill to `Conflict` and warns you instead of silently overwriting newer work. Unsaved unnamed canvases show `Draft` until you click **Save** or **Save as…**, and switching to another workspace tab (such as an object editor) and returning to the Spatial Canvas tab preserves your unsaved cards, edges, selection, and undo history seamlessly until the canvas tab itself is closed.
 - **Undo / Redo:** The canvas keeps a **40-step** undo/redo history of card, edge, and frame mutations (excluding small viewport pans so `Ctrl+Z` undoes real edits).
 - **Event Log undo sync:** When a canvas action creates a backend RDF event — such as creating an RDF edge via the Predicate Picker (`edge.create`) or creating and linking a new object via **Connect & Create Node** — pressing **`Ctrl+Z` / `Cmd+Z`** both restores the previous canvas snapshot and automatically reverts that event in the triplestore via `POST /browser/events/{event_iri}/undo`. Likewise, clicking **Undo** on the toast notification or in the Event Log propagates back to remove the undone edge or node from the canvas.
 
@@ -228,10 +228,10 @@ Brainstorm freely on the canvas before committing structured objects to your RDF
 
 ### Outliner Mind-Mapping Shortcuts & Auto-Tidy
 
-When an Ephemeral Draft (mind-map or sticky card) is selected:
+When an Ephemeral Draft (mind-map or sticky card) is selected — or immediately while typing in its inline title field:
 
-- **`Tab`** — Spawns a **child branch** to the right connected by a dashed `mindmap-branch` curve and opens inline editing.
-- **`Enter`** — Spawns a **sibling draft** below sharing the same parent.
+- **`Tab`** — Saves the current title (if editing), spawns a **child branch** to the right connected by a dashed `mindmap-branch` curve, and focuses the new child's title editor so you can mind-map continuously without reaching for the mouse. (Inside a non-empty body textarea, `Tab` inserts two spaces instead of leaving the canvas.)
+- **`Enter`** — Saves the current title (if editing) and spawns a **sibling draft** below sharing the same parent. Press **`Shift+Enter`** in the title field to jump down into the card's Markdown body textarea.
 - **Branch collapse/expand** — Any parent card with child branches displays a **`(N ▾)` / `(N ▸)`** button in its header to collapse or expand its entire descendant subtree.
 - **Tidy** — Click **Tidy** in the toolbar to neatly arrange all ephemeral mind-map trees into a non-overlapping horizontal layout snapped to the 24 px grid. **Tidy** never moves RDF cards, stickies, AI Convo Notes, portals, live blocks, or Smart Frames.
 
@@ -355,7 +355,7 @@ Spatial Canvas v3.0 Craft brings studio-grade canvas ergonomics across edges, cl
 
 ### Context Menus, Smart Guides & Arrange Tools
 
-- **Strict-CSP Context Menus:** Right-click on empty canvas, cards, edges, or frames for context-aware actions (create draft/sticky/frame, duplicate, copy/cut/paste, lock/unlock, bring forward/send backward, group/ungroup, routing/arrowheads/delete edge, frame color/collapse/rename).
+- **Strict-CSP Context Menus:** Right-click on empty canvas, cards (including newly created drafts while inline editing), edges, or frames for context-aware actions (create draft/sticky/frame, duplicate, copy/cut/paste, lock/unlock, bring forward/send backward, group/ungroup, routing/arrowheads/delete edge, frame color/collapse/rename). Hold **`Shift+Right-Click`** (or right-click an active text selection) inside an inline text editor whenever you want the browser's native spelling/copy menu.
 - **Smart Alignment Guides:** Dragging cards renders live SVG edge/center alignment snap lines and equal-spacing dimension pills relative to sibling cards.
 - **Arrange, Lock & Group:** Use **Arrange** in the toolbar or context menu to align (`left`, `center`, `right`, `top`, `middle`, `bottom`), distribute (`horizontal`, `vertical`), run minimal-movement **Tidy Selection**, adjust card `zIndex` (**Bring Forward** / **Send Backward**), toggle `locked` protection, or group/ungroup selected cards with **`Ctrl+G`** (`Ctrl+Shift+G` to ungroup).
 
