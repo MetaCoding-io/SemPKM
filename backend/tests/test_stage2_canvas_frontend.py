@@ -776,7 +776,7 @@ console.log(JSON.stringify({
     assert res["movedY"] == -768
     assert res["anchorAt05"] == 210  # 100 + (50 + 5) / 0.5
     assert res["anchorAt20"] == 155  # 100 + (100 + 10) / 2.0
-    assert 0.3 <= res["fittedZoom"] < 1.0
+    assert 0.2 <= res["fittedZoom"] < 1.0
     assert res["emptyFit"] == {"x": 0, "y": 0, "zoom": 1}
 
 

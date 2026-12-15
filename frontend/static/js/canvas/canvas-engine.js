@@ -678,10 +678,10 @@
       state.embedElements.forEach(function (el, id) {
         el.classList.toggle('spatial-node-selected', id === nodeId);
       });
-      // Move focus out of Dockview tab bar so Delete/Backspace/F shortcuts reach canvas
-      if (nodeId && typeof document !== 'undefined') {
+      // Move focus out of Dockview tab bar or canvas toolbar buttons so Tab/Enter/Delete/F shortcuts reach canvas
+      if (nodeId && typeof document !== 'undefined' && state.editingNodeId !== nodeId) {
         var activeEl = document.activeElement;
-        if (!isEditableElement(activeEl) && (!activeEl || (activeEl.closest && activeEl.closest('.dv-tabs-container')))) {
+        if (!isEditableElement(activeEl) && activeEl !== state.viewport) {
           focusViewport();
         }
       }
@@ -3380,9 +3380,10 @@
         return;
       }
 
-      // Suppress node drag inside inline Markdown editor & wikilink dropdown
+      // Suppress node drag inside inline Markdown editor, title editor & wikilink dropdown
       if (target && target.closest && (
         target.closest('.spatial-node-editor-wrap') ||
+        target.closest('.spatial-node-title-editor') ||
         target.closest('.spatial-wikilink-dropdown')
       )) {
         var wlItem = target.closest('.spatial-wikilink-item');
@@ -3502,9 +3503,16 @@
         return;
       }
 
+      // Clicking another card while editing commits ephemeral inline edits cleanly
       var nodeEl = target && target.closest ? target.closest('.spatial-node') : null;
       if (nodeEl) {
         var nodeId = nodeEl.dataset.nodeId;
+        if (state.editingNodeId && state.editingNodeId !== nodeId) {
+          var prevEd = stateMod.findNode(state, state.editingNodeId);
+          if (prevEd && prevEd.storage === 'ephemeral') {
+            saveInlineEdit(state.editingNodeId);
+          }
+        }
         focusViewport();
 
         // Shift+Click toggles multi-select membership
@@ -3601,7 +3609,13 @@
         return;
       }
 
-      // Clicking canvas background deselects, moves focus to viewport, and begins pan
+      // Clicking canvas background commits ephemeral inline edit, deselects, moves focus to viewport, and begins pan
+      if (state.editingNodeId) {
+        var bgEd = stateMod.findNode(state, state.editingNodeId);
+        if (bgEd && bgEd.storage === 'ephemeral') {
+          saveInlineEdit(state.editingNodeId);
+        }
+      }
       focusViewport();
       clearMultiSelection();
       clearEdgeSelection();
@@ -4966,19 +4980,43 @@
       if (target.classList.contains('spatial-node-title-editor')) {
         var teNodeEl = target.closest('.spatial-node');
         var teNodeId = teNodeEl ? teNodeEl.dataset.nodeId : state.editingNodeId;
+        var teModel = teNodeId ? stateMod.findNode(state, teNodeId) : null;
+        var isMindmapCapable = !!(teModel && teModel.storage === 'ephemeral'
+          && teModel.nodeType !== 'ai-convo'
+          && teModel.nodeType !== 'portal'
+          && teModel.nodeType !== 'htmx-embed');
         if ((event.metaKey || event.ctrlKey) && (event.key === 'Enter' || event.key === 's' || event.key === 'S')) {
           event.preventDefault();
           event.stopPropagation();
           saveInlineEdit(teNodeId);
           return;
         }
+        if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (isMindmapCapable && !event.shiftKey) {
+            saveInlineEdit(teNodeId);
+            spawnChildForNode(teModel);
+          } else {
+            var tabBodyTa = teNodeEl ? teNodeEl.querySelector('.spatial-node-editor') : null;
+            if (tabBodyTa && typeof tabBodyTa.focus === 'function') {
+              try { tabBodyTa.focus(); } catch (_) {}
+            }
+          }
+          return;
+        }
         if (event.key === 'Enter') {
           event.preventDefault();
           event.stopPropagation();
-          var bodyTa = teNodeEl ? teNodeEl.querySelector('.spatial-node-editor') : null;
-          if (bodyTa && typeof bodyTa.focus === 'function') {
-            try { bodyTa.focus(); } catch (_) {}
+          if (event.shiftKey || !isMindmapCapable) {
+            var bodyTa = teNodeEl ? teNodeEl.querySelector('.spatial-node-editor') : null;
+            if (bodyTa && typeof bodyTa.focus === 'function') {
+              try { bodyTa.focus(); } catch (_) {}
+            }
+            return;
           }
+          saveInlineEdit(teNodeId);
+          spawnSiblingForNode(teModel);
           return;
         }
         if (event.key === 'Escape') {
@@ -5029,6 +5067,26 @@
           closeWikilinkDropdown();
           return;
         }
+      }
+
+      if (key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        var edModel = edNodeId ? stateMod.findNode(state, edNodeId) : null;
+        var edMindmapCapable = !!(edModel && edModel.storage === 'ephemeral'
+          && edModel.nodeType !== 'ai-convo'
+          && edModel.nodeType !== 'portal'
+          && edModel.nodeType !== 'htmx-embed');
+        event.preventDefault();
+        event.stopPropagation();
+        if (edMindmapCapable && !event.shiftKey && !(target.value || '').trim()) {
+          saveInlineEdit(edNodeId);
+          spawnChildForNode(edModel);
+        } else if (typeof target.selectionStart === 'number' && typeof target.selectionEnd === 'number') {
+          var sPos = target.selectionStart;
+          var ePos = target.selectionEnd;
+          target.value = target.value.slice(0, sPos) + '  ' + target.value.slice(ePos);
+          target.selectionStart = target.selectionEnd = sPos + 2;
+        }
+        return;
       }
 
       if ((event.metaKey || event.ctrlKey) && (key === 'Enter' || key === 's' || key === 'S')) {
@@ -5544,13 +5602,16 @@
 
     async function loadSessionList(opts) {
       var skipLoad = !!(opts && opts.skipLoad);
+      var preserveCurrentSession = !!(opts && opts.preserveCurrentSession);
       try {
         var response = await getApiFetch()('/api/canvas/sessions/list', { silent: true });
         if (!response || !response.ok) return;
         var data = await response.json();
         if (!state.mounted) return;
         var sessions = data.sessions || [];
-        var activeId = state.initialSessionId || data.active_session_id || null;
+        var activeId = preserveCurrentSession
+          ? (state.currentSessionId || null)
+          : (state.initialSessionId || data.active_session_id || null);
 
         var select = state.hostEl.querySelector('[data-role="session-select"]')
           || state.hostEl.querySelector('.canvas-session-select');
@@ -5566,19 +5627,19 @@
             opt.textContent = sessions[i].name;
             select.appendChild(opt);
           }
-          if (activeId) {
-            select.value = activeId;
-          }
+          select.value = activeId || '';
         }
 
         state.currentSessionId = activeId;
         if (activeId) {
           state.canvasId = activeId;
-          updateAutoSavePill(state, 'saved');
+          if (!preserveCurrentSession) {
+            updateAutoSavePill(state, 'saved');
+          }
           if (!skipLoad) {
             await loadCanvas(true);
           }
-        } else {
+        } else if (!preserveCurrentSession) {
           updateAutoSavePill(state, 'idle');
         }
 
@@ -5901,8 +5962,20 @@
     // ── Event Binding with AbortController ────────────────────────────
 
     function onContextMenu(event) {
+      var targetEl = event.target;
       var activeEl = typeof document !== 'undefined' ? document.activeElement : null;
-      if (isEditableElement(event.target) || (activeEl && isEditableElement(activeEl) && event.target === activeEl)) return;
+      var isNodeEditor = Boolean(targetEl && targetEl.classList && (
+        targetEl.classList.contains('spatial-node-title-editor') ||
+        targetEl.classList.contains('spatial-node-editor')
+      ));
+      if (isEditableElement(targetEl)) {
+        if (event.shiftKey || !isNodeEditor) return;
+        var hasTextSelection = activeEl === targetEl
+          && typeof targetEl.selectionStart === 'number'
+          && typeof targetEl.selectionEnd === 'number'
+          && targetEl.selectionStart !== targetEl.selectionEnd;
+        if (hasTextSelection) return;
+      }
       if (!state.mounted || !state.visible) return;
       var craftMod = getCraftMod();
       if (!craftMod || typeof craftMod.openContextMenu !== 'function') return;
@@ -5911,8 +5984,6 @@
       notifyActive();
       if (typeof event.clientX === 'number') state.lastPointerClientX = event.clientX;
       if (typeof event.clientY === 'number') state.lastPointerClientY = event.clientY;
-
-      var targetEl = event.target;
       var edgeHit = targetEl && targetEl.closest ? targetEl.closest('.spatial-edge-group, .spatial-edge-hit, .spatial-edge-line, .spatial-edge-label, .spatial-edge-pill, .spatial-edge-add-wp-handle, .spatial-edge-waypoint-handle, .spatial-edge-endpoint-handle') : null;
       if (edgeHit) {
         var edgeId = edgeHit.getAttribute('data-edge-id');
@@ -6125,6 +6196,12 @@
             notifyActive();
             viewportMod.applyTransform(state);
             edgesMod.renderEdges(state, deps);
+            if (!state.editingNodeId && typeof document !== 'undefined') {
+              var visActive = document.activeElement;
+              if (!isEditableElement(visActive)) {
+                focusViewport();
+              }
+            }
           }
         });
       }
@@ -6140,6 +6217,53 @@
 
     function destroy() {
       if (!state.mounted) return;
+      // Preserve any mid-edit ephemeral draft title/body before snapshotting
+      if (state.editingNodeId) {
+        var edNode = stateMod.findNode(state, state.editingNodeId);
+        var edArt = state.nodeElements.get(state.editingNodeId);
+        if (edNode && edNode.storage === 'ephemeral' && edArt) {
+          var edTitle = edArt.querySelector('.spatial-node-title-editor');
+          var edTa = edArt.querySelector('.spatial-node-editor');
+          if (edTitle && typeof edTitle.value === 'string' && edTitle.value.trim()) {
+            edNode.title = edTitle.value.trim();
+          }
+          if (edTa && typeof edTa.value === 'string') {
+            edNode.markdown = edTa.value;
+          }
+        }
+      }
+      // Dockview detaches inactive tab DOM elements on tab switch (without panel dispose).
+      // Snapshot live in-memory state onto hostEl so returning to the tab preserves unsaved work!
+      if (hostEl && !hostEl.__sempkmCanvasDisposing && !(props && props.initialDocument)) {
+        try {
+          var suspendedDoc = exportState();
+          hostEl.__sempkmCanvasSuspendedState = {
+            document: suspendedDoc,
+            currentSessionId: state.currentSessionId || null,
+            initialSessionId: state.initialSessionId || null,
+            canvasId: state.canvasId || 'default',
+            revision: state.revision,
+            saveStatus: state.saveStatus || 'idle',
+            selectedNodeId: state.selectedNodeId || null,
+            lodTier: state.lodTier || 'meso',
+            history: Array.isArray(state.history) ? state.history.slice() : [],
+            historyIndex: typeof state.historyIndex === 'number' ? state.historyIndex : -1,
+            activeTrailId: state.activeTrailId || null,
+            macroZoomActive: !!state.macroZoomActive,
+          };
+          if (state.currentSessionId && state.saveStatus === 'unsaved' && !state.isSaving) {
+            var flushPayload = { document: suspendedDoc };
+            if (typeof state.revision === 'number') flushPayload.revision = state.revision;
+            getApiFetch()('/api/canvas/' + encodeURIComponent(state.canvasId || state.currentSessionId), {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(flushPayload),
+              keepalive: true,
+              silent: true,
+            }).catch(function () {});
+          }
+        } catch (_) {}
+      }
       state.mounted = false;
       closeWikilinkDropdown();
       dismissActiveCanvasPopover();
@@ -6192,12 +6316,41 @@
       state.macroClustersLayer = null;
     }
 
-    // Boot instance
+    // Boot instance — restore suspended state if re-attached by Dockview after tab switch
+    var suspendedState = (hostEl && hostEl.__sempkmCanvasSuspendedState && !(props && props.initialDocument))
+      ? hostEl.__sempkmCanvasSuspendedState
+      : null;
+    if (suspendedState) {
+      try { delete hostEl.__sempkmCanvasSuspendedState; } catch (_) { hostEl.__sempkmCanvasSuspendedState = null; }
+      state.currentSessionId = suspendedState.currentSessionId || null;
+      state.initialSessionId = suspendedState.initialSessionId || null;
+      state.canvasId = suspendedState.canvasId || state.canvasId;
+      state.revision = suspendedState.revision;
+      state.saveStatus = suspendedState.saveStatus || 'idle';
+      state.lodTier = suspendedState.lodTier || state.lodTier;
+      state.activeTrailId = suspendedState.activeTrailId || null;
+      state.macroZoomActive = !!suspendedState.macroZoomActive;
+      stateMod.normalizeDocument(state, suspendedState.document);
+      if (Array.isArray(suspendedState.history) && suspendedState.history.length > 0) {
+        state.history = suspendedState.history;
+        state.historyIndex = suspendedState.historyIndex;
+      } else {
+        stateMod.resetHistory(state);
+      }
+      state.selectedNodeId = (suspendedState.selectedNodeId && stateMod.findNode(state, suspendedState.selectedNodeId))
+        ? suspendedState.selectedNodeId
+        : null;
+    }
+
     edgesMod.ensureSvgLayer(state);
-    stateMod.resetHistory(state);
+    if (!suspendedState) {
+      stateMod.resetHistory(state);
+    }
     render();
     viewportMod.applyTransform(state);
     viewportMod.updateZoomLabel(state);
+    updateHistoryButtons();
+    updateAutoSavePill(state, state.saveStatus || 'idle');
     bindEvents();
     state.mounted = true;
 
@@ -6237,9 +6390,13 @@
       try { window.lucide.createIcons({ root: hostEl }); } catch (_) {}
     }
 
-    // Load sessions (skips silently in offline/unit-test environments unless non-embed)
+    // Load sessions (preserve restored unsaved/dirty state on Dockview tab switch!)
     if (!(props && props.initialDocument)) {
-      loadSessionList();
+      if (suspendedState) {
+        loadSessionList({ skipLoad: true, preserveCurrentSession: true });
+      } else {
+        loadSessionList();
+      }
     }
 
     var instance = {
