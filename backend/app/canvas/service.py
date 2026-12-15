@@ -3085,20 +3085,33 @@ def merge_canvas_op_log(
             "summary": str(entry.get("summary") or "")[:160],
         })
 
+    prev_op_ids = {str(e.get("opId") or "").strip() for e in prev_log}
+    new_client_entries = [
+        e for e in incoming_log
+        if isinstance(e, dict) and str(e.get("opId") or "").strip() not in prev_op_ids
+    ]
+
     new_entries = compute_canvas_op_log_entries(
         prev_doc,
         new_doc,
         actor=actor,
         timestamp=timestamp,
     )
-    # Avoid duplicating an op kind/target already emitted explicitly by client in this save
+    # Avoid duplicating an op kind/target already emitted explicitly by client in THIS save
+    # (never suppress repeated edits on the same node based on historical prev_log entries)
     recent_sigs = {
-        (e["kind"], tuple(sorted(e["targetIds"])))
-        for e in incoming_log
+        (
+            str(e.get("kind") or "").strip(),
+            tuple(sorted(str(t) for t in (e.get("targetIds") or []))),
+        )
+        for e in new_client_entries
         if isinstance(e, dict) and e.get("kind")
     }
     for ne in new_entries:
-        sig = (ne["kind"], tuple(sorted(ne["targetIds"])))
+        sig = (
+            str(ne.get("kind") or "").strip(),
+            tuple(sorted(str(t) for t in (ne.get("targetIds") or []))),
+        )
         if sig in recent_sigs:
             continue
         merged.append(ne)
@@ -3651,6 +3664,7 @@ def build_shacl_class_diagram(
     nodes: list[dict[str, Any]] = []
     edges: list[dict[str, Any]] = []
     node_positions: dict[str, dict[str, float]] = {}
+    used_ids: set[str] = set()
 
     # Deduplicate by target_class
     forms_by_class: dict[str, Any] = {}
@@ -3690,7 +3704,13 @@ def build_shacl_class_diagram(
                     "edgeKind": "annotation",
                 })
 
-        nid = f"shacl_class_{_slugify_heading(c_label) or idx}"
+        base_nid = f"shacl_class_{_slugify_heading(c_label) or idx}"
+        nid = base_nid
+        suffix = 2
+        while nid in used_ids:
+            nid = f"{base_nid}_{suffix}"
+            suffix += 1
+        used_ids.add(nid)
         # Remap edge source/target to nid cleanly below
         node_positions[tc] = {"x": nx, "y": ny}
         nodes.append({

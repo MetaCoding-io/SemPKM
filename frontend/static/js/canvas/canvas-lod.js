@@ -58,6 +58,9 @@
 
     if (state) {
       state.lod = tier;
+      if (scale >= 0.35 && state.macroClusterForce !== true && state.macroClusterExpandedTypes && typeof state.macroClusterExpandedTypes.clear === 'function') {
+        state.macroClusterExpandedTypes.clear();
+      }
     }
 
     if (rootEl) {

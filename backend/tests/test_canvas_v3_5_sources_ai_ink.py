@@ -796,3 +796,165 @@ def test_frontend_sources_ai_macro_clusters_and_ink() -> None:
     assert res["remainingInkStrokes"] == 1
     assert res["serializedHasInk"] is True
     assert res["serializedHasOpLog"] is True
+
+
+def test_verify_w18_regressions_backend() -> None:
+    """Regressions 1-4: repeated opLog moves, targetNodeIds filtering, SHACL ID dedup, malformed JSON Canvas."""
+    from app.canvas.service import build_shacl_class_diagram, merge_canvas_op_log
+
+    # 1. merge_canvas_op_log records repeated moves on the same node when incoming_log echoes history,
+    #    and safely handles entries missing targetIds.
+    doc_v1 = {"nodes": [{"id": "n1", "x": 48, "y": 48}], "edges": []}
+    doc_v2 = {"nodes": [{"id": "n1", "x": 120, "y": 48}], "edges": []}
+    log_after_move1 = merge_canvas_op_log(doc_v1, doc_v2)
+    assert [e["kind"] for e in log_after_move1] == ["moved"]
+
+    # Client echoes log_after_move1 (including an entry missing targetIds) and moves n1 a second time
+    malformed_hist = list(log_after_move1) + [{"opId": "op_no_targets", "kind": "styled"}]
+    doc_v2_with_hist = {"nodes": [{"id": "n1", "x": 120, "y": 48}], "edges": [], "opLog": malformed_hist}
+    doc_v3 = {"nodes": [{"id": "n1", "x": 240, "y": 96}], "edges": [], "opLog": malformed_hist}
+    log_after_move2 = merge_canvas_op_log(doc_v2_with_hist, doc_v3)
+    moved_ops = [e for e in log_after_move2 if e["kind"] == "moved"]
+    assert len(moved_ops) == 2
+
+    # 2. sanitize_canvas_op rejects nonexistent targetNodeIds when existing_node_ids is supplied
+    op_block = json.dumps({
+        "op": "propose_ops",
+        "targetNodeIds": ["real_1", "ghost_999"],
+        "edges": [{"from": "real_1", "to": "ghost_999", "edgeKind": "annotation"}],
+        "arrangements": [{"nodeId": "ghost_999", "dx": 24}, {"nodeId": "real_1", "dx": 48}],
+    })
+    sanitized = sanitize_canvas_op(op_block, existing_node_ids={"real_1"})
+    assert sanitized is not None
+    assert sanitized["targetNodeIds"] == ["real_1"]
+    assert sanitized["edges"] == []
+    assert len(sanitized["arrangements"]) == 1
+    assert sanitized["arrangements"][0]["nodeId"] == "real_1"
+
+    # 3. build_shacl_class_diagram deduplicates node IDs when distinct target_class IRIs share a label
+    forms = [
+        NodeShapeForm(shape_iri="urn:shape:a", target_class="urn:ns1:Item", label="Item", properties=[]),
+        NodeShapeForm(shape_iri="urn:shape:b", target_class="urn:ns2:Item", label="Item", properties=[]),
+    ]
+    diag = build_shacl_class_diagram(forms, labels_map={"urn:ns1:Item": "Item", "urn:ns2:Item": "Item"})
+    diag_ids = [n["id"] for n in diag["nodes"]]
+    assert len(diag_ids) == 2
+    assert len(set(diag_ids)) == 2
+
+    # 4. jsoncanvas_to_canvas_document ignores malformed non-list inkStrokes / opLog / dismissedNudges
+    malformed_jc = {
+        "nodes": [],
+        "edges": [],
+        "sempkm": {
+            "schemaVersion": "2.0",
+            "inkStrokes": "not-a-list",
+            "opLog": {"broken": True},
+            "dismissedNudges": 123,
+        },
+    }
+    parsed_doc, _ = jsoncanvas_to_canvas_document(malformed_jc)
+    assert "inkStrokes" not in parsed_doc
+    assert "opLog" not in parsed_doc
+    assert "dismissedNudges" not in parsed_doc
+    CanvasService.validate_document(parsed_doc)
+
+
+def test_verify_w18_regressions_frontend() -> None:
+    """Regressions 5-8: SVG XSS/NaN/null-point ink safety, macro step-down re-collapse + ctx, arrangement-only dismiss."""
+    res = _run_node(
+        NG5_HARNESS_JS
+        + r"""
+(async () => {
+  const stateMod = require(path.join(jsDir, 'canvas/canvas-state.js'));
+  const lodMod = require(path.join(jsDir, 'canvas/canvas-lod.js'));
+  const vocabMod = require(path.join(jsDir, 'canvas/canvas-vocab.js'));
+  const saMod = require(path.join(jsDir, 'canvas/canvas-sources-ai.js'));
+
+  const rootEl = document.createElement('div');
+  const viewport = document.createElement('div');
+  viewport._rect = { left: 0, top: 0, width: 1000, height: 700 };
+  rootEl.appendChild(viewport);
+
+  const state = stateMod.createState('verify-w18');
+  state.rootEl = rootEl;
+  state.viewport = viewport;
+  state.nodes = [
+    { id: 'n1', uri: 'urn:n1', title: 'Note A', typeIri: 'urn:Note', typeLabel: 'Note', x: 48, y: 48, width: 260, height: 140 },
+    { id: 'n2', uri: 'urn:n2', title: 'Note B', typeIri: 'urn:Note', typeLabel: 'Note', x: 360, y: 48, width: 260, height: 140 },
+  ];
+
+  // 5 & 6. SVG export sanitizes XSS color, NaN/Infinity width/opacity/coords, and null points (both with and without sourcesAi)
+  state.inkStrokes = [
+    { id: 's_xss', color: '"><script>alert(1)</script>', width: 'NaN', opacity: Infinity, points: [null, { x: 10, y: 20 }, { x: NaN, y: 30 }, { x: 50, y: 60 }] },
+  ];
+  const svgWithSa = vocabMod.buildCanvasSvgExport(state, { scope: 'all' });
+  const savedSa = window.SemPKMCanvasSourcesAi;
+  const savedModSa = window.__SemPKMCanvasModules.sourcesAi;
+  delete window.SemPKMCanvasSourcesAi;
+  delete window.__SemPKMCanvasModules.sourcesAi;
+  const svgFallback = vocabMod.buildCanvasSvgExport(state, { scope: 'all' });
+  window.SemPKMCanvasSourcesAi = savedSa;
+  window.__SemPKMCanvasModules.sourcesAi = savedModSa;
+
+  // 7. Macro cluster step-down re-collapses when zooming >= 0.35 and back < 0.35, and click uses _sourcesAiCtx
+  let ctxRenderCount = 0;
+  state._sourcesAiCtx = { render: () => { ctxRenderCount += 1; } };
+  state.scale = 0.28;
+  lodMod.updateLod(state, rootEl);
+  const initialClusterCount = saMod.computeMacroClusters(state).clusters.length;
+  const clusterBtn = viewport.querySelector('.spatial-macro-cluster-node');
+  if (clusterBtn && state.macroClustersLayer) {
+    state.macroClustersLayer.dispatchEvent({
+      type: 'click',
+      target: { closest: (sel) => (sel === '.spatial-macro-cluster-node' ? clusterBtn : null) },
+      stopPropagation: () => {},
+    });
+  }
+  // Simulate zooming back in (>= 0.35) then back out (< 0.35)
+  state.scale = 0.8;
+  lodMod.updateLod(state, rootEl);
+  state.scale = 0.25;
+  lodMod.updateLod(state, rootEl);
+  const recollapsedClusterCount = saMod.computeMacroClusters(state).clusters.length;
+
+  // 8. Arrangement-only tentative batch dismiss returns count > 0 and triggers commitMutation
+  let commitCalls = 0;
+  const arrCtx = { commitMutation: () => { commitCalls += 1; }, render: () => {} };
+  saMod.applyTentativeCanvasOp(state, null, {
+    op: 'propose_ops',
+    batchId: 'arr_only_1',
+    targetNodeIds: ['n1'],
+    arrangements: [{ nodeId: 'n1', dx: 48, dy: 24 }],
+  }, arrCtx);
+  const movedX = state.nodes[0].x;
+  const dismissCount = saMod.dismissTentativeBatch(state, 'arr_only_1', arrCtx);
+  const restoredX = state.nodes[0].x;
+
+  console.log(JSON.stringify({
+    saHasNoScript: svgWithSa.svg.indexOf('<script>') === -1 && svgWithSa.svg.indexOf('NaN') === -1 && svgWithSa.svg.indexOf('Infinity') === -1,
+    fbHasNoScript: svgFallback.svg.indexOf('<script>') === -1 && svgFallback.svg.indexOf('NaN') === -1 && svgFallback.svg.indexOf('Infinity') === -1,
+    saHasInk: svgWithSa.svg.indexOf('spatial-export-ink') !== -1,
+    fbHasInk: svgFallback.svg.indexOf('spatial-export-ink') !== -1,
+    initialClusterCount,
+    ctxRenderCount,
+    recollapsedClusterCount,
+    movedX,
+    dismissCount,
+    restoredX,
+    commitCalls,
+  }));
+})();
+"""
+    )
+    assert res["saHasNoScript"] is True
+    assert res["fbHasNoScript"] is True
+    assert res["saHasInk"] is True
+    assert res["fbHasInk"] is True
+    assert res["initialClusterCount"] == 1
+    assert res["ctxRenderCount"] >= 1
+    assert res["recollapsedClusterCount"] == 1
+    assert res["movedX"] == 96
+    assert res["dismissCount"] == 1
+    assert res["restoredX"] == 48
+    assert res["commitCalls"] == 2
+
