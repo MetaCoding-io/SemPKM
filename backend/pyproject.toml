@@ -1,6 +1,6 @@
 [project]
 name = "sempkm"
-version = "2.9.2"
+version = "2.9.3"
 description = "SemPKM - Semantics-native Personal Knowledge Management"
 requires-python = ">=3.12"
 dependencies = [
