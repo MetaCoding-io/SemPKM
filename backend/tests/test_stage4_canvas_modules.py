@@ -409,6 +409,8 @@ def test_stage4_modules_syntax_and_build_order() -> None:
         "canvas-craft.js",
         "canvas-vocab.js",
         "canvas-lens.js",
+        "canvas-formalize.js",
+        "canvas-sources-ai.js",
         "canvas-engine.js",
     ]
 

@@ -2965,6 +2965,40 @@
         return;
       }
 
+      if (payload && payload.type === 'source-excerpt' && payload.excerpt) {
+        var saModDrop = getSourcesAiMod();
+        if (saModDrop && typeof saModDrop.placeSourceExcerpt === 'function') {
+          var excerptPos = viewportMod.screenToWorld(state, clientX, clientY);
+          saModDrop.placeSourceExcerpt(
+            state,
+            payload.excerpt,
+            { x: excerptPos.x - 130, y: excerptPos.y - 70 },
+            buildSourcesAiCtx()
+          );
+          return;
+        }
+      }
+
+      if (dataTransfer && dataTransfer.getData) {
+        var rawExcerpt = dataTransfer.getData('application/x-sempkm-excerpt');
+        if (rawExcerpt) {
+          try {
+            var parsedExcerpt = JSON.parse(rawExcerpt);
+            var saModDt = getSourcesAiMod();
+            if (parsedExcerpt && saModDt && typeof saModDt.placeSourceExcerpt === 'function') {
+              var dtPos = viewportMod.screenToWorld(state, clientX, clientY);
+              saModDt.placeSourceExcerpt(
+                state,
+                parsedExcerpt,
+                { x: dtPos.x - 130, y: dtPos.y - 70 },
+                buildSourcesAiCtx()
+              );
+              return;
+            }
+          } catch (_) {}
+        }
+      }
+
       if (payload && payload.type && EMBED_TYPES.indexOf(payload.type) !== -1) {
         addEmbedNode({
           type: payload.type,

@@ -1106,10 +1106,14 @@
       if (!st || !Array.isArray(st.points)) continue;
       for (var spi = 0; spi < st.points.length; spi++) {
         var pt = st.points[spi];
-        if (pt.x < minX) minX = pt.x;
-        if (pt.y < minY) minY = pt.y;
-        if (pt.x > maxX) maxX = pt.x;
-        if (pt.y > maxY) maxY = pt.y;
+        if (!pt || typeof pt !== 'object') continue;
+        var px = Number(pt.x);
+        var py = Number(pt.y);
+        if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
+        if (px < minX) minX = px;
+        if (py < minY) minY = py;
+        if (px > maxX) maxX = px;
+        if (py > maxY) maxY = py;
       }
     }
 
@@ -1239,21 +1243,33 @@
     if (srcAiMod && typeof srcAiMod.buildInkSvgExportMarkup === 'function') {
       parts.push(srcAiMod.buildInkSvgExportMarkup(state));
     } else if (Array.isArray(state.inkStrokes) && state.inkStrokes.length > 0) {
-      parts.push('<g class="spatial-export-ink">');
+      var inkParts = [];
       for (var isIdx = 0; isIdx < state.inkStrokes.length; isIdx++) {
         var ist = state.inkStrokes[isIdx];
         if (!ist || !Array.isArray(ist.points) || ist.points.length === 0) continue;
-        var dParts = ['M ' + ist.points[0].x + ' ' + ist.points[0].y];
-        for (var ipi = 1; ipi < ist.points.length; ipi++) {
-          dParts.push('L ' + ist.points[ipi].x + ' ' + ist.points[ipi].y);
+        var dParts = [];
+        for (var ipi = 0; ipi < ist.points.length; ipi++) {
+          var ipt = ist.points[ipi];
+          if (!ipt || typeof ipt !== 'object') continue;
+          var ix = Number(ipt.x);
+          var iy = Number(ipt.y);
+          if (!Number.isFinite(ix) || !Number.isFinite(iy)) continue;
+          dParts.push((dParts.length === 0 ? 'M ' : 'L ') + (Math.round(ix * 10) / 10) + ' ' + (Math.round(iy * 10) / 10));
         }
-        parts.push(
-          '<path d="', dParts.join(' '), '" fill="none" stroke="', escapeHtml(ist.color || '#0d9488'),
-          '" stroke-width="', (ist.width || 2.5), '" stroke-opacity="', (ist.opacity || 0.9),
+        if (dParts.length === 0) continue;
+        var rawW = Number(ist.width);
+        var safeW = Number.isFinite(rawW) && rawW > 0 ? Math.min(80, rawW) : (ist.tool === 'highlighter' ? 14 : 2.5);
+        var rawOp = Number(ist.opacity);
+        var safeOp = Number.isFinite(rawOp) && rawOp >= 0 && rawOp <= 1 ? rawOp : (ist.tool === 'highlighter' ? 0.38 : 0.92);
+        inkParts.push(
+          '<path d="', escapeHtml(dParts.join(' ')), '" fill="none" stroke="', escapeHtml(String(ist.color || '#0d9488')),
+          '" stroke-width="', safeW, '" stroke-opacity="', safeOp,
           '" stroke-linecap="round" stroke-linejoin="round"></path>'
         );
       }
-      parts.push('</g>');
+      if (inkParts.length > 0) {
+        parts.push('<g class="spatial-export-ink">' + inkParts.join('') + '</g>');
+      }
     }
 
     parts.push('</svg>');

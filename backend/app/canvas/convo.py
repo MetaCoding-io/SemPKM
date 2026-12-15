@@ -178,9 +178,12 @@ def sanitize_canvas_op(
     if isinstance(raw_target_ids, list):
         for tid in raw_target_ids[:24]:
             s_tid = str(tid or "").strip()[:120]
-            if s_tid and s_tid not in target_node_ids:
-                target_node_ids.append(s_tid)
-                known_existing_ids.add(s_tid)
+            if not s_tid or s_tid in target_node_ids:
+                continue
+            if existing_node_ids is not None and s_tid not in known_existing_ids:
+                continue
+            target_node_ids.append(s_tid)
+            known_existing_ids.add(s_tid)
 
     raw_nodes = parsed.get("nodes")
     sanitized_nodes: list[dict[str, Any]] = []

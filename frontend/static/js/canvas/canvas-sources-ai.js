@@ -570,6 +570,24 @@
       close();
     });
 
+    listEl.addEventListener('dragstart', function (e) {
+      var card = e.target.closest ? e.target.closest('.spatial-excerpt-item[data-excerpt-idx]') : null;
+      if (!card) return;
+      var idx = parseInt(card.getAttribute('data-excerpt-idx'), 10);
+      var item = loadedExcerpts[idx];
+      if (!item) return;
+      if (root.SemPKM) {
+        root.SemPKM.__canvasDragPayload = { type: 'source-excerpt', excerpt: item };
+      }
+      if (e.dataTransfer && typeof e.dataTransfer.setData === 'function') {
+        try {
+          e.dataTransfer.effectAllowed = 'copy';
+          e.dataTransfer.setData('application/x-sempkm-excerpt', JSON.stringify(item));
+          e.dataTransfer.setData('text/plain', item.selectorExact || item.title || 'Source excerpt');
+        } catch (_) {}
+      }
+    });
+
     load('');
     return pop;
   }
@@ -903,6 +921,7 @@
         if (tn) {
           tn.x = prevs[pi].x;
           tn.y = prevs[pi].y;
+          count++;
         }
       }
       delete state._tentativeArrangements[resolvedBatch];
@@ -1429,6 +1448,17 @@
   }
 
   function computeMacroClusters(state) {
+    if (
+      state
+      && state.macroClusterForce !== true
+      && typeof state.scale === 'number'
+      && state.scale >= MACRO_CLUSTER_THRESHOLD
+      && state.macroClusterExpandedTypes
+      && typeof state.macroClusterExpandedTypes.clear === 'function'
+      && state.macroClusterExpandedTypes.size > 0
+    ) {
+      state.macroClusterExpandedTypes.clear();
+    }
     if (!isMacroClusterActive(state)) {
       return { active: false, clusters: [], bundledEdges: [], clusteredNodeIds: new Set() };
     }
@@ -1560,6 +1590,7 @@
 
   function renderMacroClustersOverlay(state, ctx) {
     if (!state || !state.viewport || typeof document === 'undefined') return;
+    if (ctx) state._sourcesAiCtx = ctx;
     var computed = computeMacroClusters(state);
     state._macroClusteredNodeIds = computed.clusteredNodeIds;
 
@@ -1593,7 +1624,8 @@
         if (!card) return;
         e.stopPropagation();
         var key = card.getAttribute('data-cluster-key');
-        if (key) stepDownMacroCluster(state, key, ctx);
+        var activeCtx = ctx || (state && state._sourcesAiCtx) || null;
+        if (key) stepDownMacroCluster(state, key, activeCtx);
       });
     }
     layer.style.transform = 'translate(' + state.translateX + 'px, ' + state.translateY + 'px) scale(' + state.scale + ')';
@@ -1815,44 +1847,66 @@
 
   function buildStrokePathD(points) {
     if (!Array.isArray(points) || points.length === 0) return '';
-    if (points.length === 1) {
-      var p = points[0];
+    var validPts = [];
+    for (var vi = 0; vi < points.length; vi++) {
+      var pt = points[vi];
+      if (!pt || typeof pt !== 'object') continue;
+      var px = Number(pt.x);
+      var py = Number(pt.y);
+      if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
+      validPts.push({ x: px, y: py });
+    }
+    if (validPts.length === 0) return '';
+    if (validPts.length === 1) {
+      var p = validPts[0];
       return 'M ' + Math.round(p.x * 10) / 10 + ' ' + Math.round(p.y * 10) / 10 + ' l 0.1 0.1';
     }
-    var parts = ['M ' + (Math.round(points[0].x * 10) / 10) + ' ' + (Math.round(points[0].y * 10) / 10)];
-    for (var i = 1; i < points.length - 1; i++) {
-      var midX = (points[i].x + points[i + 1].x) / 2;
-      var midY = (points[i].y + points[i + 1].y) / 2;
+    var parts = ['M ' + (Math.round(validPts[0].x * 10) / 10) + ' ' + (Math.round(validPts[0].y * 10) / 10)];
+    for (var i = 1; i < validPts.length - 1; i++) {
+      var midX = (validPts[i].x + validPts[i + 1].x) / 2;
+      var midY = (validPts[i].y + validPts[i + 1].y) / 2;
       parts.push(
-        'Q ' + (Math.round(points[i].x * 10) / 10) + ' ' + (Math.round(points[i].y * 10) / 10)
+        'Q ' + (Math.round(validPts[i].x * 10) / 10) + ' ' + (Math.round(validPts[i].y * 10) / 10)
         + ' ' + (Math.round(midX * 10) / 10) + ' ' + (Math.round(midY * 10) / 10)
       );
     }
-    var last = points[points.length - 1];
+    var last = validPts[validPts.length - 1];
     parts.push('L ' + (Math.round(last.x * 10) / 10) + ' ' + (Math.round(last.y * 10) / 10));
     return parts.join(' ');
+  }
+
+  function sanitizeInkWidth(val, isHl) {
+    var w = Number(val);
+    if (!Number.isFinite(w) || w <= 0) return isHl ? 14 : 2.5;
+    return Math.min(80, w);
+  }
+
+  function sanitizeInkOpacity(val, isHl) {
+    var op = Number(val);
+    if (!Number.isFinite(op) || op < 0 || op > 1) return isHl ? 0.38 : 0.92;
+    return op;
   }
 
   function buildInkSvgExportMarkup(state) {
     var strokes = (state && Array.isArray(state.inkStrokes)) ? state.inkStrokes : [];
     if (strokes.length === 0) return '';
-    var parts = ['<g class="spatial-export-ink">'];
+    var inner = [];
     for (var i = 0; i < strokes.length; i++) {
       var s = strokes[i];
       if (!s || !Array.isArray(s.points) || s.points.length === 0) continue;
       var d = buildStrokePathD(s.points);
       if (!d) continue;
       var isHl = s.tool === 'highlighter';
-      var strokeWidth = typeof s.width === 'number' ? s.width : (isHl ? 14 : 2.5);
-      var opacity = typeof s.opacity === 'number' ? s.opacity : (isHl ? 0.38 : 0.92);
-      parts.push(
-        '<path d="', d, '" fill="none" stroke="', escapeHtml(s.color || '#0d9488'),
+      var strokeWidth = sanitizeInkWidth(s.width, isHl);
+      var opacity = sanitizeInkOpacity(s.opacity, isHl);
+      inner.push(
+        '<path d="', escapeHtml(d), '" fill="none" stroke="', escapeHtml(String(s.color || '#0d9488')),
         '" stroke-width="', strokeWidth, '" stroke-opacity="', opacity,
         '" stroke-linecap="round" stroke-linejoin="round"></path>'
       );
     }
-    parts.push('</g>');
-    return parts.join('');
+    if (inner.length === 0) return '';
+    return '<g class="spatial-export-ink">' + inner.join('') + '</g>';
   }
 
   function ensureInkLayer(state, ctx) {
@@ -1904,24 +1958,26 @@
       var s = strokes[i];
       if (!s || !Array.isArray(s.points) || s.points.length === 0) continue;
       var d = buildStrokePathD(s.points);
+      if (!d) continue;
       var isHl = s.tool === 'highlighter';
-      var w = typeof s.width === 'number' ? s.width : (isHl ? 14 : 2.5);
-      var op = typeof s.opacity === 'number' ? s.opacity : (isHl ? 0.38 : 0.92);
+      var w = sanitizeInkWidth(s.width, isHl);
+      var op = sanitizeInkOpacity(s.opacity, isHl);
       parts.push(
         '<path class="spatial-ink-stroke" data-stroke-id="', escapeHtml(s.id || ('stroke_' + i)),
-        '" fill="none" stroke="', escapeHtml(s.color || '#0d9488'),
+        '" fill="none" stroke="', escapeHtml(String(s.color || '#0d9488')),
         '" stroke-width="', w, '" stroke-opacity="', op,
-        '" stroke-linecap="round" stroke-linejoin="round" d="', d, '"></path>'
+        '" stroke-linecap="round" stroke-linejoin="round" d="', escapeHtml(d), '"></path>'
       );
     }
     if (state._activeInkStroke && Array.isArray(state._activeInkStroke.points)) {
       var act = state._activeInkStroke;
       var ad = buildStrokePathD(act.points);
       if (ad) {
+        var actHl = act.tool === 'highlighter';
         parts.push(
-          '<path class="spatial-ink-stroke spatial-ink-stroke--live" fill="none" stroke="', escapeHtml(act.color || '#0d9488'),
-          '" stroke-width="', (act.width || 2.5), '" stroke-opacity="', (act.opacity || 0.92),
-          '" stroke-linecap="round" stroke-linejoin="round" d="', ad, '"></path>'
+          '<path class="spatial-ink-stroke spatial-ink-stroke--live" fill="none" stroke="', escapeHtml(String(act.color || '#0d9488')),
+          '" stroke-width="', sanitizeInkWidth(act.width, actHl), '" stroke-opacity="', sanitizeInkOpacity(act.opacity, actHl),
+          '" stroke-linecap="round" stroke-linejoin="round" d="', escapeHtml(ad), '"></path>'
         );
       }
     }
