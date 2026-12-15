@@ -134,6 +134,16 @@
           '<option value="table"' + (config.renderer_type === 'table' ? ' selected' : '') + '>Table</option>' +
           '<option value="card"' + (config.renderer_type === 'card' ? ' selected' : '') + '>Card</option>' +
           '<option value="graph"' + (config.renderer_type === 'graph' ? ' selected' : '') + '>Graph</option>' +
+          '<option value="graph-3d"' + (config.renderer_type === 'graph-3d' ? ' selected' : '') + '>3D Graph</option>' +
+          '<option value="map"' + (config.renderer_type === 'map' ? ' selected' : '') + '>Map</option>' +
+          '<option value="calendar"' + (config.renderer_type === 'calendar' ? ' selected' : '') + '>Calendar</option>' +
+          '<option value="timeline"' + (config.renderer_type === 'timeline' ? ' selected' : '') + '>Timeline</option>' +
+          '<option value="kanban"' + (config.renderer_type === 'kanban' ? ' selected' : '') + '>Kanban</option>' +
+          '<option value="tree"' + (config.renderer_type === 'tree' ? ' selected' : '') + '>Tree</option>' +
+          '<option value="quadrant"' + (config.renderer_type === 'quadrant' ? ' selected' : '') + '>Quadrant</option>' +
+          '<option value="bmc"' + (config.renderer_type === 'bmc' ? ' selected' : '') + '>Business Model Canvas</option>' +
+          '<option value="okr"' + (config.renderer_type === 'okr' ? ' selected' : '') + '>OKR</option>' +
+          '<option value="decision-matrix"' + (config.renderer_type === 'decision-matrix' ? ' selected' : '') + '>Decision Matrix</option>' +
           '</select></div>' +
           '<div class="form-field"><label class="checkbox-label"><input type="checkbox" class="block-config-emits" data-key="emits_context"' +
           (config.emits_context ? ' checked' : '') + '> Emits context</label></div>' +
@@ -660,7 +670,7 @@
 
   function populateViewSelect(selectEl, currentValue) {
     if (_cachedViews) { renderViewOptions(selectEl, currentValue); return; }
-    apiFetch('/browser/views/available', { silent: true })
+    apiFetch('/browser/views/available?include_generic=1', { silent: true })
       .then(function(r) { return r.json(); })
       .then(function(views) {
         _cachedViews = views;
@@ -677,9 +687,23 @@
       var opt = document.createElement('option');
       opt.value = v.spec_iri || v.iri || '';
       opt.textContent = v.label || v.spec_iri || 'Unnamed';
+      if (v.renderer_type) opt.dataset.renderer = v.renderer_type;
       if (opt.value === currentValue) opt.selected = true;
       selectEl.appendChild(opt);
     });
+    if (!selectEl._sempkmRendererSyncBound) {
+      selectEl._sempkmRendererSyncBound = true;
+      selectEl.addEventListener('change', function() {
+        var selOpt = selectEl.options[selectEl.selectedIndex];
+        var rType = selOpt && selOpt.dataset ? selOpt.dataset.renderer : '';
+        var fields = selectEl.closest('.block-config-fields');
+        var rSel = fields ? fields.querySelector('.block-config-renderer') : null;
+        if (rSel && rType) {
+          var hasOpt = Array.prototype.some.call(rSel.options, function(o) { return o.value === rType; });
+          if (hasOpt) rSel.value = rType;
+        }
+      });
+    }
   }
 
   // ------ Find block type metadata ------

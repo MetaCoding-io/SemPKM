@@ -402,8 +402,17 @@ async def render_block(
         listens_to_context = config.get("listens_to_context", "")
         if not spec_iri:
             return HTMLResponse('<div class="dashboard-block dashboard-block-error">No view spec configured</div>')
-        # Render the view inline via htmx, with dashboard_mode=1
-        view_url = f"/browser/views/{renderer}/{spec_iri}?dashboard_mode=1"
+        # Render the view inline via htmx, with dashboard_mode=1.
+        # Support generic views (e.g. generic:map or generic:map:<type_iri>) as well as model ViewSpecs.
+        if spec_iri.startswith("generic:"):
+            parts = spec_iri.split(":", 2)
+            gen_renderer = parts[1] if len(parts) > 1 and parts[1] else renderer
+            gen_type = parts[2] if len(parts) > 2 else ""
+            view_url = f"/browser/views/generic/{quote(gen_renderer, safe='')}?dashboard_mode=1"
+            if gen_type:
+                view_url += f"&type={quote(gen_type, safe='')}"
+        else:
+            view_url = f"/browser/views/{quote(renderer, safe='')}/{quote(spec_iri, safe='')}?dashboard_mode=1"
         # Forward context params from the slot re-fetch into the view URL
         if context_iri and listens_to_context:
             view_url += f"&context_iri={quote(context_iri, safe='')}&context_var={quote(listens_to_context, safe='')}"

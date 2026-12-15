@@ -137,8 +137,26 @@ def _embed_response(
             resolved_kind = "graph"
         elif "kanban_view" in fragment_template:
             resolved_kind = "kanban"
+        elif "calendar_view" in fragment_template:
+            resolved_kind = "calendar"
+        elif "timeline_view" in fragment_template:
+            resolved_kind = "timeline"
+        elif "map_view" in fragment_template:
+            resolved_kind = "map"
+        elif "quadrant_view" in fragment_template:
+            resolved_kind = "quadrant"
+        elif "bmc_view" in fragment_template:
+            resolved_kind = "bmc"
+        elif "okr_view" in fragment_template:
+            resolved_kind = "okr"
+        elif "decision_matrix_view" in fragment_template:
+            resolved_kind = "decision-matrix"
         elif "tree_view" in fragment_template:
             resolved_kind = "tree"
+        elif "cards_view" in fragment_template:
+            resolved_kind = "card"
+        elif "table_view" in fragment_template:
+            resolved_kind = "table"
         elif "dashboard" in fragment_template:
             resolved_kind = "dashboard"
     spec = context.get("spec")
@@ -154,6 +172,29 @@ def _embed_response(
     )
     response.headers["X-Embed-Mode"] = "1"
     return response
+
+
+def _view_response(
+    templates,
+    request,
+    fragment_template: str,
+    context: dict,
+    *,
+    embed: int = 0,
+    embed_kind: str = "",
+    embed_title: str = "",
+):
+    """Return an embed-wrapped HTML response when embed=1, else the fragment partial."""
+    if embed:
+        return _embed_response(
+            templates,
+            request,
+            fragment_template,
+            context,
+            embed_kind=embed_kind,
+            embed_title=embed_title,
+        )
+    return templates.TemplateResponse(request, fragment_template, context)
 
 def _group_specs_by_type(specs: list[ViewSpec], labels: dict[str, str]) -> list[dict]:
     grouped: dict[str, list[ViewSpec]] = {}
@@ -237,20 +278,123 @@ def _append_url_params(base_url: str, **params: str) -> str:
 
 @router.get("/available")
 async def available_views(
+    include_generic: int = Query(default=0),
     user: User = Depends(get_current_user),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
+    query_service: QueryService = Depends(get_query_service),
 ):
-    """Return all available view specs as JSON for the command palette."""
+    """Return available view specs as JSON for the command palette and embed pickers.
+
+    When ``include_generic=1`` is passed (used by the Spatial Canvas Embed Picker
+    and Dashboard Builder), also includes user Saved Views, all generic renderers
+    (Table, Cards, Graph, 3D Graph, Kanban, Calendar, Timeline, Map, Tree), and
+    compatible typed views (such as ``Map: Event`` or ``Kanban: Task``) with
+    ready-to-use ``embed_url`` values.
+    """
     specs = await view_spec_service.get_all_view_specs()
-    payload = [
+    model_payload = [
         {
             "spec_iri": spec.spec_iri,
             "label": spec.label,
             "renderer_type": spec.renderer_type,
             "target_class": spec.target_class,
+            "source": "model",
+            "embed_url": (
+                f"/browser/views/generic/{quote(spec.renderer_type, safe='')}?embed=1"
+                if not spec.target_class
+                else f"/browser/views/{quote(spec.renderer_type, safe='')}/{quote(spec.spec_iri, safe='')}?embed=1"
+            ),
         }
         for spec in specs
     ]
+    if not include_generic:
+        return JSONResponse(content=model_payload)
+
+    payload: list[dict] = []
+
+    # 1. User's Saved / Promoted Views (e.g. custom filtered Map, Calendar, Table)
+    try:
+        promoted_views = await query_service.list_promoted_views(user.id)
+    except Exception:
+        logger.debug("available_views: failed to list promoted views", exc_info=True)
+        promoted_views = []
+
+    for pv in promoted_views:
+        r_type = pv.renderer_type or "table"
+        if pv.query_id and pv.query_text:
+            embed_id = f"urn:sempkm:user-view:{pv.id}"
+            embed_url = f"/browser/views/{quote(r_type, safe='')}/{quote(embed_id, safe='')}?embed=1"
+        else:
+            embed_id = str(pv.id)
+            embed_url = f"/browser/views/generic/{quote(r_type, safe='')}?embed=1"
+            if pv.type_filter:
+                embed_url += f"&type={quote(pv.type_filter, safe='')}"
+            if pv.scope_query_id:
+                embed_url += f"&scope_query={quote(str(pv.scope_query_id), safe='')}"
+        payload.append({
+            "spec_iri": embed_id,
+            "label": pv.display_label,
+            "renderer_type": r_type,
+            "target_class": pv.type_filter or "",
+            "source": "saved",
+            "embed_url": embed_url,
+        })
+
+    # 2. Generic & compatible schema-driven views (Map, Calendar, Timeline, Kanban, etc.)
+    hidden_types = get_hidden_types()
+    generic_entries = [
+        ("table", "Table View"),
+        ("card", "Cards View"),
+        ("graph", "Graph View"),
+        ("graph-3d", "3D Graph View"),
+        ("map", "Map View"),
+        ("calendar", "Calendar View"),
+        ("timeline", "Timeline View"),
+        ("kanban", "Kanban View"),
+        ("tree", "Tree View"),
+    ]
+    for r_type, r_label in generic_entries:
+        payload.append({
+            "spec_iri": f"generic:{r_type}",
+            "label": r_label,
+            "renderer_type": r_type,
+            "target_class": "",
+            "source": "generic",
+            "embed_url": f"/browser/views/generic/{r_type}?embed=1",
+        })
+
+    # Surface direct typed entries for schema-driven renderers so users can pick
+    # e.g. "Map: Event" or "Kanban: Task" in one click without hunting for a type filter.
+    typed_renderers = [
+        ("map", "Map"),
+        ("calendar", "Calendar"),
+        ("timeline", "Timeline"),
+        ("kanban", "Kanban"),
+    ]
+    for r_type, r_prefix in typed_renderers:
+        try:
+            compat_types = await view_spec_service.get_compatible_types(
+                renderer=r_type,
+                exclude_iris=hidden_types,
+            )
+        except Exception:
+            compat_types = []
+        for t in compat_types:
+            t_iri = t.get("iri", "") if isinstance(t, dict) else ""
+            t_label = t.get("label", "") if isinstance(t, dict) else ""
+            if not t_iri:
+                continue
+            payload.append({
+                "spec_iri": f"generic:{r_type}:{t_iri}",
+                "label": f"{r_prefix}: {t_label or t_iri}",
+                "renderer_type": r_type,
+                "target_class": t_iri,
+                "source": "generic",
+                "embed_url": f"/browser/views/generic/{r_type}?embed=1&type={quote(t_iri, safe='')}",
+            })
+
+    # 3. Installed Mental Model ViewSpecs
+    payload.extend(model_payload)
     return JSONResponse(content=payload)
 
 
@@ -538,6 +682,44 @@ async def generic_view(
         exclude_iris=get_hidden_types(),
     )
 
+    # In embed mode, if a schema-driven renderer (map, kanban, timeline, etc.) is opened
+    # without an explicit ?type= (for example when dragged from the Explorer sidebar),
+    # auto-select the best compatible type so the embedded view renders immediately.
+    if embed and not type_iri and types_list and renderer in (
+        "map", "kanban", "timeline", "quadrant", "bmc", "okr", "decision-matrix"
+    ):
+        preferred_order = {
+            "timeline": ("Event", "Milestone", "Project", "Task"),
+            "kanban": ("Task", "Project", "Deal"),
+            "map": ("Event",),
+        }.get(renderer, ())
+        chosen = types_list[0]
+        if preferred_order:
+            for pref_name in preferred_order:
+                match = next(
+                    (
+                        t for t in types_list
+                        if (t.get("label") or "").lower() == pref_name.lower()
+                        or (t.get("iri") or "").endswith(f":{pref_name}")
+                        or (t.get("iri") or "").endswith(f"/{pref_name}")
+                    ),
+                    None,
+                )
+                if match is not None:
+                    chosen = match
+                    break
+        type_iri = chosen.get("iri") or None
+        if type_iri:
+            spec.target_class = type_iri
+            type_label = chosen.get("label") or type_iri
+            spec.label = type_label
+            pag_extra = _build_pag_extra(
+                type_iri=type_iri,
+                scope_query=scope_query,
+                focus=focus_iri,
+                lens=lens_iri,
+            )
+
     # Get model-declared view specs for the active type (for variant dropdown)
     model_view_specs = await view_spec_service.get_view_specs_for_type(type_iri) if type_iri else []
 
@@ -785,7 +967,8 @@ async def generic_view(
 
         if start_field is None:
             logger.warning("generic_view: renderer=calendar type=%s has no date properties", type_iri)
-            return templates.TemplateResponse(
+            return _view_response(
+                templates,
                 request,
                 "browser/calendar_view.html",
                 {
@@ -807,6 +990,7 @@ async def generic_view(
                     "pag_extra": pag_extra,
                     "spec": spec,
                 },
+                embed=embed,
             )
 
         logger.info(
@@ -852,7 +1036,8 @@ async def generic_view(
     elif renderer == "map":
         if not type_iri:
             logger.info("generic_view: renderer=map but no type selected")
-            return templates.TemplateResponse(
+            return _view_response(
+                templates,
                 request,
                 "browser/map_view.html",
                 {
@@ -874,13 +1059,15 @@ async def generic_view(
                     "pag_extra": pag_extra,
                     "spec": spec,
                 },
+                embed=embed,
             )
 
         lat_field, lng_field = await view_spec_service._detect_geo_fields(type_iri)
 
         if lat_field is None:
             logger.warning("generic_view: renderer=map type=%s has no geo properties", type_iri)
-            return templates.TemplateResponse(
+            return _view_response(
+                templates,
                 request,
                 "browser/map_view.html",
                 {
@@ -902,6 +1089,7 @@ async def generic_view(
                     "pag_extra": pag_extra,
                     "spec": spec,
                 },
+                embed=embed,
             )
 
         logger.info(
@@ -946,7 +1134,8 @@ async def generic_view(
     elif renderer == "timeline":
         if not type_iri:
             logger.info("generic_view: renderer=timeline but no type selected")
-            return templates.TemplateResponse(
+            return _view_response(
+                templates,
                 request,
                 "browser/timeline_view.html",
                 {
@@ -968,13 +1157,15 @@ async def generic_view(
                     "pag_extra": pag_extra,
                     "spec": spec,
                 },
+                embed=embed,
             )
 
         start_field, end_field = await view_spec_service._detect_date_fields(type_iri)
 
         if start_field is None:
             logger.warning("generic_view: renderer=timeline type=%s has no date properties", type_iri)
-            return templates.TemplateResponse(
+            return _view_response(
+                templates,
                 request,
                 "browser/timeline_view.html",
                 {
@@ -996,6 +1187,7 @@ async def generic_view(
                     "pag_extra": pag_extra,
                     "spec": spec,
                 },
+                embed=embed,
             )
 
         logger.info(
@@ -1041,7 +1233,8 @@ async def generic_view(
     elif renderer == "quadrant":
         if not type_iri:
             logger.info("generic_view: renderer=quadrant but no type selected")
-            return templates.TemplateResponse(
+            return _view_response(
+                templates,
                 request,
                 "browser/quadrant_view.html",
                 {
@@ -1063,13 +1256,15 @@ async def generic_view(
                     "pag_extra": pag_extra,
                     "spec": spec,
                 },
+                embed=embed,
             )
 
         x_axis, y_axis, x_values, y_values = await view_spec_service._detect_quadrant_axes(type_iri)
 
         if x_axis is None:
             logger.warning("generic_view: renderer=quadrant type=%s has no quadrant-axis properties", type_iri)
-            return templates.TemplateResponse(
+            return _view_response(
+                templates,
                 request,
                 "browser/quadrant_view.html",
                 {
@@ -1091,6 +1286,7 @@ async def generic_view(
                     "pag_extra": pag_extra,
                     "spec": spec,
                 },
+                embed=embed,
             )
 
         logger.info(
@@ -1139,7 +1335,8 @@ async def generic_view(
     elif renderer == "bmc":
         if not type_iri:
             logger.info("generic_view: renderer=bmc but no type selected")
-            return templates.TemplateResponse(
+            return _view_response(
+                templates,
                 request,
                 "browser/bmc_view.html",
                 {
@@ -1161,13 +1358,15 @@ async def generic_view(
                     "pag_extra": pag_extra,
                     "spec": spec,
                 },
+                embed=embed,
             )
 
         section_prop, canvas_prop = await view_spec_service._detect_bmc_sections(type_iri)
 
         if section_prop is None:
             logger.warning("generic_view: renderer=bmc type=%s has no BMC section type property", type_iri)
-            return templates.TemplateResponse(
+            return _view_response(
+                templates,
                 request,
                 "browser/bmc_view.html",
                 {
@@ -1189,6 +1388,7 @@ async def generic_view(
                     "pag_extra": pag_extra,
                     "spec": spec,
                 },
+                embed=embed,
             )
 
         logger.info(
@@ -1238,7 +1438,8 @@ async def generic_view(
     elif renderer == "okr":
         if not type_iri:
             logger.info("generic_view: renderer=okr but no type selected")
-            return templates.TemplateResponse(
+            return _view_response(
+                templates,
                 request,
                 "browser/okr_view.html",
                 {
@@ -1260,13 +1461,15 @@ async def generic_view(
                     "pag_extra": pag_extra,
                     "spec": spec,
                 },
+                embed=embed,
             )
 
         current_prop, target_prop, unit_prop, objective_prop = await view_spec_service._detect_okr_structure(type_iri)
 
         if current_prop is None:
             logger.warning("generic_view: renderer=okr type=%s has no OKR progress properties", type_iri)
-            return templates.TemplateResponse(
+            return _view_response(
+                templates,
                 request,
                 "browser/okr_view.html",
                 {
@@ -1288,6 +1491,7 @@ async def generic_view(
                     "pag_extra": pag_extra,
                     "spec": spec,
                 },
+                embed=embed,
             )
 
         logger.info(
@@ -1337,7 +1541,8 @@ async def generic_view(
     elif renderer == "decision-matrix":
         if not type_iri:
             logger.info("generic_view: renderer=decision-matrix but no type selected")
-            return templates.TemplateResponse(
+            return _view_response(
+                templates,
                 request,
                 "browser/decision_matrix_view.html",
                 {
@@ -1359,13 +1564,15 @@ async def generic_view(
                     "pag_extra": pag_extra,
                     "spec": spec,
                 },
+                embed=embed,
             )
 
         value_prop, alt_prop, crit_prop, _ = await view_spec_service._detect_decision_matrix_structure(type_iri)
 
         if value_prop is None:
             logger.warning("generic_view: renderer=decision-matrix type=%s has no scoring properties", type_iri)
-            return templates.TemplateResponse(
+            return _view_response(
+                templates,
                 request,
                 "browser/decision_matrix_view.html",
                 {
@@ -1387,6 +1594,7 @@ async def generic_view(
                     "pag_extra": pag_extra,
                     "spec": spec,
                 },
+                embed=embed,
             )
 
         logger.info(
@@ -1481,7 +1689,8 @@ async def generic_view(
     else:  # kanban
         if not type_iri:
             logger.info("generic_view: renderer=kanban but no type selected")
-            return templates.TemplateResponse(
+            return _view_response(
+                templates,
                 request,
                 "browser/kanban_view.html",
                 {
@@ -1503,13 +1712,15 @@ async def generic_view(
                     "pag_extra": pag_extra,
                     "spec": spec,
                 },
+                embed=embed,
             )
 
         status_field, status_values = await view_spec_service._detect_status_field(type_iri)
 
         if status_field is None:
             logger.warning("generic_view: renderer=kanban type=%s has no status-like property", type_iri)
-            return templates.TemplateResponse(
+            return _view_response(
+                templates,
                 request,
                 "browser/kanban_view.html",
                 {
@@ -1531,6 +1742,7 @@ async def generic_view(
                     "pag_extra": pag_extra,
                     "spec": spec,
                 },
+                embed=embed,
             )
 
         logger.info(
@@ -2691,7 +2903,7 @@ async def quadrant_spec_view(
             "pagination_base_url": f"/browser/views/quadrant/{encoded_spec_iri}",
             "pag_extra": pag_extra,
         }
-        return templates.TemplateResponse(request, "browser/quadrant_view.html", context)
+        return _view_response(templates, request, "browser/quadrant_view.html", context, embed=embed, embed_kind="quadrant")
 
     scope_filter = _spec_context_scope_filter(
         spec, context_iri, context_var, focus_iri=focus_iri, lens_iri=lens_iri,
@@ -2827,7 +3039,7 @@ async def bmc_spec_view(
             "pagination_base_url": f"/browser/views/bmc/{encoded_spec_iri}",
             "pag_extra": pag_extra,
         }
-        return templates.TemplateResponse(request, "browser/bmc_view.html", context)
+        return _view_response(templates, request, "browser/bmc_view.html", context, embed=embed, embed_kind="bmc")
 
     scope_filter = _spec_context_scope_filter(
         spec, context_iri, context_var, focus_iri=focus_iri, lens_iri=lens_iri,
@@ -2965,7 +3177,7 @@ async def okr_spec_view(
             "pagination_base_url": f"/browser/views/okr/{encoded_spec_iri}",
             "pag_extra": pag_extra,
         }
-        return templates.TemplateResponse(request, "browser/okr_view.html", context)
+        return _view_response(templates, request, "browser/okr_view.html", context, embed=embed, embed_kind="okr")
 
     scope_filter = _spec_context_scope_filter(
         spec, context_iri, context_var, focus_iri=focus_iri, lens_iri=lens_iri,
@@ -3103,7 +3315,7 @@ async def decision_matrix_spec_view(
             "pagination_base_url": f"/browser/views/decision-matrix/{encoded_spec_iri}",
             "pag_extra": pag_extra,
         }
-        return templates.TemplateResponse(request, "browser/decision_matrix_view.html", context)
+        return _view_response(templates, request, "browser/decision_matrix_view.html", context, embed=embed, embed_kind="decision-matrix")
 
     scope_filter = _spec_context_scope_filter(
         spec, context_iri, context_var, focus_iri=focus_iri, lens_iri=lens_iri, subject_var="?score",
@@ -3363,6 +3575,55 @@ async def custom_renderer_data(
     })
 
 
+@router.get("/kanban/{spec_iri:path}")
+@router.get("/calendar/{spec_iri:path}")
+@router.get("/timeline/{spec_iri:path}")
+@router.get("/map/{spec_iri:path}")
+async def schema_driven_spec_view(
+    request: Request,
+    spec_iri: str,
+    filter: str = Query(default=""),
+    focus: str = Query(default=""),
+    lens: str = Query(default=""),
+    embed: int = Query(default=0),
+    user: User = Depends(get_current_user),
+    view_spec_service: ViewSpecService = Depends(get_view_spec_service),
+    label_service: LabelService = Depends(get_label_service),
+    shapes_service: ShapesService = Depends(get_shapes_service),
+    query_service: QueryService = Depends(get_query_service),
+    icon_svc: IconService = Depends(get_icon_service),
+):
+    """Render a model-declared kanban, calendar, timeline, or map ViewSpec.
+
+    Delegates to generic_view using the ViewSpec's target_class so model specs
+    (such as PPV Kanban boards) work seamlessly both in tabs and when embedded.
+    """
+    decoded_iri = unquote(spec_iri)
+    path_parts = request.url.path.strip("/").split("/")
+    renderer = path_parts[2] if len(path_parts) >= 3 else "kanban"
+    spec = await view_spec_service.get_view_spec_by_iri(decoded_iri, user_id=user.id)
+    if not spec:
+        return HTMLResponse(
+            content='<div class="editor-empty"><p>View spec not found.</p></div>',
+            status_code=404,
+        )
+    return await generic_view(
+        request=request,
+        renderer=renderer,
+        type=spec.target_class or "",
+        filter=filter,
+        focus=focus,
+        lens=lens,
+        embed=embed,
+        user=user,
+        view_spec_service=view_spec_service,
+        label_service=label_service,
+        shapes_service=shapes_service,
+        query_service=query_service,
+        icon_svc=icon_svc,
+    )
+
+
 @router.get("/{renderer_type}/{spec_iri:path}")
 async def custom_renderer_view(
     request: Request,
@@ -3494,6 +3755,18 @@ async def custom_renderer_view(
                 "total": query_result["total"],
                 "current_filter": filter,
             })
+            if embed:
+                wrapper_context = {
+                    "request": request,
+                    "content": rendered,
+                    "embed_kind": renderer_type,
+                    "embed_title": getattr(spec, "label", "") if spec else "",
+                }
+                response = templates.TemplateResponse(
+                    request, "browser/embed_wrapper.html", wrapper_context
+                )
+                response.headers["X-Embed-Mode"] = "1"
+                return response
             return HTMLResponse(content=rendered)
         except (ValueError, FileNotFoundError) as exc:
             logger.warning("Custom renderer template error for '%s': %s", renderer_type, exc)

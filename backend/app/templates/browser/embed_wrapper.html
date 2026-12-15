@@ -12,6 +12,21 @@
 <script src="{{ 'graph-3d.js' | asset_url }}"></script>
 {% elif embed_kind == 'kanban' %}
 <script src="{{ 'kanban.js' | asset_url }}"></script>
+{% elif embed_kind == 'tree' %}
+<link rel="stylesheet" href="{{ 'tree-view.css' | asset_url }}">
+<script src="{{ 'tree-view.js' | asset_url }}"></script>
+{% elif embed_kind == 'quadrant' %}
+<link rel="stylesheet" href="{{ 'quadrant.css' | asset_url }}">
+<script src="{{ 'quadrant.js' | asset_url }}"></script>
+{% elif embed_kind == 'bmc' %}
+<link rel="stylesheet" href="{{ 'bmc.css' | asset_url }}">
+<script src="{{ 'bmc.js' | asset_url }}"></script>
+{% elif embed_kind == 'okr' %}
+<link rel="stylesheet" href="{{ 'okr.css' | asset_url }}">
+<script src="{{ 'okr.js' | asset_url }}"></script>
+{% elif embed_kind == 'decision-matrix' %}
+<link rel="stylesheet" href="{{ 'decision-matrix.css' | asset_url }}">
+<script src="{{ 'decision-matrix.js' | asset_url }}"></script>
 {% endif %}
 {% endblock %}
 
