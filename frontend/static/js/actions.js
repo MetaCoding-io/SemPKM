@@ -373,7 +373,10 @@
       if (el.dataset.afterFn) _call(el.dataset.afterFn);
     },
     'workflow-navigate': function (el) {
-      _call('workflowNavigate', el.dataset.workflowId, Number(el.dataset.delta || 0));
+      _call('workflowNavigate', el.dataset.workflowId, Number(el.dataset.delta || 0), el);
+    },
+    'workflow-goto-step': function (el) {
+      _call('workflowGoToStep', el.dataset.workflowId, Number(el.dataset.step || 0), el);
     },
     'toggle-self-class': function (el) {
       el.classList.toggle(el.dataset.toggleClass || 'expanded');

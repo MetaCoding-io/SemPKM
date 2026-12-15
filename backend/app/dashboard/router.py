@@ -434,7 +434,7 @@ async def render_block(
         target_class = config.get("target_class", "")
         if not target_class:
             return HTMLResponse('<div class="dashboard-block dashboard-block-error">No target class configured</div>')
-        form_url = f"/browser/objects/create-form?type_iri={target_class}"
+        form_url = f"/browser/objects/new?type={quote(target_class, safe='')}"
         return HTMLResponse(
             f'<div class="dashboard-block dashboard-block-form"'
             f' hx-get="{form_url}" hx-trigger="load" hx-swap="innerHTML">'
@@ -446,7 +446,7 @@ async def render_block(
         mode = config.get("mode", "read")
         if not object_iri:
             return HTMLResponse('<div class="dashboard-block dashboard-block-error">No object configured</div>')
-        obj_url = f"/browser/objects/{object_iri}"
+        obj_url = f"/browser/object/{quote(object_iri, safe='')}"
         return HTMLResponse(
             f'<div class="dashboard-block dashboard-block-object"'
             f' hx-get="{obj_url}" hx-trigger="load" hx-swap="innerHTML">'

@@ -11,7 +11,11 @@
      step indicator and swap the content area via htmx.
 #}
 
-<div class="workflow-runner" id="workflow-runner-{{ workflow_id }}" data-total-steps="{{ total_steps }}">
+<div class="workflow-runner" id="workflow-runner-{{ workflow_id }}"
+     data-workflow-id="{{ workflow_id }}"
+     data-current-step="0"
+     data-total-steps="{{ total_steps }}"
+     data-run-id="{{ run_id | default('') }}">
 
     {# ── Header ── #}
     <div class="workflow-header">
@@ -25,6 +29,10 @@
     <div class="workflow-stepper">
         {% for step in steps %}
         <div class="workflow-step-indicator{% if loop.first %} active{% endif %}"
+             role="button"
+             tabindex="0"
+             data-action="workflow-goto-step"
+             data-workflow-id="{{ workflow_id }}"
              data-step="{{ step.index }}">
             <span class="workflow-step-number">{{ step.index + 1 }}</span>
             <span class="workflow-step-label">{{ step.label }}</span>
@@ -37,7 +45,7 @@
 
     {# ── Step content area ── #}
     <div class="workflow-content" id="workflow-content-{{ workflow_id }}"
-         hx-get="/browser/workflow/{{ workflow_id }}/step/0"
+         hx-get="/browser/workflow/{{ workflow_id }}/step/0{% if run_id %}?run_id={{ run_id }}{% endif %}"
          hx-trigger="load"
          hx-swap="innerHTML">
         <div class="workflow-step-loading">Loading step...</div>
@@ -45,14 +53,14 @@
 
     {# ── Navigation buttons ── #}
     <div class="workflow-nav">
-        <button class="workflow-nav-btn workflow-prev-btn" disabled
+        <button class="workflow-nav-btn workflow-prev-btn" type="button" disabled
                 data-action="workflow-navigate" data-workflow-id="{{ workflow_id }}" data-delta="-1">
             ← Previous
         </button>
         <span class="workflow-step-counter">
-            Step <span id="workflow-current-{{ workflow_id }}">1</span> of {{ total_steps }}
+            Step <span id="workflow-current-{{ workflow_id }}" class="workflow-current-num">1</span> of {{ total_steps }}
         </span>
-        <button class="workflow-nav-btn workflow-next-btn"
+        <button class="workflow-nav-btn workflow-next-btn" type="button"
                 data-action="workflow-navigate" data-workflow-id="{{ workflow_id }}" data-delta="1"
                 {% if total_steps <= 1 %}disabled{% endif %}>
             Next →
@@ -62,42 +70,72 @@
 
 <script>
 (function() {
-    var state = { currentStep: 0, totalSteps: {{ total_steps }} };
-    var runnerId = '{{ workflow_id }}';
+    window.SemPKM = window.SemPKM || {};
+    if (window.SemPKM._workflowRunnerBound) return;
+    window.SemPKM._workflowRunnerBound = true;
 
-    window.SemPKM.workflowNavigate = function(wfId, direction) {
-        if (wfId !== runnerId) return;
-        var newStep = state.currentStep + direction;
-        if (newStep < 0 || newStep >= state.totalSteps) return;
+    function _findRunner(wfId, sourceEl) {
+        if (sourceEl && typeof sourceEl.closest === 'function') {
+            var localRunner = sourceEl.closest('.workflow-runner');
+            if (localRunner) return localRunner;
+        }
+        return document.getElementById('workflow-runner-' + wfId);
+    }
 
-        state.currentStep = newStep;
+    function _goToStep(wfId, targetStep, sourceEl) {
+        var runner = _findRunner(wfId, sourceEl);
+        if (!runner) return;
+        var totalSteps = parseInt(runner.dataset.totalSteps || '0', 10);
+        if (isNaN(totalSteps) || totalSteps <= 0) return;
+        var currentStep = parseInt(runner.dataset.currentStep || '0', 10);
+        var newStep = parseInt(targetStep, 10);
+        if (isNaN(newStep) || newStep < 0 || newStep >= totalSteps || newStep === currentStep) return;
 
-        // Update stepper indicators
-        var indicators = document.querySelectorAll('#workflow-runner-' + runnerId + ' .workflow-step-indicator');
+        runner.dataset.currentStep = String(newStep);
+
+        // Update stepper indicators scoped to this runner
+        var indicators = runner.querySelectorAll('.workflow-step-indicator');
         indicators.forEach(function(ind) {
             ind.classList.remove('active', 'completed');
-            var stepIdx = parseInt(ind.dataset.step);
+            var stepIdx = parseInt(ind.dataset.step || '0', 10);
             if (stepIdx === newStep) ind.classList.add('active');
             else if (stepIdx < newStep) ind.classList.add('completed');
         });
 
         // Update counter
-        var counter = document.getElementById('workflow-current-' + runnerId);
-        if (counter) counter.textContent = (newStep + 1).toString();
+        var counter = runner.querySelector('.workflow-current-num') || document.getElementById('workflow-current-' + wfId);
+        if (counter) counter.textContent = String(newStep + 1);
 
         // Update button states
-        var runner = document.getElementById('workflow-runner-' + runnerId);
         var prevBtn = runner.querySelector('.workflow-prev-btn');
         var nextBtn = runner.querySelector('.workflow-next-btn');
-        prevBtn.disabled = (newStep === 0);
-        nextBtn.disabled = (newStep >= state.totalSteps - 1);
+        if (prevBtn) prevBtn.disabled = (newStep === 0);
+        if (nextBtn) nextBtn.disabled = (newStep >= totalSteps - 1);
 
         // Load step content via htmx
-        var contentArea = document.getElementById('workflow-content-' + runnerId);
-        htmx.ajax('GET', '/browser/workflow/' + runnerId + '/step/' + newStep, {
-            target: contentArea,
-            swap: 'innerHTML'
-        });
+        var contentArea = runner.querySelector('.workflow-content') || document.getElementById('workflow-content-' + wfId);
+        if (contentArea && typeof htmx !== 'undefined') {
+            var runId = runner.dataset.runId || '';
+            var url = '/browser/workflow/' + encodeURIComponent(wfId) + '/step/' + newStep
+                + (runId ? '?run_id=' + encodeURIComponent(runId) : '');
+            htmx.ajax('GET', url, {
+                target: contentArea,
+                swap: 'innerHTML'
+            });
+        }
+    }
+
+    window.SemPKM.workflowGoToStep = function(wfId, stepIdx, sourceEl) {
+        _goToStep(wfId, stepIdx, sourceEl);
+    };
+
+    window.SemPKM.workflowNavigate = function(wfId, direction, sourceEl) {
+        var runner = _findRunner(wfId, sourceEl);
+        if (!runner) return;
+        var currentStep = parseInt(runner.dataset.currentStep || '0', 10);
+        var delta = Number(direction || 0);
+        if (!delta) return;
+        _goToStep(wfId, currentStep + delta, runner);
     };
 })();
 </script>

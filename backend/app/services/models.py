@@ -2034,6 +2034,40 @@ class ModelService:
             model_id, extra_dirs=[settings.marketplace_models_dir]
         )
 
+    async def sync_installed_model_prefixes(self) -> int:
+        """Hydrate PrefixRegistry with prefixes from all installed Mental Models.
+
+        Called at startup so SPARQL queries using installed model prefixes
+        (e.g. ``ppv:``, ``bpkm:``, ``crm:``, ``zk:``, ``res:``) resolve even
+        after a server restart.
+        """
+        if self._prefix_registry is None:
+            return 0
+        registered = 0
+        try:
+            models = await self.list_models()
+        except Exception:
+            logger.warning("sync_installed_model_prefixes: failed to list installed models", exc_info=True)
+            return 0
+        for m in models:
+            model_dir = self._resolve_model_dir(m.model_id)
+            if model_dir is None:
+                continue
+            try:
+                manifest = parse_manifest(model_dir)
+                if manifest.prefixes:
+                    self._prefix_registry.register_model_prefixes(manifest.prefixes)
+                    registered += len(manifest.prefixes)
+            except Exception:
+                logger.warning(
+                    "sync_installed_model_prefixes: could not parse manifest for '%s'",
+                    m.model_id,
+                    exc_info=True,
+                )
+        if registered:
+            logger.info("Registered %d prefix(es) from %d installed model(s)", registered, len(models))
+        return registered
+
     async def get_installed_components(self) -> list[dict]:
         """Return component modules, styles, and custom renderers for installed models."""
         models = await self.list_models()

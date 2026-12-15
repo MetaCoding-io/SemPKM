@@ -206,6 +206,7 @@ async def _execute_sparql(
     client: TriplestoreClient,
     all_graphs: bool = False,
     shared_graphs: list[str] | None = None,
+    extra_prefixes: dict[str, str] | None = None,
 ) -> dict | None:
     """Process a SPARQL query: inject prefixes, scope to current graph, execute.
 
@@ -215,6 +216,7 @@ async def _execute_sparql(
         all_graphs: If True, skip current graph scoping (admin/debug).
         shared_graphs: Optional list of shared graph IRIs to include
             in SPARQL FROM clauses so shared graph data is visible.
+        extra_prefixes: Optional installed-model/user prefix map to inject.
 
     Returns:
         Parsed SPARQL JSON results dict on success, or None on error
@@ -224,7 +226,7 @@ async def _execute_sparql(
         return None
 
     # Apply prefix injection then graph scoping
-    processed = inject_prefixes(query)
+    processed = inject_prefixes(query, extra_prefixes=extra_prefixes)
     processed = scope_to_current_graph(
         processed, all_graphs=all_graphs, shared_graphs=shared_graphs,
         include_mirrored=True,
@@ -329,6 +331,7 @@ async def sparql_get(
     all_graphs: bool = Query(False, description="Skip current graph scoping"),
     user: User = Depends(get_current_user_or_api),
     client: TriplestoreClient = Depends(get_triplestore_client),
+    prefix_registry: PrefixRegistry = Depends(get_prefix_registry),
 ) -> Response:
     """Execute a SPARQL query via GET (query as URL parameter).
 
@@ -351,9 +354,15 @@ async def sparql_get(
     user_shared_graphs = await _resolve_user_shared_graphs(user, client)
 
     try:
+        extra_prefixes = (
+            prefix_registry.get_query_prefixes()
+            if hasattr(prefix_registry, "get_query_prefixes")
+            else None
+        )
         result = await _execute_sparql(
             query, client, all_graphs=all_graphs,
             shared_graphs=user_shared_graphs,
+            extra_prefixes=extra_prefixes,
         )
         if result is None:
             return JSONResponse(status_code=400, content={"error": "Empty query"})
@@ -433,9 +442,15 @@ async def sparql_post(
     user_shared_graphs = await _resolve_user_shared_graphs(user, client)
 
     try:
+        extra_prefixes = (
+            prefix_registry.get_query_prefixes()
+            if hasattr(prefix_registry, "get_query_prefixes")
+            else None
+        )
         result = await _execute_sparql(
             query, client, all_graphs=all_graphs,
             shared_graphs=user_shared_graphs,
+            extra_prefixes=extra_prefixes,
         )
         if result is None:
             return JSONResponse(status_code=400, content={"error": "Empty query"})

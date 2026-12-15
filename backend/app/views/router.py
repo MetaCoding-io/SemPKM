@@ -3585,6 +3585,7 @@ async def schema_driven_spec_view(
     filter: str = Query(default=""),
     focus: str = Query(default=""),
     lens: str = Query(default=""),
+    dashboard_mode: int = Query(default=0),
     embed: int = Query(default=0),
     user: User = Depends(get_current_user),
     view_spec_service: ViewSpecService = Depends(get_view_spec_service),
@@ -3596,7 +3597,7 @@ async def schema_driven_spec_view(
     """Render a model-declared kanban, calendar, timeline, or map ViewSpec.
 
     Delegates to generic_view using the ViewSpec's target_class so model specs
-    (such as PPV Kanban boards) work seamlessly both in tabs and when embedded.
+    (such as PPV Kanban boards) work seamlessly both in tabs, dashboards, and embeds.
     """
     decoded_iri = unquote(spec_iri)
     path_parts = request.url.path.strip("/").split("/")
@@ -3611,10 +3612,19 @@ async def schema_driven_spec_view(
         request=request,
         renderer=renderer,
         type=spec.target_class or "",
+        scope_query="",
+        page=1,
+        page_size=25,
+        sort="",
+        dir="asc",
         filter=filter,
+        group_by="",
+        section="",
+        selected="",
+        density="title",
+        embed=embed,
         focus=focus,
         lens=lens,
-        embed=embed,
         user=user,
         view_spec_service=view_spec_service,
         label_service=label_service,
