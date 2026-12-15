@@ -14,6 +14,7 @@ Provides:
 
 from dataclasses import asdict
 import logging
+from urllib.parse import quote
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -218,7 +219,7 @@ async def render_step(
         renderer = config.get("renderer_type", "table")
         if not spec_iri:
             return HTMLResponse('<div class="workflow-step-error">No view spec configured for this step.</div>')
-        view_url = f"/browser/views/{renderer}/{spec_iri}"
+        view_url = f"/browser/views/{quote(renderer, safe='')}/{quote(spec_iri, safe='')}"
         return HTMLResponse(
             f'<div class="workflow-step workflow-step-view"'
             f' hx-get="{view_url}" hx-trigger="load" hx-swap="innerHTML">'
@@ -227,9 +228,22 @@ async def render_step(
 
     elif step_type == "dashboard":
         dashboard_id = config.get("dashboard_id", "")
+        if not dashboard_id and config.get("dashboard_name"):
+            dash_svc = getattr(request.app.state, "dashboard_service", None)
+            if dash_svc is not None:
+                try:
+                    user_dashes = await dash_svc.list_for_user(user.id)
+                    match = next(
+                        (d for d in user_dashes if d.name == config.get("dashboard_name")),
+                        None,
+                    )
+                    if match is not None:
+                        dashboard_id = str(match.id)
+                except Exception:
+                    logger.debug("workflow render_step: fallback dashboard_name lookup failed", exc_info=True)
         if not dashboard_id:
             return HTMLResponse('<div class="workflow-step-error">No dashboard configured for this step.</div>')
-        dash_url = f"/browser/dashboard/{dashboard_id}"
+        dash_url = f"/browser/dashboard/{quote(str(dashboard_id), safe='')}"
         return HTMLResponse(
             f'<div class="workflow-step workflow-step-dashboard"'
             f' hx-get="{dash_url}" hx-trigger="load" hx-swap="innerHTML">'
@@ -240,7 +254,7 @@ async def render_step(
         target_class = config.get("target_class", "")
         if not target_class:
             return HTMLResponse('<div class="workflow-step-error">No target class configured for this step.</div>')
-        form_url = f"/browser/objects/create-form?type_iri={target_class}"
+        form_url = f"/browser/objects/new?type={quote(target_class, safe='')}"
         return HTMLResponse(
             f'<div class="workflow-step workflow-step-form"'
             f' hx-get="{form_url}" hx-trigger="load" hx-swap="innerHTML">'

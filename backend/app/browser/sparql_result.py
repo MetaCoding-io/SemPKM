@@ -67,7 +67,14 @@ async def sparql_result_embed(
 
     # Execute the query
     try:
-        raw_results = await _execute_sparql(saved_query.query_text, client)
+        extra_prefixes = (
+            prefix_registry.get_query_prefixes()
+            if hasattr(prefix_registry, "get_query_prefixes")
+            else None
+        )
+        raw_results = await _execute_sparql(
+            saved_query.query_text, client, extra_prefixes=extra_prefixes
+        )
         if raw_results is None:
             raise HTTPException(status_code=500, detail="Empty query result")
     except HTTPException:

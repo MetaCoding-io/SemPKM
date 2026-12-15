@@ -55,29 +55,47 @@
 (function() {
     'use strict';
 
-    // --- Initialize static GridStack grid ---
-    var gridEl = document.getElementById('dashboard-grid-{{ dashboard_id }}');
+    // Resolve this specific dashboard instance relative to document.currentScript
+    // so opening the same dashboard in both a tab and a workflow step never collides.
+    var scriptEl = document.currentScript;
+    var pageEl = (scriptEl && scriptEl.previousElementSibling && scriptEl.previousElementSibling.classList && scriptEl.previousElementSibling.classList.contains('dashboard-page'))
+        ? scriptEl.previousElementSibling
+        : null;
+    var gridEl = (pageEl && pageEl.querySelector('.grid-stack'))
+        || document.getElementById('dashboard-grid-{{ dashboard_id }}');
     if (!gridEl) return;
 
-    var grid = GridStack.init({
-        column: 12,
-        cellHeight: 80,
-        staticGrid: true,
-        animate: true,
-        mode: 'float',
-        margin: 8,
-    }, gridEl);
+    var wrap = (pageEl && pageEl.querySelector('.dashboard-grid-wrap'))
+        || document.querySelector('.dashboard-grid-wrap[data-dashboard-id="{{ dashboard_id }}"]');
 
-    // Process htmx on the grid content so hx-get/hx-trigger attributes work
-    if (typeof htmx !== 'undefined') {
-        htmx.process(gridEl);
+    function _bootGrid(GS) {
+        if (!gridEl || gridEl.gridstack) return;
+        GS.init({
+            column: 12,
+            cellHeight: 80,
+            staticGrid: true,
+            animate: true,
+            mode: 'float',
+            margin: 8,
+        }, gridEl);
+
+        // Process htmx on the grid content so hx-get/hx-trigger attributes work
+        if (typeof htmx !== 'undefined') {
+            htmx.process(gridEl);
+        }
+
+        // Initialize Lucide icons scoped to this dashboard panel
+        if (typeof lucide !== 'undefined') {
+            lucide.createIcons({ root: (wrap && wrap.parentElement) || gridEl });
+        }
     }
 
-    var wrap = document.querySelector('.dashboard-grid-wrap[data-dashboard-id="{{ dashboard_id }}"]');
-
-    // Initialize Lucide icons scoped to this dashboard panel
-    if (typeof lucide !== 'undefined') {
-        lucide.createIcons({ root: (wrap && wrap.parentElement) || gridEl });
+    if (typeof window.GridStack !== 'undefined') {
+        _bootGrid(window.GridStack);
+    } else if (window.SemPKM && window.SemPKM.lazyLoad && typeof window.SemPKM.lazyLoad.ensureGridStack === 'function') {
+        window.SemPKM.lazyLoad.ensureGridStack().then(_bootGrid).catch(function(err) {
+            console.error('[dashboard] Failed to load GridStack:', err);
+        });
     }
 
     // --- Cross-block context passing ---

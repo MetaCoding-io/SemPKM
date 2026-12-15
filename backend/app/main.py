@@ -577,6 +577,11 @@ async def lifespan(app: FastAPI):
         skip_seed=(not setup_complete and not settings.demo_mode),
     )
 
+    # Hydrate PrefixRegistry with prefixes from all installed Mental Models
+    # (basic-pkm, ppv, crm, zettelkasten, research, etc.) so SPARQL queries and
+    # dashboard stat-cards work immediately after server restarts.
+    await model_service.sync_installed_model_prefixes()
+
     # --- Seed sample data for first-time users ---
     if setup_complete:
         try:
