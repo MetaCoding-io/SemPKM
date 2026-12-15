@@ -511,11 +511,30 @@
     // Show loading state
     container.innerHTML = '<div class="graph-loading">Loading graph data...</div>';
 
+    // Ensure Cytoscape vendor bundle is loaded in parallel with graph data fetch.
+    // This makes SemPKM.initGraph self-sufficient even when invoked synchronously
+    // before DOMContentLoaded (e.g. inside ?embed=1 iframes or embedded dashboards).
+    var cyReadyPromise;
+    if (typeof window.cytoscape === 'function') {
+      cyReadyPromise = Promise.resolve(window.cytoscape);
+    } else if (
+      window.SemPKM &&
+      window.SemPKM.lazyLoad &&
+      typeof window.SemPKM.lazyLoad.ensureCytoscape === 'function'
+    ) {
+      cyReadyPromise = window.SemPKM.lazyLoad.ensureCytoscape();
+    } else {
+      cyReadyPromise = Promise.reject(new Error('Cytoscape.js is not loaded'));
+    }
+
     // Fetch graph data from the JSON endpoint
     var dataUrl = customDataUrl || ('/browser/views/graph/' + specIri + '/data');
-    apiFetch(dataUrl, { silent: true })
-      .then(function (resp) { return resp.json(); })
-      .then(function (data) {
+    Promise.all([
+      cyReadyPromise,
+      apiFetch(dataUrl, { silent: true }).then(function (resp) { return resp.json(); })
+    ])
+      .then(function (results) {
+        var data = results[1];
         container.innerHTML = '';  // Clear loading state
         _renderGraph(container, data, typeColors, defaultLayout || 'fcose');
       })
@@ -783,7 +802,13 @@
     var savedIconMode = localStorage.getItem('sempkm_graph_icon_mode');
     _currentIconMode = (savedIconMode === 'icon');
 
-    var cy = cytoscape({
+    if (typeof window.cytoscape !== 'function') {
+      console.error('[graph] Cytoscape.js is not loaded');
+      container.innerHTML = '<div class="graph-loading">Graph engine failed to load.</div>';
+      return;
+    }
+
+    var cy = window.cytoscape({
       container: container,
       elements: elements,
       style: buildSemanticStyle(typeColors, document.documentElement.getAttribute('data-theme') === 'dark', _currentIconMode),

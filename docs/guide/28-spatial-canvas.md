@@ -290,7 +290,7 @@ Click **Embed** in the toolbar to open the 5-tab Embed Picker, which combines fu
 
 ### Iframe Embeds (`Views`, `Dashboards`, `Queries`)
 
-- Embed live SemPKM **Views** (table, cards, graph, kanban, calendar, timeline), **Dashboards**, or saved **SPARQL Query Results** rendered with `?embed=1`.
+- Embed live SemPKM **Views** (table, cards, graph, 3D graph, map, kanban, calendar, timeline, tree, business-planning views, custom model Web Components, and your Saved Views — searchable directly in **Embed → Views**, including direct typed shortcuts such as **Map: Event**), **Dashboards**, or saved **SPARQL Query Results** rendered with `?embed=1`.
 - You can also drag views, dashboards, or saved queries directly from the Explorer sidebar onto the canvas.
 - **Dark/Light theme sync:** Embedded iframes automatically stay in sync with the workspace's active Light or Dark theme.
 - **Persistent layer & cap:** Iframes live in a dedicated persistent layer so dragging or resizing sibling cards never reloads them. Up to **8 simultaneous iframe embeds** are allowed per canvas (`"Maximum of 8 embeds reached"`). Default size is 400 × 300 px and fully resizable.
