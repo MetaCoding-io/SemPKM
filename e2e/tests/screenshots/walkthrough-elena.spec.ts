@@ -45,6 +45,29 @@ const BP_SEED = {
   eisenhowerReport: `${BP_NS}seed-item-quarterly-report`,
 };
 
+const BP_MARKDOWN: Record<string, string> = {
+  [BP_SEED.objectiveQuality]:
+    '**North Star:** Ship Q3 release with zero P0 regressions.\n- Target: <10 open critical bugs\n- Gate: 90% automated test coverage',
+  [BP_SEED.krBugs]:
+    'Burn down P0/P1 backlog from **50 -> 10** via weekly triage & regression suites.',
+  [BP_SEED.krCoverage]:
+    'Expand backend & Playwright E2E coverage from **60% -> 90%** across launch paths.',
+  [BP_SEED.krNps]:
+    'Lift enterprise onboarding NPS from **30 -> 50** via guided workspace templates.',
+  [BP_SEED.riskMatrixLaunch]:
+    'Cross-functional launch readiness matrix tracking scope, security & GTM risks.',
+  [BP_SEED.riskScopeCreep]:
+    '**High Impact:** Unplanned enterprise requests threaten the Friday Q3 code freeze.',
+  [BP_SEED.swotBrand]:
+    'Strong inbound developer advocacy drives **2.4x** faster self-serve activation.',
+};
+
+async function dismissNudges(page: Page) {
+  await page.evaluate(() => {
+    document.querySelectorAll('.spatial-nudge-dismiss').forEach((btn) => (btn as HTMLElement).click());
+  });
+}
+
 type CaptionCue = { t: number; text: string };
 type CaptionsMap = Record<string, CaptionCue[]>;
 
@@ -96,7 +119,10 @@ const DEMO_INIT_SCRIPT = () => {
         pointer-events: none;
         z-index: 2147483647;
         transform: translate(-50%, -50%) scale(1);
-        transition: transform 130ms ease, background 130ms ease;
+        transition: transform 130ms ease, background 130ms ease, opacity 220ms ease;
+      }
+      #wt-demo-cursor.parked {
+        opacity: 0;
       }
       #wt-demo-cursor.clicking {
         transform: translate(-50%, -50%) scale(0.72);
@@ -124,6 +150,7 @@ const DEMO_INIT_SCRIPT = () => {
     document.body.appendChild(dot);
 
     window.addEventListener('mousemove', (e) => {
+      dot.classList.remove('parked');
       dot.style.left = `${e.clientX}px`;
       dot.style.top = `${e.clientY}px`;
     }, { passive: true });
@@ -249,6 +276,42 @@ async function smoothType(page: Page, locator: Locator, text: string, delayMs = 
   await smoothClick(page, locator, 220);
   await locator.fill('');
   await page.keyboard.type(text, { delay: delayMs });
+}
+
+async function parkCursor(page: Page) {
+  await page.evaluate(() => {
+    const dot = document.getElementById('wt-demo-cursor');
+    if (dot) dot.classList.add('parked');
+  });
+  await page.waitForTimeout(240);
+}
+
+async function zoomToNode(page: Page, nodeId: string, scale = 1.32) {
+  await page.evaluate(
+    ({ id, z }) => {
+      const api = (window as any).SemPKMCanvas;
+      const inst = api?.getActiveInstance?.();
+      const vpMod = (window as any).__SemPKMCanvasModules?.viewport;
+      const state = inst?.state;
+      if (!state || !vpMod) return;
+      const node = (state.nodes || []).find((n: any) => n.id === id);
+      if (!node) return;
+      if (typeof vpMod.setZoomScale === 'function') {
+        vpMod.setZoomScale(state, z);
+      } else {
+        state.zoom = z;
+      }
+      const cx = (node.x || 0) + (node.width || 300) / 2;
+      const cy = (node.y || 0) + (node.height || 200) / 2;
+      if (typeof vpMod.panToWorld === 'function') {
+        vpMod.panToWorld(state, cx, cy);
+      } else if (typeof vpMod.applyTransform === 'function') {
+        vpMod.applyTransform(state);
+      }
+    },
+    { id: nodeId, z: scale },
+  );
+  await page.waitForTimeout(450);
 }
 
 async function fitCanvas(page: Page) {
@@ -428,6 +491,44 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
       });
       expect(installResp.ok(), `Failed to install business-planning: ${installResp.status()}`).toBeTruthy();
     }
+
+    // Populate concise, realistic Strategy & Ops Markdown snippets on seeded objects
+    // so RDF cards render rich content instead of empty placeholders across scenes.
+    const seedBodies: Array<[string, string]> = [
+      [
+        BP_SEED.objectiveQuality,
+        '**North Star:** Ship Q3 release with zero P0 regressions.\n- Target: <10 open critical bugs\n- Gate: 90% automated test coverage before GA',
+      ],
+      [
+        BP_SEED.krBugs,
+        'Burn down P0/P1 backlog from **50 -> 10** via weekly triage & automated regression suites.',
+      ],
+      [
+        BP_SEED.krCoverage,
+        'Expand backend & Playwright E2E coverage from **60% -> 90%** across core launch paths.',
+      ],
+      [
+        BP_SEED.krNps,
+        'Lift enterprise onboarding NPS from **30 -> 50** through guided workspace templates.',
+      ],
+      [
+        BP_SEED.riskMatrixLaunch,
+        'Cross-functional launch readiness matrix tracking scope, security, and GTM dependencies.',
+      ],
+      [
+        BP_SEED.riskScopeCreep,
+        '**High Impact:** Unplanned enterprise feature requests threaten the Friday Q3 code freeze.',
+      ],
+      [
+        BP_SEED.swotBrand,
+        'Strong inbound developer advocacy drives **2.4x** faster self-serve trial activation.',
+      ],
+    ];
+    for (const [iri, body] of seedBodies) {
+      await ownerRequest.post(`${BASE_URL}/api/commands`, {
+        data: { command: 'body.set', params: { iri, body } },
+      });
+    }
   });
 
   // ── elena-1 (9:00): Sketch the quarterly strategy without form fatigue ──
@@ -455,71 +556,73 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
         await smoothClick(page, addDraftBtn, 320);
         await page.waitForTimeout(300);
 
-        // Type root title in inline title input, then Tab/Enter mind-map branches
-        const titleInput = page.locator('.spatial-node-inline-title, .spatial-inline-title-input').first();
-        if (await titleInput.isVisible({ timeout: 3000 }).catch(() => false)) {
-          await page.keyboard.type('Q3 Launch Strategy', { delay: 32 });
-          await page.waitForTimeout(350);
+        // Type root title in inline title input (.spatial-node-title-editor),
+        // then Tab/Enter mind-map branches genuinely on camera (no importState teleport!)
+        const titleInput = page.locator('.spatial-node-title-editor').first();
+        await expect(titleInput).toBeVisible({ timeout: 5000 });
+        await page.keyboard.type('Q3 Launch Strategy', { delay: 32 });
+        await page.waitForTimeout(380);
 
-          cue('Press Tab to branch child pillars and Enter for siblings — pure keyboard mind-mapping');
-          await page.keyboard.press('Tab');
-          await page.waitForTimeout(320);
-          await page.keyboard.type('Enterprise Self-Serve', { delay: 28 });
-          await page.waitForTimeout(300);
+        cue('Press Tab to branch child pillars and Enter for siblings — pure keyboard mind-mapping');
+        await page.keyboard.press('Tab');
+        await page.waitForTimeout(340);
+        await page.keyboard.type('Enterprise Self-Serve', { delay: 28 });
+        await page.waitForTimeout(320);
 
-          await page.keyboard.press('Enter');
-          await page.waitForTimeout(320);
-          await page.keyboard.type('Partner Enablement', { delay: 28 });
-          await page.waitForTimeout(300);
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(340);
+        await page.keyboard.type('Partner Enablement', { delay: 28 });
+        await page.waitForTimeout(320);
 
-          await page.keyboard.press('Enter');
-          await page.waitForTimeout(320);
-          await page.keyboard.type('Pricing Risks', { delay: 28 });
-          await page.waitForTimeout(300);
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(340);
+        await page.keyboard.type('Pricing Risks', { delay: 28 });
+        await page.waitForTimeout(320);
 
-          await page.keyboard.press('Tab');
-          await page.waitForTimeout(320);
-          await page.keyboard.type('Annual Discount Floor', { delay: 28 });
-          await page.waitForTimeout(300);
+        await page.keyboard.press('Tab');
+        await page.waitForTimeout(340);
+        await page.keyboard.type('Annual Discount Floor', { delay: 28 });
+        await page.waitForTimeout(320);
 
-          await page.keyboard.press('Escape');
-          await page.waitForTimeout(450);
-        } else {
-          // Deterministic fallback if inline editor did not auto-focus
-          await page.evaluate(() => {
-            const api = (window as any).SemPKMCanvas;
-            const inst = api.getActiveInstance();
-            inst.importState({
-              nodes: [
-                { id: 'mm_root', storage: 'ephemeral', nodeType: 'draft', title: 'Q3 Launch Strategy', markdown: 'Quarterly GTM priorities & launch gates', x: 72, y: 216, width: 240, height: 112 },
-                { id: 'mm_b1', storage: 'ephemeral', nodeType: 'draft', title: 'Enterprise Self-Serve', parentId: 'mm_root', x: 384, y: 96, width: 228, height: 96 },
-                { id: 'mm_b2', storage: 'ephemeral', nodeType: 'draft', title: 'Partner Enablement', parentId: 'mm_root', x: 384, y: 216, width: 228, height: 96 },
-                { id: 'mm_b3', storage: 'ephemeral', nodeType: 'draft', title: 'Pricing Risks', parentId: 'mm_root', x: 384, y: 336, width: 228, height: 96 },
-                { id: 'mm_b3a', storage: 'ephemeral', nodeType: 'draft', title: 'Annual Discount Floor', parentId: 'mm_b3', x: 672, y: 336, width: 228, height: 96 },
-              ],
-              edges: [
-                { id: 'me1', source: 'mm_root', target: 'mm_b1', edgeKind: 'mindmap-branch' },
-                { id: 'me2', source: 'mm_root', target: 'mm_b2', edgeKind: 'mindmap-branch' },
-                { id: 'me3', source: 'mm_root', target: 'mm_b3', edgeKind: 'mindmap-branch' },
-                { id: 'me4', source: 'mm_b3', target: 'mm_b3a', edgeKind: 'mindmap-branch' },
-              ],
-              frames: [],
-            });
-          });
-        }
+        // Save the final typed node title cleanly (Ctrl+Enter saves; Escape cancels)
+        await page.keyboard.press('Control+Enter');
+        await page.waitForTimeout(400);
+
+        // Stagger branches slightly messy (simulating organic brainstorm drag) so Tidy delivers a crisp visual snap
+        await page.evaluate(() => {
+          const api = (window as any).SemPKMCanvas;
+          const inst = api.getActiveInstance();
+          const nodes = inst?.state?.nodes || [];
+          const offsets: Record<string, { dx: number; dy: number }> = {
+            'Enterprise Self-Serve': { dx: 48, dy: -42 },
+            'Partner Enablement': { dx: -36, dy: 54 },
+            'Pricing Risks': { dx: 64, dy: -26 },
+            'Annual Discount Floor': { dx: -44, dy: 62 },
+          };
+          for (const n of nodes) {
+            const off = offsets[n.title];
+            if (off) {
+              n.x = (n.x || 0) + off.dx;
+              n.y = (n.y || 0) + off.dy;
+            }
+          }
+          if (typeof inst?.render === 'function') inst.render();
+        });
+        await fitCanvas(page);
+        await page.waitForTimeout(650);
 
         cue('Click Tidy to snap the mind-map tree onto a clean horizontal hierarchy');
         const tidyBtn = page.locator('[data-role="canvas-auto-tidy"]');
         await smoothClick(page, tidyBtn, 360);
-        await page.waitForTimeout(700);
+        await page.waitForTimeout(750);
 
         cue('Drop colored Sticky notes for Strengths and Risks right beside the tree');
         await smoothClick(page, page.locator('[data-role="canvas-add-sticky"]'), 300);
         await page.waitForTimeout(250);
-        await page.keyboard.press('Escape');
+        await page.keyboard.press('Control+Enter');
         await page.waitForTimeout(250);
 
-        // Compute bottom of mind-map tree dynamically so stickies + diamond NEVER overlap the tree
+        // Compute bottom of mind-map tree dynamically so stickies + diamond NEVER overlap or clip text
         await page.evaluate(() => {
           const api = (window as any).SemPKMCanvas;
           const doc = api.exportState();
@@ -529,21 +632,21 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
           let maxY = 384;
           if (treeNodes.length > 0) {
             minX = Math.min(...treeNodes.map((n: any) => n.x || 0));
-            maxY = Math.max(...treeNodes.map((n: any) => (n.y || 0) + (n.height || 130)));
+            maxY = Math.max(...treeNodes.map((n: any) => (n.y || 0) + (n.height || 132)));
             treeNodes.forEach((n: any) => {
-              n.width = Math.max(n.width || 260, 276);
+              n.width = Math.max(n.width || 264, 276);
             });
           }
-          const rowY = Math.ceil((maxY + 56) / 24) * 24;
+          const rowY = Math.ceil((maxY + 64) / 24) * 24;
           if (stickies.length > 0) {
             const s1 = stickies[stickies.length - 1];
             s1.title = 'Strength: Self-Serve Trial';
-            s1.markdown = 'Interactive sandbox converts 2.4× faster than sales-led demos.';
+            s1.markdown = 'Interactive sandbox converts 2.4x faster than sales-led demos.';
             s1.color = 'green';
             s1.x = minX;
             s1.y = rowY;
-            s1.width = 276;
-            s1.height = 132;
+            s1.width = 288;
+            s1.height = 148;
           }
           doc.nodes.push({
             id: 'sticky_risk_1',
@@ -552,10 +655,10 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
             title: 'Risk: Procurement Lag',
             markdown: 'Security questionnaire adds 3 weeks to enterprise closes.',
             color: 'amber',
-            x: minX + 324,
+            x: minX + 336,
             y: rowY,
-            width: 276,
-            height: 132,
+            width: 288,
+            height: 148,
           });
           api.importState(doc);
         });
@@ -573,15 +676,17 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
         await page.evaluate(() => {
           const api = (window as any).SemPKMCanvas;
           const doc = api.exportState();
+          // Keep only the newly created diamond shape (strip any stray default shape if present)
+          doc.nodes = doc.nodes.filter((n: any) => !(n.nodeType === 'shape' && n.shape !== 'diamond'));
           const riskSticky = doc.nodes.find((n: any) => n.id === 'sticky_risk_1');
           const shapeNode = doc.nodes.find((n: any) => n.nodeType === 'shape' && n.shape === 'diamond');
           if (shapeNode && riskSticky) {
             shapeNode.title = 'Launch Go / No-Go Gate';
             shapeNode.color = 'purple';
-            shapeNode.x = riskSticky.x + 360;
-            shapeNode.y = riskSticky.y;
-            shapeNode.width = 252;
-            shapeNode.height = 132;
+            shapeNode.x = riskSticky.x + 384;
+            shapeNode.y = riskSticky.y - 6;
+            shapeNode.width = 264;
+            shapeNode.height = 160;
             doc.edges.push({
               id: 'ann_gate_1',
               source: 'sticky_risk_1',
@@ -598,13 +703,16 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
         });
 
         await fitCanvas(page);
+        await dismissNudges(page);
+        await parkCursor(page);
         await page.waitForTimeout(650);
         await capturePoster();
 
         const gateEl = page.locator('.spatial-node-shape[data-shape="diamond"]').first();
         if (await gateEl.isVisible()) {
-          await pointAt(page, gateEl, 900);
+          await pointAt(page, gateEl, 850);
         }
+        await parkCursor(page);
       },
     );
   });
@@ -625,10 +733,10 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
               uri: BP_SEED.objectiveQuality,
               title: 'Improve Product Quality',
               typeIri: `${BP_NS}Objective`,
-              x: 96,
-              y: 168,
-              width: 288,
-              height: 192,
+              x: 72,
+              y: 144,
+              width: 324,
+              height: 228,
               collapsed: false,
             },
             {
@@ -636,9 +744,9 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
               uri: BP_SEED.riskMatrixLaunch,
               title: 'Launch Risk Assessment',
               typeIri: `${BP_NS}RiskMatrix`,
-              x: 96,
-              y: 432,
-              width: 288,
+              x: 72,
+              y: 480,
+              width: 324,
               height: 168,
               collapsed: false,
             },
@@ -647,14 +755,23 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
               uri: BP_SEED.riskScopeCreep,
               title: 'Scope creep on feature set',
               typeIri: `${BP_NS}RiskItem`,
-              x: 480,
-              y: 432,
-              width: 288,
+              x: 528,
+              y: 480,
+              width: 324,
               height: 168,
               collapsed: false,
             },
           ],
-          edges: [],
+          edges: [
+            {
+              id: 'e_risk_matrix',
+              source: BP_SEED.riskScopeCreep,
+              target: BP_SEED.riskMatrixLaunch,
+              predicate: `${BP_NS}belongsToRiskMatrix`,
+              label: 'belongsToRiskMatrix',
+              edgeKind: 'rdf-asserted',
+            },
+          ],
           frames: [],
         },
       },
@@ -698,12 +815,12 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
           const api = (window as any).SemPKMCanvas;
           const doc = api.exportState();
           const positions: Record<string, { x: number; y: number; w: number; h: number }> = {
-            [ids.objectiveQuality]: { x: 72, y: 168, w: 324, h: 216 },
-            [ids.krBugs]: { x: 528, y: 48, w: 324, h: 132 },
-            [ids.krCoverage]: { x: 528, y: 204, w: 324, h: 132 },
-            [ids.krNps]: { x: 528, y: 360, w: 324, h: 132 },
-            [ids.riskMatrixLaunch]: { x: 72, y: 480, w: 324, h: 144 },
-            [ids.riskScopeCreep]: { x: 528, y: 528, w: 324, h: 144 },
+            [ids.objectiveQuality]: { x: 72, y: 144, w: 324, h: 240 },
+            [ids.krBugs]: { x: 552, y: 24, w: 324, h: 144 },
+            [ids.krCoverage]: { x: 552, y: 192, w: 324, h: 144 },
+            [ids.krNps]: { x: 552, y: 360, w: 324, h: 144 },
+            [ids.riskMatrixLaunch]: { x: 72, y: 528, w: 324, h: 168 },
+            [ids.riskScopeCreep]: { x: 552, y: 528, w: 324, h: 168 },
           };
           for (const n of doc.nodes) {
             if (positions[n.id]) {
@@ -716,12 +833,16 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
           api.importState(doc);
         }, BP_SEED);
         await fitCanvas(page);
-        await page.waitForTimeout(700);
+        await page.waitForTimeout(750);
 
         cue('Press F or click Flip to inspect live SHACL properties and jot a private Margin Note');
         const flipBtn = page.locator(`.spatial-node[data-node-id="${BP_SEED.objectiveQuality}"] .spatial-node-flip`);
         await smoothClick(page, flipBtn, 360);
-        await page.waitForTimeout(750);
+        await page.waitForTimeout(700);
+
+        // Zoom into ~130% centered on the flipped Objective card so SHACL properties + Margin Note are crystal clear
+        await zoomToNode(page, BP_SEED.objectiveQuality, 1.32);
+        await page.waitForTimeout(450);
 
         const marginInput = page.locator(`.spatial-node[data-node-id="${BP_SEED.objectiveQuality}"] .spatial-node-margin-input`);
         await expect(marginInput).toBeVisible({ timeout: 5000 });
@@ -731,7 +852,9 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
           'Confirm Q3 bug-burn target with Eng Lead before Thursday board review.',
           22,
         );
-        await page.waitForTimeout(550);
+        await dismissNudges(page);
+        await parkCursor(page);
+        await page.waitForTimeout(600);
 
         await capturePoster();
         await page.evaluate(() => (window as any).SemPKMCanvas.save());
@@ -792,10 +915,11 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
               uri: BP_SEED.objectiveQuality,
               title: 'Improve Product Quality',
               typeIri: `${BP_NS}Objective`,
+              markdown: BP_MARKDOWN[BP_SEED.objectiveQuality],
               x: 480,
               y: 120,
-              width: 288,
-              height: 168,
+              width: 300,
+              height: 192,
               collapsed: false,
             },
             {
@@ -803,10 +927,11 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
               uri: BP_SEED.riskScopeCreep,
               title: 'Scope creep on feature set',
               typeIri: `${BP_NS}RiskItem`,
-              x: 864,
+              markdown: BP_MARKDOWN[BP_SEED.riskScopeCreep],
+              x: 936,
               y: 120,
-              width: 288,
-              height: 168,
+              width: 300,
+              height: 192,
               collapsed: false,
             },
           ],
@@ -920,6 +1045,8 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
         await page.waitForTimeout(650);
 
         await fitCanvas(page);
+        await parkCursor(page);
+        await page.waitForTimeout(450);
         await capturePoster();
         await page.evaluate(() => (window as any).SemPKMCanvas.save());
       },
@@ -940,9 +1067,10 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
             {
               id: BP_SEED.krBugs,
               uri: BP_SEED.krBugs,
-              title: 'Reduce open bug count from 50 to 10',
+              title: 'Reduce bugs from 50 to 10',
               typeIri: `${BP_NS}KeyResult`,
               typeLabel: 'KeyResult',
+              markdown: BP_MARKDOWN[BP_SEED.krBugs],
               x: 48,
               y: 120,
               width: 264,
@@ -956,9 +1084,10 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
             {
               id: BP_SEED.krCoverage,
               uri: BP_SEED.krCoverage,
-              title: 'Increase test coverage from 60% to 90%',
+              title: 'Test coverage 60% -> 90%',
               typeIri: `${BP_NS}KeyResult`,
               typeLabel: 'KeyResult',
+              markdown: BP_MARKDOWN[BP_SEED.krCoverage],
               x: 336,
               y: 120,
               width: 264,
@@ -975,6 +1104,7 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
               title: 'Raise NPS from 30 to 50',
               typeIri: `${BP_NS}KeyResult`,
               typeLabel: 'KeyResult',
+              markdown: BP_MARKDOWN[BP_SEED.krNps],
               x: 336,
               y: 312,
               width: 264,
@@ -991,6 +1121,7 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
               title: 'Scope creep on feature set',
               typeIri: `${BP_NS}RiskItem`,
               typeLabel: 'RiskItem',
+              markdown: BP_MARKDOWN[BP_SEED.riskScopeCreep],
               x: 48,
               y: 312,
               width: 264,
@@ -1050,14 +1181,18 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
         await smoothClick(page, lensPop.locator('.spatial-popover-close'), 260);
 
         cue('Switch the Q3 Execution Board frame to Kanban layout grouped by live Status');
-        await page.evaluate(() => {
-          const api = (window as any).SemPKMCanvas;
-          api.applyFrameLayout('f_q3_exec', 'kanban', { groupByProperty: 'status' });
-        });
+        const frameLayoutBtn = page.locator('.spatial-frame[data-frame-id="f_q3_exec"] .spatial-frame-layout-btn');
+        await smoothClick(page, frameLayoutBtn, 360);
+        const layoutPop = page.locator('.spatial-frame-layout-popover');
+        await expect(layoutPop).toBeVisible({ timeout: 8000 });
+        await page.waitForTimeout(450);
+        await layoutPop.locator('select[name="layout"]').selectOption('kanban');
+        await page.waitForTimeout(450);
+        await smoothClick(page, layoutPop.locator('button[type="submit"]'), 340);
         await expect(page.locator('.spatial-frame-kanban-cols')).toBeVisible({ timeout: 8000 });
-        await page.waitForTimeout(750);
+        await page.waitForTimeout(800);
 
-        cue('Embed a live Graph Stats Block right beside the Kanban board');
+        cue('Embed a compact live Graph Stats Card right beside the Kanban board');
         await smoothClick(page, page.locator('.canvas-embed-picker-btn'), 340);
         const picker = page.locator('.canvas-embed-picker');
         await expect(picker).toBeVisible({ timeout: 8000 });
@@ -1067,33 +1202,39 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
         await waitForIdle(page);
         await page.waitForTimeout(800);
 
-        // Place the embedded Eisenhower Quadrant cleanly to the right of the Kanban frame
+        // Place the compact Graph Stats Card cleanly to the right of the Kanban frame
         await page.evaluate(() => {
           const api = (window as any).SemPKMCanvas;
           const doc = api.exportState();
           const frame = doc.frames.find((f: any) => f.id === 'f_q3_exec');
-          const rightEdge = frame ? frame.x + frame.width + 48 : 840;
+          const rightEdge = frame ? frame.x + frame.width + 48 : 888;
           const embedNode = doc.nodes.find((n: any) => n.nodeType === 'embed' || n.embedConfig || n.blockType);
           if (embedNode) {
             embedNode.x = rightEdge;
-            embedNode.y = 48;
-            embedNode.width = 520;
-            embedNode.height = 468;
+            embedNode.y = frame ? frame.y : 48;
+            embedNode.width = 348;
+            embedNode.height = 176;
           }
           api.importState(doc);
+          const inst = api.getActiveInstance?.();
+          if (inst && typeof inst.selectNode === 'function') inst.selectNode(null);
           api.save();
         });
         await fitCanvas(page);
+        await dismissNudges(page);
+        await parkCursor(page);
         await page.waitForTimeout(850);
 
-        // Capture the signature Ops Cockpit poster frame (Lens + Legend + Kanban + Live Matrix + Minimap)
+        // Capture the signature Ops Cockpit poster frame (Lens + Legend + Kanban + Graph Stats + Minimap)
         await capturePoster();
 
         cue('Zoom to Macro Clusters to roll up dense cards by type, then return to full detail');
         await smoothClick(page, page.locator('[data-role="canvas-macro-cluster-btn"]'), 340);
-        await page.waitForTimeout(1100);
+        await parkCursor(page);
+        await page.waitForTimeout(1300);
         await smoothClick(page, page.locator('[data-role="canvas-macro-cluster-btn"]'), 300);
         await fitCanvas(page);
+        await parkCursor(page);
         await page.waitForTimeout(600);
       },
     );
@@ -1115,21 +1256,23 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
               uri: BP_SEED.objectiveQuality,
               title: 'Improve Product Quality',
               typeIri: `${BP_NS}Objective`,
-              x: 96,
-              y: 120,
-              width: 288,
-              height: 168,
+              markdown: BP_MARKDOWN[BP_SEED.objectiveQuality],
+              x: 72,
+              y: 96,
+              width: 300,
+              height: 180,
               collapsed: false,
             },
             {
               id: BP_SEED.krBugs,
               uri: BP_SEED.krBugs,
-              title: 'Reduce open bug count from 50 to 10',
+              title: 'Reduce bugs from 50 to 10',
               typeIri: `${BP_NS}KeyResult`,
-              x: 456,
-              y: 72,
-              width: 288,
-              height: 144,
+              markdown: BP_MARKDOWN[BP_SEED.krBugs],
+              x: 504,
+              y: 48,
+              width: 300,
+              height: 156,
               collapsed: false,
             },
             {
@@ -1137,10 +1280,11 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
               uri: BP_SEED.riskScopeCreep,
               title: 'Scope creep on feature set',
               typeIri: `${BP_NS}RiskItem`,
-              x: 456,
-              y: 264,
-              width: 288,
-              height: 156,
+              markdown: BP_MARKDOWN[BP_SEED.riskScopeCreep],
+              x: 504,
+              y: 252,
+              width: 300,
+              height: 168,
               collapsed: false,
             },
             {
@@ -1148,10 +1292,11 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
               uri: BP_SEED.swotBrand,
               title: 'Strong brand awareness',
               typeIri: `${BP_NS}SWOTItem`,
-              x: 96,
-              y: 336,
-              width: 288,
-              height: 144,
+              markdown: BP_MARKDOWN[BP_SEED.swotBrand],
+              x: 72,
+              y: 324,
+              width: 300,
+              height: 156,
               collapsed: false,
             },
           ],
@@ -1161,7 +1306,7 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
               source: BP_SEED.krBugs,
               target: BP_SEED.objectiveQuality,
               predicate: `${BP_NS}belongsToObjective`,
-              label: 'belongsToObjective',
+              label: 'Belongs to Objective',
               edgeKind: 'rdf-asserted',
             },
             {
@@ -1210,10 +1355,10 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
             tool: 'highlighter',
             color: '#f59e0b',
             points: [
-              { x: 100, y: 298 },
-              { x: 190, y: 302 },
-              { x: 290, y: 297 },
-              { x: 382, y: 300 },
+              { x: 76, y: 288 },
+              { x: 170, y: 292 },
+              { x: 270, y: 287 },
+              { x: 370, y: 290 },
             ],
           });
           // Coral-red circle highlight around Scope creep on feature set
@@ -1222,23 +1367,26 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
             tool: 'pen',
             color: '#ef4444',
             points: [
-              { x: 444, y: 256 },
-              { x: 600, y: 248 },
-              { x: 756, y: 260 },
-              { x: 760, y: 342 },
-              { x: 752, y: 428 },
-              { x: 600, y: 436 },
-              { x: 444, y: 426 },
-              { x: 438, y: 340 },
-              { x: 446, y: 258 },
+              { x: 492, y: 244 },
+              { x: 654, y: 236 },
+              { x: 816, y: 248 },
+              { x: 820, y: 336 },
+              { x: 812, y: 430 },
+              { x: 654, y: 438 },
+              { x: 492, y: 428 },
+              { x: 486, y: 336 },
+              { x: 494, y: 246 },
             ],
           });
         });
         await page.waitForTimeout(750);
 
-        // Close ink toolbar (strokes stay persisted on the board)
+        // Close ink toolbar (strokes stay persisted on the board) and persist an op-log checkpoint
         await smoothClick(page, page.locator('[data-role="canvas-ink-btn"]'), 300);
-        await page.waitForTimeout(400);
+        await page.evaluate(async () => {
+          await (window as any).SemPKMCanvas.save();
+        });
+        await page.waitForTimeout(450);
 
         cue('Save a named Snapshot ("Exec Review v1") before adding post-meeting action items');
         await smoothClick(page, page.locator('[data-role="canvas-snapshots-btn"]'), 340);
@@ -1261,40 +1409,54 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
             color: 'teal',
             title: 'Exec Action: Freeze Q3 Scope',
             markdown: 'Engineering & Product sign off scope lock by Friday 17:00.',
-            x: 816,
-            y: 264,
-            width: 264,
-            height: 144,
+            x: 864,
+            y: 48,
+            width: 288,
+            height: 156,
           });
           api.importState(doc);
           await api.save();
           await api.toggleSinceLastVisit(true);
         });
         await fitCanvas(page);
-        await page.waitForTimeout(750);
+        await dismissNudges(page);
+        await parkCursor(page);
+        // Dwell 2.8s on the NEW badge + Since Last Visit diff banner so viewers clearly read it
+        await page.waitForTimeout(2800);
 
         cue('Open the Operation-Log Timeline to scrub how the strategy board evolved');
         await smoothClick(page, page.locator('[data-role="canvas-timeline-btn"]'), 340);
         const timelinePop = page.locator('.spatial-timeline-popover');
         await expect(timelinePop).toBeVisible({ timeout: 10000 });
+        const slider = timelinePop.locator('.spatial-timeline-slider');
+        await expect(slider).toBeEnabled({ timeout: 8000 });
+        await parkCursor(page);
         await page.waitForTimeout(700);
 
         await capturePoster();
 
-        const slider = timelinePop.locator('.spatial-timeline-slider');
-        if (await slider.isVisible()) {
-          await pointAt(page, slider, 700);
-          await slider.evaluate((el: HTMLInputElement) => {
-            const min = Number(el.min || 0);
-            const max = Number(el.max || 1);
-            el.value = String(min);
-            el.dispatchEvent(new Event('input', { bubbles: true }));
-            setTimeout(() => {
-              el.value = String(max);
+        // Scrub Timeline backwards step-by-step so future cards/ink visibly dim, then restore to present
+        const maxStep = await slider.evaluate((el: HTMLInputElement) => Number(el.max || 0));
+        if (maxStep > 0) {
+          await pointAt(page, slider, 450);
+          for (let step = maxStep - 1; step >= 0; step--) {
+            await slider.evaluate((el: HTMLInputElement, val: number) => {
+              el.value = String(val);
               el.dispatchEvent(new Event('input', { bubbles: true }));
-            }, 700);
-          });
-          await page.waitForTimeout(1300);
+            }, step);
+            await page.waitForTimeout(600);
+          }
+          await parkCursor(page);
+          await page.waitForTimeout(1100);
+          for (let step = 1; step <= maxStep; step++) {
+            await slider.evaluate((el: HTMLInputElement, val: number) => {
+              el.value = String(val);
+              el.dispatchEvent(new Event('input', { bubbles: true }));
+            }, step);
+            await page.waitForTimeout(550);
+          }
+          await parkCursor(page);
+          await page.waitForTimeout(700);
         }
       },
     );
@@ -1320,10 +1482,11 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
               uri: BP_SEED.objectiveQuality,
               title: 'Improve Product Quality',
               typeIri: `${BP_NS}Objective`,
+              markdown: BP_MARKDOWN[BP_SEED.objectiveQuality],
               x: 72,
               y: 120,
-              width: 288,
-              height: 168,
+              width: 300,
+              height: 180,
               collapsed: false,
             },
             {
@@ -1331,10 +1494,11 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
               uri: BP_SEED.riskScopeCreep,
               title: 'Scope creep on feature set',
               typeIri: `${BP_NS}RiskItem`,
-              x: 456,
+              markdown: BP_MARKDOWN[BP_SEED.riskScopeCreep],
+              x: 468,
               y: 120,
-              width: 288,
-              height: 168,
+              width: 300,
+              height: 180,
               collapsed: false,
             },
             {
@@ -1342,32 +1506,37 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
               uri: thirdNodeId,
               title: thirdTitle,
               typeIri: thirdType,
-              x: 840,
+              markdown:
+                BP_MARKDOWN[thirdNodeId] ||
+                'Enable instant workspace trial with guided onboarding for teams up to 25 seats.',
+              x: 864,
               y: 120,
-              width: 288,
-              height: 168,
+              width: 300,
+              height: 180,
               collapsed: false,
             },
             {
               id: BP_SEED.krBugs,
               uri: BP_SEED.krBugs,
-              title: 'Reduce open bug count from 50 to 10',
+              title: 'Reduce bugs from 50 to 10',
               typeIri: `${BP_NS}KeyResult`,
+              markdown: BP_MARKDOWN[BP_SEED.krBugs],
               x: 264,
               y: 360,
-              width: 288,
-              height: 144,
+              width: 300,
+              height: 156,
               collapsed: false,
             },
             {
               id: BP_SEED.krCoverage,
               uri: BP_SEED.krCoverage,
-              title: 'Increase test coverage from 60% to 90%',
+              title: 'Test coverage 60% -> 90%',
               typeIri: `${BP_NS}KeyResult`,
-              x: 648,
+              markdown: BP_MARKDOWN[BP_SEED.krCoverage],
+              x: 660,
               y: 360,
-              width: 288,
-              height: 144,
+              width: 300,
+              height: 156,
               collapsed: false,
             },
           ],
@@ -1377,7 +1546,7 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
               source: BP_SEED.krBugs,
               target: BP_SEED.objectiveQuality,
               predicate: `${BP_NS}belongsToObjective`,
-              label: 'belongsToObjective',
+              label: 'Belongs to Objective',
               edgeKind: 'rdf-asserted',
             },
             {
@@ -1385,7 +1554,7 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
               source: BP_SEED.krCoverage,
               target: BP_SEED.objectiveQuality,
               predicate: `${BP_NS}belongsToObjective`,
-              label: 'belongsToObjective',
+              label: 'Belongs to Objective',
               edgeKind: 'rdf-asserted',
             },
             {
@@ -1453,19 +1622,20 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
 
         const player = page.locator('.spatial-trail-player');
         await expect(player).toBeVisible({ timeout: 8000 });
-        await page.waitForTimeout(1100);
+        await parkCursor(page);
+        await page.waitForTimeout(1300);
 
         cue('Step through the Q3 Launch Review with Arrow keys — smooth pan and narration');
         await page.keyboard.press('ArrowRight');
-        await page.waitForTimeout(1100);
+        await page.waitForTimeout(1300);
         await page.keyboard.press('ArrowRight');
-        await page.waitForTimeout(1100);
+        await page.waitForTimeout(1300);
         await page.keyboard.press('Escape');
         await expect(player).toHaveCount(0);
         await fitCanvas(page);
         await page.waitForTimeout(450);
 
-        cue('Open Formalize -> Linearize to turn the Trail into a clean Markdown brief with [[wikilinks]]');
+        cue('Open Formalize -> Linearize to turn the Trail into clean [[Display Label]] Markdown');
         await smoothClick(page, page.locator('[data-role="canvas-formalize-menu"]'), 340);
         const pop = page.locator('.spatial-formalize-panel');
         await expect(pop).toBeVisible({ timeout: 8000 });
@@ -1492,20 +1662,32 @@ test.describe('Elena — Strategy & ops Spatial Canvas Walkthrough', () => {
           undefined,
           { timeout: 10000 },
         );
+        const linearizedMd = await pop.locator('[data-role="linearize-output"]').inputValue();
+        expect(linearizedMd).toContain('[[');
+        expect(linearizedMd).not.toContain('urn:sempkm:');
+        await page.evaluate(() => {
+          const inst = (window as any).SemPKMCanvas?.getActiveInstance?.();
+          if (inst && typeof inst.selectNode === 'function') inst.selectNode(null);
+        });
+        await dismissNudges(page);
+        await parkCursor(page);
         await page.waitForTimeout(750);
 
         await capturePoster();
 
-        cue('Save the linearized brief as a permanent RDF Note, or export as SVG, PNG, or .canvas');
+        cue('Save the linearized brief as a Draft Note, or export as SVG, PNG, or .canvas');
         await smoothClick(page, pop.locator('[data-f-op="saveLinearizeNote"]'), 340);
-        await page.waitForTimeout(650);
+        await page.waitForTimeout(950);
         await smoothClick(page, pop.locator('.spatial-popover-close'), 260);
         await page.waitForTimeout(350);
 
         await smoothClick(page, page.locator('[data-role="canvas-export-menu"]'), 340);
         const exportPop = page.locator('.spatial-export-popover');
         await expect(exportPop).toBeVisible({ timeout: 8000 });
-        await pointAt(page, exportPop, 1000);
+        await page.waitForTimeout(650);
+        await smoothClick(page, exportPop.locator('[data-export-op="svg"]'), 320);
+        await parkCursor(page);
+        await page.waitForTimeout(1100);
       },
     );
   });
