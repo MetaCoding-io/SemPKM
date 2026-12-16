@@ -11,6 +11,7 @@ and LabelService for resolving column header and row labels.
 
 import json
 import logging
+import re
 import uuid
 from urllib.parse import unquote, quote
 
@@ -42,6 +43,36 @@ router = APIRouter(prefix="/browser/views", tags=["views"])
 
 _RESEARCH_NS = "urn:sempkm:model:research:"
 _ARGUMENT_LAYOUT = {"name": "argument", "label": "Claims / Evidence Hierarchy"}
+
+_CAMEL_BOUNDARY_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+_UPPER_ACRONYMS = frozenset(
+    {"IRI", "URI", "URL", "ID", "UUID", "HTML", "RDF", "SPARQL", "API", "LLM", "PROV", "IR"}
+)
+
+
+def format_column_label(col: str) -> str:
+    """Convert a SPARQL variable or camelCase property name into a Title Case header.
+
+    Examples:
+        agentStatus -> Agent Status
+        autonomyLevel -> Autonomy Level
+        shadowVerified -> Shadow Verified
+        task_status -> Task Status
+        irHash -> IR Hash
+    """
+    spaced = col.replace("_", " ").replace("-", " ")
+    spaced = _CAMEL_BOUNDARY_RE.sub(" ", spaced)
+    words = spaced.split()
+    formatted: list[str] = []
+    for word in words:
+        upper = word.upper()
+        if upper in _UPPER_ACRONYMS:
+            formatted.append(upper)
+        elif word.isupper() and len(word) > 1:
+            formatted.append(word)
+        else:
+            formatted.append(word.capitalize())
+    return " ".join(formatted)
 
 
 def _apply_icon_colors(request: Request, result: dict) -> dict:
@@ -737,7 +768,7 @@ async def generic_view(
         # Column headers
         column_labels: dict[str, str] = {}
         for col in result["columns"]:
-            column_labels[col] = col.replace("_", " ").title()
+            column_labels[col] = format_column_label(col)
 
         context = {
             "request": request,
@@ -2254,8 +2285,8 @@ async def table_view(
     # We need human-readable column headers
     column_labels: dict[str, str] = {}
     for col in result["columns"]:
-        # Capitalize and clean up variable names as headers
-        column_labels[col] = col.replace("_", " ").title()
+        # Capitalize and clean up camelCase / snake_case variable names as headers
+        column_labels[col] = format_column_label(col)
 
     # For user views: skip type switcher and use "Custom View" label
     if spec.source_model == "user":

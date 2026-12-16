@@ -177,7 +177,7 @@
                 {% for item in vals %}{{ item.value | format_date }}{% if not loop.last %}, {% endif %}{% endfor %}
               {% elif prop.datatype == 'http://www.w3.org/2001/XMLSchema#boolean' %}
                 {% for item in vals %}
-                  {% if item.value == 'true' %}<span class="bool-icon bool-true" title="True" aria-label="True"><i data-lucide="check"></i></span>{% else %}<span class="bool-icon bool-false" title="False" aria-label="False"><i data-lucide="x"></i></span>{% endif %}
+                  {% if item.value == 'true' %}<span class="bool-icon bool-true" title="True" aria-label="True"><i data-lucide="check"></i> Yes</span>{% else %}<span class="bool-icon bool-false" title="False" aria-label="False">No</span>{% endif %}
                 {% endfor %}
               {% elif prop.datatype == 'http://www.w3.org/2001/XMLSchema#anyURI' %}
                 {% for item in vals %}<a href="{{ item.value }}" target="_blank" rel="noopener" class="uri-link">{{ item.value }}</a>{% if not loop.last %}<br>{% endif %}{% endfor %}

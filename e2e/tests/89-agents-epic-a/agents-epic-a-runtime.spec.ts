@@ -166,16 +166,35 @@ test.describe('Semantic Agents Epic A Runtime & Agent Studio (GH #145)', () => {
     await expect(ownerPage.locator('[data-testid="agent-studio-page"]')).toBeVisible({
       timeout: 10000,
     });
+    await expect(ownerPage.locator('[data-testid="sidebar-agent-studio-link"]')).toBeVisible();
     await expect(ownerPage.locator('[data-testid="studio-section-waiting"]')).toBeVisible();
     await expect(ownerPage.locator('[data-testid="studio-section-recent"]')).toBeVisible();
     await expect(ownerPage.locator('[data-testid="studio-section-next"]')).toBeVisible();
     await expect(ownerPage.locator('[data-testid="studio-section-needs"]')).toBeVisible();
+
+    // Verify top-row card ordering (Needs & Deployed above Recent & Waiting) and no raw Python dicts
+    const needsBox = await ownerPage.locator('[data-testid="studio-section-needs"]').boundingBox();
+    const nextBox = await ownerPage.locator('[data-testid="studio-section-next"]').boundingBox();
+    const recentBox = await ownerPage.locator('[data-testid="studio-section-recent"]').boundingBox();
+    expect(needsBox && nextBox && recentBox).toBeTruthy();
+    expect(needsBox!.y).toBeLessThan(recentBox!.y);
+    expect(nextBox!.y).toBeLessThan(recentBox!.y);
+    const studioText = await ownerPage.locator('[data-testid="agent-studio-page"]').innerText();
+    expect(studioText).not.toContain("{'kind':");
+    expect(studioText).not.toContain("[{'command':");
+    await expect(ownerPage.locator('[data-testid="shadow-proposal-summary"]').first()).toBeVisible();
+    await expect(ownerPage.locator('[data-testid="undoable-effect-summary"]').first()).toContainText(
+      taskTitle,
+    );
 
     // Approve & Resume the specific suspended run via Agent Studio UI
     const approvalCard = ownerPage.locator(
       `[data-testid="pending-approval-item"][data-approval-id="${liveRun.approval_id}"]`,
     );
     await expect(approvalCard).toBeVisible({ timeout: 10000 });
+    await expect(approvalCard.locator('[data-testid="approval-command-summary"]')).toContainText(
+      taskTitle,
+    );
     await approvalCard.locator('[data-testid="approve-resume-btn"]').click();
     await expect(ownerPage.locator('[data-testid="agent-status-banner"]')).toContainText(
       'Approved and resumed',
@@ -240,6 +259,13 @@ test.describe('Semantic Agents Epic A Runtime & Agent Studio (GH #145)', () => {
       'Runtime Active',
       { timeout: 10000 },
     );
+
+    // 9. Verify PROV-O delegation badge & detail provenance in Event Log (/browser/events)
+    const eventLogResp = await ownerRequest.get(`${BASE_URL}/browser/events?obj=${encodeURIComponent(taskIri)}`);
+    expect(eventLogResp.status()).toBe(200);
+    const eventLogHtml = await eventLogResp.text();
+    expect(eventLogHtml).toContain('data-testid="event-delegation-badge"');
+    expect(eventLogHtml).toContain('on behalf of');
 
     // Zero CSP violations across the entire Studio interaction
     const cspViolations = await ownerPage.evaluate(

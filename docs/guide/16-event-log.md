@@ -357,6 +357,14 @@ and `GET /api/commands/grants/provenance` surface `performed_by`,
 `acted_on_behalf_of`, and `had_plan` so callers can inspect *"agent X acting on
 behalf of user Y under grant/plan Z"*.
 
+In the **Event Log UI**, delegated agent mutations display an
+**`Agent · on behalf of <user>`** badge directly in the timeline row, and
+expanding **Diff** displays a provenance strip with the resolved **Agent**,
+**On behalf of** (`prov:actedOnBehalfOf`), and **Plan** (`prov:hadPlan`) labels.
+You can also jump directly to **Agent Studio** (`/browser/agents`) from the
+workspace sidebar to review pending approvals, dry-run proposals, and 1-click
+reversible effects.
+
 ---
 
 ---
