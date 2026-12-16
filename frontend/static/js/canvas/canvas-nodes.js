@@ -191,10 +191,19 @@
       article.removeAttribute('data-lens-shape');
     }
 
-    // Header badge / icon for active lens rules
+    // Lens status badge: place in dedicated .spatial-node-meta-row so it never crushes the card title
+    var metaRow = article.querySelector ? article.querySelector('.spatial-node-meta-row') : null;
     var header = article.querySelector ? article.querySelector('.spatial-node-header') : null;
-    if (header) {
-      var badgeEl = header.querySelector('.spatial-lens-badge');
+    var badgeHost = metaRow || header;
+    if (badgeHost) {
+      // Remove any stale badge from header if metaRow exists
+      if (metaRow && header) {
+        var staleHeaderBadge = header.querySelector('.spatial-lens-badge');
+        if (staleHeaderBadge && staleHeaderBadge.parentNode) {
+          staleHeaderBadge.parentNode.removeChild(staleHeaderBadge);
+        }
+      }
+      var badgeEl = badgeHost.querySelector('.spatial-lens-badge');
       var badges = (lensStyles && Array.isArray(lensStyles.badges) && lensStyles.badges.length > 0)
         ? lensStyles.badges
         : (lensStyles && lensStyles.badge ? [lensStyles.badge] : []);
@@ -202,19 +211,36 @@
         if (!badgeEl) {
           badgeEl = document.createElement('span');
           badgeEl.className = 'spatial-lens-badge';
-          var delBtn = header.querySelector('.spatial-node-delete');
-          if (delBtn && delBtn.parentNode === header) {
-            header.insertBefore(badgeEl, delBtn);
+          if (badgeHost === header) {
+            var delBtn = header.querySelector('.spatial-node-delete');
+            if (delBtn && delBtn.parentNode === header) {
+              header.insertBefore(badgeEl, delBtn);
+            } else {
+              header.appendChild(badgeEl);
+            }
           } else {
-            header.appendChild(badgeEl);
+            var promoteEl = metaRow.querySelector('.spatial-node-promote');
+            if (promoteEl && promoteEl.parentNode === metaRow) {
+              metaRow.insertBefore(badgeEl, promoteEl);
+            } else {
+              metaRow.appendChild(badgeEl);
+            }
           }
         }
         badgeEl.textContent = badges.join(' · ');
-        if (lensStyles.border) badgeEl.style.borderColor = String(lensStyles.border);
-        else badgeEl.style.borderColor = '';
+        if (lensStyles.border) {
+          badgeEl.style.borderColor = String(lensStyles.border);
+          badgeEl.style.color = String(lensStyles.border);
+        } else {
+          badgeEl.style.borderColor = '';
+          badgeEl.style.color = '';
+        }
+        if (metaRow) metaRow.style.display = '';
       } else if (badgeEl && badgeEl.parentNode) {
         badgeEl.parentNode.removeChild(badgeEl);
       }
+    }
+    if (header) {
 
       var iconEl = header.querySelector('.spatial-lens-icon');
       if (lensStyles && lensStyles.icon) {
@@ -1239,11 +1265,13 @@
         '<span class="spatial-node-type-icon" style="display:none"></span>',
         '<span class="spatial-node-title" role="button" tabindex="0"></span>',
         '<button class="spatial-branch-toggle" type="button" title="Toggle branch children" style="display:none"></button>',
-        '<button class="spatial-node-edit" type="button" title="Edit Markdown body" aria-label="Edit Markdown body">', SVG_PENCIL, '</button>',
-        '<button class="spatial-node-expand-facets" type="button" title="Expand by relation" aria-label="Expand by relation">', SVG_FACETS, '</button>',
-        '<button class="spatial-node-expand" type="button" title="Expand neighbors">', SVG_PLUS, '</button>',
-        '<button class="spatial-node-flip" type="button" title="Flip card (F)">', SVG_FLIP, '</button>',
-        '<button class="spatial-node-delete" type="button" title="Remove from canvas" aria-label="Remove from canvas">', SVG_X, '</button>',
+        '<div class="spatial-node-actions">',
+          '<button class="spatial-node-edit" type="button" title="Edit Markdown body" aria-label="Edit Markdown body">', SVG_PENCIL, '</button>',
+          '<button class="spatial-node-expand-facets" type="button" title="Expand by relation" aria-label="Expand by relation">', SVG_FACETS, '</button>',
+          '<button class="spatial-node-expand" type="button" title="Expand neighbors">', SVG_PLUS, '</button>',
+          '<button class="spatial-node-flip" type="button" title="Flip card (F)">', SVG_FLIP, '</button>',
+          '<button class="spatial-node-delete" type="button" title="Remove from canvas" aria-label="Remove from canvas">', SVG_X, '</button>',
+        '</div>',
       '</header>',
       '<div class="card-flip-inner">',
         '<div class="card-face card-face-front">',
@@ -1678,7 +1706,11 @@
         if (draftBadge) draftBadge.style.display = 'none';
         if (promoteBtn) promoteBtn.style.display = 'none';
       } else {
-        metaRow.style.display = 'none';
+        var hasLensBadge = !!metaRow.querySelector('.spatial-lens-badge');
+        if (typeBadge) typeBadge.style.display = 'none';
+        if (draftBadge) draftBadge.style.display = 'none';
+        if (promoteBtn) promoteBtn.style.display = 'none';
+        metaRow.style.display = hasLensBadge ? '' : 'none';
       }
     }
 

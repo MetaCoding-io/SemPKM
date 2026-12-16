@@ -1411,22 +1411,79 @@
       return viewportMod.screenToWorld(state, rect.left + rect.width / 2, rect.top + rect.height / 2);
     }
 
-    function findFreeSpot(startX, startY) {
-      var tx = stateMod.snapToGrid(startX);
-      var ty = stateMod.snapToGrid(startY);
-      for (var attempt = 0; attempt < 24; attempt++) {
-        var occupied = false;
-        for (var i = 0; i < state.nodes.length; i++) {
-          var o = state.nodes[i];
-          if (Math.abs(o.x - tx) < 180 && Math.abs(o.y - ty) < 96) {
-            occupied = true;
-            break;
-          }
+    function getVisibleWorldBounds(cardW, cardH) {
+      var rect = state.viewport && state.viewport.getBoundingClientRect
+        ? state.viewport.getBoundingClientRect()
+        : { left: 0, top: 0, width: 960, height: 640 };
+      var w = rect.width || 960;
+      var h = rect.height || 640;
+      var padLeft = 28;
+      var padTop = 28;
+      var padRight = 220; // keep clear of bottom-right minimap
+      var padBottom = 116; // keep clear of bottom floating dock
+      var minScreenX = rect.left + padLeft;
+      var minScreenY = rect.top + padTop;
+      var maxScreenX = Math.max(minScreenX + 120, rect.left + w - Math.min(padRight, w * 0.25));
+      var maxScreenY = Math.max(minScreenY + 100, rect.top + h - Math.min(padBottom, h * 0.22));
+      var tl = viewportMod.screenToWorld(state, minScreenX, minScreenY);
+      var br = viewportMod.screenToWorld(state, maxScreenX, maxScreenY);
+      var cw = Number(cardW || 260);
+      var ch = Number(cardH || 130);
+      return {
+        minX: tl.x,
+        minY: tl.y,
+        maxX: Math.max(tl.x, br.x - cw),
+        maxY: Math.max(tl.y, br.y - ch),
+      };
+    }
+
+    function findFreeSpot(startX, startY, opts) {
+      var o = opts || {};
+      var cw = Number(o.width || 260);
+      var ch = Number(o.height || 130);
+      var clampToViewport = o.clampToViewport !== false;
+      var bounds = clampToViewport ? getVisibleWorldBounds(cw, ch) : null;
+
+      function clampPt(px, py) {
+        var rx = stateMod.snapToGrid(px);
+        var ry = stateMod.snapToGrid(py);
+        if (bounds) {
+          rx = stateMod.snapToGrid(Math.max(bounds.minX, Math.min(bounds.maxX, rx)));
+          ry = stateMod.snapToGrid(Math.max(bounds.minY, Math.min(bounds.maxY, ry)));
         }
-        if (!occupied) break;
-        ty = stateMod.snapToGrid(ty + 120);
+        return { x: rx, y: ry };
       }
-      return { x: tx, y: ty };
+
+      function isOccupied(px, py) {
+        for (var i = 0; i < state.nodes.length; i++) {
+          var existing = state.nodes[i];
+          if (!existing) continue;
+          var ew = Number(existing.width || 260);
+          var eh = Number(existing.height || 130);
+          var overlapX = px < (existing.x + ew + 20) && (px + cw + 20) > existing.x;
+          var overlapY = py < (existing.y + eh + 20) && (py + ch + 20) > existing.y;
+          if (overlapX && overlapY) return true;
+        }
+        return false;
+      }
+
+      var base = clampPt(startX, startY);
+      if (!isOccupied(base.x, base.y)) return base;
+
+      var stepX = 288;
+      var stepY = 144;
+      var offsets = [
+        [stepX, 0], [0, stepY], [-stepX, 0], [0, -stepY],
+        [stepX, stepY], [-stepX, stepY], [stepX, -stepY], [-stepX, -stepY],
+        [stepX * 2, 0], [0, stepY * 2], [-stepX * 2, 0], [stepX, stepY * 2],
+        [-stepX, stepY * 2], [stepX * 2, stepY], [-stepX * 2, stepY],
+      ];
+      for (var k = 0; k < offsets.length; k++) {
+        var cand = clampPt(base.x + offsets[k][0], base.y + offsets[k][1]);
+        if (!isOccupied(cand.x, cand.y)) return cand;
+      }
+      // Fallback: slight cascade inside viewport bounds so it never spawns off-screen
+      return clampPt(base.x + 24, base.y + 24);
     }
 
     function createDraftNode(opts) {
@@ -2228,7 +2285,7 @@
                 pulsedIds.push(existingNode.id);
               }
             } else {
-              var spot = findFreeSpot(baseX, baseY + addedIris.length * 120);
+              var spot = findFreeSpot(baseX, baseY + addedIris.length * 144, { clampToViewport: false });
               var newNode = {
                 id: itemIri,
                 title: String(item.label || item.title || itemIri),
@@ -5783,7 +5840,20 @@
           }
           state.saveStatus = 'saved';
           updateAutoSavePill(state, 'saved');
-          setStatus('Saved ' + (data.updated_at || ''));
+          var savedLabel = 'Saved just now';
+          if (data && data.updated_at) {
+            var parsedTs = Date.parse(String(data.updated_at));
+            if (!isNaN(parsedTs)) {
+              var ageMs = Date.now() - parsedTs;
+              if (ageMs >= 60000) {
+                var dt = new Date(parsedTs);
+                var hh = String(dt.getHours()).padStart(2, '0');
+                var mm = String(dt.getMinutes()).padStart(2, '0');
+                savedLabel = 'Saved ' + hh + ':' + mm;
+              }
+            }
+          }
+          setStatus(savedLabel);
           if (!options.silent && root.SemPKM && root.SemPKM.showToast) {
             root.SemPKM.showToast('Canvas saved');
           }
