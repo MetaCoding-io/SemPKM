@@ -5,19 +5,19 @@
       "text": "Start messy on Spatial Canvas — click Draft to plant a mind-map root"
     },
     {
-      "t": 2.73,
+      "t": 2.81,
       "text": "Press Tab to branch child ideas and Enter for siblings — pure keyboard outliner flow"
     },
     {
-      "t": 7.47,
-      "text": "Click Tidy to snap the mind-map tree onto a clean 24 px horizontal hierarchy"
+      "t": 8.73,
+      "text": "Click Tidy to snap the messy mind-map onto a clean 24 px horizontal hierarchy"
     },
     {
-      "t": 10.07,
+      "t": 11.91,
       "text": "Drop a yellow Sticky note and a Diamond decision shape beside the tree"
     },
     {
-      "t": 16.37,
+      "t": 17.55,
       "text": "Connect rough ideas with an untyped Annotation Arrow — zero RDF triples written yet"
     }
   ],
@@ -27,12 +27,12 @@
       "text": "Pull real RDF objects onto the board — existing graph relationships auto-hydrate"
     },
     {
-      "t": 1.57,
+      "t": 1.61,
       "text": "Click Expand by Relation to pull specific 1-hop neighbors without flooding the canvas"
     },
     {
-      "t": 6.69,
-      "text": "Flip any RDF card (F) to inspect SHACL properties and add canvas-only Margin Notes"
+      "t": 7.47,
+      "text": "Zoom in and press F to flip any RDF card — live SHACL properties & canvas-only Margin Notes"
     }
   ],
   "devon-3": [
@@ -41,15 +41,15 @@
       "text": "Toggle Structure Lens to detect spatial stacks — zero RDF written until you accept"
     },
     {
-      "t": 4.66,
+      "t": 5.03,
       "text": "Confirm a Tentative Border Candidate on a Drop-to-Assert frame to write its RDF property"
     },
     {
-      "t": 6.4,
+      "t": 7.08,
       "text": "Click ↑ Promote to turn a rough draft into a permanent typed RDF card in place"
     },
     {
-      "t": 11.93,
+      "t": 11.18,
       "text": "Upgrade an untyped Annotation Arrow into an asserted RDF relationship in one click"
     }
   ],
@@ -59,16 +59,16 @@
       "text": "Toggle the By Status Lens — cards color-code from live graph data with an Auto-Legend"
     },
     {
-      "t": 6.01,
+      "t": 5.38,
       "text": "Reflow any Smart Frame into a live Kanban layout grouped by status"
     },
     {
-      "t": 6.81,
+      "t": 8.92,
       "text": "Embed a cap-free htmx Graph Stats Live Block right beside your Kanban frame"
     },
     {
-      "t": 15.76,
-      "text": "Switch across Macro, Clusters, and Micro semantic zoom — or pan via the Minimap"
+      "t": 18.09,
+      "text": "Switch across Macro, Clusters, and Micro semantic zoom — then pan diagonally via the Minimap"
     }
   ],
   "devon-5": [
@@ -77,16 +77,16 @@
       "text": "Capture a named Snapshot before design review — one-click reversible at any time"
     },
     {
-      "t": 6.04,
+      "t": 6.84,
       "text": "Toggle the opt-in Ink layer to mark up key review items with Highlighter & Pen"
     },
     {
-      "t": 9.42,
+      "t": 10.21,
       "text": "Add a review action card and toggle Highlight Since Last Visit to spot every change"
     },
     {
-      "t": 12.22,
-      "text": "Open the Operation-Log Timeline scrubber to trace when every card was placed or marked"
+      "t": 14.97,
+      "text": "Open the Operation-Log Timeline scrubber to watch future cards and ink dim & restore"
     }
   ],
   "devon-6": [
@@ -95,15 +95,15 @@
       "text": "Click any card’s Trail Badge to launch the interactive Narrative Presentation Player"
     },
     {
-      "t": 2.31,
+      "t": 2.46,
       "text": "Step through stops with arrow keys or jump into a branching deep-dive trail"
     },
     {
-      "t": 8.4,
-      "text": "Linearize the trail into structured Markdown with [[wikilinks]] in one click"
+      "t": 8.61,
+      "text": "Linearize the Architecture Sign-Off trail into structured Markdown with [[wikilinks]]"
     },
     {
-      "t": 13.88,
+      "t": 15.38,
       "text": "Export anywhere — standalone SVG, 2x PNG, or lossless Obsidian JSON Canvas (.canvas)"
     }
   ]

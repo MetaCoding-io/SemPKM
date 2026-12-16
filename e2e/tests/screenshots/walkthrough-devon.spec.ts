@@ -453,20 +453,69 @@ test.describe('Walkthrough Capture — Devon (Systems Architect, Zero AI)', () =
         await page.keyboard.type('Offline Sync Risks', { delay: 26 });
         await page.waitForTimeout(400);
 
-        // Commit the last branch cleanly via Ctrl+Enter (works even if card extends near viewport edge)
+        // Commit the last branch cleanly via Ctrl+Enter
         await page.keyboard.press('Control+Enter');
-        await page.waitForTimeout(450);
+        await page.waitForTimeout(350);
 
-        cue('Click Tidy to snap the mind-map tree onto a clean 24 px horizontal hierarchy');
+        // Scatter the child branches into a noticeably messy, staggered layout before clicking Tidy
+        await page.evaluate(() => {
+          const api = (window as any).SemPKMCanvas;
+          const inst = api.getActiveInstance();
+          const doc = api.exportState();
+          const root = doc.nodes.find((n: any) => (n.title || '').includes('Q3 Architecture'));
+          const children = doc.nodes.filter((n: any) => n !== root);
+          if (root && children.length >= 3) {
+            root.x = 120;
+            root.y = 240;
+            children[0].x = 460;
+            children[0].y = 84;
+            children[1].x = 590;
+            children[1].y = 336;
+            children[2].x = 340;
+            children[2].y = 444;
+            api.importState(doc);
+            inst.save?.();
+          }
+        });
+        await fitCanvas(page, false);
+        await page.waitForTimeout(800);
+
+        cue('Click Tidy to snap the messy mind-map onto a clean 24 px horizontal hierarchy');
         const tidyBtn = page.locator('[data-canvas-op="autoTidy"]').first();
-        await smoothClick(page, tidyBtn, 300);
-        await page.waitForTimeout(650);
+        await smoothClick(page, tidyBtn, 320);
+        await page.waitForTimeout(850);
         await fitCanvas(page, true);
+
+        // Pan slightly left & zoom out slightly so new Sticky and Diamond spawn cleanly in view away from the Minimap
+        await page.evaluate(() => {
+          const api = (window as any).SemPKMCanvas;
+          const inst = api.getActiveInstance();
+          const vpMod = (window as any).__SemPKMCanvasModules?.viewport;
+          if (inst?.state && vpMod) {
+            const targetScale = Math.min(inst.state.scale || 1, 0.92);
+            vpMod.setZoomScale(inst.state, targetScale);
+            vpMod.panBy(inst.state, -140, -20);
+          }
+        });
+        await page.waitForTimeout(350);
 
         cue('Drop a yellow Sticky note and a Diamond decision shape beside the tree');
         const stickyBtn = page.locator('[data-canvas-op="createSticky"]').first();
         await smoothClick(page, stickyBtn, 300);
         await page.waitForTimeout(450);
+
+        // Ensure the newly spawned sticky is centered in the viewport away from the Minimap while typing
+        await page.evaluate(() => {
+          const api = (window as any).SemPKMCanvas;
+          const inst = api.getActiveInstance();
+          const vpMod = (window as any).__SemPKMCanvasModules?.viewport;
+          const nodes = inst?.state?.nodes || [];
+          const sticky = [...nodes].reverse().find((n: any) => n.nodeType === 'sticky');
+          if (sticky && vpMod) {
+            vpMod.panToWorld(inst.state, sticky.x + (sticky.width || 240) / 2, sticky.y + (sticky.height || 140) / 2);
+          }
+        });
+        await page.waitForTimeout(250);
 
         const stickyTitle = page.locator('.spatial-node.is-editing .spatial-node-title-editor').last();
         if (await stickyTitle.isVisible()) {
@@ -695,19 +744,47 @@ test.describe('Walkthrough Capture — Devon (Systems Architect, Zero AI)', () =
         );
         await page.waitForTimeout(350);
         await fitCanvas(page, true);
+        await page.waitForTimeout(500);
+
+        cue('Zoom in and press F to flip any RDF card — live SHACL properties & canvas-only Margin Notes');
+        // Zoom into 130% centered on Architecture Decision: Event Sourcing so SHACL properties & Margin Note typing are crystal clear
+        await page.evaluate((archIri) => {
+          const api = (window as any).SemPKMCanvas;
+          const inst = api.getActiveInstance();
+          const vpMod = (window as any).__SemPKMCanvasModules?.viewport;
+          const node = (inst?.state?.nodes || []).find((n: any) => n.id === archIri);
+          if (inst?.state && vpMod && node) {
+            vpMod.setZoomScale(inst.state, 1.3);
+            vpMod.panToWorld(inst.state, node.x + (node.width || 336) / 2, node.y + (node.height || 192) / 2);
+            vpMod.updateZoomLabel?.(inst.state);
+          }
+        }, SEED.notes.architecture.iri);
         await page.waitForTimeout(550);
 
-        cue('Flip any RDF card (F) to inspect SHACL properties and add canvas-only Margin Notes');
         const archCard = page.locator(`.spatial-node[data-node-id="${SEED.notes.architecture.iri}"]`).first();
-        const flipBtn = archCard.locator('.spatial-node-flip').first();
-        await smoothClick(page, flipBtn, 320);
-        await page.waitForTimeout(850);
+        await pointAt(page, archCard, 400);
+        // Select the card cleanly (without clicking .spatial-node-title which opens the object tab) and press F to flip
+        await page.evaluate((archIri) => {
+          const inst = (window as any).SemPKMCanvas?.getActiveInstance?.();
+          inst?.selectNode?.(archIri);
+          inst?.state?.viewport?.focus?.();
+        }, SEED.notes.architecture.iri);
+        await page.waitForTimeout(220);
+        await page.keyboard.press('f');
+        await page.waitForTimeout(750);
 
+        // Fallback to flip button if shortcut didn't trigger
         const marginInput = archCard.locator('.spatial-node-margin-input').first();
-        if (await marginInput.isVisible()) {
-          await smoothType(page, marginInput, 'Verify undo replay order before Q3 architecture freeze.', 22);
-          await page.waitForTimeout(550);
+        if (!(await marginInput.isVisible())) {
+          await archCard.hover();
+          const flipBtn = archCard.locator('.spatial-node-flip').first();
+          await smoothClick(page, flipBtn, 260);
+          await marginInput.waitFor({ state: 'visible', timeout: 8000 });
         }
+        await page.waitForTimeout(450);
+
+        await smoothType(page, marginInput, 'Verify undo replay order before Q3 architecture freeze.', 24);
+        await page.waitForTimeout(650);
 
         await dismissToasts(page);
         await capturePoster();
@@ -1044,7 +1121,21 @@ test.describe('Walkthrough Capture — Devon (Systems Architect, Zero AI)', () =
           });
         });
         await page.waitForSelector('.spatial-frame-kanban-cols', { timeout: 8000 });
-        await page.waitForTimeout(750);
+        await fitCanvas(page, false);
+        await page.waitForTimeout(600);
+        // Point at the crisp top Kanban column headers and dwell ~2.8s so viewers clearly read In Progress / Done
+        const kanbanHeaders = page.locator('.spatial-frame-kanban-col-head, .spatial-frame-kanban-header');
+        if ((await kanbanHeaders.count()) > 0) {
+          await pointAt(page, kanbanHeaders.first(), 950);
+          if ((await kanbanHeaders.count()) > 1) {
+            await pointAt(page, kanbanHeaders.nth(1), 950);
+          } else {
+            await page.waitForTimeout(950);
+          }
+        } else {
+          await page.waitForTimeout(2000);
+        }
+        await page.waitForTimeout(450);
 
         cue('Embed a cap-free htmx Graph Stats Live Block right beside your Kanban frame');
         const embedBtn = page.locator('.canvas-embed-picker-btn').first();
@@ -1067,7 +1158,7 @@ test.describe('Walkthrough Capture — Devon (Systems Architect, Zero AI)', () =
           await page.keyboard.press('Escape');
         }
 
-        // Position the Live Block cleanly to the right of the Kanban frame (away from minimap)
+        // Position the compact Graph Stats Card cleanly to the right of the Kanban frame (fully inside viewport)
         await page.evaluate(() => {
           const api = (window as any).SemPKMCanvas;
           const inst = api.getActiveInstance();
@@ -1075,22 +1166,33 @@ test.describe('Walkthrough Capture — Devon (Systems Architect, Zero AI)', () =
           const frame = doc.frames.find((f: any) => f.id === 'f-arch-board');
           const block = [...doc.nodes].reverse().find((n: any) => n.nodeType === 'htmx-block' || n.blockType === 'stat-card');
           if (frame && block) {
-            block.x = frame.x + frame.width + 48;
+            block.x = frame.x + frame.width + 36;
             block.y = frame.y;
-            block.width = 312;
-            block.height = 240;
+            block.width = 276;
+            block.height = 228;
             api.importState(doc);
             inst.save?.();
           }
         });
         await page.waitForTimeout(450);
         await fitCanvas(page, true);
+        // Slightly zoom out (92% of fit) and nudge left so Graph Stats Card is 100% unclipped inside the viewport
+        await page.evaluate(() => {
+          const api = (window as any).SemPKMCanvas;
+          const inst = api.getActiveInstance();
+          const vpMod = (window as any).__SemPKMCanvasModules?.viewport;
+          if (inst?.state && vpMod) {
+            vpMod.setZoomScale(inst.state, (inst.state.scale || 1) * 0.92);
+            vpMod.panBy(inst.state, -16, -12);
+            vpMod.updateZoomLabel?.(inst.state);
+          }
+        });
         await dismissToasts(page);
         await page.waitForTimeout(700);
 
         await capturePoster();
 
-        cue('Switch across Macro, Clusters, and Micro semantic zoom — or pan via the Minimap');
+        cue('Switch across Macro, Clusters, and Micro semantic zoom — then pan diagonally via the Minimap');
         const macroBtn = page.locator('[data-canvas-op="setLodTier"][data-lod-tier="macro"]').first();
         await smoothClick(page, macroBtn, 280);
         await page.waitForTimeout(950);
@@ -1105,7 +1207,26 @@ test.describe('Walkthrough Capture — Devon (Systems Architect, Zero AI)', () =
 
         const microBtn = page.locator('[data-canvas-op="setLodTier"][data-lod-tier="micro"]').first();
         await smoothClick(page, microBtn, 280);
-        await page.waitForTimeout(750);
+        await page.waitForTimeout(650);
+
+        // Perform a clear visible diagonal pan across the Minimap
+        const minimap = page.locator('.spatial-minimap').first();
+        if (await minimap.isVisible()) {
+          const mbox = await minimap.boundingBox();
+          if (mbox) {
+            const x1 = mbox.x + mbox.width * 0.25;
+            const y1 = mbox.y + mbox.height * 0.28;
+            const x2 = mbox.x + mbox.width * 0.78;
+            const y2 = mbox.y + mbox.height * 0.72;
+            await page.mouse.move(x1, y1, { steps: 14 });
+            await page.mouse.down();
+            await page.waitForTimeout(180);
+            await page.mouse.move(x2, y2, { steps: 24 });
+            await page.waitForTimeout(220);
+            await page.mouse.up();
+            await page.waitForTimeout(650);
+          }
+        }
         await fitCanvas(page, true);
       },
     );
@@ -1298,11 +1419,19 @@ test.describe('Walkthrough Capture — Devon (Systems Architect, Zero AI)', () =
         });
         await fitCanvas(page, true);
         await dismissToasts(page);
-        await page.waitForTimeout(700);
+        // Linger visibly on the NEW chip + Since-Last-Visit top banner
+        const newCard = page.locator('.spatial-node[data-node-id="review-followup-1"]').first();
+        await pointAt(page, newCard, 1200);
+        const slvBanner = page.locator('.spatial-slv-banner, .spatial-since-last-visit-banner').first();
+        if (await slvBanner.isVisible()) {
+          await pointAt(page, slvBanner, 900);
+        } else {
+          await page.waitForTimeout(700);
+        }
 
         await capturePoster();
 
-        cue('Open the Operation-Log Timeline scrubber to trace when every card was placed or marked');
+        cue('Open the Operation-Log Timeline scrubber to watch future cards and ink dim & restore');
         const timelineBtn = page.locator('[data-role="canvas-timeline-btn"]').first();
         await smoothClick(page, timelineBtn, 320);
         const timelinePop = page.locator('.spatial-timeline-popover').first();
@@ -1313,12 +1442,19 @@ test.describe('Walkthrough Capture — Devon (Systems Architect, Zero AI)', () =
         if (await slider.isVisible()) {
           const maxVal = Number((await slider.getAttribute('max')) || '0');
           if (maxVal > 0) {
+            // Scrub to earliest operation so future card + ink strokes visibly dim
             await slider.fill('0');
             await slider.dispatchEvent('input');
-            await page.waitForTimeout(700);
+            await page.waitForTimeout(1350);
+            if (maxVal > 1) {
+              await slider.fill(String(Math.floor(maxVal / 2)));
+              await slider.dispatchEvent('input');
+              await page.waitForTimeout(900);
+            }
+            // Scrub forward to latest operation so everything restores crisply
             await slider.fill(String(maxVal));
             await slider.dispatchEvent('input');
-            await page.waitForTimeout(750);
+            await page.waitForTimeout(1150);
           }
         }
         await page.waitForTimeout(550);
@@ -1440,7 +1576,7 @@ test.describe('Walkthrough Capture — Devon (Systems Architect, Zero AI)', () =
             id: 'bs1',
             targetNodeOrFrameId: 'node-sync-branch',
             targetType: 'node',
-            viewport: { x: 0, y: 0, zoom: 1 },
+            viewport: { x: 0, y: 0, zoom: 0.92 },
             narration: 'Branch: Revision counters guard multi-tab edits so offline changes never overwrite newer saves.',
           },
         ],
@@ -1457,7 +1593,7 @@ test.describe('Walkthrough Capture — Devon (Systems Architect, Zero AI)', () =
             id: 'ms1',
             targetNodeOrFrameId: SEED.projects.sempkm.iri,
             targetType: 'node',
-            viewport: { x: 0, y: 0, zoom: 1 },
+            viewport: { x: 0, y: 0, zoom: 0.92 },
             narration: 'Stop 1: Q3 scope anchors on SemPKM Development — rough drafts and live RDF cards share one board.',
             branchToTrailId: 'trail_sync_deep_dive',
           },
@@ -1465,14 +1601,14 @@ test.describe('Walkthrough Capture — Devon (Systems Architect, Zero AI)', () =
             id: 'ms2',
             targetNodeOrFrameId: SEED.notes.architecture.iri,
             targetType: 'node',
-            viewport: { x: 0, y: 0, zoom: 1 },
+            viewport: { x: 0, y: 0, zoom: 0.92 },
             narration: 'Stop 2: Event-sourced undo guarantees every promotion and edge upgrade is reversible.',
           },
           {
             id: 'ms3',
             targetNodeOrFrameId: SEED.notes.graphViz.iri,
             targetType: 'node',
-            viewport: { x: 0, y: 0, zoom: 1 },
+            viewport: { x: 0, y: 0, zoom: 0.92 },
             narration: 'Stop 3: Semantic Lenses and Kanban frames keep engineering boards synced with live graph data.',
           },
         ],
@@ -1522,17 +1658,30 @@ test.describe('Walkthrough Capture — Devon (Systems Architect, Zero AI)', () =
         await page.keyboard.press('Escape');
         await page.waitForTimeout(450);
 
-        cue('Linearize the trail into structured Markdown with [[wikilinks]] in one click');
+        cue('Linearize the Architecture Sign-Off trail into structured Markdown with [[wikilinks]]');
         const formalizeBtn = page.locator('[data-role="canvas-formalize-menu"]').first();
         await smoothClick(page, formalizeBtn, 300);
         const formalizePop = page.locator('.spatial-formalize-panel').first();
         await formalizePop.waitFor({ state: 'visible', timeout: 8000 });
         await smoothClick(page, formalizePop.locator('[data-f-tab="linearize"]').first(), 280);
-        await page.waitForTimeout(450);
+        await page.waitForTimeout(400);
+        // Explicitly select the Architecture Sign-Off trail (NOT Entire Canvas) before clicking Generate
+        const linearizeSource = formalizePop.locator('[data-role="linearize-source"]').first();
+        await linearizeSource.waitFor({ state: 'visible', timeout: 6000 });
+        await linearizeSource.selectOption('trail:trail_signoff');
+        await page.waitForTimeout(350);
         const genBtn = formalizePop.locator('[data-f-op="runLinearize"]').first();
         if (await genBtn.isVisible()) {
           await smoothClick(page, genBtn, 280);
-          await page.waitForTimeout(1100);
+          await page.waitForFunction(
+            () => {
+              const out = document.querySelector('[data-role="linearize-output"]') as HTMLTextAreaElement | null;
+              return Boolean(out && out.value && out.value.includes('[['));
+            },
+            undefined,
+            { timeout: 8000 },
+          ).catch(() => {});
+          await page.waitForTimeout(1650);
         }
         await smoothClick(page, formalizePop.locator('.spatial-popover-close').first(), 220);
         await page.waitForTimeout(400);
@@ -1542,8 +1691,12 @@ test.describe('Walkthrough Capture — Devon (Systems Architect, Zero AI)', () =
         await smoothClick(page, exportBtn, 300);
         const exportPop = page.locator('.spatial-export-popover').first();
         await exportPop.waitFor({ state: 'visible', timeout: 8000 });
-        await pointAt(page, exportPop.locator('[data-export-op="svg"]').first(), 550);
-        await pointAt(page, exportPop.locator('[data-export-op="jsoncanvas"]').first(), 850);
+        await pointAt(page, exportPop.locator('[data-export-op="svg"]').first(), 500);
+        await pointAt(page, exportPop.locator('[data-export-op="png"]').first(), 450);
+        // Click Export JSON Canvas (.canvas) so the confirmation toast is clearly captured
+        const jsonCanvasBtn = exportPop.locator('[data-export-op="jsoncanvas"]').first();
+        await smoothClick(page, jsonCanvasBtn, 320);
+        await page.waitForTimeout(1300);
       },
     );
   });
