@@ -1967,7 +1967,15 @@ test.describe.serial('Agents Walkthrough Capture (Epic A)', () => {
   test('agents-1 — preview Semantic Agents details, docs, and install', async ({
     browser,
     ownerSessionToken,
+    ownerRequest,
   }) => {
+    // Ensure Semantic Agents starts uninstalled so viewers see Available Models → Details → Install
+    const listResp = await ownerRequest.get(`${BASE_URL}/api/models`);
+    const listJson = listResp.ok() ? await listResp.json() : { models: [] };
+    if ((listJson.models || []).some((m: any) => m.model_id === 'agents')) {
+      await ownerRequest.delete(`${BASE_URL}/admin/models/agents`);
+    }
+
     await recordScene(
       browser,
       ownerSessionToken,
@@ -1979,34 +1987,31 @@ test.describe.serial('Agents Walkthrough Capture (Epic A)', () => {
       async (page, { capturePoster, cue }) => {
         cue('Browse Admin -> Mental Models -> Available Models to inspect bundled kits before install');
         const agentsCard = page.locator('.available-model-card[data-model-id="agents"]').first();
-        if (await agentsCard.isVisible()) {
-          await agentsCard.scrollIntoViewIfNeeded();
-          await pointAt(page, agentsCard, 900, WIDE_VIEWPORT.height);
+        await agentsCard.waitFor({ state: 'visible', timeout: 10000 });
+        await agentsCard.scrollIntoViewIfNeeded();
+        await pointAt(page, agentsCard, 1800, WIDE_VIEWPORT.height);
 
-          cue('Click Details on Semantic Agents to inspect all 8 PROV-O types, shapes, views, and docs');
-          const detailsBtn = agentsCard.locator('.available-model-details').first();
-          await smoothClick(page, detailsBtn, 320, WIDE_VIEWPORT.height);
-        } else {
-          await page.goto(`${BASE_URL}/admin/models/agents`, { waitUntil: 'networkidle' });
-        }
+        cue('Click Details on Semantic Agents to inspect all 8 PROV-O types, shapes, views, and docs');
+        const detailsBtn = agentsCard.locator('.available-model-details').first();
+        await smoothClick(page, detailsBtn, 360, WIDE_VIEWPORT.height);
         await page.waitForSelector('#model-detail-root h1', { timeout: 10000 });
-        await page.waitForTimeout(900);
+        await page.waitForTimeout(1600);
 
         await capturePoster();
 
-        cue('Open Documentation to read governance invariants, then click Install Model');
+        cue('Open Documentation to review governance invariants, then click Install Model');
         const docsTab = page.locator('.model-tab[data-tab="docs"]').first();
         if (await docsTab.isVisible()) {
-          await smoothClick(page, docsTab, 320, WIDE_VIEWPORT.height);
-          await page.waitForTimeout(1000);
+          await smoothClick(page, docsTab, 360, WIDE_VIEWPORT.height);
+          await page.waitForTimeout(1500);
         }
 
         const installBtn = page.locator('.model-detail-install-form button[type="submit"]').first();
-        if (await installBtn.isVisible()) {
-          await smoothClick(page, installBtn, 340, WIDE_VIEWPORT.height);
-          await page.waitForSelector('.success-box, #admin-messages', { timeout: 15000 }).catch(() => {});
-          await page.waitForTimeout(1200);
-        }
+        await installBtn.waitFor({ state: 'visible', timeout: 10000 });
+        await smoothClick(page, installBtn, 360, WIDE_VIEWPORT.height);
+        await page.waitForSelector('.success-box, #admin-messages .alert-success, .alert-success', { timeout: 20000 }).catch(() => {});
+        await waitForIdle(page);
+        await page.waitForTimeout(1800);
       },
       { viewport: WIDE_VIEWPORT },
     );
@@ -2027,6 +2032,42 @@ test.describe.serial('Agents Walkthrough Capture (Epic A)', () => {
       });
     }
 
+    // Populate concise, realistic Markdown bodies so Read mode has rich documentation (no empty void)
+    await ownerRequest.post(`${BASE_URL}/api/commands`, {
+      data: {
+        command: 'body.set',
+        params: {
+          iri: `${AGENTS_NS}seed-task-triage-agent`,
+          body: [
+            '## Purpose',
+            'Triages newly created or ambiguous `bpkm:Task` objects under an `act-reversible` autonomy policy.',
+            '',
+            '## Governance Guardrails',
+            '- **Shadow Before Effect**: every BehaviorSpec version must pass a zero-mutation Shadow Run first.',
+            '- **1-Click Undo**: reversible tagging executes via EventStore with full `prov:actedOnBehalfOf` attribution.',
+            '- **Durable Approvals**: high-impact priority escalations pause behind a hash-bound human approval.',
+            '- **Epistemic Quarantine**: low-confidence classifications stay isolated in `:hypotheses` until promoted.',
+          ].join('\n'),
+        },
+      },
+    });
+    await ownerRequest.post(`${BASE_URL}/api/commands`, {
+      data: {
+        command: 'body.set',
+        params: {
+          iri: `${AGENTS_NS}seed-task-triage-behavior`,
+          body: [
+            '## Sequential Behavior Tree (`v1.0.0`)',
+            '1. **Check Grants & Target** — verify SHACL-constrained Command Grants and target `bpkm:Task` state.',
+            '2. **Interpret Ambiguity** — record a typed `agents:LLMActivity` inspecting title, status, and priority.',
+            '3. **Apply Reversible Tag** — tag the task `triage:needs-review` (immediately undoable via EventStore).',
+            '4. **Request Durable Approval** — pause behind a payload-and-graph hash before escalating priority.',
+            '5. **Quarantine Hypothesis** — write uncertain root-cause hypotheses to `:hypotheses` for review.',
+          ].join('\n'),
+        },
+      },
+    });
+
     await recordScene(
       browser,
       ownerSessionToken,
@@ -2035,26 +2076,48 @@ test.describe.serial('Agents Walkthrough Capture (Epic A)', () => {
         await clampOpenSidebars(page, 19, 22);
         await openObjectTab(page, `${AGENTS_NS}seed-task-triage-agent`, 'Task Triage Assistant');
         await waitForIdle(page);
-        await page.waitForTimeout(700);
+        await page.waitForSelector('#relations-content .relation-item', { timeout: 10000 }).catch(() => {});
+        await page.waitForTimeout(500);
       },
       async (page, { capturePoster, cue }) => {
         cue('Task Triage Assistant is a persistent PROV-O agents:Agent with act-reversible autonomy');
-        const headerEl = page.locator('.object-header, .object-title').first();
-        await pointAt(page, headerEl, 1100, WIDE_VIEWPORT.height);
-        await page.waitForTimeout(600);
-
-        await capturePoster();
-
-        cue('Open its linked BehaviorSpec — versioned sequential Behavior Tree stored right in the graph');
-        await openObjectTab(page, `${AGENTS_NS}seed-task-triage-behavior`, 'Ambiguous Task Triage (bpkm:Task)');
-        await waitForIdle(page);
-        await page.waitForTimeout(1300);
-
-        const propsTable = page.locator('.property-table, .object-properties').first();
-        if (await propsTable.isVisible()) {
-          await pointAt(page, propsTable, 1200, WIDE_VIEWPORT.height);
+        const activePanel = page.locator('.dv-content-container:visible, .object-tab:visible').last();
+        const agentPropsBtn = page.locator('.properties-toggle-badge:visible').first();
+        if (await agentPropsBtn.isVisible()) {
+          await smoothClick(page, agentPropsBtn, 360, WIDE_VIEWPORT.height);
+          await page.waitForTimeout(700);
         }
-        await page.waitForTimeout(800);
+        const bodyEl = page.locator('.markdown-body:visible').first();
+        if (await bodyEl.isVisible()) {
+          await pointAt(page, bodyEl, 1400, WIDE_VIEWPORT.height);
+        } else {
+          await page.waitForTimeout(1400);
+        }
+
+        cue('Follow the linked BehaviorSpec relation to inspect its versioned Behavior Tree and shadow status');
+        const relOpenBtn = page
+          .locator('#relations-content .relation-open-btn[data-iri*="seed-task-triage-behavior"]')
+          .first();
+        if (await relOpenBtn.isVisible()) {
+          await smoothClick(page, relOpenBtn, 400, WIDE_VIEWPORT.height);
+        } else {
+          await openObjectTab(page, `${AGENTS_NS}seed-task-triage-behavior`, 'Ambiguous Task Triage (bpkm:Task)');
+        }
+        await waitForIdle(page);
+        await page.waitForTimeout(700);
+
+        const behaviorPropsBtn = page.locator('.properties-toggle-badge:visible').last();
+        if (await behaviorPropsBtn.isVisible()) {
+          await smoothClick(page, behaviorPropsBtn, 360, WIDE_VIEWPORT.height);
+          await page.waitForTimeout(700);
+        }
+        const propsBox = page.locator('.property-table:visible, .object-properties:visible, .properties-collapsible:visible').last();
+        if (await propsBox.isVisible()) {
+          await pointAt(page, propsBox, 1300, WIDE_VIEWPORT.height);
+        }
+        void activePanel;
+        await capturePoster();
+        await page.waitForTimeout(1200);
       },
       { viewport: WIDE_VIEWPORT },
     );
@@ -2066,38 +2129,44 @@ test.describe.serial('Agents Walkthrough Capture (Epic A)', () => {
     ownerSessionToken,
     ownerRequest,
   }) => {
-    // Create a clean task and deploy the task_triage vertical slice behavior
-    const taskResp = await ownerRequest.post(`${BASE_URL}/api/commands`, {
-      data: {
-        command: 'object.create',
-        params: {
-          type: `${BPKM_NS}Task`,
-          properties: {
-            [`${DCTERMS}title`]: 'Investigate intermittent sync latency',
-            [`${BPKM_NS}taskStatus`]: 'todo',
-            [`${BPKM_NS}priority`]: 'medium',
+    // Reuse existing deployment if present, otherwise create 1 clean task + deployment
+    const existingDepsResp = await ownerRequest.get(`${BASE_URL}/api/agents/behaviors`);
+    const existingDeps = existingDepsResp.ok() ? await existingDepsResp.json() : [];
+    if (Array.isArray(existingDeps) && existingDeps.length > 0) {
+      deploymentId = existingDeps[0].id || '';
+    } else {
+      const taskResp = await ownerRequest.post(`${BASE_URL}/api/commands`, {
+        data: {
+          command: 'object.create',
+          params: {
+            type: `${BPKM_NS}Task`,
+            properties: {
+              [`${DCTERMS}title`]: 'Investigate intermittent sync latency',
+              [`${BPKM_NS}taskStatus`]: 'todo',
+              [`${BPKM_NS}priority`]: 'medium',
+            },
           },
         },
-      },
-    });
-    const taskJson = taskResp.ok() ? await taskResp.json() : {};
-    const taskIri = taskJson?.results?.[0]?.iri || `${BPKM_NS}seed-task-write-guide`;
+      });
+      const taskJson = taskResp.ok() ? await taskResp.json() : {};
+      const taskIri = taskJson?.results?.[0]?.iri || `${BPKM_NS}seed-task-write-guide`;
 
-    const suffix = Date.now().toString(36);
-    const depResp = await ownerRequest.post(`${BASE_URL}/api/agents/behaviors`, {
-      data: {
-        behavior_iri: `urn:sempkm:behavior:walkthrough-triage-${suffix}`,
-        version: '1.0.0',
-        agent_iri: `${AGENTS_NS}seed-task-triage-agent`,
-        name: 'Ambiguous Task Triage',
-        preset: 'task_triage',
-        task_iri: taskIri,
-        autonomy_level: 'act-reversible',
-      },
-    });
-    if (depResp.ok()) {
-      const dep = await depResp.json();
-      deploymentId = dep.id || '';
+      const suffix = Date.now().toString(36);
+      const depResp = await ownerRequest.post(`${BASE_URL}/api/agents/behaviors`, {
+        data: {
+          behavior_iri: `urn:sempkm:behavior:walkthrough-triage-${suffix}`,
+          version: '1.0.0',
+          agent_iri: `${AGENTS_NS}seed-task-triage-agent`,
+          name: 'Ambiguous Task Triage',
+          preset: 'task_triage',
+          task_iri: taskIri,
+          autonomy_level: 'act-reversible',
+        },
+      });
+      if (depResp.ok()) {
+        const dep = await depResp.json();
+        deploymentId = dep.id || '';
+      }
     }
 
     await recordScene(
@@ -2107,37 +2176,35 @@ test.describe.serial('Agents Walkthrough Capture (Epic A)', () => {
       async (page) => {
         await page.goto(`${BASE_URL}/browser/agents`, { waitUntil: 'networkidle' });
         await page.waitForSelector('#agent-studio-panel', { timeout: 10000 });
-        await page.waitForTimeout(600);
+        await page.waitForTimeout(500);
       },
       async (page, { capturePoster, cue }) => {
-        cue('Shadow Before Effect — run a Shadow Pass first to preview proposals with zero graph mutation');
-        const shadowBtn = page.locator('#agent-studio-panel button', { hasText: /Shadow/i }).first();
-        if (await shadowBtn.isVisible()) {
-          await smoothClick(page, shadowBtn, 340, WIDE_VIEWPORT.height);
-          await waitForIdle(page);
-          await page.waitForTimeout(1200);
-        }
+        cue('Shadow Before Effect — run a Shadow Pass first to preview human-readable proposals with zero graph mutation');
+        const shadowBtn = page.locator('[data-testid="run-shadow-btn"]').first();
+        await smoothClick(page, shadowBtn, 360, WIDE_VIEWPORT.height);
+        await page.waitForSelector('[data-testid="shadow-proposal-item"]', { timeout: 15000 });
+        await waitForIdle(page);
+        const shadowSummary = page.locator('[data-testid="shadow-proposal-summary"]').first();
+        await pointAt(page, shadowSummary, 2200, WIDE_VIEWPORT.height);
 
-        cue('Trigger a Live Run — reversible tagging executes while uncertain facts land in quarantine');
-        const liveBtn = page.locator('#agent-studio-panel button', { hasText: /Live/i }).first();
-        if (await liveBtn.isVisible()) {
-          await smoothClick(page, liveBtn, 340, WIDE_VIEWPORT.height);
-          await waitForIdle(page);
-          await page.waitForTimeout(1300);
-        }
+        cue('Run Live — reversible tagging executes immediately while uncertain facts land in quarantine');
+        const liveBtn = page.locator('[data-testid="run-live-btn"]').first();
+        await smoothClick(page, liveBtn, 360, WIDE_VIEWPORT.height);
+        await page.waitForSelector('[data-testid="pending-approval-item"]', { timeout: 15000 });
+        await waitForIdle(page);
 
-        // Scroll slightly to frame deployed behaviors, approvals & quarantined hypotheses cleanly
         await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
-        await page.waitForTimeout(500);
+        await page.waitForTimeout(700);
         await capturePoster();
         // Save crisp 1440x900 homepage Agent Studio screenshot!
         const homepageAgentsShot = path.resolve(MEDIA_DIR, '../../screenshots/38-agent-studio-dark.png');
         await page.screenshot({ path: homepageAgentsShot });
 
-        const hypSection = page.locator('#agent-studio-panel', { hasText: /Hypothes/i }).first();
-        if (await hypSection.isVisible()) {
-          await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }));
-          await page.waitForTimeout(1300);
+        const hypItem = page.locator('[data-testid="quarantined-hypothesis-item"]').first();
+        if (await hypItem.isVisible()) {
+          await pointAt(page, hypItem, 2000, WIDE_VIEWPORT.height);
+        } else {
+          await page.waitForTimeout(1600);
         }
       },
       { viewport: WIDE_VIEWPORT },
@@ -2156,41 +2223,55 @@ test.describe.serial('Agents Walkthrough Capture (Epic A)', () => {
       async (page) => {
         await page.goto(`${BASE_URL}/browser/agents`, { waitUntil: 'networkidle' });
         await page.waitForSelector('#agent-studio-panel', { timeout: 10000 });
-        await page.waitForTimeout(600);
+        await page.waitForTimeout(500);
       },
       async (page, { capturePoster, cue }) => {
-        cue('Global Pause and Kill Switch controls can halt all active agent runs immediately');
-        const controls = page.locator('[data-testid="agent-global-controls"]').first();
-        if (await controls.isVisible()) {
-          await pointAt(page, controls, 1000, WIDE_VIEWPORT.height);
-        }
+        cue('High-impact edits pause in Durable Approvals bound to a canonical payload and graph hash');
+        const approveBtn = page.locator('[data-testid="approve-resume-btn"]').first();
+        await approveBtn.waitFor({ state: 'visible', timeout: 10000 });
+        await pointAt(page, page.locator('[data-testid="pending-approval-item"]').first(), 1200, WIDE_VIEWPORT.height);
+        await capturePoster();
+        await smoothClick(page, approveBtn, 360, WIDE_VIEWPORT.height);
+        await page.waitForSelector('[data-testid="agent-status-banner"]', { timeout: 15000 }).catch(() => {});
+        await waitForIdle(page);
+        await page.waitForTimeout(1600);
 
-        cue('High-impact edits wait in Durable Approvals bound to a canonical payload & graph hash');
-        const approveBtn = page.locator('#agent-studio-panel button', { hasText: /^Approve$/i }).first();
-        if (await approveBtn.isVisible()) {
-          await approveBtn.scrollIntoViewIfNeeded();
-          await page.waitForTimeout(600);
-          await capturePoster();
-          await smoothClick(page, approveBtn, 360, WIDE_VIEWPORT.height);
-          await waitForIdle(page);
-          await page.waitForTimeout(1300);
-        } else {
-          await capturePoster();
-        }
-
-        cue('Reversible agent mutations stay 1-click undoable via EventStore compensation');
-        const undoBtn = page.locator('#agent-studio-panel button', { hasText: /Undo/i }).first();
+        cue('Reversible autonomous effects stay 1-click undoable via EventStore compensation');
+        const undoBtn = page.locator('[data-testid="undo-effect-btn"]').first();
         if (await undoBtn.isVisible()) {
           await undoBtn.scrollIntoViewIfNeeded();
-          await pointAt(page, undoBtn, 1100, WIDE_VIEWPORT.height);
+          await pointAt(page, page.locator('[data-testid="undoable-effect-summary"]').first(), 900, WIDE_VIEWPORT.height);
+          await smoothClick(page, undoBtn, 360, WIDE_VIEWPORT.height);
+          await page.waitForSelector('[data-testid="agent-status-banner"]', { timeout: 15000 }).catch(() => {});
+          await waitForIdle(page);
+          await page.waitForTimeout(1600);
+        } else {
+          await page.waitForTimeout(2600);
         }
-        await page.waitForTimeout(700);
+
+        cue('Global Pause and Kill Switch halts all active agent runs immediately — and releases cleanly');
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
+        await page.waitForTimeout(450);
+        const activateKillBtn = page.locator('[data-testid="kill-switch-activate-btn"]').first();
+        if (await activateKillBtn.isVisible()) {
+          await smoothClick(page, activateKillBtn, 360, WIDE_VIEWPORT.height);
+          await page.waitForSelector('[data-testid="kill-switch-warning"]', { timeout: 10000 }).catch(() => {});
+          await waitForIdle(page);
+          await page.waitForTimeout(1800);
+
+          const releaseKillBtn = page.locator('[data-testid="kill-switch-release-btn"]').first();
+          if (await releaseKillBtn.isVisible()) {
+            await smoothClick(page, releaseKillBtn, 360, WIDE_VIEWPORT.height);
+            await waitForIdle(page);
+            await page.waitForTimeout(1200);
+          }
+        }
       },
       { viewport: WIDE_VIEWPORT },
     );
   });
 
-  // ── Agents Scene 5: PROV-O Event Log Attribution & Quarantined Hypotheses View ─
+  // ── Agents Scene 5: PROV-O Event Log Attribution & Agent Views ─
   test('agents-5 — PROV-O provenance in Event Log and Agents Table view', async ({
     browser,
     ownerSessionToken,
@@ -2211,22 +2292,58 @@ test.describe.serial('Agents Walkthrough Capture (Epic A)', () => {
           await eventTab.click();
           await waitForIdle(page);
         }
-        await page.waitForTimeout(700);
+        // Give bottom Event Log comfortable height so both Agents Table and expanded PROV-O diff fit cleanly
+        await page.evaluate(() => {
+          const bp = document.getElementById('bottom-panel');
+          if (bp) bp.style.height = '380px';
+        });
+        await page.waitForSelector('#panel-event-log .event-row-wrapper', { timeout: 10000 }).catch(() => {});
+        await page.waitForTimeout(500);
       },
       async (page, { capturePoster, cue }) => {
-        cue('Every agent mutation is recorded in the immutable Event Log with PROV-O delegation');
-        const eventRow = page.locator('#panel-event-log .event-row, #panel-event-log tr').first();
-        if (await eventRow.isVisible()) {
-          await pointAt(page, eventRow, 1100, WIDE_VIEWPORT.height);
+        cue('Every agent mutation lands in the immutable Event Log with PROV-O delegation badges');
+        const agentEventRow = page
+          .locator('#panel-event-log .event-row-wrapper', {
+            has: page.locator('[data-testid="event-delegation-badge"]'),
+          })
+          .filter({ has: page.locator('.event-btn-diff:not([disabled])') })
+          .first();
+        if (await agentEventRow.isVisible()) {
+          const badge = agentEventRow.locator('[data-testid="event-delegation-badge"]').first();
+          await pointAt(page, badge, 1800, WIDE_VIEWPORT.height);
+
+          cue('Click Diff to inspect Agent, On behalf of, Plan provenance, and the exact triple diff');
+          const diffBtn = agentEventRow.locator('.event-btn-diff:not([disabled])').first();
+          await smoothClick(page, diffBtn, 360, WIDE_VIEWPORT.height);
+          await agentEventRow
+            .locator('[data-testid="event-provenance-meta"], .event-diff-panel')
+            .first()
+            .waitFor({ state: 'visible', timeout: 10000 })
+            .catch(() => {});
+          await waitForIdle(page);
+          const provMeta = agentEventRow.locator('[data-testid="event-provenance-meta"]').first();
+          if (await provMeta.isVisible()) {
+            await pointAt(page, provMeta, 2000, WIDE_VIEWPORT.height);
+          } else {
+            await page.waitForTimeout(2000);
+          }
+        } else {
+          await page.waitForTimeout(2600);
         }
         await capturePoster();
 
         cue('Browse Agents, Behavior Runs, and Quarantined Hypotheses as standard SemPKM views');
         const topTable = page.locator('.view-table-container, table.view-table').first();
         if (await topTable.isVisible()) {
-          await pointAt(page, topTable, 1200, WIDE_VIEWPORT.height);
+          await pointAt(page, topTable, 1000, WIDE_VIEWPORT.height);
         }
-        await page.waitForTimeout(900);
+        await openViewTab(page, `${AGENTS_NS}view-run-table`, 'Behavior Runs Table', 'table', '.view-table-container, table.view-table');
+        await waitForIdle(page);
+        await page.waitForTimeout(1600);
+
+        await openViewTab(page, `${AGENTS_NS}view-hypothesis-table`, 'Quarantined Hypotheses Table', 'table', '.view-table-container, table.view-table');
+        await waitForIdle(page);
+        await page.waitForTimeout(1800);
       },
       { viewport: WIDE_VIEWPORT },
     );
