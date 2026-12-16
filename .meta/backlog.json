@@ -1549,7 +1549,7 @@
     {
       "id": "canvas-ux-polish-video-critique",
       "priority": "P1",
-      "status": "open",
+      "status": "done",
       "source": "Walkthrough Video UX Critique (Devon & Elena)",
       "ref": "frontend/static/css/canvas.css \u00b7 frontend/static/js/canvas/ \u00b7 backend/app/templates/browser/canvas_page.html",
       "gh_issue": null,
@@ -1558,7 +1558,7 @@
       "branch": "agent/spatial-canvas-ux-polish",
       "title": "Spatial Canvas UX/UI Polish Wave: split overflowing toolbar, fix card title truncation, Kanban headers, flipped SHACL properties, Promote clipping, human edge/Linearize labels & Timeline replay",
       "note": "Video UX audit of devon-1..6.mp4 and elena-1..6.mp4 surfaced concrete UI/UX bugs: (1) 28-32 item single-row toolbar overflows/lurches horizontally at 1440px (split into slim top bar + floating creation dock); (2) card header chrome crushes titles to 1-10 chars (hover-reveal actions, flex:1 min-width:0, dedicated status row, hide idle Markdown placeholder, warmer Stickies, cleaner Diamond); (3) Kanban column headers render at bottom (.spatial-frame justify-content:space-between) & reset to GROUP on Live Block add; (4) flipped card (F) squashes .spatial-node-properties-slot to ~0px; (5) Promote modal clips Cancel/Promote buttons; (6) Expand by Relation duplicates empty (0) rows pre-checked & overlaps existing cards; (7) raw URNs/QNames on edges, Linearize [[urn:...]], and raw ISO microsecond save timestamps; (8) Auto-Legend text collision & 0-count rows; (9) bottom-right toasts cover Minimap & Upgrade pill overlaps edge label; (10) Timeline Scrubber shows 7/4 and does not replay board visibility; (11) Highlight Since Last Visit needs NEW/MODIFIED badges & banner; (12) Export needs confirmation feedback; (13) viewport-safe smart placement for new cards/blocks.",
-      "next_action": "Implement in isolated worktree agent/spatial-canvas-ux-polish, verify with pytest + Playwright E2E, then retake Devon & Elena walkthroughs"
+      "next_action": "Merged into develop (3358ed26) + context-menu color swatch fix"
     },
     {
       "id": "walkthroughs-devon-elena-retake",

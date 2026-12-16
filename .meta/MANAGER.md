@@ -10,7 +10,7 @@
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
 | **Platform Version & Releases** | **v2.9.4** (last tag: `v2.9.4`, GH Releases: `7`, next PR: `bump=patch`) | Next develop -> main PR follows .meta/release.json (patch by default; run prepare_release.py --set-version 3.0.0 when ready to cut SemPKM v3.0.0) |
-| **Active Backlog Items** | **8** open · **0** in progress · **102** done | P0: 0, P1: 3, P2: 3, P3: 2 |
+| **Active Backlog Items** | **7** open · **0** in progress · **103** done | P0: 0, P1: 2, P2: 3, P3: 2 |
 | **Tracked Open GitHub Issues** | **0** | Just-in-time issues opened when dispatching unfiled items |
 | **TOUR.md Walkthrough** | **64 / 283** (23%) | 219 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
@@ -27,7 +27,7 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | `backend-rdf` | 🟢 Free | backend/app/services/validation.py, backend/app/models/, models/, importers | 0 | — |
 | `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 0 | — |
 | `workspace-shell` | 🟢 Free | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 0 | — |
-| `views-graph` | 🟢 Free | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 2 | `P1` frontend/static/css/canvas.css · frontend/static/js/canvas/ · backend/app/templates/browser/canvas_page.html: Spatial Canvas UX/UI Polish Wave: split overflowing toolba |
+| `views-graph` | 🟢 Free | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 1 | — |
 | `research-pkm` | 🟢 Free | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 0 | — |
 | `vfs-sync` | 🟢 Free | backend/app/vfs/ | 0 | — |
 | `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 1 | `P1` backend/app/templates/browser/agent_studio.html · backend/app/templates/browser/event_log.html · backend/app/views/router.py · backend/app/templates/components/_sidebar.html: Polish Agent Studio UX & Overall Workspace UI: replace raw |
@@ -41,13 +41,12 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 
 _No active items._
 
-### P1 — High-ROI UX, Research Workflow & QA Pass (3)
+### P1 — High-ROI UX, Research Workflow & QA Pass (2)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
 | ⚪ Open | `backend/app/templates/browser/agent_studio.html · backend/app/templates/browser/event_log.html · backend/app/views/router.py · backend/app/templates/components/_sidebar.html` | `agents-ai` | **Polish Agent Studio UX & Overall Workspace UI: replace raw Python dict dumps/URNs, center Agent Studio & add sidebar nav, render PROV-O delegation in Event Log, fix camelCase table headers & Explorer/SHACL polish** | Implement in an isolated agent/agents-ux-polish worktree, verify with pytest + Playwright E2E, then retake agents-1..5 |
 | ⚪ Open | `TOUR Pre-flight, Sec 1–33` | `docs-hygiene` | **Complete interactive walkthrough checks across TOUR.md (including Waves 3–18 features)** | Active next step: run interactive QA walkthrough in dedicated TOUR session & commit findings |
-| ⚪ Open | `frontend/static/css/canvas.css · frontend/static/js/canvas/ · backend/app/templates/browser/canvas_page.html` | `views-graph` | **Spatial Canvas UX/UI Polish Wave: split overflowing toolbar, fix card title truncation, Kanban headers, flipped SHACL properties, Promote clipping, human edge/Linearize labels & Timeline replay** | Implement in isolated worktree agent/spatial-canvas-ux-polish, verify with pytest + Playwright E2E, then retake Devon & Elena walkthroughs |
 
 ### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (3)
 
@@ -64,7 +63,7 @@ _No active items._
 | ⏸ Deferred | `backend/app/federation/ · docs/guide/50-federation.md` | `cloud-readiness` | **Outbound-only 'Cloud Companion' federation pairing for private behind-NAT local SemPKM instances (split-privacy hybrid mode)** | Postponed per user direction — revisit when pairing private behind-NAT local instances with SemPKMCloud |
 | ⏸ Deferred | `reports/Memory palace mode design research.md` | `views-graph` | **2D Memory Palace Mode (models/palace/ + apps/palace/ furnished rooms, locus pinning & recall walks)** | Deferred (lowest priority — revisit after core roadmap) |
 
-### Completed Since Transition (102)
+### Completed Since Transition (103)
 
 - ✅ [GH #68](https://github.com/MetaCoding-io/SemPKM/issues/68) — Setup wizard refuses instance configuration on every fresh install
 - ✅ [GH #69](https://github.com/MetaCoding-io/SemPKM/issues/69) — Basic PKM starter auto-installs seed data before setup wizard runs
@@ -168,6 +167,7 @@ _No active items._
 - ✅ [GH #131 · backend/Dockerfile · backend/app/apps/manager.py](https://github.com/MetaCoding-io/SemPKM/issues/131) — Deduplicate per-app uv venv disk footprint (~78 MB -> <2 MB/app) via pre-installed SDK & --system-site-packages
 - ✅ [GH #133 · backend/app/middleware/timing.py · backend/app/templates/admin/performance.html](https://github.com/MetaCoding-io/SemPKM/issues/133) — Expose cgroup-v2 & ZFS-quota-aware CPU, Memory, and Disk gauges in Admin Performance Dashboard (+ optional CLOUD_UPGRADE_URL CTA)
 - ✅ [GH #134 · backend/app/auth/router.py · backend/app/auth/models.py · backend/app/config.py](https://github.com/MetaCoding-io/SemPKM/issues/134) — Opt-in Ed25519 Cloud SSO launch endpoint (/api/auth/cloud-sso) + user-controlled 'Disable Cloud SSO' Zero-Peek toggle
+- ✅ `frontend/static/css/canvas.css · frontend/static/js/canvas/ · backend/app/templates/browser/canvas_page.html` — Spatial Canvas UX/UI Polish Wave: split overflowing toolbar, fix card title truncation, Kanban headers, flipped SHACL properties, Promote clipping, human edge/Linearize labels & Timeline replay
 
 ## TOUR.md Walkthrough Coverage
 

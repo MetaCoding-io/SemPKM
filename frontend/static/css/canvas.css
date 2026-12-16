@@ -4598,20 +4598,47 @@ html[data-theme="dark"] .spatial-node-ai-convo.has-node-color {
 .spatial-context-color-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
   padding: 6px 10px;
 }
 
 .spatial-context-color-dot {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  padding: 0;
+  margin: 0;
+  flex-shrink: 0;
   border-radius: var(--radius-pill);
   border: 1px solid var(--color-border-strong);
+  background: var(--color-surface-recessed);
   cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
+
+.spatial-context-color-dot[data-ctx-color=""] {
+  background: linear-gradient(
+    135deg,
+    var(--color-surface-recessed) 44%,
+    var(--color-text-muted) 45%,
+    var(--color-text-muted) 55%,
+    var(--color-surface-recessed) 56%
+  );
+}
+.spatial-context-color-dot[data-ctx-color="1"] { background: var(--_color-red-500); border-color: var(--_color-red-500); }
+.spatial-context-color-dot[data-ctx-color="2"] { background: var(--_color-orange-600); border-color: var(--_color-orange-600); }
+.spatial-context-color-dot[data-ctx-color="3"] { background: var(--_color-amber-500); border-color: var(--_color-amber-500); }
+.spatial-context-color-dot[data-ctx-color="4"] { background: var(--_color-green-500); border-color: var(--_color-green-500); }
+.spatial-context-color-dot[data-ctx-color="5"] { background: var(--color-accent); border-color: var(--color-accent); }
+.spatial-context-color-dot[data-ctx-color="6"] { background: var(--_color-violet-500); border-color: var(--_color-violet-500); }
 
 .spatial-context-color-dot:hover {
   transform: scale(1.15);
+}
+
+.spatial-context-color-dot.is-active {
+  box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-text);
 }
 
 .spatial-popover-item.is-danger {
