@@ -13,6 +13,7 @@ Provides:
 """
 
 from dataclasses import asdict
+import html
 import logging
 from urllib.parse import quote
 import uuid
@@ -215,11 +216,19 @@ async def render_step(
     config = step.get("config", {})
 
     if step_type == "view":
-        spec_iri = config.get("spec_iri", "")
-        renderer = config.get("renderer_type", "table")
+        spec_iri = (config.get("spec_iri") or "").strip()
+        renderer = (config.get("renderer_type") or "table").strip() or "table"
         if not spec_iri:
-            return HTMLResponse('<div class="workflow-step-error">No view spec configured for this step.</div>')
-        view_url = f"/browser/views/{quote(renderer, safe='')}/{quote(spec_iri, safe='')}"
+            view_url = f"/browser/views/generic/{quote(renderer, safe='')}"
+        elif spec_iri.startswith("generic:"):
+            parts = spec_iri.split(":", 2)
+            gen_renderer = parts[1] if len(parts) > 1 and parts[1] else renderer
+            gen_type = parts[2] if len(parts) > 2 else ""
+            view_url = f"/browser/views/generic/{quote(gen_renderer, safe='')}"
+            if gen_type:
+                view_url += f"?type={quote(gen_type, safe='')}"
+        else:
+            view_url = f"/browser/views/{quote(renderer, safe='')}/{quote(spec_iri, safe='')}"
         return HTMLResponse(
             f'<div class="workflow-step workflow-step-view"'
             f' hx-get="{view_url}" hx-trigger="load" hx-swap="innerHTML">'
@@ -251,9 +260,44 @@ async def render_step(
         )
 
     elif step_type == "form":
-        target_class = config.get("target_class", "")
+        target_class = (config.get("target_class") or "").strip()
         if not target_class:
-            return HTMLResponse('<div class="workflow-step-error">No target class configured for this step.</div>')
+            # No pre-selected target class: show an inline type picker so users
+            # can pick any installed type and fill its create form right inside this step.
+            shapes_service = getattr(request.app.state, "shapes_service", None)
+            available_types: list[dict] = []
+            if shapes_service is not None:
+                try:
+                    from app.browser._helpers import get_hidden_types
+                    available_types = await shapes_service.get_types(
+                        exclude_iris=get_hidden_types()
+                    )
+                except Exception:
+                    logger.debug("workflow render_step: failed loading types for inline picker", exc_info=True)
+            if not available_types:
+                return HTMLResponse(
+                    '<div class="workflow-step-error">No object types are available. Install a Mental Model in Admin &rarr; Mental Models to create items.</div>'
+                )
+            cards_html = []
+            for t in available_types:
+                t_iri = t.get("iri", "")
+                t_label = html.escape(t.get("label") or t_iri)
+                if not t_iri:
+                    continue
+                create_url = f"/browser/objects/new?type={quote(t_iri, safe='')}"
+                cards_html.append(
+                    f'<button type="button" class="workflow-type-option"'
+                    f' hx-get="{create_url}" hx-target="closest .workflow-step-form" hx-swap="innerHTML">'
+                    f'{t_label}</button>'
+                )
+            return HTMLResponse(
+                '<div class="workflow-step workflow-step-form">'
+                '<div class="workflow-type-picker">'
+                '<h3>Choose a type to create</h3>'
+                '<p class="workflow-type-picker-hint">Select an object type below to open its creation form in this step.</p>'
+                f'<div class="workflow-type-picker-grid">{"".join(cards_html)}</div>'
+                '</div></div>'
+            )
         form_url = f"/browser/objects/new?type={quote(target_class, safe='')}"
         return HTMLResponse(
             f'<div class="workflow-step workflow-step-form"'

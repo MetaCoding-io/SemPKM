@@ -2267,6 +2267,254 @@ class ModelService:
             "shapes": shapes,
             "prefixes": prefixes,
             "subclass_edges": subclass_edges,
+            "is_installed": True,
+        }
+
+    def get_available_model_detail(self, model_id: str) -> dict | None:
+        """Build model detail directly from an on-disk uninstalled model archive.
+
+        Returns the exact same structure as ``get_model_detail`` (plus
+        ``is_installed: False`` and ``model_path``) so owners can inspect the
+        full description, types, properties, SHACL shapes, views, relationships
+        diagram, and documentation of bundled or downloaded models before
+        installing them.
+        """
+        from rdflib.namespace import OWL
+
+        model_dir = self._resolve_model_dir(model_id)
+        if model_dir is None:
+            return None
+        try:
+            manifest = parse_manifest(model_dir)
+            archive = load_archive(model_dir, manifest)
+        except Exception:
+            logger.warning(
+                "Could not load archive preview for model '%s' from %s",
+                model_id,
+                model_dir,
+                exc_info=True,
+            )
+            return None
+
+        namespace = manifest.namespace or ""
+
+        def _local(iri: str) -> str:
+            if namespace and iri.startswith(namespace):
+                return iri[len(namespace):]
+            if "#" in iri:
+                return iri.rsplit("#", 1)[-1]
+            return iri.rsplit("/", 1)[-1]
+
+        def _short(iri: str) -> str:
+            if not iri:
+                return ""
+            for prefix_uri, prefix_name in [
+                (namespace, ""),
+                ("http://www.w3.org/2001/XMLSchema#", "xsd:"),
+                ("http://www.w3.org/2002/07/owl#", "owl:"),
+                ("http://www.w3.org/2000/01/rdf-schema#", "rdfs:"),
+                ("http://purl.org/dc/terms/", "dcterms:"),
+                ("https://schema.org/", "schema:"),
+                ("http://xmlns.com/foaf/0.1/", "foaf:"),
+                ("http://www.w3.org/2004/02/skos/core#", "skos:"),
+            ]:
+                if prefix_uri and iri.startswith(prefix_uri):
+                    return prefix_name + iri[len(prefix_uri):]
+            return iri.rsplit("/", 1)[-1].rsplit("#", 1)[-1]
+
+        ont = archive.ontology
+        # 1. OWL Classes
+        types: list[dict] = []
+        seen_classes: set[str] = set()
+        for cls in ont.subjects(RDF.type, OWL.Class):
+            if isinstance(cls, BNode):
+                continue
+            cls_iri = str(cls)
+            if cls_iri in seen_classes:
+                continue
+            label = ont.value(cls, RDFS.label)
+            if label is None:
+                continue
+            seen_classes.add(cls_iri)
+            comment = ont.value(cls, RDFS.comment)
+            types.append({
+                "iri": cls_iri,
+                "local_name": cls_iri.replace(namespace, "") if namespace else cls_iri,
+                "label": str(label),
+                "comment": str(comment) if comment is not None else "",
+            })
+        types.sort(key=lambda t: t["label"].lower())
+
+        # 2. Subclass edges
+        subclass_edges: list[dict] = []
+        for child, parent in ont.subject_objects(RDFS.subClassOf):
+            if isinstance(child, BNode) or isinstance(parent, BNode):
+                continue
+            child_label = ont.value(child, RDFS.label)
+            if child_label is None:
+                continue
+            parent_iri = str(parent)
+            parent_label = ont.value(parent, RDFS.label)
+            child_iri = str(child)
+            subclass_edges.append({
+                "child_iri": child_iri,
+                "child_local": _local(child_iri),
+                "child_label": str(child_label),
+                "parent_iri": parent_iri,
+                "parent_local": _local(parent_iri),
+                "parent_label": str(parent_label) if parent_label is not None else _local(parent_iri),
+                "parent_external": not (namespace and parent_iri.startswith(namespace)),
+            })
+        subclass_edges.sort(key=lambda e: e["child_label"].lower())
+
+        # 3. OWL Properties
+        properties: list[dict] = []
+        for prop_rdf_type, kind_label in (
+            (OWL.DatatypeProperty, "Datatype"),
+            (OWL.ObjectProperty, "Object"),
+        ):
+            for prop in ont.subjects(RDF.type, prop_rdf_type):
+                if isinstance(prop, BNode):
+                    continue
+                label = ont.value(prop, RDFS.label)
+                if label is None:
+                    continue
+                comment = ont.value(prop, RDFS.comment)
+                domain = ont.value(prop, RDFS.domain)
+                rng = ont.value(prop, RDFS.range)
+                inverse = ont.value(prop, OWL.inverseOf)
+                properties.append({
+                    "iri": str(prop),
+                    "label": str(label),
+                    "comment": str(comment) if comment is not None else "",
+                    "prop_type": kind_label,
+                    "domain": _short(str(domain)) if domain is not None and not isinstance(domain, BNode) else "",
+                    "range": _short(str(rng)) if rng is not None and not isinstance(rng, BNode) else "",
+                    "inverse": _short(str(inverse)) if inverse is not None and not isinstance(inverse, BNode) else "",
+                })
+        properties.sort(key=lambda p: (p["prop_type"], p["label"].lower()))
+
+        # 4. Views
+        views_g = archive.views
+        view_spec_cls = URIRef("urn:sempkm:vocab:ViewSpec")
+        target_cls_pred = URIRef("urn:sempkm:vocab:targetClass")
+        renderer_pred = URIRef("urn:sempkm:vocab:rendererType")
+        columns_pred = URIRef("urn:sempkm:vocab:columns")
+        sort_pred = URIRef("urn:sempkm:vocab:sortDefault")
+        views: list[dict] = []
+        for v in views_g.subjects(RDF.type, view_spec_cls):
+            label = views_g.value(v, RDFS.label)
+            if label is None:
+                continue
+            tc = views_g.value(v, target_cls_pred)
+            rnd = views_g.value(v, renderer_pred)
+            cols = views_g.value(v, columns_pred)
+            srt = views_g.value(v, sort_pred)
+            views.append({
+                "iri": str(v),
+                "label": str(label),
+                "target_class": str(tc).rsplit(":", 1)[-1] if tc is not None else "",
+                "renderer": str(rnd) if rnd is not None else "",
+                "columns": str(cols) if cols is not None else "",
+                "sort_default": str(srt) if srt is not None else "",
+            })
+        views.sort(key=lambda v: (v["target_class"].lower(), v["renderer"].lower()))
+
+        # 5. SHACL Shapes
+        sh_ns = "http://www.w3.org/ns/shacl#"
+        sh_node_shape = URIRef(sh_ns + "NodeShape")
+        sh_target_class = URIRef(sh_ns + "targetClass")
+        sh_property = URIRef(sh_ns + "property")
+        sh_name = URIRef(sh_ns + "name")
+        sh_path = URIRef(sh_ns + "path")
+        sh_datatype = URIRef(sh_ns + "datatype")
+        sh_class = URIRef(sh_ns + "class")
+        sh_min_count = URIRef(sh_ns + "minCount")
+        sh_max_count = URIRef(sh_ns + "maxCount")
+        sh_order = URIRef(sh_ns + "order")
+        sh_group = URIRef(sh_ns + "group")
+
+        shapes_g = archive.shapes
+        shapes: list[dict] = []
+        for shape in shapes_g.subjects(RDF.type, sh_node_shape):
+            label = shapes_g.value(shape, RDFS.label)
+            if label is None:
+                continue
+            target = shapes_g.value(shape, sh_target_class)
+            target_str = str(target) if target is not None else ""
+            target_short = target_str.replace(namespace, "") if namespace and target_str else target_str
+
+            prop_rows: list[tuple[float, dict]] = []
+            for prop_node in shapes_g.objects(shape, sh_property):
+                p_name = shapes_g.value(prop_node, sh_name)
+                if p_name is None:
+                    continue
+                p_path = shapes_g.value(prop_node, sh_path)
+                p_dt = shapes_g.value(prop_node, sh_datatype)
+                p_cls = shapes_g.value(prop_node, sh_class)
+                p_min = shapes_g.value(prop_node, sh_min_count)
+                p_max = shapes_g.value(prop_node, sh_max_count)
+                p_order = shapes_g.value(prop_node, sh_order)
+                p_group = shapes_g.value(prop_node, sh_group)
+                p_group_label = shapes_g.value(p_group, RDFS.label) if p_group is not None else None
+
+                min_c = str(p_min) if p_min is not None else ""
+                max_c = str(p_max) if p_max is not None else ""
+                cardinality = ""
+                if min_c and max_c:
+                    cardinality = f"{min_c}..{max_c}"
+                elif min_c:
+                    cardinality = f"{min_c}..*"
+                elif max_c:
+                    cardinality = f"0..{max_c}"
+
+                dt_str = str(p_dt) if p_dt is not None else ""
+                cls_str = str(p_cls) if p_cls is not None else ""
+                try:
+                    order_val = float(str(p_order)) if p_order is not None else 9999.0
+                except ValueError:
+                    order_val = 9999.0
+
+                prop_rows.append((
+                    order_val,
+                    {
+                        "name": str(p_name),
+                        "path": _short(str(p_path)) if p_path is not None else "",
+                        "type": _short(dt_str) if dt_str else (_short(cls_str) + " (ref)" if cls_str else ""),
+                        "cardinality": cardinality,
+                        "group": str(p_group_label) if p_group_label is not None else "",
+                        "required": min_c == "1",
+                    },
+                ))
+            prop_rows.sort(key=lambda item: (item[0], item[1]["name"].lower()))
+            props = [item[1] for item in prop_rows]
+            shapes.append({
+                "label": str(label),
+                "target_class": target_short,
+                "target_class_iri": target_str,
+                "property_count": len(props),
+                "properties": props,
+            })
+        shapes.sort(key=lambda s: s["label"].lower())
+
+        model_info = InstalledModel(
+            model_id=manifest.modelId,
+            version=manifest.version,
+            name=manifest.name,
+            description=manifest.description,
+            namespace=namespace,
+            installed_at="",
+        )
+        return {
+            "info": model_info,
+            "types": types,
+            "properties": properties,
+            "views": views,
+            "shapes": shapes,
+            "prefixes": dict(manifest.prefixes or {}),
+            "subclass_edges": subclass_edges,
+            "is_installed": False,
+            "model_path": str(model_dir),
         }
 
     async def _query_types(self, ontology_graph: str, namespace: str) -> list[dict]:

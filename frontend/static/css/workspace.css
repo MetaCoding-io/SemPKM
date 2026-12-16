@@ -8388,6 +8388,47 @@ tr:hover .rbox-edit-btn {
     color: var(--color-warning);
 }
 
+.workflow-type-picker {
+    padding: 20px 24px;
+    max-width: 720px;
+}
+
+.workflow-type-picker h3 {
+    margin: 0 0 6px;
+    font-size: 1rem;
+    color: var(--color-text);
+}
+
+.workflow-type-picker-hint {
+    margin: 0 0 14px;
+    font-size: 0.85rem;
+    color: var(--color-text-muted);
+}
+
+.workflow-type-picker-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.workflow-type-option {
+    padding: 8px 14px;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background: var(--color-surface-recessed);
+    color: var(--color-text);
+    font-size: 0.85rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.workflow-type-option:hover {
+    background: var(--color-surface-hover);
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+}
+
 .workflow-nav {
     display: flex;
     align-items: center;

@@ -12,6 +12,8 @@
 <script src="{{ 'graph-3d.js' | asset_url }}"></script>
 {% elif embed_kind == 'kanban' %}
 <script src="{{ 'kanban.js' | asset_url }}"></script>
+{% elif embed_kind == 'map' %}
+<link rel="stylesheet" href="{{ 'leaflet.css' | asset_url }}">
 {% elif embed_kind == 'tree' %}
 <link rel="stylesheet" href="{{ 'tree-view.css' | asset_url }}">
 <script src="{{ 'tree-view.js' | asset_url }}"></script>
