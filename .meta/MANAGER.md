@@ -9,10 +9,10 @@
 | Metric | Value | Notes |
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
-| **Platform Version & Releases** | **v2.9.5** (last tag: `v2.9.3`, GH Releases: `6`, next PR: `bump=patch`) | Next develop -> main PR follows .meta/release.json (patch by default; run prepare_release.py --set-version 3.0.0 when ready to cut SemPKM v3.0.0) |
+| **Platform Version & Releases** | **v2.9.4** (last tag: `v2.9.4`, GH Releases: `7`, next PR: `bump=patch`) | Next develop -> main PR follows .meta/release.json (patch by default; run prepare_release.py --set-version 3.0.0 when ready to cut SemPKM v3.0.0) |
 | **Active Backlog Items** | **3** open · **0** in progress · **102** done | P0: 0, P1: 1, P2: 0, P3: 2 |
 | **Tracked Open GitHub Issues** | **0** | Just-in-time issues opened when dispatching unfiled items |
-| **TOUR.md Walkthrough** | **60 / 204** (29%) | 144 unchecked across remaining sections |
+| **TOUR.md Walkthrough** | **64 / 281** (23%) | 217 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
 | **Last Synced** | `2026-12-15` | Integration: `develop` · Prod: `main` |
 
@@ -31,7 +31,7 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | `research-pkm` | 🟢 Free | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 0 | — |
 | `vfs-sync` | 🟢 Free | backend/app/vfs/ | 0 | — |
 | `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 0 | — |
-| `docs-hygiene` | 🟢 Free | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 1 | `P1` TOUR Pre-flight, Sec 1–23: Complete interactive walkthrough checks across TOUR.md (in |
+| `docs-hygiene` | 🟢 Free | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 1 | `P1` TOUR Pre-flight, Sec 1–33: Complete interactive walkthrough checks across TOUR.md (in |
 | `beta-community` | 🟢 Free | Beta doc annotations feedback loop, user onboarding/research, .marketing/ discovery & community | 0 | — |
 | `cloud-readiness` | 🟢 Free | Dockerfile.cloud / packaging, GHCR image publishing, AppManager path sandbox & venv dedup, Cloud SSO & idle SSE hooks | 1 | — |
 
@@ -45,7 +45,7 @@ _No active items._
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
-| ⚪ Open | `TOUR Pre-flight, Sec 1–23` | `docs-hygiene` | **Complete interactive walkthrough checks across TOUR.md (including Waves 3–11 features)** | Active next step: run interactive QA walkthrough in dedicated TOUR session & commit findings |
+| ⚪ Open | `TOUR Pre-flight, Sec 1–33` | `docs-hygiene` | **Complete interactive walkthrough checks across TOUR.md (including Waves 3–18 features)** | Active next step: run interactive QA walkthrough in dedicated TOUR session & commit findings |
 
 ### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (0)
 
@@ -168,8 +168,8 @@ _No active items._
 | Section | Done | Open | Progress |
 |---|---:|---:|---:|
 | Pre-flight | 0 | 4 | 0% |
-| 1. Mental Model Management | 8 | 5 | 62% |
-| 2. Object CRUD | 13 | 5 | 72% |
+| 1. Mental Model Management | 11 | 2 | 85% |
+| 2. Object CRUD | 14 | 4 | 78% |
 | 3. Workspace & Navigation | 14 | 8 | 64% |
 | 4. Views & Data Browsing | 11 | 6 | 65% |
 | 5. Business Planning Renderers | 5 | 3 | 62% |
@@ -191,6 +191,16 @@ _No active items._
 | 21. General UI Quality | 0 | 7 | 0% |
 | 22. Research Workflow & Academic Reading | 0 | 4 | 0% |
 | 23. MCP Server & Semantic Agents Governance | 0 | 3 | 0% |
+| 24. Workspace UI Tightening, Capture Inbox & Slash Commands (Wave 12) | 0 | 10 | 0% |
+| 25. Spatial Canvas v3.0 — Craft, Freeform Vocabulary & Embeds (Waves 12–14, v2.9.1–v2.9.4) | 0 | 14 | 0% |
+| 26. Spatial Canvas v3.0 — Semantic Lens, Formalize, Trails & Narrow AI (Waves 15–17) | 0 | 9 | 0% |
+| 27. Self-Adapting UI — Copilot Views, Honest Fallback, Digests & Routine Mining (Waves 12–16) | 0 | 7 | 0% |
+| 28. Holonic Parameterized Views, Workspace Lenses & Model Personas (Wave 14) | 0 | 5 | 0% |
+| 29. Hybrid Vector + SPARQL GraphRAG, AI Slash Commands & Proactive Gardening (Wave 15) | 0 | 4 | 0% |
+| 30. Semantic Agents Epic A Runtime, Approvals & Agent Studio (Waves 11 & 17) | 0 | 7 | 0% |
+| 31. VFS Write-Through v3, Blobs & Rename Propagation (Wave 17) | 0 | 5 | 0% |
+| 32. Academic Workspace v3, Domain Models & Model Web Components (Waves 17–18) | 0 | 7 | 0% |
+| 33. Cloud Readiness, Security Hardening, Beta Feedback & Patch Verification (Waves 13, 18, v2.9.3–v2.9.4) | 0 | 9 | 0% |
 
 ## Unmerged Remote Branches
 

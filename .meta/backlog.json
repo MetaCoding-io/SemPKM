@@ -6,9 +6,9 @@
   "production_branch": "main",
   "last_synced": "2026-12-15",
   "release": {
-    "current_version": "2.9.5",
-    "last_git_tag": "v2.9.3",
-    "github_releases_published": 6,
+    "current_version": "2.9.4",
+    "last_git_tag": "v2.9.4",
+    "github_releases_published": 7,
     "next_release_action": "Next develop -> main PR follows .meta/release.json (patch by default; run prepare_release.py --set-version 3.0.0 when ready to cut SemPKM v3.0.0)"
   },
   "lanes": {
@@ -277,13 +277,13 @@
       "priority": "P1",
       "status": "open",
       "source": "TOUR.md",
-      "ref": "TOUR Pre-flight, Sec 1–23",
+      "ref": "TOUR Pre-flight, Sec 1–33",
       "gh_issue": null,
       "area": "Setup / Infra",
       "lane": "docs-hygiene",
       "branch": null,
-      "title": "Complete interactive walkthrough checks across TOUR.md (including Waves 3–11 features)",
-      "note": "Expanded 24-section TOUR.md walkthrough covering remaining core sections (SPARQL, Search, Lint, VFS, Importers, Apps, Sync, Copilot, Auth, Federation, Dashboards, Inference, Event Log, Docs, UI Quality) plus newly added Waves 3–11 checks (Click-to-Edit, PKM Part 2, Zettel Tree Ph1–2, Spatial Canvas 2.1, Research Workflow & Hypothes.is, Block Forms, SPARQL-RL, MCP & Agents Phase 0). Deferred for interactive QA session with user.",
+      "title": "Complete interactive walkthrough checks across TOUR.md (including Waves 3–18 features)",
+      "note": "Expanded 34-section TOUR.md walkthrough covering core sections (1–21), Waves 3–11 features (Sec 22–23 + inline updates), and full Waves 12–18 & v2.9.1–v2.9.4 QA checklists (Sec 24–33: UI Tightening & Capture Inbox/Slash T1, Spatial Canvas v3.0 Pillars A–F, Self-Adapting UI Phases 0–2, Holonic Lenses & Model Personas, Hybrid GraphRAG & Slash T2, Semantic Agents Runtime & Studio, VFS Write-Through v3, Academic v3 / Domain Models / Web Components, Cloud Readiness & Beta Feedback Loop). Active interactive QA gate before v3.0.0.",
       "next_action": "Active next step: run interactive QA walkthrough in dedicated TOUR session & commit findings"
     },
     {
@@ -1538,22 +1538,22 @@
   "research_docs": [
     {
       "path": "docs/research/spatial-canvas-ng.md",
-      "status": "Direction (PR #123)",
+      "status": "Shipped (v3.0-0..5 · GH #136, #140, #144, #149, #152)",
       "takeaway": "Six-pillar Spatial Canvas v3.0 roadmap (v3.0-0 Hardening 7 bugs -> v3.0-1 Craft -> v3.0-2 Vocabulary -> v3.0-3 Semantic Lens -> v3.0-4 Trails/Structure Lens -> v3.0-5 Sources/Narrow AI/Ink)."
     },
     {
       "path": "docs/research/self-adapting-interfaces-research.md",
-      "status": "Research (PR #124)",
+      "status": "Shipped (Phases 0–2 · GH #135, #139)",
       "takeaway": "HCI evidence + SemanticSeams/SemPKM thesis ('AI emits model, never markup'); defines Spec Oracle, Provenance/History/Everything, View Telemetry & Model-Edit Benchmark."
     },
     {
       "path": "docs/research/adaptive-interface-mockups.html",
-      "status": "Mockups (PR #124)",
+      "status": "Shipped (Storyboards #1–#6 · GH #135, #139)",
       "takeaway": "Six click-through concept storyboards (#1 Suggestion strip, #2 Ask/approve/keep, #3 SemanticSeams screen patch, #4 Sunday digest, #5 Routine->workflow, #6 Honest fallback)."
     },
     {
       "path": "docs/research/holons-comparison.md",
-      "status": "Research",
+      "status": "Shipped (GH #141)",
       "takeaway": "3-stage Holonic Workspace Lens architecture (?focus/?lens ViewSpecs, stackable Workspace Lens breadcrumb, Persona/federated lenses)."
     },
     {
@@ -1563,12 +1563,12 @@
     },
     {
       "path": "docs/research/pkm-community-gap-analysis-2026.md",
-      "status": "Research",
+      "status": "Shipped (GH #129, #138)",
       "takeaway": "Highlights Hybrid Vector+SPARQL GraphRAG, CodeMirror '/' slash commands, proactive gardening suggestions, spaced repetition & Digital Garden publishing."
     },
     {
       "path": ".gsd/research/VFS-WRITE-THROUGH-DESIGN.md",
-      "status": "Designed (Slice 2 Shipped)",
+      "status": "Shipped (VFS v3 · GH #19, #23, #118, #146)",
       "takeaway": "Multi-subtree MountSpec, WebDAV PUT-create/DELETE/MKCOL/MOVE/LOCK, /data/blobs/ binary store + bpkm:File promotion, and title-rename wikilink propagation."
     },
     {
@@ -1578,7 +1578,7 @@
     },
     {
       "path": ".gsd/design/WORKSPACE-UI-POLISH-AND-PKM-GAPS.md",
-      "status": "14/25 UI + 9/14 PKM Shipped",
+      "status": "Shipped (Parts 1 & 2 · GH #80–#137)",
       "takeaway": "Remaining 11 Part 1 polish stragglers + Part 2 Capture Inbox & '/' slash commands queued for Wave 12 ui-tightening-pass and pkm-inbox-and-slash-t1."
     },
     {
@@ -1588,7 +1588,7 @@
     },
     {
       "path": ".gsd/design/SEMANTIC-AGENTS-EPIC-REVIEW.md",
-      "status": "Phases 0.1-0.4 Shipped",
+      "status": "Shipped (Phase 0 + Epic A Runtime · GH #112–#116, #145)",
       "takeaway": "Outbox (#112), idempotency (#113), grants (#114) & PROV-O (#115) shipped; Phase 0.5 (#116) & Epic A BT runtime/Shadow Mode remain."
     },
     {
@@ -1603,7 +1603,7 @@
     },
     {
       "path": "docs/research/academic-workspace.md",
-      "status": "Research",
+      "status": "Shipped (v2 & v3 · GH #98, #121, #150)",
       "takeaway": "3-pane Academic Workspace (Read/Think/Organize/Plan/Publish) with PDF reader & Argument Map — informs Research Workflow v2."
     },
     {
@@ -1618,7 +1618,7 @@
     },
     {
       "path": "docs/research/web-components-for-mental-models.md",
-      "status": "Research",
+      "status": "Shipped (GH #151)",
       "takeaway": "Future plugin architecture for custom Mental Model UI renderers."
     },
     {
@@ -1628,12 +1628,12 @@
     },
     {
       "path": "docs/research/personal-finance-research-plan.md",
-      "status": "Research",
+      "status": "Shipped (GH #150 · models/personal-finance/)",
       "takeaway": "5-phase GIST/REA Personal Finance Mental Model + Sankey/Waterfall/CSV & debt payoff plan."
     },
     {
       "path": "docs/research/notebook-sync-and-channels.md",
-      "status": "Research",
+      "status": "Shipped (GH #150 · models/notebook-sync/)",
       "takeaway": "Cross-channel provenance + Bullet Journal paper-snapshot VLM sync & Digital Twin page drift overlay."
     },
     {
@@ -1643,8 +1643,18 @@
     },
     {
       "path": ".marketing/README.md",
-      "status": "Active Research",
+      "status": "Active (Beta Cohort Loop · GH #147)",
       "takeaway": "PKM complaint corpus, jobs-pains-gains positioning, customer discovery interview kit & beta recruiting page (docs/research/structured-pkm/index.html)."
+    },
+    {
+      "path": "docs/research/personal-finance-ontologies.md",
+      "status": "Shipped (GH #150 · models/personal-finance/)",
+      "takeaway": "Ontology foundation for the bundled personal-finance Mental Model."
+    },
+    {
+      "path": "docs/research/virtual-filesystem.md",
+      "status": "Shipped (M011 + GH #19, #23, #118, #146)",
+      "takeaway": "Core VFS architecture realized through WebDAV mount strategies, ZIP export, and VFS Write-Through v3."
     }
   ],
   "completed_milestones": [
