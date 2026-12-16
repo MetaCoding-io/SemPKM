@@ -686,21 +686,19 @@
       });
     }
 
-    var rowsHtml = entries.map(function (item) {
+    var visibleEntries = entries.filter(function (item) {
+      return Number(item && item.matchCount || 0) > 0;
+    });
+    var renderEntries = visibleEntries.length > 0 ? visibleEntries : entries;
+
+    var rowsHtml = renderEntries.map(function (item) {
       var ch = item.channels || {};
       var swatchBg = ch.fill || ch.border || 'var(--color-accent-subtle)';
       var swatchBorder = ch.border || ch.fill || 'var(--color-accent)';
-      var badgeHtml = ch.badge
-        ? '<span class="spatial-legend-badge">' + escapeHtml(ch.badge) + '</span>'
-        : '';
-      var lensTag = item.lensName
-        ? '<span class="spatial-legend-lens">' + escapeHtml(item.lensName) + '</span>'
-        : '';
+      var cleanName = String(item.name || item.ruleId || '').trim();
       return '<div class="spatial-legend-row" data-rule-id="' + escapeHtml(item.ruleId) + '">'
         + '<span class="spatial-legend-swatch" style="background:' + escapeHtml(swatchBg) + ';border-color:' + escapeHtml(swatchBorder) + '"></span>'
-        + '<span class="spatial-legend-name">' + escapeHtml(item.name || item.ruleId) + '</span>'
-        + badgeHtml
-        + lensTag
+        + '<span class="spatial-legend-name">' + escapeHtml(cleanName) + '</span>'
         + '<span class="spatial-legend-count">' + Number(item.matchCount || 0) + '</span>'
         + '</div>';
     }).join('');
@@ -1442,36 +1440,38 @@
           '<div class="spatial-lens-section-head"><span>Style Rules</span></div>',
           '<div class="spatial-rule-list">', rulesRows, '</div>',
         '</div>',
-        '<form class="spatial-lens-rule-form">',
-          '<div class="spatial-lens-section-head"><span>Add Custom Rule</span></div>',
-          '<div class="spatial-lens-form-grid">',
-            '<input type="text" name="ruleName" class="spatial-popover-input" placeholder="Rule name (e.g. High Priority)" required>',
-            '<input type="text" name="lensName" class="spatial-popover-input" placeholder="Lens name (optional)">',
-            '<select name="condKind" class="spatial-popover-select">',
-              '<option value="property_test">Property Test</option>',
-              '<option value="type">Object Type</option>',
-              '<option value="degree">Node Degree</option>',
-              '<option value="frame_membership">Frame Membership</option>',
-              '<option value="shacl_violation">SHACL Violation</option>',
-              '<option value="sparql_ask">SPARQL ASK</option>',
-            '</select>',
-            '<select name="condOp" class="spatial-popover-select">',
-              '<option value="eq">equals (eq)</option>',
-              '<option value="neq">not equals (neq)</option>',
-              '<option value="contains">contains</option>',
-              '<option value="gt">greater than (gt)</option>',
-              '<option value="lt">less than (lt)</option>',
-              '<option value="missing">missing</option>',
-            '</select>',
-            '<input type="text" name="condField" class="spatial-popover-input" placeholder="Property path / Type IRI / Threshold">',
-            '<input type="text" name="condValue" class="spatial-popover-input" placeholder="Value / SPARQL ASK {...}">',
-            '<input type="text" name="chBorder" class="spatial-popover-input" placeholder="Border color (#ef4444)" value="#0f766e">',
-            '<input type="text" name="chBadge" class="spatial-popover-input" placeholder="Badge label (optional)">',
-          '</div>',
-          '<div class="spatial-popover-actions">',
-            '<button type="submit" class="spatial-popover-btn-primary">Add Rule</button>',
-          '</div>',
-        '</form>',
+        '<details class="spatial-lens-advanced">',
+          '<summary class="spatial-lens-advanced-summary">Advanced custom rule</summary>',
+          '<form class="spatial-lens-rule-form">',
+            '<div class="spatial-lens-form-grid">',
+              '<input type="text" name="ruleName" class="spatial-popover-input" placeholder="Rule name (e.g. High Priority)" required>',
+              '<input type="text" name="lensName" class="spatial-popover-input" placeholder="Lens name (optional)">',
+              '<select name="condKind" class="spatial-popover-select">',
+                '<option value="property_test">Property Test</option>',
+                '<option value="type">Object Type</option>',
+                '<option value="degree">Node Degree</option>',
+                '<option value="frame_membership">Frame Membership</option>',
+                '<option value="shacl_violation">SHACL Violation</option>',
+                '<option value="sparql_ask">SPARQL ASK</option>',
+              '</select>',
+              '<select name="condOp" class="spatial-popover-select">',
+                '<option value="eq">equals (eq)</option>',
+                '<option value="neq">not equals (neq)</option>',
+                '<option value="contains">contains</option>',
+                '<option value="gt">greater than (gt)</option>',
+                '<option value="lt">less than (lt)</option>',
+                '<option value="missing">missing</option>',
+              '</select>',
+              '<input type="text" name="condField" class="spatial-popover-input" placeholder="Property path / Type IRI / Threshold">',
+              '<input type="text" name="condValue" class="spatial-popover-input" placeholder="Value / SPARQL ASK {...}">',
+              '<input type="text" name="chBorder" class="spatial-popover-input" placeholder="Border color (#ef4444)" value="#0f766e">',
+              '<input type="text" name="chBadge" class="spatial-popover-input" placeholder="Badge label (optional)">',
+            '</div>',
+            '<div class="spatial-popover-actions">',
+              '<button type="submit" class="spatial-popover-btn-primary">Add Rule</button>',
+            '</div>',
+          '</form>',
+        '</details>',
       ].join('');
 
       var form = bodyEl.querySelector('.spatial-lens-rule-form');
@@ -1896,9 +1896,10 @@
   function ensureLensToolbarControls(state, ctx) {
     if (!state || !state.hostEl || typeof document === 'undefined') return;
     state._lensCtx = ctx;
-    var actionsEl = state.hostEl.querySelector('.canvas-page-actions');
+    var dockUtilEl = state.hostEl.querySelector('[data-role="canvas-dock-utility"]');
+    var actionsEl = dockUtilEl || state.hostEl.querySelector('.canvas-page-actions');
     if (!actionsEl) return;
-    if (actionsEl.querySelector('[data-role="canvas-lens-group"]')) return;
+    if (state.hostEl.querySelector('[data-role="canvas-lens-group"]')) return;
 
     var group = document.createElement('div');
     group.className = 'canvas-toolbar-group';

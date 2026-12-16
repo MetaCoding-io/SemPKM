@@ -735,6 +735,38 @@
             overlayHtml.push('<div class="spatial-frame-parking-strip">Parking Strip (' + parkedCount + ' new)</div>');
           }
           var lMeta = frame._layoutMeta;
+          if (!lMeta && frame.layout && frame.layout !== 'free') {
+            var enclosedForMeta = getEnclosedNodes(state, frame);
+            if (frame.layout === 'kanban') {
+              var gProp = (frame.layoutConfig && frame.layoutConfig.groupByProperty) || 'status';
+              var bOrder = [];
+              var bCounts = Object.create(null);
+              for (var efi = 0; efi < enclosedForMeta.length; efi++) {
+                var enNode = enclosedForMeta[efi];
+                var bVal = 'Unassigned';
+                if (enNode && Array.isArray(enNode.shaclChips)) {
+                  for (var eci = 0; eci < enNode.shaclChips.length; eci++) {
+                    var chp = enNode.shaclChips[eci];
+                    if (chp && (String(chp.label || '').toLowerCase() === String(gProp).toLowerCase() || String(chp.path || '').toLowerCase().indexOf(String(gProp).toLowerCase()) !== -1)) {
+                      if (chp.value != null && String(chp.value).trim()) { bVal = String(chp.value).trim(); break; }
+                    }
+                  }
+                }
+                if (!bCounts[bVal]) { bCounts[bVal] = 0; bOrder.push(bVal); }
+                bCounts[bVal] += 1;
+              }
+              if (bOrder.length === 0) { bOrder.push('To Do'); bCounts['To Do'] = 0; }
+              var rebuiltCols = [];
+              for (var rbi = 0; rbi < bOrder.length; rbi++) {
+                rebuiltCols.push({ label: bOrder[rbi], x: 24 + rbi * 288, width: 276, count: bCounts[bOrder[rbi]] || 0 });
+              }
+              lMeta = { kind: 'kanban', columns: rebuiltCols };
+              frame._layoutMeta = lMeta;
+            } else if (frame.layout === 'table') {
+              lMeta = { kind: 'table', rowCount: enclosedForMeta.length };
+              frame._layoutMeta = lMeta;
+            }
+          }
           if (lMeta && lMeta.kind === 'kanban' && Array.isArray(lMeta.columns)) {
             overlayHtml.push('<div class="spatial-frame-kanban-cols">');
             for (var kci = 0; kci < lMeta.columns.length; kci++) {

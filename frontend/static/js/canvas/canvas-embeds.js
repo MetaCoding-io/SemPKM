@@ -22,7 +22,7 @@
       description: 'Live object, type & edge counts',
       blockConfig: { label: 'Graph Stats Card' },
       width: 300,
-      height: 192,
+      height: 136,
     },
     {
       kind: 'htmx-embed',
@@ -85,6 +85,40 @@
     var label = config.label || 'Live Block';
     var blockType = config.blockType || 'stat-card';
     var blockConfig = Object.assign({ label: label }, config.blockConfig || {});
+    var blockW = Number(config.width || 312);
+    var blockH = Number(config.height || (blockType === 'stat-card' ? 136 : 216));
+
+    // Smart placement: avoid spawning directly on top of existing cards or off-screen
+    var px = snapFn(world.x);
+    var py = snapFn(world.y);
+    if (state.viewport && state.viewport.getBoundingClientRect && deps && deps.viewport && typeof deps.viewport.screenToWorld === 'function') {
+      var vr = state.viewport.getBoundingClientRect();
+      var tl = deps.viewport.screenToWorld(state, vr.left + 28, vr.top + 28);
+      var br = deps.viewport.screenToWorld(state, vr.left + Math.max(200, vr.width - 220), vr.top + Math.max(160, vr.height - 116));
+      var minX = tl.x;
+      var minY = tl.y;
+      var maxX = Math.max(minX, br.x - blockW);
+      var maxY = Math.max(minY, br.y - blockH);
+      px = snapFn(Math.max(minX, Math.min(maxX, px)));
+      py = snapFn(Math.max(minY, Math.min(maxY, py)));
+      var offsets = [[0, 0], [312, 0], [0, 168], [-312, 0], [0, -168], [312, 168], [-312, 168]];
+      for (var oi = 0; oi < offsets.length; oi++) {
+        var cx = snapFn(Math.max(minX, Math.min(maxX, px + offsets[oi][0])));
+        var cy = snapFn(Math.max(minY, Math.min(maxY, py + offsets[oi][1])));
+        var hit = false;
+        for (var ni = 0; ni < state.nodes.length; ni++) {
+          var ex = state.nodes[ni];
+          if (!ex) continue;
+          var ew = Number(ex.width || 260);
+          var eh = Number(ex.height || 130);
+          if (cx < ex.x + ew + 16 && cx + blockW + 16 > ex.x && cy < ex.y + eh + 16 && cy + blockH + 16 > ex.y) {
+            hit = true;
+            break;
+          }
+        }
+        if (!hit) { px = cx; py = cy; break; }
+      }
+    }
 
     state.nodes.push({
       id: config.id || nextHtmxBlockId(),
@@ -92,10 +126,10 @@
       nodeType: 'htmx-embed',
       title: label,
       uri: '',
-      x: snapFn(world.x),
-      y: snapFn(world.y),
-      width: Number(config.width || 312),
-      height: Number(config.height || 216),
+      x: px,
+      y: py,
+      width: blockW,
+      height: blockH,
       markdown: '',
       collapsed: false,
       blockType: blockType,

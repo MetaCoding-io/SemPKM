@@ -1714,12 +1714,46 @@
       });
   }
 
+  function syncSinceLastVisitBanner(state, ctx) {
+    if (!state || !state.viewport || typeof document === 'undefined') return;
+    var banner = state.viewport.querySelector('.spatial-diff-banner');
+    if (!state.sinceLastVisitActive) {
+      if (banner && banner.parentNode) banner.parentNode.removeChild(banner);
+      return;
+    }
+    var diff = state.sinceLastVisitDiff || {};
+    var addedCount = Array.isArray(diff.addedNodeIds) ? diff.addedNodeIds.length : 0;
+    var promotedCount = Array.isArray(diff.promotedNodeIds) ? diff.promotedNodeIds.length : 0;
+    var movedCount = Array.isArray(diff.movedNodes) ? diff.movedNodes.length : 0;
+    var totalChanged = addedCount + promotedCount + movedCount;
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.className = 'spatial-diff-banner';
+      banner.setAttribute('role', 'status');
+      banner.setAttribute('data-role', 'since-last-visit-banner');
+      state.viewport.appendChild(banner);
+      banner.addEventListener('click', function (ev) {
+        if (ev.target && ev.target.closest && ev.target.closest('[data-action="dismiss-since-last-visit"]')) {
+          ev.stopPropagation();
+          toggleSinceLastVisit(state, false, state._formalizeCtx || ctx);
+        }
+      });
+    }
+    var summaryText = totalChanged > 0
+      ? ('Since Last Visit: ' + addedCount + ' new · ' + promotedCount + ' promoted · ' + movedCount + ' moved')
+      : 'Since Last Visit: No changes since last visit';
+    banner.innerHTML = '<span class="spatial-diff-banner-dot"></span>'
+      + '<span class="spatial-diff-banner-text">' + escapeHtml(summaryText) + '</span>'
+      + '<button type="button" class="spatial-diff-banner-dismiss" data-action="dismiss-since-last-visit" aria-label="Dismiss diff highlight">Dismiss</button>';
+  }
+
   function toggleSinceLastVisit(state, enabled, ctx) {
     var next = typeof enabled === 'boolean' ? enabled : !state.sinceLastVisitActive;
     state.sinceLastVisitActive = next;
     syncFormalizeToolbarStates(state);
     if (!next) {
       state.sinceLastVisitDiff = null;
+      syncSinceLastVisitBanner(state, ctx);
       if (ctx && typeof ctx.render === 'function') ctx.render();
       return Promise.resolve(null);
     }
@@ -1728,6 +1762,7 @@
       .catch(function () { return null; })
       .then(function (diff) {
         state.sinceLastVisitDiff = diff;
+        syncSinceLastVisitBanner(state, ctx);
         if (ctx && typeof ctx.render === 'function') ctx.render();
         return diff;
       });
@@ -1787,7 +1822,7 @@
     article.classList.toggle('is-trail-active-stop', isTrailStop);
     article.classList.toggle('is-deep-link-focus', state.deepLinkHighlightId === node.id);
 
-    // Since-Last-Visit diff classes
+    // Since-Last-Visit diff classes & unmistakable NEW / UPDATED badge chips
     var diff = state.sinceLastVisitActive ? state.sinceLastVisitDiff : null;
     var isAdded = !!(diff && Array.isArray(diff.addedNodeIds) && diff.addedNodeIds.indexOf(node.id) !== -1);
     var isPromoted = !!(diff && Array.isArray(diff.promotedNodeIds) && diff.promotedNodeIds.indexOf(node.id) !== -1);
@@ -1795,6 +1830,23 @@
     article.classList.toggle('is-diff-added', isAdded);
     article.classList.toggle('is-diff-moved', isMoved);
     article.classList.toggle('is-diff-promoted', isPromoted);
+
+    var diffChip = article.querySelector ? article.querySelector('.spatial-diff-chip') : null;
+    if (isAdded || isPromoted || isMoved) {
+      var chipLabel = isAdded ? 'NEW' : (isPromoted ? 'UPDATED' : 'MOVED');
+      var chipKind = isAdded ? 'new' : (isPromoted ? 'updated' : 'moved');
+      if (!diffChip && typeof document !== 'undefined') {
+        diffChip = document.createElement('span');
+        diffChip.className = 'spatial-diff-chip';
+        article.appendChild(diffChip);
+      }
+      if (diffChip) {
+        diffChip.textContent = chipLabel;
+        diffChip.setAttribute('data-diff-kind', chipKind);
+      }
+    } else if (diffChip && diffChip.parentNode) {
+      diffChip.parentNode.removeChild(diffChip);
+    }
 
     // Tentative Candidate badge & Confirm Assert button
     var bodyContainer = (article.querySelector && article.querySelector('.card-face-front')) || article;
@@ -2283,9 +2335,10 @@
       syncFormalizeToolbarStates(state);
       return;
     }
-    var actionsEl = state.hostEl.querySelector('.canvas-page-actions');
+    var dockUtilEl = state.hostEl.querySelector('[data-role="canvas-dock-utility"]');
+    var actionsEl = dockUtilEl || state.hostEl.querySelector('.canvas-page-actions');
     if (!actionsEl) return;
-    if (actionsEl.querySelector('[data-role="canvas-formalize-group"]')) return;
+    if (state.hostEl.querySelector('[data-role="canvas-formalize-group"]')) return;
 
     var group = document.createElement('div');
     group.className = 'canvas-toolbar-group';

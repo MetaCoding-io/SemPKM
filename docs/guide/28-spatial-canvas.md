@@ -20,9 +20,14 @@ When a canvas is empty, it displays the hint: *"Drag items from the Explorer or 
 
 ---
 
-## The Toolbar
+## The Toolbar & Floating Dock
 
-The toolbar spans the top of the canvas tab:
+Spatial Canvas separates session/viewport controls from creation and exploration tools so nothing overflows horizontally at desktop widths:
+
+- **Top bar** — Canvas title, relative auto-save pill (`Draft`, `Unsaved`, `Saving…`, `Saved`), **Undo / Redo**, **Zoom** (`-` / `100%` / `+` / **Fit**), **Minimap** toggle, **Session** dropdown, **Save**, **Save as…**, **Export**, and **`⋯` (More)**.
+- **Bottom-center floating dock** — A two-tier frosted dock anchored at the bottom-center of the viewport:
+  - **Primary creation row:** **Draft**, **Sticky**, **AI Convo**, **Shape**, **Arrow**, **Frame**, **Embed**, **Ink**, and the **Macro / Meso / Micro** semantic zoom pill.
+  - **Compact utility row:** **Tidy**, **Arrange**, **Find**, **Outline**, **Shelf**, **Lenses**, **Edges**, **Layout**, **Structure**, **Formalize**, **Trails**, **Snapshots**, **Sources**, **Diagram**, **Clusters**, and **Timeline**.
 
 | Control | Action |
 |---------|--------|
