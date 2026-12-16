@@ -1,0 +1,110 @@
+{
+  "elena-1": [
+    {
+      "t": 0,
+      "text": "9:00 — Sketch Q3 Launch Strategy on a blank Spatial Canvas with zero form fatigue"
+    },
+    {
+      "t": 2.25,
+      "text": "Press Tab to branch child pillars and Enter for siblings — pure keyboard mind-mapping"
+    },
+    {
+      "t": 8.76,
+      "text": "Click Tidy to snap the mind-map tree onto a clean horizontal hierarchy"
+    },
+    {
+      "t": 10.25,
+      "text": "Drop colored Sticky notes for Strengths and Risks right beside the tree"
+    },
+    {
+      "t": 12.04,
+      "text": "Add a Diamond decision gate from Shapes and link it with an untyped Annotation Arrow"
+    }
+  ],
+  "elena-2": [
+    {
+      "t": 0,
+      "text": "10:15 — Real business-planning Objectives and Risks auto-hydrate typed RDF edges"
+    },
+    {
+      "t": 1.54,
+      "text": "Click Expand by Relation to pull linked Key Results onto the board without clutter"
+    },
+    {
+      "t": 5.9,
+      "text": "Press F or click Flip to inspect live SHACL properties and jot a private Margin Note"
+    }
+  ],
+  "elena-3": [
+    {
+      "t": 0,
+      "text": "11:45 — Toggle Structure Lens to detect aligned brainstorm stacks automatically"
+    },
+    {
+      "t": 2.43,
+      "text": "Accept the detected stack to wrap loose stickies into a Smart Frame in one click"
+    },
+    {
+      "t": 5.21,
+      "text": "Promote a brainstorm sticky in place into a live business-planning Objective"
+    },
+    {
+      "t": 14.04,
+      "text": "Select an untyped Annotation Arrow between RDF cards and Upgrade it to a typed RDF edge"
+    }
+  ],
+  "elena-4": [
+    {
+      "t": 0,
+      "text": "13:30 — Toggle the By Status Lens to highlight live progress and generate an Auto-Legend"
+    },
+    {
+      "t": 4.16,
+      "text": "Switch the Q3 Execution Board frame to Kanban layout grouped by live Status"
+    },
+    {
+      "t": 8.04,
+      "text": "Embed a compact live Graph Stats Card right beside the Kanban board"
+    },
+    {
+      "t": 14.36,
+      "text": "Zoom to Macro Clusters to roll up dense cards by type, then return to full detail"
+    }
+  ],
+  "elena-5": [
+    {
+      "t": 0,
+      "text": "15:15 — Toggle opt-in Ink to circle critical launch risks for executive review"
+    },
+    {
+      "t": 3.29,
+      "text": "Save a named Snapshot (\"Exec Review v1\") before adding post-meeting action items"
+    },
+    {
+      "t": 7.2,
+      "text": "Add an executive follow-up card and toggle Highlight Since Last Visit to see what changed"
+    },
+    {
+      "t": 10.8,
+      "text": "Open the Operation-Log Timeline to scrub how the strategy board evolved"
+    }
+  ],
+  "elena-6": [
+    {
+      "t": 0,
+      "text": "16:45 — Click a Trail Badge to launch the Narrative Presentation Player"
+    },
+    {
+      "t": 2.59,
+      "text": "Step through the Q3 Launch Review with Arrow keys — smooth pan and narration"
+    },
+    {
+      "t": 6.14,
+      "text": "Open Formalize -> Linearize to turn the Trail into clean [[Display Label]] Markdown"
+    },
+    {
+      "t": 10.13,
+      "text": "Save the linearized brief as a Draft Note, or export as SVG, PNG, or .canvas"
+    }
+  ]
+}

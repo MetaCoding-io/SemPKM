@@ -1703,19 +1703,73 @@
       });
   }
 
-  function applyTimelineHighlight(state, entry) {
+  function applyTimelineHighlight(state, entry, allEntries, stepIdx) {
     if (!state) return;
-    if (!entry || !Array.isArray(entry.targetIds)) {
+    if (!entry) {
       state._timelineHighlightIds = null;
-    } else {
-      state._timelineHighlightIds = new Set(entry.targetIds.map(String));
+      state._timelineFutureIds = null;
+      if (state.nodeElements && typeof state.nodeElements.forEach === 'function') {
+        state.nodeElements.forEach(function (el) {
+          if (el && el.classList) {
+            el.classList.remove('is-timeline-highlight');
+            el.classList.remove('is-timeline-future');
+          }
+        });
+      }
+      if (state.viewport) {
+        var inkPathsReset = state.viewport.querySelectorAll('.spatial-ink-layer path');
+        for (var ir = 0; ir < inkPathsReset.length; ir++) {
+          inkPathsReset[ir].classList.remove('is-timeline-future-stroke');
+        }
+      }
+      return;
     }
+
+    var activeIds = new Set(Array.isArray(entry.targetIds) ? entry.targetIds.map(String) : []);
+    state._timelineHighlightIds = activeIds;
+
+    // Identify cards whose first recorded appearance in the timeline is strictly AFTER stepIdx
+    var seenUpToStep = new Set();
+    var futureOnlyIds = new Set();
+    if (Array.isArray(allEntries) && typeof stepIdx === 'number') {
+      for (var ei = 0; ei < allEntries.length; ei++) {
+        var eItem = allEntries[ei];
+        var tIds = (eItem && Array.isArray(eItem.targetIds)) ? eItem.targetIds : [];
+        for (var ti = 0; ti < tIds.length; ti++) {
+          var sid = String(tIds[ti]);
+          if (ei <= stepIdx) {
+            seenUpToStep.add(sid);
+          } else if (!seenUpToStep.has(sid)) {
+            futureOnlyIds.add(sid);
+          }
+        }
+      }
+    }
+    state._timelineFutureIds = futureOnlyIds;
+
     if (state.nodeElements && typeof state.nodeElements.forEach === 'function') {
       state.nodeElements.forEach(function (el, nid) {
         if (el && el.classList) {
-          el.classList.toggle('is-timeline-highlight', !!(state._timelineHighlightIds && state._timelineHighlightIds.has(nid)));
+          el.classList.toggle('is-timeline-highlight', activeIds.has(nid));
+          el.classList.toggle('is-timeline-future', futureOnlyIds.has(nid) && !activeIds.has(nid));
         }
       });
+    }
+
+    // Dim/hide ink strokes created after the scrubbed timestamp
+    if (state.viewport && entry.timestamp) {
+      var cutoffMs = Date.parse(String(entry.timestamp));
+      if (!isNaN(cutoffMs)) {
+        var strokes = Array.isArray(state.inkStrokes) ? state.inkStrokes : [];
+        var inkPaths = state.viewport.querySelectorAll('.spatial-ink-layer path');
+        for (var si = 0; si < inkPaths.length; si++) {
+          var strokeObj = strokes[si];
+          var sTs = strokeObj && (strokeObj.createdAt || strokeObj.timestamp);
+          var sMs = sTs ? Date.parse(String(sTs)) : NaN;
+          var isFutureStroke = !isNaN(sMs) && sMs > cutoffMs;
+          inkPaths[si].classList.toggle('is-timeline-future-stroke', isFutureStroke);
+        }
+      }
     }
   }
 
@@ -1742,7 +1796,7 @@
       '</div>',
       '<div class="spatial-timeline-controls">',
         '<label class="spatial-popover-field">',
-          '<span>Filter by Card ("When was this placed, moved, or promoted?")</span>',
+          '<span>Filter by card (when this card was placed, moved, or annotated)</span>',
           '<select class="spatial-popover-select" data-role="timeline-node-filter">', nodeOptions.join(''), '</select>',
         '</label>',
         '<div class="spatial-timeline-scrubber-row">',
@@ -1781,16 +1835,22 @@
     function selectStep(idx) {
       if (!entries.length) {
         applyTimelineHighlight(state, null);
+        sliderEl.max = '0';
+        sliderEl.value = '0';
         counterEl.textContent = '0 / 0';
         readoutEl.textContent = 'No matching operations recorded yet.';
         return;
       }
-      var clamped = Math.max(0, Math.min(entries.length - 1, idx));
+      var total = entries.length;
+      var parsed = parseInt(idx, 10);
+      if (isNaN(parsed)) parsed = 0;
+      var clamped = Math.max(0, Math.min(total - 1, parsed));
       state.timelinePreviewIndex = clamped;
+      sliderEl.max = String(total - 1);
       sliderEl.value = String(clamped);
-      counterEl.textContent = (clamped + 1) + ' / ' + entries.length;
+      counterEl.textContent = (clamped + 1) + ' / ' + total;
       var entry = entries[clamped];
-      applyTimelineHighlight(state, entry);
+      applyTimelineHighlight(state, entry, entries, clamped);
       readoutEl.innerHTML = '<strong>' + escapeHtml(entry.kind) + '</strong> · '
         + escapeHtml(entry.summary || '')
         + ' <small>(' + escapeHtml(String(entry.timestamp || '').slice(0, 19).replace('T', ' ')) + ')</small>';
@@ -2285,28 +2345,52 @@
     if (!state || !state.hostEl || typeof document === 'undefined') return;
     state._sourcesAiCtx = ctx;
     if (state.embedMode === 'readonly') return;
-    var actionsEl = state.hostEl.querySelector('.canvas-page-actions');
+    var dockCreateEl = state.hostEl.querySelector('[data-role="canvas-dock-create"]');
+    var dockUtilEl = state.hostEl.querySelector('[data-role="canvas-dock-utility"]');
+    var actionsEl = dockUtilEl || state.hostEl.querySelector('.canvas-page-actions');
     if (!actionsEl) return;
-    if (actionsEl.querySelector('[data-role="canvas-sources-ai-group"]')) return;
+    if (state.hostEl.querySelector('[data-role="canvas-sources-ai-group"]')) return;
 
     var group = document.createElement('div');
     group.className = 'canvas-toolbar-group';
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', 'Sources, Diagrams, Timeline and Ink');
     group.setAttribute('data-role', 'canvas-sources-ai-group');
-    group.innerHTML = [
+    var utilButtons = [
       '<button class="canvas-tb-btn" data-role="canvas-sources-btn" type="button" title="Source Excerpts &amp; Narrow to Section" aria-haspopup="dialog"><span class="canvas-tb-label">Sources</span></button>',
       '<button class="canvas-tb-btn" data-role="canvas-diagram-btn" type="button" title="Generate Diagram (SHACL, Transitive Tree, Brain Layout)" aria-haspopup="dialog"><span class="canvas-tb-label">Diagram</span></button>',
       '<button class="canvas-tb-btn" data-role="canvas-macro-cluster-btn" type="button" title="Toggle Macro Zoom Cluster Aggregation" aria-pressed="false"><span class="canvas-tb-label">Clusters</span></button>',
       '<button class="canvas-tb-btn" data-role="canvas-timeline-btn" type="button" title="Canvas Operation-Log Timeline Scrubber" aria-haspopup="dialog"><span class="canvas-tb-label">Timeline</span></button>',
-      '<button class="canvas-tb-btn" data-role="canvas-ink-btn" type="button" title="Toggle Desktop Ink Annotation Layer (Pen / Highlighter / Eraser)" aria-pressed="false"><span class="canvas-tb-label">Ink</span></button>',
-    ].join('');
+    ];
+    if (!dockCreateEl) {
+      utilButtons.push('<button class="canvas-tb-btn" data-role="canvas-ink-btn" type="button" title="Toggle Desktop Ink Annotation Layer (Pen / Highlighter / Eraser)" aria-pressed="false"><span class="canvas-tb-label">Ink</span></button>');
+    }
+    group.innerHTML = utilButtons.join('');
 
     var lodPill = actionsEl.querySelector('.canvas-lod-pill');
     if (lodPill && lodPill.parentNode === actionsEl) {
       actionsEl.insertBefore(group, lodPill);
     } else {
       actionsEl.appendChild(group);
+    }
+
+    var inkBtn = null;
+    if (dockCreateEl && !state.hostEl.querySelector('[data-role="canvas-ink-btn"]')) {
+      inkBtn = document.createElement('button');
+      inkBtn.className = 'canvas-tb-btn';
+      inkBtn.setAttribute('data-role', 'canvas-ink-btn');
+      inkBtn.type = 'button';
+      inkBtn.title = 'Toggle Desktop Ink Annotation Layer (Pen / Highlighter / Eraser)';
+      inkBtn.setAttribute('aria-pressed', 'false');
+      inkBtn.innerHTML = '<span class="canvas-tb-label">Ink</span>';
+      var dockSep = dockCreateEl.querySelector('.canvas-dock-sep');
+      if (dockSep && dockSep.parentNode === dockCreateEl) {
+        dockCreateEl.insertBefore(inkBtn, dockSep);
+      } else {
+        dockCreateEl.appendChild(inkBtn);
+      }
+    } else {
+      inkBtn = group.querySelector('[data-role="canvas-ink-btn"]');
     }
 
     group.querySelector('[data-role="canvas-sources-btn"]').addEventListener('click', function (e) {
@@ -2325,10 +2409,12 @@
       e.stopPropagation();
       openTimelineScrubber(state, e.currentTarget, state._sourcesAiCtx || ctx);
     });
-    group.querySelector('[data-role="canvas-ink-btn"]').addEventListener('click', function (e) {
-      e.stopPropagation();
-      toggleInkMode(state, undefined, state._sourcesAiCtx || ctx);
-    });
+    if (inkBtn) {
+      inkBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        toggleInkMode(state, undefined, state._sourcesAiCtx || ctx);
+      });
+    }
 
     syncSourcesAiToolbarStates(state);
   }

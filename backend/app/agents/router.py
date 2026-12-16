@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import uuid
 from typing import Any
 
@@ -544,6 +545,289 @@ async def retract_quarantined_hypothesis(
 
 
 # ---------------------------------------------------------------------------
+# Agent Studio Formatting Helpers (human-readable summaries, no raw dicts/URNs)
+# ---------------------------------------------------------------------------
+
+_CAMEL_SPLIT_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+_COMMAND_VERBS: dict[str, str] = {
+    "object.create": "Create object",
+    "object.patch": "Update object",
+    "object.delete": "Delete object",
+    "body.set": "Set body",
+    "body.diff": "Edit body",
+    "edge.create": "Link objects",
+    "edge.patch": "Update link",
+    "edge.delete": "Remove link",
+}
+_SHADOW_KIND_LABELS: dict[str, str] = {
+    "WriteHypothesis": "Quarantined Hypothesis",
+    "SemPKMCommand": "Graph Mutation",
+    "RequestApproval": "Approval Gate",
+}
+
+
+def _short_id(value: str | None, length: int = 8) -> str:
+    """Shorten a UUID or URN-wrapped UUID (e.g. urn:sempkm:event:<uuid>) for display."""
+    if not value:
+        return ""
+    raw = str(value).strip()
+    if ":" in raw:
+        raw = raw.rsplit(":", 1)[-1]
+    elif "/" in raw:
+        raw = raw.rsplit("/", 1)[-1]
+    return raw[:length] if len(raw) > length else raw
+
+
+def _humanize_local_name(iri: str | None) -> str:
+    """Extract a clean human-readable local name from an IRI or URN."""
+    if not iri:
+        return ""
+    s = str(iri).strip()
+    if "#" in s:
+        local = s.rsplit("#", 1)[-1]
+    elif "/" in s:
+        local = s.rsplit("/", 1)[-1]
+    elif ":" in s:
+        local = s.rsplit(":", 1)[-1]
+    else:
+        local = s
+    if not local:
+        return s[:24]
+    # Replace separators and split camelCase
+    cleaned = local.replace("_", " ").replace("-", " ")
+    cleaned = _CAMEL_SPLIT_RE.sub(" ", cleaned).strip()
+    return cleaned or local
+
+
+def _format_short_timestamp(iso_str: str | None) -> str:
+    """Format an ISO-8601 timestamp string as compact 'YYYY-MM-DD HH:MM UTC'."""
+    if not iso_str:
+        return ""
+    s = str(iso_str).strip()
+    if len(s) >= 16 and ("T" in s or " " in s):
+        return s[:16].replace("T", " ") + " UTC"
+    return s
+
+
+def _is_iri_like(val: Any) -> bool:
+    if not isinstance(val, str):
+        return False
+    return val.startswith(("http://", "https://", "urn:"))
+
+
+def _resolve_display_label(
+    iri: str | None,
+    labels: dict[str, str],
+    *,
+    behavior_names: dict[str, str] | None = None,
+) -> str:
+    """Resolve an IRI to a human label using behavior_names, LabelService map, or clean local name."""
+    if not iri:
+        return ""
+    if behavior_names and iri in behavior_names:
+        return behavior_names[iri]
+    resolved = labels.get(iri)
+    if resolved and resolved != iri:
+        return resolved
+    return _humanize_local_name(iri)
+
+
+def _collect_command_iris(commands: list[dict[str, Any]], out: set[str]) -> None:
+    """Collect target, type, and predicate IRIs from serialized SemPKM command dicts."""
+    for cmd in commands or []:
+        if not isinstance(cmd, dict):
+            continue
+        params = cmd.get("params") or {}
+        if not isinstance(params, dict):
+            continue
+        for key in ("iri", "type", "source", "target", "predicate"):
+            val = params.get(key)
+            if _is_iri_like(val):
+                out.add(val)
+        props = params.get("properties")
+        if isinstance(props, dict):
+            for k, v in props.items():
+                if _is_iri_like(k):
+                    out.add(k)
+                if _is_iri_like(v):
+                    out.add(v)
+                elif isinstance(v, list):
+                    for item in v:
+                        if _is_iri_like(item):
+                            out.add(item)
+
+
+def _format_prop_value(val: Any, labels: dict[str, str]) -> str:
+    if isinstance(val, list):
+        rendered = [_format_prop_value(v, labels) for v in val[:5]]
+        suffix = f" (+{len(val) - 5})" if len(val) > 5 else ""
+        return ", ".join(rendered) + suffix
+    if isinstance(val, bool):
+        return "Yes" if val else "No"
+    if _is_iri_like(val):
+        return _resolve_display_label(val, labels)
+    s = str(val)
+    return s if len(s) <= 80 else s[:77] + "..."
+
+
+def _summarize_commands(
+    commands: list[dict[str, Any]],
+    labels: dict[str, str],
+    predicate_labels: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
+    """Format a list of SemPKM command dicts into human-readable mutation summaries."""
+    pred_map = predicate_labels or {}
+    summaries: list[dict[str, Any]] = []
+    for cmd in commands or []:
+        if not isinstance(cmd, dict):
+            continue
+        cmd_name = str(cmd.get("command") or "command")
+        params = cmd.get("params") if isinstance(cmd.get("params"), dict) else {}
+        verb = _COMMAND_VERBS.get(cmd_name, _humanize_local_name(cmd_name.replace(".", " ")).title())
+
+        target_iri = params.get("iri") or params.get("source") or params.get("type")
+        target_label = _resolve_display_label(target_iri, labels) if target_iri else ""
+        changes: list[dict[str, str]] = []
+
+        if cmd_name == "edge.create":
+            src_lbl = _resolve_display_label(params.get("source"), labels)
+            tgt_lbl = _resolve_display_label(params.get("target"), labels)
+            pred_iri = params.get("predicate")
+            pred_lbl = pred_map.get(pred_iri) or _resolve_display_label(pred_iri, labels)
+            if pred_lbl and tgt_lbl:
+                changes.append({"predicate": pred_lbl, "value": tgt_lbl})
+            summary_text = f"{verb}: {src_lbl} → {tgt_lbl}" if src_lbl and tgt_lbl else verb
+        elif cmd_name in ("body.set", "body.diff"):
+            body_text = str(params.get("body") or params.get("diff") or "")
+            preview = body_text.strip().splitlines()[0][:60] if body_text.strip() else "(empty)"
+            changes.append({"predicate": "Body", "value": preview})
+            summary_text = f'{verb} on "{target_label}"' if target_label else verb
+        else:
+            props = params.get("properties") if isinstance(params.get("properties"), dict) else {}
+            for pred_iri, val in list(props.items())[:6]:
+                pred_lbl = pred_map.get(pred_iri) or _resolve_display_label(pred_iri, labels)
+                changes.append(
+                    {
+                        "predicate": pred_lbl,
+                        "value": _format_prop_value(val, labels),
+                    }
+                )
+            if changes:
+                change_str = "; ".join(f"{c['predicate']} → {c['value']}" for c in changes[:3])
+                if len(changes) > 3:
+                    change_str += f" (+{len(changes) - 3} more)"
+                summary_text = (
+                    f'{verb} "{target_label}": {change_str}'
+                    if target_label
+                    else f"{verb}: {change_str}"
+                )
+            else:
+                summary_text = f'{verb} "{target_label}"' if target_label else verb
+
+        summaries.append(
+            {
+                "command": cmd_name,
+                "verb": verb,
+                "target_iri": target_iri or "",
+                "target_label": target_label,
+                "changes": changes,
+                "summary": summary_text,
+            }
+        )
+    return summaries
+
+
+def _summarize_shadow_proposal(
+    prop: dict[str, Any],
+    labels: dict[str, str],
+    predicate_labels: dict[str, str] | None = None,
+    behavior_names: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Build a human-readable view model for a shadow would_have_executed proposal."""
+    pred_map = predicate_labels or {}
+    kind = str(prop.get("kind") or "Proposal")
+    kind_label = _SHADOW_KIND_LABELS.get(kind, _humanize_local_name(kind))
+    behavior_label = _resolve_display_label(
+        prop.get("behavior_iri"), labels, behavior_names=behavior_names
+    )
+    command_summaries: list[dict[str, Any]] = []
+    headline = ""
+    details_line = ""
+
+    if kind == "WriteHypothesis":
+        title = str(prop.get("title") or "Untitled hypothesis")
+        conf = prop.get("confidence")
+        conf_str = f" ({round(float(conf) * 100)}% confidence)" if isinstance(conf, (int, float)) else ""
+        subj_lbl = _resolve_display_label(prop.get("subject_iri"), labels)
+        pred_iri = prop.get("predicate_iri")
+        pred_lbl = pred_map.get(pred_iri) or _resolve_display_label(pred_iri, labels)
+        val_str = _format_prop_value(prop.get("proposed_value"), labels) if prop.get("proposed_value") is not None else ""
+        headline = f"{title}{conf_str}"
+        if subj_lbl and pred_lbl and val_str:
+            details_line = f'Target "{subj_lbl}": {pred_lbl} → {val_str}'
+        elif subj_lbl:
+            details_line = f'Target "{subj_lbl}"'
+    else:
+        command_summaries = _summarize_commands(
+            prop.get("commands") or [], labels, pred_map
+        )
+        if command_summaries:
+            headline = command_summaries[0]["summary"]
+            if len(command_summaries) > 1:
+                details_line = f"+{len(command_summaries) - 1} additional command(s)"
+        else:
+            headline = f"{kind_label} proposal"
+
+    return {
+        **prop,
+        "kind_label": kind_label,
+        "behavior_label": behavior_label,
+        "short_run_id": _short_id(prop.get("run_id")),
+        "short_hash": str(prop.get("payload_hash") or "")[:12],
+        "headline": headline,
+        "details_line": details_line,
+        "command_summaries": command_summaries,
+        "raw_json": json.dumps(prop, indent=2, default=str),
+    }
+
+
+def _summarize_undoable_effect(
+    eff: dict[str, Any],
+    labels: dict[str, str],
+    predicate_labels: dict[str, str] | None = None,
+    behavior_names: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Build a human-readable view model for a reversible autonomous effect."""
+    pred_map = predicate_labels or {}
+    behavior_label = _resolve_display_label(
+        eff.get("behavior_iri"), labels, behavior_names=behavior_names
+    )
+    command_summaries = _summarize_commands(eff.get("commands") or [], labels, pred_map)
+    affected_labels = [
+        _resolve_display_label(iri, labels)
+        for iri in (eff.get("affected_iris") or [])[:4]
+        if iri
+    ]
+    if command_summaries:
+        headline = command_summaries[0]["summary"]
+    elif affected_labels:
+        headline = f"Updated {', '.join(affected_labels)}"
+    else:
+        headline = "Autonomous graph mutation"
+
+    return {
+        **eff,
+        "behavior_label": behavior_label,
+        "short_event_id": _short_id(eff.get("event_iri")),
+        "short_run_id": _short_id(eff.get("run_id")),
+        "headline": headline,
+        "command_summaries": command_summaries,
+        "affected_labels": affected_labels,
+        "raw_json": json.dumps(eff, indent=2, default=str),
+    }
+
+
+# ---------------------------------------------------------------------------
 # Agent Studio Home UI (/browser/agents)
 # ---------------------------------------------------------------------------
 
@@ -556,11 +840,17 @@ async def _build_studio_context(
     *,
     status_message: str | None = None,
     error_message: str | None = None,
+    label_service: LabelService | None = None,
+    shapes_service: ShapesService | None = None,
 ) -> dict[str, Any]:
     rt = _build_runtime(request, client)
     ctrl = await rt.get_global_control(db)
     deployments = await rt.list_deployments(db, limit=50)
     runs = await rt.list_runs(db, limit=50)
+
+    behavior_names: dict[str, str] = {
+        d.behavior_iri: f"{d.name} (v{d.version})" for d in deployments
+    }
 
     # 1. What is it waiting on? (suspended / blocked runs)
     waiting_runs = [
@@ -575,11 +865,11 @@ async def _build_studio_context(
         for r in runs
         if r.state in ("completed", "failed", "cancelled")
     ][:15]
-    undoable_effects: list[dict[str, Any]] = []
+    raw_undoable_effects: list[dict[str, Any]] = []
     for r in runs:
         for eff in r.working_memory.get("executed_effects") or []:
             if eff.get("reversible"):
-                undoable_effects.append(
+                raw_undoable_effects.append(
                     {
                         "run_id": str(r.id),
                         "behavior_iri": r.behavior_iri,
@@ -589,11 +879,11 @@ async def _build_studio_context(
 
     # 3. What does it want to do next? (deployments + shadow would_have_executed proposals)
     dep_items = [_serialize_deployment(d) for d in deployments]
-    shadow_proposals: list[dict[str, Any]] = []
+    raw_shadow_proposals: list[dict[str, Any]] = []
     for r in runs:
         if r.is_shadow and r.would_have_executed:
             for item in r.would_have_executed:
-                shadow_proposals.append(
+                raw_shadow_proposals.append(
                     {
                         "run_id": str(r.id),
                         "behavior_iri": r.behavior_iri,
@@ -608,13 +898,13 @@ async def _build_studio_context(
         .order_by(CommandApproval.created_at.desc())
         .limit(50)
     )
-    pending_approvals: list[dict[str, Any]] = []
+    raw_pending_approvals: list[dict[str, Any]] = []
     for a in approvals_res.scalars().all():
         try:
             cmds = json.loads(a.payload_json or "[]")
         except Exception:
             cmds = []
-        pending_approvals.append(
+        raw_pending_approvals.append(
             {
                 "id": str(a.id),
                 "approval_iri": a.approval_iri,
@@ -641,6 +931,145 @@ async def _build_studio_context(
         for r in runs
         if r.uncertainty
     ]
+
+    # Collect IRIs for batch label resolution via LabelService & ShapesService
+    iris_to_resolve: set[str] = set()
+    pred_iris: set[str] = set()
+    for d in dep_items:
+        if d.get("behavior_iri"):
+            iris_to_resolve.add(d["behavior_iri"])
+        if d.get("agent_iri"):
+            iris_to_resolve.add(d["agent_iri"])
+    for r in waiting_runs + recent_runs:
+        if r.get("behavior_iri"):
+            iris_to_resolve.add(r["behavior_iri"])
+        if r.get("agent_iri"):
+            iris_to_resolve.add(r["agent_iri"])
+    for eff in raw_undoable_effects:
+        if eff.get("behavior_iri"):
+            iris_to_resolve.add(eff["behavior_iri"])
+        for iri in eff.get("affected_iris") or []:
+            if _is_iri_like(iri):
+                iris_to_resolve.add(iri)
+        _collect_command_iris(eff.get("commands") or [], iris_to_resolve)
+        for c in eff.get("commands") or []:
+            props = (c.get("params") or {}).get("properties") if isinstance(c, dict) else None
+            if isinstance(props, dict):
+                pred_iris.update(k for k in props if _is_iri_like(k))
+    for prop in raw_shadow_proposals:
+        for key in ("behavior_iri", "subject_iri", "predicate_iri"):
+            if _is_iri_like(prop.get(key)):
+                iris_to_resolve.add(prop[key])
+        if _is_iri_like(prop.get("predicate_iri")):
+            pred_iris.add(prop["predicate_iri"])
+        _collect_command_iris(prop.get("commands") or [], iris_to_resolve)
+        for c in prop.get("commands") or []:
+            props = (c.get("params") or {}).get("properties") if isinstance(c, dict) else None
+            if isinstance(props, dict):
+                pred_iris.update(k for k in props if _is_iri_like(k))
+    for app_item in raw_pending_approvals:
+        for key in ("requesting_principal", "behavior_iri"):
+            if _is_iri_like(app_item.get(key)):
+                iris_to_resolve.add(app_item[key])
+        _collect_command_iris(app_item.get("commands") or [], iris_to_resolve)
+        for c in app_item.get("commands") or []:
+            props = (c.get("params") or {}).get("properties") if isinstance(c, dict) else None
+            if isinstance(props, dict):
+                pred_iris.update(k for k in props if _is_iri_like(k))
+    for hyp in quarantined_hypotheses:
+        for key in ("subject_iri", "predicate_iri"):
+            if _is_iri_like(hyp.get(key)):
+                iris_to_resolve.add(hyp[key])
+        if _is_iri_like(hyp.get("predicate_iri")):
+            pred_iris.add(hyp["predicate_iri"])
+
+    ls = label_service or getattr(request.app.state, "label_service", None)
+    ss = shapes_service or getattr(request.app.state, "shapes_service", None)
+    resolved_labels: dict[str, str] = {}
+    predicate_labels: dict[str, str] = {}
+    if ls is not None and iris_to_resolve:
+        try:
+            resolved_labels = await ls.resolve_batch(list(iris_to_resolve))
+        except Exception:
+            logger.debug("Agent Studio label batch resolution failed", exc_info=True)
+    if ss is not None and pred_iris:
+        try:
+            predicate_labels = await ss.get_labels_for_predicates(list(pred_iris))
+        except Exception:
+            logger.debug("Agent Studio predicate label resolution failed", exc_info=True)
+
+    # Enrich view models with human-readable labels, summaries, and shortened IDs/timestamps
+    for d in dep_items:
+        d["agent_label"] = _resolve_display_label(d.get("agent_iri"), resolved_labels)
+        d["behavior_slug"] = _humanize_local_name(d.get("behavior_iri"))
+        d["short_hash"] = str(d.get("ir_hash") or "")[:12]
+
+    for r in waiting_runs + recent_runs:
+        r["behavior_label"] = _resolve_display_label(
+            r.get("behavior_iri"), resolved_labels, behavior_names=behavior_names
+        )
+        r["short_id"] = _short_id(r.get("id"))
+        r["short_timestamp"] = _format_short_timestamp(
+            r.get("completed_at") or r.get("updated_at") or r.get("started_at")
+        )
+
+    undoable_effects = [
+        _summarize_undoable_effect(
+            eff, resolved_labels, predicate_labels, behavior_names=behavior_names
+        )
+        for eff in raw_undoable_effects
+    ]
+
+    shadow_proposals = [
+        _summarize_shadow_proposal(
+            prop, resolved_labels, predicate_labels, behavior_names=behavior_names
+        )
+        for prop in raw_shadow_proposals
+    ]
+
+    pending_approvals: list[dict[str, Any]] = []
+    for a in raw_pending_approvals:
+        cmd_summaries = _summarize_commands(
+            a.get("commands") or [], resolved_labels, predicate_labels
+        )
+        pending_approvals.append(
+            {
+                **a,
+                "principal_label": _resolve_display_label(
+                    a.get("requesting_principal"), resolved_labels
+                ),
+                "behavior_label": _resolve_display_label(
+                    a.get("behavior_iri"), resolved_labels, behavior_names=behavior_names
+                ),
+                "short_id": _short_id(a.get("id")),
+                "short_hash": str(a.get("payload_hash") or "")[:12],
+                "short_created_at": _format_short_timestamp(a.get("created_at")),
+                "command_summaries": cmd_summaries,
+                "raw_json": json.dumps(
+                    {
+                        "approval_id": a["id"],
+                        "payload_hash": a["payload_hash"],
+                        "requesting_principal": a["requesting_principal"],
+                        "commands": a["commands"],
+                    },
+                    indent=2,
+                    default=str,
+                ),
+            }
+        )
+
+    for hyp in quarantined_hypotheses:
+        hyp["subject_label"] = _resolve_display_label(hyp.get("subject_iri"), resolved_labels)
+        hyp["predicate_label"] = predicate_labels.get(
+            hyp.get("predicate_iri", "")
+        ) or _resolve_display_label(hyp.get("predicate_iri"), resolved_labels)
+        hyp["short_graph"] = _humanize_local_name(hyp.get("quarantine_graph"))
+
+    for unc in uncertainties:
+        unc["behavior_label"] = _resolve_display_label(
+            unc.get("behavior_iri"), resolved_labels, behavior_names=behavior_names
+        )
+        unc["short_run_id"] = _short_id(unc.get("run_id"))
 
     return {
         "request": request,
@@ -754,7 +1183,8 @@ async def agent_studio_run_behavior(
             shadow=is_shadow,
             delegator_user_iri=f"urn:sempkm:user:{user.id}",
         )
-        status_msg = f"Started {'shadow' if is_shadow else 'live'} run {run.id} (state: {run.state})."
+        mode_label = "Shadow dry-run" if is_shadow else "Live run"
+        status_msg = f"{mode_label} #{_short_id(str(run.id))} finished ({run.state})."
     except (ShadowGateError, RunRejectedError, ValueError) as exc:
         err_msg = str(exc)
 
@@ -781,7 +1211,7 @@ async def agent_studio_resume_run(
         run = await rt.resume_run(
             db, run_id=run_id, wake_signal={"type": "studio_manual_resume"}
         )
-        status_msg = f"Resumed run {run.id} -> state: {run.state}."
+        status_msg = f"Resumed run #{_short_id(str(run.id))} ({run.state})."
     except (RunStateError, ValueError) as exc:
         err_msg = str(exc)
 
@@ -804,7 +1234,7 @@ async def agent_studio_cancel_run(
     err_msg: str | None = None
     try:
         run = await rt.cancel_run(db, run_id=run_id, reason="Cancelled from Agent Studio")
-        status_msg = f"Cancelled run {run.id}."
+        status_msg = f"Cancelled run #{_short_id(str(run.id))}."
     except ValueError as exc:
         err_msg = str(exc)
 
@@ -835,7 +1265,7 @@ async def agent_studio_undo_run(
             user_iri=f"urn:sempkm:user:{user.id}",
             user_role=user.role,
         )
-        status_msg = f"Undid effect {res['undone_event_iri']} (compensation {res['undo_event_iri']})."
+        status_msg = f"Undid effect #{_short_id(res['undone_event_iri'])} (compensation #{_short_id(res['undo_event_iri'])})."
     except ValueError as exc:
         err_msg = str(exc)
 
@@ -887,9 +1317,9 @@ async def agent_studio_approve_and_resume(
                 run_id=approval.run_id,
                 wake_signal={"type": "approval_granted", "decision": "approve", "approval_id": approval_id},
             )
-            status_msg = f"Approved and resumed run {run.id} (state: {run.state})."
+            status_msg = f"Approved and resumed run #{_short_id(str(run.id))} ({run.state})."
         else:
-            status_msg = f"Approved {approval_id}."
+            status_msg = f"Approved #{_short_id(approval_id)}."
     except Exception as exc:
         err_msg = str(exc)
 
@@ -933,9 +1363,9 @@ async def agent_studio_reject_approval(
                 run_id=approval.run_id,
                 wake_signal={"type": "approval_rejected", "decision": "reject", "approval_id": approval_id},
             )
-            status_msg = f"Rejected approval and updated run {run.id} (state: {run.state})."
+            status_msg = f"Rejected approval and updated run #{_short_id(str(run.id))} ({run.state})."
         else:
-            status_msg = f"Rejected approval {approval_id}."
+            status_msg = f"Rejected approval #{_short_id(approval_id)}."
     except Exception as exc:
         err_msg = str(exc)
 
@@ -967,7 +1397,7 @@ async def agent_studio_promote_hypothesis(
             event_store=EventStore(client),
             shapes_service=shapes_service,
         )
-        status_msg = f"Promoted hypothesis into urn:sempkm:current ({res['event_iri']})."
+        status_msg = f"Promoted hypothesis into current graph (event #{_short_id(res['event_iri'])})."
     except Exception as exc:
         err_msg = str(exc)
 
@@ -996,7 +1426,7 @@ async def agent_studio_retract_hypothesis(
             reason="Retracted in Agent Studio",
             retracted_by=f"urn:sempkm:user:{user.id}",
         )
-        status_msg = f"Retracted hypothesis {hypothesis_iri}."
+        status_msg = f"Retracted hypothesis #{_short_id(hypothesis_iri)}."
     except Exception as exc:
         err_msg = str(exc)
 

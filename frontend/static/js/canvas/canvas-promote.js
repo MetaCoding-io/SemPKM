@@ -1020,15 +1020,55 @@
       .then(function (r) { return r && r.ok ? r.json() : null; })
       .catch(function () { return null; })
       .then(function (data) {
-        var facets = (data && Array.isArray(data.facets)) ? data.facets : [];
+        var rawFacets = (data && Array.isArray(data.facets)) ? data.facets : [];
+        // Deduplicate identical (direction, predicate) entries and humanize raw URI labels
+        var dedupMap = Object.create(null);
+        var dedupFacets = [];
+        for (var fi = 0; fi < rawFacets.length; fi++) {
+          var rf = rawFacets[fi];
+          if (!rf) continue;
+          var dir = rf.direction === 'in' ? 'in' : 'out';
+          var pred = String(rf.predicate || '').trim();
+          var key = dir + '|' + pred.toLowerCase();
+          var items = Array.isArray(rf.items) ? rf.items : [];
+          var labelStr = String(rf.label || pred || 'related').trim();
+          if (/^(urn:|https?:\/\/)/i.test(labelStr)) {
+            var frag = labelStr.split('#').pop().split('/').pop().split(':').pop();
+            labelStr = frag.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim() || labelStr;
+          }
+          if (!dedupMap[key]) {
+            var entry = {
+              predicate: pred,
+              label: labelStr,
+              direction: dir,
+              items: [],
+              _seenIris: Object.create(null),
+              count: 0,
+            };
+            dedupMap[key] = entry;
+            dedupFacets.push(entry);
+          }
+          var bucket = dedupMap[key];
+          for (var ii = 0; ii < items.length; ii++) {
+            var it = items[ii];
+            var iriKey = String((it && (it.iri || it.id)) || '').trim();
+            if (iriKey && !bucket._seenIris[iriKey]) {
+              bucket._seenIris[iriKey] = true;
+              bucket.items.push(it);
+            }
+          }
+          bucket.count = bucket.items.length > 0 ? bucket.items.length : (typeof rf.count === 'number' ? rf.count : 0);
+        }
+
+        // Hide (0)-count relations by default whenever non-zero relations exist
+        var nonZero = dedupFacets.filter(function (f) { return f.count > 0; });
+        var facets = nonZero.length > 0 ? nonZero : dedupFacets;
         loadedFacets = facets;
         if (facets.length === 0) {
           listEl.innerHTML = '<div class="spatial-popover-empty">No connected neighbors found</div>';
           return;
         }
-        var total = (data && typeof data.total === 'number')
-          ? data.total
-          : facets.reduce(function (acc, f) { return acc + Number(f.count || (f.items ? f.items.length : 0)); }, 0);
+        var total = facets.reduce(function (acc, f) { return acc + Number(f.count || (f.items ? f.items.length : 0)); }, 0);
 
         var rows = facets.map(function (facet, idx) {
           var dirArrow = facet.direction === 'in' ? '\u2190' : '\u2192';

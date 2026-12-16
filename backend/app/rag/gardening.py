@@ -46,6 +46,26 @@ DCTERMS_MODIFIED = "http://purl.org/dc/terms/modified"
 BPKM_TAGS_PRED = "urn:sempkm:model:basic-pkm:tags"
 _RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
 
+_INFRASTRUCTURE_TYPE_PREFIXES = (
+    "urn:sempkm:model:agents:",
+)
+_INFRASTRUCTURE_IRI_PREFIXES = (
+    "urn:sempkm:agent:",
+    "urn:sempkm:behavior:",
+    "urn:sempkm:grant:",
+    "urn:sempkm:approval:",
+    "urn:sempkm:run:",
+)
+
+
+def is_infrastructure_entity(object_iri: str | None, type_iri: str | None = None) -> bool:
+    """Return True for internal agent/runtime infrastructure objects excluded from personal gardening."""
+    if type_iri and any(type_iri.startswith(p) for p in _INFRASTRUCTURE_TYPE_PREFIXES):
+        return True
+    if object_iri and any(object_iri.startswith(p) for p in _INFRASTRUCTURE_IRI_PREFIXES):
+        return True
+    return False
+
 
 class GardeningService:
     """Generates, lists, approves, and dismisses proactive gardening suggestions."""
@@ -167,16 +187,21 @@ SELECT ?s ?tag ?mod WHERE {{
                 except Exception:
                     logger.debug("Gardening pre-scan index failed", exc_info=True)
 
-        rows = list((await db.execute(select(EntityEmbedding))).scalars().all())
+        all_rows = list((await db.execute(select(EntityEmbedding))).scalars().all())
+        rows = [
+            r for r in all_rows
+            if not is_infrastructure_entity(r.object_iri, r.type_iri)
+        ]
         if not rows:
             return []
 
         rows_by_iri = {r.object_iri: r for r in rows}
-        source_rows = (
-            [rows_by_iri[object_iri]]
-            if (object_iri and object_iri in rows_by_iri)
-            else rows[:30]
-        )
+        if object_iri:
+            if object_iri not in rows_by_iri:
+                return []
+            source_rows = [rows_by_iri[object_iri]]
+        else:
+            source_rows = rows[:30]
 
         linked_pairs, tags_by_iri, modified_by_iri, degree_by_iri = (
             await self._fetch_existing_links_and_tags(triplestore_client)
@@ -343,7 +368,34 @@ SELECT ?s ?tag ?mod WHERE {{
             GardeningSuggestion.score.desc(),
             GardeningSuggestion.created_at.desc(),
         )
-        return list((await db.execute(stmt)).scalars().all())
+        items = list((await db.execute(stmt)).scalars().all())
+        if not items:
+            return []
+
+        # Also check EntityEmbedding.type_iri to filter out any agents:* infrastructure objects
+        candidate_iris = {
+            iri
+            for item in items
+            for iri in (item.source_iri, item.target_iri)
+            if iri
+        }
+        type_by_iri: dict[str, str] = {}
+        if candidate_iris:
+            emb_rows = (
+                await db.execute(
+                    select(EntityEmbedding.object_iri, EntityEmbedding.type_iri).where(
+                        EntityEmbedding.object_iri.in_(candidate_iris)
+                    )
+                )
+            ).all()
+            type_by_iri = {obj_iri: t_iri for obj_iri, t_iri in emb_rows}
+
+        return [
+            item
+            for item in items
+            if not is_infrastructure_entity(item.source_iri, type_by_iri.get(item.source_iri))
+            and not is_infrastructure_entity(item.target_iri, type_by_iri.get(item.target_iri or ""))
+        ]
 
     async def _query_existing_tags(
         self, client: TriplestoreClient, object_iri: str, predicate_iri: str

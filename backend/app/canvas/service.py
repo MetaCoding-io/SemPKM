@@ -2578,15 +2578,26 @@ def linearize_canvas_to_markdown(
     back_refs: list[dict[str, str]] = []
     seen_refs: set[str] = set()
 
+    def _humanize_label(raw: str) -> str:
+        s = str(raw or "").strip()
+        if not s:
+            return "Untitled"
+        if s.startswith(("urn:", "http://", "https://")):
+            frag = s.rsplit("#", 1)[-1]
+            frag = frag.rsplit("/", 1)[-1]
+            frag = frag.rsplit(":", 1)[-1]
+            frag = re.sub(r"[_-]+", " ", frag).strip()
+            frag = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", frag).strip()
+            return frag or "Untitled"
+        return s
+
     def _record_ref(n: dict[str, Any]) -> str:
-        n_title = str(n.get("title") or n.get("id") or "Untitled").strip()
+        n_title = _humanize_label(str(n.get("title") or n.get("id") or "Untitled"))
         n_iri = str(n.get("uri") or "").strip()
         ref_key = f"{n['id']}|{n_iri}"
         if ref_key not in seen_refs:
             seen_refs.add(ref_key)
             back_refs.append({"id": str(n["id"]), "title": n_title, "iri": n_iri})
-        if n_iri:
-            return f"[[{n_title}]] (`{n_iri}`)"
         return f"[[{n_title}]]"
 
     lines: list[str] = []
@@ -2611,8 +2622,9 @@ def linearize_canvas_to_markdown(
             item_count += 1
             if target_node:
                 ref_str = _record_ref(target_node)
+                display_title = _humanize_label(str(target_node.get("title") or tid))
                 lines.append("")
-                lines.append(f"## {idx}. {target_node.get('title') or tid}")
+                lines.append(f"## {idx}. {display_title}")
                 lines.append(f"Reference: {ref_str}")
                 if narration:
                     lines.append("")
@@ -2678,18 +2690,25 @@ def linearize_canvas_to_markdown(
         lines.append(f"# {out_title}")
         visited: set[str] = set()
 
+        seen_emitted_keys: set[str] = set()
+
         def _emit_tree(nid: str, depth: int) -> None:
             nonlocal item_count
             if nid in visited or nid not in node_by_id:
                 return
             visited.add(nid)
-            item_count += 1
             n = node_by_id[nid]
+            display_title = _humanize_label(str(n.get("title") or nid))
+            dedup_key = f"{str(n.get('uri') or '').strip() or display_title.lower()}"
+            if dedup_key in seen_emitted_keys:
+                return
+            seen_emitted_keys.add(dedup_key)
+            item_count += 1
             ref_str = _record_ref(n)
             indent = "  " * depth
             if depth == 0:
                 lines.append("")
-                lines.append(f"## {n.get('title') or nid}")
+                lines.append(f"## {display_title}")
                 lines.append(f"Reference: {ref_str}")
                 body = str(n.get("markdown") or "").strip()
                 if body:

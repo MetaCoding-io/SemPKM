@@ -163,8 +163,10 @@ code {
 .flow-tabs {
     display: inline-flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 0.35rem;
     padding: 0.25rem;
+    max-width: 100%;
     background: var(--bg-secondary);
     border: 1px solid var(--border-subtle);
     border-radius: 10px;

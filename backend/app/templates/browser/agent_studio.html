@@ -10,6 +10,7 @@
     .agent-studio-page {
       padding: 24px 28px;
       max-width: 1180px;
+      margin: 0 auto;
       color: var(--color-text);
     }
     .agent-studio-header {
@@ -176,6 +177,58 @@
       color: var(--color-text-muted);
       word-break: break-all;
     }
+    .agent-meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      font-size: 0.78rem;
+      color: var(--color-text-muted);
+    }
+    .agent-summary-line {
+      font-size: 0.86rem;
+      color: var(--color-text);
+      line-height: 1.4;
+    }
+    .agent-change-list {
+      margin: 2px 0 0;
+      padding-left: 16px;
+      font-size: 0.81rem;
+      color: var(--color-text-muted);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .agent-change-list strong {
+      color: var(--color-text);
+      font-weight: 500;
+    }
+    .agent-raw-details {
+      margin-top: 2px;
+      font-size: 0.76rem;
+      color: var(--color-text-muted);
+    }
+    .agent-raw-details summary {
+      cursor: pointer;
+      user-select: none;
+      color: var(--color-text-muted);
+    }
+    .agent-raw-details summary:hover {
+      color: var(--color-text);
+    }
+    .agent-raw-pre {
+      margin: 6px 0 0;
+      padding: 8px 10px;
+      border-radius: 5px;
+      background: var(--color-surface-recessed);
+      border: 1px solid var(--color-border-subtle);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.72rem;
+      line-height: 1.4;
+      overflow-x: auto;
+      max-height: 220px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
     .agent-empty {
       padding: 16px 8px;
       text-align: center;
@@ -242,185 +295,38 @@
   {% endif %}
 
   <div class="agent-grid">
-    <!-- 1. What is it waiting on? -->
-    <section class="agent-card" data-testid="studio-section-waiting">
-      <div class="agent-card-head">
-        <div>
-          <h2 class="agent-card-title">What is it waiting on?</h2>
-          <div class="agent-card-question">Suspended or blocked runs holding a durable cursor</div>
-        </div>
-        <span class="agent-badge">{{ waiting_runs | length }}</span>
-      </div>
-      {% if waiting_runs %}
-        {% for run in waiting_runs %}
-        <div class="agent-item" data-testid="waiting-run-item" data-run-id="{{ run.id }}">
-          <div class="agent-item-top">
-            <strong>{{ run.behavior_iri }}</strong>
-            <span class="agent-badge agent-badge--warn">{{ run.state }}</span>
-          </div>
-          <div class="agent-mono">Run: {{ run.id }} · Cursor: {{ run.cursor.path | default('0') }}</div>
-          {% if run.impasse %}
-          <div class="agent-badge agent-badge--err">Impasse: {{ run.impasse.reason }} — {{ run.impasse.detail }}</div>
-          {% endif %}
-          <div class="agent-item-actions">
-            <form method="post"
-                  action="/browser/agents/runs/{{ run.id }}/resume"
-                  hx-post="/browser/agents/runs/{{ run.id }}/resume"
-                  hx-target="#agent-studio-panel"
-                  hx-swap="outerHTML">
-              <button type="submit" class="agent-btn agent-btn--sm" data-testid="resume-run-btn">Resume</button>
-            </form>
-            <form method="post"
-                  action="/browser/agents/runs/{{ run.id }}/cancel"
-                  hx-post="/browser/agents/runs/{{ run.id }}/cancel"
-                  hx-target="#agent-studio-panel"
-                  hx-swap="outerHTML">
-              <button type="submit" class="agent-btn agent-btn--sm" data-testid="cancel-run-btn">Cancel</button>
-            </form>
-          </div>
-        </div>
-        {% endfor %}
-      {% else %}
-      <div class="agent-empty" data-testid="waiting-empty">No runs are currently suspended or blocked.</div>
-      {% endif %}
-    </section>
-
-    <!-- 2. What did it do recently? -->
-    <section class="agent-card" data-testid="studio-section-recent">
-      <div class="agent-card-head">
-        <div>
-          <h2 class="agent-card-title">What did it do recently?</h2>
-          <div class="agent-card-question">Completed, shadow, and cancelled runs plus 1-click Undo for reversible effects</div>
-        </div>
-        <span class="agent-badge">{{ recent_runs | length }}</span>
-      </div>
-      {% if undoable_effects %}
-        {% for eff in undoable_effects %}
-        <div class="agent-item" data-testid="undoable-effect-item" data-event-iri="{{ eff.event_iri }}">
-          <div class="agent-item-top">
-            <strong>Reversible Autonomous Effect</strong>
-            {% if eff.undone %}
-            <span class="agent-badge">Undone</span>
-            {% else %}
-            <span class="agent-badge agent-badge--ok">Undoable</span>
-            {% endif %}
-          </div>
-          <div class="agent-mono">Event: {{ eff.event_iri }}</div>
-          {% if not eff.undone %}
-          <div class="agent-item-actions">
-            <form method="post"
-                  action="/browser/agents/runs/{{ eff.run_id }}/undo"
-                  hx-post="/browser/agents/runs/{{ eff.run_id }}/undo"
-                  hx-target="#agent-studio-panel"
-                  hx-swap="outerHTML">
-              <input type="hidden" name="event_iri" value="{{ eff.event_iri }}">
-              <button type="submit" class="agent-btn agent-btn--sm" data-testid="undo-effect-btn">Undo Effect</button>
-            </form>
-          </div>
-          {% endif %}
-        </div>
-        {% endfor %}
-      {% endif %}
-      {% if recent_runs %}
-        {% for run in recent_runs %}
-        <div class="agent-item" data-testid="recent-run-item" data-run-id="{{ run.id }}">
-          <div class="agent-item-top">
-            <strong>{{ run.behavior_iri }}</strong>
-            <div>
-              {% if run.is_shadow %}<span class="agent-badge">shadow</span>{% endif %}
-              <span class="agent-badge {% if run.state == 'completed' %}agent-badge--ok{% elif run.state == 'cancelled' or run.state == 'failed' %}agent-badge--err{% endif %}">{{ run.state }}</span>
-            </div>
-          </div>
-          <div class="agent-mono">Run: {{ run.id }} · IR: {{ run.pinned_ir_hash[:12] }}</div>
-          {% if run.last_error %}
-          <div class="agent-mono">{{ run.last_error }}</div>
-          {% endif %}
-        </div>
-        {% endfor %}
-      {% else %}
-      <div class="agent-empty" data-testid="recent-empty">No completed or cancelled runs recorded yet.</div>
-      {% endif %}
-    </section>
-
-    <!-- 3. What does it want to do next? -->
-    <section class="agent-card" data-testid="studio-section-next">
-      <div class="agent-card-head">
-        <div>
-          <h2 class="agent-card-title">What does it want to do next?</h2>
-          <div class="agent-card-question">Deployed BehaviorSpecs, shadow verification gate, and shadow proposals</div>
-        </div>
-        <span class="agent-badge">{{ deployments | length }}</span>
-      </div>
-      {% if deployments %}
-        {% for dep in deployments %}
-        <div class="agent-item" data-testid="deployment-item" data-deployment-id="{{ dep.id }}">
-          <div class="agent-item-top">
-            <strong>{{ dep.name }} (v{{ dep.version }})</strong>
-            <div>
-              <span class="agent-badge">{{ dep.autonomy_level }}</span>
-              {% if dep.shadow_verified %}
-              <span class="agent-badge agent-badge--ok" data-testid="shadow-verified-badge">Shadow Verified ({{ dep.shadow_runs_count }})</span>
-              {% else %}
-              <span class="agent-badge agent-badge--warn" data-testid="shadow-unverified-badge">Shadow Required</span>
-              {% endif %}
-            </div>
-          </div>
-          <div class="agent-mono">{{ dep.behavior_iri }} · IR {{ dep.ir_hash[:12] }}</div>
-          <div class="agent-item-actions">
-            <form method="post"
-                  action="/browser/agents/behaviors/{{ dep.id }}/run"
-                  hx-post="/browser/agents/behaviors/{{ dep.id }}/run"
-                  hx-target="#agent-studio-panel"
-                  hx-swap="outerHTML">
-              <input type="hidden" name="shadow" value="true">
-              <button type="submit" class="agent-btn agent-btn--sm" data-testid="run-shadow-btn">Run Shadow</button>
-            </form>
-            <form method="post"
-                  action="/browser/agents/behaviors/{{ dep.id }}/run"
-                  hx-post="/browser/agents/behaviors/{{ dep.id }}/run"
-                  hx-target="#agent-studio-panel"
-                  hx-swap="outerHTML">
-              <input type="hidden" name="shadow" value="false">
-              <button type="submit" class="agent-btn agent-btn--primary agent-btn--sm" data-testid="run-live-btn">Run Live</button>
-            </form>
-          </div>
-        </div>
-        {% endfor %}
-      {% else %}
-      <div class="agent-empty" data-testid="deployments-empty">No BehaviorSpecs deployed yet.</div>
-      {% endif %}
-
-      {% if shadow_proposals %}
-        {% for prop in shadow_proposals %}
-        <div class="agent-item" data-testid="shadow-proposal-item">
-          <div class="agent-item-top">
-            <strong>Shadow Proposal · {{ prop.kind }}</strong>
-            <span class="agent-badge">would_have_executed</span>
-          </div>
-          <div class="agent-mono">{{ prop }}</div>
-        </div>
-        {% endfor %}
-      {% endif %}
-    </section>
-
-    <!-- 4. What does it need from me? -->
+    <!-- 1. Top-left: Needs Your Decision (above the fold) -->
     <section class="agent-card" data-testid="studio-section-needs">
       <div class="agent-card-head">
         <div>
-          <h2 class="agent-card-title">What does it need from me?</h2>
-          <div class="agent-card-question">Pending durable approvals, uncertainty signals, and quarantined hypotheses</div>
+          <h2 class="agent-card-title">Needs Your Decision</h2>
+          <div class="agent-card-question">What does it need from me? Pending durable approvals, uncertainty signals, and quarantined hypotheses</div>
         </div>
-        <span class="agent-badge">{{ pending_approvals | length + quarantined_hypotheses | length }}</span>
+        <span class="agent-badge">{{ pending_approvals | length + quarantined_hypotheses | length + uncertainties | length }}</span>
       </div>
       {% if pending_approvals %}
         {% for app in pending_approvals %}
         <div class="agent-item" data-testid="pending-approval-item" data-approval-id="{{ app.id }}">
           <div class="agent-item-top">
-            <strong>Approval Required</strong>
+            <strong>{{ app.behavior_label or 'Approval Required' }}</strong>
             <span class="agent-badge agent-badge--warn">{{ app.autonomy_level }}</span>
           </div>
-          <div class="agent-mono">Principal: {{ app.requesting_principal }} · Hash: {{ app.payload_hash[:12] }}</div>
-          <div class="agent-mono">Commands: {{ app.commands }}</div>
+          {% if app.command_summaries %}
+          <ul class="agent-change-list" data-testid="approval-command-summary">
+            {% for cmd in app.command_summaries %}
+            <li><strong>{{ cmd.verb }}</strong>{% if cmd.target_label %} &ldquo;{{ cmd.target_label }}&rdquo;{% endif %}{% if cmd.changes %}: {% for ch in cmd.changes %}{{ ch.predicate }} &rarr; {{ ch.value }}{% if not loop.last %}; {% endif %}{% endfor %}{% endif %}</li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+          <div class="agent-meta-row">
+            <span title="{{ app.requesting_principal }}">Agent: {{ app.principal_label }}</span>
+            {% if app.short_created_at %}<span title="{{ app.created_at }}">{{ app.short_created_at }}</span>{% endif %}
+            <span title="{{ app.payload_hash }}">Hash: {{ app.short_hash }}</span>
+          </div>
+          <details class="agent-raw-details">
+            <summary>Inspect raw payload &amp; hash</summary>
+            <pre class="agent-raw-pre">{{ app.raw_json }}</pre>
+          </details>
           <div class="agent-item-actions">
             <form method="post"
                   action="/browser/agents/approvals/{{ app.id }}/approve"
@@ -454,10 +360,17 @@
               {{ hyp.epistemic_status }} ({{ "%.0f" | format(hyp.confidence * 100) }}%)
             </span>
           </div>
-          <div class="agent-mono">Graph: {{ hyp.quarantine_graph }}</div>
-          {% if hyp.justification %}
-          <div>{{ hyp.justification }}</div>
+          {% if hyp.subject_label %}
+          <div class="agent-summary-line">
+            Target &ldquo;{{ hyp.subject_label }}&rdquo;{% if hyp.predicate_label %}: {{ hyp.predicate_label }}{% if hyp.proposed_value %} &rarr; {{ hyp.proposed_value }}{% endif %}{% endif %}
+          </div>
           {% endif %}
+          {% if hyp.justification %}
+          <div class="agent-meta-row">{{ hyp.justification }}</div>
+          {% endif %}
+          <div class="agent-meta-row">
+            <span title="{{ hyp.quarantine_graph }}">Quarantine: {{ hyp.short_graph or hyp.agent_id }}</span>
+          </div>
           {% if hyp.epistemic_status == 'hypothesis' %}
           <div class="agent-item-actions">
             <form method="post"
@@ -492,16 +405,216 @@
         {% for unc in uncertainties %}
         <div class="agent-item" data-testid="uncertainty-signal-item">
           <div class="agent-item-top">
-            <strong>Uncertainty Signal</strong>
+            <strong>{{ unc.behavior_label or 'Uncertainty Signal' }}</strong>
             <span class="agent-badge agent-badge--warn">Route: {{ unc.route }}</span>
           </div>
-          <div>{{ unc.reason }}</div>
+          <div class="agent-summary-line">{{ unc.reason }}</div>
+          <div class="agent-meta-row"><span title="{{ unc.run_id }}">Run #{{ unc.short_run_id }}</span></div>
         </div>
         {% endfor %}
       {% endif %}
 
       {% if not pending_approvals and not quarantined_hypotheses and not uncertainties %}
       <div class="agent-empty" data-testid="needs-empty">Nothing pending your decision right now.</div>
+      {% endif %}
+    </section>
+
+    <!-- 2. Top-right: Deployed Behaviors & Shadow Proposals (above the fold) -->
+    <section class="agent-card" data-testid="studio-section-next">
+      <div class="agent-card-head">
+        <div>
+          <h2 class="agent-card-title">Deployed Behaviors</h2>
+          <div class="agent-card-question">What does it want to do next? Run Shadow or Live, check verification status, and preview dry-run proposals</div>
+        </div>
+        <span class="agent-badge">{{ deployments | length }}</span>
+      </div>
+      {% if deployments %}
+        {% for dep in deployments %}
+        <div class="agent-item" data-testid="deployment-item" data-deployment-id="{{ dep.id }}">
+          <div class="agent-item-top">
+            <strong>{{ dep.name }} (v{{ dep.version }})</strong>
+            <div>
+              <span class="agent-badge">{{ dep.autonomy_level }}</span>
+              {% if dep.shadow_verified %}
+              <span class="agent-badge agent-badge--ok" data-testid="shadow-verified-badge">Shadow Verified ({{ dep.shadow_runs_count }})</span>
+              {% else %}
+              <span class="agent-badge agent-badge--warn" data-testid="shadow-unverified-badge">Shadow Required</span>
+              {% endif %}
+            </div>
+          </div>
+          <div class="agent-meta-row">
+            <span title="{{ dep.agent_iri }}">Agent: {{ dep.agent_label }}</span>
+            <span title="{{ dep.ir_hash }}">IR: {{ dep.short_hash }}</span>
+          </div>
+          <div class="agent-item-actions">
+            <form method="post"
+                  action="/browser/agents/behaviors/{{ dep.id }}/run"
+                  hx-post="/browser/agents/behaviors/{{ dep.id }}/run"
+                  hx-target="#agent-studio-panel"
+                  hx-swap="outerHTML">
+              <input type="hidden" name="shadow" value="true">
+              <button type="submit" class="agent-btn agent-btn--sm" data-testid="run-shadow-btn">Run Shadow</button>
+            </form>
+            <form method="post"
+                  action="/browser/agents/behaviors/{{ dep.id }}/run"
+                  hx-post="/browser/agents/behaviors/{{ dep.id }}/run"
+                  hx-target="#agent-studio-panel"
+                  hx-swap="outerHTML">
+              <input type="hidden" name="shadow" value="false">
+              <button type="submit" class="agent-btn agent-btn--primary agent-btn--sm" data-testid="run-live-btn">Run Live</button>
+            </form>
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+      <div class="agent-empty" data-testid="deployments-empty">No BehaviorSpecs deployed yet.</div>
+      {% endif %}
+
+      {% if shadow_proposals %}
+        {% for prop in shadow_proposals %}
+        <div class="agent-item" data-testid="shadow-proposal-item">
+          <div class="agent-item-top">
+            <strong>{{ prop.kind_label }}</strong>
+            <span class="agent-badge">Dry-run preview</span>
+          </div>
+          <div class="agent-summary-line" data-testid="shadow-proposal-summary">{{ prop.headline }}</div>
+          {% if prop.details_line %}
+          <div class="agent-meta-row">{{ prop.details_line }}</div>
+          {% endif %}
+          <div class="agent-meta-row">
+            {% if prop.behavior_label %}<span title="{{ prop.behavior_iri }}">{{ prop.behavior_label }}</span>{% endif %}
+            <span title="{{ prop.run_id }}">Run #{{ prop.short_run_id }}</span>
+            {% if prop.short_hash %}<span title="{{ prop.payload_hash }}">Hash: {{ prop.short_hash }}</span>{% endif %}
+          </div>
+          <details class="agent-raw-details">
+            <summary>Inspect raw payload &amp; hash</summary>
+            <pre class="agent-raw-pre">{{ prop.raw_json }}</pre>
+          </details>
+        </div>
+        {% endfor %}
+      {% endif %}
+    </section>
+
+    <!-- 3. Bottom-left: Recent Effects & Runs -->
+    <section class="agent-card" data-testid="studio-section-recent">
+      <div class="agent-card-head">
+        <div>
+          <h2 class="agent-card-title">Recent Effects &amp; Runs</h2>
+          <div class="agent-card-question">What did it do recently? Reversible autonomous effects with 1-click Undo and execution history</div>
+        </div>
+        <span class="agent-badge">{{ recent_runs | length }}</span>
+      </div>
+      {% if undoable_effects %}
+        {% for eff in undoable_effects %}
+        <div class="agent-item" data-testid="undoable-effect-item" data-event-iri="{{ eff.event_iri }}">
+          <div class="agent-item-top">
+            <strong>{{ eff.behavior_label or 'Reversible Autonomous Effect' }}</strong>
+            {% if eff.undone %}
+            <span class="agent-badge">Undone</span>
+            {% else %}
+            <span class="agent-badge agent-badge--ok">Undoable</span>
+            {% endif %}
+          </div>
+          <div class="agent-summary-line" data-testid="undoable-effect-summary">{{ eff.headline }}</div>
+          {% if eff.command_summaries and eff.command_summaries | length > 1 %}
+          <ul class="agent-change-list">
+            {% for cmd in eff.command_summaries[1:] %}
+            <li>{{ cmd.summary }}</li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+          <div class="agent-meta-row">
+            <span title="{{ eff.event_iri }}">Event #{{ eff.short_event_id }}</span>
+            <span title="{{ eff.run_id }}">Run #{{ eff.short_run_id }}</span>
+          </div>
+          <details class="agent-raw-details">
+            <summary>Inspect raw payload &amp; hash</summary>
+            <pre class="agent-raw-pre">{{ eff.raw_json }}</pre>
+          </details>
+          {% if not eff.undone %}
+          <div class="agent-item-actions">
+            <form method="post"
+                  action="/browser/agents/runs/{{ eff.run_id }}/undo"
+                  hx-post="/browser/agents/runs/{{ eff.run_id }}/undo"
+                  hx-target="#agent-studio-panel"
+                  hx-swap="outerHTML">
+              <input type="hidden" name="event_iri" value="{{ eff.event_iri }}">
+              <button type="submit" class="agent-btn agent-btn--sm" data-testid="undo-effect-btn">Undo Effect</button>
+            </form>
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      {% endif %}
+      {% if recent_runs %}
+        {% for run in recent_runs %}
+        <div class="agent-item" data-testid="recent-run-item" data-run-id="{{ run.id }}">
+          <div class="agent-item-top">
+            <strong title="{{ run.behavior_iri }}">{{ run.behavior_label }}</strong>
+            <div>
+              {% if run.is_shadow %}<span class="agent-badge">Dry-run</span>{% endif %}
+              <span class="agent-badge {% if run.state == 'completed' %}agent-badge--ok{% elif run.state == 'cancelled' or run.state == 'failed' %}agent-badge--err{% endif %}">{{ run.state }}</span>
+            </div>
+          </div>
+          <div class="agent-meta-row">
+            <span title="{{ run.id }}">Run #{{ run.short_id }}</span>
+            {% if run.short_timestamp %}<span>{{ run.short_timestamp }}</span>{% endif %}
+            <span title="{{ run.pinned_ir_hash }}">IR: {{ run.pinned_ir_hash[:12] }}</span>
+          </div>
+          {% if run.last_error %}
+          <div class="agent-mono">{{ run.last_error }}</div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      {% else %}
+      <div class="agent-empty" data-testid="recent-empty">No completed or cancelled runs recorded yet.</div>
+      {% endif %}
+    </section>
+
+    <!-- 4. Bottom-right: Waiting & Blocked Runs -->
+    <section class="agent-card" data-testid="studio-section-waiting">
+      <div class="agent-card-head">
+        <div>
+          <h2 class="agent-card-title">Waiting &amp; Blocked</h2>
+          <div class="agent-card-question">What is it waiting on? Suspended or blocked runs holding a durable cursor</div>
+        </div>
+        <span class="agent-badge">{{ waiting_runs | length }}</span>
+      </div>
+      {% if waiting_runs %}
+        {% for run in waiting_runs %}
+        <div class="agent-item" data-testid="waiting-run-item" data-run-id="{{ run.id }}">
+          <div class="agent-item-top">
+            <strong title="{{ run.behavior_iri }}">{{ run.behavior_label }}</strong>
+            <span class="agent-badge agent-badge--warn">{{ run.state }}</span>
+          </div>
+          <div class="agent-meta-row">
+            <span title="{{ run.id }}">Run #{{ run.short_id }}</span>
+            <span>Cursor: {{ run.cursor.path | default('0') }}</span>
+            {% if run.short_timestamp %}<span>{{ run.short_timestamp }}</span>{% endif %}
+          </div>
+          {% if run.impasse %}
+          <div class="agent-badge agent-badge--err">Impasse: {{ run.impasse.reason }} — {{ run.impasse.detail }}</div>
+          {% endif %}
+          <div class="agent-item-actions">
+            <form method="post"
+                  action="/browser/agents/runs/{{ run.id }}/resume"
+                  hx-post="/browser/agents/runs/{{ run.id }}/resume"
+                  hx-target="#agent-studio-panel"
+                  hx-swap="outerHTML">
+              <button type="submit" class="agent-btn agent-btn--sm" data-testid="resume-run-btn">Resume</button>
+            </form>
+            <form method="post"
+                  action="/browser/agents/runs/{{ run.id }}/cancel"
+                  hx-post="/browser/agents/runs/{{ run.id }}/cancel"
+                  hx-target="#agent-studio-panel"
+                  hx-swap="outerHTML">
+              <button type="submit" class="agent-btn agent-btn--sm" data-testid="cancel-run-btn">Cancel</button>
+            </form>
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+      <div class="agent-empty" data-testid="waiting-empty">No runs are currently suspended or blocked.</div>
       {% endif %}
     </section>
   </div>

@@ -6,7 +6,7 @@
   "production_branch": "main",
   "last_synced": "2026-12-15",
   "release": {
-    "current_version": "2.9.6",
+    "current_version": "2.9.7",
     "last_git_tag": "v2.9.4",
     "github_releases_published": 7,
     "next_release_action": "Next develop -> main PR follows .meta/release.json (patch by default; run prepare_release.py --set-version 3.0.0 when ready to cut SemPKM v3.0.0)"
@@ -1531,6 +1531,76 @@
       "title": "2D Memory Palace Mode (models/palace/ + apps/palace/ furnished rooms, locus pinning & recall walks)",
       "note": "Explicitly demoted to last place for now per user direction. P0–P3 2D integer-scaled pixel palace over Tiled .tmj, furnished rooms, click-to-pin locus + ghosting guard, 3-tier htmx/GridStack overlays, SPARQL ambient sprites, recall walks, and Dream-Island federated snapshots.",
       "next_action": "Deferred (lowest priority — revisit after core roadmap)"
+    },
+    {
+      "id": "research-webassembly-opportunities",
+      "priority": "P2",
+      "status": "open",
+      "source": "Architecture Research",
+      "ref": "docs/research/webassembly-opportunities.md",
+      "gh_issue": null,
+      "area": "Architecture / Cloud Readiness / Wasm",
+      "lane": "cloud-readiness",
+      "branch": null,
+      "title": "Review WebAssembly opportunities memo (Oxigraph-Wasm playground/Zero-Peek, Wasmtime app sandbox, Canvas/Import workers)",
+      "note": "Architecture assessment ranking 6 Wasm wedges for SemPKM: (1) Oxigraph-Wasm zero-server docs playground & cryptographic Zero-Peek Cloud query layer, (2) backend Wasmtime/WASI 0.2 sandbox for untrusted 3rd-party apps & Mental Model renderers (cutting idle 40-80 MB Python app pods), (3) browser import pre-flight & Zero-Peek Tantivy/ONNX-Wasm hybrid RAG, (4) Spatial Canvas R-tree/layout/structure-lens worker, (5) client SHACL-Core + RDFC-1.0, (6) Argon2id + Markdown CRDTs. Documents strict CSP ('wasm-unsafe-eval', worker CSP, no COOP/COEP) and 3-phase rollout.",
+      "next_action": "Owner review of docs/research/webassembly-opportunities.md to decide which Phase 1-3 tracks to promote into implementation issues"
+    },
+    {
+      "id": "canvas-ux-polish-video-critique",
+      "priority": "P1",
+      "status": "done",
+      "source": "Walkthrough Video UX Critique (Devon & Elena)",
+      "ref": "frontend/static/css/canvas.css · frontend/static/js/canvas/ · backend/app/templates/browser/canvas_page.html",
+      "gh_issue": null,
+      "area": "Spatial Canvas / UX Polish",
+      "lane": "views-graph",
+      "branch": "agent/spatial-canvas-ux-polish",
+      "title": "Spatial Canvas UX/UI Polish Wave: split overflowing toolbar, fix card title truncation, Kanban headers, flipped SHACL properties, Promote clipping, human edge/Linearize labels & Timeline replay",
+      "note": "Video UX audit of devon-1..6.mp4 and elena-1..6.mp4 surfaced concrete UI/UX bugs: (1) 28-32 item single-row toolbar overflows/lurches horizontally at 1440px (split into slim top bar + floating creation dock); (2) card header chrome crushes titles to 1-10 chars (hover-reveal actions, flex:1 min-width:0, dedicated status row, hide idle Markdown placeholder, warmer Stickies, cleaner Diamond); (3) Kanban column headers render at bottom (.spatial-frame justify-content:space-between) & reset to GROUP on Live Block add; (4) flipped card (F) squashes .spatial-node-properties-slot to ~0px; (5) Promote modal clips Cancel/Promote buttons; (6) Expand by Relation duplicates empty (0) rows pre-checked & overlaps existing cards; (7) raw URNs/QNames on edges, Linearize [[urn:...]], and raw ISO microsecond save timestamps; (8) Auto-Legend text collision & 0-count rows; (9) bottom-right toasts cover Minimap & Upgrade pill overlaps edge label; (10) Timeline Scrubber shows 7/4 and does not replay board visibility; (11) Highlight Since Last Visit needs NEW/MODIFIED badges & banner; (12) Export needs confirmation feedback; (13) viewport-safe smart placement for new cards/blocks.",
+      "next_action": "Merged into develop (3358ed26) + context-menu color swatch fix"
+    },
+    {
+      "id": "walkthroughs-devon-elena-retake",
+      "priority": "P2",
+      "status": "done",
+      "source": "Walkthrough Video UX Critique (Devon & Elena)",
+      "ref": "e2e/tests/screenshots/walkthrough-devon.spec.ts · e2e/tests/screenshots/walkthrough-elena.spec.ts · docs/walkthroughs/walkthroughs.css",
+      "gh_issue": null,
+      "area": "Docs / Marketing Walkthroughs",
+      "lane": "docs-hygiene",
+      "branch": null,
+      "title": "Retake Devon & Elena Spatial Canvas walkthroughs after UX Polish Wave + fix choreography & subtitle collisions",
+      "note": "After canvas-ux-polish-video-critique merges: fix elena-1 Tab/Enter typing fallback (start messy before Tidy in both Devon & Elena), move .stage-caption or bottom overlays so subtitles do not collide with Ink bar or Presentation Player, zoom to 120-140% on F-flip, populate short realistic body copy on seeded cards, give devon-4 Kanban caption >=2.5s (was 0.8s), click real Kanban button in elena-4, select Trail (not Entire Canvas) in devon-6 Linearize, and auto-pan before spawns.",
+      "next_action": "Merged Devon (900481ac) & Elena (ad480475) retakes into develop"
+    },
+    {
+      "id": "agents-studio-and-overall-ux-polish",
+      "priority": "P1",
+      "status": "done",
+      "source": "Walkthrough Video UX Critique (Agents & Overall UI)",
+      "ref": "backend/app/templates/browser/agent_studio.html · backend/app/templates/browser/event_log.html · backend/app/views/router.py · backend/app/templates/components/_sidebar.html",
+      "gh_issue": null,
+      "area": "Semantic Agents / Overall UI Polish",
+      "lane": "agents-ai",
+      "branch": "agent/agents-ux-polish",
+      "title": "Polish Agent Studio UX & Overall Workspace UI: replace raw Python dict dumps/URNs, center Agent Studio & add sidebar nav, render PROV-O delegation in Event Log, fix camelCase table headers & Explorer/SHACL polish",
+      "note": "Video UX audit of agents-1..5.mp4 surfaced high-impact product bugs: (1) agent_studio.html renders raw Python dict strings ({{ prop }}, {{ app.commands }}) & raw UUID URNs instead of human-readable mutation summaries + LabelService labels, puts Needs Your Decision below the fold, lacks margin:0 auto (212px right dead gutter at 1440px), and has zero link in _sidebar.html; (2) event_log.html never renders acted_on_behalf_of / had_plan despite events/query.py already querying them; (3) views/router.py turns camelCase columns into AGENTSTATUS / AUTONOMYLEVEL (split camelCase before .title()); (4) Explorer lists 22+ 0-count types + duplicate Concept rows; (5) boolean False SHACL pills render as a mystery × icon instead of False/Unverified; (6) GARDENING spams personal link suggestions onto agents:* objects; (7) Kill Switch needs clear confirmation & soft-pause vs hard-abort distinction; (8) BehaviorSpec object view lacks a visual step list; (9) no UI surface yet for MCP Server / Command Grants.",
+      "next_action": "Merged into develop (ec72699c)"
+    },
+    {
+      "id": "walkthroughs-agents-retake",
+      "priority": "P2",
+      "status": "open",
+      "source": "Walkthrough Video UX Critique (Agents)",
+      "ref": "e2e/tests/screenshots/walkthrough-capture.spec.ts · docs/walkthroughs/index.html",
+      "gh_issue": null,
+      "area": "Docs / Marketing Walkthroughs",
+      "lane": "docs-hygiene",
+      "branch": null,
+      "title": "Retake Agents walkthrough (agents-1..5) with clean fixture state, real Approve/Undo/Kill Switch clicks, PROV-O Event Log diff & fixed caption timing",
+      "note": "Fix agents-1 (start with agents uninstalled and click Install Model), agents-2 (open in Read mode with populated seed descriptions & click real relation chip), agents-3 (clean fixture with 0 stale runs and remove 6.3s dead air), agents-4 (fix /^Approve$/i -> Approve & Resume selector, actually click Approve/Undo/Kill Switch, fix 0.39s caption flash), and agents-5 (show real agent Event Log entry with expanded Diff + Behavior Runs/Hypotheses views, and align MCP copy with rendered UI).",
+      "next_action": "Blocked on agents-studio-and-overall-ux-polish merging into develop"
     }
   ],
   "tour_open_bugs": [],
@@ -1655,6 +1725,11 @@
       "path": "docs/research/virtual-filesystem.md",
       "status": "Shipped (M011 + GH #19, #23, #118, #146)",
       "takeaway": "Core VFS architecture realized through WebDAV mount strategies, ZIP export, and VFS Write-Through v3."
+    },
+    {
+      "path": "docs/research/webassembly-opportunities.md",
+      "status": "Open for Review (P2)",
+      "takeaway": "Ranked 6-wedge WebAssembly strategy: Oxigraph-Wasm playground & Zero-Peek Cloud, Wasmtime/WASI 0.2 untrusted app/model sandbox, Canvas/Import workers, strict CSP ('wasm-unsafe-eval') guardrails, and 3-phase roadmap."
     }
   ],
   "completed_milestones": [

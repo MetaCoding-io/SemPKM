@@ -1,5 +1,27 @@
 <div class="event-diff-panel">
   <button type="button" class="event-diff-close" data-action="clear-closest" data-target=".event-diff-container" title="Close" aria-label="Close diff">&times;</button>
+  {% if detail.acted_on_behalf_of or detail.had_plan %}
+  <div class="event-provenance-meta" data-testid="event-provenance-meta">
+    {% if actor_label %}
+    <span class="event-prov-item" title="{{ detail.summary.performed_by }}">
+      <span class="event-prov-key">Agent:</span>
+      <span class="event-prov-val">{{ actor_label }}</span>
+    </span>
+    {% endif %}
+    {% if detail.acted_on_behalf_of %}
+    <span class="event-prov-item" data-testid="event-prov-delegator" title="prov:actedOnBehalfOf {{ detail.acted_on_behalf_of }}">
+      <span class="event-prov-key">On behalf of:</span>
+      <span class="event-prov-val">{{ delegator_label or detail.acted_on_behalf_of }}</span>
+    </span>
+    {% endif %}
+    {% if detail.had_plan %}
+    <span class="event-prov-item" data-testid="event-prov-plan" title="prov:hadPlan {{ detail.had_plan }}">
+      <span class="event-prov-key">Plan:</span>
+      <span class="event-prov-val">{{ plan_label or detail.had_plan }}</span>
+    </span>
+    {% endif %}
+  </div>
+  {% endif %}
   {% if ('body.set' in detail.summary.operation_type or 'body.diff' in detail.summary.operation_type) and detail.body_diff %}
     {# Line-by-line body diff #}
     <div class="diff-body">

@@ -1304,45 +1304,70 @@
           );
         }
 
+        var humanizeEdgeLabelText = function (raw) {
+          var s = String(raw || '').trim();
+          if (!s) return '';
+          if (/^(urn:|https?:\/\/)/i.test(s)) {
+            var frag = s.split('#').pop();
+            frag = frag.split('/').pop();
+            frag = frag.split(':').pop();
+            frag = frag.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim();
+            return frag || s;
+          }
+          return s;
+        };
+
         var labelSelCls = selected ? ' is-edge-selected' : '';
+        var displayEdgeLabel = humanizeEdgeLabelText(edge.label || (edge.predicate && !geom.isAnnotation ? edge.predicate : ''));
         if (geom.isContextWire) {
-          var cwPillText = edge.label || 'context wire';
-          var cwPillW = Math.max(72, cwPillText.length * 6.5 + 14);
-          var cwPillH = 16;
+          var cwPillText = humanizeEdgeLabelText(edge.label) || 'context wire';
+          var cwPillW = Math.max(72, cwPillText.length * 6.5 + 16);
+          var cwPillH = 18;
           var cwPillX = Math.round(mx - cwPillW / 2);
           var cwPillY = Math.round(my - cwPillH / 2);
           labelsHtml.push(
             '<g class="spatial-edge-pill spatial-edge-pill-context-wire', labelSelCls, '" data-edge-id="', safeEdgeId, '">',
-              '<rect class="spatial-edge-pill-bg spatial-edge-pill-bg-context-wire" x="', cwPillX, '" y="', cwPillY, '" width="', cwPillW, '" height="', cwPillH, '" rx="8" ry="8"></rect>',
-              '<text class="spatial-edge-label spatial-edge-label-context-wire" x="', mx, '" y="', my, '">', escapeHtml(cwPillText), '</text>',
+              '<rect class="spatial-edge-pill-bg spatial-edge-pill-bg-context-wire" x="', cwPillX, '" y="', cwPillY, '" width="', cwPillW, '" height="', cwPillH, '" rx="9" ry="9"></rect>',
+              '<text class="spatial-edge-label spatial-edge-label-context-wire" data-edge-id="', safeEdgeId, '" x="', mx, '" y="', my, '">', escapeHtml(cwPillText), '</text>',
             '</g>'
           );
         } else if (geom.isMarkdown) {
           var pillText = '[[link]]';
-          var pillW = 54;
-          var pillH = 16;
+          var pillW = 56;
+          var pillH = 18;
           var pillX = Math.round(mx - pillW / 2);
           var pillY = Math.round(my - pillH / 2);
           labelsHtml.push(
             '<g class="spatial-edge-pill spatial-edge-pill-wikilink', labelSelCls, '" data-edge-id="', safeEdgeId, '">',
-              '<rect class="spatial-edge-pill-bg" x="', pillX, '" y="', pillY, '" width="', pillW, '" height="', pillH, '" rx="8" ry="8"></rect>',
-              '<text class="spatial-edge-label spatial-edge-label-wikilink" x="', mx, '" y="', my, '">', pillText, '</text>',
+              '<rect class="spatial-edge-pill-bg" x="', pillX, '" y="', pillY, '" width="', pillW, '" height="', pillH, '" rx="9" ry="9"></rect>',
+              '<text class="spatial-edge-label spatial-edge-label-wikilink" data-edge-id="', safeEdgeId, '" x="', mx, '" y="', my, '">', pillText, '</text>',
             '</g>'
           );
         } else if (geom.isSynthesized) {
-          var synText = edge.label || 'synthesized';
+          var synText = humanizeEdgeLabelText(edge.label) || 'synthesized';
+          var synW = Math.max(54, synText.length * 6.4 + 14);
+          var synH = 18;
           labelsHtml.push(
-            '<text class="spatial-edge-label spatial-edge-label-synthesized', labelSelCls, '" data-edge-id="', safeEdgeId, '" x="', mx, '" y="', my, '">', escapeHtml(synText), '</text>'
+            '<g class="spatial-edge-pill spatial-edge-pill-default', labelSelCls, '" data-edge-id="', safeEdgeId, '">',
+              '<rect class="spatial-edge-pill-bg spatial-edge-pill-bg-default" x="', Math.round(mx - synW / 2), '" y="', Math.round(my - synH / 2), '" width="', synW, '" height="', synH, '" rx="9" ry="9"></rect>',
+              '<text class="spatial-edge-label spatial-edge-label-synthesized', labelSelCls, '" data-edge-id="', safeEdgeId, '" x="', mx, '" y="', my, '">', escapeHtml(synText), '</text>',
+            '</g>'
           );
-        } else if (edge.label) {
+        } else if (displayEdgeLabel) {
           var labelClass = 'spatial-edge-label' + (edge.inferred ? ' spatial-edge-label-inferred' : (edge.mirrored ? ' spatial-edge-label-mirrored' : (geom.isAnnotation ? ' spatial-edge-label-annotation' : ''))) + labelSelCls;
+          var pillBgClass = 'spatial-edge-pill-bg spatial-edge-pill-bg-default' + (edge.inferred ? ' spatial-edge-pill-bg-inferred' : '');
+          var lblW = Math.max(44, Math.min(220, displayEdgeLabel.length * 6.5 + 14));
+          var lblH = 18;
           labelsHtml.push(
-            '<text class="', labelClass, '" data-edge-id="', safeEdgeId, '" x="', mx, '" y="', my, '">', escapeHtml(edge.label), '</text>'
+            '<g class="spatial-edge-pill spatial-edge-pill-default', labelSelCls, '" data-edge-id="', safeEdgeId, '">',
+              '<rect class="', pillBgClass, '" x="', Math.round(mx - lblW / 2), '" y="', Math.round(my - lblH / 2), '" width="', lblW, '" height="', lblH, '" rx="9" ry="9"></rect>',
+              '<text class="', labelClass, '" data-edge-id="', safeEdgeId, '" x="', mx, '" y="', my, '">', escapeHtml(displayEdgeLabel), '</text>',
+            '</g>'
           );
         }
 
         if (selected && !geom.isMarkdown && canUpgradeAnnotationEdge(edge)) {
-          var upgradeY = edge.label ? (my + 20) : my;
+          var upgradeY = displayEdgeLabel ? (my + 26) : my;
           labelsHtml.push(
             '<g class="spatial-edge-upgrade-pill" data-edge-id="', safeEdgeId,
             '" data-action="upgrade-annotation" role="button" tabindex="0" transform="translate(', mx, ',', upgradeY, ')">',

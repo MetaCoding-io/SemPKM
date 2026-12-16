@@ -276,7 +276,7 @@
       var serialized = JSON.stringify(jsonCanvas, null, 2);
       triggerFileDownload(filename, serialized);
       if (root.SemPKM && typeof root.SemPKM.showToast === 'function') {
-        root.SemPKM.showToast('Exported ' + filename);
+        root.SemPKM.showToast('Exported .canvas (' + filename + ')');
       }
       return {
         ok: true,

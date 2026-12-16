@@ -369,7 +369,8 @@ def test_discourse_pack_patterns_linearize_and_outline_to_tree() -> None:
     }
     lin = linearize_canvas_to_markdown(lin_doc, source_type="trail", trail_id="t_walk")
     assert "# Alpha Trail" in lin["markdown"]
-    assert "[[Alpha Note]] (`urn:ex:n1`)" in lin["markdown"]
+    assert "[[Alpha Note]]" in lin["markdown"]
+    assert "[[urn:" not in lin["markdown"]
     assert "> First stop" in lin["markdown"]
     assert len(lin["backReferences"]) == 2
 

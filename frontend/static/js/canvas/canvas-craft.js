@@ -2155,9 +2155,10 @@
   function ensureCraftToolbarControls(state, stateMod, ctx) {
     if (!state || !state.hostEl || typeof document === 'undefined') return;
     state._craftCtx = ctx;
-    var actionsEl = state.hostEl.querySelector('.canvas-page-actions');
+    var dockUtilEl = state.hostEl.querySelector('[data-role="canvas-dock-utility"]');
+    var actionsEl = dockUtilEl || state.hostEl.querySelector('.canvas-page-actions');
     if (!actionsEl) return;
-    if (actionsEl.querySelector('[data-role="canvas-craft-group"]')) return;
+    if (state.hostEl.querySelector('[data-role="canvas-craft-group"]')) return;
 
     var group = document.createElement('div');
     group.className = 'canvas-toolbar-group';

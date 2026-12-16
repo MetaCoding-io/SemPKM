@@ -1315,7 +1315,7 @@
     var filename = (o.filename || 'sempkm-canvas') + '.svg';
     triggerBlobDownload(filename, res.svg, 'image/svg+xml;charset=utf-8');
     if (root.SemPKM && typeof root.SemPKM.showToast === 'function') {
-      root.SemPKM.showToast('Exported ' + filename);
+      root.SemPKM.showToast('Exported SVG (' + filename + ')');
     }
     return Object.assign({ ok: true, filename: filename }, res);
   }
@@ -1375,7 +1375,7 @@
       .then(function (blob) {
         triggerBlobDownload(filename, blob, 'image/png');
         if (root.SemPKM && typeof root.SemPKM.showToast === 'function') {
-          root.SemPKM.showToast('Exported ' + filename);
+          root.SemPKM.showToast('Exported PNG (' + filename + ')');
         }
         return { ok: true, filename: filename, size: blob.size, width: res.width, height: res.height };
       });
@@ -1877,33 +1877,61 @@
   function ensureVocabToolbarControls(state, ctx) {
     if (!state || !state.hostEl || typeof document === 'undefined') return;
     state._vocabCtx = ctx;
+    var dockCreateEl = state.hostEl.querySelector('[data-role="canvas-dock-create"]');
+    var exportSlotEl = state.hostEl.querySelector('[data-role="canvas-export-slot"]');
     var actionsEl = state.hostEl.querySelector('.canvas-page-actions');
-    if (!actionsEl) return;
-    if (actionsEl.querySelector('[data-role="canvas-vocab-group"]')) return;
+    var targetEl = dockCreateEl || actionsEl;
+    if (!targetEl) return;
+    if (state.hostEl.querySelector('[data-role="canvas-vocab-group"]')) return;
 
     var group = document.createElement('div');
     group.className = 'canvas-toolbar-group';
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', 'Freeform vocabulary tools');
     group.setAttribute('data-role', 'canvas-vocab-group');
-    group.innerHTML = [
+    var groupButtons = [
       '<button class="canvas-tb-btn" data-role="canvas-shape-menu" type="button" title="Insert shapes, bare text, links, images/PDFs, or Mermaid" aria-haspopup="menu"><span class="canvas-tb-label">Shape</span></button>',
       '<button class="canvas-tb-btn" data-role="canvas-annotation-mode" type="button" title="Draw untyped annotation arrows on port drag" aria-pressed="false"><span class="canvas-tb-label">Arrow</span></button>',
-      '<button class="canvas-tb-btn" data-role="canvas-export-menu" type="button" title="Export SVG, PNG, or JSON Canvas" aria-haspopup="menu"><span class="canvas-tb-label">Export</span></button>',
-    ].join('');
+    ];
+    if (!exportSlotEl) {
+      groupButtons.push('<button class="canvas-tb-btn" data-role="canvas-export-menu" type="button" title="Export SVG, PNG, or JSON Canvas" aria-haspopup="menu"><span class="canvas-tb-label">Export</span></button>');
+    }
+    group.innerHTML = groupButtons.join('');
 
-    var craftGroup = actionsEl.querySelector('[data-role="canvas-craft-group"]');
-    var lodPill = actionsEl.querySelector('.canvas-lod-pill');
-    var anchorTarget = craftGroup || lodPill;
-    if (anchorTarget && anchorTarget.parentNode === actionsEl) {
-      actionsEl.insertBefore(group, anchorTarget);
+    if (dockCreateEl) {
+      var dockSep = dockCreateEl.querySelector('.canvas-dock-sep');
+      if (dockSep && dockSep.parentNode === dockCreateEl) {
+        dockCreateEl.insertBefore(group, dockSep);
+      } else {
+        dockCreateEl.appendChild(group);
+      }
     } else {
-      actionsEl.appendChild(group);
+      var craftGroup = actionsEl.querySelector('[data-role="canvas-craft-group"]');
+      var lodPill = actionsEl.querySelector('.canvas-lod-pill');
+      var anchorTarget = craftGroup || lodPill;
+      if (anchorTarget && anchorTarget.parentNode === actionsEl) {
+        actionsEl.insertBefore(group, anchorTarget);
+      } else {
+        actionsEl.appendChild(group);
+      }
+    }
+
+    var exportBtn = null;
+    if (exportSlotEl && !exportSlotEl.querySelector('[data-role="canvas-export-menu"]')) {
+      exportBtn = document.createElement('button');
+      exportBtn.className = 'canvas-tb-btn';
+      exportBtn.setAttribute('data-role', 'canvas-export-menu');
+      exportBtn.type = 'button';
+      exportBtn.title = 'Export SVG, PNG, or JSON Canvas';
+      exportBtn.setAttribute('aria-haspopup', 'menu');
+      exportBtn.innerHTML = '<span class="canvas-tb-label">Export</span>';
+      exportSlotEl.appendChild(exportBtn);
+    } else {
+      exportBtn = group.querySelector('[data-role="canvas-export-menu"]');
     }
 
     var shapeBtn = group.querySelector('[data-role="canvas-shape-menu"]');
     var arrowBtn = group.querySelector('[data-role="canvas-annotation-mode"]');
-    var exportBtn = group.querySelector('[data-role="canvas-export-menu"]');
 
     if (shapeBtn) {
       shapeBtn.addEventListener('click', function (e) {
