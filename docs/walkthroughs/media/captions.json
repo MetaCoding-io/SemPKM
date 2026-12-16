@@ -259,19 +259,19 @@
       "text": "Start messy on Spatial Canvas \u2014 click Draft to plant a mind-map root"
     },
     {
-      "t": 2.73,
+      "t": 2.81,
       "text": "Press Tab to branch child ideas and Enter for siblings \u2014 pure keyboard outliner flow"
     },
     {
-      "t": 7.47,
-      "text": "Click Tidy to snap the mind-map tree onto a clean 24 px horizontal hierarchy"
+      "t": 8.73,
+      "text": "Click Tidy to snap the messy mind-map onto a clean 24 px horizontal hierarchy"
     },
     {
-      "t": 10.07,
+      "t": 11.91,
       "text": "Drop a yellow Sticky note and a Diamond decision shape beside the tree"
     },
     {
-      "t": 16.37,
+      "t": 17.55,
       "text": "Connect rough ideas with an untyped Annotation Arrow \u2014 zero RDF triples written yet"
     }
   ],
@@ -281,12 +281,12 @@
       "text": "Pull real RDF objects onto the board \u2014 existing graph relationships auto-hydrate"
     },
     {
-      "t": 1.57,
+      "t": 1.61,
       "text": "Click Expand by Relation to pull specific 1-hop neighbors without flooding the canvas"
     },
     {
-      "t": 6.69,
-      "text": "Flip any RDF card (F) to inspect SHACL properties and add canvas-only Margin Notes"
+      "t": 7.47,
+      "text": "Zoom in and press F to flip any RDF card \u2014 live SHACL properties & canvas-only Margin Notes"
     }
   ],
   "devon-3": [
@@ -295,15 +295,15 @@
       "text": "Toggle Structure Lens to detect spatial stacks \u2014 zero RDF written until you accept"
     },
     {
-      "t": 4.66,
+      "t": 5.03,
       "text": "Confirm a Tentative Border Candidate on a Drop-to-Assert frame to write its RDF property"
     },
     {
-      "t": 6.4,
+      "t": 7.08,
       "text": "Click \u2191 Promote to turn a rough draft into a permanent typed RDF card in place"
     },
     {
-      "t": 11.93,
+      "t": 11.18,
       "text": "Upgrade an untyped Annotation Arrow into an asserted RDF relationship in one click"
     }
   ],
@@ -313,16 +313,16 @@
       "text": "Toggle the By Status Lens \u2014 cards color-code from live graph data with an Auto-Legend"
     },
     {
-      "t": 6.01,
+      "t": 5.38,
       "text": "Reflow any Smart Frame into a live Kanban layout grouped by status"
     },
     {
-      "t": 6.81,
+      "t": 8.92,
       "text": "Embed a cap-free htmx Graph Stats Live Block right beside your Kanban frame"
     },
     {
-      "t": 15.76,
-      "text": "Switch across Macro, Clusters, and Micro semantic zoom \u2014 or pan via the Minimap"
+      "t": 18.09,
+      "text": "Switch across Macro, Clusters, and Micro semantic zoom \u2014 then pan diagonally via the Minimap"
     }
   ],
   "devon-5": [
@@ -331,16 +331,16 @@
       "text": "Capture a named Snapshot before design review \u2014 one-click reversible at any time"
     },
     {
-      "t": 6.04,
+      "t": 6.84,
       "text": "Toggle the opt-in Ink layer to mark up key review items with Highlighter & Pen"
     },
     {
-      "t": 9.42,
+      "t": 10.21,
       "text": "Add a review action card and toggle Highlight Since Last Visit to spot every change"
     },
     {
-      "t": 12.22,
-      "text": "Open the Operation-Log Timeline scrubber to trace when every card was placed or marked"
+      "t": 14.97,
+      "text": "Open the Operation-Log Timeline scrubber to watch future cards and ink dim & restore"
     }
   ],
   "devon-6": [
@@ -349,15 +349,15 @@
       "text": "Click any card\u2019s Trail Badge to launch the interactive Narrative Presentation Player"
     },
     {
-      "t": 2.31,
+      "t": 2.46,
       "text": "Step through stops with arrow keys or jump into a branching deep-dive trail"
     },
     {
-      "t": 8.4,
-      "text": "Linearize the trail into structured Markdown with [[wikilinks]] in one click"
+      "t": 8.61,
+      "text": "Linearize the Architecture Sign-Off trail into structured Markdown with [[wikilinks]]"
     },
     {
-      "t": 13.88,
+      "t": 15.38,
       "text": "Export anywhere \u2014 standalone SVG, 2x PNG, or lossless Obsidian JSON Canvas (.canvas)"
     }
   ],
@@ -367,15 +367,19 @@
       "text": "9:00 \u2014 Sketch Q3 Launch Strategy on a blank Spatial Canvas with zero form fatigue"
     },
     {
-      "t": 1.35,
+      "t": 2.25,
+      "text": "Press Tab to branch child pillars and Enter for siblings \u2014 pure keyboard mind-mapping"
+    },
+    {
+      "t": 8.76,
       "text": "Click Tidy to snap the mind-map tree onto a clean horizontal hierarchy"
     },
     {
-      "t": 2.91,
+      "t": 10.25,
       "text": "Drop colored Sticky notes for Strengths and Risks right beside the tree"
     },
     {
-      "t": 4.86,
+      "t": 12.04,
       "text": "Add a Diamond decision gate from Shapes and link it with an untyped Annotation Arrow"
     }
   ],
@@ -385,11 +389,11 @@
       "text": "10:15 \u2014 Real business-planning Objectives and Risks auto-hydrate typed RDF edges"
     },
     {
-      "t": 1.57,
+      "t": 1.54,
       "text": "Click Expand by Relation to pull linked Key Results onto the board without clutter"
     },
     {
-      "t": 6.61,
+      "t": 5.9,
       "text": "Press F or click Flip to inspect live SHACL properties and jot a private Margin Note"
     }
   ],
@@ -399,15 +403,15 @@
       "text": "11:45 \u2014 Toggle Structure Lens to detect aligned brainstorm stacks automatically"
     },
     {
-      "t": 2.64,
+      "t": 2.43,
       "text": "Accept the detected stack to wrap loose stickies into a Smart Frame in one click"
     },
     {
-      "t": 6.26,
+      "t": 5.21,
       "text": "Promote a brainstorm sticky in place into a live business-planning Objective"
     },
     {
-      "t": 13.34,
+      "t": 14.04,
       "text": "Select an untyped Annotation Arrow between RDF cards and Upgrade it to a typed RDF edge"
     }
   ],
@@ -417,15 +421,15 @@
       "text": "13:30 \u2014 Toggle the By Status Lens to highlight live progress and generate an Auto-Legend"
     },
     {
-      "t": 4.28,
+      "t": 4.16,
       "text": "Switch the Q3 Execution Board frame to Kanban layout grouped by live Status"
     },
     {
-      "t": 5.05,
-      "text": "Embed a live Graph Stats Block right beside the Kanban board"
+      "t": 8.04,
+      "text": "Embed a compact live Graph Stats Card right beside the Kanban board"
     },
     {
-      "t": 11.01,
+      "t": 14.36,
       "text": "Zoom to Macro Clusters to roll up dense cards by type, then return to full detail"
     }
   ],
@@ -435,15 +439,15 @@
       "text": "15:15 \u2014 Toggle opt-in Ink to circle critical launch risks for executive review"
     },
     {
-      "t": 3.48,
+      "t": 3.29,
       "text": "Save a named Snapshot (\"Exec Review v1\") before adding post-meeting action items"
     },
     {
-      "t": 8.07,
+      "t": 7.2,
       "text": "Add an executive follow-up card and toggle Highlight Since Last Visit to see what changed"
     },
     {
-      "t": 9.46,
+      "t": 10.8,
       "text": "Open the Operation-Log Timeline to scrub how the strategy board evolved"
     }
   ],
@@ -453,16 +457,16 @@
       "text": "16:45 \u2014 Click a Trail Badge to launch the Narrative Presentation Player"
     },
     {
-      "t": 2.45,
+      "t": 2.59,
       "text": "Step through the Q3 Launch Review with Arrow keys \u2014 smooth pan and narration"
     },
     {
-      "t": 5.61,
-      "text": "Open Formalize -> Linearize to turn the Trail into a clean Markdown brief with [[wikilinks]]"
+      "t": 6.14,
+      "text": "Open Formalize -> Linearize to turn the Trail into clean [[Display Label]] Markdown"
     },
     {
-      "t": 9.7,
-      "text": "Save the linearized brief as a permanent RDF Note, or export as SVG, PNG, or .canvas"
+      "t": 10.13,
+      "text": "Save the linearized brief as a Draft Note, or export as SVG, PNG, or .canvas"
     }
   ]
 }

@@ -1563,7 +1563,7 @@
     {
       "id": "walkthroughs-devon-elena-retake",
       "priority": "P2",
-      "status": "open",
+      "status": "done",
       "source": "Walkthrough Video UX Critique (Devon & Elena)",
       "ref": "e2e/tests/screenshots/walkthrough-devon.spec.ts \u00b7 e2e/tests/screenshots/walkthrough-elena.spec.ts \u00b7 docs/walkthroughs/walkthroughs.css",
       "gh_issue": null,
@@ -1572,21 +1572,21 @@
       "branch": null,
       "title": "Retake Devon & Elena Spatial Canvas walkthroughs after UX Polish Wave + fix choreography & subtitle collisions",
       "note": "After canvas-ux-polish-video-critique merges: fix elena-1 Tab/Enter typing fallback (start messy before Tidy in both Devon & Elena), move .stage-caption or bottom overlays so subtitles do not collide with Ink bar or Presentation Player, zoom to 120-140% on F-flip, populate short realistic body copy on seeded cards, give devon-4 Kanban caption >=2.5s (was 0.8s), click real Kanban button in elena-4, select Trail (not Entire Canvas) in devon-6 Linearize, and auto-pan before spawns.",
-      "next_action": "Blocked on canvas-ux-polish-video-critique merging into develop"
+      "next_action": "Merged Devon (900481ac) & Elena (ad480475) retakes into develop"
     },
     {
       "id": "agents-studio-and-overall-ux-polish",
       "priority": "P1",
-      "status": "open",
+      "status": "done",
       "source": "Walkthrough Video UX Critique (Agents & Overall UI)",
       "ref": "backend/app/templates/browser/agent_studio.html \u00b7 backend/app/templates/browser/event_log.html \u00b7 backend/app/views/router.py \u00b7 backend/app/templates/components/_sidebar.html",
       "gh_issue": null,
       "area": "Semantic Agents / Overall UI Polish",
       "lane": "agents-ai",
-      "branch": null,
+      "branch": "agent/agents-ux-polish",
       "title": "Polish Agent Studio UX & Overall Workspace UI: replace raw Python dict dumps/URNs, center Agent Studio & add sidebar nav, render PROV-O delegation in Event Log, fix camelCase table headers & Explorer/SHACL polish",
       "note": "Video UX audit of agents-1..5.mp4 surfaced high-impact product bugs: (1) agent_studio.html renders raw Python dict strings ({{ prop }}, {{ app.commands }}) & raw UUID URNs instead of human-readable mutation summaries + LabelService labels, puts Needs Your Decision below the fold, lacks margin:0 auto (212px right dead gutter at 1440px), and has zero link in _sidebar.html; (2) event_log.html never renders acted_on_behalf_of / had_plan despite events/query.py already querying them; (3) views/router.py turns camelCase columns into AGENTSTATUS / AUTONOMYLEVEL (split camelCase before .title()); (4) Explorer lists 22+ 0-count types + duplicate Concept rows; (5) boolean False SHACL pills render as a mystery \u00d7 icon instead of False/Unverified; (6) GARDENING spams personal link suggestions onto agents:* objects; (7) Kill Switch needs clear confirmation & soft-pause vs hard-abort distinction; (8) BehaviorSpec object view lacks a visual step list; (9) no UI surface yet for MCP Server / Command Grants.",
-      "next_action": "Implement in an isolated agent/agents-ux-polish worktree, verify with pytest + Playwright E2E, then retake agents-1..5"
+      "next_action": "Merged into develop (ec72699c)"
     },
     {
       "id": "walkthroughs-agents-retake",
