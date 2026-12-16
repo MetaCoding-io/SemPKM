@@ -114,15 +114,14 @@
           }
         },
         {
-          // Lazy: the read/edit toggle button (.mode-toggle) only exists in the DOM
-          // when an object tab is open. Uses function form so Driver.js resolves
-          // the element at step-render time, not at init.
+          // Lazy: the Edit Properties button (.object-edit-props-btn) or legacy .mode-toggle
+          // only exists in the DOM when an object tab is open.
           element: function () {
-            return document.querySelector('.mode-toggle');
+            return document.querySelector('.object-edit-props-btn, .mode-toggle');
           },
           popover: {
-            title: 'Read / Edit Toggle',
-            description: 'Objects open in read mode by default. Click this button (or press Alt+E) to switch to edit mode where you can change properties and edit the body.',
+            title: 'Click-to-Edit & Edit Properties',
+            description: 'Click any Markdown body to edit inline (type <code>/</code> for slash commands), or click <strong>Edit Properties</strong> (or press <strong>Alt+E</strong>) to slide open the schema-generated SHACL properties sheet.',
             side: 'bottom',
             align: 'center'
           }
@@ -504,6 +503,7 @@
 
   var BPKM = 'urn:sempkm:model:basic-pkm:';
   var RES = 'urn:sempkm:model:research:';
+  var AGENTS = 'urn:sempkm:model:agents:';
 
   function escapeHtml(s) {
     return String(s == null ? '' : s)
@@ -627,6 +627,15 @@
       },
       open: function (iri, label) { callGlobal('openTab', iri, label); },
       openView: function (renderer, typeIri) { callGlobal('openGenericViewTab', renderer, '', '', typeIri || ''); },
+      openCanvas: function () { callGlobal('openCanvasTab'); },
+      openAgentStudio: function () {
+        var area = activeEditorArea();
+        if (area && window.htmx && typeof window.htmx.ajax === 'function') {
+          window.htmx.ajax('GET', '/browser/agents', { target: area, swap: 'innerHTML' });
+        } else {
+          window.location.href = '/browser/agents';
+        }
+      },
       bottomTab: selectBottomTab,
       editor: activeEditorArea
     };
@@ -648,8 +657,8 @@
         {
           id: 'capture',
           time: '9:02',
-          title: 'Capture without breaking stride',
-          summary: 'Standup surfaces a decision worth keeping. Create a note in seconds — structure can wait until the meeting ends.',
+          title: 'Daily Note & Quick Capture',
+          summary: 'Start the morning with Alt+D for today\'s Daily Note, or hit Alt+N anywhere to quick-capture straight to your Inbox — structure can wait until standup ends.',
           enter: function (ctx) {
             // Open the type picker in the active editor group. Advance is
             // handled by the chapter card's onNextClick (htmx-gated below).
@@ -658,8 +667,8 @@
             return [
               {
                 popover: {
-                  title: 'Alt+N — create from anywhere',
-                  description: 'Press <strong>Alt+K</strong> for the command palette or <strong>Alt+N</strong> to create an object straight away. Click <strong>Next</strong> and we\'ll open the type picker for you.',
+                  title: 'Alt+D & Alt+N — capture from anywhere',
+                  description: 'Press <strong>Alt+D</strong> for today\'s Daily Note, <strong>Alt+N</strong> for Quick Capture (auto-tagged <code>inbox</code>), or <strong>Alt+K</strong> for the command palette. Type <code>/</code> in any note for slash commands. Click <strong>Next</strong> to open the type picker.',
                   onNextClick: function () {
                     var editorArea = activeEditorArea();
                     function afterSwap(e) {
@@ -728,10 +737,10 @@
                 }
               },
               {
-                element: function () { return document.querySelector('.mode-toggle'); },
+                element: function () { return document.querySelector('.object-edit-props-btn, .mode-toggle'); },
                 popover: {
-                  title: 'Alt+E — edit mode',
-                  description: 'Flip the card to edit. SemPKM generates the form from the model\'s SHACL shapes: required fields are marked, hints are inline, and validation runs when you save.',
+                  title: 'Click-to-Edit & Edit Properties (Alt+E)',
+                  description: 'Click directly into the Markdown body to write inline (with <code>/link</code>, <code>/tag</code>, and AI slash commands), or slide open <strong>Edit Properties</strong> for the SHACL-generated form with live validation.',
                   side: 'bottom',
                   align: 'center'
                 }
@@ -848,8 +857,8 @@
         {
           id: 'trust',
           time: '18:00',
-          title: 'Close the laptop with a clear conscience',
-          summary: 'Everything that happened today is an immutable event — attributed, diffable, undoable.',
+          title: 'History & immutable provenance',
+          summary: 'Inspect per-object History diffs with one-click Restore, backed by the workspace-wide immutable Event Log.',
           enter: function (ctx) {
             ctx.bottomTab('event-log');
           },
@@ -950,7 +959,7 @@
           id: 'debate',
           time: '13:00',
           title: 'See the debate',
-          summary: 'Switch to graph view and the claims sit with evidence pulling for and against them. A glance shows where the evidence piles up.',
+          summary: 'Switch to graph view in layered Argument Debate layout — Papers, Claims, and Supporting vs Refuting Evidence jump straight off the screen.',
           enter: function (ctx) {
             ctx.openView('graph', RES + 'Claim');
           },
@@ -960,7 +969,29 @@
                 element: ctx.editor,
                 popover: {
                   title: 'The literature as a graph',
-                  description: 'Claims and the papers and evidence around them. Which position stands alone? Which thread is still open? Click a node to open it; drag to rearrange.',
+                  description: 'Claims, papers, and evidence arranged in a debate hierarchy — solid emerald for supporting evidence, dashed crimson for refuting evidence. Click any node to open it, or explore Literature Matrix and Citation Network views.',
+                  side: 'left',
+                  align: 'start'
+                }
+              }
+            ];
+          }
+        },
+        {
+          id: 'canvas',
+          time: '14:30',
+          title: 'Synthesize on Spatial Canvas v3.0',
+          summary: 'Arrange papers, claims, freeform shapes, semantic style rules, and live embedded views on an infinite Spatial Canvas — then narrate with RDF Trails.',
+          enter: function (ctx) {
+            ctx.openCanvas();
+          },
+          steps: function (ctx) {
+            return [
+              {
+                element: ctx.editor,
+                popover: {
+                  title: 'Spatial Canvas v3.0',
+                  description: 'Drag papers and claims onto the infinite canvas, sketch proto-types with freeform shapes, apply data-driven style rules &amp; auto-legends, embed live Map or Graph views via the grouped <strong>Embed</strong> picker, and export Trails straight to Markdown or LaTeX.',
                   side: 'left',
                   align: 'start'
                 }
@@ -970,9 +1001,9 @@
         },
         {
           id: 'query',
-          time: '15:30',
+          time: '15:45',
           title: 'Ask a precise question',
-          summary: 'Time to write the related-work section. One SPARQL query pulls every piece of evidence that refutes a claim, citation attached.',
+          summary: 'Time to write the related-work section. Run a SPARQL query or Hybrid GraphRAG /api/ask question, then export a LaTeX/Quarto draft straight from your graph.',
           enter: function (ctx) {
             ctx.bottomTab('sparql');
           },
@@ -1018,7 +1049,134 @@
               {
                 popover: {
                   title: 'That was Maya\'s day',
-                  description: 'Every claim added today makes tomorrow\'s query richer. Read more in the User Guide chapters on the SPARQL console and Federation &amp; Shared Graphs.'
+                  description: 'Every claim added today makes tomorrow\'s query richer. Try the <strong>Agents</strong> walkthrough next, or explore the User Guide chapters on Research, Spatial Canvas v3.0, and Shared Graphs.'
+                }
+              }
+            ];
+          }
+        }
+      ]
+    },
+    {
+      id: 'agents',
+      name: 'Agents',
+      role: 'Governed automation',
+      icon: 'bot',
+      model: 'agents',
+      modelName: 'Semantic Agents',
+      tagline: 'Agents live in your knowledge graph as typed PROV-O objects — shadow-verified first, quarantined when uncertain, and always undoable.',
+      chapters: [
+        {
+          id: 'spec',
+          time: '9:00',
+          title: 'Agents as graph objects',
+          summary: 'Install the Semantic Agents Mental Model and inspect a typed Agent and its versioned BehaviorSpec right alongside your notes and tasks.',
+          enter: function (ctx) {
+            ctx.open(AGENTS + 'seed-task-triage-agent', 'Task Triage Assistant');
+          },
+          steps: function (ctx) {
+            return [
+              {
+                element: ctx.editor,
+                popover: {
+                  title: 'A persistent PROV-O Agent',
+                  description: '<strong>Task Triage Assistant</strong> is an <code>agents:Agent</code> (subclass of <code>prov:Agent</code>) with an explicit autonomy policy (<code>act-reversible</code>) and links to its <code>BehaviorSpec</code> — inspectable and queryable like every other object.',
+                  side: 'left',
+                  align: 'start'
+                }
+              }
+            ];
+          }
+        },
+        {
+          id: 'studio',
+          time: '10:00',
+          title: 'Agent Studio Home',
+          summary: 'Open Agent Studio to monitor deployed behaviors, active runs, global Pause/Kill-Switch controls, pending approvals, and quarantined hypotheses in one place.',
+          enter: function (ctx) {
+            ctx.openAgentStudio();
+          },
+          steps: function (ctx) {
+            return [
+              {
+                element: function () { return document.getElementById('agent-studio-panel') || ctx.editor(); },
+                popover: {
+                  title: 'Mission control for governed agents',
+                  description: '<strong>Agent Studio</strong> (<code>/browser/agents</code>) shows global Pause and Kill-Switch controls at the top, followed by active BehaviorRuns, deployed BehaviorSpecs, reversible effects, approvals, and quarantined hypotheses.',
+                  side: 'left',
+                  align: 'start'
+                }
+              }
+            ];
+          }
+        },
+        {
+          id: 'shadow',
+          time: '11:30',
+          title: 'Shadow mode & epistemic quarantine',
+          summary: 'Shadow Before Effect: every BehaviorSpec version completes a shadow run first, and uncertain candidate facts land in an isolated hypothesis graph — never polluting your truth.',
+          enter: function (ctx) {
+            ctx.openAgentStudio();
+          },
+          steps: function (ctx) {
+            return [
+              {
+                element: function () { return document.getElementById('agent-studio-panel') || ctx.editor(); },
+                popover: {
+                  title: 'Shadow verification & hypothesis quarantine',
+                  description: 'Click <strong>Shadow Run</strong> on a deployed behavior to record <code>would_have_executed</code> proposals with zero graph mutation. Candidate claims are written to <code>urn:sempkm:agent:{id}:hypotheses</code> until you explicitly <strong>Promote</strong> or <strong>Retract</strong> them.',
+                  side: 'left',
+                  align: 'start'
+                }
+              }
+            ];
+          }
+        },
+        {
+          id: 'approve',
+          time: '14:00',
+          title: 'Durable approvals & 1-click undo',
+          summary: 'Low-risk actions execute with 1-click EventStore Undo; high-impact mutations pause behind an immutable hash-bound Approval that refuses to apply if the graph drifted.',
+          enter: function (ctx) {
+            ctx.openAgentStudio();
+          },
+          steps: function (ctx) {
+            return [
+              {
+                element: function () { return document.getElementById('agent-studio-panel') || ctx.editor(); },
+                popover: {
+                  title: 'Graduated autonomy in action',
+                  description: 'Reversible agent edits show a 1-click <strong>Undo</strong> button backed by EventStore compensation. High-impact actions wait in <strong>Approvals</strong> bound to a canonical payload hash and ledger precondition sequence.',
+                  side: 'left',
+                  align: 'start'
+                }
+              }
+            ];
+          }
+        },
+        {
+          id: 'audit',
+          time: '16:30',
+          title: 'PROV-O provenance & MCP Server',
+          summary: 'Every agent mutation is attributed with prov:actedOnBehalfOf and prov:hadPlan in the Event Log, while external AI clients connect over the built-in MCP Server under the same SHACL grants.',
+          enter: function (ctx) {
+            ctx.bottomTab('event-log');
+          },
+          steps: function (ctx) {
+            return [
+              {
+                element: '#panel-event-log',
+                popover: {
+                  title: 'Full audit trail + MCP integration',
+                  description: 'Every automated change appears in the Event Log with delegated-actor provenance, budgets, and Undo. External assistants (Claude Desktop, Cursor, IDE agents) can connect via <code>/api/mcp</code> under identical SHACL-constrained Command Grants.',
+                  side: 'top',
+                  align: 'center'
+                }
+              },
+              {
+                popover: {
+                  title: 'That was a day with Semantic Agents',
+                  description: 'Autonomous when safe, quarantined when uncertain, and 100% auditable. Read more in the User Guide under <strong>Semantic Agents</strong> and <strong>Chapter 51: MCP Server</strong>.'
                 }
               }
             ];

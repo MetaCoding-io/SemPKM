@@ -86,11 +86,12 @@ test.describe('Tutorials and Docs', () => {
     const picker = ownerPage.locator('#docs-walkthroughs .wt-picker');
     await expect(picker).toBeVisible({ timeout: 10000 });
 
-    // One tab per registered persona (Alice, Maya)
+    // One tab per registered persona (Alice, Maya, Agents)
     const tabs = picker.locator('.wt-tab');
-    await expect(tabs).toHaveCount(2);
+    await expect(tabs).toHaveCount(3);
     await expect(tabs.nth(0)).toContainText('Alice');
     await expect(tabs.nth(1)).toContainText('Maya');
+    await expect(tabs.nth(2)).toContainText('Agents');
 
     // Alice is selected by default and shows her 6 chapters with times
     const alicePanel = picker.locator('[data-wt-persona-panel="alice"]');
@@ -98,13 +99,21 @@ test.describe('Tutorials and Docs', () => {
     await expect(alicePanel.locator('.wt-chapter')).toHaveCount(6);
     await expect(alicePanel.locator('.wt-time').first()).toHaveText('9:02');
 
-    // Switching to Maya hides Alice's panel and shows Maya's 5 chapters
+    // Switching to Maya hides Alice's panel and shows Maya's 6 chapters (including Spatial Canvas v3.0)
     await tabs.nth(1).click();
     const mayaPanel = picker.locator('[data-wt-persona-panel="maya"]');
     await expect(mayaPanel).toBeVisible();
     await expect(alicePanel).toBeHidden();
-    await expect(mayaPanel.locator('.wt-chapter')).toHaveCount(5);
+    await expect(mayaPanel.locator('.wt-chapter')).toHaveCount(6);
     await expect(picker.locator('.wt-tab-active')).toContainText('Maya');
+
+    // Switching to Agents shows the 5 Semantic Agents chapters
+    await tabs.nth(2).click();
+    const agentsPanel = picker.locator('[data-wt-persona-panel="agents"]');
+    await expect(agentsPanel).toBeVisible();
+    await expect(mayaPanel).toBeHidden();
+    await expect(agentsPanel.locator('.wt-chapter')).toHaveCount(5);
+    await expect(picker.locator('.wt-tab-active')).toContainText('Agents');
   });
 
   test('starting a chapter shows its Driver.js chapter card', async ({ ownerPage }) => {

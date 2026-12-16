@@ -407,7 +407,7 @@ The **Docs & Tutorials** page (sidebar **Meta** group, or the standalone `/guide
 
 | Tour | What it covers |
 |------|----------------|
-| **Welcome to SemPKM** | Sidebar, explorer, opening an object, read/edit toggle, details panel, command palette, saving |
+| **Welcome to SemPKM** | Sidebar, explorer, opening an object, Click-to-Edit & Edit Properties sheet, details panel, command palette, saving |
 | **Creating Your First Object** | Type picker, the schema-generated form, saving your first object |
 
 ### Persona walkthroughs — "A Day in the Graph"
@@ -416,10 +416,11 @@ The **Walkthroughs** section mirrors the day-in-the-life stories on the SemPKM w
 
 | Persona | Mental Model | Chapters |
 |---------|--------------|----------|
-| **Alice** — project lead | Basic PKM | 9:02 Capture · 9:15 Give it a type · 11:30 Say how things connect · 14:00 Same graph, your lens · 16:45 Catch drift · 18:00 Close the laptop |
-| **Maya** — researcher | Research | 9:30 A paper becomes an object · 10:15 Claims, not highlights · 13:00 See the debate · 15:30 Ask a precise question · 17:00 Share it with the lab |
+| **Alice** — project lead | Basic PKM | 9:02 Daily Note & Quick Capture · 9:15 Give it a type · 11:30 Say how things connect · 14:00 Same graph, your lens · 16:45 Catch drift before it becomes debt · 18:00 History & immutable provenance |
+| **Maya** — researcher | Research | 9:30 A paper becomes an object · 10:15 Claims, not highlights · 13:00 See the debate · 14:30 Synthesize on Spatial Canvas v3.0 · 15:45 Ask a precise question · 17:00 Share it with the lab |
+| **Agents** — governed automation | Semantic Agents | 9:00 Agents as graph objects · 10:00 Agent Studio Home · 11:30 Shadow mode & epistemic quarantine · 14:00 Durable approvals & 1-click undo · 16:30 PROV-O provenance & MCP Server |
 
-Each chapter opens the views, panels and sample objects it talks about — for example, Alice's afternoon opens the Task table, then the kanban, then the graph; Maya's 15:30 chapter opens the SPARQL console with a query to paste. Chapters need the persona's Mental Model (and its bundled sample objects) to be installed; if it is missing, the walkthrough tells you where to install it.
+Each chapter opens the views, panels and sample objects it talks about — for example, Alice's afternoon opens the Task table, then the kanban, then the graph; Maya's afternoon opens Spatial Canvas v3.0 and the SPARQL console; Agents opens `Task Triage Assistant`, Agent Studio Home (`/browser/agents`), and the Event Log. Chapters need the persona's Mental Model (and its bundled sample objects) to be installed; if it is missing, the walkthrough tells you where to install it.
 
 Completed chapters are ticked in the picker. Progress is stored in your browser (`sempkm_walkthrough_progress` in local storage) and can be reset per persona from the picker.
 
@@ -432,7 +433,9 @@ You can also start any tour from the command palette (**Help** section) or by li
 | `/browser/?tour=welcome` | Welcome tour |
 | `/browser/?tour=create-object` | Creating Your First Object |
 | `/browser/?tour=alice` | Alice's whole day |
-| `/browser/?tour=maya:query` | One chapter (`persona:chapter`) |
+| `/browser/?tour=maya:canvas` | One chapter (`persona:chapter`) |
+| `/browser/?tour=agents` | Semantic Agents whole day |
+| `/browser/?tour=agents:studio` | Agent Studio Home chapter |
 
 ---
 
