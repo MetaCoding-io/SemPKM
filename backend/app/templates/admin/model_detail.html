@@ -305,9 +305,11 @@
            hx-get="/admin/models" hx-target="#app-content" hx-swap="innerHTML" hx-push-url="true">
             <i data-lucide="arrow-left"></i> Back to Models
         </a>
+        {% set is_installed = detail.is_installed | default(true) %}
         <div class="model-title-row">
             <h1>{{ detail.info.name }}</h1>
             <span class="version-pill">v{{ detail.info.version }}</span>
+            {% if is_installed %}
             <button class="btn btn-info btn-sm"
                     hx-post="/admin/models/{{ detail.info.model_id }}/refresh-artifacts"
                     hx-target="#app-content"
@@ -316,10 +318,33 @@
                     style="margin-left: 8px;">
                 Refresh
             </button>
+            {% else %}
+            <span class="available-model-status-pill">Not Installed</span>
+            {% if detail.model_path %}
+            <form class="model-detail-install-form"
+                  hx-post="/admin/models/install"
+                  hx-target="#app-content"
+                  hx-swap="innerHTML"
+                  hx-indicator="#detail-install-indicator">
+                <input type="hidden" name="path" value="{{ detail.model_path }}">
+                <input type="hidden" name="return_to" value="detail">
+                <label class="model-install-seed-option">
+                    <input type="checkbox" name="skip_seed" value="true">
+                    <span>Skip sample data</span>
+                </label>
+                <button type="submit" class="btn btn-primary btn-sm">Install Model</button>
+                <span id="detail-install-indicator" class="htmx-indicator loading">Installing…</span>
+            </form>
+            {% endif %}
+            {% endif %}
         </div>
         <p class="model-description">{{ detail.info.description }}</p>
         <div class="model-meta-row">
+            {% if is_installed %}
             <span class="meta-item"><i data-lucide="calendar"></i> Installed {{ detail.info.installed_at[:10] }}</span>
+            {% else %}
+            <span class="meta-item"><i data-lucide="package"></i> Available model (preview)</span>
+            {% endif %}
             <span class="meta-item mono"><i data-lucide="fingerprint"></i> {{ detail.info.model_id }}</span>
         </div>
     </div>
@@ -367,6 +392,7 @@
                 hx-trigger="click once">
             <i data-lucide="git-branch"></i> Relationships
         </button>
+        {% if detail.is_installed | default(true) %}
         <button class="model-tab" role="tab" aria-selected="false" data-tab="migrations" data-action="call" data-fn="switchModelTab" data-arg0="migrations"
                 hx-get="/admin/models/{{ detail.info.model_id }}/migrations"
                 hx-target="#migrations-content"
@@ -381,6 +407,7 @@
                 hx-trigger="click once">
             <i data-lucide="brain"></i> Inference Settings
         </button>
+        {% endif %}
     </div>
 
     <!-- Schema Tab Panel -->
@@ -402,9 +429,11 @@
                             <h3>{{ td.label }}</h3>
                             <code class="type-local-name">{{ td.local_name }}</code>
                         </div>
+                        {% if detail.is_installed | default(true) %}
                         <button class="flip-btn" data-action="call" data-fn="flipCard" data-arg0="{{ td.local_name }}" title="Show analytics" aria-label="Show {{ td.label }} analytics">
                             <i data-lucide="bar-chart-3"></i>
                         </button>
+                        {% endif %}
                         {% if td.comment %}
                         <p class="type-detail-desc">{{ td.comment }}</p>
                         {% endif %}

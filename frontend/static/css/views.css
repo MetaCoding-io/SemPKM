@@ -1963,6 +1963,23 @@ select.cards-group-select {
     filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
 }
 
+.map-empty-banner {
+    position: absolute;
+    left: 50%;
+    top: 12px;
+    transform: translateX(-50%);
+    z-index: 900;
+    padding: 6px 12px;
+    border-radius: 6px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    box-shadow: var(--shadow-elevated);
+    color: var(--color-text-muted);
+    font-size: 0.8rem;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
 /* Dark mode Frappe Gantt overrides */
 [data-theme="dark"] .gantt-container {
     background: var(--color-surface);
@@ -2301,13 +2318,34 @@ body.sempkm-embed-body a:hover {
 
 .embed-view-container .view-toolbar,
 .embed-view-container .view-toolbar-unified {
-    padding: 6px 10px;
-    gap: 6px;
+    padding: 4px 8px;
+    gap: 4px 6px;
+    min-height: 32px;
+}
+
+.embed-view-container .view-toolbar-unified .view-label {
+    font-size: 0.78rem;
+}
+
+.embed-view-container .view-toolbar-unified .view-filter-label {
+    display: none;
+}
+
+.embed-view-container .view-toolbar-unified .view-toolbar-filters {
+    gap: 4px;
+}
+
+.embed-view-container .view-toolbar-unified select {
+    max-width: 115px;
+    padding: 2px 6px;
+    font-size: 0.75rem;
 }
 
 .embed-view-container .view-filter-input {
-    width: 150px;
+    width: 110px;
     max-width: 100%;
+    padding: 2px 6px;
+    font-size: 0.75rem;
 }
 
 .embed-view-container .cards-group-bar {

@@ -395,16 +395,16 @@ async def render_block(
         )
 
     elif block_type == "view-embed":
-        spec_iri = config.get("spec_iri", "")
-        renderer = config.get("renderer_type", "table")
+        spec_iri = (config.get("spec_iri") or "").strip()
+        renderer = (config.get("renderer_type") or "table").strip() or "table"
         height = config.get("height", "400px")
         emits_context = config.get("emits_context", False)
         listens_to_context = config.get("listens_to_context", "")
-        if not spec_iri:
-            return HTMLResponse('<div class="dashboard-block dashboard-block-error">No view spec configured</div>')
         # Render the view inline via htmx, with dashboard_mode=1.
-        # Support generic views (e.g. generic:map or generic:map:<type_iri>) as well as model ViewSpecs.
-        if spec_iri.startswith("generic:"):
+        # Support generic views (empty spec_iri, generic:map, or generic:map:<type_iri>) as well as model ViewSpecs.
+        if not spec_iri:
+            view_url = f"/browser/views/generic/{quote(renderer, safe='')}?dashboard_mode=1"
+        elif spec_iri.startswith("generic:"):
             parts = spec_iri.split(":", 2)
             gen_renderer = parts[1] if len(parts) > 1 and parts[1] else renderer
             gen_type = parts[2] if len(parts) > 2 else ""

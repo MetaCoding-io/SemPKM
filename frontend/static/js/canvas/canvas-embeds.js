@@ -521,61 +521,117 @@
       }
 
       if (tab === 'views') {
-        var hasGroups = data.some(function (it) { return it && it.source; });
         var filterInputHtml = '<div class="canvas-embed-picker-search">'
-          + '<input type="search" class="canvas-embed-picker-filter" placeholder="Filter views (e.g. map, graph, events)\u2026" aria-label="Filter views">'
+          + '<input type="search" class="canvas-embed-picker-filter" placeholder="Filter views (e.g. map, graph, crm)\u2026" aria-label="Filter views">'
           + '</div>';
-        var renderList = function (items) {
+        var renderItemRow = function (it) {
+          var cfg = buildEmbedConfig('views', it);
+          if (!cfg) return '';
+          var badge = cfg.renderer
+            ? '<span class="canvas-embed-picker-badge">' + escapeHtml(cfg.renderer) + '</span>'
+            : '';
+          return (
+            '<div class="canvas-embed-picker-item" data-config=\'' + escapeHtml(JSON.stringify(cfg)) + '\'>'
+            + '<span class="canvas-embed-picker-item-label">' + escapeHtml(cfg.label) + '</span>'
+            + badge
+            + '</div>'
+          );
+        };
+        var formatModelLabel = function (it) {
+          if (it && it.source_model_label) return it.source_model_label;
+          var raw = (it && it.source_model) ? String(it.source_model) : '';
+          if (!raw) return 'Model Views';
+          return raw.replace(/[-_]+/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+        };
+        var renderList = function (items, expandAll) {
           if (!items.length) {
             return '<div class="canvas-embed-picker-empty">No matching views</div>';
           }
-          var out = [];
-          var lastGroup = null;
-          var groupLabels = {
-            saved: 'Saved Views',
-            generic: 'Views & Maps',
-            model: 'Model Views',
-          };
+          var hasGroups = items.some(function (it) { return it && it.source; });
+          if (!hasGroups) {
+            return items.map(renderItemRow).join('') || '<div class="canvas-embed-picker-empty">No items found</div>';
+          }
+
+          var savedItems = [];
+          var genericItems = [];
+          var modelBuckets = {};
+          var modelOrder = [];
+
           for (var i = 0; i < items.length; i++) {
             var it = items[i];
-            var cfg = buildEmbedConfig('views', it);
-            if (!cfg) continue;
-            if (hasGroups) {
-              var grp = it.source || 'model';
-              if (grp !== lastGroup) {
-                lastGroup = grp;
-                out.push('<div class="canvas-embed-picker-section">' + escapeHtml(groupLabels[grp] || grp) + '</div>');
+            if (!it) continue;
+            var src = it.source || 'model';
+            if (src === 'saved') {
+              savedItems.push(it);
+            } else if (src === 'generic') {
+              genericItems.push(it);
+            } else {
+              var mKey = it.source_model || '_other';
+              if (!modelBuckets[mKey]) {
+                modelBuckets[mKey] = {
+                  label: formatModelLabel(it),
+                  items: [],
+                };
+                modelOrder.push(mKey);
               }
+              modelBuckets[mKey].items.push(it);
             }
-            var badge = cfg.renderer
-              ? '<span class="canvas-embed-picker-badge">' + escapeHtml(cfg.renderer) + '</span>'
-              : '';
-            out.push(
-              '<div class="canvas-embed-picker-item" data-config=\'' + escapeHtml(JSON.stringify(cfg)) + '\'>'
-              + '<span class="canvas-embed-picker-item-label">' + escapeHtml(cfg.label) + '</span>'
-              + badge
-              + '</div>'
-            );
+          }
+
+          var out = [];
+          if (savedItems.length) {
+            out.push('<div class="canvas-embed-picker-section">Custom Views</div>');
+            for (var s = 0; s < savedItems.length; s++) {
+              out.push(renderItemRow(savedItems[s]));
+            }
+          }
+          if (genericItems.length) {
+            out.push('<div class="canvas-embed-picker-section">Generic Views</div>');
+            for (var g = 0; g < genericItems.length; g++) {
+              out.push(renderItemRow(genericItems[g]));
+            }
+          }
+          if (modelOrder.length) {
+            out.push('<div class="canvas-embed-picker-section">Model Views</div>');
+            modelOrder.sort(function (a, b) {
+              return modelBuckets[a].label.localeCompare(modelBuckets[b].label);
+            });
+            var openAttr = expandAll ? ' open' : '';
+            for (var m = 0; m < modelOrder.length; m++) {
+              var bucket = modelBuckets[modelOrder[m]];
+              out.push(
+                '<details class="canvas-embed-picker-group"' + openAttr + '>'
+                + '<summary class="canvas-embed-picker-group-summary">'
+                + '<span class="canvas-embed-picker-group-title">' + escapeHtml(bucket.label) + '</span>'
+                + '<span class="canvas-embed-picker-group-count">' + bucket.items.length + '</span>'
+                + '</summary>'
+                + '<div class="canvas-embed-picker-group-items">'
+                + bucket.items.map(renderItemRow).join('')
+                + '</div>'
+                + '</details>'
+              );
+            }
           }
           return out.join('') || '<div class="canvas-embed-picker-empty">No items found</div>';
         };
-        body.innerHTML = filterInputHtml + '<div class="canvas-embed-picker-list">' + renderList(data) + '</div>';
+        body.innerHTML = filterInputHtml + '<div class="canvas-embed-picker-list">' + renderList(data, false) + '</div>';
         var filterInput = body.querySelector && body.querySelector('.canvas-embed-picker-filter');
         var listEl = body.querySelector && body.querySelector('.canvas-embed-picker-list');
         if (filterInput && listEl && typeof filterInput.addEventListener === 'function') {
           filterInput.addEventListener('input', function () {
             var q = (filterInput.value || '').trim().toLowerCase();
             if (!q) {
-              listEl.innerHTML = renderList(data);
+              listEl.innerHTML = renderList(data, false);
               return;
             }
             var filtered = data.filter(function (it) {
               var lbl = String((it && it.label) || '').toLowerCase();
               var rnd = String((it && it.renderer_type) || '').toLowerCase();
               var cls = String((it && it.target_class) || '').toLowerCase();
-              return lbl.indexOf(q) !== -1 || rnd.indexOf(q) !== -1 || cls.indexOf(q) !== -1;
+              var mdl = String((it && (it.source_model_label || it.source_model)) || '').toLowerCase();
+              return lbl.indexOf(q) !== -1 || rnd.indexOf(q) !== -1 || cls.indexOf(q) !== -1 || mdl.indexOf(q) !== -1;
             });
-            listEl.innerHTML = renderList(filtered);
+            listEl.innerHTML = renderList(filtered, true);
           });
         }
         return;

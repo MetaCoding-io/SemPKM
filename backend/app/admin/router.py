@@ -898,12 +898,18 @@ async def _load_model_detail_fast(
 ) -> dict | None:
     """Load model detail using parallelized SPARQL queries when using live ModelService."""
     if not _is_real_model_service(model_service):
-        return await model_service.get_model_detail(model_id)
+        detail = await model_service.get_model_detail(model_id)
+        if detail is not None:
+            detail.setdefault("is_installed", True)
+            return detail
+        if hasattr(model_service, "get_available_model_detail"):
+            return model_service.get_available_model_detail(model_id)
+        return None
 
     models = await model_service.list_models()
     model_info = next((m for m in models if m.model_id == model_id), None)
     if not model_info:
-        return None
+        return model_service.get_available_model_detail(model_id)
 
     graphs = ModelGraphs(model_id)
     namespace = model_info.namespace
@@ -924,6 +930,7 @@ async def _load_model_detail_fast(
         "shapes": shapes,
         "prefixes": {},
         "subclass_edges": subclass_edges,
+        "is_installed": True,
     }
 
 
@@ -1000,9 +1007,12 @@ async def _prepare_model_detail(
             if domain in type_map:
                 type_map[domain]["relationships"].append(p)
 
-    # Fetch live analytics (parallelized for real ModelService, mocked path preserved for tests)
+    # Fetch live analytics (installed models only; uninstalled previews skip triplestore queries)
+    is_installed = detail.get("is_installed", True)
     type_iris = [t["iri"] for t in detail["types"]]
-    if _is_real_model_service(model_service):
+    if not is_installed:
+        analytics = {}
+    elif _is_real_model_service(model_service):
         analytics = await _fetch_type_analytics_fast(model_service._client, type_iris)
     else:
         analytics = await model_service.get_type_analytics(type_iris)
@@ -1069,13 +1079,29 @@ async def admin_model_docs(
     user: User = Depends(require_role("owner")),
     model_service: ModelService = Depends(get_model_service),
 ):
-    """Render the Documentation tab partial for an installed model.
+    """Render the Documentation tab partial for an installed or available model.
 
     The Markdown source is embedded in the partial as JSON and rendered
     client-side via SemPKM.renderMarkdownJson (marked + DOMPurify).
     """
     models = await model_service.list_models()
     info = next((m for m in models if m.model_id == model_id), None)
+    if info is None and hasattr(model_service, "_resolve_model_dir"):
+        model_dir = model_service._resolve_model_dir(model_id)
+        if model_dir is not None:
+            try:
+                manifest = parse_manifest(model_dir)
+                from app.models.registry import InstalledModel
+                info = InstalledModel(
+                    model_id=manifest.modelId,
+                    version=manifest.version,
+                    name=manifest.name,
+                    description=manifest.description,
+                    namespace=manifest.namespace or "",
+                    installed_at="",
+                )
+            except Exception:
+                info = None
     if info is None:
         safe_id = html.escape(model_id)
         return HTMLResponse(
@@ -1260,9 +1286,11 @@ async def admin_model_ontology_diagram(
         tc = shape["target_class"]
         shape_props[tc] = shape["properties"]
 
-    # Fetch instance counts (lightweight single query instead of full analytics)
+    # Fetch instance counts (lightweight single query for installed models only)
     type_iris = [t["iri"] for t in detail["types"]]
-    if _is_real_model_service(model_service):
+    if not detail.get("is_installed", True):
+        counts_map = {}
+    elif _is_real_model_service(model_service):
         counts_map = await _fetch_type_counts_fast(model_service._client, type_iris)
     else:
         analytics = await model_service.get_type_analytics(type_iris)
@@ -1317,6 +1345,7 @@ async def admin_models_install(
     path: str = Form(...),
     skip_seed: bool | None = Form(None),
     include_seed: bool | None = Form(None),
+    return_to: str | None = Form(None),
 ):
     """Install a Mental Model from a filesystem path.
 
@@ -1394,6 +1423,21 @@ async def admin_models_install(
                 "skip_seed": effective_skip_seed,
             },
         )
+
+    if return_to == "detail" and result.model_id:
+        detail = await _prepare_model_detail(model_service, result.model_id)
+        if detail is not None:
+            detail_ctx = {
+                "request": request,
+                "detail": detail,
+                "user": user,
+            }
+            if "error" in context:
+                detail_ctx["error"] = context["error"]
+            elif "success" in context:
+                detail_ctx["success"] = context["success"]
+            block = "content" if _is_htmx_request(request) else None
+            return templates_response(request, "admin/model_detail.html", detail_ctx, block_name=block)
 
     return templates_response(request, "admin/models.html", context, block_name="model_table")
 
