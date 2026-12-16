@@ -10,9 +10,9 @@
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
 | **Platform Version & Releases** | **v2.9.7** (last tag: `v2.9.4`, GH Releases: `7`, next PR: `bump=patch`) | Next develop -> main PR follows .meta/release.json (patch by default; run prepare_release.py --set-version 3.0.0 when ready to cut SemPKM v3.0.0) |
-| **Active Backlog Items** | **5** open · **0** in progress · **105** done | P0: 0, P1: 1, P2: 2, P3: 2 |
+| **Active Backlog Items** | **4** open · **0** in progress · **106** done | P0: 0, P1: 1, P2: 1, P3: 2 |
 | **Tracked Open GitHub Issues** | **0** | Just-in-time issues opened when dispatching unfiled items |
-| **TOUR.md Walkthrough** | **60 / 204** (29%) | 144 unchecked across remaining sections |
+| **TOUR.md Walkthrough** | **64 / 283** (23%) | 219 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
 | **Last Synced** | `2026-12-15` | Integration: `develop` · Prod: `main` |
 
@@ -31,7 +31,7 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | `research-pkm` | 🟢 Free | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 0 | — |
 | `vfs-sync` | 🟢 Free | backend/app/vfs/ | 0 | — |
 | `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 0 | — |
-| `docs-hygiene` | 🟢 Free | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 2 | `P1` TOUR Pre-flight, Sec 1–33: Complete interactive walkthrough checks across TOUR.md (in; `P2` e2e/tests/screenshots/walkthrough-capture.spec.ts · docs/walkthroughs/index.html: Retake Agents walkthrough (agents-1..5) with clean fixture |
+| `docs-hygiene` | 🟢 Free | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 1 | `P1` TOUR Pre-flight, Sec 1–33: Complete interactive walkthrough checks across TOUR.md (in |
 | `beta-community` | 🟢 Free | Beta doc annotations feedback loop, user onboarding/research, .marketing/ discovery & community | 0 | — |
 | `cloud-readiness` | 🟢 Free | Dockerfile.cloud / packaging, GHCR image publishing, AppManager path sandbox & venv dedup, Cloud SSO & idle SSE hooks | 2 | `P2` docs/research/webassembly-opportunities.md: Review WebAssembly opportunities memo (Oxigraph-Wasm playg |
 
@@ -47,12 +47,11 @@ _No active items._
 |---|---|---|---|---|
 | ⚪ Open | `TOUR Pre-flight, Sec 1–33` | `docs-hygiene` | **Complete interactive walkthrough checks across TOUR.md (including Waves 3–18 features)** | Active next step: run interactive QA walkthrough in dedicated TOUR session & commit findings |
 
-### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (2)
+### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (1)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
 | ⚪ Open | `docs/research/webassembly-opportunities.md` | `cloud-readiness` | **Review WebAssembly opportunities memo (Oxigraph-Wasm playground/Zero-Peek, Wasmtime app sandbox, Canvas/Import workers)** | Owner review of docs/research/webassembly-opportunities.md to decide which Phase 1-3 tracks to promote into implementation issues |
-| ⚪ Open | `e2e/tests/screenshots/walkthrough-capture.spec.ts · docs/walkthroughs/index.html` | `docs-hygiene` | **Retake Agents walkthrough (agents-1..5) with clean fixture state, real Approve/Undo/Kill Switch clicks, PROV-O Event Log diff & fixed caption timing** | Blocked on agents-studio-and-overall-ux-polish merging into develop |
 
 ### P3 — Next Scheduled Milestones & Strategic Bets (2)
 
@@ -61,7 +60,7 @@ _No active items._
 | ⏸ Deferred | `backend/app/federation/ · docs/guide/50-federation.md` | `cloud-readiness` | **Outbound-only 'Cloud Companion' federation pairing for private behind-NAT local SemPKM instances (split-privacy hybrid mode)** | Postponed per user direction — revisit when pairing private behind-NAT local instances with SemPKMCloud |
 | ⏸ Deferred | `reports/Memory palace mode design research.md` | `views-graph` | **2D Memory Palace Mode (models/palace/ + apps/palace/ furnished rooms, locus pinning & recall walks)** | Deferred (lowest priority — revisit after core roadmap) |
 
-### Completed Since Transition (105)
+### Completed Since Transition (106)
 
 - ✅ [GH #68](https://github.com/MetaCoding-io/SemPKM/issues/68) — Setup wizard refuses instance configuration on every fresh install
 - ✅ [GH #69](https://github.com/MetaCoding-io/SemPKM/issues/69) — Basic PKM starter auto-installs seed data before setup wizard runs
@@ -168,15 +167,16 @@ _No active items._
 - ✅ `frontend/static/css/canvas.css · frontend/static/js/canvas/ · backend/app/templates/browser/canvas_page.html` — Spatial Canvas UX/UI Polish Wave: split overflowing toolbar, fix card title truncation, Kanban headers, flipped SHACL properties, Promote clipping, human edge/Linearize labels & Timeline replay
 - ✅ `e2e/tests/screenshots/walkthrough-devon.spec.ts · e2e/tests/screenshots/walkthrough-elena.spec.ts · docs/walkthroughs/walkthroughs.css` — Retake Devon & Elena Spatial Canvas walkthroughs after UX Polish Wave + fix choreography & subtitle collisions
 - ✅ `backend/app/templates/browser/agent_studio.html · backend/app/templates/browser/event_log.html · backend/app/views/router.py · backend/app/templates/components/_sidebar.html` — Polish Agent Studio UX & Overall Workspace UI: replace raw Python dict dumps/URNs, center Agent Studio & add sidebar nav, render PROV-O delegation in Event Log, fix camelCase table headers & Explorer/SHACL polish
+- ✅ `e2e/tests/screenshots/walkthrough-capture.spec.ts · docs/walkthroughs/index.html` — Retake Agents walkthrough (agents-1..5) with clean fixture state, real Approve/Undo/Kill Switch clicks, PROV-O Event Log diff & fixed caption timing
 
 ## TOUR.md Walkthrough Coverage
 
 | Section | Done | Open | Progress |
 |---|---:|---:|---:|
 | Pre-flight | 0 | 4 | 0% |
-| 1. Mental Model Management | 8 | 5 | 62% |
-| 2. Object CRUD | 13 | 5 | 72% |
-| 3. Workspace & Navigation | 14 | 8 | 64% |
+| 1. Mental Model Management | 11 | 2 | 85% |
+| 2. Object CRUD | 14 | 4 | 78% |
+| 3. Workspace & Navigation | 14 | 9 | 61% |
 | 4. Views & Data Browsing | 11 | 6 | 65% |
 | 5. Business Planning Renderers | 5 | 3 | 62% |
 | 6. Spatial Canvas | 9 | 5 | 64% |
@@ -185,7 +185,7 @@ _No active items._
 | 9. Validation & Lint | 0 | 9 | 0% |
 | 10. VFS / WebDAV | 0 | 8 | 0% |
 | 11. Importers | 0 | 3 | 0% |
-| 12. Apps Platform | 0 | 9 | 0% |
+| 12. Apps Platform | 0 | 10 | 0% |
 | 13. Sync Apps | 0 | 9 | 0% |
 | 14. AI Copilot | 0 | 8 | 0% |
 | 15. Auth & Multi-User | 0 | 6 | 0% |
@@ -197,6 +197,16 @@ _No active items._
 | 21. General UI Quality | 0 | 7 | 0% |
 | 22. Research Workflow & Academic Reading | 0 | 4 | 0% |
 | 23. MCP Server & Semantic Agents Governance | 0 | 3 | 0% |
+| 24. Workspace UI Tightening, Capture Inbox & Slash Commands (Wave 12) | 0 | 10 | 0% |
+| 25. Spatial Canvas v3.0 — Craft, Freeform Vocabulary & Embeds (Waves 12–14, v2.9.1–v2.9.4) | 0 | 14 | 0% |
+| 26. Spatial Canvas v3.0 — Semantic Lens, Formalize, Trails & Narrow AI (Waves 15–17) | 0 | 9 | 0% |
+| 27. Self-Adapting UI — Copilot Views, Honest Fallback, Digests & Routine Mining (Waves 12–16) | 0 | 7 | 0% |
+| 28. Holonic Parameterized Views, Workspace Lenses & Model Personas (Wave 14) | 0 | 5 | 0% |
+| 29. Hybrid Vector + SPARQL GraphRAG, AI Slash Commands & Proactive Gardening (Wave 15) | 0 | 4 | 0% |
+| 30. Semantic Agents Epic A Runtime, Approvals & Agent Studio (Waves 11 & 17) | 0 | 7 | 0% |
+| 31. VFS Write-Through v3, Blobs & Rename Propagation (Wave 17) | 0 | 5 | 0% |
+| 32. Academic Workspace v3, Domain Models & Model Web Components (Waves 17–18) | 0 | 7 | 0% |
+| 33. Cloud Readiness, Security Hardening, Beta Feedback & Patch Verification (Waves 13, 18, v2.9.3–v2.9.4) | 0 | 9 | 0% |
 
 ## Unmerged Remote Branches
 
