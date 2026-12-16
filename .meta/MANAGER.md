@@ -10,9 +10,9 @@
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
 | **Platform Version & Releases** | **v2.9.4** (last tag: `v2.9.4`, GH Releases: `7`, next PR: `bump=patch`) | Next develop -> main PR follows .meta/release.json (patch by default; run prepare_release.py --set-version 3.0.0 when ready to cut SemPKM v3.0.0) |
-| **Active Backlog Items** | **3** open · **0** in progress · **102** done | P0: 0, P1: 1, P2: 0, P3: 2 |
+| **Active Backlog Items** | **4** open · **0** in progress · **102** done | P0: 0, P1: 1, P2: 1, P3: 2 |
 | **Tracked Open GitHub Issues** | **0** | Just-in-time issues opened when dispatching unfiled items |
-| **TOUR.md Walkthrough** | **64 / 281** (23%) | 217 unchecked across remaining sections |
+| **TOUR.md Walkthrough** | **64 / 283** (23%) | 219 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
 | **Last Synced** | `2026-12-15` | Integration: `develop` · Prod: `main` |
 
@@ -33,7 +33,7 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 0 | — |
 | `docs-hygiene` | 🟢 Free | docs/guide/, TOUR.md, .gsd/QUEUE.md, unmerged branch triage | 1 | `P1` TOUR Pre-flight, Sec 1–33: Complete interactive walkthrough checks across TOUR.md (in |
 | `beta-community` | 🟢 Free | Beta doc annotations feedback loop, user onboarding/research, .marketing/ discovery & community | 0 | — |
-| `cloud-readiness` | 🟢 Free | Dockerfile.cloud / packaging, GHCR image publishing, AppManager path sandbox & venv dedup, Cloud SSO & idle SSE hooks | 1 | — |
+| `cloud-readiness` | 🟢 Free | Dockerfile.cloud / packaging, GHCR image publishing, AppManager path sandbox & venv dedup, Cloud SSO & idle SSE hooks | 2 | `P2` docs/research/webassembly-opportunities.md: Review WebAssembly opportunities memo (Oxigraph-Wasm playg |
 
 ## Prioritized Backlog
 
@@ -47,9 +47,11 @@ _No active items._
 |---|---|---|---|---|
 | ⚪ Open | `TOUR Pre-flight, Sec 1–33` | `docs-hygiene` | **Complete interactive walkthrough checks across TOUR.md (including Waves 3–18 features)** | Active next step: run interactive QA walkthrough in dedicated TOUR session & commit findings |
 
-### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (0)
+### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (1)
 
-_No active items._
+| Status | Ref | Lane | Item | Next Action |
+|---|---|---|---|---|
+| ⚪ Open | `docs/research/webassembly-opportunities.md` | `cloud-readiness` | **Review WebAssembly opportunities memo (Oxigraph-Wasm playground/Zero-Peek, Wasmtime app sandbox, Canvas/Import workers)** | Owner review of docs/research/webassembly-opportunities.md to decide which Phase 1-3 tracks to promote into implementation issues |
 
 ### P3 — Next Scheduled Milestones & Strategic Bets (2)
 
@@ -170,7 +172,7 @@ _No active items._
 | Pre-flight | 0 | 4 | 0% |
 | 1. Mental Model Management | 11 | 2 | 85% |
 | 2. Object CRUD | 14 | 4 | 78% |
-| 3. Workspace & Navigation | 14 | 8 | 64% |
+| 3. Workspace & Navigation | 14 | 9 | 61% |
 | 4. Views & Data Browsing | 11 | 6 | 65% |
 | 5. Business Planning Renderers | 5 | 3 | 62% |
 | 6. Spatial Canvas | 9 | 5 | 64% |
@@ -179,7 +181,7 @@ _No active items._
 | 9. Validation & Lint | 0 | 9 | 0% |
 | 10. VFS / WebDAV | 0 | 8 | 0% |
 | 11. Importers | 0 | 3 | 0% |
-| 12. Apps Platform | 0 | 9 | 0% |
+| 12. Apps Platform | 0 | 10 | 0% |
 | 13. Sync Apps | 0 | 9 | 0% |
 | 14. AI Copilot | 0 | 8 | 0% |
 | 15. Auth & Multi-User | 0 | 6 | 0% |
