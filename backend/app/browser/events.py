@@ -105,13 +105,35 @@ async def event_log(
         predicate_iri=pred,
     )
 
-    # Resolve labels for all affected IRIs
-    all_iris = [iri for e in events for iri in e.affected_iris if iri]
-    labels = await label_service.resolve_batch(all_iris) if all_iris else {}
+    # Resolve labels for all affected IRIs + non-user actor/delegator/plan IRIs
+    all_iris_set: set[str] = {iri for e in events for iri in e.affected_iris if iri}
+    user_iris_set: set[str] = set()
+    for e in events:
+        if e.performed_by:
+            if _USER_IRI_RE.match(e.performed_by):
+                user_iris_set.add(e.performed_by)
+            else:
+                all_iris_set.add(e.performed_by)
+        if e.acted_on_behalf_of:
+            if _USER_IRI_RE.match(e.acted_on_behalf_of):
+                user_iris_set.add(e.acted_on_behalf_of)
+            else:
+                all_iris_set.add(e.acted_on_behalf_of)
+        if e.had_plan:
+            all_iris_set.add(e.had_plan)
+    if user_filter and _USER_IRI_RE.match(user_filter):
+        user_iris_set.add(user_filter)
+    elif user_filter:
+        all_iris_set.add(user_filter)
+
+    labels = await label_service.resolve_batch(list(all_iris_set)) if all_iris_set else {}
 
     # Resolve user display names via batched SQL lookup (single WHERE IN query)
-    user_iris = list({e.performed_by for e in events if e.performed_by})
-    user_names = await resolve_user_names(db, user_iris)
+    user_names = await resolve_user_names(db, list(user_iris_set))
+    # Backfill non-user actor/delegator labels from LabelService so templates can use user_names uniformly
+    for iri in list(all_iris_set):
+        if iri not in user_names and iri in labels:
+            user_names[iri] = labels[iri]
 
     # Build active filters list for chip rendering
     active_filters = []
@@ -305,6 +327,7 @@ async def event_detail(
     client: TriplestoreClient = Depends(get_triplestore_client),
     shapes_service: ShapesService = Depends(get_shapes_service),
     label_service: LabelService = Depends(get_label_service),
+    db: AsyncSession = Depends(get_db_session),
 ):
     """Render an inline diff partial for a single event.
 
@@ -344,11 +367,38 @@ async def event_detail(
             if label and label != iri:
                 predicate_labels[iri] = label
 
+    # Resolve PROV-O provenance actors & plan labels (performed_by, acted_on_behalf_of, had_plan)
+    prov_user_iris: list[str] = []
+    prov_label_iris: list[str] = []
+    for prov_iri in (detail.summary.performed_by, detail.acted_on_behalf_of, detail.had_plan):
+        if not prov_iri:
+            continue
+        if _USER_IRI_RE.match(prov_iri):
+            prov_user_iris.append(prov_iri)
+        else:
+            prov_label_iris.append(prov_iri)
+
+    prov_users = await resolve_user_names(db, prov_user_iris) if prov_user_iris else {}
+    prov_labels = await label_service.resolve_batch(prov_label_iris) if prov_label_iris else {}
+
+    def _prov_display(iri: str | None) -> str | None:
+        if not iri:
+            return None
+        if iri in prov_users:
+            return prov_users[iri]
+        resolved = prov_labels.get(iri)
+        if resolved and resolved != iri:
+            return resolved
+        return iri.rsplit("/", 1)[-1].rsplit("#", 1)[-1].rsplit(":", 1)[-1]
+
     return templates.TemplateResponse(request, "browser/event_detail.html", {
         "request": request,
         "detail": detail,
         "predicate_labels": predicate_labels,
         "predicate_helptext": predicate_helptext,
+        "actor_label": _prov_display(detail.summary.performed_by),
+        "delegator_label": _prov_display(detail.acted_on_behalf_of),
+        "plan_label": _prov_display(detail.had_plan),
     })
 
 

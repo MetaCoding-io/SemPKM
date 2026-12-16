@@ -4659,7 +4659,7 @@ html[data-theme="dark"] .event-autorefresh-label input[type="checkbox"] {
 
 .event-row {
   display: grid;
-  grid-template-columns: 122px minmax(0, 1fr) minmax(72px, 120px) 142px auto;
+  grid-template-columns: 122px minmax(0, 1fr) minmax(88px, 196px) 142px auto;
   align-items: center;
   column-gap: 10px;
   padding: 6px 12px;
@@ -4775,6 +4775,45 @@ html[data-theme="dark"] .event-autorefresh-label input[type="checkbox"] {
   color: var(--color-text-faint);
   font-family: var(--font-mono);
   font-size: 0.72rem;
+}
+
+.event-agent-badge {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
+  border: 1px solid var(--color-accent-muted);
+  font-size: 0.71rem;
+  font-weight: 500;
+  max-width: 100%;
+}
+
+.event-provenance-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 6px 10px;
+  margin-bottom: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-recessed);
+  border: 1px solid var(--color-border-subtle);
+  font-size: 0.75rem;
+}
+
+.event-prov-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.event-prov-key {
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+
+.event-prov-val {
+  color: var(--color-text);
 }
 
 .event-timestamp {

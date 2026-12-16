@@ -3999,20 +3999,35 @@ tr:hover .rbox-edit-btn {
     overflow: hidden;
 }
 
-/* --- Boolean Icons --- */
+/* --- Boolean Pills --- */
 
 .bool-icon {
-    font-size: 1rem;
-    font-weight: bold;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    line-height: 1.25;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    vertical-align: middle;
 }
-.bool-icon.bool-true { color: var(--color-success); }
-.bool-icon.bool-false { color: var(--color-error); }
+.bool-icon.bool-true {
+    color: var(--color-success-text);
+    background: var(--color-success-bg);
+    border-color: var(--color-success-border);
+}
+.bool-icon.bool-false {
+    color: var(--color-text-muted);
+    background: var(--color-surface-recessed);
+    border-color: var(--color-border);
+}
 .bool-icon svg {
-    width: 14px;
-    height: 14px;
+    width: 12px;
+    height: 12px;
     flex-shrink: 0;
     stroke: currentColor;
-    vertical-align: middle;
 }
 
 /* --- URI Links --- */

@@ -127,7 +127,21 @@
             <span class="event-affected-more">+{{ event.affected_iris | length - 1 }} more</span>
           {% endif %}
         </span>
-        {% if event.performed_by %}
+        {% if event.acted_on_behalf_of %}
+        {% set actor_label = user_names.get(event.performed_by, event.performed_by.rsplit(':', 1)[-1] if event.performed_by else 'Agent') %}
+        {% set delegator_label = user_names.get(event.acted_on_behalf_of, event.acted_on_behalf_of.rsplit(':', 1)[-1]) %}
+        {% set plan_label = labels.get(event.had_plan, event.had_plan.rsplit(':', 1)[-1]) if event.had_plan else '' %}
+        <span class="event-user event-user-clickable event-agent-badge"
+              data-testid="event-delegation-badge"
+              role="button"
+              tabindex="0"
+              hx-get="/browser/events?user={{ (event.performed_by or event.acted_on_behalf_of) | urlencode }}"
+              hx-target="closest .event-log-container"
+              hx-swap="outerHTML"
+              title="Agent {{ actor_label }} on behalf of {{ delegator_label }}{% if plan_label %} · Plan: {{ plan_label }}{% endif %}">
+          Agent &middot; on behalf of {{ delegator_label }}
+        </span>
+        {% elif event.performed_by %}
         <span class="event-user event-user-clickable"
               role="button"
               tabindex="0"
