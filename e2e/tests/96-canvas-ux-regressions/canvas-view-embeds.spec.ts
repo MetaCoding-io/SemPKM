@@ -40,7 +40,7 @@ async function openFreshCanvas(page: any) {
 }
 
 test.describe('Spatial Canvas View Embeds Regressions (v2.9.2)', () => {
-  test('Embed Picker lists & filters Map: Event and People Graph, and both render live inside canvas iframes', async ({
+  test('Embed Picker organizes Generic & collapsible Model views, embeds Map View with framed Event pins and People Graph with Cytoscape', async ({
     ownerPage,
   }) => {
     const pageErrors: string[] = [];
@@ -52,23 +52,52 @@ test.describe('Spatial Canvas View Embeds Regressions (v2.9.2)', () => {
 
     await openFreshCanvas(ownerPage);
 
-    // 1. Open Embed Picker -> filter for "map" -> verify "Map: Event" appears and click it
+    // 1. Open Embed Picker -> verify Generic Views + collapsed Model Views groups -> pick Map View
     await ownerPage.click('.canvas-embed-picker-btn');
     await ownerPage.waitForSelector('.canvas-embed-picker .canvas-embed-picker-filter', { timeout: 8_000 });
 
-    const filterInput = ownerPage.locator('.canvas-embed-picker .canvas-embed-picker-filter');
-    await filterInput.fill('map');
-    const eventMapItem = ownerPage.locator('.canvas-embed-picker-item', { hasText: 'Map: Event' }).first();
-    await expect(eventMapItem).toBeVisible({ timeout: 5_000 });
-    await eventMapItem.click();
+    const sectionTitles = await ownerPage.locator('.canvas-embed-picker-section').allTextContents();
+    expect(sectionTitles.map((s) => s.trim())).toContain('Generic Views');
+    expect(sectionTitles.map((s) => s.trim())).toContain('Model Views');
+    const collapsedGroups = await ownerPage.locator('.canvas-embed-picker-group:not([open])').count();
+    expect(collapsedGroups).toBeGreaterThan(0);
 
-    // Wait for the Map embed iframe to mount and render Leaflet
+    const filterInput = ownerPage.locator('.canvas-embed-picker .canvas-embed-picker-filter');
+    await filterInput.fill('Map View');
+    const mapViewItem = ownerPage.locator('.canvas-embed-picker-item', { hasText: 'Map View' }).first();
+    await expect(mapViewItem).toBeVisible({ timeout: 5_000 });
+    await mapViewItem.click();
+
+    // Wait for the Map embed iframe to mount, load Leaflet, and frame Event markers inside the map container
     const mapIframe = ownerPage.locator('.spatial-embed-iframe[src*="/browser/views/generic/map"]').first();
     await expect(mapIframe).toBeVisible({ timeout: 8_000 });
     const mapFrame = ownerPage.frameLocator('.spatial-embed-iframe[src*="/browser/views/generic/map"]').first();
     await expect(mapFrame.locator('.leaflet-container')).toBeVisible({ timeout: 12_000 });
+    await expect(mapFrame.locator('.map-pin-marker').first()).toBeVisible({ timeout: 12_000 });
 
-    // 2. Open Embed Picker again -> filter for "People Graph" -> click it
+    const mapFrameHandle = await mapIframe.elementHandle();
+    const mapContentFrame = await mapFrameHandle!.contentFrame();
+    const pinBoundsCheck = await mapContentFrame!.evaluate(() => {
+      const mapRect = document.querySelector('.map-container')?.getBoundingClientRect();
+      const pins = Array.from(document.querySelectorAll('.map-pin-marker')).map((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          title: el.getAttribute('title') || '',
+          insideMap: Boolean(
+            mapRect &&
+              r.left >= mapRect.left - 2 &&
+              r.right <= mapRect.right + 2 &&
+              r.top >= mapRect.top - 2 &&
+              r.bottom <= mapRect.bottom + 2,
+          ),
+        };
+      });
+      return { pinCount: pins.length, allInside: pins.length > 0 && pins.every((p) => p.insideMap) };
+    });
+    expect(pinBoundsCheck.pinCount).toBeGreaterThan(0);
+    expect(pinBoundsCheck.allInside).toBe(true);
+
+    // 2. Open Embed Picker again -> filter for "People Graph" (auto-opens Basic PKM group) -> click it
     await ownerPage.click('.canvas-embed-picker-btn');
     await ownerPage.waitForSelector('.canvas-embed-picker .canvas-embed-picker-filter', { timeout: 8_000 });
     await ownerPage.locator('.canvas-embed-picker .canvas-embed-picker-filter').fill('People Graph');

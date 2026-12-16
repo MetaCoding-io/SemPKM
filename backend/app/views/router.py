@@ -276,6 +276,25 @@ def _append_url_params(base_url: str, **params: str) -> str:
     return f"{base_url}{sep}{qs}"
 
 
+def _humanize_model_id(model_id: str) -> str:
+    """Format a model_id slug (e.g. 'basic-pkm', 'crm', 'ppv') for display."""
+    if not model_id:
+        return "Other"
+    special = {
+        "basic-pkm": "Basic PKM",
+        "crm": "CRM",
+        "ppv": "PPV",
+        "zettelkasten": "Zettelkasten",
+        "research": "Research",
+        "business-planning": "Business Planning",
+        "agents": "Semantic Agents",
+    }
+    key = model_id.strip().lower()
+    if key in special:
+        return special[key]
+    return " ".join(part.upper() if len(part) <= 3 else part.capitalize() for part in model_id.replace("_", "-").split("-") if part)
+
+
 @router.get("/available")
 async def available_views(
     include_generic: int = Query(default=0),
@@ -286,10 +305,13 @@ async def available_views(
     """Return available view specs as JSON for the command palette and embed pickers.
 
     When ``include_generic=1`` is passed (used by the Spatial Canvas Embed Picker
-    and Dashboard Builder), also includes user Saved Views, all generic renderers
-    (Table, Cards, Graph, 3D Graph, Kanban, Calendar, Timeline, Map, Tree), and
-    compatible typed views (such as ``Map: Event`` or ``Kanban: Task``) with
-    ready-to-use ``embed_url`` values.
+    and Dashboard Builder), returns three clean sections without doing slow
+    per-type Cartesian SPARQL enumeration:
+      1. ``saved`` — user's Custom / Saved views
+      2. ``generic`` — the 9 built-in Generic views (Table, Cards, Graph, 3D Graph,
+         Map, Calendar, Timeline, Kanban, Tree)
+      3. ``model`` — installed Mental Model ViewSpecs (tagged with ``source_model``
+         and ``source_model_label`` for grouped collapsible display)
     """
     specs = await view_spec_service.get_all_view_specs()
     model_payload = [
@@ -299,6 +321,8 @@ async def available_views(
             "renderer_type": spec.renderer_type,
             "target_class": spec.target_class,
             "source": "model",
+            "source_model": spec.source_model or "",
+            "source_model_label": _humanize_model_id(spec.source_model or ""),
             "embed_url": (
                 f"/browser/views/generic/{quote(spec.renderer_type, safe='')}?embed=1"
                 if not spec.target_class
@@ -312,7 +336,7 @@ async def available_views(
 
     payload: list[dict] = []
 
-    # 1. User's Saved / Promoted Views (e.g. custom filtered Map, Calendar, Table)
+    # 1. User's Custom / Saved Views (e.g. custom filtered Map, Calendar, Table)
     try:
         promoted_views = await query_service.list_promoted_views(user.id)
     except Exception:
@@ -340,8 +364,8 @@ async def available_views(
             "embed_url": embed_url,
         })
 
-    # 2. Generic & compatible schema-driven views (Map, Calendar, Timeline, Kanban, etc.)
-    hidden_types = get_hidden_types()
+    # 2. Generic Views (fast static list; schema-driven renderers auto-select their
+    # best compatible type on embed and expose a Type filter dropdown inline).
     generic_entries = [
         ("table", "Table View"),
         ("card", "Cards View"),
@@ -363,37 +387,7 @@ async def available_views(
             "embed_url": f"/browser/views/generic/{r_type}?embed=1",
         })
 
-    # Surface direct typed entries for schema-driven renderers so users can pick
-    # e.g. "Map: Event" or "Kanban: Task" in one click without hunting for a type filter.
-    typed_renderers = [
-        ("map", "Map"),
-        ("calendar", "Calendar"),
-        ("timeline", "Timeline"),
-        ("kanban", "Kanban"),
-    ]
-    for r_type, r_prefix in typed_renderers:
-        try:
-            compat_types = await view_spec_service.get_compatible_types(
-                renderer=r_type,
-                exclude_iris=hidden_types,
-            )
-        except Exception:
-            compat_types = []
-        for t in compat_types:
-            t_iri = t.get("iri", "") if isinstance(t, dict) else ""
-            t_label = t.get("label", "") if isinstance(t, dict) else ""
-            if not t_iri:
-                continue
-            payload.append({
-                "spec_iri": f"generic:{r_type}:{t_iri}",
-                "label": f"{r_prefix}: {t_label or t_iri}",
-                "renderer_type": r_type,
-                "target_class": t_iri,
-                "source": "generic",
-                "embed_url": f"/browser/views/generic/{r_type}?embed=1&type={quote(t_iri, safe='')}",
-            })
-
-    # 3. Installed Mental Model ViewSpecs
+    # 3. Installed Mental Model ViewSpecs (grouped by model in the UI)
     payload.extend(model_payload)
     return JSONResponse(content=payload)
 

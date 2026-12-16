@@ -29,14 +29,45 @@
     var LEAFLET_CSS = {{ 'leaflet.css' | asset_url | tojson }};
     var LEAFLET_JS = {{ 'leaflet.js' | asset_url | tojson }};
 
-    /* Load a CSS file once (deduplicated) */
-    function loadCSS(href) {
-        if (!href) return;
-        if (document.querySelector('link[href="' + href.replace(/"/g, '\\"') + '"]')) return;
+    /* Load a CSS file once (deduplicated) and invoke onReady once applied */
+    function loadCSS(href, onReady) {
+        if (!href) {
+            if (typeof onReady === 'function') onReady();
+            return;
+        }
+        var existing = document.querySelector('link[href="' + href.replace(/"/g, '\\"') + '"]');
+        if (existing) {
+            if (existing.sheet || existing.dataset.sempkmLoaded === '1') {
+                if (typeof onReady === 'function') onReady();
+                return;
+            }
+            if (typeof onReady === 'function') {
+                var doneExisting = false;
+                var finishExisting = function () {
+                    if (doneExisting) return;
+                    doneExisting = true;
+                    onReady();
+                };
+                existing.addEventListener('load', finishExisting, { once: true });
+                existing.addEventListener('error', finishExisting, { once: true });
+                setTimeout(finishExisting, 400);
+            }
+            return;
+        }
         var link = document.createElement('link');
         link.rel = 'stylesheet';
         link.href = href;
+        var done = false;
+        var finish = function () {
+            if (done) return;
+            done = true;
+            link.dataset.sempkmLoaded = '1';
+            if (typeof onReady === 'function') onReady();
+        };
+        link.onload = finish;
+        link.onerror = finish;
         document.head.appendChild(link);
+        setTimeout(finish, 400);
     }
 
     /* Load a JS file and call callback on success */
@@ -59,6 +90,28 @@
         if (!el) return;
 
         var map = L.map(el).setView([20, 0], 2);
+        var markerLatLngs = [];
+        var userInteracted = false;
+
+        map.on('dragstart', function () { userInteracted = true; });
+        el.addEventListener('wheel', function () { userInteracted = true; }, { passive: true });
+
+        function fitToMarkers() {
+            if (!markerLatLngs.length) return;
+            map.invalidateSize(false);
+            if (markerLatLngs.length === 1) {
+                map.setView(markerLatLngs[0], 13, { animate: false });
+            } else {
+                var bounds = L.latLngBounds(markerLatLngs);
+                if (bounds.isValid()) {
+                    map.fitBounds(bounds, {
+                        padding: [36, 36],
+                        maxZoom: 14,
+                        animate: false
+                    });
+                }
+            }
+        }
 
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
@@ -69,7 +122,11 @@
             .then(function (r) { return r.json(); })
             .then(function (data) {
                 var markers = data.markers || [];
-                var clusterGroup = L.markerClusterGroup({ chunkedLoading: true });
+                var useChunked = markers.length > 200;
+                var clusterGroup = L.markerClusterGroup({
+                    chunkedLoading: useChunked,
+                    maxClusterRadius: 40
+                });
                 var pinIcon = L.divIcon({
                     className: 'map-pin-marker',
                     html: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="32" viewBox="0 0 24 32" aria-hidden="true">' +
@@ -81,21 +138,28 @@
                     popupAnchor: [0, -30]
                 });
 
+                markerLatLngs = [];
                 markers.forEach(function (m) {
+                    if (typeof m.lat !== 'number' || typeof m.lng !== 'number' || isNaN(m.lat) || isNaN(m.lng)) {
+                        return;
+                    }
+                    markerLatLngs.push([m.lat, m.lng]);
                     var marker = L.marker([m.lat, m.lng], {
                         icon: pinIcon,
                         title: m.title || m.iri
                     });
 
-                    /* Popup with safely escaped object title */
+                    /* Hover tooltip + safely escaped popup */
+                    var labelText = m.title || m.iri;
+                    marker.bindTooltip(labelText, { direction: 'top', offset: [0, -28] });
                     var popupEl = document.createElement('b');
-                    popupEl.textContent = m.title || m.iri;
+                    popupEl.textContent = labelText;
                     marker.bindPopup(popupEl);
 
                     /* Click marker to open object tab */
                     marker.on('click', function () {
                         if (window.SemPKM && typeof SemPKM.openTab === 'function') {
-                            SemPKM.openTab(m.iri, m.title || m.iri);
+                            SemPKM.openTab(m.iri, labelText);
                         }
                     });
 
@@ -104,8 +168,16 @@
 
                 map.addLayer(clusterGroup);
 
-                if (markers.length > 0) {
-                    map.fitBounds(clusterGroup.getBounds().pad(0.1), { maxZoom: 14 });
+                if (markerLatLngs.length > 0) {
+                    fitToMarkers();
+                    requestAnimationFrame(function () {
+                        if (!userInteracted) fitToMarkers();
+                    });
+                } else {
+                    var banner = document.createElement('div');
+                    banner.className = 'map-empty-banner';
+                    banner.textContent = 'No locations with coordinates found for this type.';
+                    el.appendChild(banner);
                 }
             })
             .catch(function (err) {
@@ -113,9 +185,19 @@
                 el.innerHTML = '<div class="view-empty-state"><p>Failed to load map data.</p></div>';
             });
 
-        /* Invalidate map size when dockview panel resizes */
+        /* Invalidate map size when dockview panel or embed iframe resizes */
+        var lastW = el.clientWidth;
+        var lastH = el.clientHeight;
         var resizeObserver = new ResizeObserver(function () {
-            map.invalidateSize();
+            var w = el.clientWidth;
+            var h = el.clientHeight;
+            if (w <= 0 || h <= 0) return;
+            map.invalidateSize(false);
+            if (!userInteracted && markerLatLngs.length > 0 && (Math.abs(w - lastW) > 4 || Math.abs(h - lastH) > 4)) {
+                lastW = w;
+                lastH = h;
+                fitToMarkers();
+            }
         });
         resizeObserver.observe(el);
 
@@ -127,16 +209,16 @@
         }
     }
 
-    /* Lazy-load sequence: CSS first, then combined Leaflet+MarkerCluster JS */
-    loadCSS(LEAFLET_CSS);
-
-    if (typeof L !== 'undefined' && L.markerClusterGroup) {
-        /* Both already loaded (e.g. second map tab) */
-        initMap();
-    } else {
-        /* Load combined Leaflet + MarkerCluster bundle */
-        loadScript(LEAFLET_JS, initMap);
-    }
+    /* Lazy-load sequence: wait for CSS to apply, then initialize Leaflet */
+    loadCSS(LEAFLET_CSS, function () {
+        if (typeof L !== 'undefined' && L.markerClusterGroup) {
+            /* Both already loaded (e.g. second map tab) */
+            initMap();
+        } else {
+            /* Load combined Leaflet + MarkerCluster bundle */
+            loadScript(LEAFLET_JS, initMap);
+        }
+    });
 })();
 </script>
 {% endif %}

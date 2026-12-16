@@ -28,13 +28,13 @@ SEED_WORKFLOWS: list[dict] = [
             {
                 "type": "form",
                 "label": "Create",
-                "config": {"target_class": ""},
+                "config": {"target_class": "urn:sempkm:model:basic-pkm:Note"},
             },
             {
                 "type": "view",
                 "label": "Review",
                 "config": {
-                    "spec_iri": "",
+                    "spec_iri": "generic:table",
                     "renderer_type": "table",
                 },
             },
@@ -93,7 +93,7 @@ async def seed_sample_data(
                     "type": "view-embed",
                     "slot": "main",
                     "config": {
-                        "spec_iri": "",
+                        "spec_iri": "generic:table",
                         "renderer_type": "table",
                     },
                 },
