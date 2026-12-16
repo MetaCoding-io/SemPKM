@@ -1597,8 +1597,8 @@ test.describe('Walkthrough real media capture', () => {
     );
   });
 
-  // ── Maya Scene 4: Spatial Canvas 2.1 — ZERO sidebars, rich card prose, zoomed in, zero overlap ─
-  test('maya-4 — Spatial Canvas 2.1 literature synthesis and semantic zoom', async ({
+  // ── Maya Scene 4: Spatial Canvas v3.0 — ZERO sidebars, rich card prose, grouped Embed Picker & semantic zoom ─
+  test('maya-4 — Spatial Canvas v3.0 literature synthesis, embeds, and semantic zoom', async ({
     browser,
     ownerSessionToken,
     ownerRequest,
@@ -1787,6 +1787,19 @@ test.describe('Walkthrough real media capture', () => {
         }
 
         await capturePoster();
+        // Also refresh homepage Spatial Canvas v3.0 screenshot
+        const homepageCanvasShot = path.resolve(MEDIA_DIR, '../../screenshots/05-canvas-dark.png');
+        await page.screenshot({ path: homepageCanvasShot });
+
+        cue('Open the grouped Embed picker — Generic Views plus collapsible per-model folders');
+        const embedBtn = page.locator('.canvas-embed-picker-btn').first();
+        if (await embedBtn.isVisible()) {
+          await smoothClick(page, embedBtn, 320, WIDE_VIEWPORT.height);
+          await page.waitForSelector('.canvas-embed-picker .canvas-embed-picker-filter', { timeout: 6000 });
+          await page.waitForTimeout(1100);
+          await page.keyboard.press('Escape');
+          await page.waitForTimeout(400);
+        }
 
         cue('Switch Macro / Micro / Meso semantic zoom — cards adapt from overview pills to full prose');
         const macroBtn = page.locator('[data-canvas-op="setLodTier"][data-lod-tier="macro"]').first();
@@ -1939,6 +1952,283 @@ test.describe('Walkthrough real media capture', () => {
 
         await capturePoster();
       },
+    );
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+// Agents Walkthrough Capture (Epic A — Semantic Agents & Agent Studio)
+// ═════════════════════════════════════════════════════════════════════════════
+test.describe.serial('Agents Walkthrough Capture (Epic A)', () => {
+  const AGENTS_NS = 'urn:sempkm:model:agents:';
+  let deploymentId = '';
+
+  // ── Agents Scene 1: Inspect & install Semantic Agents in Admin → Available Models ─
+  test('agents-1 — preview Semantic Agents details, docs, and install', async ({
+    browser,
+    ownerSessionToken,
+  }) => {
+    await recordScene(
+      browser,
+      ownerSessionToken,
+      'agents-1',
+      async (page) => {
+        await page.goto(`${BASE_URL}/admin/models`, { waitUntil: 'networkidle' });
+        await page.waitForTimeout(500);
+      },
+      async (page, { capturePoster, cue }) => {
+        cue('Browse Admin -> Mental Models -> Available Models to inspect bundled kits before install');
+        const agentsCard = page.locator('.available-model-card[data-model-id="agents"]').first();
+        if (await agentsCard.isVisible()) {
+          await agentsCard.scrollIntoViewIfNeeded();
+          await pointAt(page, agentsCard, 900, WIDE_VIEWPORT.height);
+
+          cue('Click Details on Semantic Agents to inspect all 8 PROV-O types, shapes, views, and docs');
+          const detailsBtn = agentsCard.locator('.available-model-details').first();
+          await smoothClick(page, detailsBtn, 320, WIDE_VIEWPORT.height);
+        } else {
+          await page.goto(`${BASE_URL}/admin/models/agents`, { waitUntil: 'networkidle' });
+        }
+        await page.waitForSelector('#model-detail-root h1', { timeout: 10000 });
+        await page.waitForTimeout(900);
+
+        await capturePoster();
+
+        cue('Open Documentation to read governance invariants, then click Install Model');
+        const docsTab = page.locator('.model-tab[data-tab="docs"]').first();
+        if (await docsTab.isVisible()) {
+          await smoothClick(page, docsTab, 320, WIDE_VIEWPORT.height);
+          await page.waitForTimeout(1000);
+        }
+
+        const installBtn = page.locator('.model-detail-install-form button[type="submit"]').first();
+        if (await installBtn.isVisible()) {
+          await smoothClick(page, installBtn, 340, WIDE_VIEWPORT.height);
+          await page.waitForSelector('.success-box, #admin-messages', { timeout: 15000 }).catch(() => {});
+          await page.waitForTimeout(1200);
+        }
+      },
+      { viewport: WIDE_VIEWPORT },
+    );
+  });
+
+  // ── Agents Scene 2: Agents & BehaviorSpecs live as typed PROV-O objects in your graph ─
+  test('agents-2 — inspect Task Triage Assistant and BehaviorSpec in workspace', async ({
+    browser,
+    ownerSessionToken,
+    ownerRequest,
+  }) => {
+    // Ensure agents model is installed even if running this test solo
+    const listResp = await ownerRequest.get(`${BASE_URL}/api/models`);
+    const listJson = listResp.ok() ? await listResp.json() : { models: [] };
+    if (!(listJson.models || []).some((m: any) => m.model_id === 'agents')) {
+      await ownerRequest.post(`${BASE_URL}/api/models/install`, {
+        data: { path: '/app/models/agents', include_seed: true },
+      });
+    }
+
+    await recordScene(
+      browser,
+      ownerSessionToken,
+      'agents-2',
+      async (page) => {
+        await clampOpenSidebars(page, 19, 22);
+        await openObjectTab(page, `${AGENTS_NS}seed-task-triage-agent`, 'Task Triage Assistant');
+        await waitForIdle(page);
+        await page.waitForTimeout(700);
+      },
+      async (page, { capturePoster, cue }) => {
+        cue('Task Triage Assistant is a persistent PROV-O agents:Agent with act-reversible autonomy');
+        const headerEl = page.locator('.object-header, .object-title').first();
+        await pointAt(page, headerEl, 1100, WIDE_VIEWPORT.height);
+        await page.waitForTimeout(600);
+
+        await capturePoster();
+
+        cue('Open its linked BehaviorSpec — versioned sequential Behavior Tree stored right in the graph');
+        await openObjectTab(page, `${AGENTS_NS}seed-task-triage-behavior`, 'Ambiguous Task Triage (bpkm:Task)');
+        await waitForIdle(page);
+        await page.waitForTimeout(1300);
+
+        const propsTable = page.locator('.property-table, .object-properties').first();
+        if (await propsTable.isVisible()) {
+          await pointAt(page, propsTable, 1200, WIDE_VIEWPORT.height);
+        }
+        await page.waitForTimeout(800);
+      },
+      { viewport: WIDE_VIEWPORT },
+    );
+  });
+
+  // ── Agents Scene 3: Shadow Run & Epistemic Quarantine in Agent Studio Home ─
+  test('agents-3 — Agent Studio shadow run and quarantined hypotheses', async ({
+    browser,
+    ownerSessionToken,
+    ownerRequest,
+  }) => {
+    // Create a clean task and deploy the task_triage vertical slice behavior
+    const taskResp = await ownerRequest.post(`${BASE_URL}/api/commands`, {
+      data: {
+        command: 'object.create',
+        params: {
+          type: `${BPKM_NS}Task`,
+          properties: {
+            [`${DCTERMS}title`]: 'Investigate intermittent sync latency',
+            [`${BPKM_NS}taskStatus`]: 'todo',
+            [`${BPKM_NS}priority`]: 'medium',
+          },
+        },
+      },
+    });
+    const taskJson = taskResp.ok() ? await taskResp.json() : {};
+    const taskIri = taskJson?.results?.[0]?.iri || `${BPKM_NS}seed-task-write-guide`;
+
+    const suffix = Date.now().toString(36);
+    const depResp = await ownerRequest.post(`${BASE_URL}/api/agents/behaviors`, {
+      data: {
+        behavior_iri: `urn:sempkm:behavior:walkthrough-triage-${suffix}`,
+        version: '1.0.0',
+        agent_iri: `${AGENTS_NS}seed-task-triage-agent`,
+        name: 'Ambiguous Task Triage',
+        preset: 'task_triage',
+        task_iri: taskIri,
+        autonomy_level: 'act-reversible',
+      },
+    });
+    if (depResp.ok()) {
+      const dep = await depResp.json();
+      deploymentId = dep.id || '';
+    }
+
+    await recordScene(
+      browser,
+      ownerSessionToken,
+      'agents-3',
+      async (page) => {
+        await page.goto(`${BASE_URL}/browser/agents`, { waitUntil: 'networkidle' });
+        await page.waitForSelector('#agent-studio-panel', { timeout: 10000 });
+        await page.waitForTimeout(600);
+      },
+      async (page, { capturePoster, cue }) => {
+        cue('Shadow Before Effect — run a Shadow Pass first to preview proposals with zero graph mutation');
+        const shadowBtn = page.locator('#agent-studio-panel button', { hasText: /Shadow/i }).first();
+        if (await shadowBtn.isVisible()) {
+          await smoothClick(page, shadowBtn, 340, WIDE_VIEWPORT.height);
+          await waitForIdle(page);
+          await page.waitForTimeout(1200);
+        }
+
+        cue('Trigger a Live Run — reversible tagging executes while uncertain facts land in quarantine');
+        const liveBtn = page.locator('#agent-studio-panel button', { hasText: /Live/i }).first();
+        if (await liveBtn.isVisible()) {
+          await smoothClick(page, liveBtn, 340, WIDE_VIEWPORT.height);
+          await waitForIdle(page);
+          await page.waitForTimeout(1300);
+        }
+
+        // Scroll slightly to frame deployed behaviors, approvals & quarantined hypotheses cleanly
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
+        await page.waitForTimeout(500);
+        await capturePoster();
+        // Save crisp 1440x900 homepage Agent Studio screenshot!
+        const homepageAgentsShot = path.resolve(MEDIA_DIR, '../../screenshots/38-agent-studio-dark.png');
+        await page.screenshot({ path: homepageAgentsShot });
+
+        const hypSection = page.locator('#agent-studio-panel', { hasText: /Hypothes/i }).first();
+        if (await hypSection.isVisible()) {
+          await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }));
+          await page.waitForTimeout(1300);
+        }
+      },
+      { viewport: WIDE_VIEWPORT },
+    );
+  });
+
+  // ── Agents Scene 4: Durable Approvals, 1-Click Undo & Global Kill Switch ─
+  test('agents-4 — durable hash-bound approval, 1-click undo, and Kill Switch', async ({
+    browser,
+    ownerSessionToken,
+  }) => {
+    await recordScene(
+      browser,
+      ownerSessionToken,
+      'agents-4',
+      async (page) => {
+        await page.goto(`${BASE_URL}/browser/agents`, { waitUntil: 'networkidle' });
+        await page.waitForSelector('#agent-studio-panel', { timeout: 10000 });
+        await page.waitForTimeout(600);
+      },
+      async (page, { capturePoster, cue }) => {
+        cue('Global Pause and Kill Switch controls can halt all active agent runs immediately');
+        const controls = page.locator('[data-testid="agent-global-controls"]').first();
+        if (await controls.isVisible()) {
+          await pointAt(page, controls, 1000, WIDE_VIEWPORT.height);
+        }
+
+        cue('High-impact edits wait in Durable Approvals bound to a canonical payload & graph hash');
+        const approveBtn = page.locator('#agent-studio-panel button', { hasText: /^Approve$/i }).first();
+        if (await approveBtn.isVisible()) {
+          await approveBtn.scrollIntoViewIfNeeded();
+          await page.waitForTimeout(600);
+          await capturePoster();
+          await smoothClick(page, approveBtn, 360, WIDE_VIEWPORT.height);
+          await waitForIdle(page);
+          await page.waitForTimeout(1300);
+        } else {
+          await capturePoster();
+        }
+
+        cue('Reversible agent mutations stay 1-click undoable via EventStore compensation');
+        const undoBtn = page.locator('#agent-studio-panel button', { hasText: /Undo/i }).first();
+        if (await undoBtn.isVisible()) {
+          await undoBtn.scrollIntoViewIfNeeded();
+          await pointAt(page, undoBtn, 1100, WIDE_VIEWPORT.height);
+        }
+        await page.waitForTimeout(700);
+      },
+      { viewport: WIDE_VIEWPORT },
+    );
+  });
+
+  // ── Agents Scene 5: PROV-O Event Log Attribution & Quarantined Hypotheses View ─
+  test('agents-5 — PROV-O provenance in Event Log and Agents Table view', async ({
+    browser,
+    ownerSessionToken,
+  }) => {
+    await recordScene(
+      browser,
+      ownerSessionToken,
+      'agents-5',
+      async (page) => {
+        await closeLeftPane(page);
+        await closeRightPane(page);
+        await openViewTab(page, `${AGENTS_NS}view-agent-table`, 'Agents Table', 'table', '.view-table-container, table.view-table');
+        await waitForIdle(page);
+        await page.evaluate(() => (window as any).SemPKM.toggleBottomPanel());
+        await waitForIdle(page);
+        const eventTab = page.locator('.panel-tab[data-panel="event-log"]').first();
+        if (await eventTab.isVisible()) {
+          await eventTab.click();
+          await waitForIdle(page);
+        }
+        await page.waitForTimeout(700);
+      },
+      async (page, { capturePoster, cue }) => {
+        cue('Every agent mutation is recorded in the immutable Event Log with PROV-O delegation');
+        const eventRow = page.locator('#panel-event-log .event-row, #panel-event-log tr').first();
+        if (await eventRow.isVisible()) {
+          await pointAt(page, eventRow, 1100, WIDE_VIEWPORT.height);
+        }
+        await capturePoster();
+
+        cue('Browse Agents, Behavior Runs, and Quarantined Hypotheses as standard SemPKM views');
+        const topTable = page.locator('.view-table-container, table.view-table').first();
+        if (await topTable.isVisible()) {
+          await pointAt(page, topTable, 1200, WIDE_VIEWPORT.height);
+        }
+        await page.waitForTimeout(900);
+      },
+      { viewport: WIDE_VIEWPORT },
     );
   });
 });

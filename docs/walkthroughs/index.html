@@ -42,7 +42,7 @@
       <strong>Maya</strong><span class="flow-tab-role">Researcher</span><span class="flow-tab-count">6</span>
     </button>
     <button class="flow-tab" data-flow="agents" role="tab" aria-selected="false">
-      <strong>Agents</strong><span class="flow-tab-role">Soon</span>
+      <strong>Agents</strong><span class="flow-tab-role">Automation</span><span class="flow-tab-count">5</span>
     </button>
   </div>
 </header>
@@ -121,7 +121,7 @@
             <section class="step step-active" data-scene="1" data-clock="9:02" tabindex="0">
               <div class="step-meta"><span class="step-time">9:02</span><span class="step-badge">Live clip</span></div>
               <h2>Daily Note &amp; Quick Capture</h2>
-              <p>Start the morning with <kbd>Alt</kbd>+<kbd>D</kbd> for today's Daily Note. When standup surfaces a decision, hit <kbd>Alt</kbd>+<kbd>N</kbd> for Quick Capture with <code>[[wikilinks]]</code> &mdash; saved and synced as typed RDF edges in seconds.</p>
+              <p>Start the morning with <kbd>Alt</kbd>+<kbd>D</kbd> for today's Daily Note. Hit <kbd>Alt</kbd>+<kbd>N</kbd> for Quick Capture (auto-tagged <code>inbox</code> for triage) with <code>[[wikilinks]]</code> and <code>/</code> slash commands &mdash; saved and synced as typed RDF edges in seconds.</p>
             </section>
 
             <section class="step" data-scene="2" data-clock="9:15" tabindex="0">
@@ -139,7 +139,7 @@
             <section class="step" data-scene="4" data-clock="14:00" tabindex="0">
               <div class="step-meta"><span class="step-time">14:00</span><span class="step-badge">Live clip</span></div>
               <h2>Same graph, your lens</h2>
-              <p>Click Views in the Explorer: scan tasks in a Table, track flow on Kanban, inspect deadlines on the dark-mode Calendar, and switch to Graph View with halo labels and Explorer colors &mdash; one graph, every lens.</p>
+              <p>Pin a Project as a Holonic <strong>Workspace Lens</strong> or switch Views in the Explorer: scan tasks in a Table, track flow on Kanban, check deadlines on Calendar or Map, and switch to Graph View &mdash; or ask AI Copilot to build a custom view on demand.</p>
             </section>
 
             <section class="step" data-scene="5" data-clock="16:45" tabindex="0">
@@ -196,9 +196,9 @@
               <img class="scene-media scene-still" src="media/maya-3.png" alt="SemPKM Evidence Map Graph View rendering layered Papers, Claims, and Supporting vs Refuting Evidence" loading="lazy">
             </div>
 
-            <div class="scene" data-scene="4" data-media="maya-4" data-title="14:30 — Synthesize on Spatial Canvas 2.1">
+            <div class="scene" data-scene="4" data-media="maya-4" data-title="14:30 — Synthesize on Spatial Canvas v3.0">
               <video class="scene-media scene-video" src="media/maya-4.mp4" poster="media/maya-4.png" muted playsinline preload="none"></video>
-              <img class="scene-media scene-still" src="media/maya-4.png" alt="SemPKM Spatial Canvas 2.1 arranging research cards, sticky notes, and Macro/Meso/Micro semantic zoom" loading="lazy">
+              <img class="scene-media scene-still" src="media/maya-4.png" alt="SemPKM Spatial Canvas v3.0 with typed research cards, freeform shapes, grouped Embed Picker, and live embedded views" loading="lazy">
             </div>
 
             <div class="scene" data-scene="5" data-media="maya-5" data-title="15:45 — Ask a precise SPARQL question">
@@ -251,14 +251,14 @@
 
             <section class="step" data-scene="4" data-clock="14:30" tabindex="0">
               <div class="step-meta"><span class="step-time">14:30</span><span class="step-badge">Live clip</span></div>
-              <h2>Synthesize on Spatial Canvas 2.1</h2>
-              <p>Arrange papers, claims, and evidence on the infinite canvas with live RDF edges. Drop a 1-click yellow sticky for synthesis ideas and toggle <strong>Macro / Meso / Micro</strong> semantic zoom as you think.</p>
+              <h2>Synthesize on Spatial Canvas v3.0</h2>
+              <p>Arrange papers, claims, and freeform shapes on the infinite canvas with routable edges, conditional style rules, and live embedded views (Graph, Map, Card Deck) from the grouped <strong>Embed</strong> picker &mdash; then narrate with RDF Trails or linearize to Markdown.</p>
             </section>
 
             <section class="step" data-scene="5" data-clock="15:45" tabindex="0">
               <div class="step-meta"><span class="step-time">15:45</span><span class="step-badge">Live clip</span></div>
-              <h2>Ask a precise SPARQL question</h2>
-              <p>Time to write the related-work section. One SPARQL query in the built-in CodeMirror 6 console pulls every contested claim with its source paper and refuting evidence attached as clickable chips.</p>
+              <h2>Ask a precise SPARQL or GraphRAG question</h2>
+              <p>Time to write the related-work section. Run a SPARQL query in the CodeMirror 6 console or ask a Hybrid GraphRAG question with triple citations, then export a LaTeX or Quarto draft straight from your graph.</p>
             </section>
 
             <section class="step" data-scene="6" data-clock="17:00" tabindex="0">
@@ -277,27 +277,105 @@
       </div>
     </main>
 
-    <!-- ═══════════════ Flow: SemPKM-Agents — teaser ═══════════════ -->
+    <!-- ═══════════════ Flow: Semantic Agents — governed automation ═══════════════ -->
     <main class="flow" data-flow="agents" hidden>
-      <div class="agents-teaser">
-        <span class="agents-chip">Coming soon</span>
-        <h2>A day with <span class="gradient">SemPKM-Agents</span></h2>
-        <p>The next walkthrough on this page: create, view, and monitor live running agents that work for you and your goals 24/7 &mdash; inside your own graph.</p>
+      <div class="walkthrough">
 
-        <div class="agents-frame">
+        <div class="stage-col">
           <div class="stage-bar">
             <span class="stage-dot"></span><span class="stage-dot"></span><span class="stage-dot"></span>
-            <span class="stage-url">sempkm.yourdomain.com/agents</span>
+            <span class="stage-url"><span class="stage-clock">9:00</span> &middot; sempkm.yourdomain.com/browser/agents</span>
+            <div class="stage-controls">
+              <button type="button" class="stage-btn btn-play-toggle" title="Pause, play, or replay clip" aria-pressed="false">Pause</button>
+              <button type="button" class="stage-btn btn-cc-toggle" title="Toggle subtitles" aria-pressed="true">CC</button>
+              <button type="button" class="stage-btn btn-still-toggle" title="Toggle between live clip and still screenshot" aria-pressed="false">Still</button>
+              <button type="button" class="stage-btn btn-expand" title="Expand full screen">Expand</button>
+            </div>
           </div>
-          <div class="agents-body">
-            <div class="mini-sync-row"><i class="mg-dot mg-dot-green mg-dot-pulse"></i> <strong>literature-watcher</strong> <span class="agents-goal">watching 4 feeds for new spacing-effect papers</span> <span class="mini-log-meta">running</span></div>
-            <div class="mini-sync-row"><i class="mg-dot mg-dot-green mg-dot-pulse"></i> <strong>graph-gardener</strong> <span class="agents-goal">7 lint warnings fixed overnight</span> <span class="mini-log-meta">running</span></div>
-            <div class="mini-sync-row"><i class="mg-dot"></i> <strong>weekly-digest</strong> <span class="agents-goal">next run Monday 8:00</span> <span class="mini-log-meta">idle</span></div>
+
+          <div class="stage-body">
+            <div class="scene scene-active" data-scene="1" data-media="agents-1" data-title="9:00 — Inspect &amp; install the Semantic Agents model">
+              <video class="scene-media scene-video" src="media/agents-1.mp4" poster="media/agents-1.png" muted playsinline preload="none"></video>
+              <img class="scene-media scene-still" src="media/agents-1.png" alt="SemPKM Admin Available Models previewing Semantic Agents types, shapes, views, and documentation before install" loading="lazy">
+            </div>
+
+            <div class="scene" data-scene="2" data-media="agents-2" data-title="10:00 — Agents &amp; BehaviorSpecs live in your graph">
+              <video class="scene-media scene-video" src="media/agents-2.mp4" poster="media/agents-2.png" muted playsinline preload="none"></video>
+              <img class="scene-media scene-still" src="media/agents-2.png" alt="Task Triage Assistant and Ambiguous Task Triage BehaviorSpec opened as typed PROV-O objects in SemPKM" loading="lazy">
+            </div>
+
+            <div class="scene" data-scene="3" data-media="agents-3" data-title="11:30 — Shadow run &amp; epistemic quarantine in Agent Studio">
+              <video class="scene-media scene-video" src="media/agents-3.mp4" poster="media/agents-3.png" muted playsinline preload="none"></video>
+              <img class="scene-media scene-still" src="media/agents-3.png" alt="SemPKM Agent Studio Home running a shadow verification pass and quarantining uncertain hypotheses" loading="lazy">
+            </div>
+
+            <div class="scene" data-scene="4" data-media="agents-4" data-title="14:00 — Durable approvals, 1-click undo &amp; Kill Switch">
+              <video class="scene-media scene-video" src="media/agents-4.mp4" poster="media/agents-4.png" muted playsinline preload="none"></video>
+              <img class="scene-media scene-still" src="media/agents-4.png" alt="SemPKM Agent Studio approving a hash-bound mutation and displaying 1-click Undo and global Kill Switch controls" loading="lazy">
+            </div>
+
+            <div class="scene" data-scene="5" data-media="agents-5" data-title="16:30 — PROV-O provenance, constrained grants &amp; MCP Server">
+              <video class="scene-media scene-video" src="media/agents-5.mp4" poster="media/agents-5.png" muted playsinline preload="none"></video>
+              <img class="scene-media scene-still" src="media/agents-5.png" alt="SemPKM Event Log showing PROV-O delegated-actor attribution and Quarantined Hypotheses view" loading="lazy">
+            </div>
+
+            <div class="stage-end-bar" hidden>
+              <button type="button" class="stage-end-btn btn-end-replay">&#8635; Replay</button>
+              <button type="button" class="stage-end-btn stage-end-btn-primary btn-end-next">Next step &rarr;</button>
+            </div>
+            <div class="stage-caption" aria-live="polite"></div>
+          </div>
+
+          <div class="stage-progress-track"><div class="stage-progress-fill"></div></div>
+        </div>
+
+        <div class="steps-col">
+          <div class="steps-header">
+            <span class="steps-counter">Step <strong class="step-idx">1</strong> / <span class="step-total">5</span></span>
+            <div class="steps-nav">
+              <button type="button" class="step-nav-btn btn-prev" title="Previous step" aria-label="Previous step">&uarr;</button>
+              <button type="button" class="step-nav-btn btn-next" title="Next step" aria-label="Next step">&darr;</button>
+            </div>
+          </div>
+
+          <div class="steps-scroll">
+            <section class="step step-active" data-scene="1" data-clock="9:00" tabindex="0">
+              <div class="step-meta"><span class="step-time">9:00</span><span class="step-badge">Live clip</span></div>
+              <h2>Inspect &amp; install Semantic Agents</h2>
+              <p>Open <strong>Admin &rarr; Mental Models &rarr; Available Models</strong> and click <strong>Details</strong> on <code>Semantic Agents</code>. Inspect all 8 PROV-O types, SHACL shapes, views, and documentation before installing with one click.</p>
+            </section>
+
+            <section class="step" data-scene="2" data-clock="10:00" tabindex="0">
+              <div class="step-meta"><span class="step-time">10:00</span><span class="step-badge">Live clip</span></div>
+              <h2>Agents live in your graph</h2>
+              <p>Every <code>agents:Agent</code> and versioned <code>agents:BehaviorSpec</code> is a typed RDF object with an explicit autonomy policy (<code>observe</code>, <code>propose</code>, <code>act-reversible</code>, <code>act</code>) &mdash; browsable and queryable like your notes.</p>
+            </section>
+
+            <section class="step" data-scene="3" data-clock="11:30" tabindex="0">
+              <div class="step-meta"><span class="step-time">11:30</span><span class="step-badge">Live clip</span></div>
+              <h2>Shadow run &amp; epistemic quarantine</h2>
+              <p><strong>Shadow Before Effect:</strong> every BehaviorSpec version runs in Shadow Mode first, recording <code>would_have_executed</code> proposals with zero graph mutation. Uncertain facts land in an isolated <code>:hypotheses</code> quarantine graph until promoted.</p>
+            </section>
+
+            <section class="step" data-scene="4" data-clock="14:00" tabindex="0">
+              <div class="step-meta"><span class="step-time">14:00</span><span class="step-badge">Live clip</span></div>
+              <h2>Durable approvals &amp; 1-click undo</h2>
+              <p>Low-risk actions run with instant <strong>1-click Undo</strong>; high-impact mutations pause behind a hash-bound <strong>Approval</strong> that refuses to apply if the graph changed. A global <strong>Kill Switch</strong> cancels active runs immediately.</p>
+            </section>
+
+            <section class="step" data-scene="5" data-clock="16:30" tabindex="0">
+              <div class="step-meta"><span class="step-time">16:30</span><span class="step-badge">Live clip</span></div>
+              <h2>PROV-O provenance &amp; MCP Server</h2>
+              <p>Every agent action lands in the immutable Event Log with <code>prov:actedOnBehalfOf</code> and <code>prov:hadPlan</code>. External AI clients connect over <code>/api/mcp</code> under identical SHACL-constrained Command Grants and budgets.</p>
+            </section>
+
+            <p class="step-replay">
+              <a href="https://demo.sempkm.app/browser/?tour=agents" class="btn btn-secondary">Replay Agents' day in the live demo &rarr;</a>
+              <span>Or in your own instance: <strong>Docs &amp; Tutorials &rarr; Walkthroughs</strong>.</span>
+            </p>
           </div>
         </div>
 
-        <p class="agents-note">This walkthrough will land here once SemPKM-Agents ships.</p>
-        <a href="../index.html#roadmap" class="btn btn-secondary">See the roadmap</a>
       </div>
     </main>
 
