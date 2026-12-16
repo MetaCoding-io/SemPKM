@@ -50,12 +50,7 @@ def read_release_rule() -> str:
 PRIORITY_ORDER = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 STATUS_ORDER = {"in_progress": 0, "open": 1, "deferred": 2, "done": 3}
 
-TOUR_PREFIXES = (
-    "Pre-flight",
-    "1.", "2.", "3.", "4.", "5.", "6.", "7.", "8.", "9.", "10.",
-    "11.", "12.", "13.", "14.", "15.", "16.", "17.", "18.", "19.", "20.", "21.",
-    "22.", "23.",
-)
+TOUR_HEADING_RE = re.compile(r"^(?:Pre-flight|\d+\.)")
 
 
 def parse_tour_sections(tour_path: Path) -> list[list[Any]]:
@@ -67,7 +62,7 @@ def parse_tour_sections(tour_path: Path) -> list[list[Any]]:
     for line in tour_path.read_text(encoding="utf-8").splitlines():
         if line.startswith("## "):
             heading = line[3:].strip()
-            if heading.startswith(TOUR_PREFIXES):
+            if TOUR_HEADING_RE.match(heading):
                 sections.append([heading, 0, 0])
                 active = True
             else:

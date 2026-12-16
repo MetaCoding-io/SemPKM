@@ -167,11 +167,15 @@
       "text": "Arrange papers, claims, and evidence on Spatial Canvas 2.1 with live RDF edges"
     },
     {
-      "t": 3.48,
+      "t": 3.55,
       "text": "Drop a 1-click yellow Sticky Note to capture a synthesis insight before promoting to RDF"
     },
     {
-      "t": 12.38,
+      "t": 12.76,
+      "text": "Open the grouped Embed picker — Generic Views plus collapsible per-model folders"
+    },
+    {
+      "t": 15.19,
       "text": "Switch Macro / Micro / Meso semantic zoom — cards adapt from overview pills to full prose"
     }
   ],
@@ -193,6 +197,60 @@
     {
       "t": 6.91,
       "text": "Invite a labmate by handle or WebID to sync signed RDF patches"
+    }
+  ],
+  "agents-1": [
+    {
+      "t": 0,
+      "text": "Browse Admin -> Mental Models -> Available Models to inspect bundled kits before install"
+    },
+    {
+      "t": 3.02,
+      "text": "Open Documentation to read governance invariants, then click Install Model"
+    }
+  ],
+  "agents-2": [
+    {
+      "t": 0,
+      "text": "Task Triage Assistant is a persistent PROV-O agents:Agent with act-reversible autonomy"
+    },
+    {
+      "t": 9.4,
+      "text": "Open its linked BehaviorSpec — versioned sequential Behavior Tree stored right in the graph"
+    }
+  ],
+  "agents-3": [
+    {
+      "t": 0,
+      "text": "Shadow Before Effect — run a Shadow Pass first to preview proposals with zero graph mutation"
+    },
+    {
+      "t": 2.7,
+      "text": "Trigger a Live Run — reversible tagging executes while uncertain facts land in quarantine"
+    }
+  ],
+  "agents-4": [
+    {
+      "t": 0,
+      "text": "Global Pause and Kill Switch controls can halt all active agent runs immediately"
+    },
+    {
+      "t": 1.88,
+      "text": "High-impact edits wait in Durable Approvals bound to a canonical payload & graph hash"
+    },
+    {
+      "t": 2.27,
+      "text": "Reversible agent mutations stay 1-click undoable via EventStore compensation"
+    }
+  ],
+  "agents-5": [
+    {
+      "t": 0,
+      "text": "Every agent mutation is recorded in the immutable Event Log with PROV-O delegation"
+    },
+    {
+      "t": 2.23,
+      "text": "Browse Agents, Behavior Runs, and Quarantined Hypotheses as standard SemPKM views"
     }
   ]
 }
