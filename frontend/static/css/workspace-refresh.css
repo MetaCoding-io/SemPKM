@@ -230,12 +230,21 @@
     display: inline-flex;
 }
 
-/* Tree: inset rounded rows, no dividers. */
+/* Tree: inset rounded rows. Row dividers are kept structurally but drawn with
+   --list-divider, which this layer sets to transparent: in a dense tree a rule
+   under every row adds more noise than separation, and hover/selection now
+   read as shapes. Set --list-divider to var(--color-border-subtle) to bring
+   the hairlines back everywhere at once (see docs/UI-REFRESH.md, "Decisions
+   to confirm"). */
+:root {
+    --list-divider: transparent;
+}
+
 .tree-node,
 .tree-leaf,
 .explorer-inbox-header {
     margin: 1px 6px;
-    border-bottom: none;
+    border-bottom: 1px solid var(--list-divider);
     border-radius: var(--radius-sm);
     transition: background var(--dur-instant) ease, color var(--dur-instant) ease;
 }
@@ -398,7 +407,9 @@
 .object-toolbar-title {
     order: 2;
     flex: 1 1 0;
-    min-width: 0;
+    /* Never collapses to nothing (it used to, once the actions outgrew the
+       pane); the actions give way instead. */
+    min-width: 56px;
     font-size: 0.8rem;
     font-weight: var(--weight-medium);
     color: var(--color-text-muted);
@@ -427,10 +438,19 @@
 
 .object-toolbar-actions {
     order: 3;
-    flex: 0 0 auto;
+    flex: 0 1 auto;
     flex-wrap: nowrap;
     gap: 2px;
     min-width: 0;
+}
+
+.object-toolbar-actions > * {
+    flex-shrink: 0;
+}
+
+.object-toolbar-actions > .object-view-picker {
+    flex-shrink: 1;
+    min-width: 64px;
 }
 
 .object-toolbar-actions > .star-btn,
@@ -528,11 +548,6 @@
 
 /* Narrow editor group: icon-only secondary actions (title attr = tooltip). */
 @container (max-width: 860px) {
-    /* The tab and the page header already carry the title. */
-    .object-toolbar-title {
-        visibility: hidden;
-    }
-
     .object-toolbar-actions .edit-properties-label,
     .object-toolbar-actions .object-history-label {
         display: none;
@@ -596,20 +611,21 @@
     overflow-wrap: anywhere;
 }
 
-/* Property list: label column + value column, no stripes, no rules. */
+/* Property list: label column + value column. Hairline row dividers stay
+   (they were added on purpose so rows don't blend together); the zebra
+   striping goes, and the label/value distinction is carried by colour. */
 .properties-collapsible .property-table {
     margin: 0 auto 10px;
 }
 
 .property-table {
     grid-template-columns: minmax(110px, 168px) minmax(0, 1fr);
-    border-top: none;
+    border-top: 1px solid var(--color-border-subtle);
     border-bottom: none;
-    row-gap: 1px;
 }
 
 .property-label {
-    padding: 6px 12px 6px 6px;
+    padding: 8px 12px 8px 6px;
     align-items: flex-start;
     font-size: 0.82rem;
     font-weight: var(--weight-regular);
@@ -617,17 +633,15 @@
     text-transform: none;
     letter-spacing: 0;
     color: var(--color-text-faint);
-    border-bottom: none;
-    border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+    border-bottom: 1px solid var(--color-border-subtle);
 }
 
 .property-value {
-    padding: 6px 8px;
+    padding: 8px 8px;
     font-size: 0.875rem;
     line-height: 1.5;
     color: var(--color-text);
-    border-bottom: none;
-    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    border-bottom: 1px solid var(--color-border-subtle);
 }
 
 .property-row:nth-child(even) .property-label,
@@ -744,7 +758,7 @@
     gap: 7px;
     min-height: 28px;
     padding: 3px 6px 3px 20px;
-    border-bottom: none;
+    border-bottom: 1px solid var(--list-divider);
     border-radius: var(--radius-sm);
     font-size: 0.82rem;
     color: var(--color-text);

@@ -166,7 +166,8 @@
             </div>
         </div>
     </nav>
-    {% set _ver = app_version() if app_version is defined else '2.7.0' %}
+    {# The health view passes app_version as a plain string in its context, shadowing the global helper. #}
+    {% set _ver = app_version if app_version is string else (app_version() if app_version is defined else '2.7.0') %}
     {% set _info = app_build_info() if app_build_info is defined else {'version': _ver, 'display_version': _ver, 'compact_version': _ver} %}
     <div class="sidebar-user" id="sidebar-user-area">
         <button popovertarget="user-popover" class="user-area-btn" aria-haspopup="menu" aria-controls="user-popover" aria-expanded="false" aria-label="User menu and workspace profiles">
