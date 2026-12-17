@@ -98,11 +98,19 @@
     var w = widthPx || 380;
     var rect = (anchorEl && typeof anchorEl.getBoundingClientRect === 'function')
       ? anchorEl.getBoundingClientRect()
-      : { left: 200, bottom: 72 };
+      : { left: 200, right: 280, top: 72, bottom: 72, width: 80 };
     var vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
     var vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 720;
-    var left = Math.max(12, Math.min(vw - w - 12, Math.round(rect.left || 200)));
-    var top = Math.max(12, Math.min(vh - 480, Math.round((rect.bottom || 72) + 6)));
+    var estH = 460;
+    var isLeftRail = (rect.width > 0 && rect.width <= 52 && rect.left < 400 && rect.top > 50);
+    var left = isLeftRail
+      ? Math.min(vw - w - 12, Math.round((rect.right || 64) + 10))
+      : Math.max(12, Math.min(vw - w - 12, Math.round(rect.left || 200)));
+    var top = isLeftRail
+      ? Math.max(12, Math.min(vh - estH - 16, Math.round((rect.top || 120) - 16)))
+      : (rect.top > vh * 0.62
+        ? Math.max(12, Math.round(rect.top - estH - 10))
+        : Math.max(12, Math.min(vh - estH - 16, Math.round((rect.bottom || 72) + 6))));
     popover.style.position = 'fixed';
     popover.style.left = left + 'px';
     popover.style.top = top + 'px';
@@ -1381,6 +1389,10 @@
       ? '<button type="button" class="spatial-trail-nav-btn" data-trail-player-op="backBranch" title="Return to parent trail">\u21a9 Return</button>'
       : '';
 
+    var SVG_PREV = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>';
+    var SVG_NEXT = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>';
+    var SVG_CLOSE = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
+
     existing.innerHTML = [
       '<div class="spatial-trail-player-top">',
         '<span class="spatial-trail-player-title">', escapeHtml(trail.title || 'Trail'), '</span>',
@@ -1388,10 +1400,10 @@
         targetInfo ? ('<span class="spatial-trail-player-target">' + escapeHtml(targetInfo.title) + '</span>') : '',
         '<div class="spatial-trail-player-controls">',
           backBranchHtml,
-          '<button type="button" class="spatial-trail-nav-btn" data-trail-player-op="prev"', (idx === 0 ? ' disabled' : ''), ' aria-label="Previous stop">\u2190</button>',
-          '<button type="button" class="spatial-trail-nav-btn" data-trail-player-op="next"', (idx >= trail.stops.length - 1 ? ' disabled' : ''), ' aria-label="Next stop">\u2192</button>',
+          '<button type="button" class="spatial-trail-nav-btn" data-trail-player-op="prev"', (idx === 0 ? ' disabled' : ''), ' aria-label="Previous stop">', SVG_PREV, '</button>',
+          '<button type="button" class="spatial-trail-nav-btn" data-trail-player-op="next"', (idx >= trail.stops.length - 1 ? ' disabled' : ''), ' aria-label="Next stop">', SVG_NEXT, '</button>',
           branchHtml,
-          '<button type="button" class="spatial-trail-close-btn" data-trail-player-op="stop" aria-label="Exit presentation">\u00d7</button>',
+          '<button type="button" class="spatial-trail-close-btn" data-trail-player-op="stop" aria-label="Exit presentation">', SVG_CLOSE, '</button>',
         '</div>',
       '</div>',
       stop.narration
@@ -2340,16 +2352,21 @@
     if (!actionsEl) return;
     if (state.hostEl.querySelector('[data-role="canvas-formalize-group"]')) return;
 
+    var SVG_STRUCT = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"></path><path d="M17 3h2a2 2 0 0 1 2 2v2"></path><path d="M21 17v2a2 2 0 0 1-2 2h-2"></path><path d="M7 21H5a2 2 0 0 1-2-2v-2"></path><rect x="7" y="7" width="10" height="10" rx="1"></rect></svg>';
+    var SVG_FORMALIZE = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3Z"></path></svg>';
+    var SVG_TRAILS = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"></circle><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"></path><circle cx="18" cy="5" r="3"></circle></svg>';
+    var SVG_SNAPSHOTS = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path><path d="M12 7v5l4 2"></path></svg>';
+
     var group = document.createElement('div');
     group.className = 'canvas-toolbar-group';
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', 'Formalize, Trails and Snapshots');
     group.setAttribute('data-role', 'canvas-formalize-group');
     group.innerHTML = [
-      '<button class="canvas-tb-btn" data-role="canvas-structure-lens-btn" type="button" title="Toggle Structure Lens (detect stacks &amp; clusters)" aria-pressed="false"><span class="canvas-tb-label">Structure</span></button>',
-      '<button class="canvas-tb-btn" data-role="canvas-formalize-menu" type="button" title="Graph Diff, Batch Promote, Discourse Pack &amp; Linearize" aria-haspopup="dialog"><span class="canvas-tb-label">Formalize</span></button>',
-      '<button class="canvas-tb-btn" data-role="canvas-trails-btn" type="button" title="Narrative Trails &amp; Presentation Player" aria-haspopup="dialog"><span class="canvas-tb-label">Trails</span></button>',
-      '<button class="canvas-tb-btn" data-role="canvas-snapshots-btn" type="button" title="Named Snapshots &amp; Since-Last-Visit Diff" aria-haspopup="dialog"><span class="canvas-tb-label">Snapshots</span></button>',
+      '<button class="canvas-tb-btn" data-role="canvas-structure-lens-btn" type="button" title="Toggle Structure Lens (detect stacks &amp; clusters)" aria-pressed="false">' + SVG_STRUCT + '<span class="canvas-tb-label">Structure</span></button>',
+      '<button class="canvas-tb-btn" data-role="canvas-formalize-menu" type="button" title="Graph Diff, Batch Promote, Discourse Pack &amp; Linearize" aria-haspopup="dialog">' + SVG_FORMALIZE + '<span class="canvas-tb-label">Formalize</span></button>',
+      '<button class="canvas-tb-btn" data-role="canvas-trails-btn" type="button" title="Narrative Trails &amp; Presentation Player" aria-haspopup="dialog">' + SVG_TRAILS + '<span class="canvas-tb-label">Trails</span></button>',
+      '<button class="canvas-tb-btn" data-role="canvas-snapshots-btn" type="button" title="Named Snapshots &amp; Since-Last-Visit Diff" aria-haspopup="dialog">' + SVG_SNAPSHOTS + '<span class="canvas-tb-label">Snapshots</span></button>',
     ].join('');
 
     var lodPill = actionsEl.querySelector('.canvas-lod-pill');

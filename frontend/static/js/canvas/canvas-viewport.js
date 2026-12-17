@@ -47,10 +47,37 @@
     }
 
     if (lodMod && typeof lodMod.renderMinimap === 'function' && state.minimapEl && state.minimapVisible !== false) {
-      lodMod.renderMinimap(state, state.minimapEl, function (worldX, worldY) {
-        panToWorld(state, worldX, worldY);
-      });
+      if (state._minimapRenderedOnce && typeof root.requestAnimationFrame === 'function') {
+        if (!state._minimapRafPending) {
+          state._minimapRafPending = true;
+          root.requestAnimationFrame(function () {
+            state._minimapRafPending = false;
+            if (state.minimapEl && state.minimapVisible !== false) {
+              lodMod.renderMinimap(state, state.minimapEl, function (worldX, worldY) {
+                panToWorld(state, worldX, worldY);
+              });
+            }
+          });
+        }
+      } else {
+        state._minimapRenderedOnce = true;
+        lodMod.renderMinimap(state, state.minimapEl, function (worldX, worldY) {
+          panToWorld(state, worldX, worldY);
+        });
+      }
     }
+  }
+
+  function triggerCameraGlide(state) {
+    if (!state || !state.rootEl || !state.rootEl.classList || typeof setTimeout !== 'function') return;
+    state.rootEl.classList.add('is-camera-gliding');
+    if (state._cameraGlideTimer) clearTimeout(state._cameraGlideTimer);
+    state._cameraGlideTimer = setTimeout(function () {
+      state._cameraGlideTimer = null;
+      if (state.rootEl && state.rootEl.classList) {
+        state.rootEl.classList.remove('is-camera-gliding');
+      }
+    }, 240);
   }
 
   function applyTransform(state) {
@@ -72,11 +99,18 @@
         'translate(' + state.translateX + ' ' + state.translateY + ') scale(' + state.scale + ')'
       );
     }
-    // Sync subtle dot/grid background with pan/zoom for tactile spatial continuity
+    // Sync dual-scale adaptive dot-matrix background with pan/zoom
     if (state.viewport && state.viewport.style) {
-      var gridPx = Math.max(8, 24 * state.scale);
-      state.viewport.style.backgroundSize = gridPx + 'px ' + gridPx + 'px';
-      state.viewport.style.backgroundPosition = state.translateX + 'px ' + state.translateY + 'px';
+      var minorPx = Math.max(6, 24 * state.scale);
+      var majorPx = minorPx * 4;
+      var minorOpacity = state.scale <= 0.42
+        ? 0.12
+        : (state.scale >= 0.75 ? 1 : (0.12 + ((state.scale - 0.42) / 0.33) * 0.88));
+      state.viewport.style.backgroundSize = '100% 100%, ' + majorPx + 'px ' + majorPx + 'px, ' + minorPx + 'px ' + minorPx + 'px';
+      state.viewport.style.backgroundPosition = '0 0, ' + state.translateX + 'px ' + state.translateY + 'px, ' + state.translateX + 'px ' + state.translateY + 'px';
+      if (typeof state.viewport.style.setProperty === 'function') {
+        state.viewport.style.setProperty('--canvas-minor-dot-opacity', minorOpacity.toFixed(2));
+      }
     }
     updateLodAndMinimap(state);
     var nodesMod = (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.nodes) || null;
@@ -115,6 +149,7 @@
   function zoomToTier(state, tier) {
     var targetScale = LOD_TIER_SCALES[tier];
     if (typeof targetScale !== 'number') return;
+    triggerCameraGlide(state);
     setZoomScale(state, targetScale);
   }
 
@@ -157,6 +192,7 @@
     var rect = state.viewport && state.viewport.getBoundingClientRect
       ? state.viewport.getBoundingClientRect()
       : { left: 0, top: 0, width: 900, height: 600 };
+    triggerCameraGlide(state);
     zoomAtPoint(state, rect.left + rect.width / 2, rect.top + rect.height / 2, 1.15);
   }
 
@@ -164,6 +200,7 @@
     var rect = state.viewport && state.viewport.getBoundingClientRect
       ? state.viewport.getBoundingClientRect()
       : { left: 0, top: 0, width: 900, height: 600 };
+    triggerCameraGlide(state);
     zoomAtPoint(state, rect.left + rect.width / 2, rect.top + rect.height / 2, 0.87);
   }
 
@@ -173,6 +210,7 @@
    * Falls back to scale=1, translate=(0,0) when the canvas is empty.
    */
   function fitView(state) {
+    triggerCameraGlide(state);
     var hasNodes = state.nodes && state.nodes.length > 0;
     var hasFrames = state.frames && state.frames.length > 0;
     if (!hasNodes && !hasFrames) {
@@ -278,6 +316,7 @@
       state.scale = Math.max(state.minScale, Math.min(FIT_MAX_SCALE, raw));
       state.translateX = Math.round(vw / 2 - ((minX + maxX) / 2) * state.scale);
       state.translateY = Math.round(vh / 2 - ((minY + maxY) / 2) * state.scale);
+      triggerCameraGlide(state);
       applyTransform(state);
       updateZoomLabel(state);
     },

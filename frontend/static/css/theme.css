@@ -279,6 +279,29 @@
   --graph-tooltip-bg: var(--color-surface-recessed);
   --graph-popover-bg: var(--color-surface);
   --graph-popover-border: 1px solid var(--color-border);
+
+  /* --- Spatial Canvas Studio Tokens (Studio Light default) --- */
+  --canvas-stage-bg: #f4f6fa;
+  --canvas-dot-minor: rgba(15, 23, 42, 0.10);
+  --canvas-dot-major: rgba(15, 118, 110, 0.22);
+  --canvas-ambient-wash: radial-gradient(960px 460px at 50% 0%, rgba(15, 118, 110, 0.055), transparent 72%);
+  --canvas-hud-bg: rgba(255, 255, 255, 0.86);
+  --canvas-hud-border: rgba(15, 23, 42, 0.10);
+  --canvas-hud-shadow: 0 12px 32px -6px rgba(15, 23, 42, 0.14), 0 4px 12px -2px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --canvas-card-bg: #ffffff;
+  --canvas-card-border: rgba(15, 23, 42, 0.10);
+  --canvas-card-shadow: 0 4px 14px -3px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);
+  --canvas-card-shadow-hover: 0 14px 30px -6px rgba(15, 23, 42, 0.14), 0 4px 10px -2px rgba(15, 23, 42, 0.06);
+  --canvas-card-shadow-selected: 0 0 0 2px var(--color-accent), 0 0 0 5px rgba(15, 118, 110, 0.16), 0 14px 32px -6px rgba(15, 23, 42, 0.18);
+  --canvas-card-radius: 12px;
+  --canvas-sticky-bg: linear-gradient(165deg, #fffbe6 0%, #fef3c7 100%);
+  --canvas-sticky-border: rgba(217, 119, 6, 0.34);
+  --canvas-sticky-accent: #f59e0b;
+  --canvas-sticky-text: #451a03;
+  --canvas-frame-bg: rgba(255, 255, 255, 0.62);
+  --canvas-frame-header-bg: rgba(255, 255, 255, 0.84);
+  --canvas-minimap-bg: rgba(255, 255, 255, 0.84);
+  --canvas-shape-shadow: drop-shadow(0 6px 14px rgba(15, 23, 42, 0.10));
 }
 
 html[data-theme="dark"] {
@@ -397,6 +420,29 @@ html[data-theme="dark"] {
   --color-highlight: rgba(251, 191, 36, 0.25);
   --color-on-accent: #061214;
   --color-on-primary: var(--color-on-accent);
+
+  /* --- Spatial Canvas Studio Tokens (Studio Dark) --- */
+  --canvas-stage-bg: #0b0e14;
+  --canvas-dot-minor: rgba(148, 163, 184, 0.13);
+  --canvas-dot-major: rgba(45, 212, 191, 0.24);
+  --canvas-ambient-wash: radial-gradient(960px 460px at 50% 0%, rgba(45, 212, 191, 0.065), transparent 72%);
+  --canvas-hud-bg: rgba(17, 22, 32, 0.84);
+  --canvas-hud-border: rgba(255, 255, 255, 0.10);
+  --canvas-hud-shadow: 0 18px 44px -8px rgba(0, 0, 0, 0.65), 0 6px 16px -4px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --canvas-card-bg: #151a24;
+  --canvas-card-border: rgba(255, 255, 255, 0.09);
+  --canvas-card-shadow: 0 6px 20px -4px rgba(0, 0, 0, 0.50), 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --canvas-card-shadow-hover: 0 16px 36px -6px rgba(0, 0, 0, 0.68), 0 4px 12px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --canvas-card-shadow-selected: 0 0 0 2px var(--color-accent), 0 0 0 5px rgba(45, 212, 191, 0.20), 0 18px 40px -6px rgba(0, 0, 0, 0.72);
+  --canvas-card-radius: 12px;
+  --canvas-sticky-bg: linear-gradient(165deg, rgba(245, 158, 11, 0.20) 0%, rgba(180, 83, 9, 0.15) 100%);
+  --canvas-sticky-border: rgba(251, 191, 36, 0.36);
+  --canvas-sticky-accent: #fbbf24;
+  --canvas-sticky-text: #fef3c7;
+  --canvas-frame-bg: rgba(21, 26, 36, 0.56);
+  --canvas-frame-header-bg: rgba(17, 22, 32, 0.82);
+  --canvas-minimap-bg: rgba(15, 20, 29, 0.86);
+  --canvas-shape-shadow: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.48));
 }
 
 /* ============================================
@@ -483,6 +529,18 @@ html[data-aesthetic="ide"] {
   --_font-size-sm: 0.77rem;
   --heading-letter-spacing: -0.025em;
   --heading-font-weight: 600;
+  --canvas-stage-bg: #f4f4f6;
+  --canvas-dot-minor: rgba(9, 9, 11, 0.11);
+  --canvas-dot-major: rgba(14, 116, 144, 0.24);
+  --canvas-ambient-wash: radial-gradient(880px 400px at 50% 0%, rgba(14, 116, 144, 0.045), transparent 70%);
+  --canvas-hud-bg: rgba(255, 255, 255, 0.90);
+  --canvas-hud-border: rgba(9, 9, 11, 0.11);
+  --canvas-card-bg: #ffffff;
+  --canvas-card-border: rgba(9, 9, 11, 0.12);
+  --canvas-card-radius: 8px;
+  --canvas-frame-bg: rgba(250, 250, 250, 0.68);
+  --canvas-frame-header-bg: rgba(255, 255, 255, 0.88);
+  --canvas-minimap-bg: rgba(255, 255, 255, 0.90);
 }
 
 html[data-theme="dark"][data-aesthetic="ide"] {
@@ -506,6 +564,18 @@ html[data-theme="dark"][data-aesthetic="ide"] {
   --color-focus-shadow: rgba(34, 211, 238, 0.26);
   --color-on-accent: #061317;
   --color-code-bg: #151519;
+  --canvas-stage-bg: #080a0f;
+  --canvas-dot-minor: rgba(161, 161, 170, 0.14);
+  --canvas-dot-major: rgba(34, 211, 238, 0.26);
+  --canvas-ambient-wash: radial-gradient(880px 400px at 50% 0%, rgba(34, 211, 238, 0.055), transparent 70%);
+  --canvas-hud-bg: rgba(14, 14, 17, 0.88);
+  --canvas-hud-border: rgba(255, 255, 255, 0.10);
+  --canvas-card-bg: #121216;
+  --canvas-card-border: rgba(255, 255, 255, 0.10);
+  --canvas-card-shadow-selected: 0 0 0 2px var(--color-accent), 0 0 0 5px rgba(34, 211, 238, 0.18), 0 18px 40px -6px rgba(0, 0, 0, 0.72);
+  --canvas-frame-bg: rgba(18, 18, 22, 0.62);
+  --canvas-frame-header-bg: rgba(14, 14, 17, 0.88);
+  --canvas-minimap-bg: rgba(14, 14, 17, 0.90);
 }
 
 html[data-aesthetic="editorial"] {
@@ -543,6 +613,20 @@ html[data-aesthetic="editorial"] {
   --reading-sheet-border: var(--color-border-subtle);
   --reading-sheet-shadow: var(--shadow-sm);
   --reading-sheet-radius: 14px;
+  --canvas-stage-bg: #f6f3ec;
+  --canvas-dot-minor: rgba(28, 25, 23, 0.10);
+  --canvas-dot-major: rgba(15, 107, 94, 0.22);
+  --canvas-ambient-wash: radial-gradient(980px 480px at 50% 0%, rgba(15, 107, 94, 0.045), transparent 74%);
+  --canvas-hud-bg: rgba(255, 253, 249, 0.88);
+  --canvas-hud-border: rgba(28, 25, 23, 0.10);
+  --canvas-card-bg: #fffdf9;
+  --canvas-card-border: rgba(28, 25, 23, 0.11);
+  --canvas-card-radius: 14px;
+  --canvas-sticky-bg: linear-gradient(165deg, #fef9e7 0%, #fde68a 100%);
+  --canvas-sticky-border: rgba(180, 83, 9, 0.30);
+  --canvas-frame-bg: rgba(250, 246, 239, 0.66);
+  --canvas-frame-header-bg: rgba(255, 253, 249, 0.86);
+  --canvas-minimap-bg: rgba(255, 253, 249, 0.88);
 }
 
 html[data-theme="dark"][data-aesthetic="editorial"] {
@@ -566,6 +650,19 @@ html[data-theme="dark"][data-aesthetic="editorial"] {
   --color-focus-shadow: rgba(52, 211, 153, 0.26);
   --color-on-accent: #071710;
   --color-code-bg: #231f1b;
+  --canvas-stage-bg: #13110f;
+  --canvas-dot-minor: rgba(245, 240, 232, 0.11);
+  --canvas-dot-major: rgba(52, 211, 153, 0.22);
+  --canvas-ambient-wash: radial-gradient(980px 480px at 50% 0%, rgba(52, 211, 153, 0.055), transparent 74%);
+  --canvas-hud-bg: rgba(26, 23, 20, 0.88);
+  --canvas-hud-border: rgba(245, 240, 232, 0.10);
+  --canvas-card-bg: #1c1815;
+  --canvas-card-border: rgba(245, 240, 232, 0.10);
+  --canvas-card-shadow-selected: 0 0 0 2px var(--color-accent), 0 0 0 5px rgba(52, 211, 153, 0.18), 0 18px 40px -6px rgba(0, 0, 0, 0.72);
+  --canvas-sticky-bg: linear-gradient(165deg, rgba(245, 158, 11, 0.22) 0%, rgba(180, 83, 9, 0.14) 100%);
+  --canvas-frame-bg: rgba(35, 31, 27, 0.58);
+  --canvas-frame-header-bg: rgba(26, 23, 20, 0.86);
+  --canvas-minimap-bg: rgba(26, 23, 20, 0.88);
 }
 
 /* Scoped IDE Micro-Craft */

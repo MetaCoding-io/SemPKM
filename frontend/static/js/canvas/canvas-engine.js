@@ -142,7 +142,9 @@
       marqueeEl.setAttribute('hidden', '');
       viewport.appendChild(marqueeEl);
     }
-    var minimapEl = viewport.querySelector('.spatial-minimap');
+    var minimapEl = viewport.querySelector('.spatial-minimap')
+      || rootEl.querySelector('.spatial-minimap')
+      || hostEl.querySelector('.spatial-minimap');
 
     var initialSessionId = (props && props.sessionId)
       || rootEl.getAttribute('data-session-id')
@@ -313,6 +315,7 @@
     }
 
     function commitMutation(statusMsg, options) {
+      state._stateSeq = (state._stateSeq || 0) + 1;
       var historyMeta = (options && options.eventIri)
         ? { eventIri: options.eventIri, label: statusMsg || '' }
         : null;
@@ -357,8 +360,14 @@
       var hadEdge = !!(state.selectedEdgeId || (state.selectedEdgeIds && state.selectedEdgeIds.size > 0));
       state.selectedEdgeId = null;
       if (state.selectedEdgeIds) state.selectedEdgeIds.clear();
-      if (hadEdge && !skipRender && edgesMod && typeof edgesMod.renderEdges === 'function') {
-        edgesMod.renderEdges(state, deps);
+      if (hadEdge && !skipRender) {
+        var saModClr = getSourcesAiMod();
+        if (saModClr && typeof saModClr.renderMacroClustersOverlay === 'function') {
+          saModClr.renderMacroClustersOverlay(state, buildSourcesAiCtx());
+        }
+        if (edgesMod && typeof edgesMod.renderEdges === 'function') {
+          edgesMod.renderEdges(state, deps);
+        }
       }
     }
 
@@ -386,6 +395,10 @@
         }
       }
       focusViewport();
+      var saModSel = getSourcesAiMod();
+      if (saModSel && typeof saModSel.renderMacroClustersOverlay === 'function') {
+        saModSel.renderMacroClustersOverlay(state, buildSourcesAiCtx());
+      }
       if (edgesMod && typeof edgesMod.renderEdges === 'function') {
         edgesMod.renderEdges(state, deps);
       }
@@ -5626,9 +5639,13 @@
       return stateMod.getDocument(state);
     }
 
-    function importState(doc) {
+    function importState(doc, opts) {
+      if (!(opts && opts._fromLoadCanvas)) {
+        state._stateSeq = (state._stateSeq || 0) + 1;
+      }
       if (!stateMod.normalizeDocument(state, doc)) return;
       state.streamingConvoIds = {};
+      state.nodeMetaRequested = {};
       stateMod.resetHistory(state);
       render();
       viewportMod.applyTransform(state);
@@ -5660,13 +5677,15 @@
     async function loadSessionList(opts) {
       var skipLoad = !!(opts && opts.skipLoad);
       var preserveCurrentSession = !!(opts && opts.preserveCurrentSession);
+      var listSeq = state._stateSeq || 0;
       try {
         var response = await getApiFetch()('/api/canvas/sessions/list', { silent: true });
         if (!response || !response.ok) return;
         var data = await response.json();
         if (!state.mounted) return;
         var sessions = data.sessions || [];
-        var activeId = preserveCurrentSession
+        var callerMutated = !skipLoad && ((state._stateSeq || 0) !== listSeq);
+        var activeId = (preserveCurrentSession || callerMutated)
           ? (state.currentSessionId || null)
           : (state.initialSessionId || data.active_session_id || null);
 
@@ -5686,6 +5705,8 @@
           }
           select.value = activeId || '';
         }
+
+        if (callerMutated) return;
 
         state.currentSessionId = activeId;
         if (activeId) {
@@ -5896,11 +5917,12 @@
     }
 
     async function loadCanvas(silent) {
+      var seq = state._stateSeq || 0;
       try {
         var response = await getApiFetch()('/api/canvas/' + encodeURIComponent(state.canvasId || 'default'), { silent: true });
         if (!response || !response.ok) throw new Error('Load failed');
         var data = await response.json();
-        if (!state.mounted) return;
+        if (!state.mounted || (state._stateSeq || 0) !== seq) return;
         if (data && typeof data.revision === 'number') {
           state.revision = data.revision;
         }
@@ -5908,13 +5930,28 @@
           var hasContent = (Array.isArray(data.document.nodes) && data.document.nodes.length > 0)
             || (Array.isArray(data.document.frames) && data.document.frames.length > 0);
           if (hasContent) {
-            importState(data.document);
+            importState(data.document, { _fromLoadCanvas: true });
             var saLoad = getSourcesAiMod();
             if (saLoad && typeof saLoad.fetchNudges === 'function') {
               saLoad.fetchNudges(state, buildSourcesAiCtx());
             }
             if (!silent) {
-              setStatus('Loaded ' + (data.updated_at || ''));
+              var loadedLabel = 'Loaded';
+              if (data && data.updated_at) {
+                var loadedTs = Date.parse(String(data.updated_at));
+                if (!isNaN(loadedTs)) {
+                  var loadAgeMs = Date.now() - loadedTs;
+                  if (loadAgeMs < 60000 && loadAgeMs >= -5000) {
+                    loadedLabel = 'Loaded · updated just now';
+                  } else {
+                    var ldt = new Date(loadedTs);
+                    var lhh = String(ldt.getHours()).padStart(2, '0');
+                    var lmm = String(ldt.getMinutes()).padStart(2, '0');
+                    loadedLabel = 'Loaded · updated ' + lhh + ':' + lmm;
+                  }
+                }
+              }
+              setStatus(loadedLabel);
               if (root.SemPKM && root.SemPKM.showToast) root.SemPKM.showToast('Canvas loaded');
             }
           } else {
@@ -6206,6 +6243,7 @@
       viewport.addEventListener('pointerdown', onPointerDown, opt);
       viewport.addEventListener('dblclick', onViewportDblClick, opt);
       viewport.addEventListener('contextmenu', onContextMenu, opt);
+      if (state.minimapEl) state.minimapEl.addEventListener('contextmenu', onContextMenu, opt);
       viewport.addEventListener('scroll', resetViewportScroll, opt);
       viewport.addEventListener('focusin', resetViewportScroll, opt);
       rootEl.addEventListener('scroll', resetViewportScroll, opt);

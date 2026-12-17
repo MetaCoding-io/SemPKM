@@ -1675,11 +1675,16 @@
 
     var rect = (anchorEl && typeof anchorEl.getBoundingClientRect === 'function')
       ? anchorEl.getBoundingClientRect()
-      : { left: 200, bottom: 72 };
+      : { left: 200, top: 72, bottom: 72 };
     var vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
+    var vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 720;
+    var estH = 380;
+    var topPos = (rect.top > vh * 0.62)
+      ? Math.max(12, Math.round(rect.top - estH - 10))
+      : Math.max(12, Math.min(vh - estH - 12, Math.round((rect.bottom || 72) + 6)));
     popover.style.position = 'fixed';
     popover.style.left = Math.max(12, Math.min(vw - 296, Math.round(rect.left || 200))) + 'px';
-    popover.style.top = Math.round((rect.bottom || 72) + 6) + 'px';
+    popover.style.top = topPos + 'px';
 
     var shapeBtns = SHAPE_DEFINITIONS.map(function (sh) {
       return '<button type="button" class="spatial-shape-grid-btn" data-vocab-shape="' + escapeHtml(sh.id) + '" title="' + escapeHtml(sh.hint) + '">'
@@ -1787,9 +1792,10 @@
       ? anchorEl.getBoundingClientRect()
       : { right: 420, bottom: 72 };
     var vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
+    var vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 720;
     popover.style.position = 'fixed';
-    popover.style.left = Math.max(12, Math.min(vw - 296, Math.round((rect.right || 420) - 280))) + 'px';
-    popover.style.top = Math.round((rect.bottom || 72) + 6) + 'px';
+    popover.style.left = Math.max(12, Math.min(vw - 322, Math.round((rect.right || 420) - 310))) + 'px';
+    popover.style.top = Math.max(12, Math.min(vh - 380, Math.round((rect.bottom || 72) + 6))) + 'px';
 
     popover.innerHTML = [
       '<div class="spatial-popover-header">',
@@ -1884,17 +1890,21 @@
     if (!targetEl) return;
     if (state.hostEl.querySelector('[data-role="canvas-vocab-group"]')) return;
 
+    var SVG_SHAPES = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z"></path><rect x="3" y="14" width="7" height="7" rx="1"></rect><circle cx="17.5" cy="17.5" r="3.5"></circle></svg>';
+    var SVG_ARROW = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"></line><polyline points="7 7 17 7 17 17"></polyline></svg>';
+    var SVG_EXPORT = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>';
+
     var group = document.createElement('div');
     group.className = 'canvas-toolbar-group';
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', 'Freeform vocabulary tools');
     group.setAttribute('data-role', 'canvas-vocab-group');
     var groupButtons = [
-      '<button class="canvas-tb-btn" data-role="canvas-shape-menu" type="button" title="Insert shapes, bare text, links, images/PDFs, or Mermaid" aria-haspopup="menu"><span class="canvas-tb-label">Shape</span></button>',
-      '<button class="canvas-tb-btn" data-role="canvas-annotation-mode" type="button" title="Draw untyped annotation arrows on port drag" aria-pressed="false"><span class="canvas-tb-label">Arrow</span></button>',
+      '<button class="canvas-tb-btn" data-role="canvas-shape-menu" type="button" title="Insert shapes, bare text, links, images/PDFs, or Mermaid" aria-haspopup="menu">' + SVG_SHAPES + '<span class="canvas-tb-label">Shape</span></button>',
+      '<button class="canvas-tb-btn" data-role="canvas-annotation-mode" type="button" title="Draw untyped annotation arrows on port drag" aria-pressed="false">' + SVG_ARROW + '<span class="canvas-tb-label">Arrow</span></button>',
     ];
     if (!exportSlotEl) {
-      groupButtons.push('<button class="canvas-tb-btn" data-role="canvas-export-menu" type="button" title="Export SVG, PNG, or JSON Canvas" aria-haspopup="menu"><span class="canvas-tb-label">Export</span></button>');
+      groupButtons.push('<button class="canvas-tb-btn" data-role="canvas-export-menu" type="button" title="Export SVG, PNG, or JSON Canvas" aria-haspopup="menu">' + SVG_EXPORT + '<span class="canvas-tb-label">Export</span></button>');
     }
     group.innerHTML = groupButtons.join('');
 
@@ -1924,7 +1934,7 @@
       exportBtn.type = 'button';
       exportBtn.title = 'Export SVG, PNG, or JSON Canvas';
       exportBtn.setAttribute('aria-haspopup', 'menu');
-      exportBtn.innerHTML = '<span class="canvas-tb-label">Export</span>';
+      exportBtn.innerHTML = SVG_EXPORT + '<span class="canvas-tb-label">Export</span>';
       exportSlotEl.appendChild(exportBtn);
     } else {
       exportBtn = group.querySelector('[data-role="canvas-export-menu"]');

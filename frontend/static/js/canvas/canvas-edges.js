@@ -1132,6 +1132,14 @@
         geom.my = Math.round(labelPt.y) - 8;
       }
 
+      // Offset "+ Add waypoint" handle away from the edge midpoint label pill when labeled
+      var hasVisibleLabel = !!(edge.label || (edge.predicate && !isAnnotation) || isContextWire || isMarkdown || isSynthesized);
+      if (hasVisibleLabel && geom.sampleGeom) {
+        var wpAnchorPt = sampleEdgeGeomPoint(geom.sampleGeom, 0.16);
+        geom.addWpX = Math.round(wpAnchorPt.x);
+        geom.addWpY = Math.round(wpAnchorPt.y);
+      }
+
       if (!geom.dashAttr && edge.styleAttributes && edge.styleAttributes.path === 'dashed') {
         geom.dashAttr = ' stroke-dasharray="6 4"';
       } else if (!geom.dashAttr && isAnnotation) {
@@ -1155,7 +1163,7 @@
     for (var ei = 0; ei < combinedEdges.length; ei++) {
       var candidate = combinedEdges[ei];
       if (hiddenIds.has(candidate.source) || hiddenIds.has(candidate.target)) continue;
-      if (macroClustered && macroClustered.has(candidate.source) && macroClustered.has(candidate.target)) continue;
+      if (candidate.id !== state.selectedEdgeId && macroClustered && macroClustered.has(candidate.source) && macroClustered.has(candidate.target)) continue;
       if (!nodeBoxes[candidate.source] || !nodeBoxes[candidate.target]) continue;
       var canonA = candidate.source <= candidate.target ? candidate.source : candidate.target;
       var canonB = candidate.source <= candidate.target ? candidate.target : candidate.source;
