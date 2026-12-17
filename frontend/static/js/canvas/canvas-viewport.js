@@ -53,8 +53,94 @@
     }
   }
 
-  function applyTransform(state) {
-    var t = 'translate(' + state.translateX + 'px, ' + state.translateY + 'px) scale(' + state.scale + ')';
+  // ------------------------------------------------------------------
+  // Eased camera moves (button zoom, Fit, semantic-zoom tiers, zoom-to-selection)
+  //
+  // `state.scale / translateX / translateY` always hold the *destination* camera
+  // synchronously, so saving, LOD, culling and tests see the final value at once.
+  // While a move is in flight `state._cameraAnim` carries the interpolated camera
+  // that applyTransform() paints. Any direct manipulation (wheel, drag-pan,
+  // minimap scrub) changes the destination, which drops the animation on the
+  // very next applyTransform() so user input is never fought or delayed.
+  // ------------------------------------------------------------------
+  var CAMERA_ANIM_MS = 240;
+
+  function cameraAnimationAllowed(state) {
+    if (!state || state.animateCamera === false) return false;
+    if (typeof requestAnimationFrame !== 'function') return false;
+    if (typeof performance === 'undefined' || typeof performance.now !== 'function') return false;
+    if (!state.viewport || typeof state.viewport.getBoundingClientRect !== 'function') return false;
+    // Real, laid-out DOM only: headless harnesses and detached hosts get the
+    // synchronous behaviour they have always had.
+    if (typeof HTMLElement === 'undefined' || !(state.viewport instanceof HTMLElement)) return false;
+    if (state.viewport.isConnected === false) return false;
+    if (typeof document !== 'undefined' && document.hidden) return false;
+    try {
+      if (typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+    } catch (_) {}
+    return true;
+  }
+
+  /** Run a camera-changing `mutate()` and ease the painted camera to its result. */
+  function withCameraAnimation(state, mutate) {
+    if (!cameraAnimationAllowed(state)) {
+      if (state) state._cameraAnim = null;
+      mutate();
+      return;
+    }
+    var prev = state._cameraAnim;
+    var from = prev
+      ? { scale: prev.scale, x: prev.x, y: prev.y }
+      : { scale: state.scale, x: state.translateX, y: state.translateY };
+    var anim = { arming: true, scale: from.scale, x: from.x, y: from.y };
+    state._cameraAnim = anim;
+    mutate();
+    anim.arming = false;
+    anim.toScale = state.scale;
+    anim.toX = state.translateX;
+    anim.toY = state.translateY;
+    if (Math.abs(anim.toScale - from.scale) < 0.0005
+      && Math.abs(anim.toX - from.x) < 0.5 && Math.abs(anim.toY - from.y) < 0.5) {
+      state._cameraAnim = null;
+      applyTransform(state);
+      return;
+    }
+
+    var rect = state.viewport.getBoundingClientRect();
+    var halfW = (rect.width > 0 ? rect.width : 900) / 2;
+    var halfH = (rect.height > 0 ? rect.height : 600) / 2;
+    // Interpolate the world point under the viewport centre + log-scale, so a
+    // zoom about the centre stays locked on it and a pan travels in a straight line.
+    var fromWx = (halfW - from.x) / from.scale;
+    var fromWy = (halfH - from.y) / from.scale;
+    var toWx = (halfW - anim.toX) / anim.toScale;
+    var toWy = (halfH - anim.toY) / anim.toScale;
+    var logFrom = Math.log(from.scale);
+    var logTo = Math.log(anim.toScale);
+    var start = performance.now();
+
+    function frame(now) {
+      if (state._cameraAnim !== anim) return;
+      var ts = (typeof now === 'number' && isFinite(now)) ? now : performance.now();
+      var t = Math.min(1, Math.max(0, (ts - start) / CAMERA_ANIM_MS));
+      var e = 1 - Math.pow(1 - t, 3);
+      if (t >= 1) {
+        state._cameraAnim = null;
+        applyTransform(state);
+        return;
+      }
+      anim.scale = Math.exp(logFrom + (logTo - logFrom) * e);
+      anim.x = halfW - (fromWx + (toWx - fromWx) * e) * anim.scale;
+      anim.y = halfH - (fromWy + (toWy - fromWy) * e) * anim.scale;
+      paintCamera(state, anim.scale, anim.x, anim.y);
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function paintCamera(state, scale, tx, ty) {
+    var t = 'translate(' + tx + 'px, ' + ty + 'px) scale(' + scale + ')';
     if (state.framesLayer) state.framesLayer.style.transform = t;
     if (state.layer) state.layer.style.transform = t;
     if (state.embedLayer) state.embedLayer.style.transform = t;
@@ -63,20 +149,39 @@
     if (state.svgWorldG) {
       state.svgWorldG.setAttribute(
         'transform',
-        'translate(' + state.translateX + ' ' + state.translateY + ') scale(' + state.scale + ')'
+        'translate(' + tx + ' ' + ty + ') scale(' + scale + ')'
       );
     }
     if (state.inkWorldG) {
       state.inkWorldG.setAttribute(
         'transform',
-        'translate(' + state.translateX + ' ' + state.translateY + ') scale(' + state.scale + ')'
+        'translate(' + tx + ' ' + ty + ') scale(' + scale + ')'
       );
     }
-    // Sync subtle dot/grid background with pan/zoom for tactile spatial continuity
+    // Sync the dot-grid background with pan/zoom for tactile spatial continuity.
+    // Below ~45% the dots would crowd, so the grid steps up to every 2nd / 4th dot.
     if (state.viewport && state.viewport.style) {
-      var gridPx = Math.max(8, 24 * state.scale);
+      var step = 24;
+      if (scale < 0.28) step = 96;
+      else if (scale < 0.55) step = 48;
+      var gridPx = Math.max(8, step * scale);
       state.viewport.style.backgroundSize = gridPx + 'px ' + gridPx + 'px';
-      state.viewport.style.backgroundPosition = state.translateX + 'px ' + state.translateY + 'px';
+      state.viewport.style.backgroundPosition = tx + 'px ' + ty + 'px';
+    }
+  }
+
+  function applyTransform(state) {
+    var anim = state._cameraAnim;
+    if (anim && !anim.arming
+      && (anim.toScale !== state.scale || anim.toX !== state.translateX || anim.toY !== state.translateY)) {
+      // The destination moved under us (wheel / drag / minimap): user input wins.
+      state._cameraAnim = null;
+      anim = null;
+    }
+    if (anim) {
+      paintCamera(state, anim.scale, anim.x, anim.y);
+    } else {
+      paintCamera(state, state.scale, state.translateX, state.translateY);
     }
     updateLodAndMinimap(state);
     var nodesMod = (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.nodes) || null;
@@ -109,7 +214,9 @@
       : { left: 0, top: 0, width: 900, height: 600 };
     var clamped = Math.max(state.minScale, Math.min(state.maxScale, targetScale));
     var factor = clamped / (state.scale || 1);
-    zoomAtPoint(state, rect.left + rect.width / 2, rect.top + rect.height / 2, factor);
+    withCameraAnimation(state, function () {
+      zoomAtPoint(state, rect.left + rect.width / 2, rect.top + rect.height / 2, factor);
+    });
   }
 
   function zoomToTier(state, tier) {
@@ -157,14 +264,36 @@
     var rect = state.viewport && state.viewport.getBoundingClientRect
       ? state.viewport.getBoundingClientRect()
       : { left: 0, top: 0, width: 900, height: 600 };
-    zoomAtPoint(state, rect.left + rect.width / 2, rect.top + rect.height / 2, 1.15);
+    withCameraAnimation(state, function () {
+      zoomAtPoint(state, rect.left + rect.width / 2, rect.top + rect.height / 2, 1.2);
+    });
   }
 
   function zoomOut(state) {
     var rect = state.viewport && state.viewport.getBoundingClientRect
       ? state.viewport.getBoundingClientRect()
       : { left: 0, top: 0, width: 900, height: 600 };
-    zoomAtPoint(state, rect.left + rect.width / 2, rect.top + rect.height / 2, 0.87);
+    withCameraAnimation(state, function () {
+      zoomAtPoint(state, rect.left + rect.width / 2, rect.top + rect.height / 2, 1 / 1.2);
+    });
+  }
+
+  /**
+   * Space the floating chrome occupies on each side of the viewport, so "fit"
+   * frames content in the area that is actually visible. Falls back to the
+   * uniform FIT_PADDING when no chrome module is present (embeds, tests).
+   */
+  function getFitInsets(state) {
+    var uniform = { top: FIT_PADDING, right: FIT_PADDING, bottom: FIT_PADDING, left: FIT_PADDING };
+    var chromeMod = (root && root.SemPKMCanvasChrome)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.chrome)
+      || null;
+    if (!chromeMod || typeof chromeMod.getFitInsets !== 'function') return uniform;
+    try {
+      return chromeMod.getFitInsets(state, FIT_PADDING) || uniform;
+    } catch (_) {
+      return uniform;
+    }
   }
 
   /**
@@ -173,6 +302,10 @@
    * Falls back to scale=1, translate=(0,0) when the canvas is empty.
    */
   function fitView(state) {
+    withCameraAnimation(state, function () { fitViewNow(state); });
+  }
+
+  function fitViewNow(state) {
     var hasNodes = state.nodes && state.nodes.length > 0;
     var hasFrames = state.frames && state.frames.length > 0;
     if (!hasNodes && !hasFrames) {
@@ -219,16 +352,17 @@
 
     var contentW = Math.max(maxX - minX, 1);
     var contentH = Math.max(maxY - minY, 1);
-    var availW = Math.max(vw - FIT_PADDING * 2, 100);
-    var availH = Math.max(vh - FIT_PADDING * 2, 100);
+    var insets = getFitInsets(state);
+    var availW = Math.max(vw - insets.left - insets.right, 100);
+    var availH = Math.max(vh - insets.top - insets.bottom, 100);
 
     var rawScale = Math.min(availW / contentW, availH / contentH);
     state.scale = Math.max(state.minScale, Math.min(FIT_MAX_SCALE, rawScale));
 
     var cx = (minX + maxX) / 2;
     var cy = (minY + maxY) / 2;
-    state.translateX = Math.round(vw / 2 - cx * state.scale);
-    state.translateY = Math.round(vh / 2 - cy * state.scale);
+    state.translateX = Math.round(insets.left + availW / 2 - cx * state.scale);
+    state.translateY = Math.round(insets.top + availH / 2 - cy * state.scale);
 
     applyTransform(state);
     updateZoomLabel(state);
@@ -253,7 +387,13 @@
     zoomOut: zoomOut,
     fitView: fitView,
     resetView: fitView,
+    fitViewNow: fitViewNow,
+    withCameraAnimation: withCameraAnimation,
     zoomToNodes: function (state, nodeIds) {
+      if (!state || !Array.isArray(nodeIds) || nodeIds.length === 0) return;
+      withCameraAnimation(state, function () { api.zoomToNodesNow(state, nodeIds); });
+    },
+    zoomToNodesNow: function (state, nodeIds) {
       if (!state || !Array.isArray(nodeIds) || nodeIds.length === 0) return;
       var idSet = new Set(nodeIds);
       var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -274,10 +414,13 @@
       var vh = rect.height > 0 ? rect.height : 600;
       var cw = Math.max(maxX - minX, 1);
       var ch = Math.max(maxY - minY, 1);
-      var raw = Math.min(Math.max(vw - FIT_PADDING * 2, 100) / cw, Math.max(vh - FIT_PADDING * 2, 100) / ch);
+      var insets = getFitInsets(state);
+      var availW = Math.max(vw - insets.left - insets.right, 100);
+      var availH = Math.max(vh - insets.top - insets.bottom, 100);
+      var raw = Math.min(availW / cw, availH / ch);
       state.scale = Math.max(state.minScale, Math.min(FIT_MAX_SCALE, raw));
-      state.translateX = Math.round(vw / 2 - ((minX + maxX) / 2) * state.scale);
-      state.translateY = Math.round(vh / 2 - ((minY + maxY) / 2) * state.scale);
+      state.translateX = Math.round(insets.left + availW / 2 - ((minX + maxX) / 2) * state.scale);
+      state.translateY = Math.round(insets.top + availH / 2 - ((minY + maxY) / 2) * state.scale);
       applyTransform(state);
       updateZoomLabel(state);
     },

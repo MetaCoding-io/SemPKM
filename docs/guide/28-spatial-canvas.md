@@ -16,18 +16,21 @@ You can open a Spatial Canvas in any of three ways:
 
 Each canvas runs as an independent tab in the editor area, so you can keep multiple saved canvases open side by side across split editor groups.
 
-When a canvas is empty, it displays the hint: *"Drag items from the Explorer or double-click to create a draft"*.
+When a canvas is empty, it displays the hint *"Drag items from the Explorer or double-click to create a draft"* along with the three shortcuts worth learning first (`/` to insert anything, `Tab` to branch a mind-map, `Ctrl+F` to find).
 
 ---
 
 ## The Toolbar & Floating Dock
 
-Spatial Canvas separates session/viewport controls from creation and exploration tools so nothing overflows horizontally at desktop widths:
+The board runs edge to edge and every control floats above it on a translucent **island**, so the canvas itself always gets the full tab:
 
-- **Top bar** — Canvas title, relative auto-save pill (`Draft`, `Unsaved`, `Saving…`, `Saved`), **Undo / Redo**, **Zoom** (`-` / `100%` / `+` / **Fit**), **Minimap** toggle, **Session** dropdown, **Save**, **Save as…**, **Export**, and **`⋯` (More)**.
-- **Bottom-center floating dock** — A two-tier frosted dock anchored at the bottom-center of the viewport:
-  - **Primary creation row:** **Draft**, **Sticky**, **AI Convo**, **Shape**, **Arrow**, **Frame**, **Embed**, **Ink**, and the **Macro / Meso / Micro** semantic zoom pill.
-  - **Compact utility row:** **Tidy**, **Arrange**, **Find**, **Outline**, **Shelf**, **Lenses**, **Edges**, **Layout**, **Structure**, **Formalize**, **Trails**, **Snapshots**, **Sources**, **Diagram**, **Clusters**, and **Timeline**.
+- **Top-left — canvas identity:** the **canvas switcher** (shows the current canvas name; pick another saved canvas or **New canvas**), the auto-save indicator (a status dot plus `Draft`, `Unsaved`, `Saving…`, `Saved`), and **Undo / Redo**.
+- **Top-right — actions:** **Save**, **Save as…**, **Export**, and **`⋯` (More)**.
+- **Left — tool rail:** icon buttons grouped by purpose. *Navigate:* **Find**, **Outline**, **Shelf**. *Arrange:* **Tidy**, **Arrange**, **Layout**. *Lens:* **Lenses**, **Edges**, **Structure**, **Clusters**. *Formalize:* **Formalize**, **Sources**, **Diagram**. *Time:* **Trails**, **Snapshots**, **Timeline**.
+- **Bottom-center — creation dock:** **Draft**, **Sticky**, **Shape**, **Arrow**, **Frame**, **Embed**, **Ink**, and **AI Convo**.
+- **Bottom-right — view:** the **Minimap** toggle, **Zoom** (`−` / `100%` / `+`), **Fit**, and the **Macro / Meso / Micro** semantic zoom control. The minimap sits directly above it.
+
+Rail and dock buttons are icon-only; hover (or keyboard-focus) any button for a tooltip with its name, a one-line description, and its shortcut. Menus opened from the dock rise above it and menus opened from the rail open to its right, so they never cover the button you clicked.
 
 | Control | Action |
 |---------|--------|
@@ -45,9 +48,9 @@ Spatial Canvas separates session/viewport controls from creation and exploration
 | **Macro / Meso / Micro** | Jump directly to the **Macro** (`42%`), **Meso** (`75%`), or **Micro** (`105%`) semantic zoom tier. |
 | **Minimap toggle** | Show or hide the floating interactive SVG minimap. |
 | **`-` / `100%` / `+`** | Zoom out, inspect the current zoom percentage, or zoom in (30%–250%). |
-| **Fit** | Compute the exact bounding box of all cards and frames (including negative coordinates) and zoom to fit with padding. |
+| **Fit** | Compute the exact bounding box of all cards and frames (including negative coordinates) and zoom to fit inside the area not covered by the floating controls. Zoom buttons, **Fit**, and the semantic zoom tiers glide to their target (instant when *reduce motion* is enabled). |
 | **Embed** | Open the 5-tab Embed Picker (**Views**, **Dashboards**, **Queries**, **Blocks**, and **Portals**). |
-| **Session dropdown** | Switch between saved canvas sessions or start a **New canvas**. |
+| **Canvas switcher** | Switch between saved canvas sessions or start a **New canvas**. |
 | **Save** | Save the current canvas (`Ctrl+S` / `Cmd+S`). Prompts for a session name if the canvas is still an unnamed draft. |
 | **Save as…** | Save a copy of the current canvas under a new session name. |
 | **`⋯` (More)** | Open **Canvas Interop & Portals** (`Export .canvas`, `Import .canvas…`, `Insert Canvas Portal…`). |
@@ -166,7 +169,7 @@ Click **Fit** at any time to frame all cards and Smart Frames in the viewport au
 
 ## Smart Frames (`Group`, `SPARQL Pull`, `Drop-to-Assert`)
 
-**Smart Frames** are resizable, glassmorphic containers that sit beneath cards and operate in three modes. Click **Frame** in the toolbar (or run `/frame` in the Slash Palette) to open **New Smart Frame**:
+**Smart Frames** are resizable, softly tinted containers that sit beneath cards and operate in three modes. Click **Frame** in the toolbar (or run `/frame` in the Slash Palette) to open **New Smart Frame**:
 
 ### 1. Group (`GROUP`)
 
@@ -491,7 +494,7 @@ Spatial Canvas v3.0-5 completes the NG roadmap with **Pillar F (Sources & Narrow
 
 ## Dark Mode
 
-Spatial Canvas 2.1, its curved SVG edges, glassmorphic Smart Frames, 3D card faces, floating popovers, minimap, htmx Live Blocks, and `?embed=1` iframes all adapt automatically to SemPKM's **Dark** and **Light** themes.
+Spatial Canvas 2.1, its curved SVG edges, Smart Frames, 3D card faces, floating popovers, minimap, htmx Live Blocks, and `?embed=1` iframes all adapt automatically to SemPKM's **Dark** and **Light** themes.
 
 ![Spatial Canvas 2.1 in Dark mode](images/27-spatial-canvas-dark.png)
 

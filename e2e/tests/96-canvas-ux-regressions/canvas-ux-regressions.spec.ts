@@ -156,7 +156,9 @@ test.describe('Spatial Canvas Real-User UX Regressions (Wave 19)', () => {
     expect(lastEvt.defaultPrevented).toBe(true);
 
     // 3. Click blank canvas to commit edit & dismiss menu, then right-click settled card
-    await ownerPage.mouse.click(box!.x + 40, box!.y + 40);
+    // The top-left corner now holds the floating canvas-identity island, so
+    // aim at open board space instead: right of centre, a third of the way down.
+    await ownerPage.mouse.click(box!.x + box!.width * 0.8, box!.y + box!.height * 0.32);
     await ownerPage.waitForTimeout(200);
     await expect(ownerPage.locator('.spatial-node.is-editing')).toHaveCount(0);
 

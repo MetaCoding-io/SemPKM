@@ -113,7 +113,7 @@ test.describe('Spatial Canvas v2: Semantic Zoom, Smart Frames, Mind-Map, Promote
     await expect(minimapToggle).toHaveAttribute('aria-pressed', 'true');
 
     // Fit button frames all cards cleanly
-    const fitBtn = ownerPage.locator('button[title="Zoom to fit all cards"]');
+    const fitBtn = ownerPage.locator('button[data-canvas-op="resetView"]');
     await macroBtn.click();
     const zoomBeforeFit = await ownerPage.locator('[data-role="canvas-zoom"]').textContent();
     await fitBtn.click();

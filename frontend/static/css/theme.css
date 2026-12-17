@@ -124,6 +124,19 @@
   --_color-canvas-select: rgba(37, 99, 235, 0.15);
   --_color-canvas-drop: rgba(37, 99, 235, 0.06);
   --_color-spatial-link: #4ade80;
+  /* Canvas chrome v4: dot-grid surface, floating islands & layered card depth */
+  --_color-canvas-bg: #f5f6f8;
+  --_color-canvas-dot: rgba(15, 23, 42, 0.17);
+  --_color-canvas-island: rgba(255, 255, 255, 0.86);
+  --_color-canvas-hairline: rgba(15, 23, 42, 0.09);
+  --_color-canvas-tooltip-bg: #1f2430;
+  --_color-canvas-tooltip-text: #f4f6fa;
+  --_color-canvas-sticky: #fff3bf;
+  --_color-canvas-sticky-ink: #4a3c05;
+  --shadow-canvas-island: 0 0 0 1px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.06), 0 10px 28px -6px rgba(15, 23, 42, 0.16);
+  --shadow-canvas-card: 0 0 0 1px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.05), 0 6px 16px -6px rgba(15, 23, 42, 0.10);
+  --shadow-canvas-card-hover: 0 0 0 1px rgba(15, 23, 42, 0.12), 0 2px 4px rgba(15, 23, 42, 0.06), 0 12px 28px -8px rgba(15, 23, 42, 0.18);
+  --shadow-canvas-card-lift: 0 0 0 1px rgba(15, 23, 42, 0.10), 0 8px 16px rgba(15, 23, 42, 0.10), 0 28px 56px -12px rgba(15, 23, 42, 0.28);
 
   /* --- Form Group Result Primitives --- */
   --_color-form-success: #4ec9b0;
@@ -328,6 +341,19 @@ html[data-theme="dark"] {
   --_color-canvas-select: rgba(97, 175, 239, 0.20);
   --_color-canvas-drop: rgba(97, 175, 239, 0.08);
   --_color-spatial-link: #4ade80;
+  /* Canvas chrome v4 */
+  --_color-canvas-bg: #191c21;
+  --_color-canvas-dot: rgba(255, 255, 255, 0.13);
+  --_color-canvas-island: rgba(40, 44, 52, 0.84);
+  --_color-canvas-hairline: rgba(255, 255, 255, 0.09);
+  --_color-canvas-tooltip-bg: #0f1114;
+  --_color-canvas-tooltip-text: #e6e9ef;
+  --_color-canvas-sticky: #5c4a14;
+  --_color-canvas-sticky-ink: #fdf0c4;
+  --shadow-canvas-island: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 2px 4px rgba(0, 0, 0, 0.30), 0 14px 32px -6px rgba(0, 0, 0, 0.55);
+  --shadow-canvas-card: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 1px 2px rgba(0, 0, 0, 0.30), 0 8px 20px -8px rgba(0, 0, 0, 0.50);
+  --shadow-canvas-card-hover: 0 0 0 1px rgba(255, 255, 255, 0.14), 0 2px 4px rgba(0, 0, 0, 0.32), 0 14px 30px -8px rgba(0, 0, 0, 0.62);
+  --shadow-canvas-card-lift: 0 0 0 1px rgba(255, 255, 255, 0.14), 0 10px 20px rgba(0, 0, 0, 0.40), 0 32px 60px -12px rgba(0, 0, 0, 0.75);
 
   /* --- Form Group Result Primitives --- */
   --_color-form-success: #4ec9b0;

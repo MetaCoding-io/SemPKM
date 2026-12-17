@@ -803,6 +803,14 @@
 
     positionEmbedPicker(state.embedPickerEl, anchorEl, state);
     state.embedPickerEl.style.display = '';
+    // The picker is reused (shown/hidden), so the chrome module's insert-time
+    // placement never sees it: re-anchor on every open so it rises above the dock.
+    var chromeMod = root.SemPKMCanvasChrome || (root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.chrome);
+    var pickerAnchor = anchorEl
+      || (state.hostEl && state.hostEl.querySelector && state.hostEl.querySelector('.canvas-embed-picker-btn'));
+    if (chromeMod && typeof chromeMod.placePopover === 'function' && pickerAnchor) {
+      chromeMod.placePopover(state.embedPickerEl, pickerAnchor);
+    }
     var initialTab = (deps && deps.state && countEmbeds(state) >= deps.state.MAX_EMBEDS) ? 'blocks' : 'views';
     state.embedPickerActiveTab = initialTab;
     updatePickerActiveTabButtons(state.embedPickerEl, initialTab);

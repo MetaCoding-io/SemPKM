@@ -478,6 +478,7 @@ async function build() {
     'canvas-lens.js',
     'canvas-formalize.js',
     'canvas-sources-ai.js',
+    'canvas-chrome.js',
     'canvas-engine.js',
   ];
 

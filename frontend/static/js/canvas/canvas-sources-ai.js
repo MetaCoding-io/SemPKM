@@ -1195,6 +1195,12 @@
       bar.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
       bar.addEventListener('click', function (e) {
         e.stopPropagation();
+        var toggleBtn = e.target.closest ? e.target.closest('[data-toggle-nudges]') : null;
+        if (toggleBtn) {
+          state.nudgesOpen = !state.nudgesOpen;
+          renderNudgesOverlay(state, ctx);
+          return;
+        }
         var disBtn = e.target.closest ? e.target.closest('[data-dismiss-nudge]') : null;
         if (disBtn) {
           dismissNudge(state, disBtn.getAttribute('data-dismiss-nudge'), ctx);
@@ -1217,7 +1223,12 @@
       });
     }
 
-    bar.innerHTML = items.slice(0, 3).map(function (n) {
+    // Nudges rest as one small counter chip and open on demand: left expanded
+    // they sat on top of cards, frame controls and banners in that corner.
+    var shown = items.slice(0, 3);
+    var isOpen = !!state.nudgesOpen;
+    bar.classList.toggle('is-open', isOpen);
+    var pillsHtml = shown.map(function (n) {
       return '<div class="spatial-nudge-pill" data-nudge-id="' + escapeHtml(n.id) + '" title="' + escapeHtml(n.detail || '') + '">'
         + '<button type="button" class="spatial-nudge-focus" data-focus-nudge="' + escapeHtml(n.id) + '">'
           + '<span class="spatial-nudge-dot" aria-hidden="true"></span>'
@@ -1226,6 +1237,12 @@
         + '<button type="button" class="spatial-nudge-dismiss" data-dismiss-nudge="' + escapeHtml(n.id) + '" aria-label="Dismiss nudge">\u00d7</button>'
         + '</div>';
     }).join('');
+    bar.innerHTML = '<button type="button" class="spatial-nudges-toggle" data-toggle-nudges="1" aria-expanded="' + (isOpen ? 'true' : 'false') + '"'
+        + ' title="Suggestions grounded in this board and your graph">'
+        + '<span class="spatial-nudge-dot" aria-hidden="true"></span>'
+        + '<span class="spatial-nudges-count">' + shown.length + (shown.length === 1 ? ' suggestion' : ' suggestions') + '</span>'
+      + '</button>'
+      + '<div class="spatial-nudges-list"' + (isOpen ? '' : ' hidden') + '>' + pillsHtml + '</div>';
   }
 
   // ------------------------------------------------------------------

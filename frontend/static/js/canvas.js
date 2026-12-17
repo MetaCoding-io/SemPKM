@@ -30,6 +30,7 @@
     '/js/canvas/canvas-lens.js',
     '/js/canvas/canvas-formalize.js',
     '/js/canvas/canvas-sources-ai.js',
+    '/js/canvas/canvas-chrome.js',
     '/js/canvas/canvas-engine.js',
   ];
 

@@ -5626,13 +5626,28 @@
       return stateMod.getDocument(state);
     }
 
-    function importState(doc) {
+    function importState(doc, opts) {
       if (!stateMod.normalizeDocument(state, doc)) return;
       state.streamingConvoIds = {};
       stateMod.resetHistory(state);
       render();
-      viewportMod.applyTransform(state);
-      viewportMod.updateZoomLabel(state);
+      // A board that never recorded a camera (API-created, imported, or saved
+      // before anyone panned) would open at the origin with its first cards
+      // tucked under the floating chrome: frame its content instead.
+      var vpDoc = doc && doc.viewport;
+      var cameraUntouched = !vpDoc || typeof vpDoc !== 'object'
+        || (!Number(vpDoc.x) && !Number(vpDoc.y) && (vpDoc.zoom === undefined || Number(vpDoc.zoom) === 1));
+      var hasContent = (state.nodes && state.nodes.length > 0) || (state.frames && state.frames.length > 0);
+      // Opt-in (session loads only): the public importState() keeps placing
+      // content exactly where the document says.
+      if (opts && opts.frameUntouchedCamera && cameraUntouched && hasContent
+        && typeof viewportMod.fitViewNow === 'function') {
+        state._cameraAnim = null;
+        viewportMod.fitViewNow(state);
+      } else {
+        viewportMod.applyTransform(state);
+        viewportMod.updateZoomLabel(state);
+      }
 
       var missingMetaIris = [];
       state.nodes.forEach(function (n) {
@@ -5908,7 +5923,7 @@
           var hasContent = (Array.isArray(data.document.nodes) && data.document.nodes.length > 0)
             || (Array.isArray(data.document.frames) && data.document.frames.length > 0);
           if (hasContent) {
-            importState(data.document);
+            importState(data.document, { frameUntouchedCamera: true });
             var saLoad = getSourcesAiMod();
             if (saLoad && typeof saLoad.fetchNudges === 'function') {
               saLoad.fetchNudges(state, buildSourcesAiCtx());
@@ -6286,6 +6301,10 @@
     }
 
     function destroy() {
+      if (typeof state._unmountChrome === 'function') {
+        try { state._unmountChrome(); } catch (_) {}
+        state._unmountChrome = null;
+      }
       if (!state.mounted) return;
       // Preserve any mid-edit ephemeral draft title/body before snapshotting
       if (state.editingNodeId) {
@@ -6453,6 +6472,14 @@
     // Read-only embed mode: disable canvas editing mutations while keeping pan/zoom/trails/fit interactive
     if (state.embedMode === 'readonly' && rootEl.setAttribute) {
       rootEl.setAttribute('data-readonly', 'true');
+    }
+
+    // Chrome v4: stamp icons, tooltips and rail grouping onto every injected control
+    var bootChromeMod = (root && root.SemPKMCanvasChrome)
+      || (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.chrome)
+      || null;
+    if (bootChromeMod && typeof bootChromeMod.mountChrome === 'function') {
+      state._unmountChrome = bootChromeMod.mountChrome(state);
     }
 
     // Render any toolbar Lucide icons cleanly
