@@ -971,3 +971,238 @@
     background: var(--color-surface-hover);
     font-weight: var(--weight-medium);
 }
+
+/* ---------- 8. Reading and writing -------------------------------------- */
+
+/* The editor opens exactly where the text was being read: same measure,
+   same background, no accent frame. A hairline above the formatting bar is
+   enough to say "you are editing". */
+.object-body-editor {
+    border-top: 1px solid var(--color-border-subtle);
+    background: transparent;
+}
+
+.codemirror-container,
+.codemirror-container .cm-editor {
+    background: transparent;
+}
+
+.codemirror-container .cm-editor.cm-focused {
+    outline: none;
+}
+
+.object-body-editor .editor-toolbar {
+    max-width: 72ch;
+    width: calc(100% - 32px);
+    margin: 0 auto;
+    padding: 6px 0;
+    background: transparent;
+    border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.codemirror-container .cm-content {
+    padding: 18px 22px 48px;
+}
+
+.editor-btn {
+    border-radius: var(--radius-sm);
+    transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.markdown-body {
+    font-size: 0.97rem;
+    line-height: 1.7;
+    letter-spacing: -0.003em;
+    text-wrap: pretty;
+}
+
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4 {
+    color: var(--color-text-strong, var(--color-text));
+    font-weight: var(--weight-semibold);
+    line-height: 1.25;
+    text-wrap: balance;
+}
+
+.markdown-body h1,
+.markdown-body h2 {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+.markdown-body h1 { font-size: 1.5rem; letter-spacing: var(--tracking-display); margin: 1.8em 0 0.5em; }
+.markdown-body h2 { font-size: 1.22rem; letter-spacing: var(--tracking-tight); margin: 1.7em 0 0.45em; }
+.markdown-body h3 { font-size: 1.05rem; letter-spacing: var(--tracking-tight); margin: 1.5em 0 0.4em; }
+
+.markdown-body > :first-child {
+    margin-top: 0;
+}
+
+.markdown-body li {
+    margin: 0.2em 0;
+}
+
+.markdown-body li::marker {
+    color: var(--color-text-faint);
+}
+
+.markdown-body :not(pre) > code {
+    padding: 0.12em 0.36em;
+    border-radius: var(--radius-sm);
+    background: var(--color-code-bg);
+    font-size: 0.86em;
+}
+
+.markdown-body blockquote {
+    margin: 1em 0;
+    padding: 0.1em 0 0.1em 1em;
+    border-left: 2px solid var(--color-border-strong);
+    color: var(--color-text-muted);
+}
+
+/* ---------- 9. Collection views ----------------------------------------- */
+
+.view-toolbar-unified select,
+.view-toolbar-unified input[type="text"],
+.view-toolbar-unified input[type="search"] {
+    border-radius: var(--radius-sm);
+    background-color: transparent;
+}
+
+/* Table: no zebra, quiet header, row hover only. */
+.view-table {
+    font-size: 0.84rem;
+}
+
+.view-table th {
+    padding: 7px 12px;
+    background: var(--color-bg);
+    font-size: 0.74rem;
+    font-weight: var(--weight-medium);
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--color-text-faint);
+    border-bottom: 1px solid var(--color-border);
+}
+
+.view-table td {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.view-table tbody tr:nth-child(even) {
+    background: transparent;
+}
+
+.view-table tbody tr:hover {
+    background: var(--color-surface-hover);
+}
+
+.view-table td a {
+    color: var(--color-text-strong, var(--color-text));
+    font-weight: var(--weight-medium);
+    text-decoration: none;
+}
+
+.view-table td a:hover {
+    color: var(--color-accent);
+}
+
+/* Cards: the 92px "compact density" clipped titles and snippets mid-line.
+   Faces are absolutely positioned for the flip, so the height stays fixed —
+   it is just tall enough for a title, two snippet lines and a footer. */
+.card-grid {
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 12px;
+    padding: 16px;
+}
+
+.flip-card {
+    min-height: 136px;
+    height: 136px;
+}
+
+.flip-card-front,
+.flip-card-back {
+    padding: 12px 14px 10px;
+    border-radius: var(--radius-lg);
+    box-shadow: none;
+    transition: border-color var(--dur-normal) ease, box-shadow var(--dur-normal) ease;
+}
+
+.flip-card:hover .flip-card-front,
+.flip-card:hover .flip-card-back {
+    border-color: var(--color-border-strong);
+    box-shadow: var(--shadow-md);
+}
+
+.flip-card-front {
+    gap: 5px;
+}
+
+.card-type-chip {
+    padding: 0;
+    border: none;
+    background: transparent;
+    font-size: 0.72rem;
+    font-weight: var(--weight-medium);
+}
+
+.card-type-chip svg {
+    width: 13px;
+    height: 13px;
+}
+
+.card-title {
+    font-size: 0.94rem;
+    font-weight: var(--weight-semibold);
+    line-height: 1.35;
+    letter-spacing: var(--tracking-tight);
+    color: var(--color-text-strong, var(--color-text));
+}
+
+.card-title:hover {
+    color: var(--color-accent);
+    text-decoration: none;
+}
+
+.card-snippet {
+    font-size: 0.8rem;
+    line-height: 1.45;
+}
+
+.card-meta-footer {
+    border-top: none;
+    font-size: 0.7rem;
+}
+
+.card-tag-chip {
+    padding: 1px 6px;
+    border-radius: var(--radius-pill);
+    background: var(--color-surface-hover);
+    color: var(--color-text-muted);
+    max-width: 96px;
+}
+
+.pagination-btn,
+.pagination-num {
+    border-radius: var(--radius-sm);
+    transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.pagination-btn {
+    background: transparent;
+}
+
+.pagination-num.active {
+    background: var(--color-surface-hover);
+    border-color: var(--color-border);
+    color: var(--color-text-strong, var(--color-text));
+}
+
+/* Contextual marker on Details sections: thinner, so it reads as a hint. */
+.right-section.contextual-panel-active > summary.right-section-header {
+    border-left-width: 2px;
+}

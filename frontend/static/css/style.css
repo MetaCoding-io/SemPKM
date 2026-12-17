@@ -5241,6 +5241,14 @@ textarea:focus {
   color: var(--color-text);
 }
 
+/* The legacy top-nav rule (nav a.active) draws a 2px underline; the sidebar
+   uses a filled row instead. */
+.sidebar-nav .nav-link,
+.sidebar-nav .nav-link.active,
+.sidebar-nav .nav-link:hover {
+  border-bottom: none;
+}
+
 .sidebar-nav .nav-link.active {
   background: var(--color-surface-hover);
   color: var(--color-text-strong, var(--color-text));
@@ -5274,6 +5282,38 @@ textarea:focus {
   margin: 2px auto;
   padding: 0;
   justify-content: center;
+}
+
+/* ---------- Event log ---------------------------------------------------- */
+
+/* Diff / Undo on every row made the log look like a wall of buttons. They
+   stay visible (touch, discoverability) but neutral until the row is hovered
+   or focused; Undo only turns red when you are actually pointing at it. */
+.event-row .event-btn-diff:not(:disabled),
+.event-row .event-btn-undo:not(:disabled) {
+  color: var(--color-text-faint);
+  border-color: transparent;
+  background: transparent;
+}
+
+.event-row:hover .event-btn-diff:not(:disabled),
+.event-row:focus-within .event-btn-diff:not(:disabled),
+.event-row:hover .event-btn-undo:not(:disabled),
+.event-row:focus-within .event-btn-undo:not(:disabled) {
+  color: var(--color-text);
+  border-color: var(--color-border);
+}
+
+.event-row .event-btn-diff:not(:disabled):hover {
+  color: var(--color-accent);
+  border-color: var(--color-accent-muted);
+  background: var(--color-accent-subtle);
+}
+
+.event-row .event-btn-undo:not(:disabled):hover {
+  color: var(--color-diff-remove);
+  border-color: color-mix(in srgb, var(--color-diff-remove) 40%, transparent);
+  background: color-mix(in srgb, var(--color-diff-remove) 10%, transparent);
 }
 
 /* ---------- Dashboard home ---------------------------------------------- */
