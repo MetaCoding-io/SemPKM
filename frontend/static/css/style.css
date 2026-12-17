@@ -15,12 +15,39 @@
   --max-width: 960px;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
   font-family: var(--font-sans);
+  font-feature-settings: var(--font-features-sans);
+  font-optical-sizing: auto;
+  letter-spacing: var(--tracking-body);
   color: var(--color-text);
   background: var(--color-bg);
-  line-height: 1.6;
+  line-height: var(--leading-body);
   font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Monospace resets the sans feature set and tracking it would inherit. */
+code, kbd, pre, samp, .mono {
+  font-family: var(--font-mono);
+  font-feature-settings: "calt" 0, "zero";
+  letter-spacing: 0;
+}
+
+/* Numbers in counts, dates and tables line up instead of jittering. */
+table, time, .tree-count-badge, .tab-count, [class*="-count"], [class*="-badge"] {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: var(--color-accent-muted);
 }
 
 /* Navigation */
@@ -72,16 +99,29 @@ main:not(.content-area) {
   padding: 0 1rem;
 }
 
+h1, h2, h3, h4 {
+  color: var(--color-text-strong, var(--color-text));
+  text-wrap: balance;
+}
+
 h1 {
-  font-size: 1.5rem;
+  font-size: var(--font-size-h1);
   margin-bottom: 1rem;
-  font-weight: 600;
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
 }
 
 h2 {
-  font-size: 1.15rem;
+  font-size: var(--font-size-h2);
   margin-bottom: 0.75rem;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+  line-height: 1.3;
+}
+
+h3 {
+  letter-spacing: var(--tracking-tight);
 }
 
 p {
@@ -1808,11 +1848,14 @@ pre.json-output {
 kbd {
   display: inline-block;
   padding: 2px 6px;
-  font-size: 0.8rem;
-  font-family: inherit;
-  background: var(--color-bg);
+  font-size: 0.72rem;
+  font-family: var(--font-mono);
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  background: var(--color-surface-raised);
   border: 1px solid var(--color-border);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   box-shadow: 0 1px 0 var(--color-border);
 }
 
@@ -5031,3 +5074,315 @@ html[data-theme="dark"] .event-autorefresh-label input[type="checkbox"] {
 .diff-create-triple:last-of-type { border-bottom: none; }
 .diff-create-more   { color: var(--color-text-faint); font-style: italic; margin-top: 6px; }
 .diff-no-data       { color: var(--color-text-faint); font-style: italic; font-size: 0.78rem; }
+
+/* ==========================================================================
+   2026 INTERFACE REFRESH — global chrome
+   --------------------------------------------------------------------------
+   Sidebar, buttons, cards, inputs, scrollbars and page-level motion: the
+   pieces every screen shares. Kept at the end of the base sheet so it settles
+   the cascade for all the sections above. Page stylesheets still load after
+   this and keep the last word for their own components.
+   See docs/UI-REFRESH.md.
+   ========================================================================== */
+
+/* ---------- Scrollbars: thin, quiet, only visible when you need them ----- */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border: 3px solid transparent;
+  border-radius: var(--radius-pill);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-border-strong);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+/* ---------- Focus: one ring everywhere ---------------------------------- */
+
+:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* ---------- Buttons ------------------------------------------------------ */
+
+.btn {
+  font-size: 0.84rem;
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-body);
+  line-height: 1.35;
+  padding: 0.46rem 0.9rem;
+  border-radius: var(--radius-md);
+  transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease,
+              color var(--dur-fast) ease, box-shadow var(--dur-fast) ease,
+              transform var(--dur-instant) ease;
+}
+
+.btn:active {
+  transform: translateY(0.5px) scale(0.985);
+}
+
+.btn-primary {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), var(--shadow-sm);
+}
+
+.btn-primary:hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), var(--shadow-md);
+}
+
+.btn-secondary {
+  box-shadow: var(--shadow-sm);
+}
+
+.btn[disabled],
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* ---------- Cards -------------------------------------------------------- */
+
+.card {
+  border-color: var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: 1.25rem 1.35rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.card h2 {
+  font-size: 1rem;
+  margin-bottom: 0.4rem;
+}
+
+.card p {
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+}
+
+/* ---------- Inputs ------------------------------------------------------- */
+
+input[type="text"],
+select,
+textarea {
+  border-radius: var(--radius-md);
+  transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease,
+              background var(--dur-fast) ease;
+}
+
+input[type="text"]:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-focus-shadow);
+}
+
+::placeholder {
+  color: var(--color-text-faint);
+  opacity: 1;
+}
+
+/* ---------- Sidebar ------------------------------------------------------ */
+
+.sidebar-brand {
+  border-bottom-color: transparent;
+}
+
+.sidebar-brand a {
+  font-size: 14px;
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-display);
+  color: var(--color-text-strong, var(--color-text));
+}
+
+.sidebar-toggle {
+  border-radius: var(--radius-sm);
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.sidebar-group-header {
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  color: var(--color-text-faint);
+  letter-spacing: 0;
+}
+
+/* Inset, rounded nav rows. Active = neutral fill + accent icon, so the rail
+   doesn't turn into a block of brand colour. */
+.sidebar-nav .nav-link {
+  margin: 1px 8px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  font-weight: var(--weight-regular);
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.sidebar-nav .nav-link:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+.sidebar-nav .nav-link.active {
+  background: var(--color-surface-hover);
+  color: var(--color-text-strong, var(--color-text));
+  font-weight: var(--weight-medium);
+}
+
+.sidebar-nav .nav-link.active .nav-icon,
+.sidebar-nav .nav-link.active svg {
+  color: var(--color-accent);
+  stroke: var(--color-accent);
+}
+
+.user-area-btn {
+  border-radius: 0;
+  transition: background var(--dur-fast) ease;
+}
+
+.user-area-btn:hover {
+  background: var(--color-surface-hover);
+}
+
+.user-avatar {
+  box-shadow: 0 0 0 1px var(--color-border);
+}
+
+/* Icon rail (workspace + collapsed dashboard): square hit targets. */
+.dashboard-layout.sidebar-collapsed .sidebar:not(.is-hover-expanded) .sidebar-nav .nav-link,
+.workspace-layout .sidebar:not(.is-hover-expanded) .sidebar-nav .nav-link {
+  width: 34px;
+  height: 32px;
+  margin: 2px auto;
+  padding: 0;
+  justify-content: center;
+}
+
+/* ---------- Dashboard home ---------------------------------------------- */
+
+.dashboard-home {
+  max-width: 1040px;
+  padding-top: 1.5rem;
+}
+
+.dashboard-home h1 {
+  font-size: 2rem;
+  letter-spacing: -0.03em;
+  margin-bottom: 0.6rem;
+}
+
+.dashboard-home .lead {
+  font-size: 1.02rem;
+  line-height: 1.6;
+  max-width: 62ch;
+  margin-bottom: 2rem;
+  text-wrap: pretty;
+}
+
+.dashboard-cards {
+  gap: 14px;
+}
+
+.dashboard-cards .card {
+  position: relative;
+  margin-bottom: 0;
+  gap: 2px;
+  transition: border-color var(--dur-normal) ease, box-shadow var(--dur-normal) ease,
+              transform var(--dur-normal) var(--ease-out);
+}
+
+.dashboard-cards .card:hover {
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+}
+
+.dashboard-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
+}
+
+.dashboard-card-icon svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+
+.dashboard-cards .card .btn {
+  align-self: flex-start;
+  margin-top: 0.9rem;
+  padding-top: 0.46rem;
+}
+
+/* ---------- Page-level motion ------------------------------------------- */
+
+/* Content swapped into the app shell fades up a few pixels. The workspace is
+   excluded: a transform there would re-anchor its fixed-position children. */
+#app-content > *:not(.workspace-container) {
+  animation: sempkm-page-in var(--dur-normal) var(--ease-out) both;
+}
+
+@keyframes sempkm-page-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* Navigation progress bar (driven by ui-chrome.js). */
+#sempkm-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: var(--z-toast);
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(90deg, var(--color-accent), var(--color-accent-hover));
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+
+#sempkm-progress.is-active {
+  opacity: 1;
+  animation: sempkm-progress-crawl 8s cubic-bezier(0.1, 0.6, 0.2, 1) forwards;
+}
+
+#sempkm-progress.is-done {
+  animation: none;
+  transform: scaleX(1);
+  opacity: 0;
+  transition: transform var(--dur-normal) ease-out, opacity var(--dur-normal) ease-out 60ms;
+}
+
+@keyframes sempkm-progress-crawl {
+  0%   { transform: scaleX(0); }
+  15%  { transform: scaleX(0.35); }
+  50%  { transform: scaleX(0.7); }
+  100% { transform: scaleX(0.92); }
+}

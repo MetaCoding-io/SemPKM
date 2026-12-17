@@ -147,6 +147,18 @@
   <div class="research-reader-host" id="paper-reader-host-{{ safe_id }}" hidden></div>
   {% endif %}
   <div class="object-read-standard" id="read-standard-{{ safe_id }}">
+  {# Page header: the object's title as a real heading, Notion-style. The
+     toolbar above keeps a breadcrumb-sized echo for when this scrolls away. #}
+  {% if object_label is defined and object_label %}
+  <header class="object-page-header" data-testid="object-page-header">
+    {% if object_type_label is defined and object_type_label %}
+    <div class="object-page-kicker"{% if type_icon is defined and type_icon and type_icon.color %} style="--type-color: {{ type_icon.color }}"{% endif %}>
+      {% if type_icon is defined and type_icon %}<i data-lucide="{{ type_icon.icon }}"></i>{% endif %}<span>{{ object_type_label }}</span>
+    </div>
+    {% endif %}
+    <h1 class="object-page-title">{{ object_label }}</h1>
+  </header>
+  {% endif %}
   {# Property table: unified grid with user + inferred properties inline #}
   {% if any_prop %}
   <div class="properties-collapsible" id="read-props-{{ safe_id }}">

@@ -340,6 +340,13 @@
     if (typeof lucide !== 'undefined' && lucide.createIcons) {
       var sidebarRoot = document.querySelector('.sidebar, #sidebar, nav.sidebar-nav');
       lucide.createIcons({ root: sidebarRoot || document });
+      // Dashboard pages rendered server-side on a full page load never pass
+      // through htmx:afterSwap, so icons in their content need one scan too.
+      // (The workspace initialises its own icons.)
+      var pageContent = document.querySelector('.dashboard-layout #app-content');
+      if (sidebarRoot && pageContent) {
+        lucide.createIcons({ root: pageContent });
+      }
     }
   }
 

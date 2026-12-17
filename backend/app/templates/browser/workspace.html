@@ -30,6 +30,8 @@
 <link rel="stylesheet" href="{{ 'explorer-config.css' | asset_url }}">
 <link rel="stylesheet" href="{{ 'canvas.css' | asset_url }}">
 <link rel="stylesheet" href="{{ 'workspace-home.css' | asset_url }}">
+{# 2026 interface refresh layer — must stay last so it overrides the feature sheets above. #}
+<link rel="stylesheet" href="{{ 'workspace-refresh.css' | asset_url }}">
 <script src="{{ 'federation.js' | asset_url }}" defer></script>
 {% endblock %}
 
@@ -309,7 +311,7 @@
                     <summary class="right-section-header" draggable="true">
                         <i data-lucide="grip-vertical" class="panel-grip"></i>
                         <i data-lucide="chevron-right" class="right-section-chevron"></i>
-                        RELATIONS
+                        <span class="right-section-title">RELATIONS</span>
                     </summary>
                     <div class="right-section-body" id="relations-content"></div>
                 </details>
@@ -317,7 +319,7 @@
                     <summary class="right-section-header" draggable="true">
                         <i data-lucide="grip-vertical" class="panel-grip"></i>
                         <i data-lucide="chevron-right" class="right-section-chevron"></i>
-                        LINT
+                        <span class="right-section-title">LINT</span>
                     </summary>
                     <div class="right-section-body" id="lint-content"></div>
                 </details>
@@ -325,7 +327,7 @@
                     <summary class="right-section-header" draggable="true">
                         <i data-lucide="grip-vertical" class="panel-grip"></i>
                         <i data-lucide="chevron-right" class="right-section-chevron"></i>
-                        COMMENTS
+                        <span class="right-section-title">COMMENTS</span>
                     </summary>
                     <div class="right-section-body" id="comments-content"
                          hx-trigger="commentsRefreshed from:body"

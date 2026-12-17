@@ -134,9 +134,11 @@
    Solid = yours, stable until you change it.
    ============================================ */
 
+/* 2026 refresh: the dashed edge still says "proposed, not yours yet", but on
+   a neutral raised surface instead of a filled amber box. */
 .adaptive-ai-dashed {
-    border: 1.5px dashed var(--color-warning-border);
-    background: var(--color-warning-bg);
+    border: 1px dashed var(--color-warning-border);
+    background: var(--color-surface-raised);
     border-radius: var(--radius-md);
 }
 

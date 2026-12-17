@@ -16,6 +16,46 @@
    No intentional exemptions remain as of M044/S04.
    ============================================ */
 
+/* ============================================
+   Self-hosted variable fonts (SIL OFL 1.1 — see frontend/static/fonts/LICENSE-*)
+   Copied to dist/fonts/ by build.js and served at /assets/fonts/*.
+   Absolute URLs so the minified bundle and the raw /css/theme.css both resolve.
+   Inter carries both the wght and opsz axes: with font-optical-sizing:auto the
+   display cut is used automatically at heading sizes.
+   ============================================ */
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("/assets/fonts/inter-var-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("/assets/fonts/inter-var-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Inter Variable";
+  font-style: italic;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("/assets/fonts/inter-var-italic-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "JetBrains Mono Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url("/assets/fonts/jetbrains-mono-var-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 :root {
   color-scheme: light;
 
@@ -55,23 +95,24 @@
      ============================================ */
 
   /* --- Surfaces --- */
-  --color-bg: #fafafa;
+  --color-bg: #fbfbfa;
   --color-surface: #ffffff;
-  --color-surface-raised: #f8f9fb;
-  --color-surface-recessed: #f4f5f7;
-  --color-surface-hover: rgba(0, 0, 0, 0.04);
+  --color-surface-raised: #f7f7f5;
+  --color-surface-recessed: #f3f3f1;
+  --color-surface-hover: rgba(28, 27, 23, 0.045);
   --color-surface-elevated: var(--color-surface);
 
   /* --- Text --- */
-  --color-text: #1a1a2e;
-  --color-text-muted: #5c6370;
-  --color-text-faint: #666e7a;
+  --color-text: #1f1f1c;
+  --color-text-strong: #0f0f0e;
+  --color-text-muted: #5f5e59;
+  --color-text-faint: #73726c;
 
   /* --- Borders --- */
-  --color-border: #dde2e9;
-  --color-border-subtle: #eceff3;
+  --color-border: #e4e4e0;
+  --color-border-subtle: #eeeeeb;
   --color-border-faint: var(--color-border-subtle);
-  --color-border-strong: #c4ccd6;
+  --color-border-strong: #cdcdc7;
 
   /* --- Accent (SemPKM Teal — single primary interactive brand accent) --- */
   --color-accent: #0f766e;
@@ -149,22 +190,24 @@
   --_color-import-info: #5bc0de;
 
   /* --- Code/Editor --- */
-  --color-code-bg: #f5f5f5;
+  --color-code-bg: #f4f4f1;
 
   /* --- Shadows --- */
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
-  --shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
-  --shadow-elevated: 0 4px 16px rgba(15, 23, 42, 0.14);
-  --shadow-md: 0 2px 6px rgba(15, 23, 42, 0.10);
-  --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.18);
+  /* Layered: a tight contact shadow plus a wide ambient one reads as real
+     elevation instead of a grey smudge. */
+  --shadow-sm: 0 1px 2px rgba(20, 20, 15, 0.05);
+  --shadow: 0 1px 2px rgba(20, 20, 15, 0.06), 0 1px 3px rgba(20, 20, 15, 0.04);
+  --shadow-md: 0 1px 2px rgba(20, 20, 15, 0.05), 0 4px 12px rgba(20, 20, 15, 0.07);
+  --shadow-elevated: 0 0 0 1px rgba(20, 20, 15, 0.05), 0 2px 4px rgba(20, 20, 15, 0.05), 0 10px 28px rgba(20, 20, 15, 0.12);
+  --shadow-lg: 0 0 0 1px rgba(20, 20, 15, 0.06), 0 4px 8px rgba(20, 20, 15, 0.05), 0 20px 48px rgba(20, 20, 15, 0.18);
   --shadow-tour: 0 8px 24px var(--_color-black-shadow-sm);
 
   /* --- Danger (popover, destructive actions) --- */
   --color-danger: #c0392b;
 
   /* --- Misc --- */
-  --color-skeleton-from: #eef0f4;
-  --color-skeleton-mid: #e1e5ec;
+  --color-skeleton-from: #efefec;
+  --color-skeleton-mid: #e4e4e0;
   --color-focus-shadow: rgba(15, 118, 110, 0.22);
   --color-focus-ring: var(--color-accent);
   --color-avatar-text: #ffffff;
@@ -203,7 +246,7 @@
   --panel-header-border: 1px solid var(--color-border);
   --panel-header-font-size: var(--_font-size-sm);
   --panel-content-bg: var(--color-bg);
-  --panel-gutter-width: 5px;
+  --panel-gutter-width: 1px;
   --panel-gutter-color: var(--color-border);
 
   /* --- Sidebar Tokens --- */
@@ -224,21 +267,47 @@
   --spacing-xl: var(--_spacing-6);
 
   /* --- Font Family Tokens (self-hosted / offline-safe system stacks) --- */
-  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
-  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Fira Code", "Cascadia Code", Menlo, Monaco, Consolas, monospace;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-sans);
+  --font-serif: ui-serif, "Iowan Old Style", "Palatino Linotype", Georgia, Cambria, "Times New Roman", Times, serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", "Fira Code", "Cascadia Code", Menlo, Monaco, Consolas, monospace;
+  /* Inter alternates: cv05 = l with tail (l/I/1 disambiguation in IRIs and
+     identifiers), ss03 = round quotes and commas, calt = contextual. */
+  --font-features-sans: "calt", "cv05", "ss03";
+
+  /* --- Typographic rhythm ---
+     Inter is drawn wide; it wants slightly negative tracking that tightens
+     as the size grows. Uppercase micro-labels go the other way. */
+  --tracking-body: -0.006em;
+  --tracking-tight: -0.014em;
+  --tracking-display: -0.022em;
+  --tracking-caps: 0.045em;
+  --leading-tight: 1.2;
+  --leading-snug: 1.4;
+  --leading-body: 1.6;
+  --font-size-title: 1.85rem;
+  --font-size-h1: 1.5rem;
+  --font-size-h2: 1.2rem;
+  --font-size-h3: 1.02rem;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 680;
 
   /* --- Radius Tokens --- */
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 10px;
+  --radius-sm: 5px;
+  --radius-md: 7px;
+  --radius-lg: 12px;
   --radius-pill: 9999px;
 
   /* --- Motion Tokens --- */
+  --dur-instant: 80ms;
   --dur-fast: 120ms;
   --dur-normal: 200ms;
+  --dur-slow: 320ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
 
   /* --- Z-index Layer Tokens --- */
   --z-base: 1;
@@ -268,28 +337,29 @@ html[data-theme="dark"] {
   color-scheme: dark;
 
   /* --- Surfaces --- */
-  --color-bg: #1e2127;
-  --color-surface: #282c34;
-  --color-surface-raised: #2c313a;
-  --color-surface-recessed: #21252b;
-  --color-surface-hover: rgba(255, 255, 255, 0.06);
+  --color-bg: #17181b;
+  --color-surface: #1c1d21;
+  --color-surface-raised: #24252a;
+  --color-surface-recessed: #131416;
+  --color-surface-hover: rgba(255, 255, 255, 0.055);
   --color-surface-elevated: var(--color-surface-raised);
 
   /* --- Text --- */
-  --color-text: #abb2bf;
-  --color-text-muted: #9aa4b4;
-  --color-text-faint: #8f99ab;
+  --color-text: #dcdde2;
+  --color-text-strong: #f4f4f6;
+  --color-text-muted: #a1a3ad;
+  --color-text-faint: #8a8d98;
 
   /* --- Borders --- */
-  --color-border: #383e4c;
-  --color-border-subtle: #2b303b;
-  --color-border-strong: #505869;
+  --color-border: #2d2f36;
+  --color-border-subtle: #25272c;
+  --color-border-strong: #41444e;
 
   /* --- Accent (SemPKM Teal — single primary interactive brand accent) --- */
-  --color-accent: #56b6c2;
-  --color-accent-hover: #6bc5cf;
-  --color-accent-subtle: rgba(86, 182, 194, 0.12);
-  --color-accent-muted: rgba(86, 182, 194, 0.22);
+  --color-accent: #3fcbb9;
+  --color-accent-hover: #62d9ca;
+  --color-accent-subtle: rgba(63, 203, 185, 0.11);
+  --color-accent-muted: rgba(63, 203, 185, 0.22);
 
   /* --- Primary (unified alias to SemPKM Teal) --- */
   --color-primary: var(--color-accent);
@@ -356,26 +426,27 @@ html[data-theme="dark"] {
   --_color-import-info: #7dd3fc;
 
   /* --- Code/Editor --- */
-  --color-code-bg: #2c313a;
+  --color-code-bg: #212226;
 
   /* --- Shadows --- */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
-  --shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-  --shadow-elevated: 0 6px 18px rgba(0, 0, 0, 0.45);
-  --shadow-md: 0 2px 6px rgba(0, 0, 0, 0.35);
-  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.52);
+  /* On dark, a 1px light hairline does the work a shadow does on light. */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.32), 0 1px 3px rgba(0, 0, 0, 0.2);
+  --shadow-md: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 12px rgba(0, 0, 0, 0.32);
+  --shadow-elevated: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 2px 4px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 4px 8px rgba(0, 0, 0, 0.3), 0 24px 56px rgba(0, 0, 0, 0.6);
 
   /* --- Danger --- */
   --color-danger: #e8838b;
 
   /* --- Misc --- */
-  --color-skeleton-from: #2c313a;
-  --color-skeleton-mid: #3a404e;
-  --color-focus-shadow: rgba(86, 182, 194, 0.28);
+  --color-skeleton-from: #232429;
+  --color-skeleton-mid: #2e3036;
+  --color-focus-shadow: rgba(63, 203, 185, 0.3);
   --color-focus-ring: var(--color-accent);
   --color-avatar-text: #ffffff;
   --color-highlight: rgba(229, 192, 123, 0.25);
-  --color-on-accent: #11161d;
+  --color-on-accent: #04211d;
   --color-on-primary: var(--color-on-accent);
 }
 

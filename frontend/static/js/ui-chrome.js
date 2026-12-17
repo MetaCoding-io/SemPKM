@@ -650,6 +650,78 @@
   window.SemPKM.ui.positionPopover = positionPopover;
   window.SemPKM.ui.extractErrorMessage = extractErrorMessage;
 
+  // -------------------------------------------------------------------------
+  // 5. Navigation progress bar
+  //    A 2px bar across the top of the viewport while an htmx page-level
+  //    navigation is in flight. It only appears if the request is still
+  //    pending after 120ms, so fast swaps stay instant and slow ones get
+  //    immediate feedback instead of a frozen-looking page. Background
+  //    polling and small fragment refreshes never trigger it.
+  // -------------------------------------------------------------------------
+  var _progressEl = null;
+  var _progressPending = 0;
+  var _progressShowTimer = null;
+  var _progressHideTimer = null;
+
+  function _isPageNavigation(evt) {
+    var d = evt && evt.detail;
+    if (!d) return false;
+    if (d.boosted) return true;
+    var target = d.target;
+    if (target && target.id === 'app-content') return true;
+    var elt = d.elt;
+    return !!(elt && elt.getAttribute && elt.getAttribute('hx-push-url') === 'true');
+  }
+
+  function _progressStart() {
+    _progressPending++;
+    if (_progressPending > 1 || _progressShowTimer) return;
+    _progressShowTimer = setTimeout(function () {
+      _progressShowTimer = null;
+      if (_progressPending < 1) return;
+      if (!_progressEl) {
+        _progressEl = document.createElement('div');
+        _progressEl.id = 'sempkm-progress';
+        _progressEl.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(_progressEl);
+      }
+      clearTimeout(_progressHideTimer);
+      _progressEl.classList.remove('is-done');
+      // Force a reflow so re-adding the class restarts the animation.
+      void _progressEl.offsetWidth;
+      _progressEl.classList.add('is-active');
+    }, 120);
+  }
+
+  function _progressDone() {
+    _progressPending = Math.max(0, _progressPending - 1);
+    if (_progressPending > 0) return;
+    if (_progressShowTimer) {
+      clearTimeout(_progressShowTimer);
+      _progressShowTimer = null;
+    }
+    if (!_progressEl || !_progressEl.classList.contains('is-active')) return;
+    _progressEl.classList.add('is-done');
+    _progressHideTimer = setTimeout(function () {
+      if (_progressEl) _progressEl.classList.remove('is-active', 'is-done');
+    }, 260);
+  }
+
+  document.addEventListener('htmx:beforeRequest', function (evt) {
+    if (!_isPageNavigation(evt)) return;
+    evt.detail.xhr.__sempkmProgress = true;
+    _progressStart();
+  });
+
+  ['htmx:afterRequest', 'htmx:sendError', 'htmx:timeout', 'htmx:sendAbort'].forEach(function (name) {
+    document.addEventListener(name, function (evt) {
+      var xhr = evt && evt.detail && evt.detail.xhr;
+      if (!xhr || !xhr.__sempkmProgress) return;
+      xhr.__sempkmProgress = false;
+      _progressDone();
+    });
+  });
+
   // Backward-compat global bridge for legacy base.html callers
   window._showGlobalToast = function (message, type) {
     return showToast(message, { type: type || 'info' });

@@ -563,6 +563,24 @@ async function build() {
   console.log(`   ${Object.keys(manifest).length} entries`);
 
   // =========================================================================
+  // 10b. SELF-HOSTED FONTS — copied verbatim to dist/fonts/ (served at
+  //      /assets/fonts/*). Filenames are stable and referenced by absolute
+  //      URL from theme.css @font-face rules, so both the minified bundle
+  //      (/assets/theme-<hash>.min.css) and the raw file (/css/theme.css)
+  //      resolve the same font. woff2 is already compressed — no .gz.
+  // =========================================================================
+  const FONTS_SRC = path.join(STATIC, 'fonts');
+  const FONTS_DIST = path.join(DIST, 'fonts');
+  if (fs.existsSync(FONTS_SRC)) {
+    fs.mkdirSync(FONTS_DIST, { recursive: true });
+    for (const f of fs.readdirSync(FONTS_SRC)) {
+      if (f.endsWith('.woff2')) {
+        fs.copyFileSync(path.join(FONTS_SRC, f), path.join(FONTS_DIST, f));
+      }
+    }
+  }
+
+  // =========================================================================
   // 11. GENERATE .gz PRE-COMPRESSED SIBLINGS (D269) & PRUNE STALE ASSETS
   // =========================================================================
   console.log('10. Generating .gz pre-compressed files...');
@@ -589,6 +607,7 @@ async function build() {
     keepFiles.add(file);
     keepFiles.add(`${file}.gz`);
   }
+  keepFiles.add('fonts');
   for (const existing of fs.readdirSync(DIST)) {
     if (!keepFiles.has(existing)) {
       fs.rmSync(path.join(DIST, existing), { recursive: true, force: true });
