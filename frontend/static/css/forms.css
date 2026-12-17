@@ -247,15 +247,27 @@
 .object-form-container textarea {
     width: 100%;
     max-width: none;
-    padding: 6px 10px;
+    padding: 7px 11px;
     font-size: 0.86rem;
     font-family: inherit;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     background: var(--color-surface);
     color: var(--color-text);
-    transition: border-color var(--dur-fast), box-shadow var(--dur-fast);
+    box-shadow: var(--shadow-sm);
+    transition: border-color var(--dur-fast), box-shadow var(--dur-fast), background var(--dur-fast);
     box-sizing: border-box;
+}
+
+.form-input:hover,
+.form-select:hover,
+.form-field input:not([type="checkbox"]):not([type="radio"]):hover,
+.form-field select:hover,
+.form-field textarea:hover,
+.object-form-container input:hover,
+.object-form-container select:hover,
+.object-form-container textarea:hover {
+    border-color: var(--color-border-strong);
 }
 
 .form-input:focus,

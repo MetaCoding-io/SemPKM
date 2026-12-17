@@ -47,6 +47,16 @@ class SettingsService:
             category="General",
             model_id=None,
         ),
+        "core.aesthetic": SettingDefinition(
+            key="core.aesthetic",
+            label="Interface Style",
+            description="Visual personality and density preset (studio, ide, editorial)",
+            input_type="select",
+            options=["studio", "ide", "editorial"],
+            default="studio",
+            category="General",
+            model_id=None,
+        ),
         "core.showAdminInSidebar": SettingDefinition(
             key="core.showAdminInSidebar",
             label="Show Admin in Sidebar",

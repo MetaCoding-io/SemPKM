@@ -2937,6 +2937,31 @@
           title: 'Run Yearly Review',
           section: 'Workflows',
           handler: function () { _launchReviewWorkflow('Yearly Review'); }
+        },
+        // --- Appearance & Interface Style ---
+        {
+          id: 'style-studio',
+          title: 'Style: Precision Studio',
+          section: 'Appearance',
+          handler: function () {
+            if (typeof window.SemPKM.setAesthetic === 'function') window.SemPKM.setAesthetic('studio');
+          }
+        },
+        {
+          id: 'style-ide',
+          title: 'Style: High-Craft IDE',
+          section: 'Appearance',
+          handler: function () {
+            if (typeof window.SemPKM.setAesthetic === 'function') window.SemPKM.setAesthetic('ide');
+          }
+        },
+        {
+          id: 'style-editorial',
+          title: 'Style: Editorial Garden',
+          section: 'Appearance',
+          handler: function () {
+            if (typeof window.SemPKM.setAesthetic === 'function') window.SemPKM.setAesthetic('editorial');
+          }
         }
       ];
 

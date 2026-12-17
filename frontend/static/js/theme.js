@@ -9,9 +9,28 @@
   'use strict';
 
   var THEME_KEY = 'sempkm_theme';
+  var AESTHETIC_KEY = 'sempkm_aesthetic';
+  var VALID_AESTHETICS = ['studio', 'ide', 'editorial'];
+  var AESTHETIC_LABELS = {
+    studio: 'Studio',
+    ide: 'IDE',
+    editorial: 'Editorial'
+  };
 
   function getStoredPreference() {
     return localStorage.getItem(THEME_KEY) || 'system';
+  }
+
+  function normalizeAesthetic(value) {
+    return VALID_AESTHETICS.indexOf(value) !== -1 ? value : 'studio';
+  }
+
+  function getStoredAesthetic() {
+    try {
+      return normalizeAesthetic(localStorage.getItem(AESTHETIC_KEY) || 'studio');
+    } catch (_) {
+      return 'studio';
+    }
   }
 
   function resolveTheme(preference) {
@@ -19,6 +38,36 @@
     if (preference === 'light') return 'light';
     // System: check OS preference once at load
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+
+  function syncStyleUI() {
+    var pref = getStoredPreference();
+    document.querySelectorAll('.theme-btn').forEach(function (btn) {
+      var active = btn.dataset.themeValue === pref;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+
+    var aesthetic = getStoredAesthetic();
+    document.querySelectorAll('.aesthetic-btn, .style-preset-card').forEach(function (btn) {
+      var active = btn.dataset.aestheticValue === aesthetic;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+
+    var badge = document.getElementById('sidebar-aesthetic-badge');
+    if (badge) {
+      badge.textContent = AESTHETIC_LABELS[aesthetic] || 'Studio';
+    }
+  }
+
+  function applyAesthetic(preset) {
+    var resolved = normalizeAesthetic(preset);
+    document.documentElement.setAttribute('data-aesthetic', resolved);
+    syncStyleUI();
+    document.dispatchEvent(new CustomEvent('sempkm:aesthetic-changed', {
+      detail: { aesthetic: resolved }
+    }));
   }
 
   function applyTheme(resolved) {
@@ -50,10 +99,7 @@
     }
 
     // Update toggle UI active state
-    var pref = getStoredPreference();
-    document.querySelectorAll('.theme-btn').forEach(function (btn) {
-      btn.classList.toggle('active', btn.dataset.themeValue === pref);
-    });
+    syncStyleUI();
 
     // Remove no-transition class after first paint
     requestAnimationFrame(function () {
@@ -72,7 +118,7 @@
 
     // Dispatch event for any other listeners
     document.dispatchEvent(new CustomEvent('sempkm:theme-changed', {
-      detail: { theme: resolved, preference: pref }
+      detail: { theme: resolved, preference: getStoredPreference() }
     }));
   }
 
@@ -87,46 +133,70 @@
     }
   };
 
+  window.SemPKM.getAesthetic = getStoredAesthetic;
+
+  window.SemPKM.setAesthetic = function (preset) {
+    var resolved = normalizeAesthetic(preset);
+    try { localStorage.setItem(AESTHETIC_KEY, resolved); } catch (_) {}
+    applyAesthetic(resolved);
+    if (window.SemPKMSettings && typeof window.SemPKMSettings.set === 'function') {
+      window.SemPKMSettings.set('core.aesthetic', resolved);
+    }
+  };
+
   // On load: wire up third-party libs and active states.
-  // The anti-FOUC inline script in <head> already set data-theme visually.
+  // The anti-FOUC inline script in <head> already set data-theme and data-aesthetic visually.
   var pref = getStoredPreference();
+  applyAesthetic(getStoredAesthetic());
   applyTheme(resolveTheme(pref));
 
-  // Re-apply active states when user popover opens (Lucide icons reinitialize)
+  // Re-apply active states when user or style popover opens (Lucide icons reinitialize)
   document.addEventListener('toggle', function (e) {
-    if (e.target && e.target.id === 'user-popover') {
-      var currentPref = getStoredPreference();
-      document.querySelectorAll('.theme-btn').forEach(function (btn) {
-        btn.classList.toggle('active', btn.dataset.themeValue === currentPref);
-      });
-      // Re-create Lucide icons scoped strictly to the user popover
+    if (e.target && (e.target.id === 'user-popover' || e.target.id === 'style-popover')) {
+      syncStyleUI();
+      // Re-create Lucide icons scoped strictly to the popover
       if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
         lucide.createIcons({ root: e.target });
       }
     }
   }, true);
 
-  // Settings system integration: react to sempkm:setting-changed for core.theme.
-  // Calls applyTheme() directly (not setTheme()) to avoid re-entering SemPKMSettings.set().
+  // Settings system integration: react to sempkm:setting-changed for core.theme & core.aesthetic.
+  // Calls applyTheme()/applyAesthetic() directly to avoid re-entering SemPKMSettings.set().
   document.addEventListener('sempkm:setting-changed', function (e) {
-    if (e.detail && e.detail.key === 'core.theme') {
+    if (!e.detail) return;
+    if (e.detail.key === 'core.theme') {
       var newTheme = e.detail.value;
       try { localStorage.setItem(THEME_KEY, newTheme); } catch (_) {}
       applyTheme(resolveTheme(newTheme));
+    } else if (e.detail.key === 'core.aesthetic') {
+      var newAesthetic = normalizeAesthetic(e.detail.value);
+      try { localStorage.setItem(AESTHETIC_KEY, newAesthetic); } catch (_) {}
+      applyAesthetic(newAesthetic);
     }
   });
 
-  // On DOMContentLoaded, sync theme from server settings if different from localStorage fast-path
+  // On DOMContentLoaded, sync theme & aesthetic from server settings if different from localStorage fast-path
   document.addEventListener('DOMContentLoaded', function () {
     // Small delay to let settings.js auto-fetch complete
     setTimeout(function () {
-      var serverTheme = window.SemPKMSettings ? window.SemPKMSettings.get('core.theme') : null;
+      if (!window.SemPKMSettings) return;
+      var serverTheme = window.SemPKMSettings.get('core.theme');
       if (serverTheme) {
         var localTheme;
         try { localTheme = localStorage.getItem('sempkm_theme'); } catch (_) { localTheme = null; }
         if (serverTheme !== localTheme && typeof window.SemPKM.setTheme === 'function') {
           window.SemPKM.setTheme(serverTheme);
           try { localStorage.setItem('sempkm_theme', serverTheme); } catch (_) {}
+        }
+      }
+      var serverAesthetic = window.SemPKMSettings.get('core.aesthetic');
+      if (serverAesthetic) {
+        var localAesthetic;
+        try { localAesthetic = localStorage.getItem(AESTHETIC_KEY); } catch (_) { localAesthetic = null; }
+        if (serverAesthetic !== localAesthetic && typeof window.SemPKM.setAesthetic === 'function') {
+          window.SemPKM.setAesthetic(serverAesthetic);
+          try { localStorage.setItem(AESTHETIC_KEY, normalizeAesthetic(serverAesthetic)); } catch (_) {}
         }
       }
     }, 300);
