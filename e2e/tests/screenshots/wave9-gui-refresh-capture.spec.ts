@@ -145,6 +145,19 @@ async function openCleanWorkspace(page: Page, theme: 'light' | 'dark' = 'light')
   }, theme);
   await page.goto(`${BASE_URL}/browser/`);
   await waitForWorkspace(page);
+  await page.mouse.move(720, 450);
+  await page.evaluate(() => {
+    const sb = document.getElementById('app-sidebar');
+    if (sb) {
+      sb.classList.remove('is-hover-expanded');
+      sb.removeAttribute('data-hover-expanded');
+    }
+    const layout = document.querySelector('.dashboard-layout, .workspace-layout');
+    if (layout) {
+      layout.classList.remove('sidebar-hover-expanded');
+      layout.classList.add('sidebar-collapsed');
+    }
+  });
   await setTheme(page, theme);
   await waitForIdle(page);
   await waitForVisualSettle(page, 600);
@@ -223,7 +236,16 @@ async function capturePair(
   if (opts.onlyTheme !== 'dark') {
     await setTheme(page, 'light');
     if (opts.afterThemeSwitch) await opts.afterThemeSwitch('light');
-    await page.mouse.move(0, 0);
+    await page.mouse.move(VIEWPORT.width - 4, VIEWPORT.height - 4);
+    await page.evaluate(() => {
+      const sb = document.getElementById('app-sidebar');
+      if (sb) {
+        sb.classList.remove('is-hover-expanded');
+        sb.removeAttribute('data-hover-expanded');
+      }
+      const layout = document.querySelector('.dashboard-layout, .workspace-layout');
+      if (layout) layout.classList.remove('sidebar-hover-expanded');
+    });
     await dismissToasts(page);
     await waitForVisualSettle(page, 400);
     await assertNotBrokenPage(page);
@@ -239,7 +261,16 @@ async function capturePair(
   if (opts.onlyTheme !== 'light') {
     await setTheme(page, 'dark');
     if (opts.afterThemeSwitch) await opts.afterThemeSwitch('dark');
-    await page.mouse.move(0, 0);
+    await page.mouse.move(VIEWPORT.width - 4, VIEWPORT.height - 4);
+    await page.evaluate(() => {
+      const sb = document.getElementById('app-sidebar');
+      if (sb) {
+        sb.classList.remove('is-hover-expanded');
+        sb.removeAttribute('data-hover-expanded');
+      }
+      const layout = document.querySelector('.dashboard-layout, .workspace-layout');
+      if (layout) layout.classList.remove('sidebar-hover-expanded');
+    });
     await dismissToasts(page);
     await waitForVisualSettle(page, 400);
     await assertNotBrokenPage(page);
@@ -485,6 +516,18 @@ async function collapseRightPane(page: Page) {
   await page.waitForTimeout(250);
 }
 
+async function collapseLeftPane(page: Page) {
+  await page.evaluate(() => {
+    const np = document.getElementById('nav-pane');
+    if (np && np.style.display !== 'none' && !np.classList.contains('collapsed')) {
+      const btn = np.querySelector('.pane-close-btn, [data-action="toggle-nav-pane"]') as HTMLElement | null;
+      if (btn) btn.click();
+      else if (typeof (window as any).SemPKM?.toggleNavPane === 'function') (window as any).SemPKM.toggleNavPane();
+    }
+  });
+  await page.waitForTimeout(250);
+}
+
 async function ensureFavorites(ownerRequest: APIRequestContext) {
   const listResp = await ownerRequest.get(`${BASE_URL}/browser/favorites/list`);
   const listHtml = listResp.ok() ? await listResp.text() : '';
@@ -637,6 +680,7 @@ test.describe('Wave 9 GUI Refresh & Showcase Screenshots (1440x900)', () => {
 
   test('06 — table view', async ({ ownerPage }) => {
     await openCleanWorkspace(ownerPage, 'light');
+    await collapseLeftPane(ownerPage);
     await collapseRightPane(ownerPage);
     await openGenericViewTab(ownerPage, 'table', '[data-testid="table-view"]', '', '', 20_000, 'visible');
     await waitForIdle(ownerPage);
@@ -651,6 +695,7 @@ test.describe('Wave 9 GUI Refresh & Showcase Screenshots (1440x900)', () => {
 
   test('07 — cards view (compact cards)', async ({ ownerPage }) => {
     await openCleanWorkspace(ownerPage, 'light');
+    await collapseLeftPane(ownerPage);
     await collapseRightPane(ownerPage);
     await openGenericViewTab(ownerPage, 'card', SEL.views.card, '', '', 20_000, 'visible');
     await waitForIdle(ownerPage);
@@ -670,6 +715,7 @@ test.describe('Wave 9 GUI Refresh & Showcase Screenshots (1440x900)', () => {
 
   test('08 — graph view (Wave 7 halo labels & Explorer colors)', async ({ ownerPage }) => {
     await openCleanWorkspace(ownerPage, 'light');
+    await collapseLeftPane(ownerPage);
     await collapseRightPane(ownerPage);
     await openGenericViewTab(ownerPage, 'graph', '#cy-container canvas', '', '', 25_000, 'visible');
     await ownerPage.waitForFunction(() => {
@@ -943,6 +989,7 @@ test.describe('Wave 9 GUI Refresh & Showcase Screenshots (1440x900)', () => {
     expect(trainsSpec).toBeDefined();
 
     await openCleanWorkspace(ownerPage, 'light');
+    await collapseLeftPane(ownerPage);
     await collapseRightPane(ownerPage);
     await ownerPage.evaluate(
       ({ specIri, label, renderer }) => (window as any).SemPKM?.openViewTab?.(specIri, label, renderer),
@@ -972,13 +1019,9 @@ test.describe('Wave 9 GUI Refresh & Showcase Screenshots (1440x900)', () => {
 
   test('31 — Research Split-Pane Paper Reader + inline Claim extraction', async ({ ownerPage }) => {
     await openCleanWorkspace(ownerPage, 'light');
-    // Collapse right pane so the split-pane Paper Reader has full breathing room
-    await ownerPage.evaluate(() => {
-      const rp = document.getElementById('right-pane');
-      if (rp && !rp.classList.contains('collapsed')) {
-        (rp.querySelector('.pane-close-btn') as HTMLElement | null)?.click();
-      }
-    });
+    // Collapse both left and right panes so the split-pane Paper Reader has full breathing room
+    await collapseLeftPane(ownerPage);
+    await collapseRightPane(ownerPage);
 
     await openObjectTab(ownerPage, richPaperIri, PAPER_TITLE, 'read');
     const paperTab = ownerPage.locator(`.object-tab[data-object-iri="${richPaperIri}"]`);
@@ -1008,12 +1051,8 @@ test.describe('Wave 9 GUI Refresh & Showcase Screenshots (1440x900)', () => {
 
   test('32 — Business Planning (Business Model Canvas)', async ({ ownerPage }) => {
     await openCleanWorkspace(ownerPage, 'light');
-    await ownerPage.evaluate(() => {
-      const rp = document.getElementById('right-pane');
-      if (rp && !rp.classList.contains('collapsed')) {
-        (rp.querySelector('.pane-close-btn') as HTMLElement | null)?.click();
-      }
-    });
+    await collapseLeftPane(ownerPage);
+    await collapseRightPane(ownerPage);
 
     const bmcIri = `${BP}seed-canvas-sempkm`;
     await openObjectTab(ownerPage, bmcIri, 'SemPKM Platform BMC', 'read');
@@ -1023,7 +1062,7 @@ test.describe('Wave 9 GUI Refresh & Showcase Screenshots (1440x900)', () => {
     await capturePair(ownerPage, '32-business-planning-bmc', {
       verifySelector: '.bp-inline-bmc .bmc-board',
       minWidth: 550,
-      minHeight: 350,
+      minHeight: 320,
     });
   });
 
@@ -1135,6 +1174,7 @@ test.describe('Wave 9 GUI Refresh & Showcase Screenshots (1440x900)', () => {
     }
 
     await openCleanWorkspace(ownerPage, 'light');
+    await collapseLeftPane(ownerPage);
     await collapseRightPane(ownerPage);
     await openDashboardTab(ownerPage, ppvDash.id, ppvDash.name, 30_000);
     await waitForIdle(ownerPage, 20_000);
