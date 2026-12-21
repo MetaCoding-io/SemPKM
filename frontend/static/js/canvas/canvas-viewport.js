@@ -68,20 +68,88 @@
     }
   }
 
-  function triggerCameraGlide(state) {
-    if (!state || !state.rootEl || !state.rootEl.classList || typeof setTimeout !== 'function') return;
-    state.rootEl.classList.add('is-camera-gliding');
-    if (state._cameraGlideTimer) clearTimeout(state._cameraGlideTimer);
-    state._cameraGlideTimer = setTimeout(function () {
-      state._cameraGlideTimer = null;
-      if (state.rootEl && state.rootEl.classList) {
-        state.rootEl.classList.remove('is-camera-gliding');
-      }
-    }, 240);
+  // ------------------------------------------------------------------
+  // Eased camera moves (button zoom, Fit, semantic-zoom tiers, zoom-to-selection)
+  //
+  // `state.scale / translateX / translateY` always hold the *destination* camera
+  // synchronously, so saving, LOD, culling and tests see the final value at once.
+  // While a move is in flight `state._cameraAnim` carries the interpolated camera
+  // that paintCamera() renders. Any direct manipulation (wheel, drag-pan,
+  // minimap scrub) changes the destination, dropping the animation immediately.
+  // ------------------------------------------------------------------
+  var CAMERA_ANIM_MS = 240;
+
+  function cameraAnimationAllowed(state) {
+    if (!state || state.animateCamera === false) return false;
+    if (typeof requestAnimationFrame !== 'function') return false;
+    if (typeof performance === 'undefined' || typeof performance.now !== 'function') return false;
+    if (!state.viewport || typeof state.viewport.getBoundingClientRect !== 'function') return false;
+    if (typeof HTMLElement === 'undefined' || !(state.viewport instanceof HTMLElement)) return false;
+    if (state.viewport.isConnected === false) return false;
+    if (typeof document !== 'undefined' && document.hidden) return false;
+    try {
+      if (typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+    } catch (_) {}
+    return true;
   }
 
-  function applyTransform(state) {
-    var t = 'translate(' + state.translateX + 'px, ' + state.translateY + 'px) scale(' + state.scale + ')';
+  function withCameraAnimation(state, mutate) {
+    if (!cameraAnimationAllowed(state)) {
+      if (state) state._cameraAnim = null;
+      mutate();
+      return;
+    }
+    var prev = state._cameraAnim;
+    var from = prev
+      ? { scale: prev.scale, x: prev.x, y: prev.y }
+      : { scale: state.scale, x: state.translateX, y: state.translateY };
+    var anim = { arming: true, scale: from.scale, x: from.x, y: from.y };
+    state._cameraAnim = anim;
+    mutate();
+    anim.arming = false;
+    anim.toScale = state.scale;
+    anim.toX = state.translateX;
+    anim.toY = state.translateY;
+    if (Math.abs(anim.toScale - from.scale) < 0.0005
+      && Math.abs(anim.toX - from.x) < 0.5
+      && Math.abs(anim.toY - from.y) < 0.5) {
+      state._cameraAnim = null;
+      paintCamera(state, state.scale, state.translateX, state.translateY);
+      return;
+    }
+    var rect = state.viewport.getBoundingClientRect();
+    var halfW = (rect.width > 0 ? rect.width : 900) / 2;
+    var halfH = (rect.height > 0 ? rect.height : 600) / 2;
+    var fromWx = (halfW - from.x) / from.scale;
+    var fromWy = (halfH - from.y) / from.scale;
+    var toWx = (halfW - anim.toX) / anim.toScale;
+    var toWy = (halfH - anim.toY) / anim.toScale;
+    var logFrom = Math.log(from.scale);
+    var logTo = Math.log(anim.toScale);
+    var start = performance.now();
+
+    function frame(now) {
+      if (state._cameraAnim !== anim) return;
+      var ts = (typeof now === 'number' && isFinite(now)) ? now : performance.now();
+      var t = Math.min(1, Math.max(0, (ts - start) / CAMERA_ANIM_MS));
+      var e = 1 - Math.pow(1 - t, 3);
+      if (t >= 1) {
+        state._cameraAnim = null;
+        applyTransform(state);
+        return;
+      }
+      anim.scale = Math.exp(logFrom + (logTo - logFrom) * e);
+      anim.x = halfW - (fromWx + (toWx - fromWx) * e) * anim.scale;
+      anim.y = halfH - (fromWy + (toWy - fromWy) * e) * anim.scale;
+      paintCamera(state, anim.scale, anim.x, anim.y);
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function paintCamera(state, scale, tx, ty) {
+    var t = 'translate(' + tx + 'px, ' + ty + 'px) scale(' + scale + ')';
     if (state.framesLayer) state.framesLayer.style.transform = t;
     if (state.layer) state.layer.style.transform = t;
     if (state.embedLayer) state.embedLayer.style.transform = t;
@@ -90,27 +158,41 @@
     if (state.svgWorldG) {
       state.svgWorldG.setAttribute(
         'transform',
-        'translate(' + state.translateX + ' ' + state.translateY + ') scale(' + state.scale + ')'
+        'translate(' + tx + ' ' + ty + ') scale(' + scale + ')'
       );
     }
     if (state.inkWorldG) {
       state.inkWorldG.setAttribute(
         'transform',
-        'translate(' + state.translateX + ' ' + state.translateY + ') scale(' + state.scale + ')'
+        'translate(' + tx + ' ' + ty + ') scale(' + scale + ')'
       );
     }
     // Sync dual-scale adaptive dot-matrix background with pan/zoom
     if (state.viewport && state.viewport.style) {
-      var minorPx = Math.max(6, 24 * state.scale);
+      var minorPx = Math.max(6, 24 * scale);
       var majorPx = minorPx * 4;
-      var minorOpacity = state.scale <= 0.42
+      var minorOpacity = scale <= 0.42
         ? 0.12
-        : (state.scale >= 0.75 ? 1 : (0.12 + ((state.scale - 0.42) / 0.33) * 0.88));
+        : (scale >= 0.75 ? 1 : (0.12 + ((scale - 0.42) / 0.33) * 0.88));
       state.viewport.style.backgroundSize = '100% 100%, ' + majorPx + 'px ' + majorPx + 'px, ' + minorPx + 'px ' + minorPx + 'px';
-      state.viewport.style.backgroundPosition = '0 0, ' + state.translateX + 'px ' + state.translateY + 'px, ' + state.translateX + 'px ' + state.translateY + 'px';
+      state.viewport.style.backgroundPosition = '0 0, ' + tx + 'px ' + ty + 'px, ' + tx + 'px ' + ty + 'px';
       if (typeof state.viewport.style.setProperty === 'function') {
         state.viewport.style.setProperty('--canvas-minor-dot-opacity', minorOpacity.toFixed(2));
       }
+    }
+  }
+
+  function applyTransform(state) {
+    var anim = state._cameraAnim;
+    if (anim && !anim.arming
+      && (anim.toScale !== state.scale || anim.toX !== state.translateX || anim.toY !== state.translateY)) {
+      state._cameraAnim = null;
+      anim = null;
+    }
+    if (anim) {
+      paintCamera(state, anim.scale, anim.x, anim.y);
+    } else {
+      paintCamera(state, state.scale, state.translateX, state.translateY);
     }
     updateLodAndMinimap(state);
     var nodesMod = (root && root.__SemPKMCanvasModules && root.__SemPKMCanvasModules.nodes) || null;
@@ -143,13 +225,14 @@
       : { left: 0, top: 0, width: 900, height: 600 };
     var clamped = Math.max(state.minScale, Math.min(state.maxScale, targetScale));
     var factor = clamped / (state.scale || 1);
-    zoomAtPoint(state, rect.left + rect.width / 2, rect.top + rect.height / 2, factor);
+    withCameraAnimation(state, function () {
+      zoomAtPoint(state, rect.left + rect.width / 2, rect.top + rect.height / 2, factor);
+    });
   }
 
   function zoomToTier(state, tier) {
     var targetScale = LOD_TIER_SCALES[tier];
     if (typeof targetScale !== 'number') return;
-    triggerCameraGlide(state);
     setZoomScale(state, targetScale);
   }
 
@@ -192,16 +275,55 @@
     var rect = state.viewport && state.viewport.getBoundingClientRect
       ? state.viewport.getBoundingClientRect()
       : { left: 0, top: 0, width: 900, height: 600 };
-    triggerCameraGlide(state);
-    zoomAtPoint(state, rect.left + rect.width / 2, rect.top + rect.height / 2, 1.15);
+    withCameraAnimation(state, function () {
+      zoomAtPoint(state, rect.left + rect.width / 2, rect.top + rect.height / 2, 1.2);
+    });
   }
 
   function zoomOut(state) {
     var rect = state.viewport && state.viewport.getBoundingClientRect
       ? state.viewport.getBoundingClientRect()
       : { left: 0, top: 0, width: 900, height: 600 };
-    triggerCameraGlide(state);
-    zoomAtPoint(state, rect.left + rect.width / 2, rect.top + rect.height / 2, 0.87);
+    withCameraAnimation(state, function () {
+      zoomAtPoint(state, rect.left + rect.width / 2, rect.top + rect.height / 2, 1 / 1.2);
+    });
+  }
+
+  /**
+   * Compute chrome-aware viewport insets so Fit frames content inside the
+   * open area left free by the floating Studio HUD (inspector rail, dock).
+   */
+  function getFitInsets(state) {
+    var uniform = { top: FIT_PADDING, right: FIT_PADDING, bottom: FIT_PADDING, left: FIT_PADDING };
+    if (typeof window === 'undefined' || !state || !state.rootEl || !state.viewport) return uniform;
+    if (typeof state.viewport.getBoundingClientRect !== 'function') return uniform;
+    var vp = state.viewport.getBoundingClientRect();
+    if (!(vp.width > 0 && vp.height > 0)) return uniform;
+    var gap = 18;
+    var out = { top: gap + 6, right: gap + 6, bottom: gap + 6, left: gap + 6 };
+
+    function visibleRect(sel) {
+      var el = state.rootEl.querySelector ? state.rootEl.querySelector(sel) : null;
+      if (!el || typeof el.getBoundingClientRect !== 'function') return null;
+      try {
+        var cs = window.getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return null;
+      } catch (_) {}
+      var r = el.getBoundingClientRect();
+      return (r.width > 0 && r.height > 0) ? r : null;
+    }
+
+    var rail = visibleRect('.canvas-inspector-rail');
+    var dock = visibleRect('.canvas-floating-dock');
+    var proto = visibleRect('.spatial-proto-proposal-banner');
+    var nudges = visibleRect('.spatial-nudges-bar');
+    if (rail) out.left = Math.max(out.left, Math.round(rail.right - vp.left + gap));
+    if (dock) out.bottom = Math.max(out.bottom, Math.round(vp.bottom - dock.top + gap));
+    if (proto) out.top = Math.max(out.top, Math.round(proto.bottom - vp.top + gap));
+    if (nudges) out.top = Math.max(out.top, Math.round(nudges.bottom - vp.top + gap));
+    if (out.left + out.right > vp.width * 0.5) { out.left = gap; out.right = gap; }
+    if (out.top + out.bottom > vp.height * 0.5) { out.top = gap; out.bottom = gap; }
+    return out;
   }
 
   /**
@@ -210,7 +332,10 @@
    * Falls back to scale=1, translate=(0,0) when the canvas is empty.
    */
   function fitView(state) {
-    triggerCameraGlide(state);
+    withCameraAnimation(state, function () { fitViewNow(state); });
+  }
+
+  function fitViewNow(state) {
     var hasNodes = state.nodes && state.nodes.length > 0;
     var hasFrames = state.frames && state.frames.length > 0;
     if (!hasNodes && !hasFrames) {
@@ -257,16 +382,17 @@
 
     var contentW = Math.max(maxX - minX, 1);
     var contentH = Math.max(maxY - minY, 1);
-    var availW = Math.max(vw - FIT_PADDING * 2, 100);
-    var availH = Math.max(vh - FIT_PADDING * 2, 100);
+    var insets = getFitInsets(state);
+    var availW = Math.max(vw - insets.left - insets.right, 100);
+    var availH = Math.max(vh - insets.top - insets.bottom, 100);
 
     var rawScale = Math.min(availW / contentW, availH / contentH);
     state.scale = Math.max(state.minScale, Math.min(FIT_MAX_SCALE, rawScale));
 
     var cx = (minX + maxX) / 2;
     var cy = (minY + maxY) / 2;
-    state.translateX = Math.round(vw / 2 - cx * state.scale);
-    state.translateY = Math.round(vh / 2 - cy * state.scale);
+    state.translateX = Math.round(insets.left + availW / 2 - cx * state.scale);
+    state.translateY = Math.round(insets.top + availH / 2 - cy * state.scale);
 
     applyTransform(state);
     updateZoomLabel(state);
@@ -291,7 +417,13 @@
     zoomOut: zoomOut,
     fitView: fitView,
     resetView: fitView,
+    fitViewNow: fitViewNow,
+    withCameraAnimation: withCameraAnimation,
     zoomToNodes: function (state, nodeIds) {
+      if (!state || !Array.isArray(nodeIds) || nodeIds.length === 0) return;
+      withCameraAnimation(state, function () { api.zoomToNodesNow(state, nodeIds); });
+    },
+    zoomToNodesNow: function (state, nodeIds) {
       if (!state || !Array.isArray(nodeIds) || nodeIds.length === 0) return;
       var idSet = new Set(nodeIds);
       var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -312,11 +444,13 @@
       var vh = rect.height > 0 ? rect.height : 600;
       var cw = Math.max(maxX - minX, 1);
       var ch = Math.max(maxY - minY, 1);
-      var raw = Math.min(Math.max(vw - FIT_PADDING * 2, 100) / cw, Math.max(vh - FIT_PADDING * 2, 100) / ch);
+      var insets = getFitInsets(state);
+      var availW = Math.max(vw - insets.left - insets.right, 100);
+      var availH = Math.max(vh - insets.top - insets.bottom, 100);
+      var raw = Math.min(availW / cw, availH / ch);
       state.scale = Math.max(state.minScale, Math.min(FIT_MAX_SCALE, raw));
-      state.translateX = Math.round(vw / 2 - ((minX + maxX) / 2) * state.scale);
-      state.translateY = Math.round(vh / 2 - ((minY + maxY) / 2) * state.scale);
-      triggerCameraGlide(state);
+      state.translateX = Math.round(insets.left + availW / 2 - ((minX + maxX) / 2) * state.scale);
+      state.translateY = Math.round(insets.top + availH / 2 - ((minY + maxY) / 2) * state.scale);
       applyTransform(state);
       updateZoomLabel(state);
     },

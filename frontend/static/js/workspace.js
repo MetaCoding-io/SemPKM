@@ -229,7 +229,7 @@
     splitInstance = _createPaneSplitter(['#nav-pane', '#editor-pane', '#right-pane'], {
       sizes: lastFullSizes || defaultSizes,
       minSize: [180, 300, 200],
-      gutterSize: 5,
+      gutterSize: 1,
       onDragEnd: function (sizes) {
         if (Object.keys(hiddenPanes).length === 0) {
           lastFullSizes = sizes.slice();
@@ -970,7 +970,7 @@
     splitInstance = _createPaneSplitter(ids, {
       sizes: sizes,
       minSize: minSizes,
-      gutterSize: 5,
+      gutterSize: 1,
       onDragEnd: function (s) {
         if (Object.keys(hiddenPanes).length === 0) {
           lastFullSizes = s.slice();

@@ -335,11 +335,15 @@
     _syncSidebarToggleAria(layout);
   }
 
-  /** Initialize Lucide icons scoped to the sidebar */
+  /** Initialize Lucide icons scoped to the sidebar and dashboard main content */
   function _initLucideIcons() {
     if (typeof lucide !== 'undefined' && lucide.createIcons) {
       var sidebarRoot = document.querySelector('.sidebar, #sidebar, nav.sidebar-nav');
       lucide.createIcons({ root: sidebarRoot || document });
+      var appContent = document.querySelector('.dashboard-layout #app-content');
+      if (appContent) {
+        lucide.createIcons({ root: appContent });
+      }
     }
   }
 

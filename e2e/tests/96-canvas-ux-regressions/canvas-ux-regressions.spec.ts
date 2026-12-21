@@ -156,7 +156,7 @@ test.describe('Spatial Canvas Real-User UX Regressions (Wave 19)', () => {
     expect(lastEvt.defaultPrevented).toBe(true);
 
     // 3. Click blank canvas to commit edit & dismiss menu, then right-click settled card
-    await ownerPage.mouse.click(box!.x + 40, box!.y + 40);
+    await ownerPage.mouse.click(box!.x + box!.width - 60, box!.y + 80);
     await ownerPage.waitForTimeout(200);
     await expect(ownerPage.locator('.spatial-node.is-editing')).toHaveCount(0);
 

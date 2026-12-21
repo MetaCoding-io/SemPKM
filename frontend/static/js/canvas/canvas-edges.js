@@ -315,7 +315,16 @@
    */
   function computeScaledAnchorY(sourceBox, linkRect, nodeRect, scale) {
     var safeScale = (typeof scale === 'number' && scale > 0) ? scale : 1;
-    return sourceBox.y + ((linkRect.top - nodeRect.top) + (linkRect.height / 2)) / safeScale;
+    // A link inside a hidden body (Macro zoom tier, collapsed face) has an
+    // all-zero rect; anchoring to it sent the edge far off the board.
+    if (!linkRect || (!linkRect.width && !linkRect.height && !linkRect.top && !linkRect.left)) {
+      return sourceBox.y + (sourceBox.height || 0) / 2;
+    }
+    var y = sourceBox.y + ((linkRect.top - nodeRect.top) + (linkRect.height / 2)) / safeScale;
+    if (sourceBox.height > 0) {
+      y = Math.max(sourceBox.y, Math.min(sourceBox.y + sourceBox.height, y));
+    }
+    return y;
   }
 
   /**
@@ -777,7 +786,12 @@
         var linkRect = linkEl.getBoundingClientRect
           ? linkEl.getBoundingClientRect()
           : { top: nodeRect.top + 48, height: 16 };
-        var anchorY = computeScaledAnchorY(sourceBox, linkRect, nodeRect, scale);
+        // Measure the scale actually painted (it differs from state.scale while
+        // an eased camera move is in flight) so anchors never drift mid-zoom.
+        var paintedScale = (nodeEl.offsetHeight > 0 && nodeRect.height > 0)
+          ? (nodeRect.height / nodeEl.offsetHeight)
+          : scale;
+        var anchorY = computeScaledAnchorY(sourceBox, linkRect, nodeRect, paintedScale);
         var anchorX = sourceBox.x + sourceBox.width;
         var linkLabel = linkEl.textContent || 'link';
 

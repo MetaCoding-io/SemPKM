@@ -5648,8 +5648,20 @@
       state.nodeMetaRequested = {};
       stateMod.resetHistory(state);
       render();
-      viewportMod.applyTransform(state);
-      viewportMod.updateZoomLabel(state);
+      // A board that never recorded a camera (API-created, imported, or saved
+      // before anyone panned) opens framed cleanly inside the floating HUD.
+      var vpDoc = doc && doc.viewport;
+      var cameraUntouched = !vpDoc || typeof vpDoc !== 'object'
+        || (!Number(vpDoc.x) && !Number(vpDoc.y) && (vpDoc.zoom === undefined || Number(vpDoc.zoom) === 1));
+      var hasContentImp = (state.nodes && state.nodes.length > 0) || (state.frames && state.frames.length > 0);
+      if (opts && opts.frameUntouchedCamera && cameraUntouched && hasContentImp
+        && typeof viewportMod.fitViewNow === 'function') {
+        state._cameraAnim = null;
+        viewportMod.fitViewNow(state);
+      } else {
+        viewportMod.applyTransform(state);
+        viewportMod.updateZoomLabel(state);
+      }
 
       var missingMetaIris = [];
       state.nodes.forEach(function (n) {
@@ -5930,7 +5942,7 @@
           var hasContent = (Array.isArray(data.document.nodes) && data.document.nodes.length > 0)
             || (Array.isArray(data.document.frames) && data.document.frames.length > 0);
           if (hasContent) {
-            importState(data.document, { _fromLoadCanvas: true });
+            importState(data.document, { _fromLoadCanvas: true, frameUntouchedCamera: true });
             var saLoad = getSourcesAiMod();
             if (saLoad && typeof saLoad.fetchNudges === 'function') {
               saLoad.fetchNudges(state, buildSourcesAiCtx());
@@ -5989,6 +6001,11 @@
         state.initialSessionId = null;
         state.revision = null;
         state.canvasId = 'new-' + Date.now();
+        state.scale = 1;
+        state.translateX = 0;
+        state.translateY = 0;
+        viewportMod.applyTransform(state);
+        viewportMod.updateZoomLabel(state);
         stateMod.resetHistory(state);
         render();
         if (hadSelNew) syncWorkspaceSelection(null);

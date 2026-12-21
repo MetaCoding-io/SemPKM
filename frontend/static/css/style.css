@@ -17,10 +17,39 @@
 
 body {
   font-family: var(--font-sans);
+  font-feature-settings: "cv05" 1;
   color: var(--color-text);
   background: var(--color-bg);
   line-height: 1.6;
   font-size: 15px;
+}
+
+table,
+time,
+.tree-count-badge,
+.tab-count {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes sempkm-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+#app-content > *:not(.workspace-container) {
+  animation: sempkm-page-in var(--dur-normal) var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #app-content > *:not(.workspace-container) {
+    animation: none;
+  }
 }
 
 /* Navigation */
@@ -1769,12 +1798,25 @@ pre.json-output {
 .dashboard-layout.sidebar-collapsed .sidebar-nav .nav-link,
 .workspace-layout.sidebar-collapsed .sidebar-nav .nav-link {
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  margin: 2px auto;
+  width: 30px;
+  height: 30px;
+  margin: 1px auto;
   padding: 0;
   border-radius: var(--radius-md);
   overflow: visible;
+}
+
+.sidebar-style-bar,
+.sidebar-user {
+  position: relative;
+  z-index: 10;
+  background: var(--color-surface-raised);
+}
+
+.dashboard-layout.sidebar-collapsed .sidebar-nav,
+.workspace-layout.sidebar-collapsed .sidebar-nav {
+  position: relative;
+  z-index: 1;
 }
 
 .dashboard-layout.sidebar-collapsed .sidebar-nav .nav-link.active::before,
@@ -1928,6 +1970,35 @@ kbd {
 .dashboard-cards .card {
   display: flex;
   flex-direction: column;
+  transition: border-color var(--dur-fast) var(--ease-out),
+              box-shadow var(--dur-fast) var(--ease-out),
+              transform var(--dur-fast) var(--ease-out);
+}
+
+.dashboard-cards .card:hover {
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-elevated);
+  transform: translateY(-1px);
+}
+
+.dashboard-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  margin-bottom: 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
+  border: 1px solid var(--color-accent-muted);
+}
+
+.dashboard-card-icon svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  stroke: currentColor;
 }
 
 .dashboard-cards .card .btn {
@@ -4932,25 +5003,27 @@ html[data-theme="dark"] .event-autorefresh-label input[type="checkbox"] {
 }
 
 .event-btn-diff:not(:disabled) {
-  color: var(--color-accent);
-  border-color: var(--color-accent-muted);
-  background: var(--color-accent-subtle);
+  color: var(--color-text-muted);
+  border-color: var(--color-border);
+  background: transparent;
 }
 
 .event-btn-diff:not(:disabled):hover {
-  background: var(--color-accent-muted);
-  border-color: var(--color-accent);
+  color: var(--color-accent);
+  background: var(--color-accent-subtle);
+  border-color: var(--color-accent-muted);
 }
 
 .event-btn-undo:not(:disabled) {
-  color: var(--color-diff-remove);
-  border-color: color-mix(in srgb, var(--color-diff-remove) 35%, transparent);
-  background: color-mix(in srgb, var(--color-diff-remove) 8%, transparent);
+  color: var(--color-text-muted);
+  border-color: var(--color-border);
+  background: transparent;
 }
 
 .event-btn-undo:not(:disabled):hover {
-  background: color-mix(in srgb, var(--color-diff-remove) 16%, transparent);
-  border-color: var(--color-diff-remove);
+  color: var(--color-diff-remove);
+  background: color-mix(in srgb, var(--color-diff-remove) 12%, transparent);
+  border-color: color-mix(in srgb, var(--color-diff-remove) 45%, transparent);
 }
 
 .event-btn-diff:disabled,

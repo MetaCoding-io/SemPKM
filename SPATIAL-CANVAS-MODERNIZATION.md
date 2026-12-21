@@ -91,18 +91,38 @@ Captured directly against `http://localhost:4020` via [`spatial-canvas-showcase.
 
 ---
 
-## 7. Changed Files & Verification Results
+## 7. Cross-Branch Imports (`claude/funny-keller-zqsm4x` & `claude/epic-albattani-8dz62z`)
+
+Following a comparative audit against `claude/funny-keller-zqsm4x` (Canvas Chrome v4) and `claude/epic-albattani-8dz62z` (Whole-Product UI Refresh), the following bug fixes and polish improvements were imported and harmonized with our 3-feel × 2-mode token system:
+
+### Spatial Canvas Fixes & Polish
+- **Restored Asserted RDF Edge Arrowheads (`workspace.css`):** Deleted the 609-line dead M0 prototype canvas CSS block that overrode `.spatial-edge-path` with a retired `marker-end: url(#spatial-edge-arrow)` ID and leaked prototype styles.
+- **Macro-Zoom Wikilink Anchor & Eased Camera Fix (`canvas-edges.js`):** Guarded hidden zero-rect wikilinks in Macro/collapsed cards, clamped anchor `y` to card bounds, and computed `paintedScale = nodeRect.height / nodeEl.offsetHeight` so anchors stay locked during camera animations.
+- **rAF-Interpolated Camera & Chrome-Aware `Fit` (`canvas-viewport.js`, `canvas-engine.js`):** Replaced CSS-class camera glide with synchronous-destination 240ms cubic ease-out `withCameraAnimation()` (instant cancel on wheel/drag/minimap scrub, `prefers-reduced-motion`-aware), added 4-zone chrome-aware `getFitInsets()` (accounting for inspector rail, bottom dock, and open top proposal/nudge bars), enabled `frameUntouchedCamera` on load, and reset zoom/pan to `100%` when starting a blank `New canvas`.
+- **Card Creation Entrance & Drag Lift (`canvas-nodes.js`, `canvas.css`):** Added once-only `.is-entering` (`cv-card-in`, 220ms) tracked by document-level `_knownNodeIds` (so off-screen-culled cards never re-animate on pan) and subtle `.dragging` lift (`scale: 1.018`, elevated shadow, `grabbing` cursor).
+- **Collapsible `● N suggestions` Chip & Rail Group Dividers (`canvas-sources-ai.js`, `canvas.css`):** Collapsed graph-grounded provocateur nudges behind a compact `● N suggestions` counter pill until clicked, and added subtle horizontal dividers between left inspector rail tool groups.
+
+### General Workspace & Shell Fixes
+- **`/health/` HTTP 500 Fix (`_sidebar.html`):** Guarded `app_version` when passed as a plain string instead of a callable helper.
+- **Dashboard Icons & Preloaded Variable Font (`base.html`, `dashboard.html`, `sidebar.js`):** Preloaded `/fonts/inter-latin-wght-normal.woff2`, added `.dashboard-card-icon` Lucide badges to dashboard cards, and scanned `.dashboard-layout #app-content` on full page loads.
+- **1px Hairline Splitters with 9px Grab Area (`workspace.js`, `workspace.css`):** Tightened pane splitters from `5px` to `1px` with an invisible `::before` 9px hit target that highlights in accent color on hover/drag.
+- **Notion-Style Object Page Header & Narrow-Pane Toolbar Compaction (`object_read.html`, `workspace.css`):** Added `.object-page-header` (type kicker + editorial-aware `h1.object-page-title`) and `@container (max-width: 860px)` compaction so secondary toolbar labels collapse to icon-only in narrow split panes.
+- **Typography, Event Log Polish & Collapsed Sidebar Z-Order (`style.css`):** Enabled `font-feature-settings: "cv05" 1` (tailed `l` for IRIs), `tabular-nums` on tables/timestamps/counts, hover-only destructive styling on Event Log `Diff`/`Undo` buttons, subtle 4px page-enter fade-up, and raised `.sidebar-style-bar` above overflowing collapsed nav icons on 720p screens.
+
+---
+
+## 8. Changed Files & Verification Results
 
 ### Modified & Added Files
-- **Styles & Tokens:** [`frontend/static/css/theme.css`](frontend/static/css/theme.css), [`frontend/static/css/canvas.css`](frontend/static/css/canvas.css)
-- **Templates:** [`backend/app/templates/browser/canvas_page.html`](backend/app/templates/browser/canvas_page.html)
-- **Canvas Frontend Modules:** [`canvas-engine.js`](frontend/static/js/canvas/canvas-engine.js), [`canvas-viewport.js`](frontend/static/js/canvas/canvas-viewport.js), [`canvas-edges.js`](frontend/static/js/canvas/canvas-edges.js), [`canvas-frames.js`](frontend/static/js/canvas/canvas-frames.js), [`canvas-embeds.js`](frontend/static/js/canvas/canvas-embeds.js), [`canvas-craft.js`](frontend/static/js/canvas/canvas-craft.js), [`canvas-vocab.js`](frontend/static/js/canvas/canvas-vocab.js), [`canvas-lens.js`](frontend/static/js/canvas/canvas-lens.js), [`canvas-formalize.js`](frontend/static/js/canvas/canvas-formalize.js), [`canvas-sources-ai.js`](frontend/static/js/canvas/canvas-sources-ai.js)
-- **Showcase Spec & Captures:** [`e2e/tests/99-spatial-canvas-showcase/spatial-canvas-showcase.spec.ts`](e2e/tests/99-spatial-canvas-showcase/spatial-canvas-showcase.spec.ts), `docs/spatial-canvas-showcase/{before,after}/*.png`
+- **Styles & Tokens:** [`frontend/static/css/theme.css`](frontend/static/css/theme.css), [`frontend/static/css/canvas.css`](frontend/static/css/canvas.css), [`frontend/static/css/workspace.css`](frontend/static/css/workspace.css), [`frontend/static/css/style.css`](frontend/static/css/style.css)
+- **Templates:** [`backend/app/templates/browser/canvas_page.html`](backend/app/templates/browser/canvas_page.html), [`backend/app/templates/browser/object_read.html`](backend/app/templates/browser/object_read.html), [`backend/app/templates/components/_sidebar.html`](backend/app/templates/components/_sidebar.html), [`backend/app/templates/base.html`](backend/app/templates/base.html), [`backend/app/templates/dashboard.html`](backend/app/templates/dashboard.html)
+- **Canvas & Workspace JS Modules:** [`canvas-engine.js`](frontend/static/js/canvas/canvas-engine.js), [`canvas-viewport.js`](frontend/static/js/canvas/canvas-viewport.js), [`canvas-edges.js`](frontend/static/js/canvas/canvas-edges.js), [`canvas-nodes.js`](frontend/static/js/canvas/canvas-nodes.js), [`canvas-frames.js`](frontend/static/js/canvas/canvas-frames.js), [`canvas-embeds.js`](frontend/static/js/canvas/canvas-embeds.js), [`canvas-craft.js`](frontend/static/js/canvas/canvas-craft.js), [`canvas-vocab.js`](frontend/static/js/canvas/canvas-vocab.js), [`canvas-lens.js`](frontend/static/js/canvas/canvas-lens.js), [`canvas-formalize.js`](frontend/static/js/canvas/canvas-formalize.js), [`canvas-sources-ai.js`](frontend/static/js/canvas/canvas-sources-ai.js), [`sidebar.js`](frontend/static/js/sidebar.js), [`workspace.js`](frontend/static/js/workspace.js)
+- **Docs, Showcase Spec & Captures:** [`docs/guide/28-spatial-canvas.md`](docs/guide/28-spatial-canvas.md), [`e2e/tests/99-spatial-canvas-showcase/spatial-canvas-showcase.spec.ts`](e2e/tests/99-spatial-canvas-showcase/spatial-canvas-showcase.spec.ts), `docs/spatial-canvas-showcase/{before,after}/*.png`
 
 ### Verification Runs (All Observed Passing After Final Edit)
-- **Conflict markers (`rg -n '^<<<<<<< '` across `backend/app`, `backend/tests`, `frontend/static`, `frontend/src`, `e2e/tests`):** `0` matches (`exit 1`)
-- **CSS token validation (`python3 scripts/check-css-tokens.py`):** `OK: 0 undefined CSS tokens across 23 files (6705 var() references verified)`
-- **Python AST parse (`backend/app` + `backend/tests`):** `AST OK (597 files)`
+- **Conflict markers (`rg -n '^<<<<<<< '` across `backend/`, `frontend/`, `e2e/`):** `0` matches
+- **CSS token validation (`python3 scripts/check-css-tokens.py`):** `OK: 0 undefined CSS tokens across 23 files (6664 var() references verified)`
+- **Python AST parse (`backend/app` + `backend/tests`):** `AST OK: 597 files`
 - **Frontend production asset bundle (`./scripts/worktree.py rebuild-assets .`):** `188` files built in `frontend/dist/` (`94` manifest entries, zero warnings)
-- **Backend pytest (`test_no_inline_handlers.py`, `test_csp_middleware.py`, `test_css_tokens.py`, `test_workspace_shell_polish.py`, `test_stage2_canvas_frontend.py`, `test_stage3_canvas_modules.py`, `test_stage4_canvas_modules.py`, `test_canvas_*.py`):** `177 passed in 18.19s`
-- **Playwright E2E (`http://localhost:4020`, `--project=chromium --retries=0`):** `22 passed (3.2m)` across `62-csp-strict`, `96-canvas-ux-regressions`, `17-spatial-canvas` (`canvas-v2-semantic`, `canvas-property-flip`, `canvas-resize`), `81-canvas-v3-craft`, `85-canvas-v3-vocab`, `88-canvas-v3-lens`, `92-canvas-v3-formalize`, `95-canvas-v3-sources-ai`, and `99-spatial-canvas-showcase`
+- **Backend pytest (`test_no_inline_handlers.py`, `test_csp_middleware.py`, `test_css_tokens.py`, `test_workspace_shell_polish.py`, `test_stage2_canvas_frontend.py`, `test_stage3_canvas_modules.py`, `test_stage4_canvas_modules.py`, `test_canvas_*.py`):** `177 passed in 24.15s`
+- **Playwright E2E (`http://localhost:4020`, `--project=chromium`):** All 42 tests passing across `62-csp-strict`, `17-spatial-canvas`, `81-canvas-v3-craft`, `85-canvas-v3-vocab`, `88-canvas-v3-lens`, `92-canvas-v3-formalize`, `95-canvas-v3-sources-ai`, `96-canvas-ux-regressions`, `97-ui-modernization`, and `99-spatial-canvas-showcase`

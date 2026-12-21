@@ -20,14 +20,14 @@ When a canvas is empty, it displays the hint: *"Drag items from the Explorer or 
 
 ---
 
-## The Toolbar & Floating Dock
+## The 4-Zone Studio HUD & Floating Dock
 
-Spatial Canvas separates session/viewport controls from creation and exploration tools so nothing overflows horizontally at desktop widths:
+Spatial Canvas organizes controls into four non-overlapping glass zones so nothing overflows horizontally at desktop widths and the board itself stays front and center:
 
-- **Top bar** — Canvas title, relative auto-save pill (`Draft`, `Unsaved`, `Saving…`, `Saved`), **Undo / Redo**, **Zoom** (`-` / `100%` / `+` / **Fit**), **Minimap** toggle, **Session** dropdown, **Save**, **Save as…**, **Export**, and **`⋯` (More)**.
-- **Bottom-center floating dock** — A two-tier frosted dock anchored at the bottom-center of the viewport:
-  - **Primary creation row:** **Draft**, **Sticky**, **AI Convo**, **Shape**, **Arrow**, **Frame**, **Embed**, **Ink**, and the **Macro / Meso / Micro** semantic zoom pill.
-  - **Compact utility row:** **Tidy**, **Arrange**, **Find**, **Outline**, **Shelf**, **Lenses**, **Edges**, **Layout**, **Structure**, **Formalize**, **Trails**, **Snapshots**, **Sources**, **Diagram**, **Clusters**, and **Timeline**.
+- **Top command strip** — Canvas title, **Session** dropdown, relative auto-save pill (`Draft`, `Unsaved`, `Saving…`, `Saved`), **Undo / Redo**, **Find**, **Outline**, **Shelf**, **Save**, **Save as…**, **Export**, and **`⋯` (More)**.
+- **Left inspector rail** — Three grouped vertical tool clusters (Layout & Structure, Lenses & Formalize, Trails/Snapshots/AI/Timeline) separated by subtle dividers.
+- **Bottom-center creation dock** — Single-row frosted pill with **Draft**, **Sticky**, **AI Convo**, **Frame**, **Shape**, **Arrow**, **Ink**, and **Embed**.
+- **Bottom-right camera HUD** — **Macro / Meso / Micro** semantic zoom pill, **`-` / `100%` / `+`**, chrome-aware **Fit**, and **Minimap** toggle (plus a collapsible **`● N suggestions`** counter chip at top-left when graph-grounded nudges are available).
 
 | Control | Action |
 |---------|--------|
