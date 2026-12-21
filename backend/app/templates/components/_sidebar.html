@@ -166,7 +166,22 @@
             </div>
         </div>
     </nav>
-    {% set _ver = app_version() if app_version is defined else '2.7.0' %}
+    <div class="sidebar-style-bar">
+        <button type="button"
+                popovertarget="style-popover"
+                class="sidebar-style-btn"
+                id="sidebar-style-btn"
+                data-testid="sidebar-style-btn"
+                data-tooltip="Theme &amp; Interface Style"
+                aria-haspopup="dialog"
+                aria-controls="style-popover"
+                aria-label="Theme and interface style">
+            <i data-lucide="palette" class="nav-icon"></i>
+            <span class="nav-label">Appearance</span>
+            <span class="sidebar-aesthetic-badge" id="sidebar-aesthetic-badge">Studio</span>
+        </button>
+    </div>
+    {% set _ver = app_version if app_version is string else (app_version() if app_version is defined else '2.7.0') %}
     {% set _info = app_build_info() if app_build_info is defined else {'version': _ver, 'display_version': _ver, 'compact_version': _ver} %}
     <div class="sidebar-user" id="sidebar-user-area">
         <button popovertarget="user-popover" class="user-area-btn" aria-haspopup="menu" aria-controls="user-popover" aria-expanded="false" aria-label="User menu and workspace profiles">
@@ -176,6 +191,82 @@
         </button>
     </div>
 </aside>
+
+<div popover="auto" id="style-popover" class="sempkm-popover style-switcher-popover" data-testid="style-switcher-popover">
+    <div class="style-popover-header">
+        <span class="style-popover-title">Appearance &amp; Feel</span>
+        <span class="style-popover-hint">Live preview</span>
+    </div>
+    <div class="popover-theme-row popover-theme-row--compact" role="group" aria-label="Color mode">
+        <button type="button" class="theme-btn" data-theme-value="light" data-action="set-theme" title="Light theme" aria-label="Light theme">
+            <i data-lucide="sun" class="popover-icon"></i>
+            <span>Light</span>
+        </button>
+        <button type="button" class="theme-btn" data-theme-value="system" data-action="set-theme" title="System theme" aria-label="System theme">
+            <i data-lucide="monitor" class="popover-icon"></i>
+            <span>System</span>
+        </button>
+        <button type="button" class="theme-btn" data-theme-value="dark" data-action="set-theme" title="Dark theme" aria-label="Dark theme">
+            <i data-lucide="moon" class="popover-icon"></i>
+            <span>Dark</span>
+        </button>
+    </div>
+    <div class="popover-divider"></div>
+    <div class="style-preset-section-label">Interface Style</div>
+    <div class="style-preset-list" role="group" aria-label="Interface style preset">
+        <button type="button"
+                class="style-preset-card"
+                data-action="set-aesthetic"
+                data-aesthetic-value="studio"
+                data-testid="aesthetic-card-studio"
+                aria-pressed="true">
+            <span class="style-preset-swatch style-preset-swatch--studio" aria-hidden="true">
+                <span class="swatch-dot swatch-dot--bg"></span>
+                <span class="swatch-dot swatch-dot--surface"></span>
+                <span class="swatch-dot swatch-dot--accent"></span>
+            </span>
+            <span class="style-preset-text">
+                <span class="style-preset-name">Precision Studio</span>
+                <span class="style-preset-desc">Linear chrome &middot; calm reading surface</span>
+            </span>
+            <i data-lucide="check" class="style-preset-check" aria-hidden="true"></i>
+        </button>
+        <button type="button"
+                class="style-preset-card"
+                data-action="set-aesthetic"
+                data-aesthetic-value="ide"
+                data-testid="aesthetic-card-ide"
+                aria-pressed="false">
+            <span class="style-preset-swatch style-preset-swatch--ide" aria-hidden="true">
+                <span class="swatch-dot swatch-dot--bg"></span>
+                <span class="swatch-dot swatch-dot--surface"></span>
+                <span class="swatch-dot swatch-dot--accent"></span>
+            </span>
+            <span class="style-preset-text">
+                <span class="style-preset-name">High-Craft IDE</span>
+                <span class="style-preset-desc">Carbon monochrome &middot; dense &amp; tabular</span>
+            </span>
+            <i data-lucide="check" class="style-preset-check" aria-hidden="true"></i>
+        </button>
+        <button type="button"
+                class="style-preset-card"
+                data-action="set-aesthetic"
+                data-aesthetic-value="editorial"
+                data-testid="aesthetic-card-editorial"
+                aria-pressed="false">
+            <span class="style-preset-swatch style-preset-swatch--editorial" aria-hidden="true">
+                <span class="swatch-dot swatch-dot--bg"></span>
+                <span class="swatch-dot swatch-dot--surface"></span>
+                <span class="swatch-dot swatch-dot--accent"></span>
+            </span>
+            <span class="style-preset-text">
+                <span class="style-preset-name">Editorial Garden</span>
+                <span class="style-preset-desc">Warm paper &middot; literary serif titles</span>
+            </span>
+            <i data-lucide="check" class="style-preset-check" aria-hidden="true"></i>
+        </button>
+    </div>
+</div>
 
 <div popover="auto" id="user-popover" class="user-popover">
     <div class="popover-user-info">
@@ -235,6 +326,11 @@
         <button class="theme-btn" data-theme-value="dark" data-action="set-theme" title="Dark theme" aria-label="Dark theme">
             <i data-lucide="moon" class="popover-icon"></i>
         </button>
+    </div>
+    <div class="popover-aesthetic-row" role="group" aria-label="Interface style">
+        <button type="button" class="aesthetic-btn" data-aesthetic-value="studio" data-action="set-aesthetic" title="Precision Studio aesthetic">Studio</button>
+        <button type="button" class="aesthetic-btn" data-aesthetic-value="ide" data-action="set-aesthetic" title="High-Craft IDE aesthetic">IDE</button>
+        <button type="button" class="aesthetic-btn" data-aesthetic-value="editorial" data-action="set-aesthetic" title="Editorial Garden aesthetic">Editorial</button>
     </div>
     <button class="popover-item" title="Reset locally cached workspace layout and reload" data-action="clear-and-reload">
         <i data-lucide="trash-2" class="popover-icon"></i>

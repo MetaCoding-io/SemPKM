@@ -1672,11 +1672,22 @@
 
     var rect = (anchorEl && typeof anchorEl.getBoundingClientRect === 'function')
       ? anchorEl.getBoundingClientRect()
-      : { left: 200, bottom: 72 };
+      : { left: 200, right: 232, top: 72, bottom: 72, width: 32 };
     var vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
+    var vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 720;
+    var estH = 380;
+    var isLeftRail = (rect.width > 0 && rect.width <= 52 && rect.left < 400 && rect.top > 50);
+    var leftPos = isLeftRail
+      ? Math.min(vw - 248, Math.round((rect.right || 64) + 10))
+      : Math.max(12, Math.min(vw - 248, Math.round(rect.left || 200)));
+    var topPos = isLeftRail
+      ? Math.max(12, Math.min(vh - estH - 12, Math.round((rect.top || 120) - 12)))
+      : (rect.top > vh * 0.62
+        ? Math.max(12, Math.round(rect.top - estH - 10))
+        : Math.max(12, Math.min(vh - estH - 12, Math.round((rect.bottom || 72) + 6))));
     popover.style.position = 'fixed';
-    popover.style.left = Math.max(12, Math.min(vw - 248, Math.round(rect.left || 200))) + 'px';
-    popover.style.top = Math.round((rect.bottom || 72) + 6) + 'px';
+    popover.style.left = leftPos + 'px';
+    popover.style.top = topPos + 'px';
 
     popover.innerHTML = [
       '<div class="spatial-popover-list">',
@@ -2156,21 +2167,34 @@
     if (!state || !state.hostEl || typeof document === 'undefined') return;
     state._craftCtx = ctx;
     var dockUtilEl = state.hostEl.querySelector('[data-role="canvas-dock-utility"]');
+    var panelSlotEl = state.hostEl.querySelector('[data-role="canvas-panel-toggles-slot"]');
     var actionsEl = dockUtilEl || state.hostEl.querySelector('.canvas-page-actions');
     if (!actionsEl) return;
     if (state.hostEl.querySelector('[data-role="canvas-craft-group"]')) return;
+
+    var SVG_ARRANGE = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="2" y1="14" x2="6" y2="14"></line><line x1="10" y1="8" x2="14" y2="8"></line><line x1="18" y1="16" x2="22" y2="16"></line></svg>';
+    var SVG_FIND = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>';
+    var SVG_OUTLINE = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>';
+    var SVG_SHELF = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>';
 
     var group = document.createElement('div');
     group.className = 'canvas-toolbar-group';
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', 'Craft tools');
     group.setAttribute('data-role', 'canvas-craft-group');
-    group.innerHTML = [
-      '<button class="canvas-tb-btn" data-role="canvas-arrange-menu" type="button" title="Align, distribute, tidy selection &amp; layer order" aria-haspopup="menu"><span class="canvas-tb-label">Arrange</span></button>',
-      '<button class="canvas-tb-btn" data-role="canvas-find-toggle" type="button" title="Find on canvas (Ctrl+F)" aria-pressed="false"><span class="canvas-tb-label">Find</span></button>',
-      '<button class="canvas-tb-btn" data-role="canvas-outline-toggle" type="button" title="Toggle canvas Outline panel" aria-pressed="false"><span class="canvas-tb-label">Outline</span></button>',
-      '<button class="canvas-tb-btn" data-role="canvas-shelf-toggle" type="button" title="Toggle Cross-Canvas Shelf" aria-pressed="false"><span class="canvas-tb-label">Shelf</span></button>',
+
+    var panelButtonsHtml = [
+      '<button class="canvas-tb-btn" data-role="canvas-find-toggle" type="button" title="Find on canvas (Ctrl+F)" aria-pressed="false">', SVG_FIND, '<span class="canvas-tb-label">Find</span></button>',
+      '<button class="canvas-tb-btn" data-role="canvas-outline-toggle" type="button" title="Toggle canvas Outline panel" aria-pressed="false">', SVG_OUTLINE, '<span class="canvas-tb-label">Outline</span></button>',
+      '<button class="canvas-tb-btn" data-role="canvas-shelf-toggle" type="button" title="Toggle Cross-Canvas Shelf" aria-pressed="false">', SVG_SHELF, '<span class="canvas-tb-label">Shelf</span></button>',
     ].join('');
+
+    if (panelSlotEl) {
+      group.innerHTML = '<button class="canvas-tb-btn" data-role="canvas-arrange-menu" type="button" title="Align, distribute, tidy selection &amp; layer order" aria-haspopup="menu">' + SVG_ARRANGE + '<span class="canvas-tb-label">Arrange</span></button>';
+      panelSlotEl.innerHTML = panelButtonsHtml;
+    } else {
+      group.innerHTML = '<button class="canvas-tb-btn" data-role="canvas-arrange-menu" type="button" title="Align, distribute, tidy selection &amp; layer order" aria-haspopup="menu">' + SVG_ARRANGE + '<span class="canvas-tb-label">Arrange</span></button>' + panelButtonsHtml;
+    }
 
     var lodPill = actionsEl.querySelector('.canvas-lod-pill');
     if (lodPill && lodPill.parentNode === actionsEl) {
@@ -2179,10 +2203,10 @@
       actionsEl.appendChild(group);
     }
 
-    var arrangeBtn = group.querySelector('[data-role="canvas-arrange-menu"]');
-    var findBtn = group.querySelector('[data-role="canvas-find-toggle"]');
-    var outlineBtn = group.querySelector('[data-role="canvas-outline-toggle"]');
-    var shelfBtn = group.querySelector('[data-role="canvas-shelf-toggle"]');
+    var arrangeBtn = state.hostEl.querySelector('[data-role="canvas-arrange-menu"]');
+    var findBtn = state.hostEl.querySelector('[data-role="canvas-find-toggle"]');
+    var outlineBtn = state.hostEl.querySelector('[data-role="canvas-outline-toggle"]');
+    var shelfBtn = state.hostEl.querySelector('[data-role="canvas-shelf-toggle"]');
 
     if (arrangeBtn) {
       arrangeBtn.addEventListener('click', function (e) {

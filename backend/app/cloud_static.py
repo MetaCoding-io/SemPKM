@@ -227,6 +227,17 @@ def register_cloud_static_routes(
             headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
         )
 
+    @router.get("/fonts/{file_path:path}")
+    async def serve_static_fonts(file_path: str) -> Response:
+        target = _resolve_safe_file(resolved_static_dir / "fonts", file_path)
+        if target is None:
+            return Response(status_code=404)
+        return FileResponse(
+            target,
+            media_type=_guess_media_type(target),
+            headers={"Cache-Control": "public, max-age=31536000, immutable"},
+        )
+
     @router.get("/app-static/{file_path:path}")
     async def serve_app_static(file_path: str) -> Response:
         target = _resolve_safe_file(resolved_app_static_dir, file_path)

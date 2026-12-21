@@ -53,6 +53,7 @@
       if (el.dataset.hidePopover) _hidePopover(el.dataset.popoverId);
     },
     'set-theme': function (el) { _call('setTheme', el.dataset.themeValue); },
+    'set-aesthetic': function (el) { _call('setAesthetic', el.dataset.aestheticValue); },
     'clear-and-reload': function () {
       SemPKM._sempkmSkipLayoutSave = true;
       localStorage.clear();

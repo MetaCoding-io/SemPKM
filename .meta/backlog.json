@@ -6,7 +6,7 @@
   "production_branch": "main",
   "last_synced": "2026-12-15",
   "release": {
-    "current_version": "2.9.7",
+    "current_version": "2.10.0",
     "last_git_tag": "v2.9.4",
     "github_releases_published": 7,
     "next_release_action": "Next develop -> main PR follows .meta/release.json (patch by default; run prepare_release.py --set-version 3.0.0 when ready to cut SemPKM v3.0.0)"
@@ -1591,16 +1591,16 @@
     {
       "id": "walkthroughs-agents-retake",
       "priority": "P2",
-      "status": "open",
+      "status": "done",
       "source": "Walkthrough Video UX Critique (Agents)",
       "ref": "e2e/tests/screenshots/walkthrough-capture.spec.ts · docs/walkthroughs/index.html",
       "gh_issue": null,
       "area": "Docs / Marketing Walkthroughs",
       "lane": "docs-hygiene",
-      "branch": null,
+      "branch": "agent/walkthrough-agents-v2",
       "title": "Retake Agents walkthrough (agents-1..5) with clean fixture state, real Approve/Undo/Kill Switch clicks, PROV-O Event Log diff & fixed caption timing",
       "note": "Fix agents-1 (start with agents uninstalled and click Install Model), agents-2 (open in Read mode with populated seed descriptions & click real relation chip), agents-3 (clean fixture with 0 stale runs and remove 6.3s dead air), agents-4 (fix /^Approve$/i -> Approve & Resume selector, actually click Approve/Undo/Kill Switch, fix 0.39s caption flash), and agents-5 (show real agent Event Log entry with expanded Diff + Behavior Runs/Hypotheses views, and align MCP copy with rendered UI).",
-      "next_action": "Blocked on agents-studio-and-overall-ux-polish merging into develop"
+      "next_action": "Merged into develop (39d03855)"
     }
   ],
   "tour_open_bugs": [],

@@ -1917,6 +1917,23 @@
     }
   }
 
+  /** One-shot entrance animation for newly created cards (never re-runs on culling remount). */
+  function markNodeEntering(el) {
+    el.classList.add('is-entering');
+    var done = false;
+    function clear() {
+      if (done) return;
+      done = true;
+      el.classList.remove('is-entering');
+      if (typeof el.removeEventListener === 'function') el.removeEventListener('animationend', onEnd);
+    }
+    function onEnd(e) {
+      if (!e || e.target === el) clear();
+    }
+    el.addEventListener('animationend', onEnd);
+    setTimeout(clear, 420);
+  }
+
   /**
    * Incremental DOM reconciliation for all nodes (regular + embeds) + edges.
    */
@@ -1993,6 +2010,8 @@
     }
 
     // Track active visible regular node IDs for orphan + off-screen culling
+    var knownIds = state._knownNodeIds || null;
+    var enteringBudget = 48;
     var activeRegularIds = {};
     var totalRegularCount = 0;
     var mountedRegularCount = 0;
@@ -2037,6 +2056,11 @@
           try { resizeObserver.observe(existingEl); } catch (_) {}
         }
         isNew = true;
+        if (knownIds && !knownIds.has(node.id) && enteringBudget > 0
+          && existingEl.classList && typeof existingEl.addEventListener === 'function') {
+          enteringBudget -= 1;
+          markNodeEntering(existingEl);
+        }
       }
       var animateThis = !isNew && options && options.animateFlipNodeId === node.id;
       updateNodeElement(state, existingEl, node, {
@@ -2058,6 +2082,12 @@
     state.cullingStats.mountedNodes = mountedRegularCount;
     state.cullingStats.visibleNodes = mountedRegularCount;
     state.cullingStats.culledNodes = culledRegularCount;
+
+    if (typeof Set === 'function') {
+      var nextKnown = new Set();
+      for (var ki = 0; ki < state.nodes.length; ki++) nextKnown.add(state.nodes[ki].id);
+      state._knownNodeIds = nextKnown;
+    }
 
     // Remove orphaned or culled regular node DOM elements tracked in nodeElements
     state.nodeElements.forEach(function (el, id) {

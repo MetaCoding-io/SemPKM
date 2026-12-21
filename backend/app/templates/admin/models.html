@@ -14,7 +14,7 @@
         <h3 class="section-label">Upper Ontology</h3>
         <div class="upper-ontology-card">
             <div class="upper-ontology-header">
-                <span class="upper-ontology-icon">◆</span>
+                <span class="upper-ontology-icon"><i data-lucide="layers" aria-hidden="true"></i></span>
                 <div>
                     <h4 class="upper-ontology-name">{{ gist.label }}</h4>
                     <span class="upper-ontology-meta">v{{ gist.version }} · by Semantic Arts · <a href="https://www.semanticarts.com/gist/" target="_blank" rel="noopener">semanticarts.com</a></span>
@@ -31,7 +31,8 @@
                 that all Mental Models can extend. It is loaded automatically and cannot be removed.
             </p>
             <a href="/browser/#ontology-viewer" class="btn btn-sm upper-ontology-btn">
-                ◆ Open Ontology Viewer
+                <i data-lucide="git-fork" aria-hidden="true"></i>
+                <span>Open Ontology Viewer</span>
             </a>
         </div>
     </div>
@@ -158,7 +159,7 @@
                         <button type="submit" class="btn btn-primary btn-sm available-model-install">
                             Install
                         </button>
-                        <a href="/admin/models/{{ model.model_id }}" class="btn btn-sm available-model-details"
+                        <a href="/admin/models/{{ model.model_id }}" class="btn btn-secondary btn-sm available-model-details"
                            hx-get="/admin/models/{{ model.model_id }}" hx-target="#app-content" hx-swap="innerHTML show:window:top" hx-push-url="true">
                             Details
                         </a>

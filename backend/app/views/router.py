@@ -13,6 +13,7 @@ import json
 import logging
 import re
 import uuid
+from datetime import datetime
 from urllib.parse import unquote, quote
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -48,6 +49,57 @@ _CAMEL_BOUNDARY_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]
 _UPPER_ACRONYMS = frozenset(
     {"IRI", "URI", "URL", "ID", "UUID", "HTML", "RDF", "SPARQL", "API", "LLM", "PROV", "IR"}
 )
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$")
+
+
+async def _enrich_table_cells(
+    request: Request,
+    rows: list[dict],
+    columns: list[str],
+    label_service: LabelService,
+    icon_svc: IconService | None = None,
+) -> tuple[dict[str, str], dict[str, dict], dict[str, str]]:
+    """Batch-resolve labels for all cell IRIs, type icons, and human-readable dates."""
+    iris: list[str] = []
+    seen_iris: set[str] = set()
+    cell_dates: dict[str, str] = {}
+
+    for row in rows:
+        s_val = row.get("s")
+        if isinstance(s_val, str) and s_val and s_val not in seen_iris:
+            seen_iris.add(s_val)
+            iris.append(s_val)
+        for col in columns:
+            val = row.get(col)
+            if not isinstance(val, str) or not val:
+                continue
+            if val.startswith(("http://", "https://", "urn:")):
+                if val not in seen_iris:
+                    seen_iris.add(val)
+                    iris.append(val)
+            elif val not in cell_dates and _ISO_DATE_RE.match(val):
+                try:
+                    dt = datetime.fromisoformat(val)
+                    cell_dates[val] = dt.strftime("%b %d, %Y")
+                except ValueError:
+                    pass
+
+    labels = await label_service.resolve_batch(iris) if iris else {}
+
+    type_icons: dict[str, dict] = {}
+    resolved_icon_svc = icon_svc
+    if resolved_icon_svc is None:
+        try:
+            resolved_icon_svc = get_icon_service(request)
+        except Exception:
+            resolved_icon_svc = None
+    if resolved_icon_svc is not None:
+        try:
+            type_icons = resolved_icon_svc.get_icon_map("tree") or {}
+        except Exception:
+            type_icons = {}
+
+    return labels, type_icons, cell_dates
 
 
 def format_column_label(col: str) -> str:
@@ -761,9 +813,10 @@ async def generic_view(
             filter_text=filter,
         )
 
-        # Resolve labels for row IRIs
-        obj_iris = [row["s"] for row in result["rows"] if row.get("s")]
-        labels = await label_service.resolve_batch(obj_iris) if obj_iris else {}
+        # Resolve labels for row IRIs, type IRIs, and format ISO dates
+        labels, type_icons, cell_dates = await _enrich_table_cells(
+            request, result["rows"], result["columns"], label_service, icon_svc=icon_svc
+        )
 
         # Column headers
         column_labels: dict[str, str] = {}
@@ -785,6 +838,8 @@ async def generic_view(
             "sort_dir": dir,
             "current_filter": filter,
             "labels": labels,
+            "type_icons": type_icons,
+            "cell_dates": cell_dates,
             "model_view_specs": model_view_specs,
             "type_label": type_label,
             "type_iri": spec.target_class,
@@ -2292,10 +2347,13 @@ async def table_view(
     if spec.source_model == "user":
         type_label = "Custom View"
         labels: dict[str, str] = {}
+        type_icons: dict[str, dict] = {}
+        cell_dates: dict[str, str] = {}
     else:
-        # Resolve labels for all object IRIs in rows (for clickable first column)
-        obj_iris = [row["s"] for row in result["rows"] if row.get("s")]
-        labels = await label_service.resolve_batch(obj_iris) if obj_iris else {}
+        # Resolve labels for all object & cell IRIs in rows, type icons, and human dates
+        labels, type_icons, cell_dates = await _enrich_table_cells(
+            request, result["rows"], result["columns"], label_service
+        )
 
         # Resolve type label
         type_labels = await label_service.resolve_batch([spec.target_class])
@@ -2325,6 +2383,8 @@ async def table_view(
         "sort_dir": dir,
         "current_filter": filter,
         "labels": labels,
+        "type_icons": type_icons,
+        "cell_dates": cell_dates,
         "model_view_specs": [],
         "type_label": type_label,
         "type_iri": spec.target_class,

@@ -147,6 +147,15 @@
   <div class="research-reader-host" id="paper-reader-host-{{ safe_id }}" hidden></div>
   {% endif %}
   <div class="object-read-standard" id="read-standard-{{ safe_id }}">
+  <header class="object-page-header" data-testid="object-page-header">
+    {% if object_type_label %}
+    <div class="object-page-kicker" style="--type-color: {{ type_icon.color if type_icon else '' }}">
+      {% if type_icon %}<i data-lucide="{{ type_icon.icon }}" aria-hidden="true"></i>{% endif %}
+      <span>{{ object_type_label }}</span>
+    </div>
+    {% endif %}
+    <h1 class="object-page-title">{{ object_label }}</h1>
+  </header>
   {# Property table: unified grid with user + inferred properties inline #}
   {% if any_prop %}
   <div class="properties-collapsible" id="read-props-{{ safe_id }}">

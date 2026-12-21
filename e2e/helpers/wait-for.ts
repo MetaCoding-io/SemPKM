@@ -79,6 +79,7 @@ export async function waitForWorkspace(page: Page, timeoutMs = 15000) {
 export async function waitForIdle(page: Page, timeoutMs = 15000) {
   await page.waitForFunction(
     () => document.querySelectorAll('.htmx-request').length === 0,
+    undefined,
     { timeout: timeoutMs },
   );
 }

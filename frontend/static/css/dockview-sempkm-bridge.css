@@ -33,13 +33,29 @@
 }
 
 /* Type-aware tab accent bar (BUG-04) — calm 2px Teal/type indicator on active tab */
-#editor-groups-container .dv-active-group .dv-tab.dv-active-tab {
-  border-bottom: 2px solid var(--tab-accent-color, var(--color-accent)) !important;
-  font-weight: 600;
+#editor-groups-container .dv-tabs-and-actions-container {
+  background: var(--color-surface-recessed);
+  border-bottom: 1px solid var(--color-border-subtle);
+  padding: 4px 6px 0;
+  gap: 2px;
 }
 
 #editor-groups-container .dv-tab {
-  border-right: 1px solid var(--color-border-subtle);
+  border-right: none;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  margin-right: 2px;
+  font-size: var(--tab-font-size);
+  transition: background var(--dur-fast), color var(--dur-fast);
+}
+
+#editor-groups-container .dv-tab:hover {
+  background: var(--color-surface-hover);
+}
+
+#editor-groups-container .dv-active-group .dv-tab.dv-active-tab {
+  border-bottom: 2px solid var(--tab-accent-color, var(--color-accent)) !important;
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
 }
 
 /* Tab type icon — injected by custom tab renderer */

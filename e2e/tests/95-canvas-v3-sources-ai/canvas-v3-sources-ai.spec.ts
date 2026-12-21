@@ -192,6 +192,8 @@ test.describe('Spatial Canvas v3.0-5 Sources, AI Instruments, Diagrams, Timeline
     });
     expect(nudgesCount).toBeGreaterThan(0);
 
+    // Nudges rest as a collapsed counter chip; open the list first
+    await ownerPage.locator('[data-toggle-nudges]').click();
     const firstNudge = ownerPage.locator('.spatial-nudge-pill').first();
     await expect(firstNudge).toBeVisible({ timeout: 5_000 });
     const dismissedNudgeId = await firstNudge.getAttribute('data-nudge-id');
