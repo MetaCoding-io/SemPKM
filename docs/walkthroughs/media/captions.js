@@ -86,15 +86,15 @@ window.WALKTHROUGH_CAPTIONS = {
       "text": "Click Edit Properties to open the slide-over Properties sheet"
     },
     {
-      "t": 4.36,
+      "t": 4.4,
       "text": "Change Task Status from \"todo\" to \"done\""
     },
     {
-      "t": 5.85,
+      "t": 5.91,
       "text": "Click Save — SHACL re-validates automatically in the background"
     },
     {
-      "t": 12.85,
+      "t": 59.13,
       "text": "All validations pass — the overdue warning clears automatically"
     }
   ],
