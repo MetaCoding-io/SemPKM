@@ -419,6 +419,7 @@ async function recordScene(
     trimStartSec = Math.max(0, (nowMs - recordStartMs) / 1000 - 0.25);
     trimmedOriginMs = recordStartMs + trimStartSec * 1000;
 
+    await page.mouse.move(720, 450);
     await actionFn(page, { capturePoster, cue });
 
     if (!posterCaptured) {

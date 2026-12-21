@@ -5,19 +5,19 @@
       "text": "Start messy on Spatial Canvas — click Draft to plant a mind-map root"
     },
     {
-      "t": 2.81,
+      "t": 2.69,
       "text": "Press Tab to branch child ideas and Enter for siblings — pure keyboard outliner flow"
     },
     {
-      "t": 8.73,
+      "t": 8.53,
       "text": "Click Tidy to snap the messy mind-map onto a clean 24 px horizontal hierarchy"
     },
     {
-      "t": 11.91,
+      "t": 11.79,
       "text": "Drop a yellow Sticky note and a Diamond decision shape beside the tree"
     },
     {
-      "t": 17.55,
+      "t": 18.34,
       "text": "Connect rough ideas with an untyped Annotation Arrow — zero RDF triples written yet"
     }
   ],
@@ -27,11 +27,11 @@
       "text": "Pull real RDF objects onto the board — existing graph relationships auto-hydrate"
     },
     {
-      "t": 1.61,
+      "t": 1.65,
       "text": "Click Expand by Relation to pull specific 1-hop neighbors without flooding the canvas"
     },
     {
-      "t": 7.47,
+      "t": 7.25,
       "text": "Zoom in and press F to flip any RDF card — live SHACL properties & canvas-only Margin Notes"
     }
   ],
@@ -41,15 +41,15 @@
       "text": "Toggle Structure Lens to detect spatial stacks — zero RDF written until you accept"
     },
     {
-      "t": 5.03,
+      "t": 5.51,
       "text": "Confirm a Tentative Border Candidate on a Drop-to-Assert frame to write its RDF property"
     },
     {
-      "t": 7.08,
+      "t": 7.62,
       "text": "Click ↑ Promote to turn a rough draft into a permanent typed RDF card in place"
     },
     {
-      "t": 11.18,
+      "t": 14.74,
       "text": "Upgrade an untyped Annotation Arrow into an asserted RDF relationship in one click"
     }
   ],
@@ -59,15 +59,15 @@
       "text": "Toggle the By Status Lens — cards color-code from live graph data with an Auto-Legend"
     },
     {
-      "t": 5.38,
+      "t": 5.48,
       "text": "Reflow any Smart Frame into a live Kanban layout grouped by status"
     },
     {
-      "t": 8.92,
+      "t": 9.03,
       "text": "Embed a cap-free htmx Graph Stats Live Block right beside your Kanban frame"
     },
     {
-      "t": 18.09,
+      "t": 18.54,
       "text": "Switch across Macro, Clusters, and Micro semantic zoom — then pan diagonally via the Minimap"
     }
   ],
@@ -77,15 +77,15 @@
       "text": "Capture a named Snapshot before design review — one-click reversible at any time"
     },
     {
-      "t": 6.84,
+      "t": 6.87,
       "text": "Toggle the opt-in Ink layer to mark up key review items with Highlighter & Pen"
     },
     {
-      "t": 10.21,
+      "t": 10.58,
       "text": "Add a review action card and toggle Highlight Since Last Visit to spot every change"
     },
     {
-      "t": 14.97,
+      "t": 15.75,
       "text": "Open the Operation-Log Timeline scrubber to watch future cards and ink dim & restore"
     }
   ],
@@ -95,15 +95,15 @@
       "text": "Click any card’s Trail Badge to launch the interactive Narrative Presentation Player"
     },
     {
-      "t": 2.46,
+      "t": 2.83,
       "text": "Step through stops with arrow keys or jump into a branching deep-dive trail"
     },
     {
-      "t": 8.61,
+      "t": 9.48,
       "text": "Linearize the Architecture Sign-Off trail into structured Markdown with [[wikilinks]]"
     },
     {
-      "t": 15.38,
+      "t": 17.64,
       "text": "Export anywhere — standalone SVG, 2x PNG, or lossless Obsidian JSON Canvas (.canvas)"
     }
   ]

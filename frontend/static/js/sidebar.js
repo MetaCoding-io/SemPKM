@@ -65,7 +65,7 @@
       _hoverOpenTimer = setTimeout(function() {
         _hoverOpenTimer = null;
         _setHoverExpanded(true);
-      }, prefersReduced ? 40 : 120);
+      }, prefersReduced ? 80 : 260);
     });
 
     sidebar.addEventListener('mouseleave', function() {

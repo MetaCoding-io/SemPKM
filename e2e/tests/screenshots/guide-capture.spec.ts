@@ -49,6 +49,7 @@ async function expandNavTree(page: import('@playwright/test').Page) {
   const count = await sections.count();
   for (let i = 0; i < count; i++) {
     const section = sections.nth(i);
+    if (!(await section.isVisible())) continue;
     await section.click();
     await page.waitForTimeout(600);
   }
