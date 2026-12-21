@@ -637,9 +637,83 @@
         });
       }
     });
+
+    // 4f. Top-edge HTMX latency indicator (#sempkm-top-progress)
+    var _progressInflight = 0;
+    var _progressDelayTimer = null;
+    var _progressDoneTimer = null;
+
+    function _getProgressBar() {
+      if (typeof document === 'undefined' || !document.body || !document.createElement) return null;
+      var bar = document.getElementById('sempkm-top-progress');
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'sempkm-top-progress';
+        bar.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(bar);
+      }
+      return bar;
+    }
+
+    function _finishProgress() {
+      _progressInflight = Math.max(0, _progressInflight - 1);
+      if (_progressInflight > 0) return;
+      if (_progressDelayTimer) {
+        clearTimeout(_progressDelayTimer);
+        _progressDelayTimer = null;
+      }
+      var bar = (typeof document !== 'undefined' && document.getElementById)
+        ? document.getElementById('sempkm-top-progress')
+        : null;
+      if (bar && bar.classList && bar.classList.contains('is-active')) {
+        bar.classList.remove('is-active');
+        bar.classList.add('is-done');
+        if (_progressDoneTimer) clearTimeout(_progressDoneTimer);
+        _progressDoneTimer = setTimeout(function () {
+          bar.classList.remove('is-done');
+        }, 220);
+      }
+    }
+
+    document.addEventListener('htmx:beforeRequest', function () {
+      _progressInflight++;
+      if (_progressDelayTimer || _progressInflight > 1) return;
+      if (_progressDoneTimer) {
+        clearTimeout(_progressDoneTimer);
+        _progressDoneTimer = null;
+      }
+      _progressDelayTimer = setTimeout(function () {
+        _progressDelayTimer = null;
+        if (_progressInflight <= 0) return;
+        var bar = _getProgressBar();
+        if (bar && bar.classList) {
+          bar.classList.remove('is-done');
+          bar.classList.add('is-active');
+        }
+      }, 120);
+    });
+
+    document.addEventListener('htmx:afterSettle', _finishProgress);
+    document.addEventListener('htmx:responseError', _finishProgress);
+    document.addEventListener('htmx:sendError', _finishProgress);
   }
 
   _bindGlobalHtmxListeners();
+
+  // Render any declarative <i data-lucide="..."> icons inside #app-content on initial load
+  if (typeof document !== 'undefined') {
+    var _initLucideContent = function () {
+      if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+        var root = document.getElementById('app-content') || document.body;
+        if (root) lucide.createIcons({ root: root });
+      }
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', _initLucideContent);
+    } else {
+      _initLucideContent();
+    }
+  }
 
   // Public exports
   window.SemPKM.showToast = showToast;

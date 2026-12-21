@@ -55,10 +55,34 @@
                     {% elif loop.first %}
                     <a href="#" class="table-row-link"
                        data-action="open-tab" data-iri="{{ row.s }}" data-label="{{ labels.get(row.s, row[col]) }}">
-                        {{ row[col] or labels.get(row.s, row.s) }}
+                        {{ row[col] or labels.get(row.s, row[col] or row.s) }}
                     </a>
                     {% else %}
-                    {{ row[col] }}
+                    {% set cell_val = row[col] %}
+                    {% set _type_icons = type_icons | default({}) %}
+                    {% set _cell_dates = cell_dates | default({}) %}
+                    {% set is_iri = cell_val is string and (cell_val.startswith('http://') or cell_val.startswith('https://') or cell_val.startswith('urn:')) %}
+                    {% if is_iri and (cell_val in _type_icons or col in ('type', 'rdf_type')) %}
+                    {% set icon_meta = _type_icons.get(cell_val) %}
+                    {% set raw_resolved = labels.get(cell_val, '') %}
+                    {% if raw_resolved and raw_resolved != cell_val %}
+                      {% set type_display = raw_resolved %}
+                    {% else %}
+                      {% set type_display = cell_val.split('#')[-1].split('/')[-1].split(':')[-1] %}
+                    {% endif %}
+                    <span class="table-type-pill" title="{{ cell_val }}"{% if icon_meta and icon_meta.color %} style="--type-color: {{ icon_meta.color }}"{% endif %}>
+                        {% if icon_meta and icon_meta.icon %}<i data-lucide="{{ icon_meta.icon }}"></i>{% endif %}
+                        <span>{{ type_display }}</span>
+                    </span>
+                    {% elif cell_val in _cell_dates %}
+                    <time class="table-date" datetime="{{ cell_val }}" title="{{ cell_val }}">{{ _cell_dates[cell_val] }}</time>
+                    {% elif is_iri and labels.get(cell_val) and labels.get(cell_val) != cell_val %}
+                    <a href="#" class="table-ref-pill" data-action="open-tab" data-iri="{{ cell_val }}" data-label="{{ labels.get(cell_val) }}" title="{{ cell_val }}">
+                        {{ labels.get(cell_val) }}
+                    </a>
+                    {% else %}
+                    {{ cell_val }}
+                    {% endif %}
                     {% endif %}
                 </td>
                 {% endfor %}
@@ -84,6 +108,10 @@
 {% include "browser/pagination.html" %}
 
 <script>
+    if (typeof lucide !== 'undefined' && typeof lucide.createIcons === 'function') {
+        var tableRoot = document.currentScript && document.currentScript.parentElement;
+        if (tableRoot) lucide.createIcons({ root: tableRoot });
+    }
     // Apply column preferences on table load
     if (typeof ColumnPrefs !== 'undefined') {
         ColumnPrefs.applyColumnPrefs('{{ type_iri }}');

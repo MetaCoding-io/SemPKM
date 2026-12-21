@@ -229,7 +229,7 @@
     splitInstance = _createPaneSplitter(['#nav-pane', '#editor-pane', '#right-pane'], {
       sizes: lastFullSizes || defaultSizes,
       minSize: [180, 300, 200],
-      gutterSize: 5,
+      gutterSize: 1,
       onDragEnd: function (sizes) {
         if (Object.keys(hiddenPanes).length === 0) {
           lastFullSizes = sizes.slice();
@@ -970,7 +970,7 @@
     splitInstance = _createPaneSplitter(ids, {
       sizes: sizes,
       minSize: minSizes,
-      gutterSize: 5,
+      gutterSize: 1,
       onDragEnd: function (s) {
         if (Object.keys(hiddenPanes).length === 0) {
           lastFullSizes = s.slice();
@@ -2937,6 +2937,31 @@
           title: 'Run Yearly Review',
           section: 'Workflows',
           handler: function () { _launchReviewWorkflow('Yearly Review'); }
+        },
+        // --- Appearance & Interface Style ---
+        {
+          id: 'style-studio',
+          title: 'Style: Precision Studio',
+          section: 'Appearance',
+          handler: function () {
+            if (typeof window.SemPKM.setAesthetic === 'function') window.SemPKM.setAesthetic('studio');
+          }
+        },
+        {
+          id: 'style-ide',
+          title: 'Style: High-Craft IDE',
+          section: 'Appearance',
+          handler: function () {
+            if (typeof window.SemPKM.setAesthetic === 'function') window.SemPKM.setAesthetic('ide');
+          }
+        },
+        {
+          id: 'style-editorial',
+          title: 'Style: Editorial Garden',
+          section: 'Appearance',
+          handler: function () {
+            if (typeof window.SemPKM.setAesthetic === 'function') window.SemPKM.setAesthetic('editorial');
+          }
         }
       ];
 

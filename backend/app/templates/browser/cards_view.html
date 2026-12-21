@@ -36,8 +36,8 @@
                 <span class="card-type-chip-spacer"></span>
                 {% endif %}
                 <div class="card-front-actions">
-                    <button type="button" class="card-btn card-btn-focus" data-action="focus-card" title="Focus card" aria-label="Focus card">&#x26F6;</button>
-                    <button type="button" class="card-btn card-btn-flip" data-action="flip-card" title="Flip card" aria-label="Flip card">&#x21BB;</button>
+                    <button type="button" class="card-btn card-btn-focus" data-action="focus-card" title="Focus card" aria-label="Focus card"><i data-lucide="maximize-2"></i></button>
+                    <button type="button" class="card-btn card-btn-flip" data-action="flip-card" title="Flip card" aria-label="Flip card"><i data-lucide="rotate-cw"></i></button>
                 </div>
             </div>
             <div class="card-title" role="button" tabindex="0"
@@ -69,7 +69,7 @@
         <div class="flip-card-back">
             <div class="card-back-header">
                 <span class="card-back-title">{{ card.label }}</span>
-                <button type="button" class="card-btn card-btn-flip" data-action="flip-card" title="Flip card" aria-label="Flip card">&#x21BB;</button>
+                <button type="button" class="card-btn card-btn-flip" data-action="flip-card" title="Flip card" aria-label="Flip card"><i data-lucide="rotate-cw"></i></button>
             </div>
             <div class="card-properties">
                 {% for prop in card.properties %}

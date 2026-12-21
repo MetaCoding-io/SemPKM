@@ -10,18 +10,10 @@
 #}
 <div class="explorer-config-selector">
     <select class="explorer-config-select explorer-config-selector-dropdown explorer-config-dropdown"
+            aria-label="Explorer arrangement preset"
             data-change-action="config-selector">
         <option value="">— Select Config —</option>
     </select>
-    <input class="explorer-config-name-input explorer-config-name"
-           type="text" placeholder="Config name…" maxlength="100">
-    <button class="explorer-config-btn primary explorer-config-save-btn"
-            title="Save current config"
-            data-action="config-save">Save</button>
-    <button class="explorer-config-btn explorer-config-delete-btn"
-            title="Delete selected config"
-            disabled
-            data-action="config-delete">Del</button>
 </div>
 
 <div class="explorer-config-summary"
@@ -57,6 +49,17 @@
                 aria-label="Toggle sort order"
                 data-action="config-toggle-sort"
                 data-order="asc">&#9650;</button>
+    </div>
+    <div class="explorer-config-save-row">
+        <input class="explorer-config-name-input explorer-config-name"
+               type="text" placeholder="Save preset as…" maxlength="100">
+        <button class="explorer-config-btn primary explorer-config-save-btn"
+                title="Save current config"
+                data-action="config-save">Save</button>
+        <button class="explorer-config-btn explorer-config-delete-btn"
+                title="Delete selected config"
+                disabled
+                data-action="config-delete">Del</button>
     </div>
     <div class="explorer-config-actions">
         <button class="explorer-config-btn primary"

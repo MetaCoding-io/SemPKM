@@ -96,7 +96,7 @@ test.describe('Spatial Canvas v2: AI Convo, Live Blocks, Portals, Interop & RDF 
     // 2. Also create a second AI Convo Note via `/` slash palette `/convo`
     const vpBox = await ownerPage.locator('.spatial-canvas-viewport').boundingBox();
     expect(vpBox).not.toBeNull();
-    await ownerPage.mouse.click(vpBox!.x + 30, vpBox!.y + vpBox!.height - 30);
+    await ownerPage.mouse.click(vpBox!.x + 120, vpBox!.y + 80);
     await ownerPage.keyboard.press('/');
 
     const slashPalette = ownerPage.locator('.spatial-slash-palette');
@@ -106,15 +106,21 @@ test.describe('Spatial Canvas v2: AI Convo, Live Blocks, Portals, Interop & RDF 
     await expect(slashPalette).toHaveCount(0);
     expect(await ownerPage.locator('.spatial-node-ai-convo').count()).toBe(2);
 
+    // Frame board so both cards are cleanly inside the viewport above the bottom HUD
+    await ownerPage.evaluate(() => { (window as any).SemPKMCanvas?.resetView?.(); });
+    await ownerPage.waitForTimeout(300);
+
     // Remove the second AI Convo card so we operate on a single focused card
     await ownerPage.locator('.spatial-node-ai-convo .spatial-node-delete').last().click();
     expect(await ownerPage.locator('.spatial-node-ai-convo').count()).toBe(1);
 
-    // Hide minimap so bottom-right card controls are never occluded on 1280×720 viewports
+    // Hide minimap and frame board so bottom-right card controls are never occluded on 1280×720 viewports
     const minimapToggle = ownerPage.locator('[data-role="canvas-minimap-toggle"]');
     if ((await minimapToggle.getAttribute('aria-pressed')) === 'true') {
       await minimapToggle.click();
     }
+    await ownerPage.evaluate(() => { (window as any).SemPKMCanvas?.resetView?.(); });
+    await ownerPage.waitForTimeout(300);
 
     const convoCard = ownerPage.locator('.spatial-node-ai-convo').first();
     const convoId = await convoCard.getAttribute('data-node-id');

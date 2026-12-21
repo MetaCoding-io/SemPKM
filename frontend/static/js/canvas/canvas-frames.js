@@ -164,7 +164,10 @@
     if (!frame) return '';
     if (frame.mode === 'push' && frame.assertConfig) {
       var cfg = frame.assertConfig;
-      var propLabel = cfg.propertyLabel || cfg.property || '';
+      var rawProp = cfg.propertyLabel || shortPredicateLabel(cfg.property) || '';
+      var propLabel = cfg.propertyLabel
+        ? rawProp
+        : rawProp.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').trim();
       if (propLabel && cfg.value !== undefined && cfg.value !== '') {
         return 'Assert ' + propLabel + ' \u2192 "' + cfg.value + '"';
       }
@@ -1366,11 +1369,21 @@
       : { left: 160, bottom: 80, top: 48, right: 240 };
     var vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
     var vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 720;
-    var left = Math.max(12, Math.min(vw - 340, rect.left || 160));
-    var top = Math.max(12, Math.min(vh - 460, (rect.bottom || 80) + 6));
+    var left = Math.max(12, Math.min(vw - 340, Math.round(rect.left || 160)));
     popover.style.position = 'fixed';
     popover.style.left = left + 'px';
-    popover.style.top = top + 'px';
+    if (rect.top > vh * 0.62) {
+      var bottomOffset = Math.max(12, Math.round(vh - rect.top + 10));
+      popover.style.top = 'auto';
+      popover.style.bottom = bottomOffset + 'px';
+      popover.style.maxHeight = Math.max(240, Math.round(rect.top - 22)) + 'px';
+    } else {
+      var estH = 380;
+      var top = Math.max(12, Math.min(vh - estH - 12, Math.round((rect.bottom || 80) + 6)));
+      popover.style.bottom = 'auto';
+      popover.style.top = top + 'px';
+      popover.style.maxHeight = Math.max(240, Math.round(vh - top - 16)) + 'px';
+    }
   }
 
   function getDefaultFrameCoords(state) {

@@ -5,15 +5,15 @@
       "text": "Press Alt+D from Workspace Home to open today’s Daily Note"
     },
     {
-      "t": 8.29,
+      "t": 6.02,
       "text": "Press Alt+N anywhere to open Quick Capture right over your workspace"
     },
     {
-      "t": 11.51,
+      "t": 10.55,
       "text": "Type a title and Markdown body with [[wikilinks]] that sync as RDF edges"
     },
     {
-      "t": 19.37,
+      "t": 19.01,
       "text": "Click Create & Open — saved immediately and opened with live wikilink chips"
     }
   ],
@@ -23,15 +23,15 @@
       "text": "Press Alt+K and launch Create new object from the Command Palette"
     },
     {
-      "t": 3.35,
+      "t": 3.87,
       "text": "Choose Event from the Type Picker — generated automatically from your Mental Models"
     },
     {
-      "t": 6.09,
+      "t": 8.81,
       "text": "Fill Title, Description, and Start Date — typed xsd:dateTime and validation built in"
     },
     {
-      "t": 11.55,
+      "t": 14.43,
       "text": "Scroll to Create Event and save — stored as a typed bpkm:Event in the graph"
     }
   ],
@@ -41,19 +41,19 @@
       "text": "Click Edit Properties to open the slide-over SHACL Properties sheet"
     },
     {
-      "t": 1.9,
+      "t": 1.91,
       "text": "Link \"About Concepts\" to Event Sourcing via type-filtered autocomplete"
     },
     {
-      "t": 6.17,
+      "t": 7.23,
       "text": "Link \"Related Project\" to SemPKM Development"
     },
     {
-      "t": 10.19,
+      "t": 11.27,
       "text": "Click Save — the right-pane Relations panel updates immediately"
     },
     {
-      "t": 16.59,
+      "t": 17.44,
       "text": "Click Event Sourcing in Relations to jump straight across the graph"
     }
   ],
@@ -63,15 +63,15 @@
       "text": "Click Table View under VIEWS to scan tasks as structured rows"
     },
     {
-      "t": 3.97,
+      "t": 10.14,
       "text": "Switch to Kanban View — the exact same tasks in drag-and-drop columns"
     },
     {
-      "t": 7.67,
+      "t": 17.42,
       "text": "Open Calendar View — events and due dates synced live in dark mode"
     },
     {
-      "t": 10.54,
+      "t": 24.45,
       "text": "Open Graph View — crisp halo labels, Explorer colors, and Force-Directed layout"
     }
   ],
@@ -103,11 +103,11 @@
       "text": "Click History on any object to inspect its chronological change timeline"
     },
     {
-      "t": 2.3,
+      "t": 9.97,
       "text": "Every property and body diff is attributed and reversible with one-click Restore"
     },
     {
-      "t": 7.11,
+      "t": 14.84,
       "text": "Or open the global Event Log to audit and diff every change across the graph"
     }
   ],
@@ -117,11 +117,11 @@
       "text": "Press Alt+K and launch Import Paper (DOI / arXiv / PDF)"
     },
     {
-      "t": 4,
+      "t": 4.99,
       "text": "Drop a PDF (or paste a DOI / arXiv ID) — SemPKM extracts metadata and full text"
     },
     {
-      "t": 11.02,
+      "t": 13.39,
       "text": "Click Import Paper — saved as a typed res:Paper with its PDF attached"
     }
   ],
@@ -131,23 +131,23 @@
       "text": "Click Paper Reader to open the paper alongside structured Claim & Evidence extraction"
     },
     {
-      "t": 2.14,
+      "t": 2.77,
       "text": "Toggle PDF to read the original embedded paper right inside your workspace"
     },
     {
-      "t": 6.51,
+      "t": 7.16,
       "text": "On Extract Claim, write the claim statement, set confidence, and attach a supporting quote"
     },
     {
-      "t": 18.59,
+      "t": 19.47,
       "text": "Click Extract Claim — creates a typed Claim and linked Supporting Evidence in one step"
     },
     {
-      "t": 21.99,
+      "t": 22.92,
       "text": "Switch to Add Evidence to log Refuting Evidence with polarity and section citation"
     },
     {
-      "t": 31.24,
+      "t": 35.29,
       "text": "Or open Annotations to promote synced Hypothes.is web highlights in one click"
     }
   ],
@@ -157,7 +157,7 @@
       "text": "Evidence Map organizes Papers → Claims → Support (emerald) vs Refute (crimson)"
     },
     {
-      "t": 3.77,
+      "t": 3.96,
       "text": "Zoom in on Cepeda (2008) to inspect supporting and refuting evidence side-by-side"
     }
   ],
@@ -167,15 +167,15 @@
       "text": "Arrange papers, claims, and evidence on Spatial Canvas 2.1 with live RDF edges"
     },
     {
-      "t": 3.55,
+      "t": 3.79,
       "text": "Drop a 1-click yellow Sticky Note to capture a synthesis insight before promoting to RDF"
     },
     {
-      "t": 12.76,
+      "t": 14.2,
       "text": "Open the grouped Embed picker — Generic Views plus collapsible per-model folders"
     },
     {
-      "t": 15.19,
+      "t": 16.78,
       "text": "Switch Macro / Micro / Meso semantic zoom — cards adapt from overview pills to full prose"
     }
   ],
@@ -185,7 +185,7 @@
       "text": "Query every contested claim alongside its source Paper and refuting Evidence"
     },
     {
-      "t": 4.04,
+      "t": 4.11,
       "text": "Click Run — results arrive as clickable Claim, Paper, and Evidence chips"
     }
   ],
@@ -205,11 +205,11 @@
       "text": "Browse Admin -> Mental Models -> Available Models to inspect bundled kits before install"
     },
     {
-      "t": 2.64,
+      "t": 2.71,
       "text": "Click Details on Semantic Agents to inspect all 8 PROV-O types, shapes, views, and docs"
     },
     {
-      "t": 6.26,
+      "t": 7.95,
       "text": "Open Documentation to review governance invariants, then click Install Model"
     }
   ],
@@ -219,7 +219,7 @@
       "text": "Task Triage Assistant is a persistent PROV-O agents:Agent with act-reversible autonomy"
     },
     {
-      "t": 3.79,
+      "t": 4.03,
       "text": "Follow the linked BehaviorSpec relation to inspect its versioned Behavior Tree and shadow status"
     }
   ],
@@ -229,7 +229,7 @@
       "text": "Shadow Before Effect — run a Shadow Pass first to preview human-readable proposals with zero graph mutation"
     },
     {
-      "t": 4.1,
+      "t": 7.76,
       "text": "Run Live — reversible tagging executes immediately while uncertain facts land in quarantine"
     }
   ],
@@ -239,11 +239,11 @@
       "text": "High-impact edits pause in Durable Approvals bound to a canonical payload and graph hash"
     },
     {
-      "t": 5.02,
+      "t": 5.11,
       "text": "Reversible autonomous effects stay 1-click undoable via EventStore compensation"
     },
     {
-      "t": 9.08,
+      "t": 9.15,
       "text": "Global Pause and Kill Switch halts all active agent runs immediately — and releases cleanly"
     }
   ],
@@ -253,7 +253,7 @@
       "text": "Every agent mutation lands in the immutable Event Log with PROV-O delegation badges"
     },
     {
-      "t": 2.59,
+      "t": 2.61,
       "text": "Click Diff to inspect Agent, On behalf of, Plan provenance, and the exact triple diff"
     },
     {

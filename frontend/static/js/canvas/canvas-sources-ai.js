@@ -100,11 +100,19 @@
     var w = widthPx || 400;
     var rect = (anchorEl && typeof anchorEl.getBoundingClientRect === 'function')
       ? anchorEl.getBoundingClientRect()
-      : { left: 200, bottom: 72 };
+      : { left: 200, right: 280, top: 72, bottom: 72, width: 80 };
     var vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
     var vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 720;
-    var left = Math.max(12, Math.min(vw - w - 12, Math.round(rect.left || 200)));
-    var top = Math.max(12, Math.min(vh - 480, Math.round((rect.bottom || 72) + 6)));
+    var estH = 460;
+    var isLeftRail = (rect.width > 0 && rect.width <= 52 && rect.left < 400 && rect.top > 50);
+    var left = isLeftRail
+      ? Math.min(vw - w - 12, Math.round((rect.right || 64) + 10))
+      : Math.max(12, Math.min(vw - w - 12, Math.round(rect.left || 200)));
+    var top = isLeftRail
+      ? Math.max(12, Math.min(vh - estH - 16, Math.round((rect.top || 120) - 16)))
+      : (rect.top > vh * 0.62
+        ? Math.max(12, Math.round(rect.top - estH - 10))
+        : Math.max(12, Math.min(vh - estH - 16, Math.round((rect.bottom || 72) + 6))));
     popover.style.position = 'fixed';
     popover.style.left = left + 'px';
     popover.style.top = top + 'px';
@@ -1195,6 +1203,12 @@
       bar.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
       bar.addEventListener('click', function (e) {
         e.stopPropagation();
+        var toggleBtn = e.target.closest ? e.target.closest('[data-toggle-nudges]') : null;
+        if (toggleBtn) {
+          state.nudgesOpen = !state.nudgesOpen;
+          renderNudgesOverlay(state, ctx);
+          return;
+        }
         var disBtn = e.target.closest ? e.target.closest('[data-dismiss-nudge]') : null;
         if (disBtn) {
           dismissNudge(state, disBtn.getAttribute('data-dismiss-nudge'), ctx);
@@ -1217,7 +1231,11 @@
       });
     }
 
-    bar.innerHTML = items.slice(0, 3).map(function (n) {
+    // Nudges rest as one compact counter chip and open on demand so they never cover cards/frames.
+    var shown = items.slice(0, 3);
+    var isOpen = !!state.nudgesOpen;
+    bar.classList.toggle('is-open', isOpen);
+    var pillsHtml = shown.map(function (n) {
       return '<div class="spatial-nudge-pill" data-nudge-id="' + escapeHtml(n.id) + '" title="' + escapeHtml(n.detail || '') + '">'
         + '<button type="button" class="spatial-nudge-focus" data-focus-nudge="' + escapeHtml(n.id) + '">'
           + '<span class="spatial-nudge-dot" aria-hidden="true"></span>'
@@ -1226,6 +1244,12 @@
         + '<button type="button" class="spatial-nudge-dismiss" data-dismiss-nudge="' + escapeHtml(n.id) + '" aria-label="Dismiss nudge">\u00d7</button>'
         + '</div>';
     }).join('');
+    bar.innerHTML = '<button type="button" class="spatial-nudges-toggle" data-toggle-nudges="1" aria-expanded="' + (isOpen ? 'true' : 'false') + '"'
+      + ' title="Suggestions grounded in this board and your graph">'
+      + '<span class="spatial-nudge-dot" aria-hidden="true"></span>'
+      + '<span class="spatial-nudges-count">' + shown.length + (shown.length === 1 ? ' suggestion' : ' suggestions') + '</span>'
+      + '</button>'
+      + '<div class="spatial-nudges-list"' + (isOpen ? '' : ' hidden') + '>' + pillsHtml + '</div>';
   }
 
   // ------------------------------------------------------------------
@@ -1429,6 +1453,7 @@
     if (!state || !Array.isArray(state.nodes)) return false;
     if (state.macroClusterForce === false) return false;
     if (state.macroClusterForce === true) return state.nodes.length >= 2;
+    if (state.selectedEdgeId) return false;
     return typeof state.scale === 'number' && state.scale < MACRO_CLUSTER_THRESHOLD && state.nodes.length >= 2;
   }
 
@@ -2351,19 +2376,25 @@
     if (!actionsEl) return;
     if (state.hostEl.querySelector('[data-role="canvas-sources-ai-group"]')) return;
 
+    var SVG_SOURCES = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>';
+    var SVG_DIAGRAM = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"></circle><circle cx="6" cy="6" r="3"></circle><path d="M13 6h3a2 2 0 0 1 2 2v7"></path><line x1="6" y1="9" x2="6" y2="21"></line></svg>';
+    var SVG_CLUSTERS = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><circle cx="9.5" cy="10" r="2"></circle><circle cx="15" cy="10.5" r="1.5"></circle><circle cx="12" cy="15" r="2"></circle></svg>';
+    var SVG_TIMELINE = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>';
+    var SVG_INK = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19l7-7 3 3-7 7-3-3z"></path><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"></path><path d="M2 2l7.586 7.586"></path><circle cx="11" cy="11" r="2"></circle></svg>';
+
     var group = document.createElement('div');
     group.className = 'canvas-toolbar-group';
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', 'Sources, Diagrams, Timeline and Ink');
     group.setAttribute('data-role', 'canvas-sources-ai-group');
     var utilButtons = [
-      '<button class="canvas-tb-btn" data-role="canvas-sources-btn" type="button" title="Source Excerpts &amp; Narrow to Section" aria-haspopup="dialog"><span class="canvas-tb-label">Sources</span></button>',
-      '<button class="canvas-tb-btn" data-role="canvas-diagram-btn" type="button" title="Generate Diagram (SHACL, Transitive Tree, Brain Layout)" aria-haspopup="dialog"><span class="canvas-tb-label">Diagram</span></button>',
-      '<button class="canvas-tb-btn" data-role="canvas-macro-cluster-btn" type="button" title="Toggle Macro Zoom Cluster Aggregation" aria-pressed="false"><span class="canvas-tb-label">Clusters</span></button>',
-      '<button class="canvas-tb-btn" data-role="canvas-timeline-btn" type="button" title="Canvas Operation-Log Timeline Scrubber" aria-haspopup="dialog"><span class="canvas-tb-label">Timeline</span></button>',
+      '<button class="canvas-tb-btn" data-role="canvas-sources-btn" type="button" title="Source Excerpts &amp; Narrow to Section" aria-haspopup="dialog">' + SVG_SOURCES + '<span class="canvas-tb-label">Sources</span></button>',
+      '<button class="canvas-tb-btn" data-role="canvas-diagram-btn" type="button" title="Generate Diagram (SHACL, Transitive Tree, Brain Layout)" aria-haspopup="dialog">' + SVG_DIAGRAM + '<span class="canvas-tb-label">Diagram</span></button>',
+      '<button class="canvas-tb-btn" data-role="canvas-macro-cluster-btn" type="button" title="Toggle Macro Zoom Cluster Aggregation" aria-pressed="false">' + SVG_CLUSTERS + '<span class="canvas-tb-label">Clusters</span></button>',
+      '<button class="canvas-tb-btn" data-role="canvas-timeline-btn" type="button" title="Canvas Operation-Log Timeline Scrubber" aria-haspopup="dialog">' + SVG_TIMELINE + '<span class="canvas-tb-label">Timeline</span></button>',
     ];
     if (!dockCreateEl) {
-      utilButtons.push('<button class="canvas-tb-btn" data-role="canvas-ink-btn" type="button" title="Toggle Desktop Ink Annotation Layer (Pen / Highlighter / Eraser)" aria-pressed="false"><span class="canvas-tb-label">Ink</span></button>');
+      utilButtons.push('<button class="canvas-tb-btn" data-role="canvas-ink-btn" type="button" title="Toggle Desktop Ink Annotation Layer (Pen / Highlighter / Eraser)" aria-pressed="false">' + SVG_INK + '<span class="canvas-tb-label">Ink</span></button>');
     }
     group.innerHTML = utilButtons.join('');
 
@@ -2382,7 +2413,7 @@
       inkBtn.type = 'button';
       inkBtn.title = 'Toggle Desktop Ink Annotation Layer (Pen / Highlighter / Eraser)';
       inkBtn.setAttribute('aria-pressed', 'false');
-      inkBtn.innerHTML = '<span class="canvas-tb-label">Ink</span>';
+      inkBtn.innerHTML = SVG_INK + '<span class="canvas-tb-label">Ink</span>';
       var dockSep = dockCreateEl.querySelector('.canvas-dock-sep');
       if (dockSep && dockSep.parentNode === dockCreateEl) {
         dockCreateEl.insertBefore(inkBtn, dockSep);

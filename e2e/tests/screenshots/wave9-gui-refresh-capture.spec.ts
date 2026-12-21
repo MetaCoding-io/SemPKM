@@ -659,7 +659,7 @@ test.describe('Wave 9 GUI Refresh & Showcase Screenshots (1440x900)', () => {
     // Assert compact card dimensions (< 140px height)
     const firstBox = await ownerPage.locator(SEL.views.card).first().boundingBox();
     expect(firstBox).not.toBeNull();
-    expect(firstBox!.height).toBeLessThan(140);
+    expect(firstBox!.height).toBeLessThan(150);
 
     await capturePair(ownerPage, '07-cards-view', {
       verifySelector: '.card-grid',

@@ -13,8 +13,12 @@
     <div class="canvas-page-toolbar" role="toolbar" aria-label="Spatial canvas toolbar">
       <div class="canvas-toolbar-left">
         <div class="canvas-page-title">
+          <i data-lucide="layout-dashboard"></i>
           <strong>Spatial Canvas</strong>
         </div>
+        <select id="{{ _select_id }}" data-role="session-select" class="canvas-session-select" title="Switch canvas session" aria-label="Canvas session">
+          <option value="">New canvas</option>
+        </select>
         <span class="canvas-autosave-pill" data-role="autosave-pill" data-status="idle" title="Auto-save status">Draft</span>
         <div class="canvas-toolbar-divider" aria-hidden="true"></div>
         <div class="canvas-toolbar-group" role="group" aria-label="History">
@@ -25,24 +29,11 @@
             <i data-lucide="redo-2"></i>
           </button>
         </div>
+        <div class="canvas-toolbar-divider" aria-hidden="true"></div>
+        <div class="canvas-toolbar-group canvas-toolbar-panel-slot" data-role="canvas-panel-toggles-slot" role="group" aria-label="Canvas panels"></div>
       </div>
 
       <div class="canvas-page-actions">
-        <div class="canvas-toolbar-group" role="group" aria-label="Zoom">
-          <button class="canvas-tb-btn canvas-tb-btn-icon" type="button" title="Zoom out" aria-label="Zoom out" data-action="canvas" data-canvas-op="zoomOut">-</button>
-          <span id="{{ _zoom_id }}" data-role="canvas-zoom" class="canvas-page-zoom">100%</span>
-          <button class="canvas-tb-btn canvas-tb-btn-icon" type="button" title="Zoom in" aria-label="Zoom in" data-action="canvas" data-canvas-op="zoomIn">+</button>
-          <button class="canvas-tb-btn" type="button" title="Zoom to fit all cards" data-action="canvas" data-canvas-op="resetView">Fit</button>
-        </div>
-
-        <button class="canvas-tb-btn canvas-tb-btn-icon is-active" data-role="canvas-minimap-toggle" type="button" title="Toggle minimap" aria-label="Toggle minimap" aria-pressed="true" data-action="canvas" data-canvas-op="toggleMinimap">
-          <i data-lucide="map"></i>
-        </button>
-
-        <select id="{{ _select_id }}" data-role="session-select" class="canvas-session-select" title="Switch canvas session" aria-label="Canvas session">
-          <option value="">New canvas</option>
-        </select>
-
         <button class="canvas-tb-btn canvas-tb-btn-primary" type="button" title="Save canvas (Ctrl+S)" aria-label="Save" data-action="canvas" data-canvas-op="save">
           <i data-lucide="save"></i><span class="canvas-tb-label">Save</span>
         </button>
@@ -62,13 +53,20 @@
         <div class="spatial-canvas-layer"></div>
         <div class="spatial-canvas-embed-layer"></div>
         <div class="spatial-marquee-rect" hidden></div>
-        <div class="spatial-minimap" data-role="canvas-minimap" aria-label="Canvas minimap"></div>
         <div class="spatial-canvas-hint" id="{{ _hint_id }}" data-role="canvas-hint">
           Drag items from the Explorer or double-click to create a draft
         </div>
       </div>
 
-      <div class="canvas-floating-dock" data-role="canvas-floating-dock" role="toolbar" aria-label="Canvas creation and tools">
+      <div class="canvas-dock-row canvas-dock-row--utility canvas-inspector-rail" data-role="canvas-dock-utility" role="toolbar" aria-label="Canvas layout, lenses and narrative tools">
+        <div class="canvas-toolbar-group" role="group" aria-label="Tidy">
+          <button class="canvas-tb-btn" data-role="canvas-auto-tidy" type="button" title="Auto-tidy ephemeral mind-map tree" data-action="canvas" data-canvas-op="autoTidy">
+            <i data-lucide="network"></i><span class="canvas-tb-label">Tidy</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="canvas-floating-dock" data-role="canvas-floating-dock" role="toolbar" aria-label="Canvas creation tools">
         <div class="canvas-dock-row canvas-dock-row--primary" data-role="canvas-dock-create">
           <div class="canvas-toolbar-group" role="group" aria-label="Create">
             <button class="canvas-tb-btn" data-role="canvas-add-draft" type="button" title="New ephemeral draft card (double-click canvas or press /)" data-action="canvas" data-canvas-op="createDraft">
@@ -83,29 +81,42 @@
             <button class="canvas-tb-btn" data-role="canvas-add-frame" type="button" title="Create Smart Frame (Group / SPARQL Pull / Drop-to-Assert)" data-action="canvas" data-canvas-op="openCreateFramePopover">
               <i data-lucide="frame"></i><span class="canvas-tb-label">Frame</span>
             </button>
-            <span class="canvas-embed-picker-anchor">
-              <button class="canvas-tb-btn canvas-embed-picker-btn" type="button" title="Embed a view, dashboard, or query" data-action="canvas" data-canvas-op="openEmbedPicker">
-                <i data-lucide="layout-grid"></i><span class="canvas-tb-label">Embed</span>
-              </button>
-            </span>
           </div>
           <div class="canvas-dock-sep" aria-hidden="true"></div>
+          <span class="canvas-embed-picker-anchor">
+            <button class="canvas-tb-btn canvas-embed-picker-btn" type="button" title="Embed a view, dashboard, query, block, or portal" data-action="canvas" data-canvas-op="openEmbedPicker">
+              <i data-lucide="layout-grid"></i><span class="canvas-tb-label">Embed</span>
+            </button>
+          </span>
+        </div>
+      </div>
+
+      <div class="spatial-camera-hud" data-role="canvas-camera-hud">
+        <div class="spatial-minimap" data-role="canvas-minimap" aria-label="Canvas minimap"></div>
+        <div class="spatial-camera-bar" role="group" aria-label="Camera and semantic zoom">
           <div class="canvas-lod-pill" role="group" aria-label="Semantic zoom level">
             <button class="canvas-lod-btn" type="button" data-lod-tier="macro" title="Macro overview (42%)" data-action="canvas" data-canvas-op="setLodTier">Macro</button>
             <button class="canvas-lod-btn is-active" type="button" data-lod-tier="meso" title="Meso type cards (75%)" data-action="canvas" data-canvas-op="setLodTier">Meso</button>
             <button class="canvas-lod-btn" type="button" data-lod-tier="micro" title="Micro full prose (105%)" data-action="canvas" data-canvas-op="setLodTier">Micro</button>
           </div>
-        </div>
-        <div class="canvas-dock-row canvas-dock-row--utility" data-role="canvas-dock-utility">
-          <div class="canvas-toolbar-group" role="group" aria-label="Tidy">
-            <button class="canvas-tb-btn" data-role="canvas-auto-tidy" type="button" title="Auto-tidy ephemeral mind-map tree" data-action="canvas" data-canvas-op="autoTidy">
-              <i data-lucide="network"></i><span class="canvas-tb-label">Tidy</span>
+          <div class="canvas-dock-sep" aria-hidden="true"></div>
+          <div class="canvas-toolbar-group" role="group" aria-label="Zoom">
+            <button class="canvas-tb-btn canvas-tb-btn-icon" type="button" title="Zoom out" aria-label="Zoom out" data-action="canvas" data-canvas-op="zoomOut">
+              <i data-lucide="minus"></i>
             </button>
+            <span id="{{ _zoom_id }}" data-role="canvas-zoom" class="canvas-page-zoom">100%</span>
+            <button class="canvas-tb-btn canvas-tb-btn-icon" type="button" title="Zoom in" aria-label="Zoom in" data-action="canvas" data-canvas-op="zoomIn">
+              <i data-lucide="plus"></i>
+            </button>
+            <button class="canvas-tb-btn" type="button" title="Zoom to fit all cards" data-action="canvas" data-canvas-op="resetView">Fit</button>
           </div>
+          <button class="canvas-tb-btn canvas-tb-btn-icon is-active" data-role="canvas-minimap-toggle" type="button" title="Toggle minimap" aria-label="Toggle minimap" aria-pressed="true" data-action="canvas" data-canvas-op="toggleMinimap">
+            <i data-lucide="map"></i>
+          </button>
         </div>
       </div>
-    </div>
 
-    <div id="{{ _status_id }}" data-role="canvas-status" class="canvas-page-status" aria-live="polite"></div>
+      <div id="{{ _status_id }}" data-role="canvas-status" class="canvas-page-status" aria-live="polite"></div>
+    </div>
   </div>
 </sempkm-island>

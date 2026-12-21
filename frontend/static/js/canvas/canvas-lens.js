@@ -145,11 +145,19 @@
     var w = widthPx || 360;
     var rect = (anchorEl && typeof anchorEl.getBoundingClientRect === 'function')
       ? anchorEl.getBoundingClientRect()
-      : { left: 200, right: 560, bottom: 72 };
+      : { left: 200, right: 560, top: 72, bottom: 72, width: 80 };
     var vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
     var vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 720;
-    var left = Math.max(12, Math.min(vw - w - 12, Math.round(rect.left || 200)));
-    var top = Math.max(12, Math.min(vh - 460, Math.round((rect.bottom || 72) + 6)));
+    var estH = 440;
+    var isLeftRail = (rect.width > 0 && rect.width <= 52 && rect.left < 400 && rect.top > 50);
+    var left = isLeftRail
+      ? Math.min(vw - w - 12, Math.round((rect.right || 64) + 10))
+      : Math.max(12, Math.min(vw - w - 12, Math.round(rect.left || 200)));
+    var top = isLeftRail
+      ? Math.max(12, Math.min(vh - estH - 16, Math.round((rect.top || 120) - 16)))
+      : (rect.top > vh * 0.62
+        ? Math.max(12, Math.round(rect.top - estH - 10))
+        : Math.max(12, Math.min(vh - estH - 16, Math.round((rect.bottom || 72) + 6))));
     popover.style.position = 'fixed';
     popover.style.left = left + 'px';
     popover.style.top = top + 'px';
@@ -1901,15 +1909,19 @@
     if (!actionsEl) return;
     if (state.hostEl.querySelector('[data-role="canvas-lens-group"]')) return;
 
+    var SVG_LENS = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>';
+    var SVG_EDGES = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"></circle><circle cx="18" cy="18" r="3"></circle><path d="M8.5 7.5C13 10 11 14 15.5 16.5"></path></svg>';
+    var SVG_LAYOUT = '<svg class="spatial-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="6" height="6" rx="1"></rect><rect x="15" y="3" width="6" height="6" rx="1"></rect><rect x="9" y="15" width="6" height="6" rx="1"></rect><path d="M6 9v2a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V9"></path><line x1="12" y1="12" x2="12" y2="15"></line></svg>';
+
     var group = document.createElement('div');
     group.className = 'canvas-toolbar-group';
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', 'Semantic lens and filters');
     group.setAttribute('data-role', 'canvas-lens-group');
     group.innerHTML = [
-      '<button class="canvas-tb-btn" data-role="canvas-lens-menu" type="button" title="Semantic Lenses, Style Rules &amp; Card Fields" aria-pressed="false"><span class="canvas-tb-label">Lenses</span></button>',
-      '<button class="canvas-tb-btn" data-role="canvas-edge-filter-btn" type="button" title="Filter edges by predicate &amp; provenance" aria-pressed="false"><span class="canvas-tb-label">Edges</span></button>',
-      '<button class="canvas-tb-btn" data-role="canvas-subgraph-layout-btn" type="button" title="Auto-layout subgraph or selection" aria-haspopup="menu"><span class="canvas-tb-label">Layout</span></button>',
+      '<button class="canvas-tb-btn" data-role="canvas-lens-menu" type="button" title="Semantic Lenses, Style Rules &amp; Card Fields" aria-pressed="false">' + SVG_LENS + '<span class="canvas-tb-label">Lenses</span></button>',
+      '<button class="canvas-tb-btn" data-role="canvas-edge-filter-btn" type="button" title="Filter edges by predicate &amp; provenance" aria-pressed="false">' + SVG_EDGES + '<span class="canvas-tb-label">Edges</span></button>',
+      '<button class="canvas-tb-btn" data-role="canvas-subgraph-layout-btn" type="button" title="Auto-layout subgraph or selection" aria-haspopup="menu">' + SVG_LAYOUT + '<span class="canvas-tb-label">Layout</span></button>',
     ].join('');
 
     var lodPill = actionsEl.querySelector('.canvas-lod-pill');

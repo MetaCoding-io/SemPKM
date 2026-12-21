@@ -32,16 +32,15 @@
     stroke: currentColor;
 }
 
-/* --- Config selector row (wraps cleanly into 2 compact rows in narrow Explorer pane) --- */
+/* --- Sleek compact preset selector (kept unobtrusive at rest) --- */
 .explorer-config-selector {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 4px;
-    padding: 5px 8px;
-    background: var(--color-surface-recessed);
-    border-bottom: 1px solid var(--color-border);
-    font-size: 0.7rem;
+    gap: 6px;
+    padding: 3px 10px 6px;
+    background: transparent;
+    border-bottom: none;
+    font-size: 0.72rem;
 }
 
 .explorer-config-selector.collapsed {
@@ -49,20 +48,37 @@
 }
 
 .explorer-config-selector-dropdown {
-    flex: 1 0 100%;
+    flex: 1 1 auto;
     min-width: 0;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-border-subtle);
+    background: var(--color-surface);
+    color: var(--color-text-muted);
+    font-size: 0.74rem;
+    font-weight: 500;
+    box-shadow: var(--shadow-sm);
+}
+
+.explorer-config-save-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding-top: 4px;
+    border-top: 1px solid var(--color-border-subtle);
 }
 
 .explorer-config-name-input {
-    flex: 1 1 100px;
+    flex: 1 1 90px;
     width: auto;
     min-width: 0;
-    font-size: 0.68rem;
+    font-size: 0.72rem;
     color: var(--color-text);
     background: var(--color-surface);
     border: 1px solid var(--color-border);
-    border-radius: 3px;
-    padding: 3px 6px;
+    border-radius: var(--radius-sm);
+    padding: 4px 7px;
     transition: border-color 0.15s, box-shadow 0.15s;
 }
 
@@ -86,15 +102,15 @@
     75% { transform: translateX(3px); }
 }
 
-.explorer-config-selector .explorer-config-save-btn {
-    padding: 3px 8px;
-    font-size: 0.65rem;
+.explorer-config-save-row .explorer-config-save-btn {
+    padding: 4px 8px;
+    font-size: 0.68rem;
     flex-shrink: 0;
 }
 
-.explorer-config-selector .explorer-config-delete-btn {
-    padding: 3px 6px;
-    font-size: 0.65rem;
+.explorer-config-save-row .explorer-config-delete-btn {
+    padding: 4px 7px;
+    font-size: 0.68rem;
     flex-shrink: 0;
 }
 
@@ -108,9 +124,12 @@
     display: none;
     flex-direction: column;
     gap: 6px;
-    padding: 8px 10px;
-    background: var(--color-surface-recessed);
-    border-bottom: 1px solid var(--color-border);
+    margin: 2px 8px 6px;
+    padding: 9px 10px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
     font-size: 0.72rem;
 }
 

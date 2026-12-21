@@ -107,6 +107,7 @@ async function expandNavTree(page: Page) {
   const sections = page.locator('[data-testid="nav-section"]');
   const count = await sections.count();
   for (let i = 0; i < count; i++) {
+    if (!(await sections.nth(i).isVisible())) continue;
     await sections.nth(i).click();
     await page.waitForTimeout(450);
   }

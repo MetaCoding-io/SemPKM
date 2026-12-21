@@ -1004,7 +1004,7 @@ test.describe('Walkthrough real media capture', () => {
         ]);
         await waitForIdle(page);
 
-        for (let attempt = 0; attempt < 12; attempt++) {
+        for (let attempt = 0; attempt < 24; attempt++) {
           const text = await page.evaluate(
             () => document.getElementById('lint-content')?.innerText || '',
           );

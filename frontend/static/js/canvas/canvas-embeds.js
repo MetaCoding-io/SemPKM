@@ -443,11 +443,16 @@
       : { left: 240, right: 320, top: 48, bottom: 84 };
     var vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
     var vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 720;
-    var pickerW = 280;
-    var pickerH = 340;
-    var desiredLeft = (typeof rect.right === 'number' && rect.right > 0) ? (rect.right - pickerW) : (rect.left || 240);
+    var pickerW = 300;
+    var pickerH = 380;
+    var isBottomDock = (typeof rect.top === 'number' && rect.top > vh * 0.62);
+    var desiredLeft = isBottomDock
+      ? Math.round((rect.left || 240) - Math.round(pickerW / 3))
+      : ((typeof rect.right === 'number' && rect.right > 0) ? (rect.right - pickerW) : (rect.left || 240));
     var left = Math.max(12, Math.min(vw - pickerW - 12, desiredLeft));
-    var top = Math.max(12, Math.min(vh - pickerH - 12, (rect.bottom || 84) + 6));
+    var top = isBottomDock
+      ? Math.max(12, Math.round(rect.top - pickerH - 10))
+      : Math.max(12, Math.min(vh - pickerH - 12, (rect.bottom || 84) + 6));
     picker.style.position = 'fixed';
     picker.style.left = Math.round(left) + 'px';
     picker.style.top = Math.round(top) + 'px';
