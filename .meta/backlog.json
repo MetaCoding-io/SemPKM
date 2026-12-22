@@ -6,7 +6,7 @@
   "production_branch": "main",
   "last_synced": "2026-12-15",
   "release": {
-    "current_version": "2.10.4",
+    "current_version": "2.10.5",
     "last_git_tag": "v2.9.4",
     "github_releases_published": 7,
     "next_release_action": "Next develop -> main PR follows .meta/release.json (patch by default; run prepare_release.py --set-version 3.0.0 when ready to cut SemPKM v3.0.0)"
