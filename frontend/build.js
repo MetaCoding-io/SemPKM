@@ -142,6 +142,29 @@ async function build() {
   console.log(`   ${graph3dVendorJsFile} (${(Buffer.byteLength(graph3dCode) / 1024).toFixed(0)}KB)`);
 
   // =========================================================================
+  // 1b3. LAZY VENDOR-SENTRY BUNDLES — optional error reporting (+ session replay)
+  //      Fetched by static/js/sentry.js only when SENTRY_DSN is configured.
+  // =========================================================================
+  console.log('1b3. Building lazy vendor-sentry JS bundles...');
+
+  for (const name of ['vendor-sentry', 'vendor-sentry-replay']) {
+    const sentryResult = await esbuild.build({
+      entryPoints: [path.join(__dirname, 'src', `${name}-entry.js`)],
+      bundle: true,
+      format: 'iife',
+      minify: true,
+      write: false,
+      platform: 'browser',
+      target: 'es2020',
+      nodePaths: [NODE_MODULES],
+    });
+    const sentryCode = sentryResult.outputFiles[0].text;
+    const sentryFile = writeHashed(name, '.min.js', sentryCode);
+    manifest[`${name}.js`] = sentryFile;
+    console.log(`   ${sentryFile} (${(Buffer.byteLength(sentryCode) / 1024).toFixed(0)}KB)`);
+  }
+
+  // =========================================================================
   // 1c. LAZY VENDOR-HIGHLIGHT BUNDLE — highlight.js (window.hljs)
   // =========================================================================
   console.log('1c. Building lazy vendor-highlight JS bundle...');

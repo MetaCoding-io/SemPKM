@@ -9,6 +9,7 @@ Config loading priority (highest wins):
 import logging
 import os
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app._version import __version__
@@ -92,11 +93,15 @@ class Settings(BaseSettings):
     marketplace_registry_url: str = ""
     marketplace_models_dir: str = "/app/data/models"
 
-    # PostHog analytics and error monitoring
-    # Set posthog_enabled=True for cloud deployments; leave False for self-hosted
-    posthog_enabled: bool = False
-    posthog_api_key: str = ""
-    posthog_host: str = "https://us.i.posthog.com"
+    # Sentry-protocol error reporting (optional — disabled when sentry_dsn is empty).
+    # The DSN may point at sentry.io, a self-hosted Sentry, GlitchTip or Bugsink.
+    sentry_dsn: str = ""
+    sentry_environment: str = ""
+    # Browser session replay (needs a collector that supports it, i.e. Sentry itself).
+    # Off by default; text, inputs and media are masked unless sentry_replay_mask_all=False.
+    sentry_replay_session_sample_rate: float = Field(default=0.0, ge=0.0, le=1.0)
+    sentry_replay_on_error_sample_rate: float = Field(default=0.0, ge=0.0, le=1.0)
+    sentry_replay_mask_all: bool = True
 
     # OpenTelemetry tracing (optional — app works without Jaeger)
     otel_enabled: bool = False
