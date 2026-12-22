@@ -23,9 +23,11 @@ This appendix lists every environment variable recognized by SemPKM, drawn direc
 | `APP_BASE_URL` | Public base URL for the application (e.g., `https://app.example.com`). Used to generate WebID profile URIs and email links. When empty, derived from incoming request headers. | (empty -- derived from request) | For WebID / IndieAuth |
 | `CORS_ORIGINS` | Comma-separated list of allowed CORS origins (e.g., `https://app.example.com,https://admin.example.com`). When empty, defaults to wildcard (no credentials). | (empty -- wildcard) | No |
 | `COOKIE_SECURE` | Whether session cookies require HTTPS. Set to `false` for local HTTP development. Must be `true` in production behind HTTPS. | `true` | No |
-| `POSTHOG_ENABLED` | Enable PostHog analytics and error monitoring. Set to `true` for cloud deployments; leave `false` for self-hosted. | `false` | No |
-| `POSTHOG_API_KEY` | PostHog project API key. Required when `POSTHOG_ENABLED` is `true`. | (empty) | When PostHog is enabled |
-| `POSTHOG_HOST` | PostHog ingestion endpoint URL. | `https://us.i.posthog.com` | No |
+| `SENTRY_DSN` | Enables error reporting for the backend and the browser. Accepts any Sentry-protocol DSN: sentry.io, a self-hosted Sentry, GlitchTip or Bugsink. When empty, nothing is loaded or sent. See [Error reporting](#error-reporting-sentry-protocol) below. | (empty -- disabled) | No |
+| `SENTRY_ENVIRONMENT` | Environment name attached to reported errors (e.g., `production`, `staging`). | (empty) | No |
+| `SENTRY_REPLAY_SESSION_SAMPLE_RATE` | Fraction (`0.0`-`1.0`) of browser sessions recorded as a session replay. Needs a collector that supports replays (Sentry itself; GlitchTip and Bugsink do not). | `0.0` | No |
+| `SENTRY_REPLAY_ON_ERROR_SAMPLE_RATE` | Fraction (`0.0`-`1.0`) of sessions *with an error* for which the minute leading up to the error is sent as a replay. | `0.0` | No |
+| `SENTRY_REPLAY_MASK_ALL` | When `true`, replays mask all text and inputs and block images/media, so they show layout and interaction but not your notes. Set to `false` to record pages exactly as the user saw them. | `true` | No |
 | `DEMO_MODE` | Enable demo mode for the hosted demo instance. Makes all auth dependencies return a synthetic read-only guest user, bypasses the setup wizard, and exposes demo-specific UI (tour auto-start, CTA banner). Combine with `nginx.demo.conf` for write-blocking. | `false` | No |
 | `DEBUG` | Enable debug mode. When `true`, produces verbose logging and enables development-only features. Do not enable in production. | `false` | No |
 | `CLOUD_SSO_PUBLIC_KEY` | Ed25519 public key (PEM or 32-byte base64/hex) enabling opt-in `GET /api/auth/cloud-sso` JWT handoff. When empty, `/api/auth/cloud-sso` returns `404`. | (empty -- disabled) | No |
@@ -82,6 +84,28 @@ The following variables configure individual sync apps. They are set in the `env
 | `GITHUB_API_URL` | Override the GitHub REST API base URL. Used for GitHub Enterprise or testing with a mock server. | `https://api.github.com` | GitHub Sync |
 | `JIRA_API_URL` | Override the Jira REST API base URL. Used for testing with a mock server. | Uses the site URL from the app's stored credentials | Jira Sync |
 | `MONDAY_API_URL` | Override the Monday.com GraphQL API URL. Used for testing with a mock server. | `https://api.monday.com/v2` | Monday.com Sync |
+
+## Error reporting (Sentry protocol)
+
+Error reporting is off unless `SENTRY_DSN` is set. When it is set:
+
+- **Backend:** unhandled exceptions and `ERROR`-level log records are reported.
+- **Browser:** uncaught JavaScript errors are reported. The browser SDK is only downloaded when a DSN is configured, and it posts to SemPKM itself (`/api/monitoring/envelope`), which forwards to your collector. Browsers never contact the collector directly, so the collector only has to be reachable from the SemPKM API container.
+
+Because a knowledge base is private, reports are scrubbed before they leave SemPKM: no cookies or auth headers, no request bodies, no URL query strings, no local variable values, no console output and no log lines as breadcrumbs. Exception messages and stack traces are sent as they are, so an error message that quotes your data will include it.
+
+Session replay is a separate opt-in (`SENTRY_REPLAY_*`) and only works with collectors that implement it. With the default `SENTRY_REPLAY_MASK_ALL=true` a replay contains page structure and clicks but masked text; it still records the address of each page visited. Set it to `false` only on instances where whoever reads the replays is allowed to read the content.
+
+Example for a self-hosted collector:
+
+```bash
+SENTRY_DSN=https://<public-key>@errors.example.com/1
+SENTRY_ENVIRONMENT=production
+# Optional: keep a replay of the minute before each browser error
+SENTRY_REPLAY_ON_ERROR_SAMPLE_RATE=1.0
+```
+
+> **Upgrading from 2.10 or earlier:** the `POSTHOG_ENABLED`, `POSTHOG_API_KEY` and `POSTHOG_HOST` variables were removed along with the PostHog integration. They are ignored if still present.
 
 ## Configuration Precedence
 

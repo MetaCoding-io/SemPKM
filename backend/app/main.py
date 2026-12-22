@@ -90,11 +90,10 @@ from app.sparql.mirror_router import router as mirror_router
 from app.sparql.router import router as sparql_router
 from app.triplestore.client import TriplestoreClient
 from app.triplestore.setup import ensure_repository
-from app.monitoring.middleware import PostHogErrorMiddleware
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from app.auth.rate_limit import limiter
-from app.monitoring.posthog import init_posthog, shutdown_posthog
+from app.monitoring.sentry import init_sentry, shutdown_sentry
 from app.monitoring.tracing import setup_tracing, shutdown_tracing
 from app.monitoring.router import router as monitoring_router
 from app.validation.queue import AsyncValidationQueue
@@ -155,9 +154,6 @@ async def lifespan(app: FastAPI):
             if callable(_prev) and _prev not in (signal.SIG_DFL, signal.SIG_IGN):
                 _prev(signum, frame)
         signal.signal(sig, _chained)
-
-    # Initialize PostHog analytics/error monitoring
-    init_posthog()
 
     # Initialize OpenTelemetry tracing (must be before any httpx.AsyncClient creation)
     app.state.tracer_provider = setup_tracing(app)
@@ -696,7 +692,7 @@ async def lifespan(app: FastAPI):
 
     # Shutdown: signal SSE generators first so they exit before we tear down
     # the services they depend on, then stop validation queue, dispose SQL
-    # engine, close triplestore client, flush PostHog events.
+    # engine, close triplestore client, flush pending error reports.
     shutdown_event.set()
     await validation_queue.stop()
 
@@ -721,9 +717,13 @@ async def lifespan(app: FastAPI):
     await sql_engine.dispose()
     shutdown_tracing(app.state.tracer_provider)
     await client.close()
-    shutdown_posthog()
+    shutdown_sentry()
     logger.info("SemPKM API shut down")
 
+
+# Optional Sentry-protocol error reporting. Must run before the app is created so
+# the SDK's Starlette/FastAPI integration hooks the application (no-op without SENTRY_DSN).
+init_sentry()
 
 app = FastAPI(
     title="SemPKM API",
@@ -870,10 +870,6 @@ def _rate_limit_exceeded_handler_with_logging(request: Request, exc: RateLimitEx
 
 
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler_with_logging)
-
-# PostHog error-capturing middleware (must be added before CORS so it wraps
-# the full request lifecycle and catches unhandled exceptions)
-app.add_middleware(PostHogErrorMiddleware)
 
 # CORS: use specific origins with credentials when configured, wildcard without credentials otherwise
 cors_origins_list = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]

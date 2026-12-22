@@ -471,7 +471,7 @@ Using your SemPKM identity to authenticate with other services.
 ## Appendices
 
 ### A. Environment Variable Reference
-Complete table of all environment variables with descriptions, defaults, and when they're required. Includes `APP_BASE_URL`, `CORS_ORIGINS`, `COOKIE_SECURE`, and PostHog analytics settings.
+Complete table of all environment variables with descriptions, defaults, and when they're required. Includes `APP_BASE_URL`, `CORS_ORIGINS`, `COOKIE_SECURE`, and optional Sentry-protocol error reporting settings.
 
 ### B. Keyboard Shortcut Reference
 Complete table of all keyboard shortcuts organized by context (global, editor, sidebar, bottom panel).

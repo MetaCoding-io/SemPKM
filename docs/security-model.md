@@ -399,7 +399,7 @@ Complete disposition of all 44 findings from the M042 security audit (conducted 
 | F-002 | Low | A01 | No object-level ownership (flat authz model) | **By Design** | Documented — shared-data model is intentional for collaborative PKM |
 | F-003 | Medium | A01 | CORS wildcard on API endpoints via nginx | **Fixed (M043/S02)** | Removed nginx CORS headers; FastAPI CORSMiddleware is single source of truth |
 | F-004 | Low | A01 | Setup endpoint lacks auth guard | **Fixed (M043/S02)** | Added setup_mode check before allowing namespace configuration |
-| F-005 | Info | A01 | Monitoring config exposes PostHog API key | **By Design** | PostHog project API key is write-only ingestion key; client-side exposure is expected |
+| F-005 | Info | A01 | Monitoring config exposes the Sentry DSN | **By Design** | PostHog was replaced by optional Sentry-protocol error reporting. A DSN only permits submitting events; client-side exposure is expected. The `/api/monitoring/envelope` tunnel relays only envelopes addressed to the configured DSN, is size-capped and rate-limited |
 | F-006 | High | A03 | SPARQL injection via views `type` param | **Fixed (M043/S01)** | All view endpoints validate `type_iri` via `safe_iri()` at router boundary |
 | F-007 | High | A03 | SPARQL injection via apps `iri` param | **Fixed (M043/S01+S02)** | `_validate_iri()` added + auth dependency added (also fixes F-001) |
 | F-008 | High | A03 | SPARQL write injection via VFS mount IRI fields | **Fixed (M043/S01)** | All IRI fields validated via `safe_iri()` before SPARQL construction |

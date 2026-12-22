@@ -42,15 +42,24 @@ def get_csp_nonce() -> str:
     return _csp_nonce_var.get()
 
 
+def _replay_enabled() -> bool:
+    from app.monitoring.sentry import replay_enabled
+
+    return replay_enabled()
+
+
 def build_csp_header(nonce: str, *, allow_same_origin_framing: bool = False) -> str:
     """Build a strict Content-Security-Policy header using ``nonce``."""
     frame_ancestors = "'self'" if allow_same_origin_framing else "'none'"
+    # Session replay compresses recordings in a blob: worker; only allow that when replay is on.
+    worker_src = "worker-src 'self' blob:; " if _replay_enabled() else ""
     return (
         "default-src 'self'; "
         f"script-src 'self' 'nonce-{nonce}'; "
         "style-src 'self' 'unsafe-inline'; "
         "img-src 'self' data: https:; "
         "connect-src 'self'; "
+        f"{worker_src}"
         "object-src 'none'; "
         "base-uri 'self'; "
         "form-action 'self'; "

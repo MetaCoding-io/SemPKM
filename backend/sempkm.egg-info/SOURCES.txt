@@ -141,9 +141,8 @@ app/models/router.py
 app/models/tbox_loader.py
 app/models/validator.py
 app/monitoring/__init__.py
-app/monitoring/middleware.py
-app/monitoring/posthog.py
 app/monitoring/router.py
+app/monitoring/sentry.py
 app/monitoring/tracing.py
 app/notion/__init__.py
 app/notion/broadcast.py
