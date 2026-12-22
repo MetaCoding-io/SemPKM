@@ -520,7 +520,10 @@ async def lifespan(app: FastAPI):
         async_sessionmaker=async_session_factory,
     )
     app.state.app_scheduler = app_scheduler
-    await app_scheduler.start()
+    if not settings.demo_mode:
+        await app_scheduler.start()
+    else:
+        logger.info("DEMO_MODE: AppScheduler background polling paused (Mode A read-only)")
 
     # Purge expired sessions on startup
     purged = await auth_service.cleanup_expired_sessions()
@@ -598,6 +601,16 @@ async def lifespan(app: FastAPI):
                     logger.info("Seeded sample data: %s", seed_outcome)
         except Exception:
             logger.warning("Seed sample data failed (non-fatal)", exc_info=True)
+
+    # --- Auto-sync DEMO_LLM_* env vars into InstanceConfig in DEMO_MODE ---
+    if settings.demo_mode:
+        try:
+            from app.demo.seed import sync_demo_llm_config_from_env
+
+            if await sync_demo_llm_config_from_env():
+                logger.info("DEMO_MODE: synced LLM configuration from environment variables")
+        except Exception:
+            logger.warning("DEMO_MODE: failed to sync LLM config from env (non-fatal)", exc_info=True)
 
     # --- Security Startup Warnings ---
     _WEAK_KEYS = {"changeme", "secret", "password", "admin"}
@@ -911,6 +924,11 @@ app.add_middleware(_WellKnownCORSMiddleware)
 
 # Strict CSP middleware with per-request nonces for inline scripts.
 app.add_middleware(CSPMiddleware)
+
+# Mode A read-only enforcement for DEMO_MODE=true (pure ASGI, no SSE buffering).
+from app.demo.readonly_middleware import DemoReadOnlyMiddleware
+
+app.add_middleware(DemoReadOnlyMiddleware)
 
 # When serving baked static assets in-process, restore strict script-src 'self'
 # on static auth HTML pages outside CSPMiddleware without buffering streams.

@@ -65,6 +65,12 @@ services:
       RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-false}
       OTEL_ENABLED: ${OTEL_ENABLED:-false}
       LLM_API_URL: ${LLM_API_URL:-}
+      DEMO_MODE: ${DEMO_MODE:-false}
+      DEMO_LLM_API_BASE_URL: ${DEMO_LLM_API_BASE_URL:-}
+      DEMO_LLM_API_KEY: ${DEMO_LLM_API_KEY:-}
+      DEMO_LLM_DEFAULT_MODEL: ${DEMO_LLM_DEFAULT_MODEL:-}
+      DEMO_LLM_RATE_LIMIT_PER_MINUTE: ${DEMO_LLM_RATE_LIMIT_PER_MINUTE:-10}
+      DEMO_LLM_DAILY_LIMIT: ${DEMO_LLM_DAILY_LIMIT:-200}
     depends_on:
       triplestore:
         condition: service_healthy
