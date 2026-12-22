@@ -156,7 +156,15 @@ def _enforce_sparql_role(user: User, query: str, all_graphs: bool) -> None:
         HTTPException: 403 if the user's role does not permit the request.
     """
     if user.role == "guest":
-        raise HTTPException(status_code=403, detail="SPARQL access denied")
+        if not settings.demo_mode:
+            raise HTTPException(status_code=403, detail="SPARQL access denied")
+        if all_graphs:
+            raise HTTPException(
+                status_code=403,
+                detail="Requires owner role for all_graphs",
+            )
+        check_member_query_safety(query)
+        return
     if user.role == "member":
         if all_graphs:
             raise HTTPException(

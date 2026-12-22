@@ -59,6 +59,11 @@ services:
       COOKIE_SECURE: "false"
       RATE_LIMIT_ENABLED: "false"
       DEMO_MODE: "true"
+      DEMO_LLM_API_BASE_URL: ${DEMO_LLM_API_BASE_URL:-}
+      DEMO_LLM_API_KEY: ${DEMO_LLM_API_KEY:-}
+      DEMO_LLM_DEFAULT_MODEL: ${DEMO_LLM_DEFAULT_MODEL:-}
+      DEMO_LLM_RATE_LIMIT_PER_MINUTE: ${DEMO_LLM_RATE_LIMIT_PER_MINUTE:-10}
+      DEMO_LLM_DAILY_LIMIT: ${DEMO_LLM_DAILY_LIMIT:-200}
     depends_on:
       triplestore:
         condition: service_healthy

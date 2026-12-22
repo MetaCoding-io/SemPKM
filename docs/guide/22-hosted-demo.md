@@ -63,49 +63,54 @@ docker compose -f docker-compose.demo.yml down -v
 
 ---
 
-## Read-Only Enforcement
+## Read-Only Enforcement (Mode A)
 
-The demo enforces read-only access at the nginx reverse-proxy layer. The custom nginx configuration (`frontend/nginx.demo.conf`) blocks all write HTTP methods before any location matching:
+When `DEMO_MODE=true`, SemPKM enforces **Mode A** read-only protection directly in FastAPI via `DemoReadOnlyMiddleware` (`app/demo/readonly_middleware.py`) — so it works identically behind `nginx.demo.conf`, Caddy, or single-container `Dockerfile.cloud` / SemPKMCloud deployments without requiring a separate Docker image:
 
-- **Blocked methods:** `POST`, `PUT`, `DELETE`, `PATCH` — return `403 Forbidden` with a JSON body:
+- **Allowed safe methods:** `GET`, `HEAD`, `OPTIONS` pass through normally.
+- **Allowlisted read-only `POST` routes:** `/api/sparql` (read-only SELECT/ASK/CONSTRUCT/DESCRIBE scoped to `urn:sempkm:current`) and Spatial Canvas read-only evaluation endpoints (`/api/canvas/nodes-meta`, `/api/canvas/batch-edges`, `/api/canvas/smart-frame/query`, `/api/canvas/{id}/evaluate-rules`, etc.).
+- **Allowlisted interactive LLM `POST` routes (rate & budget guarded):** `/api/copilot/chat`, `/api/canvas/convo/turn`, `/browser/llm/chat/stream`, `/api/ai/*`, and `/api/canvas/{id}/generate-diagram`. Protected by `DEMO_LLM_RATE_LIMIT_PER_MINUTE` (default `10`/min per IP) and `DEMO_LLM_DAILY_LIMIT` (default `200`/day globally), returning `429` with `Retry-After` when exceeded.
+- **Blocked mutating requests:** All other `POST` requests (including `/api/commands` and `/api/copilot/approve`) plus all `PUT`, `DELETE`, and `PATCH` requests return `403 Forbidden`:
   ```json
   {"error": "Demo instance is read-only"}
   ```
-- **Allowed methods:** `GET`, `HEAD`, `OPTIONS` — pass through to the API normally
-
-This is a defense-in-depth measure. Even though the synthetic guest user has no write permissions at the application layer, the nginx block ensures that no write request reaches the API server.
+- **Background polling paused:** `AppScheduler` background polling tasks are paused in `DEMO_MODE=true` so self-contained apps (`rss-reader`, `media-scheduler`) serve their pre-seeded UI cleanly without attempting background writes.
 
 ---
 
-## Sample Data
+## Sample Data ("All the Fixins")
 
-The seed script (`scripts/seed-demo-data.py`) populates the demo with realistic sample data across multiple Mental Models.
+The demo seeder is packaged directly inside the backend (`app.demo.seed`, with `scripts/seed-demo-data.py` as a thin CLI wrapper) so both Docker Compose stacks and `Dockerfile.cloud` / SemPKMCloud pods can run `python -m app.demo.seed`.
 
 ### What It Creates
 
-| Category        | Count | Details                                            |
-|-----------------|-------|----------------------------------------------------|
-| Mental Models   | 4     | Basic PKM (auto-installed), CRM, Zettelkasten+, Research Workflow |
-| Objects         | 74+   | Notes, concepts, contacts, zettelkasten notes, papers, claims |
-| Cross-model edges | Multiple | Relationships connecting objects across model boundaries |
-| Markdown bodies | Multiple | Rich content on key objects for demo readability   |
-| Dashboard       | 1     | Pre-built demo dashboard with cross-view context filtering |
+| Category          | Count | Details                                                                 |
+|-------------------|-------|-------------------------------------------------------------------------|
+| Mental Models     | 11    | All 11 bundled models (`basic-pkm`, `crm`, `zettelkasten`, `research`, `agents`, `ppv`, `business-planning`, `personal-finance`, `notebook-sync`, `rss-feeds`, `media-scheduler`) — without running inference |
+| Objects           | 230+  | Seeded objects across all 11 models, including curated RSS articles & Media Scheduler items |
+| Cross-model edges | 20    | Relationships connecting objects across all model boundaries            |
+| Markdown bodies   | 12    | Rich Markdown content on key notes, papers, articles, and agents        |
+| Self-contained Apps | 2   | `rss-reader` and `media-scheduler` provisioned and auto-started on boot |
+| Dashboards        | 3+    | Demo Dashboard, Research & Zettelkasten Hub, Life & Planning Overview   |
+| Spatial Canvases  | 2     | SemPKM Knowledge Architecture and Research Synthesis Map                |
+| Saved Queries & AI | 3+   | 3 saved SPARQL queries, 5 favorites, built-in AI Personas, sample Copilot thread, and optional env-var LLM config (`DEMO_LLM_*`) |
 
 ### Running the Seed Script
 
-The seed script runs inside the API container:
+The seeder runs inside the API container (or directly in a `Dockerfile.cloud` pod):
 
 ```bash
-# Full seed (install models, create objects, edges, bodies, dashboard)
-docker compose -f docker-compose.demo.yml exec api \
-  python /app/scripts/seed-demo-data.py
+# Full seed (all 11 models, 2 apps, canvases, dashboards, queries, settings)
+docker compose -f docker-compose.demo.yml exec api python -m app.demo.seed
 
 # Verify seed data without making changes
-docker compose -f docker-compose.demo.yml exec api \
-  python /app/scripts/seed-demo-data.py --verify-only
+docker compose -f docker-compose.demo.yml exec api python -m app.demo.seed --verify-only
+
+# Optional: skip app venv provisioning
+docker compose -f docker-compose.demo.yml exec api python -m app.demo.seed --skip-apps
 ```
 
-The script is **idempotent** — safe to run multiple times. Models are checked before installation, edges are verified via SPARQL ASK before creation, and body writes are inherently idempotent.
+The script is **idempotent** — safe to run multiple times. Models are checked before installation, objects and edges are checked via SPARQL ASK before creation, apps are checked in `app_instances`, and bodies/settings are safely upserted.
 
 ---
 

@@ -26,7 +26,12 @@ This appendix lists every environment variable recognized by SemPKM, drawn direc
 | `POSTHOG_ENABLED` | Enable PostHog analytics and error monitoring. Set to `true` for cloud deployments; leave `false` for self-hosted. | `false` | No |
 | `POSTHOG_API_KEY` | PostHog project API key. Required when `POSTHOG_ENABLED` is `true`. | (empty) | When PostHog is enabled |
 | `POSTHOG_HOST` | PostHog ingestion endpoint URL. | `https://us.i.posthog.com` | No |
-| `DEMO_MODE` | Enable demo mode for the hosted demo instance. Makes all auth dependencies return a synthetic read-only guest user, bypasses the setup wizard, and exposes demo-specific UI (tour auto-start, CTA banner). Combine with `nginx.demo.conf` for write-blocking. | `false` | No |
+| `DEMO_MODE` | Enable Mode A hosted demo mode. Returns a synthetic guest user, bypasses the setup wizard, enforces FastAPI read-only middleware (allowlisting safe SPARQL/canvas queries and rate-limited LLM endpoints), pauses background app polling, and enables the Demo Tour + CTA banner. Works identically in `docker-compose.demo.yml` and single-container `Dockerfile.cloud` / SemPKMCloud pods. | `false` | No |
+| `DEMO_LLM_API_BASE_URL` | Optional OpenAI-compatible LLM base URL automatically synced into `InstanceConfig` when `DEMO_MODE=true` or `python -m app.demo.seed` runs. | (empty) | No |
+| `DEMO_LLM_API_KEY` | Optional LLM API key encrypted and stored in `InstanceConfig` alongside `DEMO_LLM_API_BASE_URL`. | (empty) | No |
+| `DEMO_LLM_DEFAULT_MODEL` | Optional default LLM model name synced into `InstanceConfig` for demo Copilot and Spatial Canvas AI Convo. | (empty) | No |
+| `DEMO_LLM_RATE_LIMIT_PER_MINUTE` | Per-IP per-minute request cap for allowlisted LLM endpoints in Mode A (`0` disables). | `10` | No |
+| `DEMO_LLM_DAILY_LIMIT` | Global UTC-daily request cap across all visitors for allowlisted LLM endpoints in Mode A (`0` disables). | `200` | No |
 | `DEBUG` | Enable debug mode. When `true`, produces verbose logging and enables development-only features. Do not enable in production. | `false` | No |
 | `CLOUD_SSO_PUBLIC_KEY` | Ed25519 public key (PEM or 32-byte base64/hex) enabling opt-in `GET /api/auth/cloud-sso` JWT handoff. When empty, `/api/auth/cloud-sso` returns `404`. | (empty -- disabled) | No |
 | `CLOUD_UPGRADE_URL` | Optional HTTPS/HTTP upgrade CTA URL shown on the Admin Performance dashboard when configured. | (empty -- hidden) | No |

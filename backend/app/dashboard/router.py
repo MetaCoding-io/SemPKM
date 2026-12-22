@@ -401,16 +401,26 @@ async def render_block(
         emits_context = config.get("emits_context", False)
         listens_to_context = config.get("listens_to_context", "")
         # Render the view inline via htmx, with dashboard_mode=1.
-        # Support generic views (empty spec_iri, generic:map, or generic:map:<type_iri>) as well as model ViewSpecs.
+        # Support generic views (empty spec_iri, generic:<renderer>[:<type_iri>],
+        # and legacy urn:sempkm:view:generic-<renderer>) as well as model ViewSpecs.
+        _GENERIC_VIEW_PREFIX = "urn:sempkm:view:generic-"
         if not spec_iri:
-            view_url = f"/browser/views/generic/{quote(renderer, safe='')}?dashboard_mode=1"
+            gen_renderer = "card" if renderer == "cards" else renderer
+            view_url = f"/browser/views/generic/{quote(gen_renderer, safe='')}?dashboard_mode=1"
         elif spec_iri.startswith("generic:"):
             parts = spec_iri.split(":", 2)
             gen_renderer = parts[1] if len(parts) > 1 and parts[1] else renderer
+            if gen_renderer == "cards":
+                gen_renderer = "card"
             gen_type = parts[2] if len(parts) > 2 else ""
             view_url = f"/browser/views/generic/{quote(gen_renderer, safe='')}?dashboard_mode=1"
             if gen_type:
                 view_url += f"&type={quote(gen_type, safe='')}"
+        elif spec_iri.startswith(_GENERIC_VIEW_PREFIX):
+            gen_renderer = spec_iri[len(_GENERIC_VIEW_PREFIX):].strip() or renderer
+            if gen_renderer == "cards":
+                gen_renderer = "card"
+            view_url = f"/browser/views/generic/{quote(gen_renderer, safe='')}?dashboard_mode=1"
         else:
             view_url = f"/browser/views/{quote(renderer, safe='')}/{quote(spec_iri, safe='')}?dashboard_mode=1"
         # Forward context params from the slot re-fetch into the view URL

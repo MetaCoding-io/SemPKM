@@ -61,9 +61,19 @@ class Settings(BaseSettings):
     debug: bool = False
 
     # Demo mode — when True, all auth dependencies return a synthetic
-    # read-only guest user without checking session/cookie/DB.
+    # read-only guest user without checking session/cookie/DB, and Mode A
+    # read-only middleware blocks mutations while allowlisting safe queries
+    # and rate-limited LLM endpoints.
     # Set DEMO_MODE=true in env for the hosted demo instance.
     demo_mode: bool = False
+
+    # Optional LLM configuration injected via environment variables for demo
+    # instances (seeded into InstanceConfig by app.demo.seed / startup).
+    demo_llm_api_base_url: str = ""
+    demo_llm_api_key: str = ""
+    demo_llm_default_model: str = ""
+    demo_llm_rate_limit_per_minute: int = 10
+    demo_llm_daily_limit: int = 200
 
     # Federation — comma-separated list of allowed external SPARQL endpoints
     # Empty string means no endpoints are allowed (secure default).
