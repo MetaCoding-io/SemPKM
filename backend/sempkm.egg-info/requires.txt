@@ -39,3 +39,4 @@ pytest
 pytest-asyncio
 httpx
 icalendar
+feedparser
