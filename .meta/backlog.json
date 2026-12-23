@@ -1627,8 +1627,8 @@
       "lane": "backend-rdf",
       "branch": "agent/ppv-daily",
       "title": "Rework PPV dashboards until SemPKM can replace the August Bradley Notion workspace",
-      "note": "Done on the branch: Action Zone (daily habit check-in, actions list), quarter links, review dates, shared parents, calculated project progress, dashboard builder fix, Alignment Zone, object dashboards for projects, goals and pillars. Remaining, in order: Command Center; reviews, weekly first; vaults linked from other models. Known gap: admin 'Refresh' does not update model dashboards, only 'Upgrade' does.",
-      "next_action": "Build Command Center. Before merging: update docs/guide and models/ppv/README.md, and add Playwright E2E specs"
+      "note": "Done on the branch: Action Zone, quarter links, review dates, shared parents, calculated project progress, Alignment Zone, object dashboards for projects, goals and pillars, Command Center (zone links, active pillars, quick task and note entry), and review pages for week, month, quarter and year with accomplishments, disappointments and yearly answers as their own records. Remaining: vaults linked from other models. Known gaps: admin 'Refresh' does not update model dashboards, only 'Upgrade' does; the daily check-in has no input for On Schedule or Improvements, so those review numbers stay empty unless typed on the daily entry; the Weekly to Yearly workflows still use the old generic steps.",
+      "next_action": "Link notes, topics and people from other models to PPV pillars, projects and actions. Before merging: update docs/guide, models/ppv/README.md and CODEBASE.md, and add Playwright specs for the Action and Alignment Zones (Command Center and weekly review have them in e2e/tests/87-ppv-zones)"
     },
     {
       "id": "model-declared-date-fields",
@@ -1654,9 +1654,9 @@
       "area": "Dashboards / Performance",
       "lane": "views-graph",
       "branch": null,
-      "title": "Object pages sometimes stay on Loading for 9-18 seconds shortly after a model refresh",
-      "note": "Seen twice on agent/ppv-daily within seconds of an admin model Refresh (once while tests were also running); a third try with request tracing did not reproduce it. When idle, pages load in 0.3-0.8 s. During one refresh, GET /api/dashboard stayed fast, so the whole app was not blocked. Cause unknown.",
-      "next_action": "Reproduce with request timing on the object-dashboard endpoints, then check what runs after refresh_artifacts and which caches it clears"
+      "title": "Server stalls for 2-8 seconds after writes, so object pages stay on Loading",
+      "note": "Seen twice on agent/ppv-daily within seconds of an admin model Refresh (once while tests were also running); a third try with request tracing did not reproduce it. When idle, pages load in 0.3-0.8 s. During one refresh, GET /api/dashboard stayed fast, so the whole app was not blocked. Update 2026-12-23: reproducible with e2e/tests/87-ppv-zones/reviews.spec.ts on agent/ppv-daily. Right after creating or patching objects with the workspace open, commands take 1.4-4 s and opening an object takes 5-8 s; the same page opens in 0.8 s when the server is idle. A plain API client patching a small object did not trigger it, so work started by the open workspace is a suspect. Cause still unknown.",
+      "next_action": "Profile the API process while running that spec (DEBUG=pw:api shows the slow steps), and check what the workspace and the event stream start after each command"
     }
   ],
   "tour_open_bugs": [],

@@ -45,7 +45,7 @@ _No active items._
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
-| 🟡 In Progress | `models/ppv/ · backend/app/dashboard/` | `backend-rdf` | **Rework PPV dashboards until SemPKM can replace the August Bradley Notion workspace** | Build Command Center. Before merging: update docs/guide and models/ppv/README.md, and add Playwright E2E specs |
+| 🟡 In Progress | `models/ppv/ · backend/app/dashboard/` | `backend-rdf` | **Rework PPV dashboards until SemPKM can replace the August Bradley Notion workspace** | Link notes, topics and people from other models to PPV pillars, projects and actions. Before merging: update docs/guide, models/ppv/README.md and CODEBASE.md, and add Playwright specs for the Action and Alignment Zones (Command Center and weekly review have them in e2e/tests/87-ppv-zones) |
 | ⚪ Open | `TOUR Pre-flight, Sec 1–33` | `docs-hygiene` | **Complete interactive walkthrough checks across TOUR.md (including Waves 3–18 features)** | Active next step: run interactive QA walkthrough in dedicated TOUR session & commit findings |
 
 ### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (2)
@@ -60,7 +60,7 @@ _No active items._
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
 | ⚪ Open | `backend/app/views/router.py · backend/app/views/service.py` | `views-graph` | **Let models declare which dates calendar and timeline views use and write** | Add a model-level declaration of start/end date properties, use it for both reading and writing, and drop the hard-coded map |
-| ⚪ Open | `backend/app/dashboard/object_pages.py · admin refresh-artifacts` | `views-graph` | **Object pages sometimes stay on Loading for 9-18 seconds shortly after a model refresh** | Reproduce with request timing on the object-dashboard endpoints, then check what runs after refresh_artifacts and which caches it clears |
+| ⚪ Open | `backend/app/dashboard/object_pages.py · admin refresh-artifacts` | `views-graph` | **Server stalls for 2-8 seconds after writes, so object pages stay on Loading** | Profile the API process while running that spec (DEBUG=pw:api shows the slow steps), and check what the workspace and the event stream start after each command |
 | ⏸ Deferred | `backend/app/federation/ · docs/guide/50-federation.md` | `cloud-readiness` | **Outbound-only 'Cloud Companion' federation pairing for private behind-NAT local SemPKM instances (split-privacy hybrid mode)** | Postponed per user direction — revisit when pairing private behind-NAT local instances with SemPKMCloud |
 | ⏸ Deferred | `reports/Memory palace mode design research.md` | `views-graph` | **2D Memory Palace Mode (models/palace/ + apps/palace/ furnished rooms, locus pinning & recall walks)** | Deferred (lowest priority — revisit after core roadmap) |
 
