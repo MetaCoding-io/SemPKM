@@ -1627,22 +1627,22 @@
       "lane": "backend-rdf",
       "branch": "agent/ppv-daily",
       "title": "Rework PPV dashboards until SemPKM can replace the August Bradley Notion workspace",
-      "note": "Done on the branch: Action Zone, quarter links, review dates, shared parents, calculated project progress, Alignment Zone, object dashboards for projects, goals and pillars, Command Center (zone links, active pillars, quick task and note entry), and review pages for week, month, quarter and year with accomplishments, disappointments and yearly answers as their own records. Remaining: vaults linked from other models. Known gaps: admin 'Refresh' does not update model dashboards, only 'Upgrade' does; the daily check-in has no input for On Schedule or Improvements, so those review numbers stay empty unless typed on the daily entry; the Weekly to Yearly workflows still use the old generic steps.",
-      "next_action": "Link notes, topics and people from other models to PPV pillars, projects and actions. Before merging: update docs/guide, models/ppv/README.md and CODEBASE.md, and add Playwright specs for the Action and Alignment Zones (Command Center and weekly review have them in e2e/tests/87-ppv-zones)"
+      "note": "Done on the branch: Action Zone, quarter links, review dates, shared parents, calculated project progress, Alignment Zone, object dashboards for projects, goals and pillars, Command Center (zone links, active pillars, quick task and note entry), and review pages for week, month, quarter and year with accomplishments, disappointments and yearly answers as their own records. Also done: linked notes, topics and people on project and pillar pages, notes to review in the weekly review, planned end and due date as separate fields, docs, and browser specs for both zones and the monthly and quarterly reviews. Known gaps: admin 'Refresh' does not update model dashboards, only 'Upgrade' does; the daily check-in has no input for On Schedule or Improvements, so those review numbers stay empty unless typed on the daily entry; the Weekly to Yearly workflows still use the old generic steps.",
+      "next_action": "Merge agent/ppv-daily into develop once approved. Before upgrading another copy, check its PPV due dates: the migration keeps them as due dates except for the four sample projects confirmed as planned ends"
     },
     {
       "id": "mental-model-integration-review",
       "priority": "P2",
-      "status": "open",
+      "status": "in_progress",
       "source": "Owner request",
       "ref": "models/*/ontology · backend/app/browser/search.py · backend/app/dashboard/object_pages.py",
       "gh_issue": null,
       "area": "Mental Models / Ontology",
       "lane": "backend-rdf",
-      "branch": null,
+      "branch": "agent/ppv-daily",
       "title": "Review how Mental Models inherit from and connect to each other",
-      "note": "Goal: each model works alone, but models fit together through RDF, using the upper ontology (gist) for shared searches. Found 2026-12-23: Basic PKM, CRM, Zettelkasten, Notebook Sync and Personal Finance classes come under gist, but PPV classes do not; no model subclasses another model's class. The reference picker matches exact types only. Subclass inference is off in most models. PPV and Basic PKM each define their own status and priority for projects. Wikilinks and other edges are stored as sempkm:Edge objects, which object page matching does not read. Decided: ppv:Project is a kind of bpkm:Project, ppv:ActionItem of bpkm:Task, crm:Contact of bpkm:Person; shared properties belong on the parent class; the 'to review' flag goes on bpkm:Note.",
-      "next_action": "Start with Project, Task, Person and Note as part of the PPV linking work: agree shared properties and allowed values, make type lookups follow rdfs:subClassOf at query time, and plan the data migration. Then list each remaining class with its gist parent, duplicated properties and missing links"
+      "note": "First part done on agent/ppv-daily: Project, Task, Person and Note. ppv:Project is a kind of bpkm:Project, ppv:ActionItem of bpkm:Task, crm:Contact of bpkm:Person; each also names its gist class so it works alone. PPV uses the parent's status, date and link properties, contacts the parent's name, email, phone, job title and notes. Link pickers, views, wikilinks and canvas suggestions follow rdfs:subClassOf at query time; validation already did (tested). Action status stays PPV's own; Basic PKM's task status is derived from it on every save. Still matching exact types on purpose: the explorer, VFS folders and agent grants. Seen in the review: Zettelkasten notes are not a kind of bpkm:Note, so they have no To Review flag; research:Author is not a kind of bpkm:Person; most PPV classes have no gist parent.",
+      "next_action": "Merge the branch. Revisit two decisions: how status values should work with inheritance (a child can narrow but not add; actions need a derived copy), and whether priority can be shared (Basic PKM low to critical, PPV 1st to 5th). Then list each remaining class with its gist parent, duplicated properties and missing links"
     },
     {
       "id": "model-declared-date-fields",
@@ -1671,6 +1671,48 @@
       "title": "Server stalls for 2-8 seconds after writes, so object pages stay on Loading",
       "note": "Seen twice on agent/ppv-daily within seconds of an admin model Refresh (once while tests were also running); a third try with request tracing did not reproduce it. When idle, pages load in 0.3-0.8 s. During one refresh, GET /api/dashboard stayed fast, so the whole app was not blocked. Update 2026-12-23: reproducible with e2e/tests/87-ppv-zones/reviews.spec.ts on agent/ppv-daily. Right after creating or patching objects with the workspace open, commands take 1.4-4 s and opening an object takes 5-8 s; the same page opens in 0.8 s when the server is idle. A plain API client patching a small object did not trigger it, so work started by the open workspace is a suspect. Cause still unknown.",
       "next_action": "Profile the API process while running that spec (DEBUG=pw:api shows the slow steps), and check what the workspace and the event stream start after each command"
+    },
+    {
+      "id": "inference-drops-text-values",
+      "priority": "P2",
+      "status": "open",
+      "source": "PPV linking work",
+      "ref": "backend/app/inference/service.py",
+      "gh_issue": null,
+      "area": "Inference",
+      "lane": "backend-rdf",
+      "branch": null,
+      "title": "Model rules that produce text or dates never store a result, and inference only runs by hand",
+      "note": "Found by reading the code, 2026-12-23: _run_shacl_rules and _run_owlrl_in_memory drop every new triple whose value is a literal. Two shipped rules are affected: the PPV pillar score date and CRM's last contacted date. Inference also only runs from the Inference panel or API, so derived links such as an action's pillar go stale after edits.",
+      "next_action": "Confirm with a test using the CRM last contacted rule, then keep literal results of sh:rule (OWL noise should stay filtered) and decide when inference should run"
+    },
+    {
+      "id": "backend-tests-failing-locally",
+      "priority": "P3",
+      "status": "open",
+      "source": "PPV linking work",
+      "ref": "backend/tests",
+      "gh_issue": null,
+      "area": "Tests",
+      "lane": "docs-hygiene",
+      "branch": null,
+      "title": "About 60 backend tests fail on a local run, unrelated to PPV",
+      "note": "Full suite on 2026-12-23 with uv and Python 3.14: the same failures occur on the commit before the linking work. By file: caldav, github and jira sync engines, notion executor, outlook client, feed service, rss parser, dynamic query builder, click to edit, daily notes, dashboard builder, seed data and a few single tests. Causes seen: tests missing app.state.model_service, and different apps sharing the module name sync_engine, so results depend on which files run together. The app itself runs Python 3.12.",
+      "next_action": "Run the suite on Python 3.12, then give each app sync_engine test its own module name and fix the tests that need model_service"
+    },
+    {
+      "id": "ppv-personal-seed-goal-status",
+      "priority": "P4",
+      "status": "open",
+      "source": "PPV linking work",
+      "ref": "models/ppv/seed/james-life.jsonld",
+      "gh_issue": null,
+      "area": "Mental Models",
+      "lane": "backend-rdf",
+      "branch": null,
+      "title": "An outcome goal in the personal PPV seed has a status that is not allowed",
+      "note": "ppv:go-resume-tutoring has status Future; outcome goals allow Active, Next Up, Future 1 to 3 and Completed. backend/tests/test_model_inheritance.py skips it.",
+      "next_action": "Owner picks the right value, then remove the exception from the test"
     }
   ],
   "tour_open_bugs": [],
