@@ -17,8 +17,8 @@
       "rdfs:label": "Projects Table",
       "sempkm:targetClass": { "@id": "bpkm:Project" },
       "sempkm:rendererType": "table",
-      "sempkm:sparqlQuery": "SELECT ?s ?title ?status ?priority ?startDate WHERE { ?s a <urn:sempkm:model:basic-pkm:Project> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:basic-pkm:status> ?status } . OPTIONAL { ?s <urn:sempkm:model:basic-pkm:priority> ?priority } . OPTIONAL { ?s <https://schema.org/startDate> ?startDate } }",
-      "sempkm:columns": "title,status,priority,startDate",
+      "sempkm:sparqlQuery": "SELECT ?s ?title ?status ?priority ?startDate ?endDate ?dueDate WHERE { ?s a <urn:sempkm:model:basic-pkm:Project> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:basic-pkm:status> ?status } . OPTIONAL { ?s <urn:sempkm:model:basic-pkm:priority> ?priority } . OPTIONAL { ?s <https://schema.org/startDate> ?startDate } . OPTIONAL { ?s <https://schema.org/endDate> ?endDate } . OPTIONAL { ?s <urn:sempkm:model:basic-pkm:dueDate> ?dueDate } }",
+      "sempkm:columns": "title,status,priority,startDate,endDate,dueDate",
       "sempkm:sortDefault": "title"
     },
     {

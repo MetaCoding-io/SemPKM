@@ -284,5 +284,5 @@ async def object_section(
         raise HTTPException(status_code=404, detail="Section not found")
     return request.app.state.templates.TemplateResponse(
         request, "browser/partials/sections_tab.html",
-        {"tab": spec, "tones": config.get("tones", {}), **data},
+        {"tab": spec, "tones": config.get("tones", {}), "labels": config.get("labels", {}), **data},
     )

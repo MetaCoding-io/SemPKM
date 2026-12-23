@@ -47,6 +47,11 @@
                         "as": "date"
                       },
                       {
+                        "var": "endDate",
+                        "label": "Planned end",
+                        "as": "date"
+                      },
+                      {
                         "var": "dueDate",
                         "label": "Due",
                         "as": "date"
@@ -64,20 +69,26 @@
             "orders": {
               "status": [
                 "Active",
+                "active",
                 "Underway",
                 "Next Up",
+                "next-up",
                 "On Hold",
+                "on-hold",
                 "Waiting",
                 "Off Track",
                 "Paused",
                 "Future",
+                "future",
                 "Future 1",
                 "Future 2",
                 "Future 3",
                 "Someday/Maybe",
+                "someday",
                 "Inactive",
                 "Complete",
-                "Completed"
+                "Completed",
+                "completed"
               ],
               "priority": [
                 "Immediate",
@@ -104,7 +115,18 @@
               "Next Up": "info",
               "Waiting": "warning",
               "Off Track": "warning",
-              "On Hold": "warning"
+              "On Hold": "warning",
+              "active": "success",
+              "next-up": "info",
+              "on-hold": "warning"
+            },
+            "labels": {
+              "active": "Active",
+              "on-hold": "On Hold",
+              "next-up": "Next Up",
+              "future": "Future",
+              "completed": "Completed",
+              "someday": "Someday"
             }
           }
         },
@@ -115,7 +137,7 @@
             "item_class": "urn:sempkm:model:ppv:ActionItem",
             "done_property": "urn:sempkm:model:ppv:done",
             "date_property": "urn:sempkm:model:ppv:doDate",
-            "completed_property": "urn:sempkm:model:ppv:completionDate",
+            "completed_property": "urn:sempkm:model:basic-pkm:completedDate",
             "status_property": "urn:sempkm:model:ppv:status",
             "active_status": "Active",
             "waiting_status": "Waiting",
@@ -134,11 +156,11 @@
             ],
             "match": {
               "in": [
-                "urn:sempkm:model:ppv:project"
+                "urn:sempkm:model:basic-pkm:taskProject"
               ]
             },
             "default_tab": "open",
-            "link_property": "urn:sempkm:model:ppv:project",
+            "link_property": "urn:sempkm:model:basic-pkm:taskProject",
             "add_date": false,
             "add_label": "Add an action to this project"
           }
@@ -200,20 +222,26 @@
             "orders": {
               "status": [
                 "Active",
+                "active",
                 "Underway",
                 "Next Up",
+                "next-up",
                 "On Hold",
+                "on-hold",
                 "Waiting",
                 "Off Track",
                 "Paused",
                 "Future",
+                "future",
                 "Future 1",
                 "Future 2",
                 "Future 3",
                 "Someday/Maybe",
+                "someday",
                 "Inactive",
                 "Complete",
-                "Completed"
+                "Completed",
+                "completed"
               ],
               "priority": [
                 "Immediate",
@@ -240,8 +268,126 @@
               "Next Up": "info",
               "Waiting": "warning",
               "Off Track": "warning",
-              "On Hold": "warning"
+              "On Hold": "warning",
+              "active": "success",
+              "next-up": "info",
+              "on-hold": "warning"
+            },
+            "labels": {
+              "active": "Active",
+              "on-hold": "On Hold",
+              "next-up": "Next Up",
+              "future": "Future",
+              "completed": "Completed",
+              "someday": "Someday"
             }
+          }
+        },
+        {
+          "type": "quick-entry",
+          "config": {
+            "entries": [
+              {
+                "label": "Note",
+                "placeholder": "Add a note about this project",
+                "item_class": "urn:sempkm:model:basic-pkm:Note",
+                "link_property": "urn:sempkm:model:basic-pkm:relatedProject",
+                "missing": "Install Basic PKM to add notes here."
+              }
+            ]
+          }
+        },
+        {
+          "type": "sections",
+          "config": {
+            "sections": [
+              {
+                "title": "Linked",
+                "open": true,
+                "tabs": [
+                  {
+                    "label": "Notes",
+                    "spec_iri": "urn:sempkm:model:ppv:view-all-notes",
+                    "match": {
+                      "linked": true
+                    },
+                    "title_label": "Note",
+                    "sort": [
+                      "-created"
+                    ],
+                    "empty": "No linked notes yet.",
+                    "columns": [
+                      {
+                        "var": "created",
+                        "label": "Created",
+                        "as": "date"
+                      }
+                    ]
+                  },
+                  {
+                    "label": "Topics",
+                    "spec_iri": "urn:sempkm:model:ppv:view-all-topics",
+                    "match": {
+                      "linked": true
+                    },
+                    "title_label": "Topic",
+                    "sort": [
+                      "title"
+                    ],
+                    "empty": "No linked topics yet.",
+                    "columns": []
+                  },
+                  {
+                    "label": "People",
+                    "spec_iri": "urn:sempkm:model:ppv:view-all-people",
+                    "match": {
+                      "linked": true
+                    },
+                    "title_label": "Person",
+                    "sort": [
+                      "title"
+                    ],
+                    "empty": "No linked people yet.",
+                    "columns": []
+                  },
+                  {
+                    "label": "Everything else",
+                    "spec_iri": "urn:sempkm:model:ppv:view-all-objects",
+                    "match": {
+                      "linked": true,
+                      "not_types": [
+                        "https://w3id.org/semanticarts/ns/ontology/gist/FormattedContent",
+                        "https://w3id.org/semanticarts/ns/ontology/gist/KnowledgeConcept",
+                        "https://w3id.org/semanticarts/ns/ontology/gist/Person",
+                        "urn:sempkm:model:ppv:PillarGroup",
+                        "urn:sempkm:model:ppv:Pillar",
+                        "urn:sempkm:model:ppv:ValueGoal",
+                        "urn:sempkm:model:ppv:GoalOutcome",
+                        "urn:sempkm:model:ppv:ActionItem",
+                        "urn:sempkm:model:ppv:Habit",
+                        "urn:sempkm:model:ppv:PillarScore"
+                      ]
+                    },
+                    "title_label": "Name",
+                    "sort": [
+                      "title"
+                    ],
+                    "empty": "Nothing else is linked.",
+                    "columns": [
+                      {
+                        "var": "kind",
+                        "label": "Kind"
+                      },
+                      {
+                        "var": "created",
+                        "label": "Created",
+                        "as": "date"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
           }
         }
       ]
@@ -341,20 +487,26 @@
             "orders": {
               "status": [
                 "Active",
+                "active",
                 "Underway",
                 "Next Up",
+                "next-up",
                 "On Hold",
+                "on-hold",
                 "Waiting",
                 "Off Track",
                 "Paused",
                 "Future",
+                "future",
                 "Future 1",
                 "Future 2",
                 "Future 3",
                 "Someday/Maybe",
+                "someday",
                 "Inactive",
                 "Complete",
-                "Completed"
+                "Completed",
+                "completed"
               ],
               "priority": [
                 "Immediate",
@@ -381,7 +533,18 @@
               "Next Up": "info",
               "Waiting": "warning",
               "Off Track": "warning",
-              "On Hold": "warning"
+              "On Hold": "warning",
+              "active": "success",
+              "next-up": "info",
+              "on-hold": "warning"
+            },
+            "labels": {
+              "active": "Active",
+              "on-hold": "On Hold",
+              "next-up": "Next Up",
+              "future": "Future",
+              "completed": "Completed",
+              "someday": "Someday"
             }
           }
         },
@@ -392,7 +555,7 @@
             "item_class": "urn:sempkm:model:ppv:ActionItem",
             "done_property": "urn:sempkm:model:ppv:done",
             "date_property": "urn:sempkm:model:ppv:doDate",
-            "completed_property": "urn:sempkm:model:ppv:completionDate",
+            "completed_property": "urn:sempkm:model:basic-pkm:completedDate",
             "status_property": "urn:sempkm:model:ppv:status",
             "active_status": "Active",
             "waiting_status": "Waiting",
@@ -409,10 +572,10 @@
               "Errand",
               "Remember"
             ],
-            "parent_property": "urn:sempkm:model:ppv:project",
+            "parent_property": "urn:sempkm:model:basic-pkm:taskProject",
             "match": {
               "in": [
-                "urn:sempkm:model:ppv:project",
+                "urn:sempkm:model:basic-pkm:taskProject",
                 "urn:sempkm:model:ppv:goalOutcome"
               ]
             },
@@ -467,20 +630,26 @@
             "orders": {
               "status": [
                 "Active",
+                "active",
                 "Underway",
                 "Next Up",
+                "next-up",
                 "On Hold",
+                "on-hold",
                 "Waiting",
                 "Off Track",
                 "Paused",
                 "Future",
+                "future",
                 "Future 1",
                 "Future 2",
                 "Future 3",
                 "Someday/Maybe",
+                "someday",
                 "Inactive",
                 "Complete",
-                "Completed"
+                "Completed",
+                "completed"
               ],
               "priority": [
                 "Immediate",
@@ -507,7 +676,18 @@
               "Next Up": "info",
               "Waiting": "warning",
               "Off Track": "warning",
-              "On Hold": "warning"
+              "On Hold": "warning",
+              "active": "success",
+              "next-up": "info",
+              "on-hold": "warning"
+            },
+            "labels": {
+              "active": "Active",
+              "on-hold": "On Hold",
+              "next-up": "Next Up",
+              "future": "Future",
+              "completed": "Completed",
+              "someday": "Someday"
             }
           }
         }
@@ -658,20 +838,26 @@
             "orders": {
               "status": [
                 "Active",
+                "active",
                 "Underway",
                 "Next Up",
+                "next-up",
                 "On Hold",
+                "on-hold",
                 "Waiting",
                 "Off Track",
                 "Paused",
                 "Future",
+                "future",
                 "Future 1",
                 "Future 2",
                 "Future 3",
                 "Someday/Maybe",
+                "someday",
                 "Inactive",
                 "Complete",
-                "Completed"
+                "Completed",
+                "completed"
               ],
               "priority": [
                 "Immediate",
@@ -698,7 +884,18 @@
               "Next Up": "info",
               "Waiting": "warning",
               "Off Track": "warning",
-              "On Hold": "warning"
+              "On Hold": "warning",
+              "active": "success",
+              "next-up": "info",
+              "on-hold": "warning"
+            },
+            "labels": {
+              "active": "Active",
+              "on-hold": "On Hold",
+              "next-up": "Next Up",
+              "future": "Future",
+              "completed": "Completed",
+              "someday": "Someday"
             }
           }
         }
@@ -911,20 +1108,26 @@
             "orders": {
               "status": [
                 "Active",
+                "active",
                 "Underway",
                 "Next Up",
+                "next-up",
                 "On Hold",
+                "on-hold",
                 "Waiting",
                 "Off Track",
                 "Paused",
                 "Future",
+                "future",
                 "Future 1",
                 "Future 2",
                 "Future 3",
                 "Someday/Maybe",
+                "someday",
                 "Inactive",
                 "Complete",
-                "Completed"
+                "Completed",
+                "completed"
               ],
               "priority": [
                 "Immediate",
@@ -951,7 +1154,18 @@
               "Next Up": "info",
               "Waiting": "warning",
               "Off Track": "warning",
-              "On Hold": "warning"
+              "On Hold": "warning",
+              "active": "success",
+              "next-up": "info",
+              "on-hold": "warning"
+            },
+            "labels": {
+              "active": "Active",
+              "on-hold": "On Hold",
+              "next-up": "Next Up",
+              "future": "Future",
+              "completed": "Completed",
+              "someday": "Someday"
             }
           }
         },
@@ -962,7 +1176,7 @@
             "item_class": "urn:sempkm:model:ppv:ActionItem",
             "done_property": "urn:sempkm:model:ppv:done",
             "date_property": "urn:sempkm:model:ppv:doDate",
-            "completed_property": "urn:sempkm:model:ppv:completionDate",
+            "completed_property": "urn:sempkm:model:basic-pkm:completedDate",
             "status_property": "urn:sempkm:model:ppv:status",
             "active_status": "Active",
             "waiting_status": "Waiting",
@@ -979,11 +1193,11 @@
               "Errand",
               "Remember"
             ],
-            "parent_property": "urn:sempkm:model:ppv:project",
+            "parent_property": "urn:sempkm:model:basic-pkm:taskProject",
             "match": [
               {
                 "in": [
-                  "urn:sempkm:model:ppv:project",
+                  "urn:sempkm:model:basic-pkm:taskProject",
                   "urn:sempkm:model:ppv:goalOutcome",
                   "urn:sempkm:model:ppv:valueGoal",
                   "urn:sempkm:model:ppv:pillar"
@@ -991,7 +1205,7 @@
               },
               {
                 "in": [
-                  "urn:sempkm:model:ppv:project",
+                  "urn:sempkm:model:basic-pkm:taskProject",
                   "urn:sempkm:model:ppv:pillar"
                 ]
               },
@@ -1003,6 +1217,114 @@
             ],
             "default_tab": "open",
             "allow_add": false
+          }
+        },
+        {
+          "type": "quick-entry",
+          "config": {
+            "entries": [
+              {
+                "label": "Note",
+                "placeholder": "Add a note about this pillar",
+                "item_class": "urn:sempkm:model:basic-pkm:Note",
+                "link_property": "http://purl.org/dc/terms/references",
+                "missing": "Install Basic PKM to add notes here."
+              }
+            ]
+          }
+        },
+        {
+          "type": "sections",
+          "config": {
+            "sections": [
+              {
+                "title": "Linked",
+                "open": true,
+                "tabs": [
+                  {
+                    "label": "Notes",
+                    "spec_iri": "urn:sempkm:model:ppv:view-all-notes",
+                    "match": {
+                      "linked": true
+                    },
+                    "title_label": "Note",
+                    "sort": [
+                      "-created"
+                    ],
+                    "empty": "No linked notes yet.",
+                    "columns": [
+                      {
+                        "var": "created",
+                        "label": "Created",
+                        "as": "date"
+                      }
+                    ]
+                  },
+                  {
+                    "label": "Topics",
+                    "spec_iri": "urn:sempkm:model:ppv:view-all-topics",
+                    "match": {
+                      "linked": true
+                    },
+                    "title_label": "Topic",
+                    "sort": [
+                      "title"
+                    ],
+                    "empty": "No linked topics yet.",
+                    "columns": []
+                  },
+                  {
+                    "label": "People",
+                    "spec_iri": "urn:sempkm:model:ppv:view-all-people",
+                    "match": {
+                      "linked": true
+                    },
+                    "title_label": "Person",
+                    "sort": [
+                      "title"
+                    ],
+                    "empty": "No linked people yet.",
+                    "columns": []
+                  },
+                  {
+                    "label": "Everything else",
+                    "spec_iri": "urn:sempkm:model:ppv:view-all-objects",
+                    "match": {
+                      "linked": true,
+                      "not_types": [
+                        "https://w3id.org/semanticarts/ns/ontology/gist/FormattedContent",
+                        "https://w3id.org/semanticarts/ns/ontology/gist/KnowledgeConcept",
+                        "https://w3id.org/semanticarts/ns/ontology/gist/Person",
+                        "urn:sempkm:model:ppv:PillarGroup",
+                        "urn:sempkm:model:ppv:Pillar",
+                        "urn:sempkm:model:ppv:ValueGoal",
+                        "urn:sempkm:model:ppv:GoalOutcome",
+                        "urn:sempkm:model:ppv:ActionItem",
+                        "urn:sempkm:model:ppv:Habit",
+                        "urn:sempkm:model:ppv:PillarScore",
+                        "urn:sempkm:model:ppv:Project"
+                      ]
+                    },
+                    "title_label": "Name",
+                    "sort": [
+                      "title"
+                    ],
+                    "empty": "Nothing else is linked.",
+                    "columns": [
+                      {
+                        "var": "kind",
+                        "label": "Kind"
+                      },
+                      {
+                        "var": "created",
+                        "label": "Created",
+                        "as": "date"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
           }
         }
       ]
@@ -1062,20 +1384,26 @@
             "orders": {
               "status": [
                 "Active",
+                "active",
                 "Underway",
                 "Next Up",
+                "next-up",
                 "On Hold",
+                "on-hold",
                 "Waiting",
                 "Off Track",
                 "Paused",
                 "Future",
+                "future",
                 "Future 1",
                 "Future 2",
                 "Future 3",
                 "Someday/Maybe",
+                "someday",
                 "Inactive",
                 "Complete",
-                "Completed"
+                "Completed",
+                "completed"
               ],
               "priority": [
                 "Immediate",
@@ -1102,7 +1430,18 @@
               "Next Up": "info",
               "Waiting": "warning",
               "Off Track": "warning",
-              "On Hold": "warning"
+              "On Hold": "warning",
+              "active": "success",
+              "next-up": "info",
+              "on-hold": "warning"
+            },
+            "labels": {
+              "active": "Active",
+              "on-hold": "On Hold",
+              "next-up": "Next Up",
+              "future": "Future",
+              "completed": "Completed",
+              "someday": "Someday"
             }
           }
         },
@@ -1278,6 +1617,32 @@
                 ]
               },
               {
+                "title": "Notes to review",
+                "open": true,
+                "tabs": [
+                  {
+                    "label": "Notes",
+                    "spec_iri": "urn:sempkm:model:ppv:view-notes-to-review",
+                    "title_label": "Note",
+                    "sort": [
+                      "created"
+                    ],
+                    "empty": "No notes are marked to review.",
+                    "columns": [
+                      {
+                        "var": "noteType",
+                        "label": "Type"
+                      },
+                      {
+                        "var": "created",
+                        "label": "Created",
+                        "as": "date"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
                 "title": "Actions",
                 "open": true,
                 "tabs": [
@@ -1289,7 +1654,7 @@
                     "match": {
                       "during": {
                         "date": [
-                          "urn:sempkm:model:ppv:completionDate"
+                          "urn:sempkm:model:basic-pkm:completedDate"
                         ],
                         "start": "https://schema.org/startDate",
                         "end": "https://schema.org/endDate"
@@ -1422,9 +1787,9 @@
                     "spec_iri": "urn:sempkm:model:ppv:view-project-table",
                     "hide": {
                       "status": [
-                        "Completed",
-                        "Someday/Maybe",
-                        "Future"
+                        "completed",
+                        "someday",
+                        "future"
                       ]
                     },
                     "sort": [
@@ -1642,20 +2007,26 @@
             "orders": {
               "status": [
                 "Active",
+                "active",
                 "Underway",
                 "Next Up",
+                "next-up",
                 "On Hold",
+                "on-hold",
                 "Waiting",
                 "Off Track",
                 "Paused",
                 "Future",
+                "future",
                 "Future 1",
                 "Future 2",
                 "Future 3",
                 "Someday/Maybe",
+                "someday",
                 "Inactive",
                 "Complete",
-                "Completed"
+                "Completed",
+                "completed"
               ],
               "priority": [
                 "Immediate",
@@ -1682,7 +2053,18 @@
               "Next Up": "info",
               "Waiting": "warning",
               "Off Track": "warning",
-              "On Hold": "warning"
+              "On Hold": "warning",
+              "active": "success",
+              "next-up": "info",
+              "on-hold": "warning"
+            },
+            "labels": {
+              "active": "Active",
+              "on-hold": "On Hold",
+              "next-up": "Next Up",
+              "future": "Future",
+              "completed": "Completed",
+              "someday": "Someday"
             }
           }
         }
@@ -1739,20 +2121,26 @@
             "orders": {
               "status": [
                 "Active",
+                "active",
                 "Underway",
                 "Next Up",
+                "next-up",
                 "On Hold",
+                "on-hold",
                 "Waiting",
                 "Off Track",
                 "Paused",
                 "Future",
+                "future",
                 "Future 1",
                 "Future 2",
                 "Future 3",
                 "Someday/Maybe",
+                "someday",
                 "Inactive",
                 "Complete",
-                "Completed"
+                "Completed",
+                "completed"
               ],
               "priority": [
                 "Immediate",
@@ -1779,7 +2167,18 @@
               "Next Up": "info",
               "Waiting": "warning",
               "Off Track": "warning",
-              "On Hold": "warning"
+              "On Hold": "warning",
+              "active": "success",
+              "next-up": "info",
+              "on-hold": "warning"
+            },
+            "labels": {
+              "active": "Active",
+              "on-hold": "On Hold",
+              "next-up": "Next Up",
+              "future": "Future",
+              "completed": "Completed",
+              "someday": "Someday"
             }
           }
         },
@@ -1998,7 +2397,7 @@
                     "match": {
                       "during": {
                         "date": [
-                          "urn:sempkm:model:ppv:completionDate"
+                          "urn:sempkm:model:basic-pkm:completedDate"
                         ],
                         "start": "https://schema.org/startDate",
                         "end": "https://schema.org/endDate"
@@ -2314,7 +2713,7 @@
                     "spec_iri": "urn:sempkm:model:ppv:view-project-table",
                     "hide": {
                       "status": [
-                        "Completed"
+                        "completed"
                       ]
                     },
                     "sort": [
@@ -2364,8 +2763,8 @@
                     "group_by": "status",
                     "hide": {
                       "status": [
-                        "Completed",
-                        "Someday/Maybe"
+                        "completed",
+                        "someday"
                       ]
                     },
                     "sort": [
@@ -2393,20 +2792,26 @@
             "orders": {
               "status": [
                 "Active",
+                "active",
                 "Underway",
                 "Next Up",
+                "next-up",
                 "On Hold",
+                "on-hold",
                 "Waiting",
                 "Off Track",
                 "Paused",
                 "Future",
+                "future",
                 "Future 1",
                 "Future 2",
                 "Future 3",
                 "Someday/Maybe",
+                "someday",
                 "Inactive",
                 "Complete",
-                "Completed"
+                "Completed",
+                "completed"
               ],
               "priority": [
                 "Immediate",
@@ -2433,7 +2838,18 @@
               "Next Up": "info",
               "Waiting": "warning",
               "Off Track": "warning",
-              "On Hold": "warning"
+              "On Hold": "warning",
+              "active": "success",
+              "next-up": "info",
+              "on-hold": "warning"
+            },
+            "labels": {
+              "active": "Active",
+              "on-hold": "On Hold",
+              "next-up": "Next Up",
+              "future": "Future",
+              "completed": "Completed",
+              "someday": "Someday"
             }
           }
         }
@@ -2480,20 +2896,26 @@
             "orders": {
               "status": [
                 "Active",
+                "active",
                 "Underway",
                 "Next Up",
+                "next-up",
                 "On Hold",
+                "on-hold",
                 "Waiting",
                 "Off Track",
                 "Paused",
                 "Future",
+                "future",
                 "Future 1",
                 "Future 2",
                 "Future 3",
                 "Someday/Maybe",
+                "someday",
                 "Inactive",
                 "Complete",
-                "Completed"
+                "Completed",
+                "completed"
               ],
               "priority": [
                 "Immediate",
@@ -2520,7 +2942,18 @@
               "Next Up": "info",
               "Waiting": "warning",
               "Off Track": "warning",
-              "On Hold": "warning"
+              "On Hold": "warning",
+              "active": "success",
+              "next-up": "info",
+              "on-hold": "warning"
+            },
+            "labels": {
+              "active": "Active",
+              "on-hold": "On Hold",
+              "next-up": "Next Up",
+              "future": "Future",
+              "completed": "Completed",
+              "someday": "Someday"
             }
           }
         },
@@ -2953,7 +3386,7 @@
                     "spec_iri": "urn:sempkm:model:ppv:view-project-table",
                     "hide": {
                       "status": [
-                        "Completed"
+                        "completed"
                       ]
                     },
                     "sort": [
@@ -3003,8 +3436,8 @@
                     "group_by": "status",
                     "hide": {
                       "status": [
-                        "Completed",
-                        "Someday/Maybe"
+                        "completed",
+                        "someday"
                       ]
                     },
                     "sort": [
@@ -3073,7 +3506,7 @@
                     ],
                     "only": {
                       "status": [
-                        "Someday/Maybe"
+                        "someday"
                       ]
                     },
                     "empty": "No someday projects."
@@ -3084,20 +3517,26 @@
             "orders": {
               "status": [
                 "Active",
+                "active",
                 "Underway",
                 "Next Up",
+                "next-up",
                 "On Hold",
+                "on-hold",
                 "Waiting",
                 "Off Track",
                 "Paused",
                 "Future",
+                "future",
                 "Future 1",
                 "Future 2",
                 "Future 3",
                 "Someday/Maybe",
+                "someday",
                 "Inactive",
                 "Complete",
-                "Completed"
+                "Completed",
+                "completed"
               ],
               "priority": [
                 "Immediate",
@@ -3124,7 +3563,18 @@
               "Next Up": "info",
               "Waiting": "warning",
               "Off Track": "warning",
-              "On Hold": "warning"
+              "On Hold": "warning",
+              "active": "success",
+              "next-up": "info",
+              "on-hold": "warning"
+            },
+            "labels": {
+              "active": "Active",
+              "on-hold": "On Hold",
+              "next-up": "Next Up",
+              "future": "Future",
+              "completed": "Completed",
+              "someday": "Someday"
             }
           }
         }
@@ -3175,20 +3625,26 @@
             "orders": {
               "status": [
                 "Active",
+                "active",
                 "Underway",
                 "Next Up",
+                "next-up",
                 "On Hold",
+                "on-hold",
                 "Waiting",
                 "Off Track",
                 "Paused",
                 "Future",
+                "future",
                 "Future 1",
                 "Future 2",
                 "Future 3",
                 "Someday/Maybe",
+                "someday",
                 "Inactive",
                 "Complete",
-                "Completed"
+                "Completed",
+                "completed"
               ],
               "priority": [
                 "Immediate",
@@ -3215,7 +3671,18 @@
               "Next Up": "info",
               "Waiting": "warning",
               "Off Track": "warning",
-              "On Hold": "warning"
+              "On Hold": "warning",
+              "active": "success",
+              "next-up": "info",
+              "on-hold": "warning"
+            },
+            "labels": {
+              "active": "Active",
+              "on-hold": "On Hold",
+              "next-up": "Next Up",
+              "future": "Future",
+              "completed": "Completed",
+              "someday": "Someday"
             }
           }
         },
@@ -3898,7 +4365,7 @@
                     "spec_iri": "urn:sempkm:model:ppv:view-project-table",
                     "hide": {
                       "status": [
-                        "Completed"
+                        "completed"
                       ]
                     },
                     "sort": [
@@ -3947,20 +4414,26 @@
             "orders": {
               "status": [
                 "Active",
+                "active",
                 "Underway",
                 "Next Up",
+                "next-up",
                 "On Hold",
+                "on-hold",
                 "Waiting",
                 "Off Track",
                 "Paused",
                 "Future",
+                "future",
                 "Future 1",
                 "Future 2",
                 "Future 3",
                 "Someday/Maybe",
+                "someday",
                 "Inactive",
                 "Complete",
-                "Completed"
+                "Completed",
+                "completed"
               ],
               "priority": [
                 "Immediate",
@@ -3987,7 +4460,18 @@
               "Next Up": "info",
               "Waiting": "warning",
               "Off Track": "warning",
-              "On Hold": "warning"
+              "On Hold": "warning",
+              "active": "success",
+              "next-up": "info",
+              "on-hold": "warning"
+            },
+            "labels": {
+              "active": "Active",
+              "on-hold": "On Hold",
+              "next-up": "Next Up",
+              "future": "Future",
+              "completed": "Completed",
+              "someday": "Someday"
             }
           }
         }

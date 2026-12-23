@@ -16,13 +16,16 @@ def query(view_id):
     return next(n for n in graph if n["@id"] == f"ppv:{view_id}")["sempkm:sparqlQuery"]
 
 
+INHERITED = {"project": "urn:sempkm:model:basic-pkm:taskProject"}
+
+
 def add(g, kind, name, **props):
     iri = URIRef(f"urn:t:{name}")
     g.add((iri, RDF.type, URIRef(PPV + kind)))
     g.add((iri, DCTERMS.title, Literal(name)))
     for prop, values in props.items():
         for value in values if isinstance(values, list) else [values]:
-            g.add((iri, URIRef(PPV + prop), value if isinstance(value, URIRef) else Literal(value)))
+            g.add((iri, URIRef(INHERITED.get(prop, PPV + prop)), value if isinstance(value, URIRef) else Literal(value)))
     return iri
 
 

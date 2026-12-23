@@ -1,11 +1,13 @@
 modelId: ppv
-version: "2.1.0"
+version: "2.2.0"
 manifest_version: "2.0"
 name: "Pillars, Pipelines & Vaults"
 description: "August Bradley's PPV productivity system with five-level goal hierarchy (Pillar > Value Goal > Goal Outcome > Project > Action Item), four-tier review cycles (Weekly > Monthly > Quarterly > Yearly), and rich dashboards for life management."
 namespace: "urn:sempkm:model:ppv:"
 prefixes:
   ppv: "urn:sempkm:model:ppv:"
+  bpkm: "urn:sempkm:model:basic-pkm:"
+  schema: "https://schema.org/"
 entrypoints:
   ontology: "ontology/ppv.jsonld"
   shapes: "shapes/ppv.jsonld"
@@ -16,6 +18,7 @@ entrypoints:
   object_dashboards: "dashboards/ppv-objects.json"
   workflows: "workflows/ppv.json"
   docs: "README.md"
+  migrations: "migrations"
 entailment_defaults:
   owl_inverseOf: true
   rdfs_subClassOf: false
@@ -23,6 +26,20 @@ entailment_defaults:
   owl_TransitiveProperty: false
   rdfs_domain_range: false
   shacl_rules: true
+# Keeps the inherited task status in step, so Basic PKM task views show actions correctly.
+derived_properties:
+  - target_class: "ppv:ActionItem"
+    property: "bpkm:taskStatus"
+    rules:
+      - when: {"ppv:done": "true"}
+        value: "done"
+      - when: {"ppv:status": "Waiting"}
+        value: "blocked"
+      - when: {"ppv:status": "Paused"}
+        value: "blocked"
+      - when: {"ppv:status": "Active"}
+        value: "in-progress"
+    default: "todo"
 icons:
   - type: "ppv:PillarGroup"
     icon: "layers"

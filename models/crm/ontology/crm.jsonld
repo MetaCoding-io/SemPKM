@@ -24,7 +24,7 @@
       "@type": "owl:Class",
       "rdfs:label": "Contact",
       "rdfs:comment": "A person in the user's professional or personal network",
-      "rdfs:subClassOf": { "@id": "gist:Person" }
+      "rdfs:subClassOf": [{ "@id": "bpkm:Person" }, { "@id": "gist:Person" }]
     },
     {
       "@id": "crm:Company",

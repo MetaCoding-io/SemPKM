@@ -12,6 +12,7 @@ from app.dashboard.tasklist import load_tasks, validate_tasklist_config
 from app.rdf.namespaces import CURRENT_GRAPH
 
 PPV = "urn:sempkm:model:ppv:"
+BPKM = "urn:sempkm:model:basic-pkm:"
 ROOT = Path(__file__).resolve().parents[2]
 DAY = date(2026, 3, 10)
 
@@ -41,12 +42,12 @@ class FakeClient:
         self.g.add((iri, URIRef(PPV + "status"), Literal(status)))
         for prop, value in (
             ("doDate", do and Literal(do, datatype=XSD.date)),
-            ("completionDate", completed and Literal(completed, datatype=XSD.date)),
+            (BPKM + "completedDate", completed and Literal(completed, datatype=XSD.date)),
             ("priority", priority and Literal(priority)),
             ("done", None if done is None else Literal(done)),
         ):
             if value is not None:
-                self.g.add((iri, URIRef(PPV + prop), value))
+                self.g.add((iri, URIRef(prop if prop.startswith(BPKM) else PPV + prop), value))
         return iri
 
 
@@ -86,7 +87,7 @@ async def test_overdue_and_project(config):
     c = FakeClient()
     late = c.task("late", "2026-03-09")
     c.task("now", "2026-03-10")
-    c.g.add((late, URIRef(PPV + "project"), URIRef("urn:p:1")))
+    c.g.add((late, URIRef(BPKM + "taskProject"), URIRef("urn:p:1")))
     c.g.add((URIRef("urn:p:1"), DCTERMS.title, Literal("Move house")))
     items = {i["title"]: i for i in (await load_tasks(c, config, DAY))[0]["items"]}
     assert items["late"]["overdue"] and items["late"]["parent_title"] == "Move house"

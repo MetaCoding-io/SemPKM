@@ -416,7 +416,7 @@ async def render_section_tab(
     ):
         raise HTTPException(status_code=404, detail="Section not found")
     tab = sections[section_index]["tabs"][tab_index]
-    context: dict = {"tab": tab, "tones": config.get("tones", {})}
+    context: dict = {"tab": tab, "tones": config.get("tones", {}), "labels": config.get("labels", {})}
     if tab.get("embed"):
         context["embed_url"] = _view_embed_url(tab["embed"], tab.get("renderer_type", "table"))
     else:

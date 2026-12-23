@@ -7,6 +7,8 @@
     "dcterms": "http://purl.org/dc/terms/",
     "schema": "https://schema.org/",
     "ppv": "urn:sempkm:model:ppv:",
+    "bpkm": "urn:sempkm:model:basic-pkm:",
+    "gist": "https://w3id.org/semanticarts/ns/ontology/gist/",
     "sempkm": "urn:sempkm:"
   },
   "@graph": [
@@ -439,11 +441,11 @@
           "sh:group": { "@id": "ppv:ProjectBasicGroup" }
         },
         {
-          "sh:path": { "@id": "ppv:status" },
+          "sh:path": { "@id": "bpkm:status" },
           "sh:name": "Status",
           "sh:datatype": { "@id": "xsd:string" },
-          "sh:in": { "@list": ["Active", "On Hold", "Next Up", "Future", "Someday/Maybe", "Completed"] },
-          "sh:defaultValue": "Active",
+          "sh:in": { "@list": ["active", "on-hold", "next-up", "future", "someday", "completed"] },
+          "sh:defaultValue": "active",
           "sh:minCount": 1,
           "sh:maxCount": 1,
           "sh:order": 3,
@@ -483,10 +485,20 @@
           "sh:group": { "@id": "ppv:ProjectDatesGroup" }
         },
         {
-          "sh:path": { "@id": "ppv:dueDate" },
+          "sh:path": { "@id": "schema:endDate" },
+          "sh:name": "Planned End",
+          "sh:datatype": { "@id": "xsd:date" },
+          "sh:maxCount": 1,
+          "sh:order": 8.5,
+          "sh:group": { "@id": "ppv:ProjectDatesGroup" },
+          "sempkm:editHelpText": "When you plan to finish."
+        },
+        {
+          "sh:path": { "@id": "bpkm:dueDate" },
           "sh:name": "Due Date",
           "sh:datatype": { "@id": "xsd:date" },
           "sh:maxCount": 1,
+          "sempkm:editHelpText": "A hard deadline, if there is one.",
           "sh:order": 9,
           "sh:group": { "@id": "ppv:ProjectDatesGroup" }
         },
@@ -499,7 +511,7 @@
           "sh:group": { "@id": "ppv:ProjectDatesGroup" }
         },
         {
-          "sh:path": { "@id": "ppv:completedDate" },
+          "sh:path": { "@id": "bpkm:completedDate" },
           "sh:name": "Completed Date",
           "sh:datatype": { "@id": "xsd:date" },
           "sh:maxCount": 1,
@@ -507,7 +519,15 @@
           "sh:group": { "@id": "ppv:ProjectDatesGroup" }
         },
         {
-          "sh:path": { "@id": "ppv:hasActionItems" },
+          "sh:path": { "@id": "bpkm:hasParticipant" },
+          "sh:name": "People",
+          "sh:class": { "@id": "gist:Person" },
+          "sh:order": 11.5,
+          "sh:group": { "@id": "ppv:ProjectRelationshipsGroup" },
+          "sempkm:editHelpText": "People involved, from any model that has people."
+        },
+        {
+          "sh:path": { "@id": "bpkm:hasProjectTasks" },
           "sh:name": "Action Items",
           "sh:class": { "@id": "ppv:ActionItem" },
           "sh:order": 12,
@@ -641,7 +661,7 @@
           "sempkm:editHelpText": "Estimated minutes to complete."
         },
         {
-          "sh:path": { "@id": "ppv:completionDate" },
+          "sh:path": { "@id": "bpkm:completedDate" },
           "sh:name": "Completion Date",
           "sh:datatype": { "@id": "xsd:date" },
           "sh:maxCount": 1,
@@ -649,7 +669,7 @@
           "sh:group": { "@id": "ppv:ActionItemExecutionGroup" }
         },
         {
-          "sh:path": { "@id": "ppv:project" },
+          "sh:path": { "@id": "bpkm:taskProject" },
           "sh:name": "Project",
           "sh:class": { "@id": "ppv:Project" },
           "sh:maxCount": 1,

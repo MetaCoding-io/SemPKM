@@ -1,0 +1,62 @@
+version: "2.2.0"
+description: Projects and actions become kinds of Basic PKM's Project and Task and use their status, date and link fields
+steps:
+  - id: project-status
+    kind: sparql
+    where: |
+      VALUES (?old ?new) {
+        ("Active" "active") ("On Hold" "on-hold") ("Next Up" "next-up")
+        ("Future" "future") ("Someday/Maybe" "someday") ("Completed" "completed")
+      }
+      ?s a <urn:sempkm:model:ppv:Project> ; <urn:sempkm:model:ppv:status> ?old .
+    delete: "?s ppv:status ?old"
+    insert: "?s bpkm:status ?new"
+  # Sample projects whose date was a planned end. Any other due date stays a deadline.
+  - id: planned-ends
+    kind: rename_property
+    from: ppv:dueDate
+    to: schema:endDate
+    where: "FILTER(?s IN (<urn:sempkm:model:ppv:seed-proj-runplan>, <urn:sempkm:model:ppv:seed-proj-mealprep>, <urn:sempkm:model:ppv:seed-proj-dinnerrecipes>, <urn:sempkm:model:ppv:proj-oca-enroll>))"
+  - id: project-deadlines
+    kind: rename_property
+    from: ppv:dueDate
+    to: bpkm:dueDate
+    where: "FILTER(?s NOT IN (<urn:sempkm:model:ppv:seed-proj-runplan>, <urn:sempkm:model:ppv:seed-proj-mealprep>, <urn:sempkm:model:ppv:seed-proj-dinnerrecipes>, <urn:sempkm:model:ppv:proj-oca-enroll>))"
+  - id: project-completed
+    kind: rename_property
+    from: ppv:completedDate
+    to: bpkm:completedDate
+    where: "?s a <urn:sempkm:model:ppv:Project> ."
+  - id: action-completed
+    kind: rename_property
+    from: ppv:completionDate
+    to: bpkm:completedDate
+  - id: action-project
+    kind: rename_property
+    from: ppv:project
+    to: bpkm:taskProject
+  - id: project-actions
+    kind: rename_property
+    from: ppv:hasActionItems
+    to: bpkm:hasProjectTasks
+  - id: action-project-links
+    kind: sparql
+    where: "?s <urn:sempkm:predicate> ?old . FILTER(?old = <urn:sempkm:model:ppv:project>)"
+    delete: "?s <urn:sempkm:predicate> ppv:project"
+    insert: "?s <urn:sempkm:predicate> bpkm:taskProject"
+  - id: project-action-links
+    kind: sparql
+    where: "?s <urn:sempkm:predicate> ?old . FILTER(?old = <urn:sempkm:model:ppv:hasActionItems>)"
+    delete: "?s <urn:sempkm:predicate> ppv:hasActionItems"
+    insert: "?s <urn:sempkm:predicate> bpkm:hasProjectTasks"
+  - id: action-task-status
+    kind: sparql
+    where: |
+      ?s a <urn:sempkm:model:ppv:ActionItem> .
+      FILTER NOT EXISTS { ?s <urn:sempkm:model:basic-pkm:taskStatus> ?existing }
+      OPTIONAL { ?s <urn:sempkm:model:ppv:status> ?status }
+      OPTIONAL { ?s <urn:sempkm:model:ppv:done> ?done }
+      BIND(IF(COALESCE(STR(?done), "") = "true", "done",
+        IF(COALESCE(STR(?status), "") IN ("Waiting", "Paused"), "blocked",
+        IF(COALESCE(STR(?status), "") = "Active", "in-progress", "todo"))) AS ?task)
+    insert: "?s bpkm:taskStatus ?task"

@@ -274,7 +274,7 @@
             "item_class": "urn:sempkm:model:ppv:ActionItem",
             "done_property": "urn:sempkm:model:ppv:done",
             "date_property": "urn:sempkm:model:ppv:doDate",
-            "completed_property": "urn:sempkm:model:ppv:completionDate",
+            "completed_property": "urn:sempkm:model:basic-pkm:completedDate",
             "status_property": "urn:sempkm:model:ppv:status",
             "active_status": "Active",
             "waiting_status": "Waiting",
@@ -291,7 +291,7 @@
               "Errand",
               "Remember"
             ],
-            "parent_property": "urn:sempkm:model:ppv:project"
+            "parent_property": "urn:sempkm:model:basic-pkm:taskProject"
           }
         }
       ]
@@ -798,8 +798,8 @@
                     "group_by": "status",
                     "hide": {
                       "status": [
-                        "Completed",
-                        "Someday/Maybe"
+                        "completed",
+                        "someday"
                       ]
                     },
                     "sort": [
@@ -825,7 +825,7 @@
                     "spec_iri": "urn:sempkm:model:ppv:view-project-table",
                     "hide": {
                       "status": [
-                        "Completed"
+                        "completed"
                       ]
                     },
                     "sort": [
@@ -994,20 +994,26 @@
             "orders": {
               "status": [
                 "Active",
+                "active",
                 "Underway",
                 "Next Up",
+                "next-up",
                 "On Hold",
+                "on-hold",
                 "Waiting",
                 "Off Track",
                 "Paused",
                 "Future",
+                "future",
                 "Future 1",
                 "Future 2",
                 "Future 3",
                 "Someday/Maybe",
+                "someday",
                 "Inactive",
                 "Complete",
-                "Completed"
+                "Completed",
+                "completed"
               ],
               "priority": [
                 "Immediate",
@@ -1034,7 +1040,18 @@
               "Next Up": "info",
               "Waiting": "warning",
               "Off Track": "warning",
-              "On Hold": "warning"
+              "On Hold": "warning",
+              "active": "success",
+              "next-up": "info",
+              "on-hold": "warning"
+            },
+            "labels": {
+              "active": "Active",
+              "on-hold": "On Hold",
+              "next-up": "Next Up",
+              "future": "Future",
+              "completed": "Completed",
+              "someday": "Someday"
             }
           }
         }
@@ -1144,7 +1161,7 @@
           "w": 3,
           "h": 2,
           "config": {
-            "query": "PREFIX ppv: <urn:sempkm:model:ppv:> SELECT (COUNT(?s) AS ?count) WHERE { ?s a ppv:Project ; ppv:status \"Active\" }",
+            "query": "PREFIX ppv: <urn:sempkm:model:ppv:> SELECT (COUNT(?s) AS ?count) WHERE { ?s a ppv:Project ; <urn:sempkm:model:basic-pkm:status> \"active\" }",
             "label": "Active Projects",
             "icon": "folder",
             "color": "green"
@@ -1211,7 +1228,7 @@
           "w": 3,
           "h": 2,
           "config": {
-            "query": "PREFIX ppv: <urn:sempkm:model:ppv:> SELECT (COUNT(?s) AS ?count) WHERE { ?s a ppv:Project ; ppv:status \"Active\" }",
+            "query": "PREFIX ppv: <urn:sempkm:model:ppv:> SELECT (COUNT(?s) AS ?count) WHERE { ?s a ppv:Project ; <urn:sempkm:model:basic-pkm:status> \"active\" }",
             "label": "Active Projects",
             "icon": "folder",
             "color": "green"
@@ -1246,7 +1263,7 @@
           "w": 6,
           "h": 4,
           "config": {
-            "query": "PREFIX ppv: <urn:sempkm:model:ppv:> SELECT ?title ?status WHERE { ?s a ppv:Project ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s ppv:status ?status } . FILTER NOT EXISTS { ?s ppv:goalOutcome ?go } }",
+            "query": "PREFIX ppv: <urn:sempkm:model:ppv:> SELECT ?title ?status WHERE { ?s a ppv:Project ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:basic-pkm:status> ?status } . FILTER NOT EXISTS { ?s ppv:goalOutcome ?go } }",
             "label": "Orphan Projects (no linked Goal Outcome)"
           }
         }

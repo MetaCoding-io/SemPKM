@@ -1,7 +1,7 @@
 {% macro value(row, col) -%}
 {%- set v = row.get(col.var, '') -%}
 {%- if not v -%}<span class="sections-blank">{{ 'N/A' if col.as == 'progress' else '–' }}</span>
-{%- elif col.as == 'chip' -%}<span class="sections-chip tone-{{ tones.get(v, 'muted') }}">{{ v }}</span>
+{%- elif col.as == 'chip' -%}<span class="sections-chip tone-{{ tones.get(v, 'muted') }}">{{ labels.get(v, v) }}</span>
 {%- elif col.as == 'progress' -%}<span class="sections-progress"><progress max="100" value="{{ v }}" aria-label="Progress"></progress> {{ v }}%</span>
 {%- elif col.as == 'date' -%}<time datetime="{{ v[:10] }}" data-section-date>{{ v[:10] }}</time>
 {%- else -%}{{ v }}{%- endif -%}
@@ -17,7 +17,7 @@
 <div class="sections-board">
     {% for g in groups %}
     <section class="sections-lane">
-        <h4>{{ g.name or 'Not grouped' }} <span>{{ g.rows | length }}</span></h4>
+        <h4>{{ labels.get(g.name, g.name) or 'Not grouped' }} <span>{{ g.rows | length }}</span></h4>
         {% for row in g.rows %}
         <div class="sections-card">{{ title(row) }}
             {% for col in columns if row.get(col.var) or col.as == 'progress' %}<div class="sections-meta">{% if col.label %}<span>{{ col.label }}</span> {% endif %}{{ value(row, col) }}</div>{% endfor %}

@@ -66,7 +66,7 @@
       "@id": "bpkm:status",
       "@type": "owl:DatatypeProperty",
       "rdfs:label": "Status",
-      "rdfs:comment": "Status of a project (active, completed, on-hold, cancelled)",
+      "rdfs:comment": "Status of a project (active, next-up, on-hold, future, someday, completed, cancelled)",
       "rdfs:domain": { "@id": "bpkm:Project" },
       "rdfs:range": { "@id": "xsd:string" }
     },
@@ -109,11 +109,18 @@
       "rdfs:range": { "@id": "xsd:string" }
     },
     {
+      "@id": "bpkm:toReview",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "To Review",
+      "rdfs:comment": "Marks a note to look at again in your next review",
+      "rdfs:domain": { "@id": "bpkm:Note" },
+      "rdfs:range": { "@id": "xsd:boolean" }
+    },
+    {
       "@id": "bpkm:dueDate",
       "@type": "owl:DatatypeProperty",
       "rdfs:label": "Due Date",
-      "rdfs:comment": "When the task is due",
-      "rdfs:domain": { "@id": "bpkm:Task" },
+      "rdfs:comment": "Hard deadline of a task or project, if there is one",
       "rdfs:range": { "@id": "xsd:date" }
     },
     {
@@ -144,7 +151,7 @@
       "@id": "bpkm:completedDate",
       "@type": "owl:DatatypeProperty",
       "rdfs:label": "Completed Date",
-      "rdfs:comment": "When the task or milestone was finished",
+      "rdfs:comment": "When the task, project or milestone was actually finished",
       "rdfs:range": { "@id": "xsd:date" }
     },
     {

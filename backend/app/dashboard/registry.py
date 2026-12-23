@@ -406,7 +406,7 @@ def _build_default_registry() -> BlockRegistry:
         label="Sections",
         icon="panel-top-open",
         category="data",
-        config_schema={"sections": list, "orders": dict, "tones": dict},
+        config_schema={"sections": list, "orders": dict, "tones": dict, "labels": dict},
         default_w=12,
         default_h=8,
     ))

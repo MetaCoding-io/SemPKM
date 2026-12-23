@@ -10,7 +10,8 @@ says how to present them. A tab is one of:
 List options: ``hide`` / ``only`` ``{var: [values]}``, ``sort`` ``["status",
 "-startDate"]``, ``group_by`` (board), ``limit`` and ``empty``. Block-level
 ``orders`` ``{var: [values]}`` ranks values for sorting and board columns;
-``tones`` ``{value: success|info|warning|muted}`` colours chips.
+``tones`` ``{value: success|info|warning|muted}`` colours chips, and ``labels``
+``{value: text}`` replaces stored values such as ``on-hold`` with readable text.
 """
 
 from __future__ import annotations
