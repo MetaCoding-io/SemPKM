@@ -1703,16 +1703,16 @@
     {
       "id": "ppv-personal-seed-goal-status",
       "priority": "P4",
-      "status": "open",
+      "status": "done",
       "source": "PPV linking work",
       "ref": "models/ppv/seed/james-life.jsonld",
       "gh_issue": null,
       "area": "Mental Models",
       "lane": "backend-rdf",
-      "branch": null,
+      "branch": "agent/ppv-daily",
       "title": "An outcome goal in the personal PPV seed has a status that is not allowed",
-      "note": "ppv:go-resume-tutoring has status Future; outcome goals allow Active, Next Up, Future 1 to 3 and Completed. backend/tests/test_model_inheritance.py skips it.",
-      "next_action": "Owner picks the right value, then remove the exception from the test"
+      "note": "ppv:go-resume-tutoring had status Future, which outcome goals do not allow. The owner chose Next Up on 2026-12-23; fixed in the seed and on the test copy, and the test exception is gone.",
+      "next_action": "None; ships when agent/ppv-daily merges"
     }
   ],
   "tour_open_bugs": [],

@@ -10,7 +10,7 @@
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
 | **Platform Version & Releases** | **v2.10.5** (last tag: `v2.9.4`, GH Releases: `7`, next PR: `bump=patch`) | Next develop -> main PR follows .meta/release.json (patch by default; run prepare_release.py --set-version 3.0.0 when ready to cut SemPKM v3.0.0) |
-| **Active Backlog Items** | **12** open · **2** in progress · **106** done | P0: 0, P1: 2, P2: 4, P3: 5 |
+| **Active Backlog Items** | **11** open · **2** in progress · **107** done | P0: 0, P1: 2, P2: 4, P3: 5 |
 | **Tracked Open GitHub Issues** | **0** | Just-in-time issues opened when dispatching unfiled items |
 | **TOUR.md Walkthrough** | **64 / 283** (23%) | 219 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
@@ -24,7 +24,7 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 |---|---|---|---|---|
 | `setup-infra` | 🟢 Free | Setup wizard, startup seed hooks, docker-compose, auth bootstrap | 0 | — |
 | `app-sdk` | 🟢 Free | backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/ | 0 | — |
-| `backend-rdf` | 🟡 Busy (models/ppv/ · backend/app/dashboard/, models/*/ontology · backend/app/browser/search.py · backend/app/dashboard/object_pages.py) | backend/app/services/validation.py, backend/app/models/, models/, importers | 4 | `P2` backend/app/inference/service.py: Model rules that produce text or dates never store a resul; `P4` models/ppv/seed/james-life.jsonld: An outcome goal in the personal PPV seed has a status that |
+| `backend-rdf` | 🟡 Busy (models/ppv/ · backend/app/dashboard/, models/*/ontology · backend/app/browser/search.py · backend/app/dashboard/object_pages.py) | backend/app/services/validation.py, backend/app/models/, models/, importers | 3 | `P2` backend/app/inference/service.py: Model rules that produce text or dates never store a resul |
 | `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 0 | — |
 | `workspace-shell` | 🟢 Free | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 0 | — |
 | `views-graph` | 🟢 Free | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 4 | `P2` backend/app/browser/_bp_inline.py · GH #95: Move Business Planning object renderers out of core and in; `P3` backend/app/views/router.py · backend/app/views/service.py: Let models declare which dates calendar and timeline views |
@@ -67,7 +67,7 @@ _No active items._
 | ⏸ Deferred | `backend/app/federation/ · docs/guide/50-federation.md` | `cloud-readiness` | **Outbound-only 'Cloud Companion' federation pairing for private behind-NAT local SemPKM instances (split-privacy hybrid mode)** | Postponed per user direction — revisit when pairing private behind-NAT local instances with SemPKMCloud |
 | ⏸ Deferred | `reports/Memory palace mode design research.md` | `views-graph` | **2D Memory Palace Mode (models/palace/ + apps/palace/ furnished rooms, locus pinning & recall walks)** | Deferred (lowest priority — revisit after core roadmap) |
 
-### Completed Since Transition (106)
+### Completed Since Transition (107)
 
 - ✅ [GH #68](https://github.com/MetaCoding-io/SemPKM/issues/68) — Setup wizard refuses instance configuration on every fresh install
 - ✅ [GH #69](https://github.com/MetaCoding-io/SemPKM/issues/69) — Basic PKM starter auto-installs seed data before setup wizard runs
@@ -175,6 +175,7 @@ _No active items._
 - ✅ `e2e/tests/screenshots/walkthrough-devon.spec.ts · e2e/tests/screenshots/walkthrough-elena.spec.ts · docs/walkthroughs/walkthroughs.css` — Retake Devon & Elena Spatial Canvas walkthroughs after UX Polish Wave + fix choreography & subtitle collisions
 - ✅ `backend/app/templates/browser/agent_studio.html · backend/app/templates/browser/event_log.html · backend/app/views/router.py · backend/app/templates/components/_sidebar.html` — Polish Agent Studio UX & Overall Workspace UI: replace raw Python dict dumps/URNs, center Agent Studio & add sidebar nav, render PROV-O delegation in Event Log, fix camelCase table headers & Explorer/SHACL polish
 - ✅ `e2e/tests/screenshots/walkthrough-capture.spec.ts · docs/walkthroughs/index.html` — Retake Agents walkthrough (agents-1..5) with clean fixture state, real Approve/Undo/Kill Switch clicks, PROV-O Event Log diff & fixed caption timing
+- ✅ `models/ppv/seed/james-life.jsonld` — An outcome goal in the personal PPV seed has a status that is not allowed
 
 ## TOUR.md Walkthrough Coverage
 
