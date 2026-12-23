@@ -1643,6 +1643,20 @@
       "title": "Let models declare which dates calendar and timeline views use and write",
       "note": "Dragging on a calendar or timeline only works for Basic PKM Event and Task, because _CALENDAR_DATE_PREDICATES hard-codes their IRIs in core; other models get an error. Which dates to display is guessed from property names in _detect_date_fields. Same design flaw as model-owned-object-renderers. Timeline labels also sit in the middle of long bars, so they can be off screen.",
       "next_action": "Add a model-level declaration of start/end date properties, use it for both reading and writing, and drop the hard-coded map"
+    },
+    {
+      "id": "object-page-slow-after-refresh",
+      "priority": "P3",
+      "status": "open",
+      "source": "PPV testing",
+      "ref": "backend/app/dashboard/object_pages.py · admin refresh-artifacts",
+      "gh_issue": null,
+      "area": "Dashboards / Performance",
+      "lane": "views-graph",
+      "branch": null,
+      "title": "Object pages sometimes stay on Loading for 9-18 seconds shortly after a model refresh",
+      "note": "Seen twice on agent/ppv-daily within seconds of an admin model Refresh (once while tests were also running); a third try with request tracing did not reproduce it. When idle, pages load in 0.3-0.8 s. During one refresh, GET /api/dashboard stayed fast, so the whole app was not blocked. Cause unknown.",
+      "next_action": "Reproduce with request timing on the object-dashboard endpoints, then check what runs after refresh_artifacts and which caches it clears"
     }
   ],
   "tour_open_bugs": [],

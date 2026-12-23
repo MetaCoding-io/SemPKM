@@ -10,7 +10,7 @@
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
 | **Platform Version & Releases** | **v2.10.5** (last tag: `v2.9.4`, GH Releases: `7`, next PR: `bump=patch`) | Next develop -> main PR follows .meta/release.json (patch by default; run prepare_release.py --set-version 3.0.0 when ready to cut SemPKM v3.0.0) |
-| **Active Backlog Items** | **7** open · **1** in progress · **106** done | P0: 0, P1: 2, P2: 2, P3: 3 |
+| **Active Backlog Items** | **8** open · **1** in progress · **106** done | P0: 0, P1: 2, P2: 2, P3: 4 |
 | **Tracked Open GitHub Issues** | **0** | Just-in-time issues opened when dispatching unfiled items |
 | **TOUR.md Walkthrough** | **60 / 204** (29%) | 144 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
@@ -27,7 +27,7 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 | `backend-rdf` | 🟡 Busy (models/ppv/ · backend/app/dashboard/) | backend/app/services/validation.py, backend/app/models/, models/, importers | 1 | — |
 | `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 0 | — |
 | `workspace-shell` | 🟢 Free | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 0 | — |
-| `views-graph` | 🟢 Free | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 3 | `P2` backend/app/browser/_bp_inline.py · GH #95: Move Business Planning object renderers out of core and in; `P3` backend/app/views/router.py · backend/app/views/service.py: Let models declare which dates calendar and timeline views |
+| `views-graph` | 🟢 Free | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 4 | `P2` backend/app/browser/_bp_inline.py · GH #95: Move Business Planning object renderers out of core and in; `P3` backend/app/views/router.py · backend/app/views/service.py: Let models declare which dates calendar and timeline views |
 | `research-pkm` | 🟢 Free | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 0 | — |
 | `vfs-sync` | 🟢 Free | backend/app/vfs/ | 0 | — |
 | `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 0 | — |
@@ -55,11 +55,12 @@ _No active items._
 | ⚪ Open | `docs/research/webassembly-opportunities.md` | `cloud-readiness` | **Review WebAssembly opportunities memo (Oxigraph-Wasm playground/Zero-Peek, Wasmtime app sandbox, Canvas/Import workers)** | Owner review of docs/research/webassembly-opportunities.md to decide which Phase 1-3 tracks to promote into implementation issues |
 | ⚪ Open | `backend/app/browser/_bp_inline.py · GH #95` | `views-graph` | **Move Business Planning object renderers out of core and into the business-planning model** | Unblocked once agent/ppv-daily merges: backend/app/dashboard/object_pages.py lets a model declare its object pages (object_dashboards manifest entrypoint). It supports task-list and sections blocks only, so the Business Planning grids also need a way for a model to supply its own template or web component. Then move the specs, queries and templates into models/business-planning/, delete the bp_inline special cases from core, and add a guard test |
 
-### P3 — Next Scheduled Milestones & Strategic Bets (3)
+### P3 — Next Scheduled Milestones & Strategic Bets (4)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
 | ⚪ Open | `backend/app/views/router.py · backend/app/views/service.py` | `views-graph` | **Let models declare which dates calendar and timeline views use and write** | Add a model-level declaration of start/end date properties, use it for both reading and writing, and drop the hard-coded map |
+| ⚪ Open | `backend/app/dashboard/object_pages.py · admin refresh-artifacts` | `views-graph` | **Object pages sometimes stay on Loading for 9-18 seconds shortly after a model refresh** | Reproduce with request timing on the object-dashboard endpoints, then check what runs after refresh_artifacts and which caches it clears |
 | ⏸ Deferred | `backend/app/federation/ · docs/guide/50-federation.md` | `cloud-readiness` | **Outbound-only 'Cloud Companion' federation pairing for private behind-NAT local SemPKM instances (split-privacy hybrid mode)** | Postponed per user direction — revisit when pairing private behind-NAT local instances with SemPKMCloud |
 | ⏸ Deferred | `reports/Memory palace mode design research.md` | `views-graph` | **2D Memory Palace Mode (models/palace/ + apps/palace/ furnished rooms, locus pinning & recall walks)** | Deferred (lowest priority — revisit after core roadmap) |
 
