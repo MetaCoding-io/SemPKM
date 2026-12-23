@@ -249,7 +249,8 @@ Validation is **asynchronous and non-blocking**. Here is the flow:
 3. The background worker picks up the job and runs full SHACL validation:
    - Fetches the entire current state graph via `CONSTRUCT`.
    - Loads all installed SHACL shapes.
-   - Runs `pyshacl.validate()` (in a thread, since it is CPU-bound).
+   - Runs `pyshacl.validate()` in a separate process, so a long validation does
+     not slow down the pages you are using.
    - Parses the results into a `ValidationReport`.
    - Stores the report in the triplestore and caches a summary in memory.
 4. The Lint panel polls for the latest report and displays results.

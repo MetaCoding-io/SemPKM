@@ -80,7 +80,7 @@ from app.services.models import (
     ModelService,
     ensure_starter_model,
     model_ontology_loader,
-    model_shapes_loader,
+    model_shapes_documents,
 )
 from app.services.search import SearchService
 from app.services.prefixes import PrefixRegistry
@@ -100,6 +100,7 @@ from app.monitoring.sentry import init_sentry, shutdown_sentry
 from app.monitoring.tracing import setup_tracing, shutdown_tracing
 from app.monitoring.router import router as monitoring_router
 from app.validation.queue import AsyncValidationQueue
+from app.validation.worker import ValidationProcess
 # Old validation router removed in 37-02 (replaced by /api/lint/*)
 # from app.validation.router import router as validation_router
 from wsgidav.wsgidav_app import WsgiDAVApp
@@ -269,15 +270,16 @@ async def lifespan(app: FastAPI):
 
     # Create validation service with real shapes + cached ontology loaders
     async def shapes_loader():
-        return await model_shapes_loader(client)
+        return await model_shapes_documents(client)
 
     async def ontology_loader():
         return await model_ontology_loader(client)
 
     class_hierarchy.configure(ontology_loader)
 
+    validation_process = ValidationProcess()
     validation_service = ValidationService(
-        client, shapes_loader, ontology_loader=ontology_loader
+        client, shapes_loader, ontology_loader=ontology_loader, process=validation_process
     )
     app.state.validation_service = validation_service
 
@@ -727,6 +729,7 @@ async def lifespan(app: FastAPI):
     # engine, close triplestore client, flush pending error reports.
     shutdown_event.set()
     await validation_queue.stop()
+    validation_process.stop()
 
     # Stop AppScheduler before tearing down proxy and manager
     try:

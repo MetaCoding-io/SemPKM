@@ -135,6 +135,7 @@ class AsyncValidationQueue:
                 report = await self._validation_service.validate(
                     event_iri=job.event_iri,
                     timestamp=job.timestamp,
+                    trigger_source=job.trigger_source,
                 )
 
                 # Cache summary for fast polling

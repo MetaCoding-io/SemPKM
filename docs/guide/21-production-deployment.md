@@ -190,7 +190,7 @@ services:
 The API container runs a Python application with Uvicorn. It is generally lightweight, requiring 256--512 MB of RAM for typical workloads. The main memory consumers are:
 
 - rdflib graph parsing (during model installation)
-- SHACL validation (during the async validation queue processing)
+- SHACL validation, which runs in its own process (about 70 MB for a small workspace, more as your data grows)
 - Large SPARQL result sets
 
 No special tuning is needed for most deployments.

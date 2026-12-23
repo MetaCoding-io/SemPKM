@@ -117,7 +117,7 @@ class TestValidationQueueShutdown:
         started = asyncio.Event()
         release = asyncio.Event()
 
-        async def slow_validate(event_iri: str, timestamp: str):
+        async def slow_validate(event_iri: str, timestamp: str, **_kwargs):
             started.set()
             await release.wait()
             return _make_mock_report(event_iri, timestamp)
@@ -138,7 +138,7 @@ class TestValidationQueueShutdown:
         """Multiple queued jobs coalesce to the latest and keep task_done() balanced."""
         validated_events: list[str] = []
 
-        async def record_validate(event_iri: str, timestamp: str):
+        async def record_validate(event_iri: str, timestamp: str, **_kwargs):
             validated_events.append(event_iri)
             return _make_mock_report(event_iri, timestamp)
 
@@ -165,7 +165,7 @@ class TestValidationQueueShutdown:
         """An exception in one validation run is logged and does not kill the worker."""
         calls: list[str] = []
 
-        async def flaky_validate(event_iri: str, timestamp: str):
+        async def flaky_validate(event_iri: str, timestamp: str, **_kwargs):
             calls.append(event_iri)
             if event_iri.endswith(":bad"):
                 raise RuntimeError("boom")
