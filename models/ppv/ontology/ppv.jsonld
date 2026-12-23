@@ -359,6 +359,13 @@
       "rdfs:range": { "@id": "ppv:QuarterlyReview" }
     },
     {
+      "@id": "ppv:targetQuarter",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Target Quarter",
+      "rdfs:comment": "The quarter a GoalOutcome or Project is planned to finish in. Separate from ppv:quarter, whose domain is MonthlyReview",
+      "rdfs:range": { "@id": "ppv:QuarterlyReview" }
+    },
+    {
       "@id": "ppv:yearLink",
       "@type": "owl:ObjectProperty",
       "rdfs:label": "Year",

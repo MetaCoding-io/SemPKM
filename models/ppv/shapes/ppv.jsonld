@@ -226,10 +226,9 @@
           "sh:name": "Pillar",
           "sh:class": { "@id": "ppv:Pillar" },
           "sh:minCount": 1,
-          "sh:maxCount": 1,
           "sh:order": 3,
           "sh:group": { "@id": "ppv:ValueGoalRelationshipsGroup" },
-          "sempkm:editHelpText": "Which life pillar does this value goal belong to?"
+          "sempkm:editHelpText": "Which life pillars does this value goal belong to?"
         },
         {
           "sh:path": { "@id": "ppv:status" },
@@ -308,6 +307,7 @@
       "rdfs:label": "Goal Outcome Shape",
       "sempkm:editHelpText": "Goal Outcomes are measurable results derived from Value Goals. They should be specific enough to track progress (0-100%) and have clear completion criteria.",
       "sh:property": [
+        {"sh:path": {"@id": "ppv:targetQuarter"}, "sh:name": "Quarter", "sh:class": {"@id": "ppv:QuarterlyReview"}, "sh:maxCount": 1, "sh:order": 20, "sh:group": {"@id": "ppv:GoalOutcomeRelationshipsGroup"}, "sempkm:editHelpText": "Which quarter do you plan to finish this outcome in?"},
         {
           "sh:path": { "@id": "dcterms:title" },
           "sh:name": "Title",
@@ -331,10 +331,9 @@
           "sh:name": "Value Goal",
           "sh:class": { "@id": "ppv:ValueGoal" },
           "sh:minCount": 1,
-          "sh:maxCount": 1,
           "sh:order": 3,
           "sh:group": { "@id": "ppv:GoalOutcomeRelationshipsGroup" },
-          "sempkm:editHelpText": "Which value goal does this outcome serve?"
+          "sempkm:editHelpText": "Which value goals does this outcome serve?"
         },
         {
           "sh:path": { "@id": "ppv:status" },
@@ -421,6 +420,7 @@
       "rdfs:label": "Project Shape",
       "sempkm:editHelpText": "Projects are discrete work items with clear completion criteria. Link them to a Goal Outcome for strategic alignment, or create standalone projects for tactical work.",
       "sh:property": [
+        {"sh:path": {"@id": "ppv:targetQuarter"}, "sh:name": "Quarter", "sh:class": {"@id": "ppv:QuarterlyReview"}, "sh:maxCount": 1, "sh:order": 20, "sh:group": {"@id": "ppv:ProjectRelationshipsGroup"}, "sempkm:editHelpText": "Which quarter do you plan to finish this project in?"},
         {
           "sh:path": { "@id": "dcterms:title" },
           "sh:name": "Title",
@@ -464,22 +464,21 @@
           "sh:datatype": { "@id": "xsd:integer" },
           "sh:maxCount": 1,
           "sh:order": 5,
-          "sh:group": { "@id": "ppv:ProjectBasicGroup" }
+          "sh:group": { "@id": "ppv:ProjectBasicGroup" },
+          "sempkm:editHelpText": "Once a project has action items, dashboards calculate progress from the ones you finish. This number is only used before then."
         },
         {
           "sh:path": { "@id": "ppv:goalOutcome" },
           "sh:name": "Goal Outcome",
           "sh:class": { "@id": "ppv:GoalOutcome" },
-          "sh:maxCount": 1,
           "sh:order": 6,
           "sh:group": { "@id": "ppv:ProjectRelationshipsGroup" },
-          "sempkm:editHelpText": "Which goal outcome does this project contribute to?"
+          "sempkm:editHelpText": "Which goal outcomes does this project contribute to?"
         },
         {
           "sh:path": { "@id": "ppv:pillar" },
           "sh:name": "Pillar",
           "sh:class": { "@id": "ppv:Pillar" },
-          "sh:maxCount": 1,
           "sh:order": 7,
           "sh:group": { "@id": "ppv:ProjectRelationshipsGroup" },
           "sempkm:editHelpText": "Direct pillar link (shortcut for dashboard queries)."
@@ -671,7 +670,6 @@
           "sh:path": { "@id": "ppv:pillar" },
           "sh:name": "Pillar",
           "sh:class": { "@id": "ppv:Pillar" },
-          "sh:maxCount": 1,
           "sh:order": 12,
           "sh:group": { "@id": "ppv:ActionItemRelationshipsGroup" },
           "sempkm:editHelpText": "Direct pillar link (shortcut for dashboard queries)."
@@ -851,6 +849,8 @@
       "rdfs:label": "Monthly Review Shape",
       "sempkm:editHelpText": "Monthly Reviews aggregate weekly reviews, assess pillar health, review the pipeline, and maintain your vault. Include gratitude and learning reflections.",
       "sh:property": [
+        {"sh:path": {"@id": "schema:startDate"}, "sh:name": "Start Date", "sh:datatype": {"@id": "xsd:date"}, "sh:maxCount": 1, "sh:order": 4, "sh:group": {"@id": "ppv:MonthlyReviewBasicGroup"}, "sempkm:editHelpText": "First day of the month. Dashboards use it to show the right period."},
+        {"sh:path": {"@id": "schema:endDate"}, "sh:name": "End Date", "sh:datatype": {"@id": "xsd:date"}, "sh:maxCount": 1, "sh:order": 5, "sh:group": {"@id": "ppv:MonthlyReviewBasicGroup"}, "sempkm:editHelpText": "Last day of the month. Dashboards use it to show the right period."},
         {
           "sh:path": { "@id": "dcterms:title" },
           "sh:name": "Title",
@@ -1002,6 +1002,8 @@
       "rdfs:label": "Quarterly Review Shape",
       "sempkm:editHelpText": "Quarterly Reviews aggregate monthly reviews and provide space for deeper strategic reflection on your pillars and goals.",
       "sh:property": [
+        {"sh:path": {"@id": "schema:startDate"}, "sh:name": "Start Date", "sh:datatype": {"@id": "xsd:date"}, "sh:maxCount": 1, "sh:order": 4, "sh:group": {"@id": "ppv:QuarterlyReviewBasicGroup"}, "sempkm:editHelpText": "First day of the quarter. Dashboards use it to show the right period."},
+        {"sh:path": {"@id": "schema:endDate"}, "sh:name": "End Date", "sh:datatype": {"@id": "xsd:date"}, "sh:maxCount": 1, "sh:order": 5, "sh:group": {"@id": "ppv:QuarterlyReviewBasicGroup"}, "sempkm:editHelpText": "Last day of the quarter. Dashboards use it to show the right period."},
         {
           "sh:path": { "@id": "dcterms:title" },
           "sh:name": "Title",
@@ -1143,6 +1145,8 @@
       "rdfs:label": "Yearly Review Shape",
       "sempkm:editHelpText": "Yearly Reviews provide the highest level of strategic reflection. Review all quarters, assess life direction, and plan the year ahead.",
       "sh:property": [
+        {"sh:path": {"@id": "schema:startDate"}, "sh:name": "Start Date", "sh:datatype": {"@id": "xsd:date"}, "sh:maxCount": 1, "sh:order": 4, "sh:group": {"@id": "ppv:YearlyReviewBasicGroup"}, "sempkm:editHelpText": "First day of the year. Dashboards use it to show the right period."},
+        {"sh:path": {"@id": "schema:endDate"}, "sh:name": "End Date", "sh:datatype": {"@id": "xsd:date"}, "sh:maxCount": 1, "sh:order": 5, "sh:group": {"@id": "ppv:YearlyReviewBasicGroup"}, "sempkm:editHelpText": "Last day of the year. Dashboards use it to show the right period."},
         {
           "sh:path": { "@id": "dcterms:title" },
           "sh:name": "Title",
