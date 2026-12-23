@@ -1,5 +1,5 @@
 {# Collapsible sections; sections.js loads a tab the first time it is shown. #}
-<div class="dashboard-block sections-block" data-sections-block data-sections-url="{{ url }}" data-sections-query="{{ url_query | default('') }}">
+<div class="dashboard-block sections-block" data-sections-block data-fit-cell="exact" data-sections-url="{{ url }}" data-sections-query="{{ url_query | default('') }}">
     {% for section in config.sections %}
     {% set si = loop.index0 %}
     {% if section.group %}<h3 class="sections-group">{{ section.group }}</h3>{% endif %}

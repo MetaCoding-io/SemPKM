@@ -9209,7 +9209,6 @@ html[data-aesthetic="editorial"] .object-page-title {
     align-items: center;
     gap: 12px;
     flex-wrap: wrap;
-    height: 100%;
     box-sizing: border-box;
 }
 
@@ -9253,17 +9252,18 @@ html[data-aesthetic="editorial"] .object-page-title {
     background: var(--color-surface-hover);
 }
 
-.action-bar-btn--primary {
+/* forms.css loads later and restyles .btn, so variants name both classes. */
+.btn.action-bar-btn--primary {
     background: var(--color-primary);
     border-color: var(--color-primary);
     color: var(--color-on-primary);
 }
 
-.action-bar-btn--primary:hover {
+.btn.action-bar-btn--primary:hover {
     background: var(--color-primary-hover);
 }
 
-.action-bar-btn--ghost {
+.btn.action-bar-btn--ghost {
     background: transparent;
     border-color: transparent;
 }
@@ -10193,3 +10193,15 @@ button.lens-crumb:hover {
 .sections-stats { display: flex; flex-wrap: wrap; gap: 14px 30px; margin: 0; }
 .sections-stats dt { color: var(--color-text-muted); font-size: 0.82em; }
 .sections-stats dd { margin: 3px 0 0; color: var(--color-text); font-size: 0.95em; }
+
+/* ── Quick Entry Block ─────────────────────────────────────────────── */
+.quick-entry { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 24px; padding: 12px 16px; box-sizing: border-box; }
+.quick-entry-item form { margin: 0; }
+.quick-entry-label { display: block; margin: 0 0 5px; color: var(--color-text); font-size: 0.9em; font-weight: 600; }
+.quick-entry-row { display: flex; gap: 8px; }
+.quick-entry-row input {
+    flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-md);
+    background: transparent; color: var(--color-text); font: inherit; font-size: 0.9em;
+}
+.quick-entry-note { min-height: 1.5em; margin: 5px 0 0; color: var(--color-text-muted); font-size: 0.85em; }
+.quick-entry-note .tasklist-title { padding: 0; }

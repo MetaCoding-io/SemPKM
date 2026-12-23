@@ -32,6 +32,7 @@ from app.auth.models import User
 from app.dashboard.service import DashboardService, DashboardData
 from app.config import settings
 from app.dashboard.checkin import load_checkin, validate_checkin_config
+from app.dashboard.quickentry import available_entries, validate_quickentry_config
 from app.dashboard.sections import load_tab, validate_sections_config
 from app.dashboard.tasklist import load_tasks, validate_tasklist_config
 from app.dashboard.models import VALID_LAYOUTS, VALID_BLOCK_TYPES
@@ -695,6 +696,25 @@ async def render_block(
             },
         )
 
+    elif block_type == "quick-entry":
+        try:
+            validate_quickentry_config(config)
+        except ValueError as exc:
+            return HTMLResponse(
+                '<div class="dashboard-block dashboard-block-error">'
+                f'{html_mod.escape(str(exc))}</div>'
+            )
+        shapes = getattr(request.app.state, "shapes_service", None)
+        return templates.TemplateResponse(
+            request,
+            "browser/partials/quick_entry.html",
+            {
+                "entries": await available_entries(shapes, config),
+                "block_id": f"quick-{did}-{block_index}",
+                "can_edit": user.role in ("owner", "member"),
+            },
+        )
+
     elif block_type == "task-list":
         try:
             validate_tasklist_config(config)
@@ -734,12 +754,19 @@ async def render_block(
             if title else ""
         )
         btns_html_parts = []
+        dashboard_ids = await _dashboard_ids_by_name(service, dashboard, buttons)
         for btn in buttons:
             if not isinstance(btn, dict):
                 continue
             b_label = html_mod.escape(str(btn.get("label", "Action")))
             b_action = html_mod.escape(str(btn.get("action", "")), quote=True)
-            b_target = html_mod.escape(str(btn.get("target", "")), quote=True)
+            raw_target = str(btn.get("target", ""))
+            b_disabled = ""
+            if btn.get("action") == "open-dashboard" and not _is_uuid(raw_target):
+                raw_target = dashboard_ids.get(raw_target, "")
+                if not raw_target:
+                    b_disabled = ' disabled title="Dashboard not found"'
+            b_target = html_mod.escape(raw_target, quote=True)
             b_icon = str(btn.get("icon", "")).strip()
             b_variant = str(btn.get("variant", "secondary")).strip()
             if b_variant not in ("primary", "secondary", "ghost"):
@@ -753,7 +780,7 @@ async def render_block(
                 f' data-action="action-bar-trigger"'
                 f' data-bar-action="{b_action}"'
                 f' data-bar-target="{b_target}"'
-                f' data-bar-label="{html_mod.escape(str(btn.get("label", "")), quote=True)}">'
+                f' data-bar-label="{html_mod.escape(str(btn.get("label", "")), quote=True)}"{b_disabled}>'
                 f'{icon_html}<span>{b_label}</span></button>'
             )
         if not btns_html_parts:
@@ -761,7 +788,7 @@ async def render_block(
                 '<span class="action-bar-empty">No actions configured</span>'
             )
         return HTMLResponse(
-            f'<div class="dashboard-block dashboard-block-action-bar action-bar-align-{align}">'
+            f'<div class="dashboard-block dashboard-block-action-bar action-bar-align-{align}" data-fit-cell="grow">'
             f'{title_html}'
             f'<div class="action-bar-buttons">{"".join(btns_html_parts)}</div>'
             f'</div>'
@@ -789,6 +816,29 @@ async def render_block(
         )
 
     return HTMLResponse('<div class="dashboard-block dashboard-block-error">Unknown block type</div>')
+
+
+def _is_uuid(value: str) -> bool:
+    try:
+        uuid.UUID(value)
+    except ValueError:
+        return False
+    return True
+
+
+async def _dashboard_ids_by_name(
+    service: DashboardService, dashboard: DashboardData, buttons: list
+) -> dict[str, str]:
+    """Dashboard IDs by name, for buttons that name their target.
+
+    A model cannot know the IDs its dashboards get on install, so its buttons use
+    names. When names clash, a dashboard from the same model wins.
+    """
+    if not any(isinstance(b, dict) and b.get("action") == "open-dashboard" for b in buttons):
+        return {}
+    found = await service.list_for_user(uuid.UUID(dashboard.user_id))
+    found.sort(key=lambda d: d.source_model == dashboard.source_model)
+    return {d.name: d.id for d in found}
 
 
 def _view_embed_url(spec_iri: str, renderer: str) -> str:

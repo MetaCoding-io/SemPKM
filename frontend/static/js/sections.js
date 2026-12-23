@@ -101,17 +101,6 @@
     document.addEventListener('objectSaved', refresh);
     document.addEventListener('sempkm:items-changed', refresh);
     document.addEventListener('visibilitychange', onVisible);
-
-    // Grow the dashboard cell with the content instead of scrolling inside it.
-    var item = root.closest('.grid-stack-item');
-    if (item && window.ResizeObserver) {
-      new ResizeObserver(function () {
-        var node = item.gridstackNode;
-        if (!node || !node.grid || !root.offsetHeight) return;
-        var rows = Math.max(1, Math.ceil((root.offsetHeight + 16) / node.grid.getCellHeight()));
-        if (rows !== node.h) node.grid.update(item, { h: rows });
-      }).observe(root);
-    }
   }
 
   window.SemPKM.initSections = function (scope) {

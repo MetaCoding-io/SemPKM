@@ -1,0 +1,31 @@
+{# Quick entry: one box per type; quick-entry.js creates the object. #}
+<div class="dashboard-block quick-entry" data-quick-entry data-fit-cell="grow">
+    {% for entry in entries %}
+    {% set field_id = block_id ~ '-' ~ loop.index0 %}
+    <div class="quick-entry-item">
+        {% if not entry.available %}
+        <p class="quick-entry-label">{{ entry.label }}</p>
+        <p class="quick-entry-note">{{ entry.missing or 'The model that provides this type is not installed.' }}</p>
+        {% else %}
+        <form data-quick-entry-form data-entry="{{ entry | tojson | forceescape }}">
+            <label class="quick-entry-label" for="{{ field_id }}">{{ entry.label }}</label>
+            <div class="quick-entry-row">
+                <input id="{{ field_id }}" type="text" name="title" autocomplete="off" maxlength="500" required
+                       placeholder="{{ entry.placeholder or '' }}"{{ ' disabled' if not can_edit }}>
+                <button type="submit" class="btn btn-sm"{{ ' disabled' if not can_edit }}>Add</button>
+            </div>
+        </form>
+        <p class="quick-entry-note" data-quick-entry-status aria-live="polite"></p>
+        {% endif %}
+    </div>
+    {% endfor %}
+</div>
+<script>
+(function() {
+    if (window.SemPKM && SemPKM.initQuickEntry) { SemPKM.initQuickEntry(); return; }
+    var s = document.createElement('script');
+    s.src = {{ 'quick-entry.js' | asset_url | tojson }};
+    s.onload = function() { SemPKM.initQuickEntry(); };
+    document.head.appendChild(s);
+})();
+</script>

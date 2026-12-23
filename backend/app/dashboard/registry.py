@@ -167,6 +167,10 @@ class BlockRegistry:
             from app.dashboard.sections import validate_sections_config
 
             validate_sections_config(config)
+        elif block_type == "quick-entry" and config:
+            from app.dashboard.quickentry import validate_quickentry_config
+
+            validate_quickentry_config(config)
 
     @staticmethod
     def _validate_form_group_config(config: dict[str, Any]) -> None:
@@ -256,7 +260,7 @@ class BlockRegistry:
 
 
 def _build_default_registry() -> BlockRegistry:
-    """Construct the default registry with all 15 built-in block types."""
+    """Construct the default registry with all 16 built-in block types."""
     registry = BlockRegistry()
 
     registry.register(BlockTypeSpec(
@@ -401,6 +405,16 @@ def _build_default_registry() -> BlockRegistry:
         config_schema={"sections": list, "orders": dict, "tones": dict},
         default_w=12,
         default_h=8,
+    ))
+
+    registry.register(BlockTypeSpec(
+        type_name="quick-entry",
+        label="Quick Entry",
+        icon="pencil-line",
+        category="data",
+        config_schema={"entries": list},
+        default_w=12,
+        default_h=2,
     ))
 
     registry.register(BlockTypeSpec(

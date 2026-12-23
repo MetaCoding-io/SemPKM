@@ -98,8 +98,29 @@
         });
     }
 
-    // --- Cross-block context passing ---
     if (!wrap) return;
+
+    // --- Fit cells to their content ---
+    // Blocks marked data-fit-cell resize their cell instead of clipping or scrolling:
+    // "exact" follows the content, "grow" never goes below the height set in the builder.
+    function _fitCell(block) {
+        var item = block.closest('.grid-stack-item');
+        if (!item || !window.ResizeObserver || block.dataset.fitReady) return;
+        block.dataset.fitReady = '1';
+        var least = block.dataset.fitCell === 'grow' ? Number(item.getAttribute('gs-h')) || 1 : 1;
+        new ResizeObserver(function() {
+            var node = item.gridstackNode;
+            if (!node || !node.grid || !block.offsetHeight) return;
+            // 16px is the grid margin above and below, 2px the cell border.
+            var rows = Math.max(least, Math.ceil((block.offsetHeight + 18) / node.grid.getCellHeight()));
+            if (rows !== node.h) node.grid.update(item, { h: rows });
+        }).observe(block);
+    }
+    wrap.addEventListener('htmx:afterSettle', function() {
+        wrap.querySelectorAll('[data-fit-cell]').forEach(_fitCell);
+    });
+
+    // --- Cross-block context passing ---
 
     // htmx:configRequest — inject context_iri and context_var into block re-fetches
     wrap.addEventListener('htmx:configRequest', function(evt) {

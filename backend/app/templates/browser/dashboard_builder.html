@@ -269,6 +269,7 @@
           '</div>';
       case 'action-bar':
         return _getActionBarConfigHTML(config);
+      case 'quick-entry':
       case 'sections':
       case 'task-list':
       case 'daily-checkin':
@@ -299,7 +300,7 @@
         '<option value="open-quick-capture"' + (act === 'open-quick-capture' ? ' selected' : '') + '>Quick Capture</option>' +
         '<option value="open-url"' + (act === 'open-url' ? ' selected' : '') + '>Open URL</option>' +
       '</select>' +
-      '<input type="text" class="ab-btn-target" data-ab-target placeholder="Target IRI / ID / URL" value="' + escapeAttr(btn.target || '') + '">' +
+      '<input type="text" class="ab-btn-target" data-ab-target placeholder="Target IRI / ID / URL / dashboard name" value="' + escapeAttr(btn.target || '') + '">' +
       '<input type="text" class="ab-btn-icon" data-ab-icon placeholder="Icon" value="' + escapeAttr(btn.icon || '') + '">' +
       '<select class="ab-btn-variant" data-ab-variant>' +
         '<option value="primary"' + (variant === 'primary' ? ' selected' : '') + '>Primary</option>' +
@@ -944,7 +945,7 @@
       }
 
       // daily-checkin settings are edited as JSON; never save over them with a typo
-      if (typeName === 'daily-checkin' || typeName === 'task-list' || typeName === 'sections') {
+      if (typeName === 'daily-checkin' || typeName === 'task-list' || typeName === 'sections' || typeName === 'quick-entry') {
         var ciEl = el.querySelector('[data-checkin-json]');
         if (ciEl) {
           try {
