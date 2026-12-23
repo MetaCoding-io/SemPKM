@@ -46,6 +46,7 @@ from app.events.models import (
 )
 from app.rdf.iri import mint_event_iri
 from app.rdf.namespaces import CURRENT_GRAPH_IRI, SEMPKM
+from app.services import derived_values
 from app.triplestore.client import TriplestoreClient
 
 logger = logging.getLogger(__name__)
@@ -468,6 +469,8 @@ WHERE {
                     insert_sparql = _build_insert_data_sparql(materialize_graph, chunk)
                     await self._client.transaction_update(txn_url, insert_sparql)
 
+                await self._update_derived(txn_url, materialize_graph, operations, event_iri)
+
                 # Commit the transaction (event + materialization are atomic)
                 await self._client.commit_transaction(txn_url)
                 coord.value = sequence
@@ -486,6 +489,32 @@ WHERE {
             affected_iris=all_affected_iris,
             sequence=sequence,
         )
+
+    async def _update_derived(
+        self, txn_url: str, graph: URIRef, operations: list[Operation],
+        event_iri: URIRef | None = None,
+    ) -> None:
+        """Recompute model-declared derived properties inside the open transaction.
+
+        New values are also written to the event graph when *event_iri* is given, so
+        that undoing the event removes them.
+        """
+        specs = await derived_values.active()
+        if not specs:
+            return
+        removed, added = await derived_values.changes(
+            lambda q: self._client.transaction_query(txn_url, q), str(graph), specs,
+            (t for op in operations for t in (
+                *op.materialize_inserts, *op.materialize_deletes, *op.materialize_delete_data)),
+        )
+        for subject, predicate in removed:
+            await self._client.transaction_update(txn_url, _build_delete_where_sparql(
+                graph, [(subject, predicate, Variable("old"))]))
+        for chunk in _chunked(added, MATERIALIZE_CHUNK_SIZE):
+            await self._client.transaction_update(txn_url, _build_insert_data_sparql(graph, chunk))
+            if event_iri is not None:
+                await self._client.transaction_update(
+                    txn_url, _build_insert_data_sparql(event_iri, chunk))
 
     async def commit_bulk(
         self,
@@ -599,6 +628,8 @@ WHERE {
                 for chunk in _chunked(all_inserts, MATERIALIZE_CHUNK_SIZE):
                     insert_sparql = _build_insert_data_sparql(CURRENT_GRAPH_IRI, chunk)
                     await self._client.transaction_update(txn_url, insert_sparql)
+
+                await self._update_derived(txn_url, CURRENT_GRAPH_IRI, operations)
 
                 await self._client.commit_transaction(txn_url)
                 coord.value = sequence

@@ -9,6 +9,7 @@ from starlette.responses import JSONResponse
 from app.auth.dependencies import get_current_user
 from app.auth.models import User
 from app.dependencies import get_label_service, get_triplestore_client
+from app.services import class_hierarchy
 from app.services.icons import IconService
 from app.services.labels import LabelService
 from app.sparql.builder import sparql_escape_string
@@ -172,6 +173,19 @@ async def _fetch_suggestion_metadata(
     return {iri: _format_suggestion_meta(row) for iri, row in raw_by_iri.items()}
 
 
+async def _creatable_types(request: Request, type_iri: str, classes: list[str]) -> list[str]:
+    """The requested type if it has a form, otherwise its subclasses that do.
+
+    Upper-ontology classes such as a generic Person have no form of their own.
+    """
+    shapes = getattr(request.app.state, "shapes_service", None)
+    if shapes is None or len(classes) == 1:
+        return [type_iri]
+    if await shapes.get_form_for_type(type_iri):
+        return [type_iri]
+    return [c for c in classes[1:] if await shapes.get_form_for_type(c)] or [type_iri]
+
+
 @search_router.get("/search")
 async def search_references(
     request: Request,
@@ -187,8 +201,8 @@ async def search_references(
 ):
     """Search for instances of a type for sh:class reference fields.
 
-    Queries the current state graph for objects matching the given rdf:type
-    and filters by resolved label. Returns rich HTML suggestion items with
+    Queries the current state graph for objects of the given rdf:type or any of
+    its subclasses, and filters by resolved label. Returns rich HTML suggestion items with
     type icon, label, type badge, and concise secondary context.
     """
     templates = request.app.state.templates
@@ -210,12 +224,14 @@ async def search_references(
     )
 
     # Build SPARQL query to find instances of the type
+    classes = await class_hierarchy.subclasses(type)
     sparql = f"""
     PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
     PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-    SELECT DISTINCT ?obj WHERE {{
+    SELECT DISTINCT ?obj ?kind WHERE {{
+      VALUES ?kind {{ {" ".join(f"<{c}>" for c in classes)} }}
       GRAPH <{CURRENT_GRAPH}> {{
-        ?obj rdf:type <{type}> .{lens_clause}
+        ?obj rdf:type ?kind .{lens_clause}
       }}
     }}
     LIMIT 100
@@ -228,7 +244,11 @@ async def search_references(
         logger.warning("Reference search failed for type %s", type, exc_info=True)
         bindings = []
 
-    obj_iris = [b["obj"]["value"] for b in bindings]
+    # An object may have both a class and its subclass; keep the first.
+    kinds: dict[str, str] = {}
+    for b in bindings:
+        kinds.setdefault(b["obj"]["value"], b.get("kind", {}).get("value", type))
+    obj_iris = list(kinds)
     labels = await label_service.resolve_batch(obj_iris) if obj_iris else {}
 
     # Filter and rank by query string (prefix matches first, then substring, then alphabetical)
@@ -252,15 +272,22 @@ async def search_references(
     meta_map = await _fetch_suggestion_metadata(
         client, [iri for _, _, iri, _ in top_matches]
     )
+    # Resolve type label and icon for suggestions and the "Create new..." option
+    creatable = await _creatable_types(request, type, classes)
+    shown = list(dict.fromkeys([type, *creatable, *(kinds[m[2]] for m in top_matches)]))
+    type_labels = await label_service.resolve_batch(shown)
+
+    def label_of(iri: str) -> str:
+        return type_labels.get(iri, iri.rsplit("/", 1)[-1])
+
+    type_label = label_of(type)
+    type_icon = icon_svc.get_type_icon(type, context="tree")
     results = [
-        {"iri": iri, "label": label, "meta": meta_map.get(iri, "")}
+        {"iri": iri, "label": label, "meta": meta_map.get(iri, ""),
+         "type_label": label_of(kinds[iri]),
+         "type_icon": icon_svc.get_type_icon(kinds[iri], context="tree")}
         for _, _, iri, label in top_matches
     ]
-
-    # Resolve type label and icon for suggestions and the "Create new..." option
-    type_labels = await label_service.resolve_batch([type])
-    type_label = type_labels.get(type, type.rsplit("/", 1)[-1] if "/" in type else type)
-    type_icon = icon_svc.get_type_icon(type, context="tree")
 
     context = {
         "request": request,
@@ -268,6 +295,7 @@ async def search_references(
         "type_iri": type,
         "type_label": type_label,
         "type_icon": type_icon,
+        "creatable": [{"iri": c, "label": label_of(c)} for c in creatable],
         "query": q.strip(),
         "field_id": field_id,
         "index": int(index) if index is not None and index.isdigit() else None,

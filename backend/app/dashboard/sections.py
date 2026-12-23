@@ -15,12 +15,17 @@ List options: ``hide`` / ``only`` ``{var: [values]}``, ``sort`` ``["status",
 
 from __future__ import annotations
 
+import re
+from dataclasses import replace
 from typing import Any
+
+from app.sparql.builder import safe_iri
 
 LAYOUTS = {"table", "board", "text", "stats"}
 COLUMN_KINDS = {"text", "chip", "progress", "date"}
 MAX_ROWS = 500
 MAX_RELATED_SCAN = 10_000
+MAX_INLINE_SUBJECTS = 200
 
 
 def validate_sections_config(config: dict[str, Any]) -> None:
@@ -46,6 +51,14 @@ def validate_sections_config(config: dict[str, Any]) -> None:
                     raise ValueError(f"A column in '{section['title']}' needs a 'var'")
                 if col.get("as", "text") not in COLUMN_KINDS:
                     raise ValueError(f"Unknown column kind '{col['as']}'")
+
+
+def _limit_to(query: str, subjects: set[str]) -> str:
+    """Ask the triplestore only for a short list of subjects instead of scanning them all."""
+    if len(subjects) > MAX_INLINE_SUBJECTS:
+        return query
+    values = " ".join(safe_iri(s) for s in sorted(subjects))
+    return re.sub(r"(?i)\bWHERE\s*\{", lambda m: f"{m.group()} VALUES ?s {{ {values} }}", query, count=1)
 
 
 def _sort_key(value: str, order: list[str]) -> tuple:
@@ -100,7 +113,9 @@ async def load_tab(
     spec = await view_spec_service.get_view_spec_by_iri(tab["spec_iri"], user_id=user_id)
     if spec is None:
         raise LookupError(f"View not found: {tab['spec_iri']}")
-    result = await view_spec_service.execute_table_query(spec, page_size=MAX_ROWS if subjects is None else MAX_RELATED_SCAN)
+    if subjects is not None:
+        spec = replace(spec, sparql_query=_limit_to(spec.sparql_query, subjects))
+    result = {"rows": [], "total": 0} if subjects is not None and not subjects else await view_spec_service.execute_table_query(spec, page_size=MAX_ROWS if subjects is None else MAX_RELATED_SCAN)
     orders = config.get("orders", {})
     found = [r for r in result["rows"] if subjects is None or r["s"] in subjects]
     rows = arrange_rows(found, tab, orders)

@@ -72,6 +72,8 @@ from app.events.stream import router as events_stream_router
 from app.health.router import router as health_router
 from app.models.router import router as models_router
 from app.ontology.service import OntologyService
+from app.models.manifest import parse_manifest
+from app.services import class_hierarchy, derived_values
 from app.services.icons import load_user_type_icons
 from app.services.labels import LabelService
 from app.services.models import (
@@ -205,6 +207,20 @@ async def lifespan(app: FastAPI):
     model_service = ModelService(client, event_store, prefix_registry)
     app.state.model_service = model_service
 
+    async def derived_properties_loader():
+        found = []
+        for model in await model_service.list_models():
+            model_dir = model_service._resolve_model_dir(model.model_id)
+            if model_dir is None:
+                continue
+            try:
+                found += derived_values.from_manifest(parse_manifest(model_dir))
+            except Exception:
+                logger.warning("Bad derived properties in model '%s'", model.model_id, exc_info=True)
+        return found
+
+    derived_values.configure(derived_properties_loader)
+
     # Create MarketplaceRegistryService for remote model catalog/install
     from app.services.marketplace import MarketplaceRegistryService
     _marketplace_models_dir = Path(settings.marketplace_models_dir)
@@ -257,6 +273,8 @@ async def lifespan(app: FastAPI):
 
     async def ontology_loader():
         return await model_ontology_loader(client)
+
+    class_hierarchy.configure(ontology_loader)
 
     validation_service = ValidationService(
         client, shapes_loader, ontology_loader=ontology_loader

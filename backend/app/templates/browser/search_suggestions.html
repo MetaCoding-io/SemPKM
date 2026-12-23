@@ -2,10 +2,11 @@
    Rendered as htmx partial by /browser/search endpoint.
 
    Context:
-     results: list of dicts with 'iri', 'label', and optional 'meta' keys
+     results: list of dicts with 'iri', 'label', and optional 'meta', plus 'type_label' and 'type_icon'
      type_iri: the target class IRI being searched
      type_label: human-readable label for the target type
      type_icon: dict with 'icon' and 'color' from IconService
+     creatable: list of dicts with 'iri' and 'label', one per "Create new" row
      query: trimmed search query string
      field_id: the field identifier for wiring selectReference()
      index: the multi-value index (or None for single-valued)
@@ -20,13 +21,13 @@
      data-label="{{ item.label }}"
      data-index="{{ index if index is not none else '' }}"
      data-action="select-reference">
-    <span class="suggestion-icon" style="color: {{ type_icon.color if type_icon else 'var(--color-text-muted)' }}">
-        <i data-lucide="{{ type_icon.icon if type_icon else 'circle-dot' }}"></i>
+    <span class="suggestion-icon" style="color: {{ item.type_icon.color if item.type_icon else 'var(--color-text-muted)' }}">
+        <i data-lucide="{{ item.type_icon.icon if item.type_icon else 'circle-dot' }}"></i>
     </span>
     <span class="suggestion-body">
         <span class="suggestion-header">
             <span class="suggestion-label">{{ item.label }}</span>
-            <span class="suggestion-type-badge">{{ type_label }}</span>
+            <span class="suggestion-type-badge">{{ item.type_label }}</span>
         </span>
         {% if item.meta %}
         <span class="suggestion-meta">{{ item.meta }}</span>
@@ -39,13 +40,15 @@
     No matching {{ type_label }}{% if query %} for &ldquo;{{ query }}&rdquo;{% endif %}
 </div>
 {% endif %}
+{% for new_type in creatable %}
 <div class="suggestion-item create-new"
-     hx-get="/browser/objects/new?type={{ type_iri | urlencode }}"
+     hx-get="/browser/objects/new?type={{ new_type.iri | urlencode }}"
      hx-target="closest .group-editor-area"
      hx-swap="innerHTML">
     <span class="suggestion-icon"><i data-lucide="plus"></i></span>
-    <span>Create new {{ type_label }}&hellip;</span>
+    <span>Create new {{ new_type.label }}&hellip;</span>
 </div>
+{% endfor %}
 <script>
 if (window.lucide && document.currentScript && document.currentScript.parentElement) {
     lucide.createIcons({ root: document.currentScript.parentElement });

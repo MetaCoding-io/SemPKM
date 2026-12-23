@@ -7,7 +7,11 @@ related to the open object: ``{"self": true}``, ``{"in": [p1, p2]}`` (items that
 reach the object along p1/p2) or ``{"out": [...]}`` (items the object reaches).
 ``{"during": {"date": [p1, p2], "start": p, "end": p, "next"?: true}}`` selects items
 whose date, reached along p1/p2, falls between the open object's start and end dates,
-or with ``next`` in the equally long period after it. A list of matches is a union.
+or with ``next`` in the equally long period after it. ``{"linked": true}`` selects
+everything linked to the object by any property in either direction, including links
+stored as edge records such as ``[[wikilinks]]``; ``"types"`` keeps only those classes
+and ``"not_types"`` leaves classes out, both with their subclasses.
+A list of matches is a union.
 
 Core knows nothing about any model here: types, paths and views all come from
 the model's file.
@@ -17,6 +21,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -33,6 +38,7 @@ from app.dashboard.sections import load_tab, validate_sections_config
 from app.dashboard.tasklist import load_tasks, validate_tasklist_config
 from app.models.manifest import parse_manifest
 from app.rdf.namespaces import CURRENT_GRAPH
+from app.services import class_hierarchy
 from app.sparql.builder import safe_iri
 
 logger = logging.getLogger(__name__)
@@ -43,6 +49,8 @@ VALIDATORS = {
     "fields": validate_fields_config,
     "quick-entry": validate_quickentry_config,
 }
+# The app's own record types, such as urn:sempkm:Edge; model classes have a longer path.
+_INTERNAL_CLASS = re.compile(r"urn:sempkm:(vocab:)?[^:]+")
 _cache: dict[str, tuple[tuple, list[dict[str, Any]]]] = {}
 
 
@@ -83,6 +91,28 @@ async def _during(client: Any, match: dict[str, Any], iri: str) -> set[str]:
     ))}
 
 
+async def _linked(client: Any, match: dict[str, Any], iri: str) -> set[str]:
+    """Objects linked to *iri* in either direction, by a direct property or an edge record."""
+    obj = safe_iri(iri)
+    result = _rows(await client.query(
+        f"SELECT DISTINCT ?x ?type WHERE {{ GRAPH {safe_iri(CURRENT_GRAPH)} {{ "
+        f"{{ {obj} ?p ?x }} UNION {{ ?x ?p {obj} }} "
+        f"UNION {{ ?e <urn:sempkm:source> {obj} ; <urn:sempkm:target> ?x }} "
+        f"UNION {{ ?e <urn:sempkm:target> {obj} ; <urn:sempkm:source> ?x }} "
+        f"?x a ?type . FILTER(isIRI(?x) && ?x != {obj}) }} }}"
+    ))
+    types: dict[str, set[str]] = {}
+    for row in result:
+        types.setdefault(row["x"], set()).add(row["type"])
+    # Edges, comments and other bookkeeping records are not things the user linked.
+    found = {x for x, ts in types.items() if not all(_INTERNAL_CLASS.fullmatch(t) for t in ts)}
+    for key, keep in (("types", True), ("not_types", False)):
+        if match.get(key):
+            wanted = {c for t in match[key] for c in await class_hierarchy.subclasses(t)}
+            found = {x for x in found if bool(types[x] & wanted) == keep}
+    return found
+
+
 def _as_list(match: Any) -> list[dict[str, Any]]:
     return match if isinstance(match, list) else [match]
 
@@ -96,6 +126,8 @@ async def related_iris(client: Any, match: Any, iri: str) -> set[str]:
             found.add(iri)
         elif m.get("during"):
             found |= await _during(client, m, iri)
+        elif m.get("linked"):
+            found |= await _linked(client, m, iri)
         else:
             patterns.append(_match_pattern(m, iri))
     if patterns:
@@ -123,6 +155,9 @@ def validate_object_dashboards(raw: Any) -> list[dict[str, Any]]:
                 for m in _as_list(holder.get("match") or []):
                     if m.get("during"):
                         _during_iris(m)
+                    elif m.get("linked"):
+                        for t in [*m.get("types", []), *m.get("not_types", [])]:
+                            safe_iri(t)
                     elif not m.get("self"):
                         _match_pattern(m, page["target_class"])
     return pages

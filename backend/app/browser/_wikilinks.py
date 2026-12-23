@@ -10,6 +10,7 @@ from app.commands.handlers.edge_create import handle_edge_create
 from app.commands.schemas import EdgeCreateParams
 from app.events.store import Operation
 from app.rdf.namespaces import CURRENT_GRAPH
+from app.services import class_hierarchy
 from app.services.labels import LabelService, humanize_iri
 from app.services.shapes import ShapesService
 from app.sparql.builder import sparql_escape_string, values_clause as sparql_values_clause
@@ -458,6 +459,7 @@ async def pick_wikilink_predicate(
                 continue
 
     if form is not None and target_types:
+        target_types = await class_hierarchy.with_superclasses(target_types)
         used_preds = existing_source_preds or set()
         for prop in getattr(form, "properties", []):
             target_cls = getattr(prop, "target_class", None)
