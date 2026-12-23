@@ -542,6 +542,7 @@
                     "columns": [
                       {
                         "var": "progress",
+                        "label": "Progress",
                         "as": "progress"
                       },
                       {

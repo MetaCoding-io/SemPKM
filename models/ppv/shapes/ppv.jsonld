@@ -459,15 +459,6 @@
           "sh:group": { "@id": "ppv:ProjectBasicGroup" }
         },
         {
-          "sh:path": { "@id": "ppv:progress" },
-          "sh:name": "Progress %",
-          "sh:datatype": { "@id": "xsd:integer" },
-          "sh:maxCount": 1,
-          "sh:order": 5,
-          "sh:group": { "@id": "ppv:ProjectBasicGroup" },
-          "sempkm:editHelpText": "Once a project has action items, dashboards calculate progress from the ones you finish. This number is only used before then."
-        },
-        {
           "sh:path": { "@id": "ppv:goalOutcome" },
           "sh:name": "Goal Outcome",
           "sh:class": { "@id": "ppv:GoalOutcome" },

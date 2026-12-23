@@ -184,7 +184,6 @@
       "ppv:goalOutcome": { "@id": "ppv:seed-go-halfmarathon" },
       "ppv:status": "Active",
       "ppv:priority": "1st Priority",
-      "ppv:progress": { "@value": "30", "@type": "xsd:integer" },
       "schema:startDate": { "@value": "2026-02-01", "@type": "xsd:date" },
       "ppv:dueDate": { "@value": "2026-09-01", "@type": "xsd:date" },
       "dcterms:created": { "@value": "2026-02-01T10:00:00Z", "@type": "xsd:dateTime" }
@@ -198,7 +197,6 @@
       "ppv:goalOutcome": { "@id": "ppv:seed-go-mealprep" },
       "ppv:status": "Active",
       "ppv:priority": "2nd Priority",
-      "ppv:progress": { "@value": "60", "@type": "xsd:integer" },
       "schema:startDate": { "@value": "2026-01-20", "@type": "xsd:date" },
       "ppv:dueDate": { "@value": "2026-03-15", "@type": "xsd:date" },
       "dcterms:created": { "@value": "2026-01-20T10:00:00Z", "@type": "xsd:dateTime" }
@@ -211,7 +209,6 @@
       "ppv:goalOutcome": { "@id": "ppv:seed-go-presentation" },
       "ppv:status": "Next Up",
       "ppv:priority": "1st Priority",
-      "ppv:progress": { "@value": "5", "@type": "xsd:integer" },
       "schema:startDate": { "@value": "2026-06-01", "@type": "xsd:date" },
       "ppv:dueDate": { "@value": "2026-09-25", "@type": "xsd:date" },
       "dcterms:created": { "@value": "2026-02-01T10:00:00Z", "@type": "xsd:dateTime" }
@@ -225,7 +222,6 @@
       "ppv:goalOutcome": { "@id": "ppv:seed-go-familydinners" },
       "ppv:status": "Active",
       "ppv:priority": "2nd Priority",
-      "ppv:progress": { "@value": "45", "@type": "xsd:integer" },
       "schema:startDate": { "@value": "2026-01-10", "@type": "xsd:date" },
       "ppv:dueDate": { "@value": "2026-04-01", "@type": "xsd:date" },
       "dcterms:created": { "@value": "2026-01-10T10:00:00Z", "@type": "xsd:dateTime" }

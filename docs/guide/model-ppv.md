@@ -38,7 +38,7 @@ Key fields:
 | Pillar | `Active`, `Paused`, `Inactive` | Icon, Color, Display Order, Pillar Group |
 | ValueGoal | `Underway`, `Paused`, `Waiting`, `Off Track`, `Complete` | Priority (1st–5th), Target Date, Pillar ✓ |
 | GoalOutcome | `Active`, `Next Up`, `Future 1–3`, `Completed` | Progress %, Target / Completed Date, Value Goal ✓ |
-| Project | `Active`, `On Hold`, `Next Up`, `Future`, `Someday/Maybe`, `Completed` | Priority, Progress %, Start / Due / Review / Completed Date, Goal Outcome, Pillar |
+| Project | `Active`, `On Hold`, `Next Up`, `Future`, `Someday/Maybe`, `Completed` | Priority, Start / Due / Review / Completed Date, Goal Outcome, Pillar |
 | ActionItem | `Active`, `Waiting`, `Paused`, `Next Up`, `Future 1–3` | Priority (`Immediate`, `Quick`, `Scheduled`, 1st–5th, `Errand`, `Remember`), Done, Do Date, Context (`home`, `office`, `errands`, `calls`, `computer`, `anywhere`), Energy, Time Estimate, Project, Pillar |
 
 ### Review hierarchy

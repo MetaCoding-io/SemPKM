@@ -202,16 +202,16 @@
     },
 
 
-    {"@id": "ppv:proj-plan-proposal", "@type": "ppv:Project", "dcterms:title": "Plan the Proposal", "dcterms:description": "Figure out the when, where, and how of the proposal. Location scouting, logistics, any accomplices, the words.", "ppv:goalOutcome": {"@id": "ppv:go-propose"}, "ppv:pillar": {"@id": "ppv:pillar-relationships"}, "ppv:status": "Active", "ppv:priority": "1st Priority", "ppv:progress": {"@value": "10", "@type": "xsd:integer"}, "schema:startDate": {"@value": "2026-03-21", "@type": "xsd:date"}, "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}},
-    {"@id": "ppv:proj-wedding-bands", "@type": "ppv:Project", "dcterms:title": "Finish Buying Wedding Bands", "dcterms:description": "Complete sizing, finalize selection, place the order, confirm delivery.", "ppv:goalOutcome": {"@id": "ppv:go-wedding-bands"}, "ppv:pillar": {"@id": "ppv:pillar-relationships"}, "ppv:status": "Active", "ppv:priority": "1st Priority", "ppv:progress": {"@value": "50", "@type": "xsd:integer"}, "schema:startDate": {"@value": "2026-03-21", "@type": "xsd:date"}, "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}},
-    {"@id": "ppv:proj-reconnect-joseph", "@type": "ppv:Project", "dcterms:title": "Write Back to Joseph", "dcterms:description": "It's been a long time and you forgot to respond. This needs a thoughtful, unhurried reply — not a quick text. Set aside real time to write something genuine.", "ppv:goalOutcome": {"@id": "ppv:go-reconnect-family"}, "ppv:pillar": {"@id": "ppv:pillar-relationships"}, "ppv:status": "Active", "ppv:priority": "2nd Priority", "ppv:progress": {"@value": "0", "@type": "xsd:integer"}, "schema:startDate": {"@value": "2026-03-21", "@type": "xsd:date"}, "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}},
-    {"@id": "ppv:proj-reconnect-adrianna", "@type": "ppv:Project", "dcterms:title": "Write Back to Adrianna", "dcterms:description": "Same as Joseph — dropped the ball on responding, been a while. Needs care, not haste. Set aside a quiet window to write a real reply.", "ppv:goalOutcome": {"@id": "ppv:go-reconnect-family"}, "ppv:pillar": {"@id": "ppv:pillar-relationships"}, "ppv:status": "Active", "ppv:priority": "2nd Priority", "ppv:progress": {"@value": "0", "@type": "xsd:integer"}, "schema:startDate": {"@value": "2026-03-21", "@type": "xsd:date"}, "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}},
-    {"@id": "ppv:proj-mentor-jack", "@type": "ppv:Project", "dcterms:title": "Expand Jack's Tutoring into Programming & Career", "dcterms:description": "Already have a weekly math tutoring cadence. Start weaving in programming fundamentals, career thinking, and other practical skills to push his growth.", "ppv:goalOutcome": {"@id": "ppv:go-mentor-jack"}, "ppv:pillar": {"@id": "ppv:pillar-relationships"}, "ppv:status": "Active", "ppv:priority": "2nd Priority", "ppv:progress": {"@value": "0", "@type": "xsd:integer"}, "schema:startDate": {"@value": "2026-03-21", "@type": "xsd:date"}, "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}},
-    {"@id": "ppv:proj-oca-enroll", "@type": "ppv:Project", "dcterms:title": "Enroll in OCA Program", "dcterms:description": "Research, allocate funds, and purchase the Options Cashflow Accelerator program before end of March.", "ppv:goalOutcome": {"@id": "ppv:go-oca-program"}, "ppv:pillar": {"@id": "ppv:pillar-finances"}, "ppv:status": "Active", "ppv:priority": "1st Priority", "ppv:progress": {"@value": "0", "@type": "xsd:integer"}, "schema:startDate": {"@value": "2026-03-21", "@type": "xsd:date"}, "ppv:dueDate": {"@value": "2026-03-31", "@type": "xsd:date"}, "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}},
-    {"@id": "ppv:proj-learn-to-drive", "@type": "ppv:Project", "dcterms:title": "Learn to Drive", "dcterms:description": "Get permit, take lessons, pass written and road tests.", "ppv:goalOutcome": {"@id": "ppv:go-drivers-license"}, "ppv:pillar": {"@id": "ppv:pillar-learning"}, "ppv:status": "Active", "ppv:priority": "1st Priority", "ppv:progress": {"@value": "0", "@type": "xsd:integer"}, "schema:startDate": {"@value": "2026-03-21", "@type": "xsd:date"}, "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}},
-    {"@id": "ppv:proj-process-mail", "@type": "ppv:Project", "dcterms:title": "Process Old Mail Backlog", "dcterms:description": "Sort through all the accumulated old mail. Extract anything useful (tax docs, important notices, etc.) and take the rest to UPS to shred.", "ppv:goalOutcome": {"@id": "ppv:go-process-old-mail"}, "ppv:pillar": {"@id": "ppv:pillar-home"}, "ppv:status": "Active", "ppv:priority": "2nd Priority", "ppv:progress": {"@value": "0", "@type": "xsd:integer"}, "schema:startDate": {"@value": "2026-03-21", "@type": "xsd:date"}, "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}},
-    {"@id": "ppv:proj-cloud-env", "@type": "ppv:Project", "dcterms:title": "Set Up Cloud Dev Environment for AI Projects", "dcterms:description": "Stand up a shared cloud environment where you and your buddy can collaborate on AI projects.", "ppv:goalOutcome": {"@id": "ppv:go-cloud-env"}, "ppv:pillar": {"@id": "ppv:pillar-creative"}, "ppv:status": "Active", "ppv:priority": "1st Priority", "ppv:progress": {"@value": "0", "@type": "xsd:integer"}, "schema:startDate": {"@value": "2026-03-21", "@type": "xsd:date"}, "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}},
-    {"@id": "ppv:proj-get-back-into-drums", "@type": "ppv:Project", "dcterms:title": "Get Back Into Drums", "dcterms:description": "Find a way to practice at home (aerodrums), explore lessons — check if old teacher is still around, find local options.", "ppv:goalOutcome": {"@id": "ppv:go-start-drumming"}, "ppv:pillar": {"@id": "ppv:pillar-fun"}, "ppv:status": "Active", "ppv:priority": "1st Priority", "ppv:progress": {"@value": "0", "@type": "xsd:integer"}, "schema:startDate": {"@value": "2026-03-21", "@type": "xsd:date"}, "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}},
+    {"@id": "ppv:proj-plan-proposal", "@type": "ppv:Project", "dcterms:title": "Plan the Proposal", "dcterms:description": "Figure out the when, where, and how of the proposal. Location scouting, logistics, any accomplices, the words.", "ppv:goalOutcome": {"@id": "ppv:go-propose"}, "ppv:pillar": {"@id": "ppv:pillar-relationships"}, "ppv:status": "Active", "ppv:priority": "1st Priority", "schema:startDate": {"@value": "2026-03-21", "@type": "xsd:date"}, "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}},
+    {"@id": "ppv:proj-wedding-bands", "@type": "ppv:Project", "dcterms:title": "Finish Buying Wedding Bands", "dcterms:description": "Complete sizing, finalize selection, place the order, confirm delivery.", "ppv:goalOutcome": {"@id": "ppv:go-wedding-bands"}, "ppv:pillar": {"@id": "ppv:pillar-relationships"}, "ppv:status": "Active", "ppv:priority": "1st Priority", "schema:startDate": {"@value": "2026-03-21", "@type": "xsd:date"}, "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}},
+    {"@id": "ppv:proj-reconnect-joseph", "@type": "ppv:Project", "dcterms:title": "Write Back to Joseph", "dcterms:description": "It's been a long time and you forgot to respond. This needs a thoughtful, unhurried reply — not a quick text. Set aside real time to write something genuine.", "ppv:goalOutcome": {"@id": "ppv:go-reconnect-family"}, "ppv:pillar": {"@id": "ppv:pillar-relationships"}, "ppv:status": "Active", "ppv:priority": "2nd Priority", "schema:startDate": {"@value": "2026-03-21", "@type": "xsd:date"}, "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}},
+    {"@id": "ppv:proj-reconnect-adrianna", "@type": "ppv:Project", "dcterms:title": "Write Back to Adrianna", "dcterms:description": "Same as Joseph — dropped the ball on responding, been a while. Needs care, not haste. Set aside a quiet window to write a real reply.", "ppv:goalOutcome": {"@id": "ppv:go-reconnect-family"}, "ppv:pillar": {"@id": "ppv:pillar-relationships"}, "ppv:status": "Active", "ppv:priority": "2nd Priority", "schema:startDate": {"@value": "2026-03-21", "@type": "xsd:date"}, "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}},
+    {"@id": "ppv:proj-mentor-jack", "@type": "ppv:Project", "dcterms:title": "Expand Jack's Tutoring into Programming & Career", "dcterms:description": "Already have a weekly math tutoring cadence. Start weaving in programming fundamentals, career thinking, and other practical skills to push his growth.", "ppv:goalOutcome": {"@id": "ppv:go-mentor-jack"}, "ppv:pillar": {"@id": "ppv:pillar-relationships"}, "ppv:status": "Active", "ppv:priority": "2nd Priority", "schema:startDate": {"@value": "2026-03-21", "@type": "xsd:date"}, "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}},
+    {"@id": "ppv:proj-oca-enroll", "@type": "ppv:Project", "dcterms:title": "Enroll in OCA Program", "dcterms:description": "Research, allocate funds, and purchase the Options Cashflow Accelerator program before end of March.", "ppv:goalOutcome": {"@id": "ppv:go-oca-program"}, "ppv:pillar": {"@id": "ppv:pillar-finances"}, "ppv:status": "Active", "ppv:priority": "1st Priority", "schema:startDate": {"@value": "2026-03-21", "@type": "xsd:date"}, "ppv:dueDate": {"@value": "2026-03-31", "@type": "xsd:date"}, "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}},
+    {"@id": "ppv:proj-learn-to-drive", "@type": "ppv:Project", "dcterms:title": "Learn to Drive", "dcterms:description": "Get permit, take lessons, pass written and road tests.", "ppv:goalOutcome": {"@id": "ppv:go-drivers-license"}, "ppv:pillar": {"@id": "ppv:pillar-learning"}, "ppv:status": "Active", "ppv:priority": "1st Priority", "schema:startDate": {"@value": "2026-03-21", "@type": "xsd:date"}, "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}},
+    {"@id": "ppv:proj-process-mail", "@type": "ppv:Project", "dcterms:title": "Process Old Mail Backlog", "dcterms:description": "Sort through all the accumulated old mail. Extract anything useful (tax docs, important notices, etc.) and take the rest to UPS to shred.", "ppv:goalOutcome": {"@id": "ppv:go-process-old-mail"}, "ppv:pillar": {"@id": "ppv:pillar-home"}, "ppv:status": "Active", "ppv:priority": "2nd Priority", "schema:startDate": {"@value": "2026-03-21", "@type": "xsd:date"}, "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}},
+    {"@id": "ppv:proj-cloud-env", "@type": "ppv:Project", "dcterms:title": "Set Up Cloud Dev Environment for AI Projects", "dcterms:description": "Stand up a shared cloud environment where you and your buddy can collaborate on AI projects.", "ppv:goalOutcome": {"@id": "ppv:go-cloud-env"}, "ppv:pillar": {"@id": "ppv:pillar-creative"}, "ppv:status": "Active", "ppv:priority": "1st Priority", "schema:startDate": {"@value": "2026-03-21", "@type": "xsd:date"}, "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}},
+    {"@id": "ppv:proj-get-back-into-drums", "@type": "ppv:Project", "dcterms:title": "Get Back Into Drums", "dcterms:description": "Find a way to practice at home (aerodrums), explore lessons — check if old teacher is still around, find local options.", "ppv:goalOutcome": {"@id": "ppv:go-start-drumming"}, "ppv:pillar": {"@id": "ppv:pillar-fun"}, "ppv:status": "Active", "ppv:priority": "1st Priority", "schema:startDate": {"@value": "2026-03-21", "@type": "xsd:date"}, "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}},
 
     {
       "@id": "ppv:proj-zabbix",
@@ -222,7 +222,6 @@
       "ppv:pillar": {"@id": "ppv:pillar-career"},
       "ppv:status": "Active",
       "ppv:priority": "1st Priority",
-      "ppv:progress": {"@value": "30", "@type": "xsd:integer"},
       "schema:startDate": {"@value": "2026-03-01", "@type": "xsd:date"},
       "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}
     },
@@ -235,7 +234,6 @@
       "ppv:pillar": {"@id": "ppv:pillar-career"},
       "ppv:status": "Next Up",
       "ppv:priority": "2nd Priority",
-      "ppv:progress": {"@value": "0", "@type": "xsd:integer"},
       "schema:startDate": {"@value": "2026-04-01", "@type": "xsd:date"},
       "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}
     },
@@ -248,7 +246,6 @@
       "ppv:pillar": {"@id": "ppv:pillar-career"},
       "ppv:status": "Next Up",
       "ppv:priority": "2nd Priority",
-      "ppv:progress": {"@value": "0", "@type": "xsd:integer"},
       "schema:startDate": {"@value": "2026-04-01", "@type": "xsd:date"},
       "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}
     },
@@ -261,7 +258,6 @@
       "ppv:pillar": {"@id": "ppv:pillar-career"},
       "ppv:status": "Future",
       "ppv:priority": "2nd Priority",
-      "ppv:progress": {"@value": "0", "@type": "xsd:integer"},
       "schema:startDate": {"@value": "2026-05-01", "@type": "xsd:date"},
       "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}
     },
@@ -274,7 +270,6 @@
       "ppv:pillar": {"@id": "ppv:pillar-creative"},
       "ppv:status": "Active",
       "ppv:priority": "1st Priority",
-      "ppv:progress": {"@value": "15", "@type": "xsd:integer"},
       "schema:startDate": {"@value": "2026-03-15", "@type": "xsd:date"},
       "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}
     },
@@ -287,7 +282,6 @@
       "ppv:pillar": {"@id": "ppv:pillar-mental-health"},
       "ppv:status": "Next Up",
       "ppv:priority": "1st Priority",
-      "ppv:progress": {"@value": "0", "@type": "xsd:integer"},
       "schema:startDate": {"@value": "2026-04-01", "@type": "xsd:date"},
       "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}
     },
@@ -300,7 +294,6 @@
       "ppv:pillar": {"@id": "ppv:pillar-mental-health"},
       "ppv:status": "Next Up",
       "ppv:priority": "2nd Priority",
-      "ppv:progress": {"@value": "0", "@type": "xsd:integer"},
       "schema:startDate": {"@value": "2026-04-01", "@type": "xsd:date"},
       "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}
     },
@@ -313,7 +306,6 @@
       "ppv:pillar": {"@id": "ppv:pillar-mental-health"},
       "ppv:status": "Next Up",
       "ppv:priority": "2nd Priority",
-      "ppv:progress": {"@value": "0", "@type": "xsd:integer"},
       "schema:startDate": {"@value": "2026-04-01", "@type": "xsd:date"},
       "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}
     },
@@ -326,7 +318,6 @@
       "ppv:pillar": {"@id": "ppv:pillar-learning"},
       "ppv:status": "Active",
       "ppv:priority": "2nd Priority",
-      "ppv:progress": {"@value": "10", "@type": "xsd:integer"},
       "schema:startDate": {"@value": "2026-03-21", "@type": "xsd:date"},
       "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}
     },

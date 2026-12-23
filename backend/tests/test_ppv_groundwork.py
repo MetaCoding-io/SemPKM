@@ -42,13 +42,17 @@ def test_progress_is_calculated_from_actions(view_id):
         assert int(row.remaining) == 2
 
 
-def test_typed_progress_is_used_until_there_are_actions():
+def test_progress_is_blank_without_actions_and_ignores_old_typed_values():
     g = Graph()
     add(g, "Project", "typed", progress=40)
-    add(g, "Project", "blank")
-    got = rows(g, "view-project-table")
-    assert int(got["typed"].progress) == 40 and got["blank"].progress is None
-    assert int(got["blank"].remaining) == 0
+    row = rows(g, "view-project-table")["typed"]
+    assert row.progress is None and int(row.remaining) == 0
+
+
+def test_projects_have_no_typed_progress_field():
+    graph = json.loads((MODEL / "shapes/ppv.jsonld").read_text())["@graph"]
+    shape = next(n for n in graph if n["@id"] == "ppv:ProjectShape")
+    assert "ppv:progress" not in {p["sh:path"]["@id"] for p in shape["sh:property"]}
 
 
 def test_several_parents_stay_on_one_row_and_do_not_skew_progress():
