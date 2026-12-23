@@ -55,14 +55,15 @@
     }
 
     // Saves run one at a time, so a slow one cannot land after a newer one.
-    function save(command, onSaved) {
+    // Ticks and prompts appear nowhere else on the page, so only ratings reload the other blocks.
+    function save(command, onSaved, shownElsewhere) {
       pending++;
       queue = queue.then(command).then(send).then(function (saved) {
         pending--;
         status('Saved');
         if (onSaved) onSaved(saved);
         if (pending) return;
-        announce(root);
+        if (shownElsewhere) announce(root);
         if (iri && window.SemPKM.refreshObjectProperties) window.SemPKM.refreshObjectProperties(iri);
       }).catch(function (err) {
         pending--;
@@ -94,7 +95,7 @@
           }).map(function (c) { return c.value; }));
         });
       } else if (el.matches('[data-field-rating]')) {
-        save(function () { return patch(el.dataset.fieldRating, Number(el.value)); });
+        save(function () { return patch(el.dataset.fieldRating, Number(el.value)); }, null, true);
       } else if (el.matches('[data-field-text]')) {
         save(function () { return patch(el.dataset.fieldText, el.value.trim() || []); });
       } else if (el.matches('[data-field-question]')) {
