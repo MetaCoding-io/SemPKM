@@ -1601,6 +1601,34 @@
       "title": "Retake Agents walkthrough (agents-1..5) with clean fixture state, real Approve/Undo/Kill Switch clicks, PROV-O Event Log diff & fixed caption timing",
       "note": "Fix agents-1 (start with agents uninstalled and click Install Model), agents-2 (open in Read mode with populated seed descriptions & click real relation chip), agents-3 (clean fixture with 0 stale runs and remove 6.3s dead air), agents-4 (fix /^Approve$/i -> Approve & Resume selector, actually click Approve/Undo/Kill Switch, fix 0.39s caption flash), and agents-5 (show real agent Event Log entry with expanded Diff + Behavior Runs/Hypotheses views, and align MCP copy with rendered UI).",
       "next_action": "Merged into develop (39d03855)"
+    },
+    {
+      "id": "model-owned-object-renderers",
+      "priority": "P2",
+      "status": "open",
+      "source": "Architecture Review",
+      "ref": "backend/app/browser/_bp_inline.py · GH #95",
+      "gh_issue": null,
+      "area": "Views / Mental Models",
+      "lane": "views-graph",
+      "branch": null,
+      "title": "Move Business Planning object renderers out of core and into the business-planning model",
+      "note": "Design flaw introduced by GH #95: the inline visuals for all 15 Business Planning frameworks are hard-coded in core. BP_CONTAINER_SPECS, the model's class IRIs and queries live in backend/app/browser/_bp_inline.py, the templates in backend/app/templates/browser/partials/bp_*_inline.html, and objects.py / object_read.html special-case bp_inline. Mental Models must own the renderers for their types; core should only provide a generic way to declare 'this type uses this renderer' and load it on the object page. The issue scope named core files and its acceptance criteria never required model ownership. Manifest components.renderers already registers view renderers, but nothing ties a renderer to opening an object of a given type.",
+      "next_action": "Depends on the generic object-page mechanism being built for PPV (ppv-notion-replacement). Then move the specs, queries and templates into models/business-planning/, delete the bp_inline special cases from core, and add a guard test that core contains no model-specific class IRIs for object rendering"
+    },
+    {
+      "id": "ppv-notion-replacement",
+      "priority": "P1",
+      "status": "in_progress",
+      "source": "Owner request",
+      "ref": "models/ppv/ · backend/app/dashboard/",
+      "gh_issue": null,
+      "area": "Mental Models / Dashboards",
+      "lane": "backend-rdf",
+      "branch": "agent/ppv-daily",
+      "title": "Rework PPV dashboards until SemPKM can replace the August Bradley Notion workspace",
+      "note": "Done on the branch: Action Zone (daily habit check-in, actions list), quarter links, review dates, shared parents, calculated project progress, dashboard builder fix. Remaining, in order: Alignment Zone; per-type object dashboards for projects, goals and pillars (declared by the model, via a generic object-page mechanism); Command Center; reviews, weekly first; vaults linked from other models. Known gap: admin 'Refresh' does not update model dashboards, only 'Upgrade' does.",
+      "next_action": "Build Alignment Zone. Before merging: update docs/guide and models/ppv/README.md, and add Playwright E2E specs"
     }
   ],
   "tour_open_bugs": [],
