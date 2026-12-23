@@ -1631,6 +1631,20 @@
       "next_action": "Link notes, topics and people from other models to PPV pillars, projects and actions. Before merging: update docs/guide, models/ppv/README.md and CODEBASE.md, and add Playwright specs for the Action and Alignment Zones (Command Center and weekly review have them in e2e/tests/87-ppv-zones)"
     },
     {
+      "id": "mental-model-integration-review",
+      "priority": "P2",
+      "status": "open",
+      "source": "Owner request",
+      "ref": "models/*/ontology · backend/app/browser/search.py · backend/app/dashboard/object_pages.py",
+      "gh_issue": null,
+      "area": "Mental Models / Ontology",
+      "lane": "backend-rdf",
+      "branch": null,
+      "title": "Review how Mental Models inherit from and connect to each other",
+      "note": "Goal: each model works alone, but models fit together through RDF, using the upper ontology (gist) for shared searches. Found 2026-12-23: Basic PKM, CRM, Zettelkasten, Notebook Sync and Personal Finance classes come under gist, but PPV classes do not; no model subclasses another model's class. The reference picker matches exact types only. Subclass inference is off in most models. PPV and Basic PKM each define their own status and priority for projects. Wikilinks and other edges are stored as sempkm:Edge objects, which object page matching does not read. Decided: ppv:Project is a kind of bpkm:Project, ppv:ActionItem of bpkm:Task, crm:Contact of bpkm:Person; shared properties belong on the parent class; the 'to review' flag goes on bpkm:Note.",
+      "next_action": "Start with Project, Task, Person and Note as part of the PPV linking work: agree shared properties and allowed values, make type lookups follow rdfs:subClassOf at query time, and plan the data migration. Then list each remaining class with its gist parent, duplicated properties and missing links"
+    },
+    {
       "id": "model-declared-date-fields",
       "priority": "P3",
       "status": "open",

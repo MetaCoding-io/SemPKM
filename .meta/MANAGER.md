@@ -10,7 +10,7 @@
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
 | **Platform Version & Releases** | **v2.10.5** (last tag: `v2.9.4`, GH Releases: `7`, next PR: `bump=patch`) | Next develop -> main PR follows .meta/release.json (patch by default; run prepare_release.py --set-version 3.0.0 when ready to cut SemPKM v3.0.0) |
-| **Active Backlog Items** | **8** open · **1** in progress · **106** done | P0: 0, P1: 2, P2: 2, P3: 4 |
+| **Active Backlog Items** | **9** open · **1** in progress · **106** done | P0: 0, P1: 2, P2: 3, P3: 4 |
 | **Tracked Open GitHub Issues** | **0** | Just-in-time issues opened when dispatching unfiled items |
 | **TOUR.md Walkthrough** | **60 / 204** (29%) | 144 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
@@ -24,7 +24,7 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 |---|---|---|---|---|
 | `setup-infra` | 🟢 Free | Setup wizard, startup seed hooks, docker-compose, auth bootstrap | 0 | — |
 | `app-sdk` | 🟢 Free | backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/ | 0 | — |
-| `backend-rdf` | 🟡 Busy (models/ppv/ · backend/app/dashboard/) | backend/app/services/validation.py, backend/app/models/, models/, importers | 1 | — |
+| `backend-rdf` | 🟡 Busy (models/ppv/ · backend/app/dashboard/) | backend/app/services/validation.py, backend/app/models/, models/, importers | 2 | `P2` models/*/ontology · backend/app/browser/search.py · backend/app/dashboard/object_pages.py: Review how Mental Models inherit from and connect to each  |
 | `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 0 | — |
 | `workspace-shell` | 🟢 Free | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 0 | — |
 | `views-graph` | 🟢 Free | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 4 | `P2` backend/app/browser/_bp_inline.py · GH #95: Move Business Planning object renderers out of core and in; `P3` backend/app/views/router.py · backend/app/views/service.py: Let models declare which dates calendar and timeline views |
@@ -48,10 +48,11 @@ _No active items._
 | 🟡 In Progress | `models/ppv/ · backend/app/dashboard/` | `backend-rdf` | **Rework PPV dashboards until SemPKM can replace the August Bradley Notion workspace** | Link notes, topics and people from other models to PPV pillars, projects and actions. Before merging: update docs/guide, models/ppv/README.md and CODEBASE.md, and add Playwright specs for the Action and Alignment Zones (Command Center and weekly review have them in e2e/tests/87-ppv-zones) |
 | ⚪ Open | `TOUR Pre-flight, Sec 1–33` | `docs-hygiene` | **Complete interactive walkthrough checks across TOUR.md (including Waves 3–18 features)** | Active next step: run interactive QA walkthrough in dedicated TOUR session & commit findings |
 
-### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (2)
+### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (3)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
+| ⚪ Open | `models/*/ontology · backend/app/browser/search.py · backend/app/dashboard/object_pages.py` | `backend-rdf` | **Review how Mental Models inherit from and connect to each other** | Start with Project, Task, Person and Note as part of the PPV linking work: agree shared properties and allowed values, make type lookups follow rdfs:subClassOf at query time, and plan the data migration. Then list each remaining class with its gist parent, duplicated properties and missing links |
 | ⚪ Open | `docs/research/webassembly-opportunities.md` | `cloud-readiness` | **Review WebAssembly opportunities memo (Oxigraph-Wasm playground/Zero-Peek, Wasmtime app sandbox, Canvas/Import workers)** | Owner review of docs/research/webassembly-opportunities.md to decide which Phase 1-3 tracks to promote into implementation issues |
 | ⚪ Open | `backend/app/browser/_bp_inline.py · GH #95` | `views-graph` | **Move Business Planning object renderers out of core and into the business-planning model** | Unblocked once agent/ppv-daily merges: backend/app/dashboard/object_pages.py lets a model declare its object pages (object_dashboards manifest entrypoint). It supports task-list and sections blocks only, so the Business Planning grids also need a way for a model to supply its own template or web component. Then move the specs, queries and templates into models/business-planning/, delete the bp_inline special cases from core, and add a guard test |
 
