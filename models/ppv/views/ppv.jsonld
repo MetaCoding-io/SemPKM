@@ -242,6 +242,26 @@
       "sempkm:targetClass": { "@id": "ppv:Pillar" },
       "sempkm:rendererType": "graph",
       "sempkm:sparqlQuery": "CONSTRUCT { ?p a <urn:sempkm:model:ppv:Pillar> ; <http://purl.org/dc/terms/title> ?pTitle . ?vg a <urn:sempkm:model:ppv:ValueGoal> ; <http://purl.org/dc/terms/title> ?vgTitle ; <urn:sempkm:model:ppv:pillar> ?p . ?go a <urn:sempkm:model:ppv:GoalOutcome> ; <http://purl.org/dc/terms/title> ?goTitle ; <urn:sempkm:model:ppv:valueGoal> ?vg . ?proj a <urn:sempkm:model:ppv:Project> ; <http://purl.org/dc/terms/title> ?projTitle ; <urn:sempkm:model:ppv:goalOutcome> ?go . ?ai a <urn:sempkm:model:ppv:ActionItem> ; <http://purl.org/dc/terms/title> ?aiTitle ; <urn:sempkm:model:ppv:project> ?proj } WHERE { ?p a <urn:sempkm:model:ppv:Pillar> ; <http://purl.org/dc/terms/title> ?pTitle . OPTIONAL { ?vg <urn:sempkm:model:ppv:pillar> ?p ; a <urn:sempkm:model:ppv:ValueGoal> ; <http://purl.org/dc/terms/title> ?vgTitle . OPTIONAL { ?go <urn:sempkm:model:ppv:valueGoal> ?vg ; a <urn:sempkm:model:ppv:GoalOutcome> ; <http://purl.org/dc/terms/title> ?goTitle . OPTIONAL { ?proj <urn:sempkm:model:ppv:goalOutcome> ?go ; a <urn:sempkm:model:ppv:Project> ; <http://purl.org/dc/terms/title> ?projTitle . OPTIONAL { ?ai <urn:sempkm:model:ppv:project> ?proj ; a <urn:sempkm:model:ppv:ActionItem> ; <http://purl.org/dc/terms/title> ?aiTitle } } } } }"
+    },
+    {
+      "@id": "ppv:view-habit-table",
+      "@type": "sempkm:ViewSpec",
+      "rdfs:label": "Habits",
+      "sempkm:targetClass": {"@id": "ppv:Habit"},
+      "sempkm:rendererType": "table",
+      "sempkm:sparqlQuery": "SELECT ?s ?title ?trackDaily ?sortOrder ?frequency ?timeOfDay WHERE { ?s a <urn:sempkm:model:ppv:Habit> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:ppv:trackDaily> ?trackDaily } . OPTIONAL { ?s <urn:sempkm:model:ppv:sortOrder> ?sortOrder } . OPTIONAL { ?s <urn:sempkm:model:ppv:frequency> ?frequency } . OPTIONAL { ?s <urn:sempkm:model:ppv:timeOfDay> ?timeOfDay } . }",
+      "sempkm:columns": "title,trackDaily,sortOrder,frequency,timeOfDay",
+      "sempkm:sortDefault": "sortOrder"
+    },
+    {
+      "@id": "ppv:view-dailyentry-table",
+      "@type": "sempkm:ViewSpec",
+      "rdfs:label": "Daily Entries",
+      "sempkm:targetClass": {"@id": "ppv:DailyEntry"},
+      "sempkm:rendererType": "table",
+      "sempkm:sparqlQuery": "SELECT ?s ?title ?entryDate ?sleepHours ?alertness ?weight ?dietRating ?outputCompleted ?onSchedule WHERE { ?s a <urn:sempkm:model:ppv:DailyEntry> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:ppv:entryDate> ?entryDate } . OPTIONAL { ?s <urn:sempkm:model:ppv:sleepHours> ?sleepHours } . OPTIONAL { ?s <urn:sempkm:model:ppv:alertness> ?alertness } . OPTIONAL { ?s <urn:sempkm:model:ppv:weight> ?weight } . OPTIONAL { ?s <urn:sempkm:model:ppv:dietRating> ?dietRating } . OPTIONAL { ?s <urn:sempkm:model:ppv:outputCompleted> ?outputCompleted } . OPTIONAL { ?s <urn:sempkm:model:ppv:onSchedule> ?onSchedule } . }",
+      "sempkm:columns": "title,entryDate,sleepHours,alertness,weight,dietRating,outputCompleted,onSchedule",
+      "sempkm:sortDefault": "entryDate"
     }
   ]
 }

@@ -1403,6 +1403,44 @@
           "sh:group": { "@id": "ppv:GuidingPrinciplesMetadataGroup" }
         }
       ]
+    },
+    {"@id": "ppv:HabitBasicGroup", "@type": "sh:PropertyGroup", "rdfs:label": "Basic Info", "sh:order": 1},
+    {"@id": "ppv:HabitRelationshipsGroup", "@type": "sh:PropertyGroup", "rdfs:label": "Relationships", "sh:order": 2},
+    {
+      "@id": "ppv:HabitShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": {"@id": "ppv:Habit"},
+      "rdfs:label": "Habit Shape",
+      "sempkm:editHelpText": "Something you do regularly. Turn on Track Daily to tick it off in the daily check-in.",
+      "sh:property": [
+        {"sh:path": {"@id": "dcterms:title"}, "sh:name": "Title", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:minCount": 1, "sh:order": 1, "sh:group": {"@id": "ppv:HabitBasicGroup"}, "sempkm:editHelpText": "e.g., 'Meditate'"},
+        {"sh:path": {"@id": "ppv:trackDaily"}, "sh:name": "Track Daily", "sh:datatype": {"@id": "xsd:boolean"}, "sh:maxCount": 1, "sh:defaultValue": true, "sh:order": 2, "sh:group": {"@id": "ppv:HabitBasicGroup"}, "sempkm:editHelpText": "Show this habit in the daily check-in. Turn off to retire it without losing history."},
+        {"sh:path": {"@id": "ppv:sortOrder"}, "sh:name": "Sort Order", "sh:datatype": {"@id": "xsd:integer"}, "sh:maxCount": 1, "sh:order": 3, "sh:group": {"@id": "ppv:HabitBasicGroup"}, "sempkm:editHelpText": "Lower numbers come first in the check-in."},
+        {"sh:path": {"@id": "ppv:frequency"}, "sh:name": "Frequency", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 4, "sh:group": {"@id": "ppv:HabitBasicGroup"}, "sempkm:editHelpText": "e.g., 'Daily' or 'Three times a week'"},
+        {"sh:path": {"@id": "ppv:timeOfDay"}, "sh:name": "Time of Day", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:in": {"@list": ["Early Morning", "Mid Morning", "Late Morning", "Early Afternoon", "Mid Afternoon", "Late Afternoon", "Early Evening", "Mid Evening", "Late Evening"]}, "sh:order": 5, "sh:group": {"@id": "ppv:HabitBasicGroup"}, "sempkm:editHelpText": "When you usually do it."},
+        {"sh:path": {"@id": "ppv:pillar"}, "sh:name": "Pillar", "sh:class": {"@id": "ppv:Pillar"}, "sh:order": 6, "sh:group": {"@id": "ppv:HabitRelationshipsGroup"}, "sempkm:editHelpText": "Which pillar does this habit support?"}
+      ]
+    },
+    {"@id": "ppv:DailyEntryBasicGroup", "@type": "sh:PropertyGroup", "rdfs:label": "Basic Info", "sh:order": 1},
+    {"@id": "ppv:DailyEntryStatsGroup", "@type": "sh:PropertyGroup", "rdfs:label": "Daily Stats", "sh:order": 2},
+    {
+      "@id": "ppv:DailyEntryShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": {"@id": "ppv:DailyEntry"},
+      "rdfs:label": "Daily Entry Shape",
+      "sempkm:editHelpText": "One day of tracking. Usually filled in from the check-in on the Action Zone dashboard.",
+      "sh:property": [
+        {"sh:path": {"@id": "dcterms:title"}, "sh:name": "Title", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:minCount": 1, "sh:order": 1, "sh:group": {"@id": "ppv:DailyEntryBasicGroup"}, "sempkm:editHelpText": "e.g., 'Check-in 2026-01-15'"},
+        {"sh:path": {"@id": "ppv:entryDate"}, "sh:name": "Date", "sh:datatype": {"@id": "xsd:date"}, "sh:maxCount": 1, "sh:minCount": 1, "sh:order": 2, "sh:group": {"@id": "ppv:DailyEntryBasicGroup"}, "sempkm:editHelpText": "The day this entry records."},
+        {"sh:path": {"@id": "ppv:completedHabit"}, "sh:name": "Completed Habits", "sh:class": {"@id": "ppv:Habit"}, "sh:order": 3, "sh:group": {"@id": "ppv:DailyEntryBasicGroup"}, "sempkm:editHelpText": "Habits you did on this day."},
+        {"sh:path": {"@id": "ppv:sleepHours"}, "sh:name": "Sleep (hours)", "sh:datatype": {"@id": "xsd:decimal"}, "sh:maxCount": 1, "sh:minInclusive": 0, "sh:maxInclusive": 24, "sh:order": 4, "sh:group": {"@id": "ppv:DailyEntryStatsGroup"}, "sempkm:editHelpText": "Hours slept last night."},
+        {"sh:path": {"@id": "ppv:alertness"}, "sh:name": "Alertness", "sh:datatype": {"@id": "xsd:integer"}, "sh:maxCount": 1, "sh:minInclusive": 1, "sh:maxInclusive": 10, "sh:order": 5, "sh:group": {"@id": "ppv:DailyEntryStatsGroup"}, "sempkm:editHelpText": "How alert and ready you feel, 1 to 10 (10 is best)."},
+        {"sh:path": {"@id": "ppv:weight"}, "sh:name": "Weight", "sh:datatype": {"@id": "xsd:decimal"}, "sh:maxCount": 1, "sh:minInclusive": 0, "sh:order": 6, "sh:group": {"@id": "ppv:DailyEntryStatsGroup"}, "sempkm:editHelpText": "In whichever unit you use consistently."},
+        {"sh:path": {"@id": "ppv:dietRating"}, "sh:name": "Diet", "sh:datatype": {"@id": "xsd:integer"}, "sh:maxCount": 1, "sh:minInclusive": 1, "sh:maxInclusive": 5, "sh:order": 7, "sh:group": {"@id": "ppv:DailyEntryStatsGroup"}, "sempkm:editHelpText": "1 is best, 5 is worst."},
+        {"sh:path": {"@id": "ppv:outputCompleted"}, "sh:name": "Output Completed (%)", "sh:datatype": {"@id": "xsd:integer"}, "sh:maxCount": 1, "sh:minInclusive": 0, "sh:maxInclusive": 100, "sh:order": 8, "sh:group": {"@id": "ppv:DailyEntryStatsGroup"}, "sempkm:editHelpText": "How much of the planned output got done."},
+        {"sh:path": {"@id": "ppv:onSchedule"}, "sh:name": "On Schedule (%)", "sh:datatype": {"@id": "xsd:integer"}, "sh:maxCount": 1, "sh:minInclusive": 0, "sh:maxInclusive": 100, "sh:order": 9, "sh:group": {"@id": "ppv:DailyEntryStatsGroup"}, "sempkm:editHelpText": "How closely the day followed the schedule."},
+        {"sh:path": {"@id": "ppv:improvements"}, "sh:name": "Improvements", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 10, "sh:group": {"@id": "ppv:DailyEntryStatsGroup"}, "sempkm:editHelpText": "What would you do better tomorrow?"}
+      ]
     }
   ]
 }

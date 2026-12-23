@@ -1,5 +1,5 @@
 modelId: ppv
-version: "2.0.0"
+version: "2.1.0"
 manifest_version: "2.0"
 name: "Pillars, Pipelines & Vaults"
 description: "August Bradley's PPV productivity system with five-level goal hierarchy (Pillar > Value Goal > Goal Outcome > Project > Action Item), four-tier review cycles (Weekly > Monthly > Quarterly > Yearly), and rich dashboards for life management."
@@ -191,3 +191,31 @@ icons:
     graph:
       icon: "heart-handshake"
       color: "#8b5cf6"
+  - type: "ppv:Habit"
+    icon: "repeat"
+    color: "#14b8a6"
+    tree:
+      icon: "repeat"
+      color: "#14b8a6"
+      size: 16
+    tab:
+      icon: "repeat"
+      color: "#14b8a6"
+      size: 14
+    graph:
+      icon: "repeat"
+      color: "#14b8a6"
+  - type: "ppv:DailyEntry"
+    icon: "sun"
+    color: "#f97316"
+    tree:
+      icon: "sun"
+      color: "#f97316"
+      size: 16
+    tab:
+      icon: "sun"
+      color: "#f97316"
+      size: 14
+    graph:
+      icon: "sun"
+      color: "#f97316"

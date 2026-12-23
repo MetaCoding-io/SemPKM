@@ -155,6 +155,10 @@ class BlockRegistry:
             self._validate_kpi_progress_config(config)
         elif block_type == "action-bar":
             self._validate_action_bar_config(config)
+        elif block_type == "daily-checkin" and config:
+            from app.dashboard.checkin import validate_checkin_config
+
+            validate_checkin_config(config)
 
     @staticmethod
     def _validate_form_group_config(config: dict[str, Any]) -> None:
@@ -244,7 +248,7 @@ class BlockRegistry:
 
 
 def _build_default_registry() -> BlockRegistry:
-    """Construct the default registry with all 12 built-in block types."""
+    """Construct the default registry with all 13 built-in block types."""
     registry = BlockRegistry()
 
     registry.register(BlockTypeSpec(
@@ -379,6 +383,27 @@ def _build_default_registry() -> BlockRegistry:
         config_schema={"buttons": list, "title": str, "align": str},
         default_w=12,
         default_h=1,
+    ))
+
+    registry.register(BlockTypeSpec(
+        type_name="daily-checkin",
+        label="Daily Check-in",
+        icon="list-checks",
+        category="data",
+        config_schema={
+            "title": str,
+            "entry_title": str,
+            "entry_class": str,
+            "date_property": str,
+            "item_class": str,
+            "done_property": str,
+            "item_flag_property": str,
+            "item_order_property": str,
+            "fields": list,
+            "starter_items": list,
+        },
+        default_w=12,
+        default_h=4,
     ))
 
     return registry

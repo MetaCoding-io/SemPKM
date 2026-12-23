@@ -1,0 +1,51 @@
+{# Daily check-in body for one date. Context: state, config, can_edit #}
+<div class="checkin" data-checkin-body
+     data-entry-iri="{{ state.entry_iri }}" data-entry-exists="{{ '1' if state.exists else '' }}"
+     data-day="{{ state.day.isoformat() }}">
+    <div class="checkin-header">
+        <h3 class="checkin-title">{{ config.get('title') or 'Daily check-in' }}</h3>
+        <div class="checkin-days">
+            <button type="button" class="panel-btn" data-checkin-shift="-1" aria-label="Previous day" title="Previous day"><i data-lucide="chevron-left"></i></button>
+            <span class="checkin-date" data-checkin-date>{{ state.day.strftime('%a, %b') }} {{ state.day.day }}</span>
+            <button type="button" class="panel-btn" data-checkin-shift="1" aria-label="Next day" title="Next day"><i data-lucide="chevron-right"></i></button>
+        </div>
+        {% if state.items %}<span class="checkin-percent" data-checkin-percent aria-live="polite">{{ state.percent }}%</span>{% endif %}
+    </div>
+    {% if state.items %}
+    <div class="checkin-items">
+        {% for item in state.items %}
+        <label class="checkin-item">
+            <input type="checkbox" data-checkin-item="{{ item.iri }}"{% if item.done %} checked{% endif %}{% if not can_edit %} disabled{% endif %}>
+            <span>{{ item.title }}</span>
+        </label>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="checkin-empty">
+        <p>Nothing to check in on yet.</p>
+        {% if can_edit and config.get('starter_items') %}
+        <button type="button" class="btn btn-sm btn-primary" data-checkin-starter>Add {{ config['starter_items']|length }} starter habits</button>
+        {% endif %}
+    </div>
+    {% endif %}
+    <div class="checkin-stats">
+        {% for f in state.fields %}
+        <div class="checkin-stat">
+            <label for="checkin-{{ block_id }}-{{ loop.index }}">{{ f.label or f.property }}</label>
+            <input id="checkin-{{ block_id }}-{{ loop.index }}" type="number" inputmode="decimal"
+                   data-checkin-field="{{ f.property }}" value="{{ f.value }}" step="{{ f.get('step', 'any') }}"
+                   {% if f.get('min') is not none %}min="{{ f.min }}"{% endif %}
+                   {% if f.get('max') is not none %}max="{{ f.max }}"{% endif %}
+                   {% if not can_edit %}disabled{% endif %}>
+        </div>
+        {% endfor %}
+        <div class="checkin-trend-wrap">
+            <span>Last {{ state.history|length }} days</span>
+            <div class="checkin-trend">
+                {% for h in state.history %}
+                <span class="checkin-trend-bar" style="height:{{ [h.percent, 4]|max }}%" title="{{ h.date.isoformat() }}: {{ h.percent }}%"></span>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>

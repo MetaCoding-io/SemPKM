@@ -1,5 +1,88 @@
 {
   "dashboards": [
+  {
+    "name": "Action Zone",
+    "description": "Start the day here: the daily check-in, then your action items.",
+    "layout": "gridstack",
+    "blocks": [
+      {
+        "type": "daily-checkin",
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 5,
+        "config": {
+          "title": "Today's check-in",
+          "entry_title": "Check-in",
+          "entry_class": "urn:sempkm:model:ppv:DailyEntry",
+          "date_property": "urn:sempkm:model:ppv:entryDate",
+          "item_class": "urn:sempkm:model:ppv:Habit",
+          "done_property": "urn:sempkm:model:ppv:completedHabit",
+          "item_flag_property": "urn:sempkm:model:ppv:trackDaily",
+          "item_order_property": "urn:sempkm:model:ppv:sortOrder",
+          "fields": [
+            {
+              "property": "urn:sempkm:model:ppv:sleepHours",
+              "label": "Sleep, hours",
+              "min": 0,
+              "max": 24,
+              "step": 0.25
+            },
+            {
+              "property": "urn:sempkm:model:ppv:alertness",
+              "label": "Alert, 1 to 10",
+              "min": 1,
+              "max": 10,
+              "step": 1
+            },
+            {
+              "property": "urn:sempkm:model:ppv:weight",
+              "label": "Weight",
+              "min": 0,
+              "step": 0.1
+            },
+            {
+              "property": "urn:sempkm:model:ppv:dietRating",
+              "label": "Diet, 1 is best",
+              "min": 1,
+              "max": 5,
+              "step": 1
+            },
+            {
+              "property": "urn:sempkm:model:ppv:outputCompleted",
+              "label": "Output done, %",
+              "min": 0,
+              "max": 100,
+              "step": 1
+            }
+          ],
+          "starter_items": [
+            "Morning ritual",
+            "Visualization",
+            "Meditate",
+            "PPV review",
+            "Mindset",
+            "Workout",
+            "Read",
+            "Supplements and diet",
+            "Evening ritual",
+            "Schedule tomorrow"
+          ]
+        }
+      },
+      {
+        "type": "view-embed",
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 6,
+        "config": {
+          "spec_iri": "urn:sempkm:model:ppv:view-action-table",
+          "renderer_type": "table"
+        }
+      }
+    ]
+  },
     {
       "name": "Action Items",
       "description": "Track active actions by status and priority. Quick counts plus filterable table and kanban views.",

@@ -5,6 +5,7 @@ Provides:
 - GET /browser/dashboard/{id}/edit — dashboard builder form (edit mode)
 - GET /browser/dashboard/{id} — render dashboard page (htmx partial)
 - GET /browser/dashboard/{id}/block/{index} — render individual block
+- GET /browser/dashboard/{id}/block/{index}/checkin — one day of a daily-checkin block
 - GET /browser/dashboard/{id}/block/{index}/slot/{slot_name} — render curated SHACL slot form
 - GET /browser/dashboard/shapes/fields — list SHACL fields & compatible widgets for a type
 - GET /api/dashboard — list user's dashboards (JSON)
@@ -20,6 +21,7 @@ import json
 import logging
 import re
 import uuid
+from datetime import date
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -28,6 +30,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from app.auth.dependencies import get_current_user
 from app.auth.models import User
 from app.dashboard.service import DashboardService, DashboardData
+from app.config import settings
+from app.dashboard.checkin import load_checkin, validate_checkin_config
 from app.dashboard.models import VALID_LAYOUTS, VALID_BLOCK_TYPES
 from app.dashboard.registry import BLOCK_REGISTRY
 from app.dashboard.migration import migrate_layout_to_gridstack
@@ -349,6 +353,40 @@ async def render_dashboard(
     )
 
 
+@browser_router.get("/{dashboard_id}/block/{block_index}/checkin")
+async def render_checkin_day(
+    request: Request,
+    dashboard_id: uuid.UUID,
+    block_index: int,
+    day: date = Query(alias="date"),
+    user: User = Depends(get_current_user),
+):
+    """Render one day of a daily-checkin block (the browser sends its local date)."""
+    dashboard = await _get_dashboard_service(request).get(dashboard_id)
+    if not dashboard or not 0 <= block_index < len(dashboard.blocks):
+        raise HTTPException(status_code=404, detail="Block not found")
+    block = dashboard.blocks[block_index]
+    if block.get("type") != "daily-checkin":
+        raise HTTPException(status_code=400, detail="Not a daily-checkin block")
+    config = block.get("config", {})
+    try:
+        state = await load_checkin(
+            request.app.state.triplestore_client, config, day, settings.base_namespace
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return request.app.state.templates.TemplateResponse(
+        request,
+        "browser/partials/daily_checkin.html",
+        {
+            "state": state,
+            "config": config,
+            "block_id": f"{dashboard_id}-{block_index}",
+            "can_edit": user.role in ("owner", "member"),
+        },
+    )
+
+
 @browser_router.get("/{dashboard_id}/block/{block_index}")
 async def render_block(
     request: Request,
@@ -583,6 +621,20 @@ async def render_block(
             f'<span class="kpi-progress-target">Target: {target_str}{unit_suffix}</span>'
             f'</div>'
             f'</div>'
+        )
+
+    elif block_type == "daily-checkin":
+        try:
+            validate_checkin_config(config)
+        except ValueError as exc:
+            return HTMLResponse(
+                '<div class="dashboard-block dashboard-block-error">'
+                f'{html_mod.escape(str(exc))}</div>'
+            )
+        return templates.TemplateResponse(
+            request,
+            "browser/partials/daily_checkin_shell.html",
+            {"config": config, "url": f"/browser/dashboard/{did}/block/{block_index}/checkin"},
         )
 
     elif block_type == "action-bar":

@@ -269,6 +269,13 @@
           '</div>';
       case 'action-bar':
         return _getActionBarConfigHTML(config);
+      case 'daily-checkin':
+        return '<div class="block-config-fields">' +
+          '<div class="form-field"><label>Settings (JSON)</label>' +
+          '<textarea class="block-config-textarea" data-checkin-json rows="8" spellcheck="false">' +
+          escapeHtml(JSON.stringify(config || {}, null, 2)) + '</textarea>' +
+          '<small class="field-help">Entry and habit classes, daily stat fields, and starter habits. To add or retire habits, edit the habit objects instead.</small></div>' +
+          '</div>';
       default:
         return '';
     }
@@ -812,6 +819,14 @@
     _initWidgetInteractions(el);
   });
 
+  // GridStack 11+ inserts the addWidget `content` option as plain text, so set the HTML here.
+  // makeWidgetHTML escapes all config values.
+  function _setWidgetHTML(widgetEl, typeName, config) {
+    widgetEl.querySelector('.grid-stack-item-content').innerHTML = makeWidgetHTML(typeName, config);
+    widgetEl.dataset.blockType = typeName;
+    widgetEl.dataset.specIri = config.spec_iri || '';
+  }
+
   // ------ Alternative: Click-to-add from palette ------
 
   document.querySelectorAll('.block-palette-item').forEach(function(item) {
@@ -821,9 +836,8 @@
       var h = parseInt(item.dataset.defaultH) || 4;
       var widgetEl = grid.addWidget({
         w: w, h: h,
-        content: makeWidgetHTML(typeName, {}),
       });
-      widgetEl.dataset.blockType = typeName;
+      _setWidgetHTML(widgetEl, typeName, {});
       _initWidgetInteractions(widgetEl);
     });
   });
@@ -844,7 +858,7 @@
     var blockType = widgetEl.dataset.blockType;
     if (blockType === 'view-embed') {
       var specSelect = widgetEl.querySelector('.block-config-spec-iri');
-      if (specSelect) populateViewSelect(specSelect, '');
+      if (specSelect) populateViewSelect(specSelect, widgetEl.dataset.specIri || '');
     }
 
     // Init lucide icons inside the widget
@@ -924,6 +938,19 @@
         }
         if (Object.keys(thresholds).length > 0) {
           block.config.thresholds = thresholds;
+        }
+      }
+
+      // daily-checkin settings are edited as JSON; never save over them with a typo
+      if (typeName === 'daily-checkin') {
+        var ciEl = el.querySelector('[data-checkin-json]');
+        if (ciEl) {
+          try {
+            block.config = JSON.parse(ciEl.value || '{}');
+          } catch (err) {
+            window.SemPKM.showToast('Daily check-in settings are not valid JSON.', 5000);
+            throw err;
+          }
         }
       }
 
@@ -1130,9 +1157,8 @@
 
       var widgetEl = grid.addWidget({
         x: x, y: y, w: w, h: h,
-        content: makeWidgetHTML(typeName, b.config || {}),
       });
-      widgetEl.dataset.blockType = typeName;
+      _setWidgetHTML(widgetEl, typeName, b.config || {});
       _initWidgetInteractions(widgetEl);
     });
   }

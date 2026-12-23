@@ -620,6 +620,122 @@
       "rdfs:comment": "Overarching theme or motto for the year",
       "rdfs:domain": { "@id": "ppv:YearlyReview" },
       "rdfs:range": { "@id": "xsd:string" }
+    },
+    {
+      "@id": "ppv:Habit",
+      "@type": "owl:Class",
+      "rdfs:label": "Habit",
+      "rdfs:comment": "A recurring habit or routine, optionally ticked off in the daily check-in"
+    },
+    {
+      "@id": "ppv:DailyEntry",
+      "@type": "owl:Class",
+      "rdfs:label": "Daily Entry",
+      "rdfs:comment": "One day of tracking: which habits were done, plus daily stats"
+    },
+    {
+      "@id": "ppv:trackDaily",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Track Daily",
+      "rdfs:comment": "Whether the habit appears in the daily check-in",
+      "rdfs:domain": {"@id": "ppv:Habit"},
+      "rdfs:range": {"@id": "xsd:boolean"}
+    },
+    {
+      "@id": "ppv:sortOrder",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Sort Order",
+      "rdfs:comment": "Position of the habit in the daily check-in",
+      "rdfs:domain": {"@id": "ppv:Habit"},
+      "rdfs:range": {"@id": "xsd:integer"}
+    },
+    {
+      "@id": "ppv:frequency",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Frequency",
+      "rdfs:comment": "How often the habit is done",
+      "rdfs:domain": {"@id": "ppv:Habit"},
+      "rdfs:range": {"@id": "xsd:string"}
+    },
+    {
+      "@id": "ppv:timeOfDay",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Time of Day",
+      "rdfs:comment": "When in the day the habit is done",
+      "rdfs:domain": {"@id": "ppv:Habit"},
+      "rdfs:range": {"@id": "xsd:string"}
+    },
+    {
+      "@id": "ppv:entryDate",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Date",
+      "rdfs:comment": "The day this entry records",
+      "rdfs:domain": {"@id": "ppv:DailyEntry"},
+      "rdfs:range": {"@id": "xsd:date"}
+    },
+    {
+      "@id": "ppv:sleepHours",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Sleep (hours)",
+      "rdfs:comment": "Hours slept last night.",
+      "rdfs:domain": {"@id": "ppv:DailyEntry"},
+      "rdfs:range": {"@id": "xsd:decimal"}
+    },
+    {
+      "@id": "ppv:alertness",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Alertness",
+      "rdfs:comment": "How alert and ready you feel, 1 to 10 (10 is best).",
+      "rdfs:domain": {"@id": "ppv:DailyEntry"},
+      "rdfs:range": {"@id": "xsd:integer"}
+    },
+    {
+      "@id": "ppv:weight",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Weight",
+      "rdfs:comment": "In whichever unit you use consistently.",
+      "rdfs:domain": {"@id": "ppv:DailyEntry"},
+      "rdfs:range": {"@id": "xsd:decimal"}
+    },
+    {
+      "@id": "ppv:dietRating",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Diet",
+      "rdfs:comment": "1 is best, 5 is worst.",
+      "rdfs:domain": {"@id": "ppv:DailyEntry"},
+      "rdfs:range": {"@id": "xsd:integer"}
+    },
+    {
+      "@id": "ppv:outputCompleted",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Output Completed (%)",
+      "rdfs:comment": "How much of the planned output got done.",
+      "rdfs:domain": {"@id": "ppv:DailyEntry"},
+      "rdfs:range": {"@id": "xsd:integer"}
+    },
+    {
+      "@id": "ppv:onSchedule",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "On Schedule (%)",
+      "rdfs:comment": "How closely the day followed the schedule.",
+      "rdfs:domain": {"@id": "ppv:DailyEntry"},
+      "rdfs:range": {"@id": "xsd:integer"}
+    },
+    {
+      "@id": "ppv:improvements",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Improvements",
+      "rdfs:comment": "What to do better tomorrow",
+      "rdfs:domain": {"@id": "ppv:DailyEntry"},
+      "rdfs:range": {"@id": "xsd:string"}
+    },
+    {
+      "@id": "ppv:completedHabit",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Completed Habits",
+      "rdfs:comment": "Habits done on this day",
+      "rdfs:domain": {"@id": "ppv:DailyEntry"},
+      "rdfs:range": {"@id": "ppv:Habit"}
     }
   ]
 }
