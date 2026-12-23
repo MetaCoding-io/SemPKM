@@ -6,6 +6,7 @@ Model-agnostic: ``entries`` is a list of boxes, each with
 - ``title_property``: where the typed text goes (default ``dcterms:title``)
 - ``properties`` ``{iri: value}``: fixed values every new object gets
 - ``date_property``: set to the viewer's local date
+- ``link_property``: on an object page, links the new object to the open one
 - ``placeholder``, and ``missing``: text shown when ``item_class`` is not installed
 
 The browser writes through ``POST /api/commands``.
@@ -30,7 +31,7 @@ def validate_quickentry_config(config: dict[str, Any]) -> None:
         if not isinstance(properties, dict):
             raise ValueError("quick-entry 'properties' must be a dict")
         for iri in (entry["item_class"], entry.get("title_property"),
-                    entry.get("date_property"), *properties):
+                    entry.get("date_property"), entry.get("link_property"), *properties):
             if iri:
                 safe_iri(iri)
         if not all(isinstance(v, (str, int, float, bool)) for v in properties.values()):

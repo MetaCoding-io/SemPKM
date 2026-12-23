@@ -5570,6 +5570,12 @@
   window.SemPKM.resetBodyTemplateOverride = resetBodyTemplateOverride;
   window.SemPKM.saveCurrentObject = saveCurrentObject;
   window.SemPKM.refreshObjectTab = refreshObjectTab;
+  // After an edit made outside the properties form, so the form does not save old values back.
+  window.SemPKM.refreshObjectProperties = function (iri) {
+    document.querySelectorAll('.object-tab[data-object-iri="' + CSS.escape(iri) + '"]').forEach(function (tabEl) {
+      _refreshObjectTabSections(tabEl.dataset.safeId || encodeURIComponent(iri).replace(/%/g, '_'), iri, { props: true, form: true });
+    });
+  };
   window.SemPKM.toggleBottomPanel = toggleBottomPanel;
   window.SemPKM.maximizeBottomPanel = maximizeBottomPanel;
   window.SemPKM.movePanel = movePanel;

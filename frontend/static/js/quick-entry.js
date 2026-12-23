@@ -31,6 +31,7 @@
       if (!title) return;
       var props = Object.assign({}, entry.properties);
       props[entry.title_property || TITLE] = title;
+      if (entry.link_property && root.dataset.entryLink) props[entry.link_property] = root.dataset.entryLink;
       if (entry.date_property) props[entry.date_property] = today();
       input.value = '';
 

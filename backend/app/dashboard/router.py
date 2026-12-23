@@ -32,6 +32,7 @@ from app.auth.models import User
 from app.dashboard.service import DashboardService, DashboardData
 from app.config import settings
 from app.dashboard.checkin import load_checkin, validate_checkin_config
+from app.dashboard.periods import load_periods, validate_periods_config
 from app.dashboard.quickentry import available_entries, validate_quickentry_config
 from app.dashboard.sections import load_tab, validate_sections_config
 from app.dashboard.tasklist import load_tasks, validate_tasklist_config
@@ -430,6 +431,33 @@ async def render_section_tab(
     )
 
 
+@browser_router.get("/{dashboard_id}/block/{block_index}/periods")
+async def render_periods(
+    request: Request,
+    dashboard_id: uuid.UUID,
+    block_index: int,
+    day: date = Query(alias="date"),
+    user: User = Depends(get_current_user),
+):
+    """Render a periods block for the viewer's local date."""
+    dashboard = await _get_dashboard_service(request).get(dashboard_id)
+    if not dashboard or not 0 <= block_index < len(dashboard.blocks):
+        raise HTTPException(status_code=404, detail="Block not found")
+    block = dashboard.blocks[block_index]
+    if block.get("type") != "periods":
+        raise HTTPException(status_code=400, detail="Not a periods block")
+    try:
+        periods = await load_periods(
+            request.app.state.triplestore_client, block.get("config", {}), day
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return request.app.state.templates.TemplateResponse(
+        request, "browser/partials/periods.html",
+        {"periods": periods, "can_edit": user.role in ("owner", "member")},
+    )
+
+
 @browser_router.get("/{dashboard_id}/block/{block_index}/checkin")
 async def render_checkin_day(
     request: Request,
@@ -694,6 +722,21 @@ async def render_block(
                 "url": f"/browser/dashboard/{did}/block/{block_index}/section",
                 "can_edit": user.role in ("owner", "member"),
             },
+        )
+
+    elif block_type == "periods":
+        try:
+            validate_periods_config(config)
+        except ValueError as exc:
+            return HTMLResponse(
+                '<div class="dashboard-block dashboard-block-error">'
+                f'{html_mod.escape(str(exc))}</div>'
+            )
+        return templates.TemplateResponse(
+            request,
+            "browser/partials/review_block_shell.html",
+            {"kind": "periods", "config": config,
+             "url": f"/browser/dashboard/{did}/block/{block_index}/periods"},
         )
 
     elif block_type == "quick-entry":

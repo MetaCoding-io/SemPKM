@@ -48,12 +48,15 @@ def test_ppv_pages_only_use_columns_their_views_provide():
              for n in graph if n.get("sempkm:columns")}
     pages = load_model_pages(MODELS / "ppv")
     assert {p["target_class"] for p in pages} == {
-        PPV + t for t in ("Project", "GoalOutcome", "ValueGoal", "Pillar")}
+        PPV + t for t in (
+            "Project", "GoalOutcome", "ValueGoal", "Pillar",
+            "WeeklyReview", "MonthlyReview", "QuarterlyReview", "YearlyReview")}
     for page in pages:
         for block in page["blocks"]:
             for section in block["config"].get("sections", []):
                 for tab in section["tabs"]:
-                    used = {c["var"] for c in tab["columns"]} | set(tab.get("sort", []))
+                    used = {c["var"] for c in tab["columns"]} | set(tab.get("hide", {})) | set(tab.get("only", {}))
+                    used |= {k.lstrip("-") for k in tab.get("sort", [])}
                     assert used <= set(views[tab["spec_iri"]]), section["title"]
 
 

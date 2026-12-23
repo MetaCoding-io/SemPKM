@@ -805,7 +805,12 @@
           "sh:order": 10,
           "sh:group": { "@id": "ppv:WeeklyReviewReflectionGroup" },
           "sempkm:editHelpText": "Which priorities are you supporting next week?"
-        }
+        },
+        {"sh:path": {"@id": "ppv:effectiveness"}, "sh:name": "Effectiveness", "sh:datatype": {"@id": "xsd:integer"}, "sh:maxCount": 1, "sh:minInclusive": 1, "sh:maxInclusive": 5, "sh:order": 20, "sh:group": {"@id": "ppv:WeeklyReviewReflectionGroup"}, "sempkm:editHelpText": "1 to 5, where 5 is best."},
+        {"sh:path": {"@id": "ppv:gratitude"}, "sh:name": "Gratitude", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 21, "sh:group": {"@id": "ppv:WeeklyReviewReflectionGroup"}, "sempkm:editHelpText": "What are you grateful for this week?"},
+        {"sh:path": {"@id": "ppv:improvementSummary"}, "sh:name": "Improvement Summary", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 22, "sh:group": {"@id": "ppv:WeeklyReviewReflectionGroup"}, "sempkm:editHelpText": "What did this week teach you?"},
+        {"sh:path": {"@id": "ppv:improveNext"}, "sh:name": "Improve Next Week", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 23, "sh:group": {"@id": "ppv:WeeklyReviewReflectionGroup"}, "sempkm:editHelpText": "What should go better next week?"},
+        {"sh:path": {"@id": "ppv:reviewStep"}, "sh:name": "Finished Steps", "sh:datatype": {"@id": "xsd:string"}, "sh:order": 30, "sh:group": {"@id": "ppv:WeeklyReviewReflectionGroup"}, "sempkm:editHelpText": "Ticked off on the review page."}
       ]
     },
 
@@ -958,7 +963,10 @@
           "sh:maxCount": 1,
           "sh:order": 9,
           "sh:group": { "@id": "ppv:MonthlyReviewMetadataGroup" }
-        }
+        },
+        {"sh:path": {"@id": "ppv:monthTheme"}, "sh:name": "Theme", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 20, "sh:group": {"@id": "ppv:MonthlyReviewReflectionGroup"}, "sempkm:editHelpText": "A theme for the month."},
+        {"sh:path": {"@id": "ppv:makeAwesome"}, "sh:name": "Make It Great", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 21, "sh:group": {"@id": "ppv:MonthlyReviewReflectionGroup"}, "sempkm:editHelpText": "What would make this month great?"},
+        {"sh:path": {"@id": "ppv:reviewStep"}, "sh:name": "Finished Steps", "sh:datatype": {"@id": "xsd:string"}, "sh:order": 30, "sh:group": {"@id": "ppv:MonthlyReviewReflectionGroup"}, "sempkm:editHelpText": "Ticked off on the review page."}
       ]
     },
 
@@ -1101,7 +1109,10 @@
           "sh:order": 12,
           "sh:group": { "@id": "ppv:QuarterlyReviewReflectionGroup" },
           "sempkm:editHelpText": "How is your progress toward the annual vision?"
-        }
+        },
+        {"sh:path": {"@id": "ppv:otherHighs"}, "sh:name": "Other Highs", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 20, "sh:group": {"@id": "ppv:QuarterlyReviewReflectionGroup"}, "sempkm:editHelpText": "Good moments not listed as accomplishments."},
+        {"sh:path": {"@id": "ppv:otherLows"}, "sh:name": "Other Lows", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 21, "sh:group": {"@id": "ppv:QuarterlyReviewReflectionGroup"}, "sempkm:editHelpText": "Low moments not listed as disappointments."},
+        {"sh:path": {"@id": "ppv:reviewStep"}, "sh:name": "Finished Steps", "sh:datatype": {"@id": "xsd:string"}, "sh:order": 30, "sh:group": {"@id": "ppv:QuarterlyReviewReflectionGroup"}, "sempkm:editHelpText": "Ticked off on the review page."}
       ]
     },
 
@@ -1200,7 +1211,8 @@
           "sh:order": 7,
           "sh:group": { "@id": "ppv:YearlyReviewReflectionGroup" },
           "sempkm:editHelpText": "Overarching theme or motto for the year."
-        }
+        },
+        {"sh:path": {"@id": "ppv:reviewStep"}, "sh:name": "Finished Steps", "sh:datatype": {"@id": "xsd:string"}, "sh:order": 30, "sh:group": {"@id": "ppv:YearlyReviewReflectionGroup"}, "sempkm:editHelpText": "Ticked off on the review page."}
       ]
     },
 
@@ -1436,6 +1448,12 @@
         {"sh:path": {"@id": "ppv:onSchedule"}, "sh:name": "On Schedule (%)", "sh:datatype": {"@id": "xsd:integer"}, "sh:maxCount": 1, "sh:minInclusive": 0, "sh:maxInclusive": 100, "sh:order": 9, "sh:group": {"@id": "ppv:DailyEntryStatsGroup"}, "sempkm:editHelpText": "How closely the day followed the schedule."},
         {"sh:path": {"@id": "ppv:improvements"}, "sh:name": "Improvements", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 10, "sh:group": {"@id": "ppv:DailyEntryStatsGroup"}, "sempkm:editHelpText": "What would you do better tomorrow?"}
       ]
-    }
+    },
+    {"@id": "ppv:AccomplishmentBasicGroup", "@type": "sh:PropertyGroup", "rdfs:label": "Basic Info", "sh:order": 1},
+    {"@id": "ppv:AccomplishmentShape", "@type": "sh:NodeShape", "sh:targetClass": {"@id": "ppv:Accomplishment"}, "rdfs:label": "Accomplishment Shape", "sempkm:editHelpText": "Something that went well and is worth remembering.", "sh:property": [{"sh:path": {"@id": "dcterms:title"}, "sh:name": "Title", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:minCount": 1, "sh:order": 1, "sh:group": {"@id": "ppv:AccomplishmentBasicGroup"}, "sempkm:editHelpText": "One line is enough."}, {"sh:path": {"@id": "ppv:lesson"}, "sh:name": "Lesson", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 2, "sh:group": {"@id": "ppv:AccomplishmentBasicGroup"}, "sempkm:editHelpText": "What worked, and what is worth repeating?"}, {"sh:path": {"@id": "ppv:week"}, "sh:name": "Week", "sh:class": {"@id": "ppv:WeeklyReview"}, "sh:maxCount": 1, "sh:order": 3, "sh:group": {"@id": "ppv:AccomplishmentBasicGroup"}, "sempkm:editHelpText": "The weekly review it was recorded in."}, {"sh:path": {"@id": "ppv:inQuarter"}, "sh:name": "Quarter", "sh:class": {"@id": "ppv:QuarterlyReview"}, "sh:maxCount": 1, "sh:order": 4, "sh:group": {"@id": "ppv:AccomplishmentBasicGroup"}, "sempkm:editHelpText": "Only needed when it is not linked to a week."}]},
+    {"@id": "ppv:DisappointmentBasicGroup", "@type": "sh:PropertyGroup", "rdfs:label": "Basic Info", "sh:order": 1},
+    {"@id": "ppv:DisappointmentShape", "@type": "sh:NodeShape", "sh:targetClass": {"@id": "ppv:Disappointment"}, "rdfs:label": "Disappointment Shape", "sempkm:editHelpText": "Something that went badly and is worth learning from.", "sh:property": [{"sh:path": {"@id": "dcterms:title"}, "sh:name": "Title", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:minCount": 1, "sh:order": 1, "sh:group": {"@id": "ppv:DisappointmentBasicGroup"}, "sempkm:editHelpText": "One line is enough."}, {"sh:path": {"@id": "ppv:lesson"}, "sh:name": "Lesson", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 2, "sh:group": {"@id": "ppv:DisappointmentBasicGroup"}, "sempkm:editHelpText": "What would you do differently?"}, {"sh:path": {"@id": "ppv:week"}, "sh:name": "Week", "sh:class": {"@id": "ppv:WeeklyReview"}, "sh:maxCount": 1, "sh:order": 3, "sh:group": {"@id": "ppv:DisappointmentBasicGroup"}, "sempkm:editHelpText": "The weekly review it was recorded in."}, {"sh:path": {"@id": "ppv:inQuarter"}, "sh:name": "Quarter", "sh:class": {"@id": "ppv:QuarterlyReview"}, "sh:maxCount": 1, "sh:order": 4, "sh:group": {"@id": "ppv:DisappointmentBasicGroup"}, "sempkm:editHelpText": "Only needed when it is not linked to a week."}]},
+    {"@id": "ppv:ReviewAnswerBasicGroup", "@type": "sh:PropertyGroup", "rdfs:label": "Basic Info", "sh:order": 1},
+    {"@id": "ppv:ReviewAnswerShape", "@type": "sh:NodeShape", "sh:targetClass": {"@id": "ppv:ReviewAnswer"}, "rdfs:label": "Review Answer Shape", "sempkm:editHelpText": "One question from a yearly review and your answer. Usually filled in on the yearly review page.", "sh:property": [{"sh:path": {"@id": "dcterms:title"}, "sh:name": "Question", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:minCount": 1, "sh:order": 1, "sh:group": {"@id": "ppv:ReviewAnswerBasicGroup"}, "sempkm:editHelpText": "The question."}, {"sh:path": {"@id": "ppv:answer"}, "sh:name": "Answer", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 2, "sh:group": {"@id": "ppv:ReviewAnswerBasicGroup"}, "sempkm:editHelpText": "Your answer."}, {"sh:path": {"@id": "ppv:yearlyReview"}, "sh:name": "Yearly Review", "sh:class": {"@id": "ppv:YearlyReview"}, "sh:maxCount": 1, "sh:order": 3, "sh:group": {"@id": "ppv:ReviewAnswerBasicGroup"}, "sempkm:editHelpText": "The review it belongs to."}]}
   ]
 }

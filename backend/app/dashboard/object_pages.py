@@ -2,10 +2,12 @@
 
 A model declares them in the file named by its ``object_dashboards`` entrypoint:
 ``{"object_dashboards": [{"target_class": "<iri>", "blocks": [...]}]}``. Blocks
-are ``task-list`` and ``sections`` blocks. A ``match`` limits a list to items
+are ``task-list``, ``sections``, ``fields`` and ``quick-entry`` blocks. A ``match`` limits a list to items
 related to the open object: ``{"self": true}``, ``{"in": [p1, p2]}`` (items that
-reach the object along p1/p2) or ``{"out": [...]}`` (items the object reaches);
-a list of matches is a union.
+reach the object along p1/p2) or ``{"out": [...]}`` (items the object reaches).
+``{"during": {"date": [p1, p2], "start": p, "end": p, "next"?: true}}`` selects items
+whose date, reached along p1/p2, falls between the open object's start and end dates,
+or with ``next`` in the equally long period after it. A list of matches is a union.
 
 Core knows nothing about any model here: types, paths and views all come from
 the model's file.
@@ -15,7 +17,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +27,8 @@ from rdflib import URIRef
 from app.auth.dependencies import get_current_user
 from app.auth.models import User
 from app.dashboard.checkin import _rows
+from app.dashboard.fields import load_fields, validate_fields_config
+from app.dashboard.quickentry import validate_quickentry_config
 from app.dashboard.sections import load_tab, validate_sections_config
 from app.dashboard.tasklist import load_tasks, validate_tasklist_config
 from app.models.manifest import parse_manifest
@@ -33,7 +37,12 @@ from app.sparql.builder import safe_iri
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/browser/object-dashboard", tags=["object-dashboard"])
-VALIDATORS = {"task-list": validate_tasklist_config, "sections": validate_sections_config}
+VALIDATORS = {
+    "task-list": validate_tasklist_config,
+    "sections": validate_sections_config,
+    "fields": validate_fields_config,
+    "quick-entry": validate_quickentry_config,
+}
 _cache: dict[str, tuple[tuple, list[dict[str, Any]]]] = {}
 
 
@@ -47,6 +56,33 @@ def _match_pattern(match: dict[str, Any], iri: str) -> str:
     raise ValueError("A match needs 'self', 'in' or 'out'")
 
 
+def _during_iris(match: dict[str, Any]) -> tuple[str, str, str]:
+    spec = match["during"]
+    if not spec.get("date"):
+        raise ValueError("A 'during' match needs a 'date' path")
+    return "/".join(safe_iri(p) for p in spec["date"]), safe_iri(spec["start"]), safe_iri(spec["end"])
+
+
+async def _during(client: Any, match: dict[str, Any], iri: str) -> set[str]:
+    path, start_prop, end_prop = _during_iris(match)
+    graph = safe_iri(CURRENT_GRAPH)
+    bounds = _rows(await client.query(
+        f"SELECT ?start ?end WHERE {{ GRAPH {graph} {{ "
+        f"{safe_iri(iri)} {start_prop} ?start ; {end_prop} ?end }} }}"
+    ))
+    if not bounds:
+        return set()
+    start, end = (date.fromisoformat(bounds[0][k][:10]) for k in ("start", "end"))
+    if match["during"].get("next"):
+        start, end = end + timedelta(days=1), end + (end - start) + timedelta(days=1)
+    # Dates may be stored as xsd:date or xsd:dateTime, so compare the first ten characters.
+    day = "SUBSTR(STR(?d), 1, 10)"
+    return {r["x"] for r in _rows(await client.query(
+        f"SELECT DISTINCT ?x WHERE {{ GRAPH {graph} {{ ?x {path} ?d }} "
+        f'FILTER({day} >= "{start}" && {day} <= "{end}") }}'
+    ))}
+
+
 def _as_list(match: Any) -> list[dict[str, Any]]:
     return match if isinstance(match, list) else [match]
 
@@ -58,6 +94,8 @@ async def related_iris(client: Any, match: Any, iri: str) -> set[str]:
     for m in _as_list(match):
         if m.get("self"):
             found.add(iri)
+        elif m.get("during"):
+            found |= await _during(client, m, iri)
         else:
             patterns.append(_match_pattern(m, iri))
     if patterns:
@@ -82,8 +120,10 @@ def validate_object_dashboards(raw: Any) -> list[dict[str, Any]]:
             VALIDATORS[block["type"]](config)
             tabs = [t for s in config.get("sections", []) for t in s["tabs"]]
             for holder in tabs or [config]:
-                for m in _as_list(holder.get("match") or {}):
-                    if not m.get("self"):
+                for m in _as_list(holder.get("match") or []):
+                    if m.get("during"):
+                        _during_iris(m)
+                    elif not m.get("self"):
                         _match_pattern(m, page["target_class"])
     return pages
 
@@ -169,6 +209,24 @@ async def object_tasks(
         request, "browser/partials/task_list.html",
         {"tabs": tabs, "config": config, "can_edit": user.role in ("owner", "member"),
          "block_id": f"otasks-{model_id}-{page}-{block}-{abs(hash(iri))}"},
+    )
+
+
+@router.get("/{model_id}/{page}/{block}/fields")
+async def object_fields(
+    request: Request, model_id: str, page: int, block: int,
+    iri: str = Query(), user: User = Depends(get_current_user),
+):
+    """Render a fields block with the open object's stored values."""
+    config = await _block(request, model_id, page, block, "fields")
+    try:
+        stored = await load_fields(request.app.state.triplestore_client, config, iri)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return request.app.state.templates.TemplateResponse(
+        request, "browser/partials/object_fields.html",
+        {"config": config, "can_edit": user.role in ("owner", "member"),
+         "block_id": f"ofields-{page}-{block}-{abs(hash(iri))}", **stored},
     )
 
 

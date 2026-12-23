@@ -171,6 +171,10 @@ class BlockRegistry:
             from app.dashboard.quickentry import validate_quickentry_config
 
             validate_quickentry_config(config)
+        elif block_type == "periods" and config:
+            from app.dashboard.periods import validate_periods_config
+
+            validate_periods_config(config)
 
     @staticmethod
     def _validate_form_group_config(config: dict[str, Any]) -> None:
@@ -260,7 +264,7 @@ class BlockRegistry:
 
 
 def _build_default_registry() -> BlockRegistry:
-    """Construct the default registry with all 16 built-in block types."""
+    """Construct the default registry with all 17 built-in block types."""
     registry = BlockRegistry()
 
     registry.register(BlockTypeSpec(
@@ -413,6 +417,16 @@ def _build_default_registry() -> BlockRegistry:
         icon="pencil-line",
         category="data",
         config_schema={"entries": list},
+        default_w=12,
+        default_h=2,
+    ))
+
+    registry.register(BlockTypeSpec(
+        type_name="periods",
+        label="Periods",
+        icon="calendar-range",
+        category="data",
+        config_schema={"cycles": list},
         default_w=12,
         default_h=2,
     ))

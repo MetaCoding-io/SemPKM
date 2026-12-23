@@ -252,8 +252,7 @@
       "@id": "ppv:gratitude",
       "@type": "owl:DatatypeProperty",
       "rdfs:label": "Gratitude",
-      "rdfs:comment": "Monthly gratitude reflection",
-      "rdfs:domain": { "@id": "ppv:MonthlyReview" },
+      "rdfs:comment": "Gratitude reflection in a weekly or monthly review",
       "rdfs:range": { "@id": "xsd:string" }
     },
     {
@@ -743,6 +742,22 @@
       "rdfs:comment": "Habits done on this day",
       "rdfs:domain": {"@id": "ppv:DailyEntry"},
       "rdfs:range": {"@id": "ppv:Habit"}
-    }
+    },
+    {"@id": "ppv:Accomplishment", "@type": "owl:Class", "rdfs:label": "Accomplishment", "rdfs:comment": "Something that went well, with the lesson worth keeping"},
+    {"@id": "ppv:Disappointment", "@type": "owl:Class", "rdfs:label": "Disappointment", "rdfs:comment": "Something that went badly, with the lesson worth keeping"},
+    {"@id": "ppv:ReviewAnswer", "@type": "owl:Class", "rdfs:label": "Review Answer", "rdfs:comment": "One answered question from a yearly review"},
+    {"@id": "ppv:lesson", "@type": "owl:DatatypeProperty", "rdfs:label": "Lesson", "rdfs:comment": "What to repeat or do differently because of this", "rdfs:range": {"@id": "xsd:string"}},
+    {"@id": "ppv:week", "@type": "owl:ObjectProperty", "rdfs:label": "Week", "rdfs:comment": "The weekly review this was recorded in", "rdfs:range": {"@id": "ppv:WeeklyReview"}},
+    {"@id": "ppv:inQuarter", "@type": "owl:ObjectProperty", "rdfs:label": "Quarter", "rdfs:comment": "The quarterly review this belongs to, when not recorded in a week", "rdfs:range": {"@id": "ppv:QuarterlyReview"}},
+    {"@id": "ppv:yearlyReview", "@type": "owl:ObjectProperty", "rdfs:label": "Yearly Review", "rdfs:comment": "The yearly review this answer belongs to", "rdfs:range": {"@id": "ppv:YearlyReview"}},
+    {"@id": "ppv:answer", "@type": "owl:DatatypeProperty", "rdfs:label": "Answer", "rdfs:comment": "The answer to a review question", "rdfs:domain": {"@id": "ppv:ReviewAnswer"}, "rdfs:range": {"@id": "xsd:string"}},
+    {"@id": "ppv:reviewStep", "@type": "owl:DatatypeProperty", "rdfs:label": "Finished Steps", "rdfs:comment": "Checklist steps ticked off in this review", "rdfs:range": {"@id": "xsd:string"}},
+    {"@id": "ppv:effectiveness", "@type": "owl:DatatypeProperty", "rdfs:label": "Effectiveness", "rdfs:comment": "How effective the week was, 1 to 5 (5 is best)", "rdfs:domain": {"@id": "ppv:WeeklyReview"}, "rdfs:range": {"@id": "xsd:integer"}},
+    {"@id": "ppv:improvementSummary", "@type": "owl:DatatypeProperty", "rdfs:label": "Improvement Summary", "rdfs:comment": "What this week taught me", "rdfs:domain": {"@id": "ppv:WeeklyReview"}, "rdfs:range": {"@id": "xsd:string"}},
+    {"@id": "ppv:improveNext", "@type": "owl:DatatypeProperty", "rdfs:label": "Improve Next Week", "rdfs:comment": "What should go better next week", "rdfs:domain": {"@id": "ppv:WeeklyReview"}, "rdfs:range": {"@id": "xsd:string"}},
+    {"@id": "ppv:monthTheme", "@type": "owl:DatatypeProperty", "rdfs:label": "Theme", "rdfs:comment": "The theme of the month", "rdfs:domain": {"@id": "ppv:MonthlyReview"}, "rdfs:range": {"@id": "xsd:string"}},
+    {"@id": "ppv:makeAwesome", "@type": "owl:DatatypeProperty", "rdfs:label": "Make It Great", "rdfs:comment": "What would make this month great", "rdfs:domain": {"@id": "ppv:MonthlyReview"}, "rdfs:range": {"@id": "xsd:string"}},
+    {"@id": "ppv:otherHighs", "@type": "owl:DatatypeProperty", "rdfs:label": "Other Highs", "rdfs:comment": "Other good moments of the quarter", "rdfs:domain": {"@id": "ppv:QuarterlyReview"}, "rdfs:range": {"@id": "xsd:string"}},
+    {"@id": "ppv:otherLows", "@type": "owl:DatatypeProperty", "rdfs:label": "Other Lows", "rdfs:comment": "Other low moments of the quarter", "rdfs:domain": {"@id": "ppv:QuarterlyReview"}, "rdfs:range": {"@id": "xsd:string"}}
   ]
 }

@@ -1,9 +1,9 @@
 {# Quick entry: one box per type; quick-entry.js creates the object. #}
-<div class="dashboard-block quick-entry" data-quick-entry data-fit-cell="grow">
+<div class="dashboard-block quick-entry" data-quick-entry data-entry-link="{{ object_iri | default('') }}" data-fit-cell="grow">
     {% for entry in entries %}
     {% set field_id = block_id ~ '-' ~ loop.index0 %}
     <div class="quick-entry-item">
-        {% if not entry.available %}
+        {% if entry.available is defined and not entry.available %}
         <p class="quick-entry-label">{{ entry.label }}</p>
         <p class="quick-entry-note">{{ entry.missing or 'The model that provides this type is not installed.' }}</p>
         {% else %}

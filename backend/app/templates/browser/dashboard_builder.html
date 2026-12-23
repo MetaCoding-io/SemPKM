@@ -270,6 +270,7 @@
       case 'action-bar':
         return _getActionBarConfigHTML(config);
       case 'quick-entry':
+      case 'periods':
       case 'sections':
       case 'task-list':
       case 'daily-checkin':
@@ -945,7 +946,7 @@
       }
 
       // daily-checkin settings are edited as JSON; never save over them with a typo
-      if (typeName === 'daily-checkin' || typeName === 'task-list' || typeName === 'sections' || typeName === 'quick-entry') {
+      if (typeName === 'daily-checkin' || typeName === 'task-list' || typeName === 'sections' || typeName === 'quick-entry' || typeName === 'periods') {
         var ciEl = el.querySelector('[data-checkin-json]');
         if (ciEl) {
           try {

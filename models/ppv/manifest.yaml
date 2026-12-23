@@ -220,3 +220,45 @@ icons:
     graph:
       icon: "sun"
       color: "#f97316"
+  - type: "ppv:Accomplishment"
+    icon: "trophy"
+    color: "#10b981"
+    tree:
+      icon: "trophy"
+      color: "#10b981"
+      size: 16
+    tab:
+      icon: "trophy"
+      color: "#10b981"
+      size: 14
+    graph:
+      icon: "trophy"
+      color: "#10b981"
+  - type: "ppv:Disappointment"
+    icon: "cloud-rain"
+    color: "#64748b"
+    tree:
+      icon: "cloud-rain"
+      color: "#64748b"
+      size: 16
+    tab:
+      icon: "cloud-rain"
+      color: "#64748b"
+      size: 14
+    graph:
+      icon: "cloud-rain"
+      color: "#64748b"
+  - type: "ppv:ReviewAnswer"
+    icon: "message-circle-question"
+    color: "#ec4899"
+    tree:
+      icon: "message-circle-question"
+      color: "#ec4899"
+      size: 16
+    tab:
+      icon: "message-circle-question"
+      color: "#ec4899"
+      size: 14
+    graph:
+      icon: "message-circle-question"
+      color: "#ec4899"

@@ -89,7 +89,7 @@
         {
           "type": "sections",
           "x": 0,
-          "y": 3,
+          "y": 5,
           "w": 12,
           "h": 5,
           "config": {
@@ -127,6 +127,68 @@
                 "Upskill"
               ]
             }
+          }
+        },
+        {
+          "type": "periods",
+          "x": 0,
+          "y": 3,
+          "w": 12,
+          "h": 2,
+          "config": {
+            "cycles": [
+              {
+                "label": "Year",
+                "unit": "year",
+                "item_class": "urn:sempkm:model:ppv:YearlyReview",
+                "title": "{year}",
+                "start_property": "https://schema.org/startDate",
+                "end_property": "https://schema.org/endDate",
+                "properties": {
+                  "urn:sempkm:model:ppv:cycle": "yearly",
+                  "urn:sempkm:model:ppv:yearName": "{year}"
+                }
+              },
+              {
+                "label": "Quarter",
+                "unit": "quarter",
+                "item_class": "urn:sempkm:model:ppv:QuarterlyReview",
+                "title": "{quarter} {year}",
+                "start_property": "https://schema.org/startDate",
+                "end_property": "https://schema.org/endDate",
+                "properties": {
+                  "urn:sempkm:model:ppv:cycle": "quarterly",
+                  "urn:sempkm:model:ppv:quarterName": "{quarter} {year}"
+                },
+                "parent_property": "urn:sempkm:model:ppv:yearLink"
+              },
+              {
+                "label": "Month",
+                "unit": "month",
+                "item_class": "urn:sempkm:model:ppv:MonthlyReview",
+                "title": "{month} {year}",
+                "start_property": "https://schema.org/startDate",
+                "end_property": "https://schema.org/endDate",
+                "properties": {
+                  "urn:sempkm:model:ppv:cycle": "monthly",
+                  "urn:sempkm:model:ppv:monthName": "{month} {year}",
+                  "urn:sempkm:model:ppv:year": "{year}"
+                },
+                "parent_property": "urn:sempkm:model:ppv:quarter"
+              },
+              {
+                "label": "Week",
+                "unit": "week",
+                "item_class": "urn:sempkm:model:ppv:WeeklyReview",
+                "title": "Week of {start}",
+                "start_property": "https://schema.org/startDate",
+                "end_property": "https://schema.org/endDate",
+                "properties": {
+                  "urn:sempkm:model:ppv:cycle": "weekly"
+                },
+                "parent_property": "urn:sempkm:model:ppv:month"
+              }
+            ]
           }
         }
       ]
@@ -338,6 +400,18 @@
                         "label": "Focus"
                       },
                       {
+                        "var": "effectiveness",
+                        "label": "Effectiveness"
+                      },
+                      {
+                        "var": "gratitude",
+                        "label": "Gratitude"
+                      },
+                      {
+                        "var": "improvementSummary",
+                        "label": "What it taught me"
+                      },
+                      {
                         "var": "wins",
                         "label": "Wins"
                       },
@@ -356,6 +430,10 @@
                     ],
                     "limit": 6,
                     "columns": [
+                      {
+                        "var": "monthTheme",
+                        "label": "Theme"
+                      },
                       {
                         "var": "biggestWins",
                         "label": "Biggest wins"
@@ -413,6 +491,52 @@
               {
                 "title": "Milestones and lessons",
                 "tabs": [
+                  {
+                    "label": "Accomplishments",
+                    "spec_iri": "urn:sempkm:model:ppv:view-accomplishment-table",
+                    "sort": [
+                      "-weekStart"
+                    ],
+                    "title_label": "Accomplishment",
+                    "empty": "No accomplishments recorded yet.",
+                    "columns": [
+                      {
+                        "var": "lesson",
+                        "label": "Lesson"
+                      },
+                      {
+                        "var": "weekTitle",
+                        "label": "Week"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      }
+                    ]
+                  },
+                  {
+                    "label": "Disappointments",
+                    "spec_iri": "urn:sempkm:model:ppv:view-disappointment-table",
+                    "sort": [
+                      "-weekStart"
+                    ],
+                    "title_label": "Disappointment",
+                    "empty": "No disappointments recorded.",
+                    "columns": [
+                      {
+                        "var": "lesson",
+                        "label": "Lesson"
+                      },
+                      {
+                        "var": "weekTitle",
+                        "label": "Week"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      }
+                    ]
+                  },
                   {
                     "label": "Quarters",
                     "spec_iri": "urn:sempkm:model:ppv:view-quarterly-table",
@@ -1213,7 +1337,7 @@
         {
           "type": "view-embed",
           "x": 0,
-          "y": 1,
+          "y": 3,
           "w": 12,
           "h": 6,
           "config": {
@@ -1224,7 +1348,7 @@
         {
           "type": "view-embed",
           "x": 0,
-          "y": 7,
+          "y": 9,
           "w": 12,
           "h": 6,
           "config": {
@@ -1235,12 +1359,74 @@
         {
           "type": "view-embed",
           "x": 0,
-          "y": 13,
+          "y": 15,
           "w": 12,
           "h": 6,
           "config": {
             "spec_iri": "urn:sempkm:model:ppv:view-review-graph",
             "renderer_type": "graph"
+          }
+        },
+        {
+          "type": "periods",
+          "x": 0,
+          "y": 1,
+          "w": 12,
+          "h": 2,
+          "config": {
+            "cycles": [
+              {
+                "label": "Year",
+                "unit": "year",
+                "item_class": "urn:sempkm:model:ppv:YearlyReview",
+                "title": "{year}",
+                "start_property": "https://schema.org/startDate",
+                "end_property": "https://schema.org/endDate",
+                "properties": {
+                  "urn:sempkm:model:ppv:cycle": "yearly",
+                  "urn:sempkm:model:ppv:yearName": "{year}"
+                }
+              },
+              {
+                "label": "Quarter",
+                "unit": "quarter",
+                "item_class": "urn:sempkm:model:ppv:QuarterlyReview",
+                "title": "{quarter} {year}",
+                "start_property": "https://schema.org/startDate",
+                "end_property": "https://schema.org/endDate",
+                "properties": {
+                  "urn:sempkm:model:ppv:cycle": "quarterly",
+                  "urn:sempkm:model:ppv:quarterName": "{quarter} {year}"
+                },
+                "parent_property": "urn:sempkm:model:ppv:yearLink"
+              },
+              {
+                "label": "Month",
+                "unit": "month",
+                "item_class": "urn:sempkm:model:ppv:MonthlyReview",
+                "title": "{month} {year}",
+                "start_property": "https://schema.org/startDate",
+                "end_property": "https://schema.org/endDate",
+                "properties": {
+                  "urn:sempkm:model:ppv:cycle": "monthly",
+                  "urn:sempkm:model:ppv:monthName": "{month} {year}",
+                  "urn:sempkm:model:ppv:year": "{year}"
+                },
+                "parent_property": "urn:sempkm:model:ppv:quarter"
+              },
+              {
+                "label": "Week",
+                "unit": "week",
+                "item_class": "urn:sempkm:model:ppv:WeeklyReview",
+                "title": "Week of {start}",
+                "start_property": "https://schema.org/startDate",
+                "end_property": "https://schema.org/endDate",
+                "properties": {
+                  "urn:sempkm:model:ppv:cycle": "weekly"
+                },
+                "parent_property": "urn:sempkm:model:ppv:month"
+              }
+            ]
           }
         }
       ]

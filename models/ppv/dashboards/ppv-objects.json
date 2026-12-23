@@ -1006,6 +1006,2992 @@
           }
         }
       ]
+    },
+    {
+      "target_class": "urn:sempkm:model:ppv:WeeklyReview",
+      "blocks": [
+        {
+          "type": "sections",
+          "config": {
+            "sections": [
+              {
+                "title": "Overview",
+                "bare": true,
+                "tabs": [
+                  {
+                    "label": "Overview",
+                    "spec_iri": "urn:sempkm:model:ppv:view-weekly-table",
+                    "layout": "stats",
+                    "match": {
+                      "self": true
+                    },
+                    "columns": [
+                      {
+                        "var": "effectiveness",
+                        "label": "Effectiveness, of 5"
+                      },
+                      {
+                        "var": "daysTracked",
+                        "label": "Days tracked"
+                      },
+                      {
+                        "var": "habitsAvg",
+                        "label": "Habits a day"
+                      },
+                      {
+                        "var": "sleepAvg",
+                        "label": "Sleep, hours"
+                      },
+                      {
+                        "var": "weightAvg",
+                        "label": "Weight"
+                      },
+                      {
+                        "var": "outputAvg",
+                        "label": "Output, %"
+                      },
+                      {
+                        "var": "scheduleAvg",
+                        "label": "On schedule, %"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "orders": {
+              "status": [
+                "Active",
+                "Underway",
+                "Next Up",
+                "On Hold",
+                "Waiting",
+                "Off Track",
+                "Paused",
+                "Future",
+                "Future 1",
+                "Future 2",
+                "Future 3",
+                "Someday/Maybe",
+                "Inactive",
+                "Complete",
+                "Completed"
+              ],
+              "priority": [
+                "Immediate",
+                "Quick",
+                "Scheduled",
+                "1st Priority",
+                "2nd Priority",
+                "3rd Priority",
+                "4th Priority",
+                "5th Priority",
+                "Errand",
+                "Remember"
+              ],
+              "groupTitle": [
+                "Growth",
+                "Home & Social",
+                "Business",
+                "Upskill"
+              ]
+            },
+            "tones": {
+              "Active": "success",
+              "Underway": "success",
+              "Next Up": "info",
+              "Waiting": "warning",
+              "Off Track": "warning",
+              "On Hold": "warning"
+            }
+          }
+        },
+        {
+          "type": "fields",
+          "config": {
+            "groups": [
+              {
+                "title": "Steps",
+                "fields": [
+                  {
+                    "property": "urn:sempkm:model:ppv:reviewStep",
+                    "label": "Look back",
+                    "kind": "checks",
+                    "options": [
+                      "Skim my guiding principles",
+                      "Look over this week's numbers",
+                      "Write down wins and disappointments",
+                      "Check in on each pillar"
+                    ]
+                  },
+                  {
+                    "property": "urn:sempkm:model:ppv:reviewStep",
+                    "label": "Get current",
+                    "kind": "checks",
+                    "options": [
+                      "Clear the email inbox",
+                      "Check the last two weeks of the calendar for follow-ups",
+                      "Check the next three weeks for things to prepare",
+                      "Process paper and the physical inbox",
+                      "Tidy downloads, desktop and screenshots",
+                      "Go through notes marked for review"
+                    ]
+                  },
+                  {
+                    "property": "urn:sempkm:model:ppv:reviewStep",
+                    "label": "Plan ahead",
+                    "kind": "checks",
+                    "options": [
+                      "Follow up on what I am waiting for",
+                      "Give every active project a next action",
+                      "Schedule next week's actions",
+                      "Start next week's review and set its focus"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "type": "fields",
+          "config": {
+            "groups": [
+              {
+                "title": "Reflection",
+                "fields": [
+                  {
+                    "property": "urn:sempkm:model:ppv:focusObjective",
+                    "label": "Focus for this week",
+                    "help": "The one thing that matters most",
+                    "kind": "line"
+                  },
+                  {
+                    "property": "urn:sempkm:model:ppv:effectiveness",
+                    "label": "How effective was the week?",
+                    "kind": "rating",
+                    "max": 5
+                  },
+                  {
+                    "property": "urn:sempkm:model:ppv:gratitude",
+                    "label": "What am I grateful for?",
+                    "help": ""
+                  },
+                  {
+                    "property": "urn:sempkm:model:ppv:improvementSummary",
+                    "label": "What did this week teach me?",
+                    "help": ""
+                  },
+                  {
+                    "property": "urn:sempkm:model:ppv:improveNext",
+                    "label": "What should go better next week?",
+                    "help": ""
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "type": "quick-entry",
+          "config": {
+            "entries": [
+              {
+                "label": "Accomplishment",
+                "placeholder": "Something that went well",
+                "item_class": "urn:sempkm:model:ppv:Accomplishment",
+                "link_property": "urn:sempkm:model:ppv:week"
+              },
+              {
+                "label": "Disappointment",
+                "placeholder": "Something that did not",
+                "item_class": "urn:sempkm:model:ppv:Disappointment",
+                "link_property": "urn:sempkm:model:ppv:week"
+              }
+            ]
+          }
+        },
+        {
+          "type": "sections",
+          "config": {
+            "sections": [
+              {
+                "title": "Accomplishments and disappointments",
+                "open": true,
+                "tabs": [
+                  {
+                    "label": "Accomplishments",
+                    "spec_iri": "urn:sempkm:model:ppv:view-accomplishment-table",
+                    "sort": [
+                      "-weekStart"
+                    ],
+                    "title_label": "Accomplishment",
+                    "empty": "No accomplishments recorded yet.",
+                    "match": {
+                      "in": [
+                        "urn:sempkm:model:ppv:week"
+                      ]
+                    },
+                    "columns": [
+                      {
+                        "var": "lesson",
+                        "label": "Lesson"
+                      },
+                      {
+                        "var": "weekTitle",
+                        "label": "Week"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      }
+                    ]
+                  },
+                  {
+                    "label": "Disappointments",
+                    "spec_iri": "urn:sempkm:model:ppv:view-disappointment-table",
+                    "sort": [
+                      "-weekStart"
+                    ],
+                    "title_label": "Disappointment",
+                    "empty": "No disappointments recorded.",
+                    "match": {
+                      "in": [
+                        "urn:sempkm:model:ppv:week"
+                      ]
+                    },
+                    "columns": [
+                      {
+                        "var": "lesson",
+                        "label": "Lesson"
+                      },
+                      {
+                        "var": "weekTitle",
+                        "label": "Week"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Actions",
+                "open": true,
+                "tabs": [
+                  {
+                    "label": "Finished",
+                    "spec_iri": "urn:sempkm:model:ppv:view-action-table",
+                    "title_label": "Action",
+                    "empty": "Nothing was finished in this period.",
+                    "match": {
+                      "during": {
+                        "date": [
+                          "urn:sempkm:model:ppv:completionDate"
+                        ],
+                        "start": "https://schema.org/startDate",
+                        "end": "https://schema.org/endDate"
+                      }
+                    },
+                    "only": {
+                      "done": [
+                        "true"
+                      ]
+                    },
+                    "hide": {
+                      "priority": [
+                        "Quick",
+                        "Remember"
+                      ]
+                    },
+                    "sort": [
+                      "priority",
+                      "doDate"
+                    ],
+                    "columns": [
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "projectTitle",
+                        "label": "Project"
+                      },
+                      {
+                        "var": "doDate",
+                        "label": "Do date",
+                        "as": "date"
+                      },
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      }
+                    ]
+                  },
+                  {
+                    "label": "Coming week",
+                    "spec_iri": "urn:sempkm:model:ppv:view-action-table",
+                    "title_label": "Action",
+                    "empty": "Nothing is scheduled yet.",
+                    "match": {
+                      "during": {
+                        "date": [
+                          "urn:sempkm:model:ppv:doDate"
+                        ],
+                        "start": "https://schema.org/startDate",
+                        "end": "https://schema.org/endDate",
+                        "next": true
+                      }
+                    },
+                    "hide": {
+                      "done": [
+                        "true"
+                      ]
+                    },
+                    "sort": [
+                      "doDate",
+                      "priority"
+                    ],
+                    "columns": [
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "projectTitle",
+                        "label": "Project"
+                      },
+                      {
+                        "var": "doDate",
+                        "label": "Do date",
+                        "as": "date"
+                      },
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      }
+                    ]
+                  },
+                  {
+                    "label": "Waiting",
+                    "spec_iri": "urn:sempkm:model:ppv:view-action-table",
+                    "only": {
+                      "status": [
+                        "Waiting"
+                      ]
+                    },
+                    "hide": {
+                      "done": [
+                        "true"
+                      ]
+                    },
+                    "sort": [
+                      "doDate",
+                      "priority"
+                    ],
+                    "title_label": "Action",
+                    "empty": "Not waiting on anything.",
+                    "columns": [
+                      {
+                        "var": "doDate",
+                        "label": "Do date",
+                        "as": "date"
+                      },
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "projectTitle",
+                        "label": "Project"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Projects",
+                "open": true,
+                "tabs": [
+                  {
+                    "label": "Action view",
+                    "spec_iri": "urn:sempkm:model:ppv:view-project-table",
+                    "hide": {
+                      "status": [
+                        "Completed",
+                        "Someday/Maybe",
+                        "Future"
+                      ]
+                    },
+                    "sort": [
+                      "status",
+                      "priority",
+                      "reviewDate"
+                    ],
+                    "title_label": "Project",
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "progress",
+                        "label": "Progress",
+                        "as": "progress"
+                      },
+                      {
+                        "var": "remaining",
+                        "label": "Actions left"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      },
+                      {
+                        "var": "reviewDate",
+                        "label": "Review",
+                        "as": "date"
+                      },
+                      {
+                        "var": "goalTitles",
+                        "label": "Outcome goals"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Daily entries",
+                "tabs": [
+                  {
+                    "label": "Daily",
+                    "spec_iri": "urn:sempkm:model:ppv:view-dailyentry-table",
+                    "sort": [
+                      "entryDate"
+                    ],
+                    "limit": 7,
+                    "title_label": "Day",
+                    "columns": [
+                      {
+                        "var": "habitsDone",
+                        "label": "Habits done"
+                      },
+                      {
+                        "var": "sleepHours",
+                        "label": "Sleep, hours"
+                      },
+                      {
+                        "var": "alertness",
+                        "label": "Alert"
+                      },
+                      {
+                        "var": "dietRating",
+                        "label": "Diet"
+                      },
+                      {
+                        "var": "outputCompleted",
+                        "label": "Output, %"
+                      },
+                      {
+                        "var": "improvements",
+                        "label": "Improvements"
+                      }
+                    ],
+                    "match": {
+                      "during": {
+                        "date": [
+                          "urn:sempkm:model:ppv:entryDate"
+                        ],
+                        "start": "https://schema.org/startDate",
+                        "end": "https://schema.org/endDate"
+                      }
+                    },
+                    "empty": "No days were tracked in this period."
+                  }
+                ]
+              },
+              {
+                "title": "Pillar scores",
+                "create_type": "urn:sempkm:model:ppv:PillarScore",
+                "create_label": "New pillar score",
+                "tabs": [
+                  {
+                    "label": "Scores",
+                    "spec_iri": "urn:sempkm:model:ppv:view-pillarscore-table",
+                    "match": {
+                      "in": [
+                        "urn:sempkm:model:ppv:weeklyReview"
+                      ]
+                    },
+                    "title_label": "Pillar",
+                    "empty": "No pillars scored this week.",
+                    "columns": [
+                      {
+                        "var": "score",
+                        "label": "Score"
+                      },
+                      {
+                        "var": "wentWell",
+                        "label": "Went well"
+                      },
+                      {
+                        "var": "needsAttention",
+                        "label": "Needs attention"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Guiding principles",
+                "tabs": [
+                  {
+                    "label": "Principles",
+                    "spec_iri": "urn:sempkm:model:ppv:view-principles-table",
+                    "layout": "text",
+                    "empty": "Write down your values, purpose and guiding word.",
+                    "columns": [
+                      {
+                        "var": "guidingWord",
+                        "label": "Guiding word"
+                      },
+                      {
+                        "var": "foundationalStatement",
+                        "label": "Foundational statement"
+                      },
+                      {
+                        "var": "values",
+                        "label": "What I value most"
+                      },
+                      {
+                        "var": "purpose",
+                        "label": "Purpose"
+                      },
+                      {
+                        "var": "meaning",
+                        "label": "Why it matters"
+                      },
+                      {
+                        "var": "manifestation",
+                        "label": "How I will show it"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Pillars",
+                "tabs": [
+                  {
+                    "label": "Board",
+                    "spec_iri": "urn:sempkm:model:ppv:view-pillar-table",
+                    "layout": "board",
+                    "group_by": "groupTitle",
+                    "hide": {
+                      "status": [
+                        "Inactive"
+                      ]
+                    },
+                    "sort": [
+                      "status",
+                      "order"
+                    ],
+                    "columns": [
+                      {
+                        "var": "status",
+                        "as": "chip"
+                      }
+                    ]
+                  },
+                  {
+                    "label": "Table",
+                    "spec_iri": "urn:sempkm:model:ppv:view-pillar-table",
+                    "sort": [
+                      "groupTitle",
+                      "status"
+                    ],
+                    "title_label": "Pillar",
+                    "columns": [
+                      {
+                        "var": "groupTitle",
+                        "label": "Group"
+                      },
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "valueGoalTitles",
+                        "label": "Value goals"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "orders": {
+              "status": [
+                "Active",
+                "Underway",
+                "Next Up",
+                "On Hold",
+                "Waiting",
+                "Off Track",
+                "Paused",
+                "Future",
+                "Future 1",
+                "Future 2",
+                "Future 3",
+                "Someday/Maybe",
+                "Inactive",
+                "Complete",
+                "Completed"
+              ],
+              "priority": [
+                "Immediate",
+                "Quick",
+                "Scheduled",
+                "1st Priority",
+                "2nd Priority",
+                "3rd Priority",
+                "4th Priority",
+                "5th Priority",
+                "Errand",
+                "Remember"
+              ],
+              "groupTitle": [
+                "Growth",
+                "Home & Social",
+                "Business",
+                "Upskill"
+              ]
+            },
+            "tones": {
+              "Active": "success",
+              "Underway": "success",
+              "Next Up": "info",
+              "Waiting": "warning",
+              "Off Track": "warning",
+              "On Hold": "warning"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "target_class": "urn:sempkm:model:ppv:MonthlyReview",
+      "blocks": [
+        {
+          "type": "sections",
+          "config": {
+            "sections": [
+              {
+                "title": "Overview",
+                "bare": true,
+                "tabs": [
+                  {
+                    "label": "Overview",
+                    "spec_iri": "urn:sempkm:model:ppv:view-monthly-table",
+                    "layout": "stats",
+                    "match": {
+                      "self": true
+                    },
+                    "columns": [
+                      {
+                        "var": "daysTracked",
+                        "label": "Days tracked"
+                      },
+                      {
+                        "var": "habitsAvg",
+                        "label": "Habits a day"
+                      },
+                      {
+                        "var": "sleepAvg",
+                        "label": "Sleep, hours"
+                      },
+                      {
+                        "var": "weightAvg",
+                        "label": "Weight"
+                      },
+                      {
+                        "var": "outputAvg",
+                        "label": "Output, %"
+                      },
+                      {
+                        "var": "scheduleAvg",
+                        "label": "On schedule, %"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "orders": {
+              "status": [
+                "Active",
+                "Underway",
+                "Next Up",
+                "On Hold",
+                "Waiting",
+                "Off Track",
+                "Paused",
+                "Future",
+                "Future 1",
+                "Future 2",
+                "Future 3",
+                "Someday/Maybe",
+                "Inactive",
+                "Complete",
+                "Completed"
+              ],
+              "priority": [
+                "Immediate",
+                "Quick",
+                "Scheduled",
+                "1st Priority",
+                "2nd Priority",
+                "3rd Priority",
+                "4th Priority",
+                "5th Priority",
+                "Errand",
+                "Remember"
+              ],
+              "groupTitle": [
+                "Growth",
+                "Home & Social",
+                "Business",
+                "Upskill"
+              ]
+            },
+            "tones": {
+              "Active": "success",
+              "Underway": "success",
+              "Next Up": "info",
+              "Waiting": "warning",
+              "Off Track": "warning",
+              "On Hold": "warning"
+            }
+          }
+        },
+        {
+          "type": "fields",
+          "config": {
+            "groups": [
+              {
+                "title": "Steps",
+                "fields": [
+                  {
+                    "property": "urn:sempkm:model:ppv:reviewStep",
+                    "label": "Look back",
+                    "kind": "checks",
+                    "options": [
+                      "Look over the month's numbers",
+                      "Skim finished actions",
+                      "Read the weekly reviews"
+                    ]
+                  },
+                  {
+                    "property": "urn:sempkm:model:ppv:reviewStep",
+                    "label": "Pillars and goals",
+                    "kind": "checks",
+                    "options": [
+                      "Review each pillar",
+                      "Adjust habits",
+                      "Mark finished goals as completed",
+                      "Add or change outcome goals",
+                      "Update goal dates and quarters"
+                    ]
+                  },
+                  {
+                    "property": "urn:sempkm:model:ppv:reviewStep",
+                    "label": "Plan ahead",
+                    "kind": "checks",
+                    "options": [
+                      "Update project statuses and dates",
+                      "Choose the active projects for next month",
+                      "Tidy saved media and topics",
+                      "Start next month's review and set its theme"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "type": "fields",
+          "config": {
+            "groups": [
+              {
+                "title": "Reflection",
+                "fields": [
+                  {
+                    "property": "urn:sempkm:model:ppv:monthTheme",
+                    "label": "Theme for this month",
+                    "help": "",
+                    "kind": "line"
+                  },
+                  {
+                    "property": "urn:sempkm:model:ppv:makeAwesome",
+                    "label": "What would make this month great?",
+                    "help": ""
+                  },
+                  {
+                    "property": "urn:sempkm:model:ppv:gratitude",
+                    "label": "What am I grateful for?",
+                    "help": ""
+                  },
+                  {
+                    "property": "urn:sempkm:model:ppv:learnedThisMonth",
+                    "label": "What did I learn?",
+                    "help": ""
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "type": "sections",
+          "config": {
+            "sections": [
+              {
+                "title": "Weekly reviews",
+                "tabs": [
+                  {
+                    "label": "Weekly",
+                    "spec_iri": "urn:sempkm:model:ppv:view-weekly-table",
+                    "sort": [
+                      "startDate"
+                    ],
+                    "limit": 6,
+                    "columns": [
+                      {
+                        "var": "focusObjective",
+                        "label": "Focus"
+                      },
+                      {
+                        "var": "effectiveness",
+                        "label": "Effectiveness"
+                      },
+                      {
+                        "var": "gratitude",
+                        "label": "Gratitude"
+                      },
+                      {
+                        "var": "improvementSummary",
+                        "label": "What it taught me"
+                      },
+                      {
+                        "var": "wins",
+                        "label": "Wins"
+                      },
+                      {
+                        "var": "challenges",
+                        "label": "Challenges"
+                      }
+                    ],
+                    "layout": "text",
+                    "match": {
+                      "during": {
+                        "date": [
+                          "https://schema.org/startDate"
+                        ],
+                        "start": "https://schema.org/startDate",
+                        "end": "https://schema.org/endDate"
+                      }
+                    },
+                    "empty": "None yet."
+                  }
+                ]
+              },
+              {
+                "title": "Accomplishments and disappointments",
+                "open": true,
+                "tabs": [
+                  {
+                    "label": "Accomplishments",
+                    "spec_iri": "urn:sempkm:model:ppv:view-accomplishment-table",
+                    "sort": [
+                      "-weekStart"
+                    ],
+                    "title_label": "Accomplishment",
+                    "empty": "No accomplishments recorded yet.",
+                    "match": {
+                      "during": {
+                        "date": [
+                          "urn:sempkm:model:ppv:week",
+                          "https://schema.org/startDate"
+                        ],
+                        "start": "https://schema.org/startDate",
+                        "end": "https://schema.org/endDate"
+                      }
+                    },
+                    "columns": [
+                      {
+                        "var": "lesson",
+                        "label": "Lesson"
+                      },
+                      {
+                        "var": "weekTitle",
+                        "label": "Week"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      }
+                    ]
+                  },
+                  {
+                    "label": "Disappointments",
+                    "spec_iri": "urn:sempkm:model:ppv:view-disappointment-table",
+                    "sort": [
+                      "-weekStart"
+                    ],
+                    "title_label": "Disappointment",
+                    "empty": "No disappointments recorded.",
+                    "match": {
+                      "during": {
+                        "date": [
+                          "urn:sempkm:model:ppv:week",
+                          "https://schema.org/startDate"
+                        ],
+                        "start": "https://schema.org/startDate",
+                        "end": "https://schema.org/endDate"
+                      }
+                    },
+                    "columns": [
+                      {
+                        "var": "lesson",
+                        "label": "Lesson"
+                      },
+                      {
+                        "var": "weekTitle",
+                        "label": "Week"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Actions",
+                "tabs": [
+                  {
+                    "label": "Finished",
+                    "spec_iri": "urn:sempkm:model:ppv:view-action-table",
+                    "title_label": "Action",
+                    "empty": "Nothing was finished in this period.",
+                    "match": {
+                      "during": {
+                        "date": [
+                          "urn:sempkm:model:ppv:completionDate"
+                        ],
+                        "start": "https://schema.org/startDate",
+                        "end": "https://schema.org/endDate"
+                      }
+                    },
+                    "only": {
+                      "done": [
+                        "true"
+                      ]
+                    },
+                    "hide": {
+                      "priority": [
+                        "Quick",
+                        "Remember",
+                        "Errand"
+                      ]
+                    },
+                    "sort": [
+                      "priority",
+                      "doDate"
+                    ],
+                    "columns": [
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "projectTitle",
+                        "label": "Project"
+                      },
+                      {
+                        "var": "doDate",
+                        "label": "Do date",
+                        "as": "date"
+                      },
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      }
+                    ]
+                  },
+                  {
+                    "label": "Coming month",
+                    "spec_iri": "urn:sempkm:model:ppv:view-action-table",
+                    "title_label": "Action",
+                    "empty": "Nothing is scheduled yet.",
+                    "match": {
+                      "during": {
+                        "date": [
+                          "urn:sempkm:model:ppv:doDate"
+                        ],
+                        "start": "https://schema.org/startDate",
+                        "end": "https://schema.org/endDate",
+                        "next": true
+                      }
+                    },
+                    "hide": {
+                      "done": [
+                        "true"
+                      ]
+                    },
+                    "sort": [
+                      "doDate",
+                      "priority"
+                    ],
+                    "columns": [
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "projectTitle",
+                        "label": "Project"
+                      },
+                      {
+                        "var": "doDate",
+                        "label": "Do date",
+                        "as": "date"
+                      },
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Daily entries",
+                "tabs": [
+                  {
+                    "label": "Daily",
+                    "spec_iri": "urn:sempkm:model:ppv:view-dailyentry-table",
+                    "sort": [
+                      "entryDate"
+                    ],
+                    "limit": 31,
+                    "title_label": "Day",
+                    "columns": [
+                      {
+                        "var": "habitsDone",
+                        "label": "Habits done"
+                      },
+                      {
+                        "var": "sleepHours",
+                        "label": "Sleep, hours"
+                      },
+                      {
+                        "var": "alertness",
+                        "label": "Alert"
+                      },
+                      {
+                        "var": "dietRating",
+                        "label": "Diet"
+                      },
+                      {
+                        "var": "outputCompleted",
+                        "label": "Output, %"
+                      },
+                      {
+                        "var": "improvements",
+                        "label": "Improvements"
+                      }
+                    ],
+                    "match": {
+                      "during": {
+                        "date": [
+                          "urn:sempkm:model:ppv:entryDate"
+                        ],
+                        "start": "https://schema.org/startDate",
+                        "end": "https://schema.org/endDate"
+                      }
+                    },
+                    "empty": "No days were tracked in this period."
+                  }
+                ]
+              },
+              {
+                "title": "Pillars",
+                "tabs": [
+                  {
+                    "label": "Board",
+                    "spec_iri": "urn:sempkm:model:ppv:view-pillar-table",
+                    "layout": "board",
+                    "group_by": "groupTitle",
+                    "hide": {
+                      "status": [
+                        "Inactive"
+                      ]
+                    },
+                    "sort": [
+                      "status",
+                      "order"
+                    ],
+                    "columns": [
+                      {
+                        "var": "status",
+                        "as": "chip"
+                      }
+                    ]
+                  },
+                  {
+                    "label": "Table",
+                    "spec_iri": "urn:sempkm:model:ppv:view-pillar-table",
+                    "sort": [
+                      "groupTitle",
+                      "status"
+                    ],
+                    "title_label": "Pillar",
+                    "columns": [
+                      {
+                        "var": "groupTitle",
+                        "label": "Group"
+                      },
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "valueGoalTitles",
+                        "label": "Value goals"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Habits and routines",
+                "tabs": [
+                  {
+                    "label": "Habits",
+                    "spec_iri": "urn:sempkm:model:ppv:view-habit-table",
+                    "sort": [
+                      "sortOrder"
+                    ],
+                    "title_label": "Habit",
+                    "columns": [
+                      {
+                        "var": "timeOfDay",
+                        "label": "Time of day"
+                      },
+                      {
+                        "var": "frequency",
+                        "label": "Frequency"
+                      },
+                      {
+                        "var": "pillarTitles",
+                        "label": "Pillars"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Value goals",
+                "tabs": [
+                  {
+                    "label": "Active",
+                    "spec_iri": "urn:sempkm:model:ppv:view-valuegoal-table",
+                    "hide": {
+                      "status": [
+                        "Complete"
+                      ]
+                    },
+                    "sort": [
+                      "status",
+                      "priority"
+                    ],
+                    "title_label": "Value goal",
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "outcomeTitles",
+                        "label": "Outcome goals"
+                      },
+                      {
+                        "var": "pillarTitle",
+                        "label": "Pillars"
+                      },
+                      {
+                        "var": "groupTitles",
+                        "label": "Group"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Outcome goals",
+                "open": true,
+                "tabs": [
+                  {
+                    "label": "Active",
+                    "spec_iri": "urn:sempkm:model:ppv:view-goaloutcome-table",
+                    "hide": {
+                      "status": [
+                        "Completed"
+                      ]
+                    },
+                    "sort": [
+                      "status",
+                      "targetDate"
+                    ],
+                    "title_label": "Outcome goal",
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "progress",
+                        "label": "Progress",
+                        "as": "progress"
+                      },
+                      {
+                        "var": "targetDate",
+                        "label": "Target",
+                        "as": "date"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      },
+                      {
+                        "var": "activeProjects",
+                        "label": "Active projects"
+                      },
+                      {
+                        "var": "vgTitle",
+                        "label": "Value goals"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Projects",
+                "tabs": [
+                  {
+                    "label": "Action view",
+                    "spec_iri": "urn:sempkm:model:ppv:view-project-table",
+                    "hide": {
+                      "status": [
+                        "Completed"
+                      ]
+                    },
+                    "sort": [
+                      "status",
+                      "priority",
+                      "reviewDate"
+                    ],
+                    "title_label": "Project",
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "progress",
+                        "label": "Progress",
+                        "as": "progress"
+                      },
+                      {
+                        "var": "remaining",
+                        "label": "Actions left"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      },
+                      {
+                        "var": "reviewDate",
+                        "label": "Review",
+                        "as": "date"
+                      },
+                      {
+                        "var": "goalTitles",
+                        "label": "Outcome goals"
+                      }
+                    ]
+                  },
+                  {
+                    "label": "Board",
+                    "spec_iri": "urn:sempkm:model:ppv:view-project-table",
+                    "layout": "board",
+                    "group_by": "status",
+                    "hide": {
+                      "status": [
+                        "Completed",
+                        "Someday/Maybe"
+                      ]
+                    },
+                    "sort": [
+                      "priority"
+                    ],
+                    "columns": [
+                      {
+                        "var": "progress",
+                        "label": "Progress",
+                        "as": "progress"
+                      },
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "quarterTitle"
+                      }
+                    ]
+                  }
+                ],
+                "open": true
+              }
+            ],
+            "orders": {
+              "status": [
+                "Active",
+                "Underway",
+                "Next Up",
+                "On Hold",
+                "Waiting",
+                "Off Track",
+                "Paused",
+                "Future",
+                "Future 1",
+                "Future 2",
+                "Future 3",
+                "Someday/Maybe",
+                "Inactive",
+                "Complete",
+                "Completed"
+              ],
+              "priority": [
+                "Immediate",
+                "Quick",
+                "Scheduled",
+                "1st Priority",
+                "2nd Priority",
+                "3rd Priority",
+                "4th Priority",
+                "5th Priority",
+                "Errand",
+                "Remember"
+              ],
+              "groupTitle": [
+                "Growth",
+                "Home & Social",
+                "Business",
+                "Upskill"
+              ]
+            },
+            "tones": {
+              "Active": "success",
+              "Underway": "success",
+              "Next Up": "info",
+              "Waiting": "warning",
+              "Off Track": "warning",
+              "On Hold": "warning"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "target_class": "urn:sempkm:model:ppv:QuarterlyReview",
+      "blocks": [
+        {
+          "type": "sections",
+          "config": {
+            "sections": [
+              {
+                "title": "Overview",
+                "bare": true,
+                "tabs": [
+                  {
+                    "label": "Overview",
+                    "spec_iri": "urn:sempkm:model:ppv:view-quarterly-table",
+                    "layout": "stats",
+                    "match": {
+                      "self": true
+                    },
+                    "columns": [
+                      {
+                        "var": "startDate",
+                        "label": "From",
+                        "as": "date"
+                      },
+                      {
+                        "var": "endDate",
+                        "label": "To",
+                        "as": "date"
+                      },
+                      {
+                        "var": "activeProjects",
+                        "label": "Active projects"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "orders": {
+              "status": [
+                "Active",
+                "Underway",
+                "Next Up",
+                "On Hold",
+                "Waiting",
+                "Off Track",
+                "Paused",
+                "Future",
+                "Future 1",
+                "Future 2",
+                "Future 3",
+                "Someday/Maybe",
+                "Inactive",
+                "Complete",
+                "Completed"
+              ],
+              "priority": [
+                "Immediate",
+                "Quick",
+                "Scheduled",
+                "1st Priority",
+                "2nd Priority",
+                "3rd Priority",
+                "4th Priority",
+                "5th Priority",
+                "Errand",
+                "Remember"
+              ],
+              "groupTitle": [
+                "Growth",
+                "Home & Social",
+                "Business",
+                "Upskill"
+              ]
+            },
+            "tones": {
+              "Active": "success",
+              "Underway": "success",
+              "Next Up": "info",
+              "Waiting": "warning",
+              "Off Track": "warning",
+              "On Hold": "warning"
+            }
+          }
+        },
+        {
+          "type": "fields",
+          "config": {
+            "groups": [
+              {
+                "title": "Steps",
+                "fields": [
+                  {
+                    "property": "urn:sempkm:model:ppv:reviewStep",
+                    "label": "Look back",
+                    "kind": "checks",
+                    "options": [
+                      "Read this quarter's accomplishments and disappointments",
+                      "Reread the yearly vision",
+                      "Decide whether I am on track"
+                    ]
+                  },
+                  {
+                    "property": "urn:sempkm:model:ppv:reviewStep",
+                    "label": "Update",
+                    "kind": "checks",
+                    "options": [
+                      "Check that the right goals and projects are active",
+                      "Update which quarter each goal and project belongs to",
+                      "See whether any someday project is ready to start"
+                    ]
+                  },
+                  {
+                    "property": "urn:sempkm:model:ppv:reviewStep",
+                    "label": "Plan ahead",
+                    "kind": "checks",
+                    "options": [
+                      "Start next quarter's review"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "type": "quick-entry",
+          "config": {
+            "entries": [
+              {
+                "label": "Accomplishment",
+                "placeholder": "Something that went well",
+                "item_class": "urn:sempkm:model:ppv:Accomplishment",
+                "link_property": "urn:sempkm:model:ppv:inQuarter"
+              },
+              {
+                "label": "Disappointment",
+                "placeholder": "Something that did not",
+                "item_class": "urn:sempkm:model:ppv:Disappointment",
+                "link_property": "urn:sempkm:model:ppv:inQuarter"
+              }
+            ]
+          }
+        },
+        {
+          "type": "fields",
+          "config": {
+            "groups": [
+              {
+                "title": "Debrief",
+                "fields": [
+                  {
+                    "property": "urn:sempkm:model:ppv:whatWorked",
+                    "label": "What worked?",
+                    "help": "For my goals, habits and routines"
+                  },
+                  {
+                    "property": "urn:sempkm:model:ppv:whatDidntWork",
+                    "label": "What did not work?",
+                    "help": ""
+                  },
+                  {
+                    "property": "urn:sempkm:model:ppv:howToImprove",
+                    "label": "How will I do better next quarter?",
+                    "help": ""
+                  },
+                  {
+                    "property": "urn:sempkm:model:ppv:annualVisionNotes",
+                    "label": "Am I on track for the year?",
+                    "help": "Has the goal changed? What is the best next move from here?"
+                  },
+                  {
+                    "property": "urn:sempkm:model:ppv:otherHighs",
+                    "label": "Other highs",
+                    "help": ""
+                  },
+                  {
+                    "property": "urn:sempkm:model:ppv:otherLows",
+                    "label": "Other lows",
+                    "help": ""
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "type": "sections",
+          "config": {
+            "sections": [
+              {
+                "title": "Accomplishments and disappointments",
+                "open": true,
+                "tabs": [
+                  {
+                    "label": "Accomplishments",
+                    "spec_iri": "urn:sempkm:model:ppv:view-accomplishment-table",
+                    "sort": [
+                      "-weekStart"
+                    ],
+                    "title_label": "Accomplishment",
+                    "empty": "No accomplishments recorded yet.",
+                    "match": [
+                      {
+                        "during": {
+                          "date": [
+                            "urn:sempkm:model:ppv:week",
+                            "https://schema.org/startDate"
+                          ],
+                          "start": "https://schema.org/startDate",
+                          "end": "https://schema.org/endDate"
+                        }
+                      },
+                      {
+                        "in": [
+                          "urn:sempkm:model:ppv:inQuarter"
+                        ]
+                      }
+                    ],
+                    "columns": [
+                      {
+                        "var": "lesson",
+                        "label": "Lesson"
+                      },
+                      {
+                        "var": "weekTitle",
+                        "label": "Week"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      }
+                    ]
+                  },
+                  {
+                    "label": "Disappointments",
+                    "spec_iri": "urn:sempkm:model:ppv:view-disappointment-table",
+                    "sort": [
+                      "-weekStart"
+                    ],
+                    "title_label": "Disappointment",
+                    "empty": "No disappointments recorded.",
+                    "match": [
+                      {
+                        "during": {
+                          "date": [
+                            "urn:sempkm:model:ppv:week",
+                            "https://schema.org/startDate"
+                          ],
+                          "start": "https://schema.org/startDate",
+                          "end": "https://schema.org/endDate"
+                        }
+                      },
+                      {
+                        "in": [
+                          "urn:sempkm:model:ppv:inQuarter"
+                        ]
+                      }
+                    ],
+                    "columns": [
+                      {
+                        "var": "lesson",
+                        "label": "Lesson"
+                      },
+                      {
+                        "var": "weekTitle",
+                        "label": "Week"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Planned for this quarter",
+                "open": true,
+                "tabs": [
+                  {
+                    "label": "Outcome goals",
+                    "spec_iri": "urn:sempkm:model:ppv:view-goaloutcome-table",
+                    "sort": [
+                      "status",
+                      "targetDate"
+                    ],
+                    "title_label": "Outcome goal",
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "progress",
+                        "label": "Progress",
+                        "as": "progress"
+                      },
+                      {
+                        "var": "targetDate",
+                        "label": "Target",
+                        "as": "date"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      },
+                      {
+                        "var": "activeProjects",
+                        "label": "Active projects"
+                      },
+                      {
+                        "var": "vgTitle",
+                        "label": "Value goals"
+                      }
+                    ],
+                    "match": {
+                      "in": [
+                        "urn:sempkm:model:ppv:targetQuarter"
+                      ]
+                    },
+                    "empty": "No outcome goals end in this quarter."
+                  },
+                  {
+                    "label": "Projects",
+                    "spec_iri": "urn:sempkm:model:ppv:view-project-table",
+                    "sort": [
+                      "status",
+                      "priority"
+                    ],
+                    "title_label": "Project",
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "progress",
+                        "label": "Progress",
+                        "as": "progress"
+                      },
+                      {
+                        "var": "remaining",
+                        "label": "Actions left"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      },
+                      {
+                        "var": "reviewDate",
+                        "label": "Review",
+                        "as": "date"
+                      },
+                      {
+                        "var": "goalTitles",
+                        "label": "Outcome goals"
+                      }
+                    ],
+                    "match": {
+                      "in": [
+                        "urn:sempkm:model:ppv:targetQuarter"
+                      ]
+                    },
+                    "empty": "No projects are planned for this quarter."
+                  }
+                ]
+              },
+              {
+                "title": "Monthly reviews",
+                "tabs": [
+                  {
+                    "label": "Monthly",
+                    "spec_iri": "urn:sempkm:model:ppv:view-monthly-table",
+                    "sort": [
+                      "startDate"
+                    ],
+                    "limit": 3,
+                    "columns": [
+                      {
+                        "var": "monthTheme",
+                        "label": "Theme"
+                      },
+                      {
+                        "var": "biggestWins",
+                        "label": "Biggest wins"
+                      },
+                      {
+                        "var": "gratitude",
+                        "label": "Gratitude"
+                      },
+                      {
+                        "var": "learnedThisMonth",
+                        "label": "Learned"
+                      }
+                    ],
+                    "layout": "text",
+                    "match": {
+                      "during": {
+                        "date": [
+                          "https://schema.org/startDate"
+                        ],
+                        "start": "https://schema.org/startDate",
+                        "end": "https://schema.org/endDate"
+                      }
+                    },
+                    "empty": "None yet."
+                  }
+                ]
+              },
+              {
+                "title": "Value goals",
+                "tabs": [
+                  {
+                    "label": "Active",
+                    "spec_iri": "urn:sempkm:model:ppv:view-valuegoal-table",
+                    "hide": {
+                      "status": [
+                        "Complete"
+                      ]
+                    },
+                    "sort": [
+                      "status",
+                      "priority"
+                    ],
+                    "title_label": "Value goal",
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "outcomeTitles",
+                        "label": "Outcome goals"
+                      },
+                      {
+                        "var": "pillarTitle",
+                        "label": "Pillars"
+                      },
+                      {
+                        "var": "groupTitles",
+                        "label": "Group"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Outcome goals",
+                "tabs": [
+                  {
+                    "label": "Active",
+                    "spec_iri": "urn:sempkm:model:ppv:view-goaloutcome-table",
+                    "hide": {
+                      "status": [
+                        "Completed"
+                      ]
+                    },
+                    "sort": [
+                      "status",
+                      "targetDate"
+                    ],
+                    "title_label": "Outcome goal",
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "progress",
+                        "label": "Progress",
+                        "as": "progress"
+                      },
+                      {
+                        "var": "targetDate",
+                        "label": "Target",
+                        "as": "date"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      },
+                      {
+                        "var": "activeProjects",
+                        "label": "Active projects"
+                      },
+                      {
+                        "var": "vgTitle",
+                        "label": "Value goals"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Projects",
+                "tabs": [
+                  {
+                    "label": "Action view",
+                    "spec_iri": "urn:sempkm:model:ppv:view-project-table",
+                    "hide": {
+                      "status": [
+                        "Completed"
+                      ]
+                    },
+                    "sort": [
+                      "status",
+                      "priority",
+                      "reviewDate"
+                    ],
+                    "title_label": "Project",
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "progress",
+                        "label": "Progress",
+                        "as": "progress"
+                      },
+                      {
+                        "var": "remaining",
+                        "label": "Actions left"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      },
+                      {
+                        "var": "reviewDate",
+                        "label": "Review",
+                        "as": "date"
+                      },
+                      {
+                        "var": "goalTitles",
+                        "label": "Outcome goals"
+                      }
+                    ]
+                  },
+                  {
+                    "label": "Board",
+                    "spec_iri": "urn:sempkm:model:ppv:view-project-table",
+                    "layout": "board",
+                    "group_by": "status",
+                    "hide": {
+                      "status": [
+                        "Completed",
+                        "Someday/Maybe"
+                      ]
+                    },
+                    "sort": [
+                      "priority"
+                    ],
+                    "columns": [
+                      {
+                        "var": "progress",
+                        "label": "Progress",
+                        "as": "progress"
+                      },
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "quarterTitle"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Someday projects",
+                "tabs": [
+                  {
+                    "label": "All",
+                    "spec_iri": "urn:sempkm:model:ppv:view-project-table",
+                    "sort": [
+                      "status",
+                      "priority"
+                    ],
+                    "title_label": "Project",
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "progress",
+                        "label": "Progress",
+                        "as": "progress"
+                      },
+                      {
+                        "var": "remaining",
+                        "label": "Actions left"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      },
+                      {
+                        "var": "reviewDate",
+                        "label": "Review",
+                        "as": "date"
+                      },
+                      {
+                        "var": "goalTitles",
+                        "label": "Outcome goals"
+                      }
+                    ],
+                    "only": {
+                      "status": [
+                        "Someday/Maybe"
+                      ]
+                    },
+                    "empty": "No someday projects."
+                  }
+                ]
+              }
+            ],
+            "orders": {
+              "status": [
+                "Active",
+                "Underway",
+                "Next Up",
+                "On Hold",
+                "Waiting",
+                "Off Track",
+                "Paused",
+                "Future",
+                "Future 1",
+                "Future 2",
+                "Future 3",
+                "Someday/Maybe",
+                "Inactive",
+                "Complete",
+                "Completed"
+              ],
+              "priority": [
+                "Immediate",
+                "Quick",
+                "Scheduled",
+                "1st Priority",
+                "2nd Priority",
+                "3rd Priority",
+                "4th Priority",
+                "5th Priority",
+                "Errand",
+                "Remember"
+              ],
+              "groupTitle": [
+                "Growth",
+                "Home & Social",
+                "Business",
+                "Upskill"
+              ]
+            },
+            "tones": {
+              "Active": "success",
+              "Underway": "success",
+              "Next Up": "info",
+              "Waiting": "warning",
+              "Off Track": "warning",
+              "On Hold": "warning"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "target_class": "urn:sempkm:model:ppv:YearlyReview",
+      "blocks": [
+        {
+          "type": "sections",
+          "config": {
+            "sections": [
+              {
+                "title": "Overview",
+                "bare": true,
+                "tabs": [
+                  {
+                    "label": "Overview",
+                    "spec_iri": "urn:sempkm:model:ppv:view-yearly-table",
+                    "layout": "stats",
+                    "match": {
+                      "self": true
+                    },
+                    "columns": [
+                      {
+                        "var": "intentionWord",
+                        "label": "Word"
+                      },
+                      {
+                        "var": "yearTheme",
+                        "label": "Theme"
+                      },
+                      {
+                        "var": "startDate",
+                        "label": "From",
+                        "as": "date"
+                      },
+                      {
+                        "var": "endDate",
+                        "label": "To",
+                        "as": "date"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "orders": {
+              "status": [
+                "Active",
+                "Underway",
+                "Next Up",
+                "On Hold",
+                "Waiting",
+                "Off Track",
+                "Paused",
+                "Future",
+                "Future 1",
+                "Future 2",
+                "Future 3",
+                "Someday/Maybe",
+                "Inactive",
+                "Complete",
+                "Completed"
+              ],
+              "priority": [
+                "Immediate",
+                "Quick",
+                "Scheduled",
+                "1st Priority",
+                "2nd Priority",
+                "3rd Priority",
+                "4th Priority",
+                "5th Priority",
+                "Errand",
+                "Remember"
+              ],
+              "groupTitle": [
+                "Growth",
+                "Home & Social",
+                "Business",
+                "Upskill"
+              ]
+            },
+            "tones": {
+              "Active": "success",
+              "Underway": "success",
+              "Next Up": "info",
+              "Waiting": "warning",
+              "Off Track": "warning",
+              "On Hold": "warning"
+            }
+          }
+        },
+        {
+          "type": "fields",
+          "config": {
+            "groups": [
+              {
+                "title": "Steps",
+                "fields": [
+                  {
+                    "property": "urn:sempkm:model:ppv:reviewStep",
+                    "label": "Look back",
+                    "kind": "checks",
+                    "options": [
+                      "Read the quarterly debriefs",
+                      "Read the year's accomplishments and disappointments",
+                      "Answer the questions below"
+                    ]
+                  },
+                  {
+                    "property": "urn:sempkm:model:ppv:reviewStep",
+                    "label": "Update",
+                    "kind": "checks",
+                    "options": [
+                      "Refresh my guiding principles",
+                      "Review pillars",
+                      "Review habits and routines",
+                      "Review value goals and outcome goals"
+                    ]
+                  },
+                  {
+                    "property": "urn:sempkm:model:ppv:reviewStep",
+                    "label": "Plan ahead",
+                    "kind": "checks",
+                    "options": [
+                      "Set outcome goals for the next twelve months",
+                      "Choose the first projects",
+                      "Give each new goal a next action",
+                      "Start next year's review"
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "type": "fields",
+          "config": {
+            "groups": [
+              {
+                "title": "Direction",
+                "fields": [
+                  {
+                    "property": "urn:sempkm:model:ppv:intentionWord",
+                    "label": "Word for the year",
+                    "help": "",
+                    "kind": "line"
+                  },
+                  {
+                    "property": "urn:sempkm:model:ppv:yearTheme",
+                    "label": "Theme for the year",
+                    "help": "",
+                    "kind": "line"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "type": "fields",
+          "config": {
+            "groups": [
+              {
+                "title": "Places and people",
+                "help": "Start with what actually happened. Skip any question that does not help.",
+                "fields": [
+                  {
+                    "question": "Where did good things tend to happen this year?"
+                  },
+                  {
+                    "question": "Where did problems tend to start?"
+                  },
+                  {
+                    "question": "Who was I with when things went well?"
+                  },
+                  {
+                    "question": "Who was I with when things went badly?"
+                  },
+                  {
+                    "question": "Who did the most for me, and how?"
+                  }
+                ]
+              },
+              {
+                "title": "Moments that stood out",
+                "fields": [
+                  {
+                    "question": "What were my best moments and biggest wins?"
+                  },
+                  {
+                    "question": "What am I most grateful for?"
+                  },
+                  {
+                    "question": "What made me proud?"
+                  },
+                  {
+                    "question": "What do I regret?"
+                  },
+                  {
+                    "question": "What let me down, and can I let it go?"
+                  },
+                  {
+                    "question": "Which challenges did I get through, and how did they change me?"
+                  }
+                ]
+              },
+              {
+                "title": "Ordinary weeks",
+                "fields": [
+                  {
+                    "question": "Which small, regular moments were good?"
+                  },
+                  {
+                    "question": "Which regular moments do I wish were different?"
+                  },
+                  {
+                    "question": "What do I want more of?"
+                  },
+                  {
+                    "question": "What do I want less of?"
+                  },
+                  {
+                    "question": "What did I learn about myself?"
+                  }
+                ]
+              },
+              {
+                "title": "Patterns",
+                "fields": [
+                  {
+                    "question": "Which habits or patterns helped me?"
+                  },
+                  {
+                    "question": "Which ones held me back?"
+                  },
+                  {
+                    "question": "How did the way I spent my time affect how happy I was?"
+                  },
+                  {
+                    "question": "What do I stand for today?"
+                  },
+                  {
+                    "question": "What do I want to stand for?"
+                  },
+                  {
+                    "question": "Who do I want to help, and how widely?"
+                  }
+                ]
+              },
+              {
+                "title": "The year ahead",
+                "fields": [
+                  {
+                    "question": "If the year goes to plan, what does life look like in twelve months?"
+                  },
+                  {
+                    "question": "What new things will I try?"
+                  },
+                  {
+                    "question": "What will I make happen no matter what?"
+                  },
+                  {
+                    "question": "What stands in the way?"
+                  },
+                  {
+                    "question": "How can I get around it?"
+                  },
+                  {
+                    "question": "What scares me about this, and why?"
+                  },
+                  {
+                    "question": "What will I do this month, and the month after?"
+                  }
+                ]
+              },
+              {
+                "title": "Getting better",
+                "fields": [
+                  {
+                    "question": "How will I look after my health?"
+                  },
+                  {
+                    "question": "How will I look after my relationships?"
+                  },
+                  {
+                    "question": "What will I learn or explore?"
+                  },
+                  {
+                    "question": "How will I improve my finances?"
+                  }
+                ]
+              },
+              {
+                "title": "Making room",
+                "fields": [
+                  {
+                    "question": "What would make this my best year yet?"
+                  },
+                  {
+                    "question": "Who do I need to become to do that?"
+                  },
+                  {
+                    "question": "Which new habits would help me get there?"
+                  },
+                  {
+                    "question": "Who or what could help me?"
+                  }
+                ]
+              }
+            ],
+            "answers": {
+              "item_class": "urn:sempkm:model:ppv:ReviewAnswer",
+              "link_property": "urn:sempkm:model:ppv:yearlyReview",
+              "answer_property": "urn:sempkm:model:ppv:answer"
+            }
+          }
+        },
+        {
+          "type": "sections",
+          "config": {
+            "sections": [
+              {
+                "title": "Accomplishments and disappointments",
+                "open": true,
+                "tabs": [
+                  {
+                    "label": "Accomplishments",
+                    "spec_iri": "urn:sempkm:model:ppv:view-accomplishment-table",
+                    "sort": [
+                      "-weekStart"
+                    ],
+                    "title_label": "Accomplishment",
+                    "empty": "No accomplishments recorded yet.",
+                    "match": [
+                      {
+                        "during": {
+                          "date": [
+                            "urn:sempkm:model:ppv:week",
+                            "https://schema.org/startDate"
+                          ],
+                          "start": "https://schema.org/startDate",
+                          "end": "https://schema.org/endDate"
+                        }
+                      },
+                      {
+                        "during": {
+                          "date": [
+                            "urn:sempkm:model:ppv:inQuarter",
+                            "https://schema.org/startDate"
+                          ],
+                          "start": "https://schema.org/startDate",
+                          "end": "https://schema.org/endDate"
+                        }
+                      }
+                    ],
+                    "columns": [
+                      {
+                        "var": "lesson",
+                        "label": "Lesson"
+                      },
+                      {
+                        "var": "weekTitle",
+                        "label": "Week"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      }
+                    ]
+                  },
+                  {
+                    "label": "Disappointments",
+                    "spec_iri": "urn:sempkm:model:ppv:view-disappointment-table",
+                    "sort": [
+                      "-weekStart"
+                    ],
+                    "title_label": "Disappointment",
+                    "empty": "No disappointments recorded.",
+                    "match": [
+                      {
+                        "during": {
+                          "date": [
+                            "urn:sempkm:model:ppv:week",
+                            "https://schema.org/startDate"
+                          ],
+                          "start": "https://schema.org/startDate",
+                          "end": "https://schema.org/endDate"
+                        }
+                      },
+                      {
+                        "during": {
+                          "date": [
+                            "urn:sempkm:model:ppv:inQuarter",
+                            "https://schema.org/startDate"
+                          ],
+                          "start": "https://schema.org/startDate",
+                          "end": "https://schema.org/endDate"
+                        }
+                      }
+                    ],
+                    "columns": [
+                      {
+                        "var": "lesson",
+                        "label": "Lesson"
+                      },
+                      {
+                        "var": "weekTitle",
+                        "label": "Week"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Quarterly reviews",
+                "tabs": [
+                  {
+                    "label": "Quarterly",
+                    "spec_iri": "urn:sempkm:model:ppv:view-quarterly-table",
+                    "sort": [
+                      "startDate"
+                    ],
+                    "limit": 4,
+                    "columns": [
+                      {
+                        "var": "accomplishments",
+                        "label": "Accomplishments"
+                      },
+                      {
+                        "var": "disappointments",
+                        "label": "Disappointments"
+                      }
+                    ],
+                    "layout": "text",
+                    "match": {
+                      "during": {
+                        "date": [
+                          "https://schema.org/startDate"
+                        ],
+                        "start": "https://schema.org/startDate",
+                        "end": "https://schema.org/endDate"
+                      }
+                    },
+                    "empty": "None yet."
+                  }
+                ]
+              },
+              {
+                "title": "Guiding principles",
+                "tabs": [
+                  {
+                    "label": "Principles",
+                    "spec_iri": "urn:sempkm:model:ppv:view-principles-table",
+                    "layout": "text",
+                    "empty": "Write down your values, purpose and guiding word.",
+                    "columns": [
+                      {
+                        "var": "guidingWord",
+                        "label": "Guiding word"
+                      },
+                      {
+                        "var": "foundationalStatement",
+                        "label": "Foundational statement"
+                      },
+                      {
+                        "var": "values",
+                        "label": "What I value most"
+                      },
+                      {
+                        "var": "purpose",
+                        "label": "Purpose"
+                      },
+                      {
+                        "var": "meaning",
+                        "label": "Why it matters"
+                      },
+                      {
+                        "var": "manifestation",
+                        "label": "How I will show it"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Pillars",
+                "tabs": [
+                  {
+                    "label": "Board",
+                    "spec_iri": "urn:sempkm:model:ppv:view-pillar-table",
+                    "layout": "board",
+                    "group_by": "groupTitle",
+                    "hide": {
+                      "status": [
+                        "Inactive"
+                      ]
+                    },
+                    "sort": [
+                      "status",
+                      "order"
+                    ],
+                    "columns": [
+                      {
+                        "var": "status",
+                        "as": "chip"
+                      }
+                    ]
+                  },
+                  {
+                    "label": "Table",
+                    "spec_iri": "urn:sempkm:model:ppv:view-pillar-table",
+                    "sort": [
+                      "groupTitle",
+                      "status"
+                    ],
+                    "title_label": "Pillar",
+                    "columns": [
+                      {
+                        "var": "groupTitle",
+                        "label": "Group"
+                      },
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "valueGoalTitles",
+                        "label": "Value goals"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Habits and routines",
+                "tabs": [
+                  {
+                    "label": "Habits",
+                    "spec_iri": "urn:sempkm:model:ppv:view-habit-table",
+                    "sort": [
+                      "sortOrder"
+                    ],
+                    "title_label": "Habit",
+                    "columns": [
+                      {
+                        "var": "timeOfDay",
+                        "label": "Time of day"
+                      },
+                      {
+                        "var": "frequency",
+                        "label": "Frequency"
+                      },
+                      {
+                        "var": "pillarTitles",
+                        "label": "Pillars"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Value goals",
+                "tabs": [
+                  {
+                    "label": "Active",
+                    "spec_iri": "urn:sempkm:model:ppv:view-valuegoal-table",
+                    "hide": {
+                      "status": [
+                        "Complete"
+                      ]
+                    },
+                    "sort": [
+                      "status",
+                      "priority"
+                    ],
+                    "title_label": "Value goal",
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "outcomeTitles",
+                        "label": "Outcome goals"
+                      },
+                      {
+                        "var": "pillarTitle",
+                        "label": "Pillars"
+                      },
+                      {
+                        "var": "groupTitles",
+                        "label": "Group"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Outcome goals",
+                "tabs": [
+                  {
+                    "label": "This year",
+                    "spec_iri": "urn:sempkm:model:ppv:view-goaloutcome-table",
+                    "sort": [
+                      "status",
+                      "targetDate"
+                    ],
+                    "title_label": "Outcome goal",
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "progress",
+                        "label": "Progress",
+                        "as": "progress"
+                      },
+                      {
+                        "var": "targetDate",
+                        "label": "Target",
+                        "as": "date"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      },
+                      {
+                        "var": "activeProjects",
+                        "label": "Active projects"
+                      },
+                      {
+                        "var": "vgTitle",
+                        "label": "Value goals"
+                      }
+                    ],
+                    "match": {
+                      "during": {
+                        "date": [
+                          "urn:sempkm:model:ppv:targetQuarter",
+                          "https://schema.org/startDate"
+                        ],
+                        "start": "https://schema.org/startDate",
+                        "end": "https://schema.org/endDate"
+                      }
+                    }
+                  },
+                  {
+                    "label": "Next year",
+                    "spec_iri": "urn:sempkm:model:ppv:view-goaloutcome-table",
+                    "sort": [
+                      "status",
+                      "targetDate"
+                    ],
+                    "title_label": "Outcome goal",
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "progress",
+                        "label": "Progress",
+                        "as": "progress"
+                      },
+                      {
+                        "var": "targetDate",
+                        "label": "Target",
+                        "as": "date"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      },
+                      {
+                        "var": "activeProjects",
+                        "label": "Active projects"
+                      },
+                      {
+                        "var": "vgTitle",
+                        "label": "Value goals"
+                      }
+                    ],
+                    "match": {
+                      "during": {
+                        "date": [
+                          "urn:sempkm:model:ppv:targetQuarter",
+                          "https://schema.org/startDate"
+                        ],
+                        "start": "https://schema.org/startDate",
+                        "end": "https://schema.org/endDate",
+                        "next": true
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "title": "Projects",
+                "tabs": [
+                  {
+                    "label": "This year",
+                    "spec_iri": "urn:sempkm:model:ppv:view-project-table",
+                    "sort": [
+                      "status",
+                      "priority"
+                    ],
+                    "title_label": "Project",
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "progress",
+                        "label": "Progress",
+                        "as": "progress"
+                      },
+                      {
+                        "var": "remaining",
+                        "label": "Actions left"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      },
+                      {
+                        "var": "reviewDate",
+                        "label": "Review",
+                        "as": "date"
+                      },
+                      {
+                        "var": "goalTitles",
+                        "label": "Outcome goals"
+                      }
+                    ],
+                    "match": {
+                      "during": {
+                        "date": [
+                          "urn:sempkm:model:ppv:targetQuarter",
+                          "https://schema.org/startDate"
+                        ],
+                        "start": "https://schema.org/startDate",
+                        "end": "https://schema.org/endDate"
+                      }
+                    }
+                  },
+                  {
+                    "label": "Not finished",
+                    "spec_iri": "urn:sempkm:model:ppv:view-project-table",
+                    "hide": {
+                      "status": [
+                        "Completed"
+                      ]
+                    },
+                    "sort": [
+                      "status",
+                      "priority",
+                      "reviewDate"
+                    ],
+                    "title_label": "Project",
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "progress",
+                        "label": "Progress",
+                        "as": "progress"
+                      },
+                      {
+                        "var": "remaining",
+                        "label": "Actions left"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      },
+                      {
+                        "var": "reviewDate",
+                        "label": "Review",
+                        "as": "date"
+                      },
+                      {
+                        "var": "goalTitles",
+                        "label": "Outcome goals"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "orders": {
+              "status": [
+                "Active",
+                "Underway",
+                "Next Up",
+                "On Hold",
+                "Waiting",
+                "Off Track",
+                "Paused",
+                "Future",
+                "Future 1",
+                "Future 2",
+                "Future 3",
+                "Someday/Maybe",
+                "Inactive",
+                "Complete",
+                "Completed"
+              ],
+              "priority": [
+                "Immediate",
+                "Quick",
+                "Scheduled",
+                "1st Priority",
+                "2nd Priority",
+                "3rd Priority",
+                "4th Priority",
+                "5th Priority",
+                "Errand",
+                "Remember"
+              ],
+              "groupTitle": [
+                "Growth",
+                "Home & Social",
+                "Business",
+                "Upskill"
+              ]
+            },
+            "tones": {
+              "Active": "success",
+              "Underway": "success",
+              "Next Up": "info",
+              "Waiting": "warning",
+              "Off Track": "warning",
+              "On Hold": "warning"
+            }
+          }
+        }
+      ]
     }
   ]
 }

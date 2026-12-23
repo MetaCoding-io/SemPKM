@@ -1,0 +1,12 @@
+{% for row in periods %}
+<div class="periods-row">
+    <span class="periods-label">{{ row.label }}</span>
+    {% for which, p in (('This', row.current), ('Next', row.next)) %}
+    {% if p.iri %}
+    <button type="button" class="btn btn-sm" data-action="open-tab" data-iri="{{ p.iri }}" data-label="{{ p.title }}">{{ p.title }}</button>
+    {% elif can_edit %}
+    <button type="button" class="btn btn-sm periods-new" data-period-create="{{ p | tojson | forceescape }}">Start {{ p.title }}</button>
+    {% endif %}
+    {% endfor %}
+</div>
+{% endfor %}

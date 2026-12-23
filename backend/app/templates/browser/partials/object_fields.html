@@ -1,0 +1,38 @@
+{% for group in config.groups %}
+{% set gi = loop.index0 %}
+<section class="ofields-group">
+    {% if group.title %}<h3 class="checkin-title">{{ group.title }}</h3>{% endif %}
+    {% if group.help %}<p class="sections-help">{{ group.help }}</p>{% endif %}
+    <div class="ofields-grid{{ ' is-single' if group.single }}">
+    {% for f in group.fields %}
+    {% set id = block_id ~ '-' ~ gi ~ '-' ~ loop.index0 %}
+    {% set kind = f.kind or 'text' %}
+    {% set stored = values.get(f.property, []) if f.property else [] %}
+    {% if kind == 'checks' %}
+    <fieldset class="ofields-checks"><legend>{{ f.label }}</legend>
+        {% for option in f.options %}
+        <label><input type="checkbox" data-field-check="{{ f.property }}" value="{{ option }}"{{ ' checked' if option in stored }}{{ ' disabled' if not can_edit }}> <span>{{ option }}</span></label>
+        {% endfor %}
+    </fieldset>
+    {% elif kind == 'rating' %}
+    <fieldset class="ofields-rating"><legend>{{ f.label }}</legend>
+        {% for n in range(1, (f.max or 5) + 1) %}
+        <label><input type="radio" name="{{ id }}" data-field-rating="{{ f.property }}" value="{{ n }}"{{ ' checked' if n | string in stored }}{{ ' disabled' if not can_edit }}> {{ n }}</label>
+        {% endfor %}
+    </fieldset>
+    {% else %}
+    {% set answer = answers.get(f.question, {}) if f.question else {} %}
+    {% set text = answer.get('text', '') if f.question else (stored[0] if stored else '') %}
+    <div class="ofields-text">
+        <label for="{{ id }}">{{ f.question or f.label }}</label>
+        <textarea id="{{ id }}" rows="{{ 1 if kind == 'line' else 3 }}"{{ ' disabled' if not can_edit }}
+                  {% if f.question %}data-field-question="{{ f.question }}" data-answer-iri="{{ answer.get('iri', '') }}"{% else %}data-field-text="{{ f.property }}"{% endif %}
+                  placeholder="{{ f.help or '' }}">
+{{ text }}</textarea>
+    </div>
+    {% endif %}
+    {% endfor %}
+    </div>
+</section>
+{% endfor %}
+<p class="quick-entry-note" data-fields-status aria-live="polite"></p>
