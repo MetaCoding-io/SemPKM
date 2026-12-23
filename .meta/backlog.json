@@ -1660,7 +1660,7 @@
     },
     {
       "id": "object-page-slow-after-refresh",
-      "priority": "P3",
+      "priority": "P1",
       "status": "open",
       "source": "PPV testing",
       "ref": "backend/app/dashboard/object_pages.py · admin refresh-artifacts",
@@ -1669,8 +1669,8 @@
       "lane": "views-graph",
       "branch": null,
       "title": "Server stalls for 2-8 seconds after writes, so object pages stay on Loading",
-      "note": "Seen twice on agent/ppv-daily within seconds of an admin model Refresh (once while tests were also running); a third try with request tracing did not reproduce it. When idle, pages load in 0.3-0.8 s. During one refresh, GET /api/dashboard stayed fast, so the whole app was not blocked. Update 2026-12-23: reproducible with e2e/tests/87-ppv-zones/reviews.spec.ts on agent/ppv-daily. Right after creating or patching objects with the workspace open, commands take 1.4-4 s and opening an object takes 5-8 s; the same page opens in 0.8 s when the server is idle. A plain API client patching a small object did not trigger it, so work started by the open workspace is a suspect. Cause still unknown.",
-      "next_action": "Profile the API process while running that spec (DEBUG=pw:api shows the slow steps), and check what the workspace and the event stream start after each command"
+      "note": "Seen twice on agent/ppv-daily within seconds of an admin model Refresh (once while tests were also running); a third try with request tracing did not reproduce it. When idle, pages load in 0.3-0.8 s. During one refresh, GET /api/dashboard stayed fast, so the whole app was not blocked. Update 2026-12-23: reproducible with e2e/tests/87-ppv-zones/reviews.spec.ts on agent/ppv-daily. Right after creating or patching objects with the workspace open, commands take 1.4-4 s and opening an object takes 5-8 s; the same page opens in 0.8 s when the server is idle. A plain API client patching a small object did not trigger it, so work started by the open workspace is a suspect. Cause still unknown. Likely cause: Measured 2026-12-23 on the test copy: every save starts a full validation of all data (backend/app/validation/queue.py, then pyshacl.validate through asyncio.to_thread in backend/app/services/validation.py). Run on its own it takes 12.6 s of pure CPU for only 2,069 data triples and 3,051 shape triples. After one small save, a trivial health check slows from 0.03 s to as much as 0.66 s, from about 0.9 to 12.2 s after the save, which matches the validation run. Python threads share one interpreter lock, so this slows every request, and a page makes many. Not yet proven by switching validation off and repeating the test.",
+      "next_action": "Switch validation off and rerun reviews.spec.ts to prove the cause, then run validation in a separate process and profile which shapes make it slow"
     },
     {
       "id": "inference-drops-text-values",
