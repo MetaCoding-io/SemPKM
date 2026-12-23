@@ -26,6 +26,8 @@
     </section>
     {% endfor %}
 </div>
+{% elif tab.layout == 'stats' %}
+{% for row in rows %}<dl class="sections-stats">{% for col in columns if row.get(col.var) %}<div><dt>{{ col.label or col.var }}</dt><dd>{{ value(row, col) }}</dd></div>{% endfor %}</dl>{% endfor %}
 {% elif tab.layout == 'text' %}
 {% for row in rows %}
 <article class="sections-text">

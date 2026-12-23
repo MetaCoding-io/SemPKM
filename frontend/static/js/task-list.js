@@ -20,7 +20,8 @@
     if (root.dataset.taskReady) return;
     root.dataset.taskReady = '1';
     var config = JSON.parse(root.dataset.taskConfig);
-    var tab = 'today';
+    var home = config.default_tab || 'today';
+    var tab = home;
     var loadSeq = 0;
     var saving = 0;
 
@@ -37,7 +38,7 @@
 
     function load() {
       var seq = ++loadSeq;
-      return window.apiFetch(root.dataset.taskUrl + '?date=' + today(), { silent: true })
+      return window.apiFetch(root.dataset.taskUrl + (root.dataset.taskUrl.indexOf('?') < 0 ? '?' : '&') + 'date=' + today(), { silent: true })
         .then(function (r) { return r.text(); })
         .then(function (html) {
           if (seq !== loadSeq) return;
@@ -75,7 +76,12 @@
     }
 
     // Reload once the last save in a burst lands, so quick ticks do not undo each other on screen.
-    function settle() { if (!saving) load(); }
+    // Other blocks showing the same items (e.g. a project's progress) listen for the event.
+    function settle() {
+      if (saving) return;
+      load();
+      document.dispatchEvent(new CustomEvent('sempkm:items-changed', { detail: { source: root } }));
+    }
 
     function patch(row, properties) {
       send({ command: 'object.patch', params: { iri: row.dataset.taskRow, properties: properties } }).then(settle);
@@ -115,12 +121,13 @@
       var props = {};
       props[TITLE] = title;
       props[config.done_property] = false;
-      props[config.date_property] = today();
+      if (config.add_date !== false) props[config.date_property] = today();
+      if (config.link_property && root.dataset.taskLink) props[config.link_property] = root.dataset.taskLink;
       if (config.status_property) props[config.status_property] = config.active_status || 'Active';
       input.value = '';
       send({ command: 'object.create', params: { type: config.item_class, properties: props } }).then(function (ok) {
         if (!ok && draft() && !draft().value) draft().value = title;
-        else if (ok) tab = 'today';
+        else if (ok) tab = home;
         settle();
       });
     });
@@ -132,10 +139,16 @@
 
     // Catch up after midnight, or after edits made in another tab.
     function onVisible() {
-      if (!root.isConnected) { document.removeEventListener('visibilitychange', onVisible); return; }
+      if (!root.isConnected) {
+        document.removeEventListener('visibilitychange', onVisible);
+        document.removeEventListener('sempkm:items-changed', onChanged);
+        return;
+      }
       if (!document.hidden && !saving) load();
     }
+    function onChanged(e) { if (e.detail.source !== root) onVisible(); }
     document.addEventListener('visibilitychange', onVisible);
+    document.addEventListener('sempkm:items-changed', onChanged);
     load();
   }
 

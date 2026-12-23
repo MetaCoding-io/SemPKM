@@ -17,9 +17,10 @@ from __future__ import annotations
 
 from typing import Any
 
-LAYOUTS = {"table", "board", "text"}
+LAYOUTS = {"table", "board", "text", "stats"}
 COLUMN_KINDS = {"text", "chip", "progress", "date"}
 MAX_ROWS = 500
+MAX_RELATED_SCAN = 10_000
 
 
 def validate_sections_config(config: dict[str, Any]) -> None:
@@ -89,19 +90,24 @@ def group_rows(
 
 
 async def load_tab(
-    view_spec_service: Any, config: dict[str, Any], tab: dict[str, Any], user_id: Any = None
+    view_spec_service: Any, config: dict[str, Any], tab: dict[str, Any], user_id: Any = None,
+    subjects: set[str] | None = None,
 ) -> dict[str, Any]:
-    """Run a list tab's ViewSpec and return ``{"rows", "groups", "columns"}``."""
+    """Run a list tab's ViewSpec and return ``{"rows", "groups", "columns"}``.
+
+    *subjects* limits the rows to those object IRIs.
+    """
     spec = await view_spec_service.get_view_spec_by_iri(tab["spec_iri"], user_id=user_id)
     if spec is None:
         raise LookupError(f"View not found: {tab['spec_iri']}")
-    result = await view_spec_service.execute_table_query(spec, page_size=MAX_ROWS)
+    result = await view_spec_service.execute_table_query(spec, page_size=MAX_ROWS if subjects is None else MAX_RELATED_SCAN)
     orders = config.get("orders", {})
-    rows = arrange_rows(result["rows"], tab, orders)
+    found = [r for r in result["rows"] if subjects is None or r["s"] in subjects]
+    rows = arrange_rows(found, tab, orders)
     known = set(spec.columns)
     return {
         "rows": rows,
         "groups": group_rows(rows, tab, orders) if tab.get("layout") == "board" else [],
         "columns": [c for c in tab.get("columns", []) if c["var"] in known],
-        "truncated": result["total"] > MAX_ROWS,
+        "truncated": result["total"] > (MAX_ROWS if subjects is None else MAX_RELATED_SCAN),
     }

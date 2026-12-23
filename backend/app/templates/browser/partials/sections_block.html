@@ -1,9 +1,9 @@
 {# Collapsible sections; sections.js loads a tab the first time it is shown. #}
-<div class="dashboard-block sections-block" data-sections-block data-sections-url="{{ url }}">
+<div class="dashboard-block sections-block" data-sections-block data-sections-url="{{ url }}" data-sections-query="{{ url_query | default('') }}">
     {% for section in config.sections %}
     {% set si = loop.index0 %}
     {% if section.group %}<h3 class="sections-group">{{ section.group }}</h3>{% endif %}
-    <details class="sections-section" data-section="{{ si }}" data-section-key="{{ section.title }}"{% if section.open %} open{% endif %}>
+    <details class="sections-section{{ ' sections-bare' if section.bare }}" data-section="{{ si }}" data-section-key="{{ section.title }}"{% if section.open or section.bare %} open{% endif %}>
         <summary><span class="sections-title">{{ section.title }}</span></summary>
         <div class="sections-body">
             {% if section.help %}<p class="sections-help">{{ section.help }}</p>{% endif %}

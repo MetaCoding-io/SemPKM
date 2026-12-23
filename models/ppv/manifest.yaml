@@ -13,6 +13,7 @@ entrypoints:
   seed: "seed/ppv.jsonld"
   rules: "rules/ppv.ttl"
   dashboards: "dashboards/ppv.json"
+  object_dashboards: "dashboards/ppv-objects.json"
   workflows: "workflows/ppv.json"
   docs: "README.md"
 entailment_defaults:

@@ -10183,3 +10183,13 @@ button.lens-crumb:hover {
 .sections-text dt { margin-top: 10px; color: var(--color-text-muted); font-size: 0.92em; }
 .sections-text dd { margin: 2px 0 0; color: var(--color-text); line-height: 1.55; white-space: pre-line; }
 .sections-embed { height: 520px; overflow: auto; }
+
+/* ── Object Dashboards ─────────────────────────────────────────────── */
+.object-dashboard { margin: 4px 24px 20px; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.object-dashboard .dashboard-block { height: auto; }
+.object-dashboard > .dashboard-block + .dashboard-block, .object-dashboard > script + .dashboard-block { border-top: 1px solid var(--color-border-subtle); }
+.sections-bare > summary { display: none; }
+.sections-bare > .sections-body { padding: 10px 16px; }
+.sections-stats { display: flex; flex-wrap: wrap; gap: 14px 30px; margin: 0; }
+.sections-stats dt { color: var(--color-text-muted); font-size: 0.82em; }
+.sections-stats dd { margin: 3px 0 0; color: var(--color-text); font-size: 0.95em; }

@@ -70,6 +70,8 @@ from ._wikilinks import (
     wrap_first_unlinked_mention,
 )
 from .daily_notes import adjacent_date, extract_daily_note_date, parse_daily_date
+from app.dashboard.object_pages import find_object_page
+
 from ._bp_inline import detect_bp_container_type, load_bp_inline_context
 from .quickwins import _humanize_type_label, _pick_default_note_type
 
@@ -1152,6 +1154,10 @@ async def get_object(
         except Exception:
             logger.warning("Failed to load compatible object views for %s", decoded_iri, exc_info=True)
 
+    object_page = None
+    if not embed:
+        object_page = await find_object_page(request.app.state.model_service, type_iris)
+
     bp_inline = None
     bp_container_type = None if embed else detect_bp_container_type(type_iris)
     if bp_container_type:
@@ -1195,6 +1201,8 @@ async def get_object(
         "daily_prev_date": daily_prev_date,
         "daily_next_date": daily_next_date,
         "bp_inline": bp_inline,
+        "object_page": object_page,
+        "user": user,
         **form_parts,
     }
 

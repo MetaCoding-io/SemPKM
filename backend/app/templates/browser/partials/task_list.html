@@ -8,10 +8,11 @@
         {% endfor %}
     </div>
 </div>
-{% if can_edit %}
+{% if can_edit and config.get('allow_add', true) %}
+{% set add_label = config.add_label or 'Add something for today' %}
 <form class="tasklist-add" data-task-add>
     <input type="text" name="title" autocomplete="off" maxlength="500" required
-           placeholder="Add something for today" aria-label="Add something for today">
+           placeholder="{{ add_label }}" aria-label="{{ add_label }}">
     <button type="submit" class="btn btn-sm">Add</button>
 </form>
 {% endif %}

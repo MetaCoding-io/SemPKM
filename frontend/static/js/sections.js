@@ -29,7 +29,7 @@
       var seq = String(Number(section.dataset.seq || 0) + 1);
       section.dataset.seq = seq;
       section.dataset.loaded = '1';
-      window.apiFetch(root.dataset.sectionsUrl + '/' + section.dataset.section + '/' + tab, { silent: true })
+      window.apiFetch(root.dataset.sectionsUrl + '/' + section.dataset.section + '/' + tab + root.dataset.sectionsQuery, { silent: true })
         .then(function (r) { return r.text(); })
         .then(function (html) {
           if (section.dataset.seq !== seq) return;
@@ -87,6 +87,7 @@
     function refresh() {
       if (!root.isConnected) {
         document.removeEventListener('objectSaved', refresh);
+        document.removeEventListener('sempkm:items-changed', refresh);
         document.removeEventListener('visibilitychange', onVisible);
         return;
       }
@@ -98,6 +99,7 @@
     }
     function onVisible() { if (!document.hidden) refresh(); }
     document.addEventListener('objectSaved', refresh);
+    document.addEventListener('sempkm:items-changed', refresh);
     document.addEventListener('visibilitychange', onVisible);
 
     // Grow the dashboard cell with the content instead of scrolling inside it.

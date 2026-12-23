@@ -39,8 +39,13 @@ def validate_tasklist_config(config: dict[str, Any]) -> None:
         raise ValueError("task-list config key 'priority_order' must be a list")
 
 
-async def load_tasks(client: Any, config: dict[str, Any], today: date) -> list[dict[str, Any]]:
-    """Return the tabs, each ``{"key", "label", "items", "empty"}``, for *today*."""
+async def load_tasks(
+    client: Any, config: dict[str, Any], today: date, subjects: set[str] | None = None
+) -> list[dict[str, Any]]:
+    """Return the tabs, each ``{"key", "label", "items", "empty"}``, for *today*.
+
+    *subjects* limits the list to those item IRIs.
+    """
     validate_tasklist_config(config)
     optional = [f"OPTIONAL {{ ?item <{DCTERMS_TITLE}> ?title }}"]
     for var, key in (
@@ -71,6 +76,8 @@ async def load_tasks(client: Any, config: dict[str, Any], today: date) -> list[d
     iso_today = today.isoformat()
     tasks: dict[str, dict[str, Any]] = {}
     for row in rows:
+        if subjects is not None and row["item"] not in subjects:
+            continue
         do_date = row.get("rawDate", "")[:10]
         done = row.get("done") == "true"
         tasks.setdefault(row["item"], {

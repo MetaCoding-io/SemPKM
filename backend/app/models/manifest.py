@@ -221,6 +221,7 @@ class ManifestEntrypoints(BaseModel):
     seed: str | None = "seed/{modelId}.jsonld"
     rules: str | None = None
     dashboards: str | None = None
+    object_dashboards: str | None = None   # Pages shown when an object of a type is opened
     workflows: str | None = None
     templates: str | None = None
     personas: str | None = None
@@ -302,6 +303,8 @@ class ManifestSchema(BaseModel):
             ep.rules = ep.rules.replace("{modelId}", self.modelId)
         if ep.dashboards is not None:
             ep.dashboards = ep.dashboards.replace("{modelId}", self.modelId)
+        if ep.object_dashboards is not None:
+            ep.object_dashboards = ep.object_dashboards.replace("{modelId}", self.modelId)
         if ep.workflows is not None:
             ep.workflows = ep.workflows.replace("{modelId}", self.modelId)
         if ep.templates is not None:

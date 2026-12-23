@@ -37,6 +37,7 @@ from app.obsidian.router import router as obsidian_router
 from app.notion.router import router as notion_router
 from app.rdf_import.router import router as rdf_import_router
 from app.views.router import router as views_router
+from app.dashboard.object_pages import router as object_pages_router
 from app.dashboard.router import browser_router as dashboard_browser_router, api_router as dashboard_api_router
 from app.workflow.router import browser_router as workflow_browser_router, api_router as workflow_api_router
 from app.task_templates.router import api_router as templates_api_router, browser_router as templates_browser_router
@@ -966,6 +967,7 @@ app.include_router(admin_router)
 app.include_router(timing_router)
 app.include_router(views_router)
 app.include_router(dashboard_browser_router)
+app.include_router(object_pages_router)
 app.include_router(dashboard_api_router)
 app.include_router(workflow_browser_router)
 app.include_router(workflow_api_router)

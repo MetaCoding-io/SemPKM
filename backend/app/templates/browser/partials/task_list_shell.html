@@ -1,6 +1,6 @@
 {# Task list shell: task-list.js fills it for the viewer's local date. #}
 <div class="dashboard-block dashboard-block-task-list" data-task-list
-     data-task-url="{{ url }}" data-task-config="{{ config | tojson | forceescape }}">
+     data-task-url="{{ url }}" data-task-link="{{ link_iri | default('') }}" data-task-config="{{ config | tojson | forceescape }}">
     <div class="dashboard-block-loading">Loading...</div>
 </div>
 <script>

@@ -1,0 +1,1011 @@
+{
+  "object_dashboards": [
+    {
+      "target_class": "urn:sempkm:model:ppv:Project",
+      "blocks": [
+        {
+          "type": "sections",
+          "config": {
+            "sections": [
+              {
+                "title": "Overview",
+                "bare": true,
+                "tabs": [
+                  {
+                    "label": "Overview",
+                    "spec_iri": "urn:sempkm:model:ppv:view-project-table",
+                    "layout": "stats",
+                    "match": {
+                      "self": true
+                    },
+                    "columns": [
+                      {
+                        "var": "progress",
+                        "label": "Progress",
+                        "as": "progress"
+                      },
+                      {
+                        "var": "remaining",
+                        "label": "Actions left"
+                      },
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      },
+                      {
+                        "var": "startDate",
+                        "label": "Started",
+                        "as": "date"
+                      },
+                      {
+                        "var": "dueDate",
+                        "label": "Due",
+                        "as": "date"
+                      },
+                      {
+                        "var": "reviewDate",
+                        "label": "Review",
+                        "as": "date"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "orders": {
+              "status": [
+                "Active",
+                "Underway",
+                "Next Up",
+                "On Hold",
+                "Waiting",
+                "Off Track",
+                "Paused",
+                "Future",
+                "Future 1",
+                "Future 2",
+                "Future 3",
+                "Someday/Maybe",
+                "Inactive",
+                "Complete",
+                "Completed"
+              ],
+              "priority": [
+                "Immediate",
+                "Quick",
+                "Scheduled",
+                "1st Priority",
+                "2nd Priority",
+                "3rd Priority",
+                "4th Priority",
+                "5th Priority",
+                "Errand",
+                "Remember"
+              ],
+              "groupTitle": [
+                "Growth",
+                "Home & Social",
+                "Business",
+                "Upskill"
+              ]
+            },
+            "tones": {
+              "Active": "success",
+              "Underway": "success",
+              "Next Up": "info",
+              "Waiting": "warning",
+              "Off Track": "warning",
+              "On Hold": "warning"
+            }
+          }
+        },
+        {
+          "type": "task-list",
+          "config": {
+            "title": "Actions",
+            "item_class": "urn:sempkm:model:ppv:ActionItem",
+            "done_property": "urn:sempkm:model:ppv:done",
+            "date_property": "urn:sempkm:model:ppv:doDate",
+            "completed_property": "urn:sempkm:model:ppv:completionDate",
+            "status_property": "urn:sempkm:model:ppv:status",
+            "active_status": "Active",
+            "waiting_status": "Waiting",
+            "priority_property": "urn:sempkm:model:ppv:priority",
+            "priority_order": [
+              "Immediate",
+              "Quick",
+              "Scheduled",
+              "1st Priority",
+              "2nd Priority",
+              "3rd Priority",
+              "4th Priority",
+              "5th Priority",
+              "Errand",
+              "Remember"
+            ],
+            "match": {
+              "in": [
+                "urn:sempkm:model:ppv:project"
+              ]
+            },
+            "default_tab": "open",
+            "link_property": "urn:sempkm:model:ppv:project",
+            "add_date": false,
+            "add_label": "Add an action to this project"
+          }
+        },
+        {
+          "type": "sections",
+          "config": {
+            "sections": [
+              {
+                "title": "Outcome goals",
+                "open": true,
+                "tabs": [
+                  {
+                    "label": "Outcome goals",
+                    "spec_iri": "urn:sempkm:model:ppv:view-goaloutcome-table",
+                    "match": {
+                      "out": [
+                        "urn:sempkm:model:ppv:goalOutcome"
+                      ]
+                    },
+                    "title_label": "Outcome goal",
+                    "sort": [
+                      "status"
+                    ],
+                    "empty": "No outcome goals linked yet.",
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "progress",
+                        "label": "Progress",
+                        "as": "progress"
+                      },
+                      {
+                        "var": "targetDate",
+                        "label": "Target",
+                        "as": "date"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      },
+                      {
+                        "var": "activeProjects",
+                        "label": "Active projects"
+                      },
+                      {
+                        "var": "vgTitle",
+                        "label": "Value goals"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "orders": {
+              "status": [
+                "Active",
+                "Underway",
+                "Next Up",
+                "On Hold",
+                "Waiting",
+                "Off Track",
+                "Paused",
+                "Future",
+                "Future 1",
+                "Future 2",
+                "Future 3",
+                "Someday/Maybe",
+                "Inactive",
+                "Complete",
+                "Completed"
+              ],
+              "priority": [
+                "Immediate",
+                "Quick",
+                "Scheduled",
+                "1st Priority",
+                "2nd Priority",
+                "3rd Priority",
+                "4th Priority",
+                "5th Priority",
+                "Errand",
+                "Remember"
+              ],
+              "groupTitle": [
+                "Growth",
+                "Home & Social",
+                "Business",
+                "Upskill"
+              ]
+            },
+            "tones": {
+              "Active": "success",
+              "Underway": "success",
+              "Next Up": "info",
+              "Waiting": "warning",
+              "Off Track": "warning",
+              "On Hold": "warning"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "target_class": "urn:sempkm:model:ppv:GoalOutcome",
+      "blocks": [
+        {
+          "type": "sections",
+          "config": {
+            "sections": [
+              {
+                "title": "Overview",
+                "bare": true,
+                "tabs": [
+                  {
+                    "label": "Overview",
+                    "spec_iri": "urn:sempkm:model:ppv:view-goaloutcome-table",
+                    "layout": "stats",
+                    "match": {
+                      "self": true
+                    },
+                    "columns": [
+                      {
+                        "var": "progress",
+                        "label": "Progress",
+                        "as": "progress"
+                      },
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "targetDate",
+                        "label": "Target",
+                        "as": "date"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      },
+                      {
+                        "var": "activeProjects",
+                        "label": "Active projects"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Projects",
+                "open": true,
+                "tabs": [
+                  {
+                    "label": "Projects",
+                    "spec_iri": "urn:sempkm:model:ppv:view-project-table",
+                    "match": {
+                      "in": [
+                        "urn:sempkm:model:ppv:goalOutcome"
+                      ]
+                    },
+                    "title_label": "Project",
+                    "sort": [
+                      "status",
+                      "priority"
+                    ],
+                    "empty": "No projects linked yet.",
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "progress",
+                        "label": "Progress",
+                        "as": "progress"
+                      },
+                      {
+                        "var": "remaining",
+                        "label": "Actions left"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "orders": {
+              "status": [
+                "Active",
+                "Underway",
+                "Next Up",
+                "On Hold",
+                "Waiting",
+                "Off Track",
+                "Paused",
+                "Future",
+                "Future 1",
+                "Future 2",
+                "Future 3",
+                "Someday/Maybe",
+                "Inactive",
+                "Complete",
+                "Completed"
+              ],
+              "priority": [
+                "Immediate",
+                "Quick",
+                "Scheduled",
+                "1st Priority",
+                "2nd Priority",
+                "3rd Priority",
+                "4th Priority",
+                "5th Priority",
+                "Errand",
+                "Remember"
+              ],
+              "groupTitle": [
+                "Growth",
+                "Home & Social",
+                "Business",
+                "Upskill"
+              ]
+            },
+            "tones": {
+              "Active": "success",
+              "Underway": "success",
+              "Next Up": "info",
+              "Waiting": "warning",
+              "Off Track": "warning",
+              "On Hold": "warning"
+            }
+          }
+        },
+        {
+          "type": "task-list",
+          "config": {
+            "title": "Actions",
+            "item_class": "urn:sempkm:model:ppv:ActionItem",
+            "done_property": "urn:sempkm:model:ppv:done",
+            "date_property": "urn:sempkm:model:ppv:doDate",
+            "completed_property": "urn:sempkm:model:ppv:completionDate",
+            "status_property": "urn:sempkm:model:ppv:status",
+            "active_status": "Active",
+            "waiting_status": "Waiting",
+            "priority_property": "urn:sempkm:model:ppv:priority",
+            "priority_order": [
+              "Immediate",
+              "Quick",
+              "Scheduled",
+              "1st Priority",
+              "2nd Priority",
+              "3rd Priority",
+              "4th Priority",
+              "5th Priority",
+              "Errand",
+              "Remember"
+            ],
+            "parent_property": "urn:sempkm:model:ppv:project",
+            "match": {
+              "in": [
+                "urn:sempkm:model:ppv:project",
+                "urn:sempkm:model:ppv:goalOutcome"
+              ]
+            },
+            "default_tab": "open",
+            "allow_add": false
+          }
+        },
+        {
+          "type": "sections",
+          "config": {
+            "sections": [
+              {
+                "title": "Value goals",
+                "open": true,
+                "tabs": [
+                  {
+                    "label": "Value goals",
+                    "spec_iri": "urn:sempkm:model:ppv:view-valuegoal-table",
+                    "match": {
+                      "out": [
+                        "urn:sempkm:model:ppv:valueGoal"
+                      ]
+                    },
+                    "title_label": "Value goal",
+                    "sort": [
+                      "status"
+                    ],
+                    "empty": "No value goals linked yet.",
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "pillarTitle",
+                        "label": "Pillars"
+                      },
+                      {
+                        "var": "groupTitles",
+                        "label": "Group"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "orders": {
+              "status": [
+                "Active",
+                "Underway",
+                "Next Up",
+                "On Hold",
+                "Waiting",
+                "Off Track",
+                "Paused",
+                "Future",
+                "Future 1",
+                "Future 2",
+                "Future 3",
+                "Someday/Maybe",
+                "Inactive",
+                "Complete",
+                "Completed"
+              ],
+              "priority": [
+                "Immediate",
+                "Quick",
+                "Scheduled",
+                "1st Priority",
+                "2nd Priority",
+                "3rd Priority",
+                "4th Priority",
+                "5th Priority",
+                "Errand",
+                "Remember"
+              ],
+              "groupTitle": [
+                "Growth",
+                "Home & Social",
+                "Business",
+                "Upskill"
+              ]
+            },
+            "tones": {
+              "Active": "success",
+              "Underway": "success",
+              "Next Up": "info",
+              "Waiting": "warning",
+              "Off Track": "warning",
+              "On Hold": "warning"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "target_class": "urn:sempkm:model:ppv:ValueGoal",
+      "blocks": [
+        {
+          "type": "sections",
+          "config": {
+            "sections": [
+              {
+                "title": "Overview",
+                "bare": true,
+                "tabs": [
+                  {
+                    "label": "Overview",
+                    "spec_iri": "urn:sempkm:model:ppv:view-valuegoal-table",
+                    "layout": "stats",
+                    "match": {
+                      "self": true
+                    },
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "pillarTitle",
+                        "label": "Pillars"
+                      },
+                      {
+                        "var": "groupTitles",
+                        "label": "Group"
+                      },
+                      {
+                        "var": "targetDate",
+                        "label": "Target",
+                        "as": "date"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Outcome goals",
+                "open": true,
+                "tabs": [
+                  {
+                    "label": "Outcome goals",
+                    "spec_iri": "urn:sempkm:model:ppv:view-goaloutcome-table",
+                    "match": {
+                      "in": [
+                        "urn:sempkm:model:ppv:valueGoal"
+                      ]
+                    },
+                    "title_label": "Outcome goal",
+                    "sort": [
+                      "status",
+                      "targetDate"
+                    ],
+                    "empty": "No outcome goals linked yet.",
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "progress",
+                        "label": "Progress",
+                        "as": "progress"
+                      },
+                      {
+                        "var": "targetDate",
+                        "label": "Target",
+                        "as": "date"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      },
+                      {
+                        "var": "activeProjects",
+                        "label": "Active projects"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Projects",
+                "open": true,
+                "tabs": [
+                  {
+                    "label": "Projects",
+                    "spec_iri": "urn:sempkm:model:ppv:view-project-table",
+                    "match": {
+                      "in": [
+                        "urn:sempkm:model:ppv:goalOutcome",
+                        "urn:sempkm:model:ppv:valueGoal"
+                      ]
+                    },
+                    "title_label": "Project",
+                    "sort": [
+                      "status",
+                      "priority"
+                    ],
+                    "empty": "No projects linked yet.",
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "progress",
+                        "label": "Progress",
+                        "as": "progress"
+                      },
+                      {
+                        "var": "remaining",
+                        "label": "Actions left"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      },
+                      {
+                        "var": "goalTitles",
+                        "label": "Outcome goals"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "orders": {
+              "status": [
+                "Active",
+                "Underway",
+                "Next Up",
+                "On Hold",
+                "Waiting",
+                "Off Track",
+                "Paused",
+                "Future",
+                "Future 1",
+                "Future 2",
+                "Future 3",
+                "Someday/Maybe",
+                "Inactive",
+                "Complete",
+                "Completed"
+              ],
+              "priority": [
+                "Immediate",
+                "Quick",
+                "Scheduled",
+                "1st Priority",
+                "2nd Priority",
+                "3rd Priority",
+                "4th Priority",
+                "5th Priority",
+                "Errand",
+                "Remember"
+              ],
+              "groupTitle": [
+                "Growth",
+                "Home & Social",
+                "Business",
+                "Upskill"
+              ]
+            },
+            "tones": {
+              "Active": "success",
+              "Underway": "success",
+              "Next Up": "info",
+              "Waiting": "warning",
+              "Off Track": "warning",
+              "On Hold": "warning"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "target_class": "urn:sempkm:model:ppv:Pillar",
+      "blocks": [
+        {
+          "type": "sections",
+          "config": {
+            "sections": [
+              {
+                "title": "Overview",
+                "bare": true,
+                "tabs": [
+                  {
+                    "label": "Overview",
+                    "spec_iri": "urn:sempkm:model:ppv:view-pillar-table",
+                    "layout": "stats",
+                    "match": {
+                      "self": true
+                    },
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "groupTitle",
+                        "label": "Group"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Value goals",
+                "open": true,
+                "tabs": [
+                  {
+                    "label": "Value goals",
+                    "spec_iri": "urn:sempkm:model:ppv:view-valuegoal-table",
+                    "match": {
+                      "in": [
+                        "urn:sempkm:model:ppv:pillar"
+                      ]
+                    },
+                    "title_label": "Value goal",
+                    "sort": [
+                      "status",
+                      "priority"
+                    ],
+                    "empty": "No value goals linked yet.",
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "outcomeTitles",
+                        "label": "Outcome goals"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Outcome goals",
+                "open": true,
+                "tabs": [
+                  {
+                    "label": "Outcome goals",
+                    "spec_iri": "urn:sempkm:model:ppv:view-goaloutcome-table",
+                    "match": {
+                      "in": [
+                        "urn:sempkm:model:ppv:valueGoal",
+                        "urn:sempkm:model:ppv:pillar"
+                      ]
+                    },
+                    "title_label": "Outcome goal",
+                    "sort": [
+                      "status",
+                      "targetDate"
+                    ],
+                    "empty": "No outcome goals linked yet.",
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "progress",
+                        "label": "Progress",
+                        "as": "progress"
+                      },
+                      {
+                        "var": "targetDate",
+                        "label": "Target",
+                        "as": "date"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      },
+                      {
+                        "var": "activeProjects",
+                        "label": "Active projects"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Projects",
+                "open": true,
+                "tabs": [
+                  {
+                    "label": "Projects",
+                    "spec_iri": "urn:sempkm:model:ppv:view-project-table",
+                    "match": [
+                      {
+                        "in": [
+                          "urn:sempkm:model:ppv:goalOutcome",
+                          "urn:sempkm:model:ppv:valueGoal",
+                          "urn:sempkm:model:ppv:pillar"
+                        ]
+                      },
+                      {
+                        "in": [
+                          "urn:sempkm:model:ppv:pillar"
+                        ]
+                      }
+                    ],
+                    "title_label": "Project",
+                    "sort": [
+                      "status",
+                      "priority"
+                    ],
+                    "empty": "No projects linked yet.",
+                    "columns": [
+                      {
+                        "var": "status",
+                        "label": "Status",
+                        "as": "chip"
+                      },
+                      {
+                        "var": "priority",
+                        "label": "Priority"
+                      },
+                      {
+                        "var": "progress",
+                        "label": "Progress",
+                        "as": "progress"
+                      },
+                      {
+                        "var": "remaining",
+                        "label": "Actions left"
+                      },
+                      {
+                        "var": "quarterTitle",
+                        "label": "Quarter"
+                      },
+                      {
+                        "var": "goalTitles",
+                        "label": "Outcome goals"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "title": "Habits",
+                "open": true,
+                "tabs": [
+                  {
+                    "label": "Habits",
+                    "spec_iri": "urn:sempkm:model:ppv:view-habit-table",
+                    "match": {
+                      "in": [
+                        "urn:sempkm:model:ppv:pillar"
+                      ]
+                    },
+                    "title_label": "Habit",
+                    "sort": [
+                      "sortOrder"
+                    ],
+                    "empty": "No habits linked yet.",
+                    "columns": [
+                      {
+                        "var": "timeOfDay",
+                        "label": "Time of day"
+                      },
+                      {
+                        "var": "frequency",
+                        "label": "Frequency"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "orders": {
+              "status": [
+                "Active",
+                "Underway",
+                "Next Up",
+                "On Hold",
+                "Waiting",
+                "Off Track",
+                "Paused",
+                "Future",
+                "Future 1",
+                "Future 2",
+                "Future 3",
+                "Someday/Maybe",
+                "Inactive",
+                "Complete",
+                "Completed"
+              ],
+              "priority": [
+                "Immediate",
+                "Quick",
+                "Scheduled",
+                "1st Priority",
+                "2nd Priority",
+                "3rd Priority",
+                "4th Priority",
+                "5th Priority",
+                "Errand",
+                "Remember"
+              ],
+              "groupTitle": [
+                "Growth",
+                "Home & Social",
+                "Business",
+                "Upskill"
+              ]
+            },
+            "tones": {
+              "Active": "success",
+              "Underway": "success",
+              "Next Up": "info",
+              "Waiting": "warning",
+              "Off Track": "warning",
+              "On Hold": "warning"
+            }
+          }
+        },
+        {
+          "type": "task-list",
+          "config": {
+            "title": "Actions",
+            "item_class": "urn:sempkm:model:ppv:ActionItem",
+            "done_property": "urn:sempkm:model:ppv:done",
+            "date_property": "urn:sempkm:model:ppv:doDate",
+            "completed_property": "urn:sempkm:model:ppv:completionDate",
+            "status_property": "urn:sempkm:model:ppv:status",
+            "active_status": "Active",
+            "waiting_status": "Waiting",
+            "priority_property": "urn:sempkm:model:ppv:priority",
+            "priority_order": [
+              "Immediate",
+              "Quick",
+              "Scheduled",
+              "1st Priority",
+              "2nd Priority",
+              "3rd Priority",
+              "4th Priority",
+              "5th Priority",
+              "Errand",
+              "Remember"
+            ],
+            "parent_property": "urn:sempkm:model:ppv:project",
+            "match": [
+              {
+                "in": [
+                  "urn:sempkm:model:ppv:project",
+                  "urn:sempkm:model:ppv:goalOutcome",
+                  "urn:sempkm:model:ppv:valueGoal",
+                  "urn:sempkm:model:ppv:pillar"
+                ]
+              },
+              {
+                "in": [
+                  "urn:sempkm:model:ppv:project",
+                  "urn:sempkm:model:ppv:pillar"
+                ]
+              },
+              {
+                "in": [
+                  "urn:sempkm:model:ppv:pillar"
+                ]
+              }
+            ],
+            "default_tab": "open",
+            "allow_add": false
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -156,6 +156,7 @@
     {% endif %}
     <h1 class="object-page-title">{{ object_label }}</h1>
   </header>
+  {% set properties_html %}
   {# Property table: unified grid with user + inferred properties inline #}
   {% if any_prop %}
   <div class="properties-collapsible" id="read-props-{{ safe_id }}">
@@ -243,6 +244,10 @@
     </div>
   </div>
   {% endif %}
+  {% endset %}
+
+  {# With a model-provided dashboard: dashboard, note, then properties. #}
+  {% if object_page %}{% include "browser/partials/object_dashboard.html" %}{% else %}{{ properties_html }}{% endif %}
 
   {# Inline Business Planning visual renderer (for all 15 container types) #}
   {% if bp_inline %}
@@ -251,6 +256,8 @@
 
   {# Click-to-edit Markdown body region (read view + inline CodeMirror 6 editor) #}
   {{ render_body_region(safe_id, object_iri, body_text, body_predicate, mode, bp_inline, has_values) }}
+
+  {% if object_page %}{{ properties_html }}{% endif %}
 
   </div>
 </div>
