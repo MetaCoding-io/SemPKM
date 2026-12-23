@@ -269,6 +269,7 @@
           '</div>';
       case 'action-bar':
         return _getActionBarConfigHTML(config);
+      case 'task-list':
       case 'daily-checkin':
         return '<div class="block-config-fields">' +
           '<div class="form-field"><label>Settings (JSON)</label>' +
@@ -942,7 +943,7 @@
       }
 
       // daily-checkin settings are edited as JSON; never save over them with a typo
-      if (typeName === 'daily-checkin') {
+      if (typeName === 'daily-checkin' || typeName === 'task-list') {
         var ciEl = el.querySelector('[data-checkin-json]');
         if (ciEl) {
           try {

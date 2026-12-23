@@ -15,7 +15,7 @@ from app.dashboard.registry import BLOCK_REGISTRY, BlockTypeSpec, BlockRegistry
 
 
 class TestRegistration:
-    """All 13 built-in block types are registered correctly."""
+    """All 14 built-in block types are registered correctly."""
 
     EXPECTED_TYPES = {
         "view-embed",
@@ -31,6 +31,7 @@ class TestRegistration:
         "kpi-progress",
         "action-bar",
         "daily-checkin",
+        "task-list",
     }
 
     def test_all_builtin_types_registered(self):

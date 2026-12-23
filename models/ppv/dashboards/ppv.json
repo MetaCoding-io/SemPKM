@@ -71,14 +71,23 @@
         }
       },
       {
-        "type": "view-embed",
+        "type": "task-list",
         "x": 0,
         "y": 5,
         "w": 12,
         "h": 6,
         "config": {
-          "spec_iri": "urn:sempkm:model:ppv:view-action-table",
-          "renderer_type": "table"
+          "title": "Actions",
+          "item_class": "urn:sempkm:model:ppv:ActionItem",
+          "done_property": "urn:sempkm:model:ppv:done",
+          "date_property": "urn:sempkm:model:ppv:doDate",
+          "completed_property": "urn:sempkm:model:ppv:completionDate",
+          "status_property": "urn:sempkm:model:ppv:status",
+          "active_status": "Active",
+          "waiting_status": "Waiting",
+          "priority_property": "urn:sempkm:model:ppv:priority",
+          "priority_order": ["Immediate", "Quick", "Scheduled", "1st Priority", "2nd Priority", "3rd Priority", "4th Priority", "5th Priority", "Errand", "Remember"],
+          "parent_property": "urn:sempkm:model:ppv:project"
         }
       }
     ]

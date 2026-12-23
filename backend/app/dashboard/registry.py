@@ -159,6 +159,10 @@ class BlockRegistry:
             from app.dashboard.checkin import validate_checkin_config
 
             validate_checkin_config(config)
+        elif block_type == "task-list" and config:
+            from app.dashboard.tasklist import validate_tasklist_config
+
+            validate_tasklist_config(config)
 
     @staticmethod
     def _validate_form_group_config(config: dict[str, Any]) -> None:
@@ -248,7 +252,7 @@ class BlockRegistry:
 
 
 def _build_default_registry() -> BlockRegistry:
-    """Construct the default registry with all 13 built-in block types."""
+    """Construct the default registry with all 14 built-in block types."""
     registry = BlockRegistry()
 
     registry.register(BlockTypeSpec(
@@ -383,6 +387,28 @@ def _build_default_registry() -> BlockRegistry:
         config_schema={"buttons": list, "title": str, "align": str},
         default_w=12,
         default_h=1,
+    ))
+
+    registry.register(BlockTypeSpec(
+        type_name="task-list",
+        label="Task List",
+        icon="square-check-big",
+        category="data",
+        config_schema={
+            "title": str,
+            "item_class": str,
+            "done_property": str,
+            "date_property": str,
+            "completed_property": str,
+            "status_property": str,
+            "active_status": str,
+            "waiting_status": str,
+            "priority_property": str,
+            "priority_order": list,
+            "parent_property": str,
+        },
+        default_w=12,
+        default_h=6,
     ))
 
     registry.register(BlockTypeSpec(

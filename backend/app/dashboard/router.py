@@ -32,6 +32,7 @@ from app.auth.models import User
 from app.dashboard.service import DashboardService, DashboardData
 from app.config import settings
 from app.dashboard.checkin import load_checkin, validate_checkin_config
+from app.dashboard.tasklist import load_tasks, validate_tasklist_config
 from app.dashboard.models import VALID_LAYOUTS, VALID_BLOCK_TYPES
 from app.dashboard.registry import BLOCK_REGISTRY
 from app.dashboard.migration import migrate_layout_to_gridstack
@@ -353,6 +354,38 @@ async def render_dashboard(
     )
 
 
+@browser_router.get("/{dashboard_id}/block/{block_index}/tasks")
+async def render_task_list(
+    request: Request,
+    dashboard_id: uuid.UUID,
+    block_index: int,
+    day: date = Query(alias="date"),
+    user: User = Depends(get_current_user),
+):
+    """Render a task-list block for the viewer's local date."""
+    dashboard = await _get_dashboard_service(request).get(dashboard_id)
+    if not dashboard or not 0 <= block_index < len(dashboard.blocks):
+        raise HTTPException(status_code=404, detail="Block not found")
+    block = dashboard.blocks[block_index]
+    if block.get("type") != "task-list":
+        raise HTTPException(status_code=400, detail="Not a task-list block")
+    config = block.get("config", {})
+    try:
+        tabs = await load_tasks(request.app.state.triplestore_client, config, day)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return request.app.state.templates.TemplateResponse(
+        request,
+        "browser/partials/task_list.html",
+        {
+            "tabs": tabs,
+            "config": config,
+            "block_id": f"tasks-{dashboard_id}-{block_index}",
+            "can_edit": user.role in ("owner", "member"),
+        },
+    )
+
+
 @browser_router.get("/{dashboard_id}/block/{block_index}/checkin")
 async def render_checkin_day(
     request: Request,
@@ -621,6 +654,20 @@ async def render_block(
             f'<span class="kpi-progress-target">Target: {target_str}{unit_suffix}</span>'
             f'</div>'
             f'</div>'
+        )
+
+    elif block_type == "task-list":
+        try:
+            validate_tasklist_config(config)
+        except ValueError as exc:
+            return HTMLResponse(
+                '<div class="dashboard-block dashboard-block-error">'
+                f'{html_mod.escape(str(exc))}</div>'
+            )
+        return templates.TemplateResponse(
+            request,
+            "browser/partials/task_list_shell.html",
+            {"config": config, "url": f"/browser/dashboard/{did}/block/{block_index}/tasks"},
         )
 
     elif block_type == "daily-checkin":

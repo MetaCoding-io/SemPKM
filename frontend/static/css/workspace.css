@@ -10105,3 +10105,37 @@ button.lens-crumb:hover {
 .checkin-trend-bar:last-child { background: var(--color-accent); }
 .checkin-empty { padding: 8px 16px 18px; color: var(--color-text-muted); }
 @container (max-width: 760px) { .checkin-items { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); } .checkin-item { padding: 4px 8px; gap: 7px; font-size: 0.85em; } }
+
+/* ── Task List Block ───────────────────────────────────────────────── */
+.dashboard-block-task-list { height: 100%; overflow: auto; box-sizing: border-box; container-type: inline-size; }
+.tasklist-header { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; padding: 12px 16px 8px; }
+.tasklist-tabs { display: flex; flex-wrap: wrap; gap: 2px; }
+.tasklist-tab {
+    padding: 4px 9px; border: 0; border-radius: var(--radius-md); background: transparent;
+    color: var(--color-text-muted); font: inherit; font-size: 0.85em; cursor: pointer;
+}
+.tasklist-tab:hover { color: var(--color-text); }
+.tasklist-tab[aria-selected="true"] { background: var(--color-accent-subtle); color: var(--color-text); font-weight: 600; }
+.tasklist-tab span { opacity: 0.7; font-weight: 400; }
+.tasklist-add { display: flex; gap: 8px; margin: 0; padding: 2px 16px 10px; }
+.tasklist-add input {
+    flex: 1; min-width: 0; padding: 6px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-md);
+    background: transparent; color: var(--color-text); font: inherit; font-size: 0.9em;
+}
+.tasklist-row {
+    display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 2px 16px;
+    border-top: 1px solid var(--color-border-subtle); font-size: 0.9em;
+}
+.tasklist-row [data-task-done] { width: 17px; height: 17px; margin: 0; flex-shrink: 0; accent-color: var(--color-accent); cursor: pointer; }
+.tasklist-title, .tasklist-parent { padding: 4px 0; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.tasklist-title { flex: 1; min-width: 0; color: var(--color-text); overflow-wrap: anywhere; }
+.tasklist-title:hover, .tasklist-parent:hover { text-decoration: underline; }
+.tasklist-parent { max-width: 28%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-muted); font-size: 0.9em; }
+.tasklist-chip { flex-shrink: 0; padding: 1px 8px; border-radius: 999px; background: var(--color-surface-raised); border: 1px solid var(--color-border); color: var(--color-text-muted); font-size: 0.82em; }
+.tasklist-late { flex-shrink: 0; color: var(--color-error); font-size: 0.82em; font-weight: 600; }
+.tasklist-row [data-task-date] { flex-shrink: 0; width: 128px; padding: 2px 4px; border: 1px solid transparent; border-radius: var(--radius-md); background: transparent; color: var(--color-text-muted); font: inherit; font-size: 0.9em; }
+.tasklist-row [data-task-date]:hover, .tasklist-row [data-task-date]:focus { border-color: var(--color-border); }
+.tasklist-row.is-overdue [data-task-date] { color: var(--color-error); }
+.tasklist-row.is-done .tasklist-title { color: var(--color-text-muted); text-decoration: line-through; }
+.tasklist-empty { margin: 0; padding: 14px 16px; border-top: 1px solid var(--color-border-subtle); color: var(--color-text-muted); font-size: 0.9em; }
+@container (max-width: 640px) { .tasklist-parent, .tasklist-late { display: none; } }
