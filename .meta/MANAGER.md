@@ -45,7 +45,7 @@ _No active items._
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
-| 🟡 In Progress | `models/ppv/ · backend/app/dashboard/` | `backend-rdf` | **Rework PPV dashboards until SemPKM can replace the August Bradley Notion workspace** | Build the object dashboards for projects, goals and pillars. Before merging: update docs/guide and models/ppv/README.md, and add Playwright E2E specs |
+| 🟡 In Progress | `models/ppv/ · backend/app/dashboard/` | `backend-rdf` | **Rework PPV dashboards until SemPKM can replace the August Bradley Notion workspace** | Build Command Center. Before merging: update docs/guide and models/ppv/README.md, and add Playwright E2E specs |
 | ⚪ Open | `TOUR Pre-flight, Sec 1–33` | `docs-hygiene` | **Complete interactive walkthrough checks across TOUR.md (including Waves 3–18 features)** | Active next step: run interactive QA walkthrough in dedicated TOUR session & commit findings |
 
 ### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (2)
@@ -53,7 +53,7 @@ _No active items._
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
 | ⚪ Open | `docs/research/webassembly-opportunities.md` | `cloud-readiness` | **Review WebAssembly opportunities memo (Oxigraph-Wasm playground/Zero-Peek, Wasmtime app sandbox, Canvas/Import workers)** | Owner review of docs/research/webassembly-opportunities.md to decide which Phase 1-3 tracks to promote into implementation issues |
-| ⚪ Open | `backend/app/browser/_bp_inline.py · GH #95` | `views-graph` | **Move Business Planning object renderers out of core and into the business-planning model** | Depends on the generic object-page mechanism being built for PPV (ppv-notion-replacement). Then move the specs, queries and templates into models/business-planning/, delete the bp_inline special cases from core, and add a guard test that core contains no model-specific class IRIs for object rendering |
+| ⚪ Open | `backend/app/browser/_bp_inline.py · GH #95` | `views-graph` | **Move Business Planning object renderers out of core and into the business-planning model** | Unblocked once agent/ppv-daily merges: backend/app/dashboard/object_pages.py lets a model declare its object pages (object_dashboards manifest entrypoint). It supports task-list and sections blocks only, so the Business Planning grids also need a way for a model to supply its own template or web component. Then move the specs, queries and templates into models/business-planning/, delete the bp_inline special cases from core, and add a guard test |
 
 ### P3 — Next Scheduled Milestones & Strategic Bets (3)
 

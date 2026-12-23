@@ -1614,7 +1614,7 @@
       "branch": null,
       "title": "Move Business Planning object renderers out of core and into the business-planning model",
       "note": "Design flaw introduced by GH #95: the inline visuals for all 15 Business Planning frameworks are hard-coded in core. BP_CONTAINER_SPECS, the model's class IRIs and queries live in backend/app/browser/_bp_inline.py, the templates in backend/app/templates/browser/partials/bp_*_inline.html, and objects.py / object_read.html special-case bp_inline. Mental Models must own the renderers for their types; core should only provide a generic way to declare 'this type uses this renderer' and load it on the object page. The issue scope named core files and its acceptance criteria never required model ownership. Manifest components.renderers already registers view renderers, but nothing ties a renderer to opening an object of a given type.",
-      "next_action": "Depends on the generic object-page mechanism being built for PPV (ppv-notion-replacement). Then move the specs, queries and templates into models/business-planning/, delete the bp_inline special cases from core, and add a guard test that core contains no model-specific class IRIs for object rendering"
+      "next_action": "Unblocked once agent/ppv-daily merges: backend/app/dashboard/object_pages.py lets a model declare its object pages (object_dashboards manifest entrypoint). It supports task-list and sections blocks only, so the Business Planning grids also need a way for a model to supply its own template or web component. Then move the specs, queries and templates into models/business-planning/, delete the bp_inline special cases from core, and add a guard test"
     },
     {
       "id": "ppv-notion-replacement",
@@ -1627,8 +1627,8 @@
       "lane": "backend-rdf",
       "branch": "agent/ppv-daily",
       "title": "Rework PPV dashboards until SemPKM can replace the August Bradley Notion workspace",
-      "note": "Done on the branch: Action Zone (daily habit check-in, actions list), quarter links, review dates, shared parents, calculated project progress, dashboard builder fix, Alignment Zone. Remaining, in order: per-type object dashboards for projects, goals and pillars (declared by the model, via a generic object-page mechanism); Command Center; reviews, weekly first; vaults linked from other models. Known gap: admin 'Refresh' does not update model dashboards, only 'Upgrade' does.",
-      "next_action": "Build the object dashboards for projects, goals and pillars. Before merging: update docs/guide and models/ppv/README.md, and add Playwright E2E specs"
+      "note": "Done on the branch: Action Zone (daily habit check-in, actions list), quarter links, review dates, shared parents, calculated project progress, dashboard builder fix, Alignment Zone, object dashboards for projects, goals and pillars. Remaining, in order: Command Center; reviews, weekly first; vaults linked from other models. Known gap: admin 'Refresh' does not update model dashboards, only 'Upgrade' does.",
+      "next_action": "Build Command Center. Before merging: update docs/guide and models/ppv/README.md, and add Playwright E2E specs"
     },
     {
       "id": "model-declared-date-fields",
