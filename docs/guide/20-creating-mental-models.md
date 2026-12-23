@@ -217,6 +217,33 @@ entailment_defaults:
 
 Values must be booleans (`true` or `false`). Unknown keys emit a warning during manifest parsing without blocking installation so forward-compatible manifests continue to load cleanly.
 
+### Derived Properties
+
+A model can have the server keep one property up to date from others. This is useful when
+your class is a kind of another model's class and that model reads a different status:
+
+```yaml
+derived_properties:
+  - target_class: "my:Errand"
+    property: "bpkm:taskStatus"
+    rules:                          # the first rule whose conditions all hold wins
+      - when: {"my:finished": "true"}
+        value: "done"
+    default: "todo"
+```
+
+The value is updated in the same transaction as every change, so it is never out of date and
+direct edits to it have no lasting effect. Values are text. Unlike inference rules, this does
+not wait for someone to run inference. Declare every prefix you use under `prefixes`, and set
+the value in your seed data and migrations too.
+
+### Object Pages
+
+`entrypoints.object_dashboards` names a JSON file with the pages shown when an object of a
+type is opened. Lists on a page can be limited with `match`, for example
+`{"in": ["<property>"]}`, `{"out": [...]}` or `{"linked": true}` for anything linked in either
+direction. The format is described at the top of `backend/app/dashboard/object_pages.py`.
+
 ## Defining an Ontology
 
 The ontology file declares the types (classes) and properties that your model introduces. It is written as JSON-LD using OWL vocabulary.
@@ -320,6 +347,23 @@ You can declare inverse relationships using `owl:inverseOf`. This tells SemPKM t
 ```
 
 When a Person participates in a Project, the inverse relationship (Project has participant) is understood automatically.
+
+### Building on Another Model
+
+Make your class a kind of another model's class with `rdfs:subClassOf`, and name the gist
+class as well so that it still has a parent when the other model is not installed:
+
+```json
+"rdfs:subClassOf": [{ "@id": "bpkm:Task" }, { "@id": "gist:Task" }]
+```
+
+Link pickers, views, wikilinks and validation then accept your class wherever the parent is
+expected. The explorer still lists your objects only under your own type.
+
+- Use the parent's properties instead of your own copies. Your shape may narrow the parent's
+  allowed values, but not add to them.
+- When you need people, notes or topics from any model, use the gist class (such as
+  `gist:Person`) in `sh:class` or in a view query.
 
 ## Writing SHACL Shapes
 

@@ -29,7 +29,7 @@ Because it is a v2 manifest, installing it also creates five dashboards and five
 
 The hierarchy flows top-down: **PillarGroup → Pillar → ValueGoal → GoalOutcome → Project →
 ActionItem**. Each level links to the one above (`ppv:pillarGroup`, `ppv:pillar`,
-`ppv:valueGoal`, `ppv:goalOutcome`, `ppv:project`).
+`ppv:valueGoal`, `ppv:goalOutcome`, `bpkm:taskProject`).
 
 Key fields:
 
@@ -38,7 +38,7 @@ Key fields:
 | Pillar | `Active`, `Paused`, `Inactive` | Icon, Color, Display Order, Pillar Group |
 | ValueGoal | `Underway`, `Paused`, `Waiting`, `Off Track`, `Complete` | Priority (1st–5th), Target Date, Pillar ✓ |
 | GoalOutcome | `Active`, `Next Up`, `Future 1–3`, `Completed` | Progress %, Target / Completed Date, Value Goal ✓ |
-| Project | `Active`, `On Hold`, `Next Up`, `Future`, `Someday/Maybe`, `Completed` | Priority, Start / Due / Review / Completed Date, Goal Outcome, Pillar |
+| Project | `active`, `on-hold`, `next-up`, `future`, `someday`, `completed` | Priority, Start / Planned End / Due / Review / Completed Date, Goal Outcome, Pillar, People |
 | ActionItem | `Active`, `Waiting`, `Paused`, `Next Up`, `Future 1–3` | Priority (`Immediate`, `Quick`, `Scheduled`, 1st–5th, `Errand`, `Remember`), Done, Do Date, Context (`home`, `office`, `errands`, `calls`, `computer`, `anywhere`), Energy, Time Estimate, Project, Pillar |
 
 ### Review hierarchy
@@ -66,11 +66,49 @@ Installed automatically (v2 manifest, `dashboards/ppv.json`):
 
 | Dashboard | What it shows |
 |-----------|---------------|
+| **Command Center** | Start page: links to the zones and reviews, active pillars, and boxes to add a task or note |
+| **Action Zone** | Today's actions with tick boxes, the coming week, and what you are waiting on |
+| **Alignment Zone** | Pillars, goals and projects as boards and tables, with calculated project progress |
 | **Action Items** | Active action counts, immediate-priority items, table and kanban of all actions — daily triage |
 | **Life Dashboard** | Pillars, goals, and projects overview with counts and a principles summary — start here |
 | **Projects Board** | Project kanban and table, plus a query surfacing orphan projects not linked to a goal outcome |
 | **Goals Overview** | Value goals and outcomes, highlighting goals with no active outcomes |
 | **Review Hub** | Pillar score tables, weekly review listings, and the review hierarchy graph |
+
+### Pages for projects, goals, pillars and reviews
+
+Opening one of these objects shows a page instead of a plain form. Projects, goals and
+pillars list what belongs to them. Weekly, monthly, quarterly and yearly reviews have a
+checklist, reflection questions, and what happened in the period.
+
+Project progress is calculated from finished actions and shows "N/A" when there are none.
+
+Project and pillar pages also have a **Linked** section with tabs for notes, topics, people
+and everything else. It finds links in either direction, including `[[wikilinks]]`, and
+notes from any installed model. With Basic PKM installed, a box above it adds a note.
+
+Tick **To Review** on a note and it appears under **Notes to review** on the weekly review.
+
+## Working with other models
+
+PPV works on its own and fits together with others:
+
+- A Project is a kind of Basic PKM **Project**, and an Action Item a kind of **Task**. Any
+  field or view that takes a Basic PKM Project also takes a PPV Project.
+- **People** on a project accepts people from any model, such as Basic PKM or CRM.
+- Actions keep their own Status and Done. Basic PKM's task status follows them: Done is
+  `done`, Waiting and Paused are `blocked`, Active is `in-progress`, the rest `todo`.
+  Changing that task status directly has no effect.
+- Priority is separate: Basic PKM views show it blank for PPV items.
+
+**Project dates.** *Planned End* is when you expect to finish and *Due Date* is a hard
+deadline, if there is one. The timeline runs from the start to the planned end, or to the
+due date when there is no planned end. *Completed Date* is when you finished.
+
+**Upgrading from 2.1.** The upgrade renames project statuses, dates and links in your data.
+Your due dates stay due dates; move any that were only plans to *Planned End* yourself.
+Saved queries that use `ppv:project`, `ppv:dueDate`, `ppv:completionDate` or `ppv:status`
+on projects need `bpkm:taskProject`, `bpkm:dueDate`, `bpkm:completedDate` and `bpkm:status`.
 
 ## Workflows
 
