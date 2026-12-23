@@ -147,7 +147,7 @@
       "dcterms:title": "Resume Tutoring or Coaching",
       "dcterms:description": "Get back into paid tutoring or coaching — you've done it before, you know how to find clients.",
       "ppv:valueGoal": {"@id": "ppv:vg-independent-income"},
-      "ppv:status": "Future",
+      "ppv:status": "Next Up",
       "ppv:progress": {"@value": "0", "@type": "xsd:integer"},
       "dcterms:created": {"@value": "2026-03-21T12:00:00Z", "@type": "xsd:dateTime"}
     },

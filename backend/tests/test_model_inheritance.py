@@ -92,8 +92,6 @@ def test_seeds_conform_in_every_combination(models, installed):
     _, results, _ = pyshacl.validate(data, shacl_graph=shapes, ont_graph=ontology, advanced=True)
     broken = {(str(results.value(r, SH.focusNode)), str(results.value(r, SH.resultPath)), str(results.value(r, SH.value)))
               for r in results.subjects(SH.resultSeverity, SH.Violation)}
-    # Known bad value in the personal seed: outcome goals have no plain "Future" status.
-    broken.discard((str(PPV["go-resume-tutoring"]), str(PPV.status), "Future"))
     assert broken == set()
 
 
