@@ -1,0 +1,107 @@
+"""Sections dashboard block: collapsible sections, each with one or more tabs.
+
+Model-agnostic: rows come from the model's own ViewSpecs, and the block config
+says how to present them. A tab is one of:
+
+- a *list*: ``spec_iri`` plus ``layout`` (``table``, ``board`` or ``text``) and
+  ``columns`` ``[{"var", "label"?, "as"?}]`` (``as``: text, chip, progress, date)
+- an *embed*: ``embed`` with a view reference such as ``generic:calendar:<type>``
+
+List options: ``hide`` / ``only`` ``{var: [values]}``, ``sort`` ``["status",
+"-startDate"]``, ``group_by`` (board), ``limit`` and ``empty``. Block-level
+``orders`` ``{var: [values]}`` ranks values for sorting and board columns;
+``tones`` ``{value: success|info|warning|muted}`` colours chips.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+LAYOUTS = {"table", "board", "text"}
+COLUMN_KINDS = {"text", "chip", "progress", "date"}
+MAX_ROWS = 500
+
+
+def validate_sections_config(config: dict[str, Any]) -> None:
+    """Raise ``ValueError`` when the config cannot be rendered."""
+    sections = config.get("sections")
+    if not isinstance(sections, list) or not sections:
+        raise ValueError("sections config needs a non-empty 'sections' list")
+    for section in sections:
+        if not isinstance(section, dict) or not section.get("title"):
+            raise ValueError("Each section needs a 'title'")
+        tabs = section.get("tabs")
+        if not isinstance(tabs, list) or not tabs:
+            raise ValueError(f"Section '{section['title']}' needs at least one tab")
+        for tab in tabs:
+            if not isinstance(tab, dict) or not (tab.get("spec_iri") or tab.get("embed")):
+                raise ValueError(f"A tab in '{section['title']}' needs 'spec_iri' or 'embed'")
+            if tab.get("layout", "table") not in LAYOUTS:
+                raise ValueError(f"Unknown section layout '{tab['layout']}'")
+            if tab.get("layout") == "board" and not tab.get("group_by"):
+                raise ValueError(f"A board in '{section['title']}' needs 'group_by'")
+            for col in tab.get("columns", []):
+                if not isinstance(col, dict) or not col.get("var"):
+                    raise ValueError(f"A column in '{section['title']}' needs a 'var'")
+                if col.get("as", "text") not in COLUMN_KINDS:
+                    raise ValueError(f"Unknown column kind '{col['as']}'")
+
+
+def _sort_key(value: str, order: list[str]) -> tuple:
+    """Listed values first, then numbers, then text."""
+    if value in order:
+        return (0, order.index(value), "")
+    try:
+        return (1, float(value), "")
+    except ValueError:
+        return (2, 0, value.lower())
+
+
+def arrange_rows(
+    rows: list[dict[str, str]], tab: dict[str, Any], orders: dict[str, list[str]]
+) -> list[dict[str, str]]:
+    """Filter, sort and limit rows. Blank values always sort last."""
+    kept = [
+        r for r in rows
+        if all(r.get(var, "") not in values for var, values in tab.get("hide", {}).items())
+        and all(r.get(var, "") in values for var, values in tab.get("only", {}).items())
+    ]
+    # Python's sort is stable, so applying keys last-to-first gives a multi-key sort.
+    for key in reversed([*tab.get("sort", []), "title"]):
+        var, descending = key.lstrip("-"), key.startswith("-")
+        filled = [r for r in kept if r.get(var)]
+        blank = [r for r in kept if not r.get(var)]
+        filled.sort(key=lambda r: _sort_key(r[var], orders.get(var, [])), reverse=descending)
+        kept = filled + blank
+    return kept[: int(tab.get("limit") or MAX_ROWS)]
+
+
+def group_rows(
+    rows: list[dict[str, str]], tab: dict[str, Any], orders: dict[str, list[str]]
+) -> list[dict[str, Any]]:
+    """Board columns in configured order, then any others, then ungrouped rows."""
+    var = tab["group_by"]
+    order = orders.get(var, [])
+    names = sorted({r[var] for r in rows if r.get(var)}, key=lambda n: _sort_key(n, order))
+    groups = [{"name": n, "rows": [r for r in rows if r.get(var) == n]} for n in names]
+    loose = [r for r in rows if not r.get(var)]
+    return groups + ([{"name": "", "rows": loose}] if loose else [])
+
+
+async def load_tab(
+    view_spec_service: Any, config: dict[str, Any], tab: dict[str, Any], user_id: Any = None
+) -> dict[str, Any]:
+    """Run a list tab's ViewSpec and return ``{"rows", "groups", "columns"}``."""
+    spec = await view_spec_service.get_view_spec_by_iri(tab["spec_iri"], user_id=user_id)
+    if spec is None:
+        raise LookupError(f"View not found: {tab['spec_iri']}")
+    result = await view_spec_service.execute_table_query(spec, page_size=MAX_ROWS)
+    orders = config.get("orders", {})
+    rows = arrange_rows(result["rows"], tab, orders)
+    known = set(spec.columns)
+    return {
+        "rows": rows,
+        "groups": group_rows(rows, tab, orders) if tab.get("layout") == "board" else [],
+        "columns": [c for c in tab.get("columns", []) if c["var"] in known],
+        "truncated": result["total"] > MAX_ROWS,
+    }

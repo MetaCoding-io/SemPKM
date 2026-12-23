@@ -1,0 +1,42 @@
+{% macro value(row, col) -%}
+{%- set v = row.get(col.var, '') -%}
+{%- if not v -%}<span class="sections-blank">–</span>
+{%- elif col.as == 'chip' -%}<span class="sections-chip tone-{{ tones.get(v, 'muted') }}">{{ v }}</span>
+{%- elif col.as == 'progress' -%}<span class="sections-progress"><progress max="100" value="{{ v }}" aria-label="Progress"></progress> {{ v }}%</span>
+{%- elif col.as == 'date' -%}<time datetime="{{ v[:10] }}" data-section-date>{{ v[:10] }}</time>
+{%- else -%}{{ v }}{%- endif -%}
+{%- endmacro %}
+{% macro title(row) -%}
+<button type="button" class="tasklist-title" data-action="open-tab" data-iri="{{ row.s }}" data-label="{{ row.title }}">{{ row.title or row.s }}</button>
+{%- endmacro %}
+{% if embed_url %}
+<div class="sections-embed" hx-get="{{ embed_url }}" hx-trigger="load" hx-swap="innerHTML"><div class="dashboard-block-loading">Loading view...</div></div>
+{% elif not rows %}
+<p class="tasklist-empty">{{ tab.empty or 'Nothing here yet.' }}</p>
+{% elif tab.layout == 'board' %}
+<div class="sections-board">
+    {% for g in groups %}
+    <section class="sections-lane">
+        <h4>{{ g.name or 'Not grouped' }} <span>{{ g.rows | length }}</span></h4>
+        {% for row in g.rows %}
+        <div class="sections-card">{{ title(row) }}
+            {% for col in columns if row.get(col.var) %}<div class="sections-meta">{% if col.label %}<span>{{ col.label }}</span> {% endif %}{{ value(row, col) }}</div>{% endfor %}
+        </div>
+        {% endfor %}
+    </section>
+    {% endfor %}
+</div>
+{% elif tab.layout == 'text' %}
+{% for row in rows %}
+<article class="sections-text">
+    {{ title(row) }}
+    <dl>{% for col in columns if row.get(col.var) %}<dt>{{ col.label or col.var }}</dt><dd>{{ value(row, col) }}</dd>{% endfor %}</dl>
+</article>
+{% endfor %}
+{% else %}
+<div class="sections-table-wrap"><table class="sections-table">
+    <thead><tr><th scope="col">{{ tab.title_label or 'Name' }}</th>{% for col in columns %}<th scope="col">{{ col.label or col.var }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in rows %}<tr><td>{{ title(row) }}</td>{% for col in columns %}<td>{{ value(row, col) }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% if truncated %}<p class="sections-help">Showing part of a longer list.</p>{% endif %}

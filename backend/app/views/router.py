@@ -1240,7 +1240,7 @@ async def generic_view(
                 embed=embed,
             )
 
-        start_field, end_field = await view_spec_service._detect_date_fields(type_iri)
+        start_field, end_field = await view_spec_service._detect_date_fields(type_iri, due_as_end=True)
 
         if start_field is None:
             logger.warning("generic_view: renderer=timeline type=%s has no date properties", type_iri)
@@ -1956,7 +1956,7 @@ async def generic_view_data(
     if renderer == "timeline":
         if not type_iri:
             return JSONResponse(content={"tasks": [], "dependency_count": 0})
-        start_field, end_field = await view_spec_service._detect_date_fields(type_iri)
+        start_field, end_field = await view_spec_service._detect_date_fields(type_iri, due_as_end=True)
         if start_field is None:
             return JSONResponse(content={"tasks": [], "dependency_count": 0})
         result = await view_spec_service.execute_timeline_query(

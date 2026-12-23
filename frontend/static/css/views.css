@@ -2073,12 +2073,18 @@ select.cards-group-select {
     background: var(--color-surface);
 }
 
+/* Frappe Gantt draws this rect after the bars, so any fill would hide them. */
 [data-theme="dark"] .gantt .grid-background {
-    fill: var(--color-surface);
+    fill: none;
 }
 
 [data-theme="dark"] .gantt .grid-header {
     fill: var(--color-surface-raised);
+}
+
+[data-theme="dark"] .gantt .bar-wrapper .bar {
+    fill: var(--color-accent-muted);
+    stroke: var(--color-accent);
 }
 
 [data-theme="dark"] .gantt .bar-label {

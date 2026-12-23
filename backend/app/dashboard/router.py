@@ -32,6 +32,7 @@ from app.auth.models import User
 from app.dashboard.service import DashboardService, DashboardData
 from app.config import settings
 from app.dashboard.checkin import load_checkin, validate_checkin_config
+from app.dashboard.sections import load_tab, validate_sections_config
 from app.dashboard.tasklist import load_tasks, validate_tasklist_config
 from app.dashboard.models import VALID_LAYOUTS, VALID_BLOCK_TYPES
 from app.dashboard.registry import BLOCK_REGISTRY
@@ -386,6 +387,48 @@ async def render_task_list(
     )
 
 
+@browser_router.get("/{dashboard_id}/block/{block_index}/section/{section_index}/{tab_index}")
+async def render_section_tab(
+    request: Request,
+    dashboard_id: uuid.UUID,
+    block_index: int,
+    section_index: int,
+    tab_index: int,
+    user: User = Depends(get_current_user),
+):
+    """Render one tab of a sections block."""
+    dashboard = await _get_dashboard_service(request).get(dashboard_id)
+    if not dashboard or not 0 <= block_index < len(dashboard.blocks):
+        raise HTTPException(status_code=404, detail="Block not found")
+    block = dashboard.blocks[block_index]
+    if block.get("type") != "sections":
+        raise HTTPException(status_code=400, detail="Not a sections block")
+    config = block.get("config", {})
+    try:
+        validate_sections_config(config)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    sections = config["sections"]
+    if not 0 <= section_index < len(sections) or not 0 <= tab_index < len(
+        sections[section_index]["tabs"]
+    ):
+        raise HTTPException(status_code=404, detail="Section not found")
+    tab = sections[section_index]["tabs"][tab_index]
+    context: dict = {"tab": tab, "tones": config.get("tones", {})}
+    if tab.get("embed"):
+        context["embed_url"] = _view_embed_url(tab["embed"], tab.get("renderer_type", "table"))
+    else:
+        try:
+            context.update(await load_tab(
+                request.app.state.view_spec_service, config, tab, user_id=user.id
+            ))
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+    return request.app.state.templates.TemplateResponse(
+        request, "browser/partials/sections_tab.html", context
+    )
+
+
 @browser_router.get("/{dashboard_id}/block/{block_index}/checkin")
 async def render_checkin_day(
     request: Request,
@@ -471,29 +514,7 @@ async def render_block(
         height = config.get("height", "400px")
         emits_context = config.get("emits_context", False)
         listens_to_context = config.get("listens_to_context", "")
-        # Render the view inline via htmx, with dashboard_mode=1.
-        # Support generic views (empty spec_iri, generic:<renderer>[:<type_iri>],
-        # and legacy urn:sempkm:view:generic-<renderer>) as well as model ViewSpecs.
-        _GENERIC_VIEW_PREFIX = "urn:sempkm:view:generic-"
-        if not spec_iri:
-            gen_renderer = "card" if renderer == "cards" else renderer
-            view_url = f"/browser/views/generic/{quote(gen_renderer, safe='')}?dashboard_mode=1"
-        elif spec_iri.startswith("generic:"):
-            parts = spec_iri.split(":", 2)
-            gen_renderer = parts[1] if len(parts) > 1 and parts[1] else renderer
-            if gen_renderer == "cards":
-                gen_renderer = "card"
-            gen_type = parts[2] if len(parts) > 2 else ""
-            view_url = f"/browser/views/generic/{quote(gen_renderer, safe='')}?dashboard_mode=1"
-            if gen_type:
-                view_url += f"&type={quote(gen_type, safe='')}"
-        elif spec_iri.startswith(_GENERIC_VIEW_PREFIX):
-            gen_renderer = spec_iri[len(_GENERIC_VIEW_PREFIX):].strip() or renderer
-            if gen_renderer == "cards":
-                gen_renderer = "card"
-            view_url = f"/browser/views/generic/{quote(gen_renderer, safe='')}?dashboard_mode=1"
-        else:
-            view_url = f"/browser/views/{quote(renderer, safe='')}/{quote(spec_iri, safe='')}?dashboard_mode=1"
+        view_url = _view_embed_url(spec_iri, renderer)
         # Forward context params from the slot re-fetch into the view URL
         if context_iri and listens_to_context:
             view_url += f"&context_iri={quote(context_iri, safe='')}&context_var={quote(listens_to_context, safe='')}"
@@ -656,6 +677,24 @@ async def render_block(
             f'</div>'
         )
 
+    elif block_type == "sections":
+        try:
+            validate_sections_config(config)
+        except ValueError as exc:
+            return HTMLResponse(
+                '<div class="dashboard-block dashboard-block-error">'
+                f'{html_mod.escape(str(exc))}</div>'
+            )
+        return templates.TemplateResponse(
+            request,
+            "browser/partials/sections_block.html",
+            {
+                "config": config,
+                "url": f"/browser/dashboard/{did}/block/{block_index}/section",
+                "can_edit": user.role in ("owner", "member"),
+            },
+        )
+
     elif block_type == "task-list":
         try:
             validate_tasklist_config(config)
@@ -750,6 +789,34 @@ async def render_block(
         )
 
     return HTMLResponse('<div class="dashboard-block dashboard-block-error">Unknown block type</div>')
+
+
+def _view_embed_url(spec_iri: str, renderer: str) -> str:
+    """Return the URL that renders a view inside a dashboard."""
+    # Render the view inline via htmx, with dashboard_mode=1.
+    # Support generic views (empty spec_iri, generic:<renderer>[:<type_iri>],
+    # and legacy urn:sempkm:view:generic-<renderer>) as well as model ViewSpecs.
+    _GENERIC_VIEW_PREFIX = "urn:sempkm:view:generic-"
+    if not spec_iri:
+        gen_renderer = "card" if renderer == "cards" else renderer
+        view_url = f"/browser/views/generic/{quote(gen_renderer, safe='')}?dashboard_mode=1"
+    elif spec_iri.startswith("generic:"):
+        parts = spec_iri.split(":", 2)
+        gen_renderer = parts[1] if len(parts) > 1 and parts[1] else renderer
+        if gen_renderer == "cards":
+            gen_renderer = "card"
+        gen_type = parts[2] if len(parts) > 2 else ""
+        view_url = f"/browser/views/generic/{quote(gen_renderer, safe='')}?dashboard_mode=1"
+        if gen_type:
+            view_url += f"&type={quote(gen_type, safe='')}"
+    elif spec_iri.startswith(_GENERIC_VIEW_PREFIX):
+        gen_renderer = spec_iri[len(_GENERIC_VIEW_PREFIX):].strip() or renderer
+        if gen_renderer == "cards":
+            gen_renderer = "card"
+        view_url = f"/browser/views/generic/{quote(gen_renderer, safe='')}?dashboard_mode=1"
+    else:
+        view_url = f"/browser/views/{quote(renderer, safe='')}/{quote(spec_iri, safe='')}?dashboard_mode=1"
+    return view_url
 
 
 def _safe_field_id(raw: str) -> str:

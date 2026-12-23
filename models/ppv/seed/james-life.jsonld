@@ -683,6 +683,8 @@
     {
       "@id": "ppv:review-yearly-2026",
       "@type": "ppv:YearlyReview",
+      "schema:startDate": { "@value": "2026-01-01", "@type": "xsd:date" },
+      "schema:endDate": { "@value": "2026-12-31", "@type": "xsd:date" },
       "dcterms:title": "2026 Annual Review",
       "ppv:cycle": "yearly",
       "ppv:yearName": "2026",
@@ -694,6 +696,8 @@
     {
       "@id": "ppv:review-q1-2026",
       "@type": "ppv:QuarterlyReview",
+      "schema:startDate": { "@value": "2026-01-01", "@type": "xsd:date" },
+      "schema:endDate": { "@value": "2026-03-31", "@type": "xsd:date" },
       "dcterms:title": "Q1 2026",
       "ppv:cycle": "quarterly",
       "ppv:quarterName": "Q1 2026",
@@ -709,6 +713,8 @@
     {
       "@id": "ppv:review-march-2026",
       "@type": "ppv:MonthlyReview",
+      "schema:startDate": { "@value": "2026-03-01", "@type": "xsd:date" },
+      "schema:endDate": { "@value": "2026-03-31", "@type": "xsd:date" },
       "dcterms:title": "March 2026",
       "ppv:cycle": "monthly",
       "ppv:monthName": "March 2026",

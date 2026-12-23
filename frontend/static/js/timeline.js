@@ -219,13 +219,17 @@
           var ganttTasks = _mapTasks(tasks);
           var availableHeight = el.clientHeight > 120 ? el.clientHeight : 'auto';
           var lastDateChangeAt = 0;
+          // Scrolling to today shows an empty chart when every item is in the past or future.
+          var todayIso = new Date().toLocaleDateString('en-CA');
+          var includesToday = tasks.some(function (t) { return t.start <= todayIso; }) &&
+            tasks.some(function (t) { return (t.end || t.start) >= todayIso; });
 
           gantt = new Gantt('#' + containerId, ganttTasks, {
             view_mode: 'Week',
             view_mode_select: true,
             bar_height: 30,
             readonly_progress: true,
-            scroll_to: 'today',
+            scroll_to: includesToday ? 'today' : 'start',
             today_button: true,
             popup_on: 'hover',
             container_height: availableHeight,

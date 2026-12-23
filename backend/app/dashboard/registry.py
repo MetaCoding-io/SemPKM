@@ -163,6 +163,10 @@ class BlockRegistry:
             from app.dashboard.tasklist import validate_tasklist_config
 
             validate_tasklist_config(config)
+        elif block_type == "sections" and config:
+            from app.dashboard.sections import validate_sections_config
+
+            validate_sections_config(config)
 
     @staticmethod
     def _validate_form_group_config(config: dict[str, Any]) -> None:
@@ -252,7 +256,7 @@ class BlockRegistry:
 
 
 def _build_default_registry() -> BlockRegistry:
-    """Construct the default registry with all 14 built-in block types."""
+    """Construct the default registry with all 15 built-in block types."""
     registry = BlockRegistry()
 
     registry.register(BlockTypeSpec(
@@ -387,6 +391,16 @@ def _build_default_registry() -> BlockRegistry:
         config_schema={"buttons": list, "title": str, "align": str},
         default_w=12,
         default_h=1,
+    ))
+
+    registry.register(BlockTypeSpec(
+        type_name="sections",
+        label="Sections",
+        icon="panel-top-open",
+        category="data",
+        config_schema={"sections": list, "orders": dict, "tones": dict},
+        default_w=12,
+        default_h=8,
     ))
 
     registry.register(BlockTypeSpec(

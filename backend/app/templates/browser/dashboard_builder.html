@@ -269,13 +269,14 @@
           '</div>';
       case 'action-bar':
         return _getActionBarConfigHTML(config);
+      case 'sections':
       case 'task-list':
       case 'daily-checkin':
         return '<div class="block-config-fields">' +
           '<div class="form-field"><label>Settings (JSON)</label>' +
           '<textarea class="block-config-textarea" data-checkin-json rows="8" spellcheck="false">' +
           escapeHtml(JSON.stringify(config || {}, null, 2)) + '</textarea>' +
-          '<small class="field-help">Entry and habit classes, daily stat fields, and starter habits. To add or retire habits, edit the habit objects instead.</small></div>' +
+          '<small class="field-help">' + (blockType === 'daily-checkin' ? 'Entry and habit classes, daily stat fields, and starter habits. To add or retire habits, edit the habit objects instead.' : 'Which types, properties and views this block shows.') + '</small></div>' +
           '</div>';
       default:
         return '';
@@ -943,13 +944,13 @@
       }
 
       // daily-checkin settings are edited as JSON; never save over them with a typo
-      if (typeName === 'daily-checkin' || typeName === 'task-list') {
+      if (typeName === 'daily-checkin' || typeName === 'task-list' || typeName === 'sections') {
         var ciEl = el.querySelector('[data-checkin-json]');
         if (ciEl) {
           try {
             block.config = JSON.parse(ciEl.value || '{}');
           } catch (err) {
-            window.SemPKM.showToast('Daily check-in settings are not valid JSON.', 5000);
+            window.SemPKM.showToast('Block settings are not valid JSON.', 5000);
             throw err;
           }
         }

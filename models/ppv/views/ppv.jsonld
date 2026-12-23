@@ -16,8 +16,8 @@
       "rdfs:label": "Life Dashboard",
       "sempkm:targetClass": { "@id": "ppv:Pillar" },
       "sempkm:rendererType": "table",
-      "sempkm:sparqlQuery": "SELECT ?s ?title ?status ?icon ?color ?order WHERE { ?s a <urn:sempkm:model:ppv:Pillar> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:ppv:status> ?status } . OPTIONAL { ?s <urn:sempkm:model:ppv:icon> ?icon } . OPTIONAL { ?s <urn:sempkm:model:ppv:color> ?color } . OPTIONAL { ?s <urn:sempkm:model:ppv:order> ?order } } ORDER BY ?order",
-      "sempkm:columns": "title,status,icon,color,order",
+      "sempkm:sparqlQuery": "SELECT ?s ?title ?status ?icon ?color ?order ?groupTitle ?valueGoalTitles WHERE { ?s a <urn:sempkm:model:ppv:Pillar> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:ppv:status> ?status } . OPTIONAL { ?s <urn:sempkm:model:ppv:icon> ?icon } . OPTIONAL { ?s <urn:sempkm:model:ppv:color> ?color } . OPTIONAL { ?s <urn:sempkm:model:ppv:order> ?order } . OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?groupTitleOne; SEPARATOR=\", \") AS ?groupTitle) WHERE { ?s <urn:sempkm:model:ppv:pillarGroup> ?groupTitleLink . ?groupTitleLink <http://purl.org/dc/terms/title> ?groupTitleOne } GROUP BY ?s } . OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?valueGoalTitlesOne; SEPARATOR=\", \") AS ?valueGoalTitles) WHERE { ?valueGoalTitlesLink <urn:sempkm:model:ppv:pillar> ?s ; a <urn:sempkm:model:ppv:ValueGoal> . ?valueGoalTitlesLink <http://purl.org/dc/terms/title> ?valueGoalTitlesOne } GROUP BY ?s } } ORDER BY ?order",
+      "sempkm:columns": "title,status,icon,color,order,groupTitle,valueGoalTitles",
       "sempkm:sortDefault": "order"
     },
     {
@@ -56,8 +56,8 @@
       "rdfs:label": "Goals Overview",
       "sempkm:targetClass": { "@id": "ppv:ValueGoal" },
       "sempkm:rendererType": "table",
-      "sempkm:sparqlQuery": "SELECT ?s ?title ?status ?priority ?pillarTitle ?targetDate WHERE { ?s a <urn:sempkm:model:ppv:ValueGoal> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:ppv:status> ?status } . OPTIONAL { ?s <urn:sempkm:model:ppv:priority> ?priority } . OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?pillarTitleOne; SEPARATOR=\", \") AS ?pillarTitle) WHERE { ?s <urn:sempkm:model:ppv:pillar> ?pillarTitleLink . ?pillarTitleLink <http://purl.org/dc/terms/title> ?pillarTitleOne } GROUP BY ?s } . OPTIONAL { ?s <urn:sempkm:model:ppv:targetDate> ?targetDate } }",
-      "sempkm:columns": "title,status,priority,pillarTitle,targetDate",
+      "sempkm:sparqlQuery": "SELECT ?s ?title ?status ?priority ?pillarTitle ?targetDate ?outcomeTitles ?groupTitles WHERE { ?s a <urn:sempkm:model:ppv:ValueGoal> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:ppv:status> ?status } . OPTIONAL { ?s <urn:sempkm:model:ppv:priority> ?priority } . OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?pillarTitleOne; SEPARATOR=\", \") AS ?pillarTitle) WHERE { ?s <urn:sempkm:model:ppv:pillar> ?pillarTitleLink . ?pillarTitleLink <http://purl.org/dc/terms/title> ?pillarTitleOne } GROUP BY ?s } . OPTIONAL { ?s <urn:sempkm:model:ppv:targetDate> ?targetDate } . OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?outcomeTitlesOne; SEPARATOR=\", \") AS ?outcomeTitles) WHERE { ?outcomeTitlesLink <urn:sempkm:model:ppv:valueGoal> ?s . ?outcomeTitlesLink <http://purl.org/dc/terms/title> ?outcomeTitlesOne } GROUP BY ?s } . OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?groupTitlesOne; SEPARATOR=\", \") AS ?groupTitles) WHERE { ?s <urn:sempkm:model:ppv:pillar>/<urn:sempkm:model:ppv:pillarGroup> ?groupTitlesLink . ?groupTitlesLink <http://purl.org/dc/terms/title> ?groupTitlesOne } GROUP BY ?s } }",
+      "sempkm:columns": "title,status,priority,pillarTitle,targetDate,outcomeTitles,groupTitles",
       "sempkm:sortDefault": "priority"
     },
     {
@@ -77,8 +77,8 @@
       "rdfs:label": "Goal Outcomes",
       "sempkm:targetClass": { "@id": "ppv:GoalOutcome" },
       "sempkm:rendererType": "table",
-      "sempkm:sparqlQuery": "SELECT ?s ?title ?status ?progress ?targetDate ?quarterTitle ?vgTitle WHERE { ?s a <urn:sempkm:model:ppv:GoalOutcome> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:ppv:status> ?status } . OPTIONAL { ?s <urn:sempkm:model:ppv:progress> ?progress } . OPTIONAL { ?s <urn:sempkm:model:ppv:targetDate> ?targetDate } . OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?vgTitleOne; SEPARATOR=\", \") AS ?vgTitle) WHERE { ?s <urn:sempkm:model:ppv:valueGoal> ?vgTitleLink . ?vgTitleLink <http://purl.org/dc/terms/title> ?vgTitleOne } GROUP BY ?s } . OPTIONAL { ?s <urn:sempkm:model:ppv:targetQuarter> ?tq . ?tq <http://purl.org/dc/terms/title> ?quarterTitle } }",
-      "sempkm:columns": "title,status,progress,targetDate,quarterTitle,vgTitle",
+      "sempkm:sparqlQuery": "SELECT ?s ?title ?status ?progress ?targetDate ?quarterTitle ?vgTitle ?projectTitles ?activeProjects WHERE { ?s a <urn:sempkm:model:ppv:GoalOutcome> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:ppv:status> ?status } . OPTIONAL { ?s <urn:sempkm:model:ppv:progress> ?progress } . OPTIONAL { ?s <urn:sempkm:model:ppv:targetDate> ?targetDate } . OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?vgTitleOne; SEPARATOR=\", \") AS ?vgTitle) WHERE { ?s <urn:sempkm:model:ppv:valueGoal> ?vgTitleLink . ?vgTitleLink <http://purl.org/dc/terms/title> ?vgTitleOne } GROUP BY ?s } . OPTIONAL { ?s <urn:sempkm:model:ppv:targetQuarter> ?tq . ?tq <http://purl.org/dc/terms/title> ?quarterTitle } . OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?projectTitlesOne; SEPARATOR=\", \") AS ?projectTitles) WHERE { ?projectTitlesLink <urn:sempkm:model:ppv:goalOutcome> ?s . ?projectTitlesLink <http://purl.org/dc/terms/title> ?projectTitlesOne } GROUP BY ?s } . OPTIONAL { SELECT ?s (COUNT(DISTINCT ?ap) AS ?activeProjects) WHERE { ?ap <urn:sempkm:model:ppv:goalOutcome> ?s ; <urn:sempkm:model:ppv:status> \"Active\" } GROUP BY ?s } }",
+      "sempkm:columns": "title,status,progress,targetDate,quarterTitle,vgTitle,projectTitles,activeProjects",
       "sempkm:sortDefault": "status"
     },
     {
@@ -98,8 +98,8 @@
       "rdfs:label": "Projects Board",
       "sempkm:targetClass": { "@id": "ppv:Project" },
       "sempkm:rendererType": "table",
-      "sempkm:sparqlQuery": "SELECT ?s ?title ?status ?priority ?progress ?remaining ?quarterTitle ?goalTitles ?startDate ?dueDate WHERE { ?s a <urn:sempkm:model:ppv:Project> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:ppv:status> ?status } . OPTIONAL { ?s <urn:sempkm:model:ppv:priority> ?priority } . OPTIONAL { ?s <urn:sempkm:model:ppv:progress> ?typedProgress } . OPTIONAL { SELECT ?s (COUNT(?ai) AS ?actions) (SUM(IF(?aiDone, 1, 0)) AS ?finished) WHERE { ?ai a <urn:sempkm:model:ppv:ActionItem> ; <urn:sempkm:model:ppv:project> ?s . BIND(EXISTS { ?ai <urn:sempkm:model:ppv:done> ?d . FILTER(STR(?d) = \"true\") } AS ?aiDone) } GROUP BY ?s } . BIND(COALESCE(<http://www.w3.org/2001/XMLSchema#integer>(FLOOR(100 * ?finished / ?actions)), ?typedProgress) AS ?progress) BIND(COALESCE(?actions - ?finished, 0) AS ?remaining) . OPTIONAL { ?s <https://schema.org/startDate> ?startDate } . OPTIONAL { ?s <urn:sempkm:model:ppv:dueDate> ?dueDate } . OPTIONAL { ?s <urn:sempkm:model:ppv:targetQuarter> ?tq . ?tq <http://purl.org/dc/terms/title> ?quarterTitle } . OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?goalTitlesOne; SEPARATOR=\", \") AS ?goalTitles) WHERE { ?s <urn:sempkm:model:ppv:goalOutcome> ?goalTitlesLink . ?goalTitlesLink <http://purl.org/dc/terms/title> ?goalTitlesOne } GROUP BY ?s } }",
-      "sempkm:columns": "title,status,priority,progress,remaining,quarterTitle,goalTitles,startDate,dueDate",
+      "sempkm:sparqlQuery": "SELECT ?s ?title ?status ?priority ?progress ?remaining ?quarterTitle ?goalTitles ?startDate ?dueDate ?reviewDate WHERE { ?s a <urn:sempkm:model:ppv:Project> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:ppv:status> ?status } . OPTIONAL { ?s <urn:sempkm:model:ppv:priority> ?priority } . OPTIONAL { ?s <urn:sempkm:model:ppv:progress> ?typedProgress } . OPTIONAL { SELECT ?s (COUNT(?ai) AS ?actions) (SUM(IF(?aiDone, 1, 0)) AS ?finished) WHERE { ?ai a <urn:sempkm:model:ppv:ActionItem> ; <urn:sempkm:model:ppv:project> ?s . BIND(EXISTS { ?ai <urn:sempkm:model:ppv:done> ?d . FILTER(STR(?d) = \"true\") } AS ?aiDone) } GROUP BY ?s } . BIND(COALESCE(<http://www.w3.org/2001/XMLSchema#integer>(FLOOR(100 * ?finished / ?actions)), ?typedProgress) AS ?progress) BIND(COALESCE(?actions - ?finished, 0) AS ?remaining) . OPTIONAL { ?s <https://schema.org/startDate> ?startDate } . OPTIONAL { ?s <urn:sempkm:model:ppv:dueDate> ?dueDate } . OPTIONAL { ?s <urn:sempkm:model:ppv:targetQuarter> ?tq . ?tq <http://purl.org/dc/terms/title> ?quarterTitle } . OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?goalTitlesOne; SEPARATOR=\", \") AS ?goalTitles) WHERE { ?s <urn:sempkm:model:ppv:goalOutcome> ?goalTitlesLink . ?goalTitlesLink <http://purl.org/dc/terms/title> ?goalTitlesOne } GROUP BY ?s } . OPTIONAL { ?s <urn:sempkm:model:ppv:reviewDate> ?reviewDate } }",
+      "sempkm:columns": "title,status,priority,progress,remaining,quarterTitle,goalTitles,startDate,dueDate,reviewDate",
       "sempkm:sortDefault": "status"
     },
     {
@@ -148,8 +148,8 @@
       "rdfs:label": "Weekly Reviews",
       "sempkm:targetClass": { "@id": "ppv:WeeklyReview" },
       "sempkm:rendererType": "table",
-      "sempkm:sparqlQuery": "SELECT ?s ?title ?startDate ?endDate ?focusObjective WHERE { ?s a <urn:sempkm:model:ppv:WeeklyReview> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <https://schema.org/startDate> ?startDate } . OPTIONAL { ?s <https://schema.org/endDate> ?endDate } . OPTIONAL { ?s <urn:sempkm:model:ppv:focusObjective> ?focusObjective } } ORDER BY DESC(?startDate)",
-      "sempkm:columns": "title,startDate,endDate,focusObjective",
+      "sempkm:sparqlQuery": "SELECT ?s ?title ?startDate ?endDate ?focusObjective ?wins ?challenges WHERE { ?s a <urn:sempkm:model:ppv:WeeklyReview> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <https://schema.org/startDate> ?startDate } . OPTIONAL { ?s <https://schema.org/endDate> ?endDate } . OPTIONAL { ?s <urn:sempkm:model:ppv:focusObjective> ?focusObjective } . OPTIONAL { ?s <urn:sempkm:model:ppv:wins> ?wins } . OPTIONAL { ?s <urn:sempkm:model:ppv:challenges> ?challenges } } ORDER BY DESC(?startDate)",
+      "sempkm:columns": "title,startDate,endDate,focusObjective,wins,challenges",
       "sempkm:sortDefault": "startDate"
     },
 
@@ -159,8 +159,8 @@
       "rdfs:label": "Monthly Reviews",
       "sempkm:targetClass": { "@id": "ppv:MonthlyReview" },
       "sempkm:rendererType": "table",
-      "sempkm:sparqlQuery": "SELECT ?s ?title ?startDate ?endDate ?monthName ?year ?gratitude WHERE { ?s a <urn:sempkm:model:ppv:MonthlyReview> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <https://schema.org/startDate> ?startDate } . OPTIONAL { ?s <https://schema.org/endDate> ?endDate } . OPTIONAL { ?s <urn:sempkm:model:ppv:monthName> ?monthName } . OPTIONAL { ?s <urn:sempkm:model:ppv:year> ?year } . OPTIONAL { ?s <urn:sempkm:model:ppv:gratitude> ?gratitude } } ORDER BY DESC(?year) DESC(?monthName)",
-      "sempkm:columns": "title,startDate,endDate,monthName,year,gratitude",
+      "sempkm:sparqlQuery": "SELECT ?s ?title ?startDate ?endDate ?monthName ?year ?gratitude ?learnedThisMonth ?biggestWins WHERE { ?s a <urn:sempkm:model:ppv:MonthlyReview> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <https://schema.org/startDate> ?startDate } . OPTIONAL { ?s <https://schema.org/endDate> ?endDate } . OPTIONAL { ?s <urn:sempkm:model:ppv:monthName> ?monthName } . OPTIONAL { ?s <urn:sempkm:model:ppv:year> ?year } . OPTIONAL { ?s <urn:sempkm:model:ppv:gratitude> ?gratitude } . OPTIONAL { ?s <urn:sempkm:model:ppv:learnedThisMonth> ?learnedThisMonth } . OPTIONAL { ?s <urn:sempkm:model:ppv:biggestWins> ?biggestWins } } ORDER BY DESC(?year) DESC(?monthName)",
+      "sempkm:columns": "title,startDate,endDate,monthName,year,gratitude,learnedThisMonth,biggestWins",
       "sempkm:sortDefault": "startDate"
     },
 
@@ -170,8 +170,8 @@
       "rdfs:label": "Quarterly Reviews",
       "sempkm:targetClass": { "@id": "ppv:QuarterlyReview" },
       "sempkm:rendererType": "table",
-      "sempkm:sparqlQuery": "SELECT ?s ?title ?startDate ?endDate ?quarterName WHERE { ?s a <urn:sempkm:model:ppv:QuarterlyReview> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <https://schema.org/startDate> ?startDate } . OPTIONAL { ?s <https://schema.org/endDate> ?endDate } . OPTIONAL { ?s <urn:sempkm:model:ppv:quarterName> ?quarterName } } ORDER BY DESC(?quarterName)",
-      "sempkm:columns": "title,startDate,endDate,quarterName",
+      "sempkm:sparqlQuery": "SELECT ?s ?title ?startDate ?endDate ?quarterName ?accomplishments ?disappointments ?whatWorked ?whatDidntWork ?howToImprove WHERE { ?s a <urn:sempkm:model:ppv:QuarterlyReview> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <https://schema.org/startDate> ?startDate } . OPTIONAL { ?s <https://schema.org/endDate> ?endDate } . OPTIONAL { ?s <urn:sempkm:model:ppv:quarterName> ?quarterName } . OPTIONAL { ?s <urn:sempkm:model:ppv:accomplishments> ?accomplishments } . OPTIONAL { ?s <urn:sempkm:model:ppv:disappointments> ?disappointments } . OPTIONAL { ?s <urn:sempkm:model:ppv:whatWorked> ?whatWorked } . OPTIONAL { ?s <urn:sempkm:model:ppv:whatDidntWork> ?whatDidntWork } . OPTIONAL { ?s <urn:sempkm:model:ppv:howToImprove> ?howToImprove } } ORDER BY DESC(?quarterName)",
+      "sempkm:columns": "title,startDate,endDate,quarterName,accomplishments,disappointments,whatWorked,whatDidntWork,howToImprove",
       "sempkm:sortDefault": "startDate"
     },
 
@@ -181,8 +181,8 @@
       "rdfs:label": "Yearly Reviews",
       "sempkm:targetClass": { "@id": "ppv:YearlyReview" },
       "sempkm:rendererType": "table",
-      "sempkm:sparqlQuery": "SELECT ?s ?title ?startDate ?endDate ?yearName WHERE { ?s a <urn:sempkm:model:ppv:YearlyReview> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <https://schema.org/startDate> ?startDate } . OPTIONAL { ?s <https://schema.org/endDate> ?endDate } . OPTIONAL { ?s <urn:sempkm:model:ppv:yearName> ?yearName } } ORDER BY DESC(?yearName)",
-      "sempkm:columns": "title,startDate,endDate,yearName",
+      "sempkm:sparqlQuery": "SELECT ?s ?title ?startDate ?endDate ?yearName ?yearTheme ?intentionWord WHERE { ?s a <urn:sempkm:model:ppv:YearlyReview> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <https://schema.org/startDate> ?startDate } . OPTIONAL { ?s <https://schema.org/endDate> ?endDate } . OPTIONAL { ?s <urn:sempkm:model:ppv:yearName> ?yearName } . OPTIONAL { ?s <urn:sempkm:model:ppv:yearTheme> ?yearTheme } . OPTIONAL { ?s <urn:sempkm:model:ppv:intentionWord> ?intentionWord } } ORDER BY DESC(?yearName)",
+      "sempkm:columns": "title,startDate,endDate,yearName,yearTheme,intentionWord",
       "sempkm:sortDefault": "startDate"
     },
 
@@ -249,8 +249,8 @@
       "rdfs:label": "Habits",
       "sempkm:targetClass": {"@id": "ppv:Habit"},
       "sempkm:rendererType": "table",
-      "sempkm:sparqlQuery": "SELECT ?s ?title ?trackDaily ?sortOrder ?frequency ?timeOfDay WHERE { ?s a <urn:sempkm:model:ppv:Habit> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:ppv:trackDaily> ?trackDaily } . OPTIONAL { ?s <urn:sempkm:model:ppv:sortOrder> ?sortOrder } . OPTIONAL { ?s <urn:sempkm:model:ppv:frequency> ?frequency } . OPTIONAL { ?s <urn:sempkm:model:ppv:timeOfDay> ?timeOfDay } . }",
-      "sempkm:columns": "title,trackDaily,sortOrder,frequency,timeOfDay",
+      "sempkm:sparqlQuery": "SELECT ?s ?title ?trackDaily ?sortOrder ?frequency ?timeOfDay ?pillarTitles WHERE { ?s a <urn:sempkm:model:ppv:Habit> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:ppv:trackDaily> ?trackDaily } . OPTIONAL { ?s <urn:sempkm:model:ppv:sortOrder> ?sortOrder } . OPTIONAL { ?s <urn:sempkm:model:ppv:frequency> ?frequency } . OPTIONAL { ?s <urn:sempkm:model:ppv:timeOfDay> ?timeOfDay } . OPTIONAL { SELECT ?s (GROUP_CONCAT(DISTINCT ?pillarTitlesOne; SEPARATOR=\", \") AS ?pillarTitles) WHERE { ?s <urn:sempkm:model:ppv:pillar> ?pillarTitlesLink . ?pillarTitlesLink <http://purl.org/dc/terms/title> ?pillarTitlesOne } GROUP BY ?s } }",
+      "sempkm:columns": "title,trackDaily,sortOrder,frequency,timeOfDay,pillarTitles",
       "sempkm:sortDefault": "sortOrder"
     },
     {
@@ -259,9 +259,21 @@
       "rdfs:label": "Daily Entries",
       "sempkm:targetClass": {"@id": "ppv:DailyEntry"},
       "sempkm:rendererType": "table",
-      "sempkm:sparqlQuery": "SELECT ?s ?title ?entryDate ?sleepHours ?alertness ?weight ?dietRating ?outputCompleted ?onSchedule WHERE { ?s a <urn:sempkm:model:ppv:DailyEntry> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:ppv:entryDate> ?entryDate } . OPTIONAL { ?s <urn:sempkm:model:ppv:sleepHours> ?sleepHours } . OPTIONAL { ?s <urn:sempkm:model:ppv:alertness> ?alertness } . OPTIONAL { ?s <urn:sempkm:model:ppv:weight> ?weight } . OPTIONAL { ?s <urn:sempkm:model:ppv:dietRating> ?dietRating } . OPTIONAL { ?s <urn:sempkm:model:ppv:outputCompleted> ?outputCompleted } . OPTIONAL { ?s <urn:sempkm:model:ppv:onSchedule> ?onSchedule } . }",
-      "sempkm:columns": "title,entryDate,sleepHours,alertness,weight,dietRating,outputCompleted,onSchedule",
+      "sempkm:sparqlQuery": "SELECT ?s ?title ?entryDate ?sleepHours ?alertness ?weight ?dietRating ?outputCompleted ?onSchedule ?habitsDone ?improvements WHERE { ?s a <urn:sempkm:model:ppv:DailyEntry> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:ppv:entryDate> ?entryDate } . OPTIONAL { ?s <urn:sempkm:model:ppv:sleepHours> ?sleepHours } . OPTIONAL { ?s <urn:sempkm:model:ppv:alertness> ?alertness } . OPTIONAL { ?s <urn:sempkm:model:ppv:weight> ?weight } . OPTIONAL { ?s <urn:sempkm:model:ppv:dietRating> ?dietRating } . OPTIONAL { ?s <urn:sempkm:model:ppv:outputCompleted> ?outputCompleted } . OPTIONAL { ?s <urn:sempkm:model:ppv:onSchedule> ?onSchedule } . OPTIONAL { SELECT ?s (COUNT(DISTINCT ?hd) AS ?habitsDone) WHERE { ?s <urn:sempkm:model:ppv:completedHabit> ?hd } GROUP BY ?s } . OPTIONAL { ?s <urn:sempkm:model:ppv:improvements> ?improvements } }",
+      "sempkm:columns": "title,entryDate,sleepHours,alertness,weight,dietRating,outputCompleted,onSchedule,habitsDone,improvements",
       "sempkm:sortDefault": "entryDate"
+    },
+    {
+      "@id": "ppv:view-principles-table",
+      "@type": "sempkm:ViewSpec",
+      "rdfs:label": "Guiding Principles",
+      "sempkm:targetClass": {
+        "@id": "ppv:GuidingPrinciples"
+      },
+      "sempkm:rendererType": "table",
+      "sempkm:sparqlQuery": "SELECT ?s ?title ?values ?purpose ?meaning ?manifestation ?foundationalStatement ?guidingWord WHERE { ?s a <urn:sempkm:model:ppv:GuidingPrinciples> ; <http://purl.org/dc/terms/title> ?title . OPTIONAL { ?s <urn:sempkm:model:ppv:values> ?values } . OPTIONAL { ?s <urn:sempkm:model:ppv:purpose> ?purpose } . OPTIONAL { ?s <urn:sempkm:model:ppv:meaning> ?meaning } . OPTIONAL { ?s <urn:sempkm:model:ppv:manifestation> ?manifestation } . OPTIONAL { ?s <urn:sempkm:model:ppv:foundationalStatement> ?foundationalStatement } . OPTIONAL { ?s <urn:sempkm:model:ppv:guidingWord> ?guidingWord } }",
+      "sempkm:columns": "title,values,purpose,meaning,manifestation,foundationalStatement,guidingWord",
+      "sempkm:sortDefault": "title"
     }
   ]
 }

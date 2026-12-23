@@ -1,0 +1,38 @@
+{# Collapsible sections; sections.js loads a tab the first time it is shown. #}
+<div class="dashboard-block sections-block" data-sections-block data-sections-url="{{ url }}">
+    {% for section in config.sections %}
+    {% set si = loop.index0 %}
+    {% if section.group %}<h3 class="sections-group">{{ section.group }}</h3>{% endif %}
+    <details class="sections-section" data-section="{{ si }}" data-section-key="{{ section.title }}"{% if section.open %} open{% endif %}>
+        <summary><span class="sections-title">{{ section.title }}</span></summary>
+        <div class="sections-body">
+            {% if section.help %}<p class="sections-help">{{ section.help }}</p>{% endif %}
+            {% if section.tabs | length > 1 or (section.create_type and can_edit) %}
+            <div class="sections-bar">
+                {% if section.tabs | length > 1 %}
+                <div class="tasklist-tabs" role="tablist" aria-label="{{ section.title }}">
+                    {% for tab in section.tabs %}
+                    <button type="button" role="tab" class="tasklist-tab" data-section-tab="{{ loop.index0 }}"
+                            aria-selected="{{ 'true' if loop.first else 'false' }}">{{ tab.label }}</button>
+                    {% endfor %}
+                </div>
+                {% endif %}
+                {% if section.create_type and can_edit %}
+                <button type="button" class="btn btn-sm sections-new" data-section-create="{{ section.create_type }}">{{ section.create_label or 'New' }}</button>
+                {% endif %}
+            </div>
+            {% endif %}
+            <div data-section-panel aria-live="polite"><div class="dashboard-block-loading">Loading...</div></div>
+        </div>
+    </details>
+    {% endfor %}
+</div>
+<script>
+(function() {
+    if (window.SemPKM && SemPKM.initSections) { SemPKM.initSections(); return; }
+    var s = document.createElement('script');
+    s.src = {{ 'sections.js' | asset_url | tojson }};
+    s.onload = function() { SemPKM.initSections(); };
+    document.head.appendChild(s);
+})();
+</script>

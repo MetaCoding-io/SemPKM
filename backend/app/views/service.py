@@ -1674,7 +1674,7 @@ WHERE {{
 
     # Priority order for selecting the *start* date field.
     # "scheduledstart" is highest priority for Task time-blocking.
-    _START_DATE_PRIORITY = ["scheduledstart", "startdate", "duedate", "targetdate", "created"]
+    _START_DATE_PRIORITY = ["scheduledstart", "startdate", "dodate", "duedate", "targetdate", "created"]
 
     _XSD_DATE_TYPES: set[str] = {
         "http://www.w3.org/2001/XMLSchema#date",
@@ -1682,7 +1682,7 @@ WHERE {{
     }
 
     async def _detect_date_fields(
-        self, type_iri: str,
+        self, type_iri: str, due_as_end: bool = False,
     ) -> tuple[PropertyShape | None, PropertyShape | None]:
         """Find date properties suitable for calendar start/end fields.
 
@@ -1691,6 +1691,9 @@ WHERE {{
         2. The local-name of ``prop.path`` matches a well-known date IRI
            (e.g. ``schema:startDate``, ``bpkm:dueDate``) — even when
            ``prop.datatype`` is ``None``.
+
+        With ``due_as_end`` (timelines), a due date is the end when the type has
+        a start date but no end date.
 
         Returns ``(start_field, end_field)`` or ``(None, None)``.
         """
@@ -1740,7 +1743,7 @@ WHERE {{
 
         # Pick end field: prefer path containing "enddate" or "scheduledend"
         end_field: PropertyShape | None = None
-        _END_KEYWORDS = ("scheduledend", "enddate")
+        _END_KEYWORDS = ("scheduledend", "enddate") + (("duedate",) if due_as_end else ())
         for kw in _END_KEYWORDS:
             for prop in date_props:
                 local = _local_name(prop.path).lower()
@@ -3840,7 +3843,8 @@ WHERE {{
             if dep_val and dep_val not in tasks_map[iri]["dependencies"]:
                 tasks_map[iri]["dependencies"].append(dep_val)
 
-        tasks = list(tasks_map.values())
+        # Rows follow the time axis, so the first bars are visible where the chart opens.
+        tasks = sorted(tasks_map.values(), key=lambda t: (t["start"], t["name"].lower()))
         dep_count = sum(len(t["dependencies"]) for t in tasks)
 
         logger.info(
