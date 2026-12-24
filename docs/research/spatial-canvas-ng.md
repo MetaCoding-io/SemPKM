@@ -1,8 +1,8 @@
 # Research: Spatial Canvas NG
 
-**Date:** 2026-11-30
+**Date:** 2026-11-30 (Track 5 added 2026-12-01)
 **Status:** Research & Direction
-**Goal:** Decide what the next generation of the Spatial Canvas should be, based on four reconnaissance tracks — (1) Lucidchart as the baseline every diagramming user expects, (2) the Obsidian visual ecosystem, (3) what PKM communities say is missing, (4) lessons from the tools-for-thought tradition — checked against a code audit of Spatial Canvas 2.1.
+**Goal:** Decide what the next generation of the Spatial Canvas should be, based on four reconnaissance tracks — (1) Lucidchart as the baseline every diagramming user expects, (2) the Obsidian visual ecosystem, (3) what PKM communities say is missing, (4) lessons from the tools-for-thought tradition — checked against a code audit of Spatial Canvas 2.1. A fifth track, on how current products put AI agents on a canvas, was added a day later.
 
 ---
 
@@ -14,12 +14,13 @@
 4. [Track 2 — The Obsidian ecosystem](#4-track-2--the-obsidian-ecosystem)
 5. [Track 3 — What PKM communities ask for](#5-track-3--what-pkm-communities-ask-for)
 6. [Track 4 — Tools for thought](#6-track-4--tools-for-thought)
-7. [Where the four tracks agree](#7-where-the-four-tracks-agree)
-8. [What Spatial Canvas NG looks like](#8-what-spatial-canvas-ng-looks-like)
-9. [Sequencing](#9-sequencing)
-10. [What not to build](#10-what-not-to-build)
-11. [Open decisions](#11-open-decisions)
-12. [Evidence quality and sources](#12-evidence-quality-and-sources)
+7. [Track 5 — Agents on the canvas](#7-track-5--agents-on-the-canvas)
+8. [Where the tracks agree](#8-where-the-tracks-agree)
+9. [What Spatial Canvas NG looks like](#9-what-spatial-canvas-ng-looks-like)
+10. [Sequencing](#10-sequencing)
+11. [What not to build](#11-what-not-to-build)
+12. [Open decisions](#12-open-decisions)
+13. [Evidence quality and sources](#13-evidence-quality-and-sources)
 
 ---
 
@@ -38,6 +39,8 @@ So NG is two moves made together:
 2. **The semantic layer repositioned from toll to lens** — the graph styles, suggests, populates and remembers; it stops being a required input. Formalization happens late, in small reversible steps.
 
 The community signal on AI is clear enough to act on: "less AI and more basic features". AI work should follow the basics, and arrive as narrow instruments whose output is tentative.
+
+Track 5 sharpens what that AI work should be. The products furthest along do not add more chat or more bespoke AI commands. They let an agent **read and edit the canvas as text, through a handful of tools**, and they move the conversation onto the board as comments. SemPKM already has an MCP server and a lossless JSON Canvas round trip, so most of the foundation exists (section 7).
 
 A hardening pass comes first. The audit found seven defects, several of which lose data or break at scale (section 2.3).
 
@@ -187,7 +190,7 @@ Advanced Canvas writes a superset of JSON Canvas 1.0: `styleAttributes` on nodes
 
 ## 5. Track 3 — What PKM communities ask for
 
-Evidence came from the Obsidian, Logseq and Anytype forums, Hacker News, GitHub issues, and Reddit read through a public archive (reddit.com itself was not reachable). Coverage limits are in section 12.
+Evidence came from the Obsidian, Logseq and Anytype forums, Hacker News, GitHub issues, and Reddit read through a public archive (reddit.com itself was not reachable). Coverage limits are in section 13.
 
 ### 5.1 Ranked wishlist
 
@@ -288,7 +291,91 @@ Evidence came from the Obsidian, Logseq and Anytype forums, Hacker News, GitHub 
 
 ---
 
-## 7. Where the four tracks agree
+## 7. Track 5 — Agents on the canvas
+
+Added 2026-12-01. The starting point was a thread by Kasper Marx Andersen, an AI designer at Miro, collecting current work on canvases that agents work in. This track covers the thread, the essays and demos it links to, and two further links from those.
+
+The sources are few, recent, and written by people building these products, mostly for teams. Section 13 lists the limits.
+
+### 7.1 What was read
+
+| Source | What it is |
+|---|---|
+| Kasper Marx Andersen, "A love letter to the infinite canvas" | Essay: why AI work belongs on a canvas rather than in a chat box |
+| Monika Pawlak, "Agents as collaborators, not chatbots" | Four Miro design experiments in removing the chat panel |
+| Joe McLean, "How Miro fixed AI canvas editing" | Engineering account of how Miro made agents read and edit boards reliably |
+| Kasper Marx Andersen, Miro board generation and widget creator case studies | How generated boards were judged, styled and prompted |
+| tldraw Office (site and agent docs), demo by Max Drake | A file-based whiteboard that Claude Code, Codex and others edit directly |
+| Rounds, by Kris Puckett | Everything a user's Claude Code sessions produce, on one local canvas |
+| Magic Patterns demo | Drop a requirements PDF on the canvas; the agent reads it as context |
+| Dan Billson, "tracing paper experiment" | A translucent sheet dragged over an image redraws what is under it as a line tracing |
+| Mainframe, Dessn | A running product (web or iOS) as live frames on a design canvas |
+
+### 7.2 Findings
+
+**Agents edit the canvas as text, in formats they already know, through very few tools.** This is the central lesson of the Miro account.
+
+- Miro had grown more than 50 canvas-editing tools, one pipeline per object type. Agents called them with wrong parameters or invented tools that did not exist.
+- The replacement lets the agent read part of the board as text, change the text, and write it back. Miro first tried a custom format, then switched to ones models are trained on: SVG, HTML, Mermaid and Markdown.
+- Each object type needs a **lossless translator** to and from that text. Without one, every round trip degrades the board.
+- Going from 50 tools to 3 more than halved tool-call errors. Miro reports week-one retention of its MCP server up by over 50% and weekly use tripled.
+
+**Agents read a scoped part of the board, not all of it.** Miro treats board content as clusters with semantic labels, forming a tree the agent can zoom into and edit in part. Kasper's rule of thumb is the same: what is selected, what is nearby, and what just changed.
+
+**Layout problems are solved in tooling, not in the prompt.** Miro built a size estimator so the agent knows how big a table will be before placing it. tldraw Office warns the agent when an edit leaves text crossing a border or a card outside its frame, and has it screenshot its own work.
+
+**The chat panel tested badly; comments did not.** Monika Pawlak's experiments, in order:
+
+1. A multiplayer chat panel. User tests met scepticism: "I don't come to Miro to chat."
+2. Agents in comments. Comments are already attached to a thing on the board, so they carry its context.
+3. Short messages beside the cursor, with a small model deciding whether the agent is being addressed. In the prototype it offers help above a score of about a third and acts only near 0.86.
+4. "Cursor Town": no chat at all. The user writes a goal on the board and a team of agents works on it, asking questions as sticky notes.
+
+Experiments 3 and 4 had not been tested with users when she wrote. tldraw Office and Rounds both ship the comment pattern: pin a note, and the agent makes the change, replies in the thread and resolves it.
+
+**A canvas lets you review in parallel.** Max Drake's point is that chat makes you work in series and scroll back for old results, while a canvas shows a grid of variants at once. Kasper adds that the rejected versions stay beside the chosen one, with the brief they came from. Rounds lets you drag a result over the one it replaced to compare them, and step back to any earlier day.
+
+**A generated board should be a place to work.** Kasper's quality scale for Miro's generated boards has five steps: useful content, the right formats, clear layout, room left for people, and a next step. On formats, a kanban drawn from rectangles "is just a picture of a kanban board"; the agent should use the real widget.
+
+**Prompting lessons from the same work:**
+
+- Rules work as defaults, not bans. Told that some lines could break a board, the model stopped drawing lines.
+- Examples get copied whole, mistakes included.
+- Describing a style worked better than giving exact colour values.
+- Layout guidance made results worse than no guidance. Every instruction should be tested against having none.
+- Asking the agent what was confusing about the tools found real inconsistencies.
+
+**Quality is judged from pictures, in bulk.** Miro's "Board Lab" runs a fixed panel of prompts and shows dozens of resulting boards side by side, with blind comparison. Scripted checks catch overlaps; model judges score against a rubric.
+
+**The user's own agent is the client.** Miro, tldraw Office, Dessn and Rounds all expose the canvas to Claude Code, Codex or Cursor, mostly through an MCP server. Monika mentions a user who writes prompts on sticky notes that Claude picks up that way.
+
+**Speed changes the interaction.** Kasper describes a fast model putting the structure on the board at once while a slower one fills it in. Monika's demo shows a progress chip ("Building 3 of 5 · Show me") that jumps to where the agent is working.
+
+### 7.3 What transfers to SemPKM
+
+| Idea | SemPKM today | NG move |
+|---|---|---|
+| Few tools over a text format | The in-app model can emit one operation, `spawn_cluster`, creating at most 8 drafts. The MCP server has 12 tools for objects, edges, SPARQL and lint, and none for the canvas. | Add a small set of canvas tools to the MCP server: read a scoped region, apply a patch, check the result. Do not grow a bespoke operation per feature. |
+| Lossless translator | JSON Canvas export and import already round-trip SemPKM canvases, including RDF links and frame configuration. | Use that as the agent's text format, with Markdown for bodies. Decide whether Mermaid is offered for structure (section 12). |
+| Scoped reading | Context scope is wired cards, the whole canvas, or nothing. | Add selection, one frame, a card's neighbourhood, and "changed since". Frames and RDF types supply the cluster labels for free. |
+| Tooling catches layout faults | The client places spawned cards itself: one column to the right of the AI note, each moved down to a free slot at a default size. The model never chooses a position and gets no feedback. | Once the agent can place and move things, return size and overlap warnings from the patch tool, and offer a rendered image of the affected region. |
+| Comments as the task queue | No comments. The AI Convo note is a chat thread inside a card. | A pinned note on a card, edge or frame that an agent can act on, answer and resolve. Useful to a single user as a to-do addressed to the agent. |
+| Parallel review | Spawned drafts fan out from the AI note. | Lay alternatives out as a labelled grid in a frame, keep the prompt and rejected versions beside the result, and add drag-to-compare. |
+| Real widgets | Drop-to-Assert frames, query frames and live embeds exist, but the model cannot create them. | When asked for a board or a plan, the agent builds Drop-to-Assert frames that write properties, and leaves empty drafts and a next step. |
+| Visual evaluation | Playwright screenshot specs exist for the canvas. | A fixed prompt panel, contact sheets of results, and scripted overlap checks, before any prompt change ships. |
+| Tracing paper | Lenses are proposed as canvas-wide toggles (Pillar C). | A lens as a draggable sheet: cards under it show another view, such as inferred edges only, SHACL violations or provenance. |
+| Dropped document as context | Dragging an object onto an AI note wires it as context. | The same for file and PDF nodes once they exist (Pillar B). |
+
+### 7.4 What does not transfer
+
+- **The multiplayer argument.** Much of the case for AI on a canvas in these sources is that a team can watch it work. SemPKM is single-user. What carries over is the agent as a second collaborator whose work is visible and reviewable.
+- **Autonomous agent teams.** Untested with users by its own author, and at odds with the caution in sections 5 and 6.
+- **Generated mini-apps on the board.** Miro's widget creator and tldraw's file scripts run arbitrary code. SemPKM enforces a strict script policy. The fitting version is a declarative block bound to a query.
+- **Live product frames** (Mainframe, Dessn). These are design tools for software teams. The one reusable idea is duplicating a frame to branch a variant.
+
+---
+
+## 8. Where the tracks agree
 
 | Theme | Lucid | Obsidian | Community | ToFT | Reading |
 |---|:-:|:-:|:-:|:-:|---|
@@ -303,13 +390,15 @@ Evidence came from the Obsidian, Logseq and Anytype forums, Hacker News, GitHub 
 | Presentation / trails | ✓ | ✓ | ✓ | ✓ | Trails as graph resources go beyond slide mode. |
 | Canvas ↔ outline / document | | ✓ | ✓ | ✓ | Gives the canvas an output. |
 | History and snapshots | ✓ | | ✓ | ✓ | The event log is an unused asset here. |
-| Ink | ✓ | ✓ | ✓ | ✗ | Highest demand, highest cost and risk. Defer; see section 11. |
+| Ink | ✓ | ✓ | ✓ | ✗ | Highest demand, highest cost and risk. Defer; see section 12. |
 | Real-time collaboration | ✓ | | | | Not wanted for single-user PKM. |
 | More AI | ✓ | ✓ | ✗ | ✗ | Vendors push it; users and researchers are wary. Keep it narrow. |
 
+Track 5 is not a column here because it covers one theme only. It does not change the last row: its authors build AI canvases for a living. What it adds is *how* to do the narrow version well — agent access through a few text-based tools, comments in place of chat, and review side by side. It also independently supports three rows above: data-driven appearance (the tracing-paper lens), history and snapshots (Rounds), and presentation of alternatives.
+
 ---
 
-## 8. What Spatial Canvas NG looks like
+## 9. What Spatial Canvas NG looks like
 
 Six pillars. The first two close the gap; the next three are the lead; the last is deliberately small.
 
@@ -355,6 +444,7 @@ The graph styles and populates the canvas instead of gating it.
 - **Style rules.** A condition — type, property test, node degree, frame membership, SHACL violation, or a SPARQL `ASK` — maps to a visual channel: colour, badge, icon, shape, opacity, edge style. Each rule shows a match count. A **legend is generated automatically** and stored on the canvas. Rule sets are named lenses the user toggles ("by status", "stale", "inferred only").
 - **Card fields.** Choose which properties appear as chips, per type or per card. A numeric property can render as a progress bar.
 - **Edge filters.** Show or hide by predicate; toggle inferred, inverse and transitive edges.
+- **Lens sheets.** A lens can also be a translucent sheet dragged over part of the canvas, changing how the cards beneath it are shown and leaving the rest alone.
 - **Live frames.** Refresh policy of automatic, manual or frozen. New matches arrive in the frame's parking strip; cards that stop matching ghost out rather than vanish. The query decides membership; the user owns positions.
 - **Frame layouts.** Grid, kanban columns by property, table, and a timeline axis by date property.
 - **Generated diagrams.** Tree from any transitive predicate. Class diagram from a Mental Model's SHACL shapes. "Brain layout": recentre on a card with predicates mapped to compass directions.
@@ -377,23 +467,29 @@ Promotion today is one step for one card. NG makes structure something the canva
 - **Trails.** A `Trail` is an RDF resource with ordered stops (card or frame, viewport, optional narration). It plays as a presentation with arrow keys, branches, and exports as an outline. Cards show which trails pass through them. This covers presentation mode and goes past it.
 - **Linearize.** Turn a trail, frame or mind-map tree into a draft document with links back to the cards. Paste an indented outline to get a tree.
 - **Snapshots.** Named versions with restore, and a "since your last visit" highlight.
-- **Canvas timeline.** Scrub through how a board evolved; ask of any card "when was this placed, moved, promoted?" This needs canvas edits recorded as operations rather than whole-document snapshots — see section 11.
+- **Canvas timeline.** Scrub through how a board evolved; ask of any card "when was this placed, moved, promoted?" This needs canvas edits recorded as operations rather than whole-document snapshots — see section 12.
 - **Reach.** Embed a canvas in a dashboard or object page; deep-link to a card or frame; open a canvas from its IRI anywhere in the app.
 - **Export.** PNG, SVG and PDF of the canvas, a frame or a selection; copy as image. The JSON Canvas dialog states plainly what other apps will not understand.
 
-### Pillar F — Sources, and AI as instrument
+### Pillar F — Sources, and the agent as a visible collaborator
 
-Kept small on purpose.
+Kept small on purpose. The AI items follow Track 5: fewer, more general tools, and work that lands on the board where it can be reviewed.
 
 - **Source-linked excerpts.** Highlight in a PDF or web clip, drag the highlight to the canvas, and the card keeps a pointer to the exact span. This is the most-praised Heptabase interaction, and it connects to the existing [RSS reader and Hypothesis research](rss-reader-hypothesis-integration.md).
 - **Narrow to section.** Place one heading or block of a long object instead of the whole body.
-- **Wider `canvas_ops`.** Let the model reference existing cards, propose annotation arrows and frames, and arrange a selection. Everything arrives tentative, provenance-stamped and as one undoable batch.
+- **Canvas tools on the MCP server.** Three tools — read a scoped region, apply a patch, check the result — over the JSON Canvas text form. The user's own agent (Claude Code, Codex, Cursor) and the in-app AI note use the same path. This replaces growing `canvas_ops` one operation at a time.
+- **Scoped context.** Selection, a frame, a neighbourhood, or what changed since a given time.
+- **Checked edits.** The patch tool reports overlaps and cards outside their frame, and can return an image of the region, so the agent fixes layout before it reports done.
+- **Everything tentative and undoable.** Agent output is provenance-stamped, visually distinct until the user edits it, and applied as one batch in the event log. When asked for a plan or a board, the agent builds real Drop-to-Assert and query frames and leaves room to work.
+- **Pinned notes as the task queue.** A note pinned to a card, edge or frame that an agent acts on, answers and resolves.
+- **Variant grids.** Alternatives arrive as a labelled grid with the prompt and earlier attempts beside them; drag one over another to compare.
 - **Lens frames.** Drop cards into "extract claims" or "find counter-evidence" and get drafts out.
 - **Graph-grounded nudges.** "This claim has no opposing evidence"; "these two clusters share no edge". Dismissible, never blocking.
+- **A visual evaluation harness.** A fixed set of prompts, contact sheets of the resulting canvases, and scripted overlap checks, run before any prompt or tool change ships.
 
 ---
 
-## 9. Sequencing
+## 10. Sequencing
 
 Ordered by dependency and by how much each stage changes first impressions. No effort estimates are attached; sizing needs a design pass per item.
 
@@ -401,16 +497,17 @@ Ordered by dependency and by how much each stage changes first impressions. No e
 |---|---|---|
 | **NG-0 Hardening** | The seven defects in section 2.3; trackpad and wheel input; right-click; arrow-nudge for multi-select; broader e2e coverage | Data-loss and scale defects undermine everything built on top. All are small. |
 | **NG-1 Craft** | Pillar A, plus colour rendering and frame rename / recolour / collapse | Removes the first-minute walls. Edge hit-testing is the prerequisite for most of Pillar B and C. |
-| **NG-2 Vocabulary** | Shapes, text, annotation arrows, image and link nodes, PNG / SVG export, Advanced Canvas import mapping, Mermaid paste | The user-visible "it's a diagramming tool now" release. Needs the document schema extension in section 11. |
+| **NG-2 Vocabulary** | Shapes, text, annotation arrows, image and link nodes, PNG / SVG export, Advanced Canvas import mapping, Mermaid paste | The user-visible "it's a diagramming tool now" release. Needs the document schema extension in section 12. |
 | **NG-3 Lens** | Style rules and legend, card fields, edge filters, live frames with refresh policy and layouts, general auto-layout | The differentiating release. Depends on colour and shape channels from NG-1 and NG-2. |
-| **NG-4 Formalize and narrate** | Trails, linearize, snapshots, batch promote, structure lens, tentative membership, discourse pack, canvas embeds and deep links | Gives the canvas outputs and makes structure cheap. |
-| **NG-5 Later** | Canvas timeline, source-linked excerpts, wider AI ops and lens frames, generated diagrams, Macro aggregation, ink | Each needs its own research or infrastructure. |
+| **NG-3a Agent access** | Canvas read / patch / check tools on the MCP server, scoped context, layout warnings, the evaluation harness | Can run alongside NG-3 once the NG-2 schema is settled, since it touches the backend and the text format, not the canvas UI. |
+| **NG-4 Formalize and narrate** | Trails, linearize, snapshots, batch promote, structure lens, tentative membership, discourse pack, canvas embeds and deep links, pinned notes, variant grids | Gives the canvas outputs and makes structure cheap. |
+| **NG-5 Later** | Canvas timeline, source-linked excerpts, lens frames and lens sheets, generated diagrams, Macro aggregation, ink | Each needs its own research or infrastructure. |
 
 If only one thing ships after hardening, it should be **edge editing plus shapes and colour**: that is the overlap of all four tracks and the smallest change that makes the canvas feel complete.
 
 ---
 
-## 10. What not to build
+## 11. What not to build
 
 - **Real-time collaboration, cursors, voting, timers, reactions.** Out of scope for single-user PKM.
 - **Enterprise notation packs** (AWS, Cisco, ArchiMate, full BPMN). SVG import and a handful of basic shapes cover the long tail.
@@ -419,11 +516,14 @@ If only one thing ships after hardening, it should be **edge editing plus shapes
 - **A global graph view inside the canvas.** The evidence favours local neighbourhoods and hierarchy.
 - **Canvas programming** — formulas on edges, loops, runnable pipelines. Research prototypes that tried it confused users. Revisit only on demand.
 - **A general "AI, organise my canvas" button.** Narrow instruments instead.
+- **A bespoke AI operation per canvas feature.** Miro reached 50 such tools before replacing them with 3.
+- **Autonomous agent teams on the board.** Unproven even by their proponents.
+- **Generated script widgets.** They conflict with the strict script policy. Declarative, query-bound blocks only.
 - **Novel gestures.** Use the conventions people already know from Lucid, Figma and Obsidian.
 
 ---
 
-## 11. Open decisions
+## 12. Open decisions
 
 1. **Modifier keys.** `Alt` means free placement today and duplicate everywhere else. Recommendation: move snap override to Ctrl/Cmd and give Alt-drag to duplicate. `Tab` both spawns a child and cycles selection; recommendation: keep Tab for mind-map children and move traversal to arrow keys with a modifier.
 2. **Plain drag on empty canvas.** Today it pans and Shift-drag selects. Once two-finger scroll and space-drag pan, plain drag could become marquee select, as in Lucid and draw.io. This changes muscle memory for current users.
@@ -433,12 +533,16 @@ If only one thing ships after hardening, it should be **edge editing plus shapes
 6. **Ink.** It is the single most-requested canvas feature in the Obsidian community, and the most cautioned-against in the tools-for-thought retrospectives. Recommendation: defer, and when it comes, ship a pen and highlighter annotation layer on desktop with conventional gestures before any tablet-first work.
 7. **Multi-user visibility.** Canvases are private per user but their RDF resource is global. Fixing the IRI collision (defect 5) forces a decision on whether canvases can be shared read-only.
 8. **Attachment storage** for image and file nodes, and its size limits.
+9. **The agent's text format.** JSON Canvas is already lossless for SemPKM canvases, but Miro's result came from formats models know best (SVG, HTML, Mermaid, Markdown). JSON Canvas is a published spec, yet far less common in training data. Recommendation: start with JSON Canvas plus Markdown bodies, measure error rates with the evaluation harness, and add a Mermaid view for structure only if needed.
+10. **Whether pinned notes are a general comment feature** or only an agent task queue. The first is more work and more useful; the second is enough for the agent pattern.
 
 ---
 
-## 12. Evidence quality and sources
+## 13. Evidence quality and sources
 
 **How this was produced.** Four research agents and one code-audit agent ran in parallel on 2026-11-30. Their findings were combined here; the code defects in section 2.3 were re-checked directly against the source.
+
+Track 5 was added on 2026-12-01 by reading one thread on X and following its links by hand.
 
 **Limits to keep in mind.**
 
@@ -450,6 +554,7 @@ If only one thing ships after hardening, it should be **edge editing plus shapes
 - **Tools for thought.** The learning-science and AI-homogenisation studies (Karpicke & Blunt, Schroeder et al., Kosmyna et al., Doshi & Hauser, Lee et al.) were seen as search abstracts only; verify before quoting figures. Sketchpad, Dynamicland, Pad++ and ZigZag were not read and are not relied on.
 - **Defect 2** (the 100-IRI cliff) is inferred from code, not reproduced.
 - Product version numbers and release dates for late 2026 are as reported by the vendors' pages on the day of research.
+- **Track 5** rests on about ten sources chosen by one person, most of them by employees of Miro or tldraw describing their own work. Miro's retention and error-rate figures are self-reported. The demos are short videos, examined as still frames, so what they show in motion was not seen. Mainframe's site is a waitlist page with no detail. X hides replies from logged-out readers; the thread was read through the FxTwitter mirror.
 
 **Key sources.**
 
@@ -476,6 +581,18 @@ If only one thing ships after hardening, it should be **edge editing plus shapes
 - https://community.anytype.io/t/1389
 - https://news.ycombinator.com/item?id=39670922
 - https://github.com/toeverything/AFFiNE/issues/13782
+
+*Agents on the canvas*
+- Thread: https://x.com/KaAnDK/status/2127682006402367998
+- Kasper Marx Andersen: https://www.kasper.website/articles/a-love-letter-to-the-infinite-canvas, https://www.kasper.website/work/miro-board-generation, https://www.kasper.website/work/miro-widget-creator
+- Monika Pawlak: https://monika.fyi/writing/agents-as-collaborators-not-chatbots
+- Joe McLean: https://joemclean.substack.com/p/how-miro-fixed-ai-canvas-editing
+- tldraw Office: https://office.tldraw.com, https://office.tldraw.com/docs/agents, https://office.tldraw.com/docs/agent-collab
+- Max Drake: https://x.com/max__drake/status/2123860196292538557
+- Rounds: https://x.com/krispuckett/status/2123811826895036437 and https://github.com/krispuckett/rounds
+- Magic Patterns: https://x.com/magicpatterns/status/2123099032088109470
+- Dan Billson: https://x.com/danbillson/status/2125227954401656897 and https://pg.dnbls.com/paper
+- Mainframe: https://x.com/jsngr/status/2126353170980897279; Dessn: https://x.com/eminimnim/status/2122350451655864466
 
 *Tools for thought*
 - Shipman & Marshall, "Formality Considered Harmful": https://people.engr.tamu.edu/shipman/formality-paper/harmful.html
