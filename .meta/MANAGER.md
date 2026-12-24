@@ -46,14 +46,14 @@ _No active items._
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
 | 🟡 In Progress | `models/ppv/ · backend/app/dashboard/` | `backend-rdf` | **Rework PPV dashboards until SemPKM can replace the August Bradley Notion workspace** | Merge agent/ppv-daily into develop once approved. Before upgrading another copy, check its PPV due dates: the migration keeps them as due dates except for the four sample projects confirmed as planned ends |
-| 🟡 In Progress | `backend/app/rdf/worker.py · backend/app/rdf/sparql_cache.py` | `views-graph` | **Server stalls for 2-8 seconds after writes, so object pages stay on Loading** | Merge agent/ppv-validation after agent/ppv-daily. Checking only changed objects was considered and left out: a full run is short and no longer slows requests |
+| 🟡 In Progress | `backend/app/rdf/worker.py · backend/app/rdf/sparql_cache.py` | `views-graph` | **Server stalls for 2-8 seconds after writes, so object pages stay on Loading** | Merge agent/ppv-validation after agent/ppv-daily. Validation still checks everything (about 2 s in its own process), so lint results lag a save by a few seconds; checking only affected objects is possible if that bothers anyone |
 | ⚪ Open | `TOUR Pre-flight, Sec 1–33` | `docs-hygiene` | **Complete interactive walkthrough checks across TOUR.md (including Waves 3–18 features)** | Active next step: run interactive QA walkthrough in dedicated TOUR session & commit findings |
 
 ### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (5)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
-| 🟡 In Progress | `backend/app/inference/service.py` | `backend-rdf` | **Model rules that produce text or dates never store a result, and inference only runs by hand** | Merge agent/ppv-validation after agent/ppv-daily. Reconsider recomputing only the affected items if a run gets slow on a much larger workspace |
+| 🟡 In Progress | `backend/app/inference/service.py` | `backend-rdf` | **Model rules that produce text or dates never store a result, and inference only runs by hand** | Merge agent/ppv-validation after agent/ppv-daily |
 | 🟡 In Progress | `models/*/ontology · backend/app/browser/search.py · backend/app/dashboard/object_pages.py` | `backend-rdf` | **Review how Mental Models inherit from and connect to each other** | Merge the branch. Revisit two decisions: how status values should work with inheritance (a child can narrow but not add; actions need a derived copy), and whether priority can be shared (Basic PKM low to critical, PPV 1st to 5th). Then list each remaining class with its gist parent, duplicated properties and missing links |
 | 🟡 In Progress | `backend/app/inference/service.py · backend/app/rdf_import/executor.py` | `backend-rdf` | **Running inference and previewing an RDF import still slow the whole app** | Merge agent/ppv-validation |
 | ⚪ Open | `docs/research/webassembly-opportunities.md` | `cloud-readiness` | **Review WebAssembly opportunities memo (Oxigraph-Wasm playground/Zero-Peek, Wasmtime app sandbox, Canvas/Import workers)** | Owner review of docs/research/webassembly-opportunities.md to decide which Phase 1-3 tracks to promote into implementation issues |
