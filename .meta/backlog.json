@@ -1641,8 +1641,8 @@
       "lane": "backend-rdf",
       "branch": "agent/ppv-daily",
       "title": "Review how Mental Models inherit from and connect to each other",
-      "note": "First part done on agent/ppv-daily: Project, Task, Person and Note. ppv:Project is a kind of bpkm:Project, ppv:ActionItem of bpkm:Task, crm:Contact of bpkm:Person; each also names its gist class so it works alone. PPV uses the parent's status, date and link properties, contacts the parent's name, email, phone, job title and notes. Link pickers, views, wikilinks and canvas suggestions follow rdfs:subClassOf at query time; validation already did (tested). Action status stays PPV's own; Basic PKM's task status is derived from it on every save. Still matching exact types on purpose: the explorer, VFS folders and agent grants. Seen in the review: Zettelkasten notes are not a kind of bpkm:Note, so they have no To Review flag; research:Author is not a kind of bpkm:Person; most PPV classes have no gist parent.",
-      "next_action": "Merge the branch. Revisit two decisions: how status values should work with inheritance (a child can narrow but not add; actions need a derived copy), and whether priority can be shared (Basic PKM low to critical, PPV 1st to 5th). Then list each remaining class with its gist parent, duplicated properties and missing links"
+      "note": "First part done on agent/ppv-daily: Project, Task, Person and Note. ppv:Project is a kind of bpkm:Project, ppv:ActionItem of bpkm:Task, crm:Contact of bpkm:Person; each also names its gist class so it works alone. PPV uses the parent's status, date and link properties, contacts the parent's name, email, phone, job title and notes. Link pickers, views, wikilinks and canvas suggestions follow rdfs:subClassOf at query time; validation already did (tested). Action status stays PPV's own; Basic PKM's task status is derived from it on every save. Still matching exact types on purpose: the explorer, VFS folders and agent grants. Seen in the review: Zettelkasten notes are not a kind of bpkm:Note, so they have no To Review flag; research:Author is not a kind of bpkm:Person; most PPV classes have no gist parent. On 2026-12-24 every PPV class got a gist parent (agent/ppv-model-review). Priority stays separate and actions keep a derived task status, as decided earlier.",
+      "next_action": "Decide whether Zettelkasten notes become a kind of bpkm:Note. That gives them To Review and lists them with other notes, but their text is in zk:body, so it would have to move to bpkm:body (with a migration) or Basic PKM reports every one as empty. Also open: research:Author as a kind of bpkm:Person"
     },
     {
       "id": "model-declared-date-fields",
@@ -1769,6 +1769,34 @@
       "title": "Open pages do not show new derived values until they are reopened",
       "note": "From agent/ppv-validation on, inference finishes a few seconds after a save and the server announces it as inference:complete, but no page listens, so an open object page or Inference panel keeps the old values.",
       "next_action": "Reload the Inference panel and the open object sections that show derived values when inference:complete arrives"
+    },
+    {
+      "id": "upgrade-audit-entry-lost",
+      "priority": "P3",
+      "status": "open",
+      "source": "PPV validation work",
+      "ref": "backend/alembic.ini · backend/migrations/env.py",
+      "gh_issue": null,
+      "area": "Operations",
+      "lane": "setup-infra",
+      "branch": null,
+      "title": "Model upgrades leave no entry in the security audit log",
+      "note": "Seen 2026-12-24 on each PPV upgrade: \"Failed to write security audit log entry\", sqlite3 \"database is locked\". Probably the upgrade request still holds its own write transaction while log_security_event writes through a second session.",
+      "next_action": "Commit the upgrade before writing the audit entry, and test that the entry exists"
+    },
+    {
+      "id": "workflow-runner-spec-flaky",
+      "priority": "P3",
+      "status": "open",
+      "source": "PPV validation work",
+      "ref": "backend/alembic.ini · backend/migrations/env.py",
+      "gh_issue": null,
+      "area": "Operations",
+      "lane": "setup-infra",
+      "branch": null,
+      "title": "Workflow runner browser spec sometimes finds no dashboard in step 1",
+      "note": "e2e/tests/97-ppv-dashboards-workflows, \"opening multiple PPV workflows\": .dashboard-page not visible within 10 s in one or two runs of about 21 on 2026-12-24. Did not recur in 18 runs in a row, so the cause is unknown.",
+      "next_action": "Capture a trace when it next fails"
     }
   ],
   "tour_open_bugs": [],
