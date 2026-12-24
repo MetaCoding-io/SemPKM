@@ -394,5 +394,6 @@ class TestCombinedParse:
         classes = set(onto.subjects(RDF.type, OWL.Class))
         for view in views.subjects(RDF.type, SEMPKM.ViewSpec):
             for target in views.objects(view, SEMPKM.targetClass):
-                assert target in classes, \
+                # Views may list classes of other models or of the upper ontology.
+                assert target in classes or not str(target).startswith(str(PPV)), \
                     f"ViewSpec {view} targets {target} which is not an owl:Class"

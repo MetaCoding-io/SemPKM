@@ -1,11 +1,13 @@
 modelId: ppv
-version: "2.0.0"
+version: "2.3.1"
 manifest_version: "2.0"
 name: "Pillars, Pipelines & Vaults"
 description: "August Bradley's PPV productivity system with five-level goal hierarchy (Pillar > Value Goal > Goal Outcome > Project > Action Item), four-tier review cycles (Weekly > Monthly > Quarterly > Yearly), and rich dashboards for life management."
 namespace: "urn:sempkm:model:ppv:"
 prefixes:
   ppv: "urn:sempkm:model:ppv:"
+  bpkm: "urn:sempkm:model:basic-pkm:"
+  schema: "https://schema.org/"
 entrypoints:
   ontology: "ontology/ppv.jsonld"
   shapes: "shapes/ppv.jsonld"
@@ -13,8 +15,10 @@ entrypoints:
   seed: "seed/ppv.jsonld"
   rules: "rules/ppv.ttl"
   dashboards: "dashboards/ppv.json"
+  object_dashboards: "dashboards/ppv-objects.json"
   workflows: "workflows/ppv.json"
   docs: "README.md"
+  migrations: "migrations"
 entailment_defaults:
   owl_inverseOf: true
   rdfs_subClassOf: false
@@ -22,6 +26,20 @@ entailment_defaults:
   owl_TransitiveProperty: false
   rdfs_domain_range: false
   shacl_rules: true
+# Keeps the inherited task status in step, so Basic PKM task views show actions correctly.
+derived_properties:
+  - target_class: "ppv:ActionItem"
+    property: "bpkm:taskStatus"
+    rules:
+      - when: {"ppv:done": "true"}
+        value: "done"
+      - when: {"ppv:status": "Waiting"}
+        value: "blocked"
+      - when: {"ppv:status": "Paused"}
+        value: "blocked"
+      - when: {"ppv:status": "Active"}
+        value: "in-progress"
+    default: "todo"
 icons:
   - type: "ppv:PillarGroup"
     icon: "layers"
@@ -191,3 +209,73 @@ icons:
     graph:
       icon: "heart-handshake"
       color: "#8b5cf6"
+  - type: "ppv:Habit"
+    icon: "repeat"
+    color: "#14b8a6"
+    tree:
+      icon: "repeat"
+      color: "#14b8a6"
+      size: 16
+    tab:
+      icon: "repeat"
+      color: "#14b8a6"
+      size: 14
+    graph:
+      icon: "repeat"
+      color: "#14b8a6"
+  - type: "ppv:DailyEntry"
+    icon: "sun"
+    color: "#f97316"
+    tree:
+      icon: "sun"
+      color: "#f97316"
+      size: 16
+    tab:
+      icon: "sun"
+      color: "#f97316"
+      size: 14
+    graph:
+      icon: "sun"
+      color: "#f97316"
+  - type: "ppv:Accomplishment"
+    icon: "trophy"
+    color: "#10b981"
+    tree:
+      icon: "trophy"
+      color: "#10b981"
+      size: 16
+    tab:
+      icon: "trophy"
+      color: "#10b981"
+      size: 14
+    graph:
+      icon: "trophy"
+      color: "#10b981"
+  - type: "ppv:Disappointment"
+    icon: "cloud-rain"
+    color: "#64748b"
+    tree:
+      icon: "cloud-rain"
+      color: "#64748b"
+      size: 16
+    tab:
+      icon: "cloud-rain"
+      color: "#64748b"
+      size: 14
+    graph:
+      icon: "cloud-rain"
+      color: "#64748b"
+  - type: "ppv:ReviewAnswer"
+    icon: "message-circle-question"
+    color: "#ec4899"
+    tree:
+      icon: "message-circle-question"
+      color: "#ec4899"
+      size: 16
+    tab:
+      icon: "message-circle-question"
+      color: "#ec4899"
+      size: 14
+    graph:
+      icon: "message-circle-question"
+      color: "#ec4899"

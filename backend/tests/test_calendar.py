@@ -106,6 +106,27 @@ class TestDetectDateFields:
         assert end.path == "https://schema.org/endDate"
 
     @pytest.mark.asyncio
+    async def test_do_date_beats_created(self):
+        xsd = "http://www.w3.org/2001/XMLSchema#"
+        svc = _build_service(form_return=_make_form("urn:test:Action", [
+            _make_property("http://purl.org/dc/terms/created", "Created", datatype=xsd + "dateTime"),
+            _make_property("urn:test:doDate", "Do Date", datatype=xsd + "date"),
+        ]))
+        start, _ = await svc._detect_date_fields("urn:test:Action")
+        assert start.path == "urn:test:doDate"
+
+    @pytest.mark.asyncio
+    async def test_due_date_ends_a_timeline_bar_but_not_a_calendar_event(self):
+        svc = _build_service(form_return=_make_form("urn:test:Project", [
+            _make_property("https://schema.org/startDate", "Start"),
+            _make_property("urn:test:dueDate", "Due"),
+        ]))
+        _, end = await svc._detect_date_fields("urn:test:Project")
+        assert end is None
+        _, end = await svc._detect_date_fields("urn:test:Project", due_as_end=True)
+        assert end.path == "urn:test:dueDate"
+
+    @pytest.mark.asyncio
     async def test_project_type_with_datatype(self):
         """Project type: schema:startDate/endDate detected via xsd:date datatype."""
         form = _make_form("urn:test:Project", [

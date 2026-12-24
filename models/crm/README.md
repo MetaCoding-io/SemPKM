@@ -15,8 +15,9 @@ A person in your network.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| First Name | string | ✓ | Given name |
-| Last Name | string | ✓ | Family name |
+| Name | string | ✓ | Full name (`foaf:name`, shared with Basic PKM people) |
+| First Name | string | | Given name |
+| Last Name | string | | Family name |
 | Email | string | | Primary email address |
 | Phone | string | | Phone number |
 | Role | string | | Job title or role at their company |
@@ -78,6 +79,12 @@ lead → qualified → proposal → negotiation → won / lost
 
 Use the **Open Deals** saved query to see all deals not yet at `won` or `lost`. Filter the Deals
 Table view by stage, or open the Deals Cards view and group by stage, to build a pipeline board.
+
+## Working with other models
+
+A Contact is a kind of Basic PKM **Person** and shares its name, email, phone, job title and
+notes fields. Contacts can be picked wherever a Basic PKM Person is expected. CRM also works
+without Basic PKM. Upgrading from 1.0 fills in the full name from first and last name.
 
 ## Relationships
 

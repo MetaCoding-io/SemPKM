@@ -15,6 +15,7 @@ import asyncio
 import logging
 import threading
 import weakref
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -46,6 +47,7 @@ from app.events.models import (
 )
 from app.rdf.iri import mint_event_iri
 from app.rdf.namespaces import CURRENT_GRAPH_IRI, SEMPKM
+from app.services import derived_values
 from app.triplestore.client import TriplestoreClient
 
 logger = logging.getLogger(__name__)
@@ -54,6 +56,40 @@ logger = logging.getLogger(__name__)
 # that a large migration produces a handful of round trips rather than one per
 # triple, without building a single multi-megabyte SPARQL request.
 MATERIALIZE_CHUNK_SIZE = 1000
+
+
+ChangeCallback = Callable[[str, str, frozenset[str] | None], None]
+_on_change: ChangeCallback | None = None
+
+
+def on_change(callback: ChangeCallback | None) -> None:
+    """Set what to call after a commit changed current data.
+
+    It gets the event IRI, the timestamp and the subjects whose triples changed, or
+    None for the subjects when a pattern was deleted that could match any.
+
+    Process-wide, because stores are created all over the app. File sync commits
+    from worker threads, so the callback must be thread-safe, and quick.
+    """
+    global _on_change
+    _on_change = callback
+
+
+def _notify_change(operations: list, event_iri: URIRef, timestamp: str) -> None:
+    if _on_change is None or not any(
+        op.materialize_inserts or op.materialize_deletes or op.materialize_delete_data
+        for op in operations
+    ):
+        return
+    subjects = {
+        triple[0] for op in operations
+        for triple in (*op.materialize_inserts, *op.materialize_deletes, *op.materialize_delete_data)
+    }
+    known = all(isinstance(s, URIRef) for s in subjects)
+    try:
+        _on_change(str(event_iri), timestamp, frozenset(map(str, subjects)) if known else None)
+    except Exception:
+        logger.warning("Change callback failed for %s", event_iri, exc_info=True)
 
 
 class _SequenceCoordinator:
@@ -468,6 +504,8 @@ WHERE {
                     insert_sparql = _build_insert_data_sparql(materialize_graph, chunk)
                     await self._client.transaction_update(txn_url, insert_sparql)
 
+                await self._update_derived(txn_url, materialize_graph, operations, event_iri)
+
                 # Commit the transaction (event + materialization are atomic)
                 await self._client.commit_transaction(txn_url)
                 coord.value = sequence
@@ -480,12 +518,40 @@ WHERE {
                     pass  # Best-effort rollback; original error propagates
                 raise
 
+        if target_graph in (None, str(CURRENT_GRAPH_IRI)):
+            _notify_change(operations, event_iri, timestamp)
         return EventResult(
             event_iri=event_iri,
             timestamp=timestamp,
             affected_iris=all_affected_iris,
             sequence=sequence,
         )
+
+    async def _update_derived(
+        self, txn_url: str, graph: URIRef, operations: list[Operation],
+        event_iri: URIRef | None = None,
+    ) -> None:
+        """Recompute model-declared derived properties inside the open transaction.
+
+        New values are also written to the event graph when *event_iri* is given, so
+        that undoing the event removes them.
+        """
+        specs = await derived_values.active()
+        if not specs:
+            return
+        removed, added = await derived_values.changes(
+            lambda q: self._client.transaction_query(txn_url, q), str(graph), specs,
+            (t for op in operations for t in (
+                *op.materialize_inserts, *op.materialize_deletes, *op.materialize_delete_data)),
+        )
+        for subject, predicate in removed:
+            await self._client.transaction_update(txn_url, _build_delete_where_sparql(
+                graph, [(subject, predicate, Variable("old"))]))
+        for chunk in _chunked(added, MATERIALIZE_CHUNK_SIZE):
+            await self._client.transaction_update(txn_url, _build_insert_data_sparql(graph, chunk))
+            if event_iri is not None:
+                await self._client.transaction_update(
+                    txn_url, _build_insert_data_sparql(event_iri, chunk))
 
     async def commit_bulk(
         self,
@@ -600,6 +666,8 @@ WHERE {
                     insert_sparql = _build_insert_data_sparql(CURRENT_GRAPH_IRI, chunk)
                     await self._client.transaction_update(txn_url, insert_sparql)
 
+                await self._update_derived(txn_url, CURRENT_GRAPH_IRI, operations)
+
                 await self._client.commit_transaction(txn_url)
                 coord.value = sequence
 
@@ -615,6 +683,7 @@ WHERE {
                     pass
                 raise
 
+        _notify_change(operations, event_iri, timestamp)
         return EventResult(
             event_iri=event_iri,
             timestamp=timestamp,

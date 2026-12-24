@@ -7,6 +7,8 @@
     "dcterms": "http://purl.org/dc/terms/",
     "schema": "https://schema.org/",
     "ppv": "urn:sempkm:model:ppv:",
+    "bpkm": "urn:sempkm:model:basic-pkm:",
+    "gist": "https://w3id.org/semanticarts/ns/ontology/gist/",
     "sempkm": "urn:sempkm:"
   },
   "@graph": [
@@ -226,10 +228,9 @@
           "sh:name": "Pillar",
           "sh:class": { "@id": "ppv:Pillar" },
           "sh:minCount": 1,
-          "sh:maxCount": 1,
           "sh:order": 3,
           "sh:group": { "@id": "ppv:ValueGoalRelationshipsGroup" },
-          "sempkm:editHelpText": "Which life pillar does this value goal belong to?"
+          "sempkm:editHelpText": "Which life pillars does this value goal belong to?"
         },
         {
           "sh:path": { "@id": "ppv:status" },
@@ -308,6 +309,7 @@
       "rdfs:label": "Goal Outcome Shape",
       "sempkm:editHelpText": "Goal Outcomes are measurable results derived from Value Goals. They should be specific enough to track progress (0-100%) and have clear completion criteria.",
       "sh:property": [
+        {"sh:path": {"@id": "ppv:targetQuarter"}, "sh:name": "Quarter", "sh:class": {"@id": "ppv:QuarterlyReview"}, "sh:maxCount": 1, "sh:order": 20, "sh:group": {"@id": "ppv:GoalOutcomeRelationshipsGroup"}, "sempkm:editHelpText": "Which quarter do you plan to finish this outcome in?"},
         {
           "sh:path": { "@id": "dcterms:title" },
           "sh:name": "Title",
@@ -331,10 +333,9 @@
           "sh:name": "Value Goal",
           "sh:class": { "@id": "ppv:ValueGoal" },
           "sh:minCount": 1,
-          "sh:maxCount": 1,
           "sh:order": 3,
           "sh:group": { "@id": "ppv:GoalOutcomeRelationshipsGroup" },
-          "sempkm:editHelpText": "Which value goal does this outcome serve?"
+          "sempkm:editHelpText": "Which value goals does this outcome serve?"
         },
         {
           "sh:path": { "@id": "ppv:status" },
@@ -421,6 +422,7 @@
       "rdfs:label": "Project Shape",
       "sempkm:editHelpText": "Projects are discrete work items with clear completion criteria. Link them to a Goal Outcome for strategic alignment, or create standalone projects for tactical work.",
       "sh:property": [
+        {"sh:path": {"@id": "ppv:targetQuarter"}, "sh:name": "Quarter", "sh:class": {"@id": "ppv:QuarterlyReview"}, "sh:maxCount": 1, "sh:order": 20, "sh:group": {"@id": "ppv:ProjectRelationshipsGroup"}, "sempkm:editHelpText": "Which quarter do you plan to finish this project in?"},
         {
           "sh:path": { "@id": "dcterms:title" },
           "sh:name": "Title",
@@ -439,11 +441,11 @@
           "sh:group": { "@id": "ppv:ProjectBasicGroup" }
         },
         {
-          "sh:path": { "@id": "ppv:status" },
+          "sh:path": { "@id": "bpkm:status" },
           "sh:name": "Status",
           "sh:datatype": { "@id": "xsd:string" },
-          "sh:in": { "@list": ["Active", "On Hold", "Next Up", "Future", "Someday/Maybe", "Completed"] },
-          "sh:defaultValue": "Active",
+          "sh:in": { "@list": ["active", "on-hold", "next-up", "future", "someday", "completed"] },
+          "sh:defaultValue": "active",
           "sh:minCount": 1,
           "sh:maxCount": 1,
           "sh:order": 3,
@@ -459,27 +461,17 @@
           "sh:group": { "@id": "ppv:ProjectBasicGroup" }
         },
         {
-          "sh:path": { "@id": "ppv:progress" },
-          "sh:name": "Progress %",
-          "sh:datatype": { "@id": "xsd:integer" },
-          "sh:maxCount": 1,
-          "sh:order": 5,
-          "sh:group": { "@id": "ppv:ProjectBasicGroup" }
-        },
-        {
           "sh:path": { "@id": "ppv:goalOutcome" },
           "sh:name": "Goal Outcome",
           "sh:class": { "@id": "ppv:GoalOutcome" },
-          "sh:maxCount": 1,
           "sh:order": 6,
           "sh:group": { "@id": "ppv:ProjectRelationshipsGroup" },
-          "sempkm:editHelpText": "Which goal outcome does this project contribute to?"
+          "sempkm:editHelpText": "Which goal outcomes does this project contribute to?"
         },
         {
           "sh:path": { "@id": "ppv:pillar" },
           "sh:name": "Pillar",
           "sh:class": { "@id": "ppv:Pillar" },
-          "sh:maxCount": 1,
           "sh:order": 7,
           "sh:group": { "@id": "ppv:ProjectRelationshipsGroup" },
           "sempkm:editHelpText": "Direct pillar link (shortcut for dashboard queries)."
@@ -493,10 +485,20 @@
           "sh:group": { "@id": "ppv:ProjectDatesGroup" }
         },
         {
-          "sh:path": { "@id": "ppv:dueDate" },
+          "sh:path": { "@id": "schema:endDate" },
+          "sh:name": "Planned End",
+          "sh:datatype": { "@id": "xsd:date" },
+          "sh:maxCount": 1,
+          "sh:order": 8.5,
+          "sh:group": { "@id": "ppv:ProjectDatesGroup" },
+          "sempkm:editHelpText": "When you plan to finish."
+        },
+        {
+          "sh:path": { "@id": "bpkm:dueDate" },
           "sh:name": "Due Date",
           "sh:datatype": { "@id": "xsd:date" },
           "sh:maxCount": 1,
+          "sempkm:editHelpText": "A hard deadline, if there is one.",
           "sh:order": 9,
           "sh:group": { "@id": "ppv:ProjectDatesGroup" }
         },
@@ -509,7 +511,7 @@
           "sh:group": { "@id": "ppv:ProjectDatesGroup" }
         },
         {
-          "sh:path": { "@id": "ppv:completedDate" },
+          "sh:path": { "@id": "bpkm:completedDate" },
           "sh:name": "Completed Date",
           "sh:datatype": { "@id": "xsd:date" },
           "sh:maxCount": 1,
@@ -517,7 +519,15 @@
           "sh:group": { "@id": "ppv:ProjectDatesGroup" }
         },
         {
-          "sh:path": { "@id": "ppv:hasActionItems" },
+          "sh:path": { "@id": "bpkm:hasParticipant" },
+          "sh:name": "People",
+          "sh:class": { "@id": "gist:Person" },
+          "sh:order": 11.5,
+          "sh:group": { "@id": "ppv:ProjectRelationshipsGroup" },
+          "sempkm:editHelpText": "People involved, from any model that has people."
+        },
+        {
+          "sh:path": { "@id": "bpkm:hasProjectTasks" },
           "sh:name": "Action Items",
           "sh:class": { "@id": "ppv:ActionItem" },
           "sh:order": 12,
@@ -651,7 +661,7 @@
           "sempkm:editHelpText": "Estimated minutes to complete."
         },
         {
-          "sh:path": { "@id": "ppv:completionDate" },
+          "sh:path": { "@id": "bpkm:completedDate" },
           "sh:name": "Completion Date",
           "sh:datatype": { "@id": "xsd:date" },
           "sh:maxCount": 1,
@@ -659,7 +669,7 @@
           "sh:group": { "@id": "ppv:ActionItemExecutionGroup" }
         },
         {
-          "sh:path": { "@id": "ppv:project" },
+          "sh:path": { "@id": "bpkm:taskProject" },
           "sh:name": "Project",
           "sh:class": { "@id": "ppv:Project" },
           "sh:maxCount": 1,
@@ -671,7 +681,6 @@
           "sh:path": { "@id": "ppv:pillar" },
           "sh:name": "Pillar",
           "sh:class": { "@id": "ppv:Pillar" },
-          "sh:maxCount": 1,
           "sh:order": 12,
           "sh:group": { "@id": "ppv:ActionItemRelationshipsGroup" },
           "sempkm:editHelpText": "Direct pillar link (shortcut for dashboard queries)."
@@ -816,7 +825,12 @@
           "sh:order": 10,
           "sh:group": { "@id": "ppv:WeeklyReviewReflectionGroup" },
           "sempkm:editHelpText": "Which priorities are you supporting next week?"
-        }
+        },
+        {"sh:path": {"@id": "ppv:effectiveness"}, "sh:name": "Effectiveness", "sh:datatype": {"@id": "xsd:integer"}, "sh:maxCount": 1, "sh:minInclusive": 1, "sh:maxInclusive": 5, "sh:order": 20, "sh:group": {"@id": "ppv:WeeklyReviewReflectionGroup"}, "sempkm:editHelpText": "1 to 5, where 5 is best."},
+        {"sh:path": {"@id": "ppv:gratitude"}, "sh:name": "Gratitude", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 21, "sh:group": {"@id": "ppv:WeeklyReviewReflectionGroup"}, "sempkm:editHelpText": "What are you grateful for this week?"},
+        {"sh:path": {"@id": "ppv:improvementSummary"}, "sh:name": "Improvement Summary", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 22, "sh:group": {"@id": "ppv:WeeklyReviewReflectionGroup"}, "sempkm:editHelpText": "What did this week teach you?"},
+        {"sh:path": {"@id": "ppv:improveNext"}, "sh:name": "Improve Next Week", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 23, "sh:group": {"@id": "ppv:WeeklyReviewReflectionGroup"}, "sempkm:editHelpText": "What should go better next week?"},
+        {"sh:path": {"@id": "ppv:reviewStep"}, "sh:name": "Finished Steps", "sh:datatype": {"@id": "xsd:string"}, "sh:order": 30, "sh:group": {"@id": "ppv:WeeklyReviewReflectionGroup"}, "sempkm:editHelpText": "Ticked off on the review page."}
       ]
     },
 
@@ -851,6 +865,8 @@
       "rdfs:label": "Monthly Review Shape",
       "sempkm:editHelpText": "Monthly Reviews aggregate weekly reviews, assess pillar health, review the pipeline, and maintain your vault. Include gratitude and learning reflections.",
       "sh:property": [
+        {"sh:path": {"@id": "schema:startDate"}, "sh:name": "Start Date", "sh:datatype": {"@id": "xsd:date"}, "sh:maxCount": 1, "sh:order": 4, "sh:group": {"@id": "ppv:MonthlyReviewBasicGroup"}, "sempkm:editHelpText": "First day of the month. Dashboards use it to show the right period."},
+        {"sh:path": {"@id": "schema:endDate"}, "sh:name": "End Date", "sh:datatype": {"@id": "xsd:date"}, "sh:maxCount": 1, "sh:order": 5, "sh:group": {"@id": "ppv:MonthlyReviewBasicGroup"}, "sempkm:editHelpText": "Last day of the month. Dashboards use it to show the right period."},
         {
           "sh:path": { "@id": "dcterms:title" },
           "sh:name": "Title",
@@ -967,7 +983,10 @@
           "sh:maxCount": 1,
           "sh:order": 9,
           "sh:group": { "@id": "ppv:MonthlyReviewMetadataGroup" }
-        }
+        },
+        {"sh:path": {"@id": "ppv:monthTheme"}, "sh:name": "Theme", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 20, "sh:group": {"@id": "ppv:MonthlyReviewReflectionGroup"}, "sempkm:editHelpText": "A theme for the month."},
+        {"sh:path": {"@id": "ppv:makeAwesome"}, "sh:name": "Make It Great", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 21, "sh:group": {"@id": "ppv:MonthlyReviewReflectionGroup"}, "sempkm:editHelpText": "What would make this month great?"},
+        {"sh:path": {"@id": "ppv:reviewStep"}, "sh:name": "Finished Steps", "sh:datatype": {"@id": "xsd:string"}, "sh:order": 30, "sh:group": {"@id": "ppv:MonthlyReviewReflectionGroup"}, "sempkm:editHelpText": "Ticked off on the review page."}
       ]
     },
 
@@ -1002,6 +1021,8 @@
       "rdfs:label": "Quarterly Review Shape",
       "sempkm:editHelpText": "Quarterly Reviews aggregate monthly reviews and provide space for deeper strategic reflection on your pillars and goals.",
       "sh:property": [
+        {"sh:path": {"@id": "schema:startDate"}, "sh:name": "Start Date", "sh:datatype": {"@id": "xsd:date"}, "sh:maxCount": 1, "sh:order": 4, "sh:group": {"@id": "ppv:QuarterlyReviewBasicGroup"}, "sempkm:editHelpText": "First day of the quarter. Dashboards use it to show the right period."},
+        {"sh:path": {"@id": "schema:endDate"}, "sh:name": "End Date", "sh:datatype": {"@id": "xsd:date"}, "sh:maxCount": 1, "sh:order": 5, "sh:group": {"@id": "ppv:QuarterlyReviewBasicGroup"}, "sempkm:editHelpText": "Last day of the quarter. Dashboards use it to show the right period."},
         {
           "sh:path": { "@id": "dcterms:title" },
           "sh:name": "Title",
@@ -1108,7 +1129,10 @@
           "sh:order": 12,
           "sh:group": { "@id": "ppv:QuarterlyReviewReflectionGroup" },
           "sempkm:editHelpText": "How is your progress toward the annual vision?"
-        }
+        },
+        {"sh:path": {"@id": "ppv:otherHighs"}, "sh:name": "Other Highs", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 20, "sh:group": {"@id": "ppv:QuarterlyReviewReflectionGroup"}, "sempkm:editHelpText": "Good moments not listed as accomplishments."},
+        {"sh:path": {"@id": "ppv:otherLows"}, "sh:name": "Other Lows", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 21, "sh:group": {"@id": "ppv:QuarterlyReviewReflectionGroup"}, "sempkm:editHelpText": "Low moments not listed as disappointments."},
+        {"sh:path": {"@id": "ppv:reviewStep"}, "sh:name": "Finished Steps", "sh:datatype": {"@id": "xsd:string"}, "sh:order": 30, "sh:group": {"@id": "ppv:QuarterlyReviewReflectionGroup"}, "sempkm:editHelpText": "Ticked off on the review page."}
       ]
     },
 
@@ -1143,6 +1167,8 @@
       "rdfs:label": "Yearly Review Shape",
       "sempkm:editHelpText": "Yearly Reviews provide the highest level of strategic reflection. Review all quarters, assess life direction, and plan the year ahead.",
       "sh:property": [
+        {"sh:path": {"@id": "schema:startDate"}, "sh:name": "Start Date", "sh:datatype": {"@id": "xsd:date"}, "sh:maxCount": 1, "sh:order": 4, "sh:group": {"@id": "ppv:YearlyReviewBasicGroup"}, "sempkm:editHelpText": "First day of the year. Dashboards use it to show the right period."},
+        {"sh:path": {"@id": "schema:endDate"}, "sh:name": "End Date", "sh:datatype": {"@id": "xsd:date"}, "sh:maxCount": 1, "sh:order": 5, "sh:group": {"@id": "ppv:YearlyReviewBasicGroup"}, "sempkm:editHelpText": "Last day of the year. Dashboards use it to show the right period."},
         {
           "sh:path": { "@id": "dcterms:title" },
           "sh:name": "Title",
@@ -1205,7 +1231,8 @@
           "sh:order": 7,
           "sh:group": { "@id": "ppv:YearlyReviewReflectionGroup" },
           "sempkm:editHelpText": "Overarching theme or motto for the year."
-        }
+        },
+        {"sh:path": {"@id": "ppv:reviewStep"}, "sh:name": "Finished Steps", "sh:datatype": {"@id": "xsd:string"}, "sh:order": 30, "sh:group": {"@id": "ppv:YearlyReviewReflectionGroup"}, "sempkm:editHelpText": "Ticked off on the review page."}
       ]
     },
 
@@ -1403,6 +1430,50 @@
           "sh:group": { "@id": "ppv:GuidingPrinciplesMetadataGroup" }
         }
       ]
-    }
+    },
+    {"@id": "ppv:HabitBasicGroup", "@type": "sh:PropertyGroup", "rdfs:label": "Basic Info", "sh:order": 1},
+    {"@id": "ppv:HabitRelationshipsGroup", "@type": "sh:PropertyGroup", "rdfs:label": "Relationships", "sh:order": 2},
+    {
+      "@id": "ppv:HabitShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": {"@id": "ppv:Habit"},
+      "rdfs:label": "Habit Shape",
+      "sempkm:editHelpText": "Something you do regularly. Turn on Track Daily to tick it off in the daily check-in.",
+      "sh:property": [
+        {"sh:path": {"@id": "dcterms:title"}, "sh:name": "Title", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:minCount": 1, "sh:order": 1, "sh:group": {"@id": "ppv:HabitBasicGroup"}, "sempkm:editHelpText": "e.g., 'Meditate'"},
+        {"sh:path": {"@id": "ppv:trackDaily"}, "sh:name": "Track Daily", "sh:datatype": {"@id": "xsd:boolean"}, "sh:maxCount": 1, "sh:defaultValue": true, "sh:order": 2, "sh:group": {"@id": "ppv:HabitBasicGroup"}, "sempkm:editHelpText": "Show this habit in the daily check-in. Turn off to retire it without losing history."},
+        {"sh:path": {"@id": "ppv:sortOrder"}, "sh:name": "Sort Order", "sh:datatype": {"@id": "xsd:integer"}, "sh:maxCount": 1, "sh:order": 3, "sh:group": {"@id": "ppv:HabitBasicGroup"}, "sempkm:editHelpText": "Lower numbers come first in the check-in."},
+        {"sh:path": {"@id": "ppv:frequency"}, "sh:name": "Frequency", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 4, "sh:group": {"@id": "ppv:HabitBasicGroup"}, "sempkm:editHelpText": "e.g., 'Daily' or 'Three times a week'"},
+        {"sh:path": {"@id": "ppv:timeOfDay"}, "sh:name": "Time of Day", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:in": {"@list": ["Early Morning", "Mid Morning", "Late Morning", "Early Afternoon", "Mid Afternoon", "Late Afternoon", "Early Evening", "Mid Evening", "Late Evening"]}, "sh:order": 5, "sh:group": {"@id": "ppv:HabitBasicGroup"}, "sempkm:editHelpText": "When you usually do it."},
+        {"sh:path": {"@id": "ppv:pillar"}, "sh:name": "Pillar", "sh:class": {"@id": "ppv:Pillar"}, "sh:order": 6, "sh:group": {"@id": "ppv:HabitRelationshipsGroup"}, "sempkm:editHelpText": "Which pillar does this habit support?"}
+      ]
+    },
+    {"@id": "ppv:DailyEntryBasicGroup", "@type": "sh:PropertyGroup", "rdfs:label": "Basic Info", "sh:order": 1},
+    {"@id": "ppv:DailyEntryStatsGroup", "@type": "sh:PropertyGroup", "rdfs:label": "Daily Stats", "sh:order": 2},
+    {
+      "@id": "ppv:DailyEntryShape",
+      "@type": "sh:NodeShape",
+      "sh:targetClass": {"@id": "ppv:DailyEntry"},
+      "rdfs:label": "Daily Entry Shape",
+      "sempkm:editHelpText": "One day of tracking. Usually filled in from the check-in on the Action Zone dashboard.",
+      "sh:property": [
+        {"sh:path": {"@id": "dcterms:title"}, "sh:name": "Title", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:minCount": 1, "sh:order": 1, "sh:group": {"@id": "ppv:DailyEntryBasicGroup"}, "sempkm:editHelpText": "e.g., 'Check-in 2026-01-15'"},
+        {"sh:path": {"@id": "ppv:entryDate"}, "sh:name": "Date", "sh:datatype": {"@id": "xsd:date"}, "sh:maxCount": 1, "sh:minCount": 1, "sh:order": 2, "sh:group": {"@id": "ppv:DailyEntryBasicGroup"}, "sempkm:editHelpText": "The day this entry records."},
+        {"sh:path": {"@id": "ppv:completedHabit"}, "sh:name": "Completed Habits", "sh:class": {"@id": "ppv:Habit"}, "sh:order": 3, "sh:group": {"@id": "ppv:DailyEntryBasicGroup"}, "sempkm:editHelpText": "Habits you did on this day."},
+        {"sh:path": {"@id": "ppv:sleepHours"}, "sh:name": "Sleep (hours)", "sh:datatype": {"@id": "xsd:decimal"}, "sh:maxCount": 1, "sh:minInclusive": 0, "sh:maxInclusive": 24, "sh:order": 4, "sh:group": {"@id": "ppv:DailyEntryStatsGroup"}, "sempkm:editHelpText": "Hours slept last night."},
+        {"sh:path": {"@id": "ppv:alertness"}, "sh:name": "Alertness", "sh:datatype": {"@id": "xsd:integer"}, "sh:maxCount": 1, "sh:minInclusive": 1, "sh:maxInclusive": 10, "sh:order": 5, "sh:group": {"@id": "ppv:DailyEntryStatsGroup"}, "sempkm:editHelpText": "How alert and ready you feel, 1 to 10 (10 is best)."},
+        {"sh:path": {"@id": "ppv:weight"}, "sh:name": "Weight", "sh:datatype": {"@id": "xsd:decimal"}, "sh:maxCount": 1, "sh:minInclusive": 0, "sh:order": 6, "sh:group": {"@id": "ppv:DailyEntryStatsGroup"}, "sempkm:editHelpText": "In whichever unit you use consistently."},
+        {"sh:path": {"@id": "ppv:dietRating"}, "sh:name": "Diet", "sh:datatype": {"@id": "xsd:integer"}, "sh:maxCount": 1, "sh:minInclusive": 1, "sh:maxInclusive": 5, "sh:order": 7, "sh:group": {"@id": "ppv:DailyEntryStatsGroup"}, "sempkm:editHelpText": "1 is best, 5 is worst."},
+        {"sh:path": {"@id": "ppv:outputCompleted"}, "sh:name": "Output Completed (%)", "sh:datatype": {"@id": "xsd:integer"}, "sh:maxCount": 1, "sh:minInclusive": 0, "sh:maxInclusive": 100, "sh:order": 8, "sh:group": {"@id": "ppv:DailyEntryStatsGroup"}, "sempkm:editHelpText": "How much of the planned output got done."},
+        {"sh:path": {"@id": "ppv:onSchedule"}, "sh:name": "On Schedule (%)", "sh:datatype": {"@id": "xsd:integer"}, "sh:maxCount": 1, "sh:minInclusive": 0, "sh:maxInclusive": 100, "sh:order": 9, "sh:group": {"@id": "ppv:DailyEntryStatsGroup"}, "sempkm:editHelpText": "How closely the day followed the schedule."},
+        {"sh:path": {"@id": "ppv:improvements"}, "sh:name": "Improvements", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 10, "sh:group": {"@id": "ppv:DailyEntryStatsGroup"}, "sempkm:editHelpText": "What would you do better tomorrow?"}
+      ]
+    },
+    {"@id": "ppv:AccomplishmentBasicGroup", "@type": "sh:PropertyGroup", "rdfs:label": "Basic Info", "sh:order": 1},
+    {"@id": "ppv:AccomplishmentShape", "@type": "sh:NodeShape", "sh:targetClass": {"@id": "ppv:Accomplishment"}, "rdfs:label": "Accomplishment Shape", "sempkm:editHelpText": "Something that went well and is worth remembering.", "sh:property": [{"sh:path": {"@id": "dcterms:title"}, "sh:name": "Title", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:minCount": 1, "sh:order": 1, "sh:group": {"@id": "ppv:AccomplishmentBasicGroup"}, "sempkm:editHelpText": "One line is enough."}, {"sh:path": {"@id": "ppv:lesson"}, "sh:name": "Lesson", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 2, "sh:group": {"@id": "ppv:AccomplishmentBasicGroup"}, "sempkm:editHelpText": "What worked, and what is worth repeating?"}, {"sh:path": {"@id": "ppv:week"}, "sh:name": "Week", "sh:class": {"@id": "ppv:WeeklyReview"}, "sh:maxCount": 1, "sh:order": 3, "sh:group": {"@id": "ppv:AccomplishmentBasicGroup"}, "sempkm:editHelpText": "The weekly review it was recorded in."}, {"sh:path": {"@id": "ppv:inQuarter"}, "sh:name": "Quarter", "sh:class": {"@id": "ppv:QuarterlyReview"}, "sh:maxCount": 1, "sh:order": 4, "sh:group": {"@id": "ppv:AccomplishmentBasicGroup"}, "sempkm:editHelpText": "Only needed when it is not linked to a week."}]},
+    {"@id": "ppv:DisappointmentBasicGroup", "@type": "sh:PropertyGroup", "rdfs:label": "Basic Info", "sh:order": 1},
+    {"@id": "ppv:DisappointmentShape", "@type": "sh:NodeShape", "sh:targetClass": {"@id": "ppv:Disappointment"}, "rdfs:label": "Disappointment Shape", "sempkm:editHelpText": "Something that went badly and is worth learning from.", "sh:property": [{"sh:path": {"@id": "dcterms:title"}, "sh:name": "Title", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:minCount": 1, "sh:order": 1, "sh:group": {"@id": "ppv:DisappointmentBasicGroup"}, "sempkm:editHelpText": "One line is enough."}, {"sh:path": {"@id": "ppv:lesson"}, "sh:name": "Lesson", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 2, "sh:group": {"@id": "ppv:DisappointmentBasicGroup"}, "sempkm:editHelpText": "What would you do differently?"}, {"sh:path": {"@id": "ppv:week"}, "sh:name": "Week", "sh:class": {"@id": "ppv:WeeklyReview"}, "sh:maxCount": 1, "sh:order": 3, "sh:group": {"@id": "ppv:DisappointmentBasicGroup"}, "sempkm:editHelpText": "The weekly review it was recorded in."}, {"sh:path": {"@id": "ppv:inQuarter"}, "sh:name": "Quarter", "sh:class": {"@id": "ppv:QuarterlyReview"}, "sh:maxCount": 1, "sh:order": 4, "sh:group": {"@id": "ppv:DisappointmentBasicGroup"}, "sempkm:editHelpText": "Only needed when it is not linked to a week."}]},
+    {"@id": "ppv:ReviewAnswerBasicGroup", "@type": "sh:PropertyGroup", "rdfs:label": "Basic Info", "sh:order": 1},
+    {"@id": "ppv:ReviewAnswerShape", "@type": "sh:NodeShape", "sh:targetClass": {"@id": "ppv:ReviewAnswer"}, "rdfs:label": "Review Answer Shape", "sempkm:editHelpText": "One question from a yearly review and your answer. Usually filled in on the yearly review page.", "sh:property": [{"sh:path": {"@id": "dcterms:title"}, "sh:name": "Question", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:minCount": 1, "sh:order": 1, "sh:group": {"@id": "ppv:ReviewAnswerBasicGroup"}, "sempkm:editHelpText": "The question."}, {"sh:path": {"@id": "ppv:answer"}, "sh:name": "Answer", "sh:datatype": {"@id": "xsd:string"}, "sh:maxCount": 1, "sh:order": 2, "sh:group": {"@id": "ppv:ReviewAnswerBasicGroup"}, "sempkm:editHelpText": "Your answer."}, {"sh:path": {"@id": "ppv:yearlyReview"}, "sh:name": "Yearly Review", "sh:class": {"@id": "ppv:YearlyReview"}, "sh:maxCount": 1, "sh:order": 3, "sh:group": {"@id": "ppv:ReviewAnswerBasicGroup"}, "sempkm:editHelpText": "The review it belongs to."}]}
   ]
 }

@@ -7,6 +7,7 @@
     "schema": "https://schema.org/",
     "dcterms": "http://purl.org/dc/terms/",
     "ppv": "urn:sempkm:model:ppv:",
+    "bpkm": "urn:sempkm:model:basic-pkm:",
     "gist": "https://w3id.org/semanticarts/ns/ontology/gist/"
   },
   "@graph": [
@@ -20,24 +21,28 @@
     {
       "@id": "ppv:PillarGroup",
       "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Category"},
       "rdfs:label": "Pillar Group",
       "rdfs:comment": "User-defined grouping for organizing pillars (e.g., Growth, Business, Home & Social)"
     },
     {
       "@id": "ppv:Pillar",
       "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Category"},
       "rdfs:label": "Pillar",
       "rdfs:comment": "Top-level life area that organizes all goals, projects, and actions"
     },
     {
       "@id": "ppv:ValueGoal",
       "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Intention"},
       "rdfs:label": "Value Goal",
       "rdfs:comment": "Long-term aspiration linked to a Pillar, representing core values and direction"
     },
     {
       "@id": "ppv:GoalOutcome",
       "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Intention"},
       "rdfs:label": "Goal Outcome",
       "rdfs:comment": "Measurable result derived from a Value Goal with trackable progress"
     },
@@ -46,35 +51,40 @@
       "@type": "owl:Class",
       "rdfs:label": "Project",
       "rdfs:comment": "Discrete work item with completion criteria, linked to a Goal Outcome",
-      "rdfs:subClassOf": { "@id": "gist:Task" }
+      "rdfs:subClassOf": [{ "@id": "bpkm:Project" }, { "@id": "gist:Project" }]
     },
     {
       "@id": "ppv:ActionItem",
       "@type": "owl:Class",
       "rdfs:label": "Action Item",
-      "rdfs:comment": "Individual task — the atomic unit of work in the PPV system"
+      "rdfs:comment": "Individual task — the atomic unit of work in the PPV system",
+      "rdfs:subClassOf": [{ "@id": "bpkm:Task" }, { "@id": "gist:Task" }]
     },
     {
       "@id": "ppv:WeeklyReview",
       "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Event"},
       "rdfs:label": "Weekly Review",
       "rdfs:comment": "Weekly review cycle for pillar scoring, work review, and next-week planning"
     },
     {
       "@id": "ppv:MonthlyReview",
       "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Event"},
       "rdfs:label": "Monthly Review",
       "rdfs:comment": "Monthly review cycle for aggregating weekly reviews and pillar assessment"
     },
     {
       "@id": "ppv:QuarterlyReview",
       "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Event"},
       "rdfs:label": "Quarterly Review",
       "rdfs:comment": "Quarterly review cycle for deeper strategic reflection"
     },
     {
       "@id": "ppv:YearlyReview",
       "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Event"},
       "rdfs:label": "Yearly Review",
       "rdfs:comment": "Yearly review cycle for annual reflection and strategic planning"
     },
@@ -132,14 +142,6 @@
       "rdfs:range": { "@id": "xsd:date" }
     },
     {
-      "@id": "ppv:dueDate",
-      "@type": "owl:DatatypeProperty",
-      "rdfs:label": "Due Date",
-      "rdfs:comment": "Due date for a project",
-      "rdfs:domain": { "@id": "ppv:Project" },
-      "rdfs:range": { "@id": "xsd:date" }
-    },
-    {
       "@id": "ppv:reviewDate",
       "@type": "owl:DatatypeProperty",
       "rdfs:label": "Review Date",
@@ -151,7 +153,7 @@
       "@id": "ppv:completedDate",
       "@type": "owl:DatatypeProperty",
       "rdfs:label": "Completed Date",
-      "rdfs:comment": "Date when a goal outcome or project was completed",
+      "rdfs:comment": "Date when a goal outcome was completed",
       "rdfs:range": { "@id": "xsd:date" }
     },
     {
@@ -159,14 +161,6 @@
       "@type": "owl:DatatypeProperty",
       "rdfs:label": "Do Date",
       "rdfs:comment": "When to DO the action (PPV philosophy: do date, not due date)",
-      "rdfs:domain": { "@id": "ppv:ActionItem" },
-      "rdfs:range": { "@id": "xsd:date" }
-    },
-    {
-      "@id": "ppv:completionDate",
-      "@type": "owl:DatatypeProperty",
-      "rdfs:label": "Completion Date",
-      "rdfs:comment": "Date when the action item was completed",
       "rdfs:domain": { "@id": "ppv:ActionItem" },
       "rdfs:range": { "@id": "xsd:date" }
     },
@@ -252,8 +246,7 @@
       "@id": "ppv:gratitude",
       "@type": "owl:DatatypeProperty",
       "rdfs:label": "Gratitude",
-      "rdfs:comment": "Monthly gratitude reflection",
-      "rdfs:domain": { "@id": "ppv:MonthlyReview" },
+      "rdfs:comment": "Gratitude reflection in a weekly or monthly review",
       "rdfs:range": { "@id": "xsd:string" }
     },
     {
@@ -296,14 +289,6 @@
       "rdfs:domain": { "@id": "ppv:Project" },
       "rdfs:range": { "@id": "ppv:GoalOutcome" }
     },
-    {
-      "@id": "ppv:project",
-      "@type": "owl:ObjectProperty",
-      "rdfs:label": "Project",
-      "rdfs:comment": "Links an ActionItem to its parent Project",
-      "rdfs:domain": { "@id": "ppv:ActionItem" },
-      "rdfs:range": { "@id": "ppv:Project" }
-    },
 
     {
       "@id": "ppv:hasValueGoals",
@@ -332,15 +317,6 @@
       "rdfs:range": { "@id": "ppv:Project" },
       "owl:inverseOf": { "@id": "ppv:goalOutcome" }
     },
-    {
-      "@id": "ppv:hasActionItems",
-      "@type": "owl:ObjectProperty",
-      "rdfs:label": "Action Items",
-      "rdfs:comment": "Inverse of ppv:project — navigates from Project to its ActionItems",
-      "rdfs:domain": { "@id": "ppv:Project" },
-      "rdfs:range": { "@id": "ppv:ActionItem" },
-      "owl:inverseOf": { "@id": "ppv:project" }
-    },
 
     {
       "@id": "ppv:month",
@@ -356,6 +332,13 @@
       "rdfs:label": "Quarter",
       "rdfs:comment": "Links a MonthlyReview to its parent QuarterlyReview",
       "rdfs:domain": { "@id": "ppv:MonthlyReview" },
+      "rdfs:range": { "@id": "ppv:QuarterlyReview" }
+    },
+    {
+      "@id": "ppv:targetQuarter",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Target Quarter",
+      "rdfs:comment": "The quarter a GoalOutcome or Project is planned to finish in. Separate from ppv:quarter, whose domain is MonthlyReview",
       "rdfs:range": { "@id": "ppv:QuarterlyReview" }
     },
     {
@@ -406,12 +389,14 @@
     {
       "@id": "ppv:PillarScore",
       "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Determination"},
       "rdfs:label": "Pillar Score",
       "rdfs:comment": "Weekly pillar scoring mechanic — rates a single pillar (1-10) within a weekly review with qualitative reflection"
     },
     {
       "@id": "ppv:GuidingPrinciples",
       "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Content"},
       "rdfs:label": "Guiding Principles",
       "rdfs:comment": "Values anchor document capturing purpose, meaning, manifestation, and guiding words for intentional living"
     },
@@ -620,6 +605,140 @@
       "rdfs:comment": "Overarching theme or motto for the year",
       "rdfs:domain": { "@id": "ppv:YearlyReview" },
       "rdfs:range": { "@id": "xsd:string" }
-    }
+    },
+    {
+      "@id": "ppv:Habit",
+      "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Behavior"},
+      "rdfs:label": "Habit",
+      "rdfs:comment": "A recurring habit or routine, optionally ticked off in the daily check-in"
+    },
+    {
+      "@id": "ppv:DailyEntry",
+      "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Content"},
+      "rdfs:label": "Daily Entry",
+      "rdfs:comment": "One day of tracking: which habits were done, plus daily stats"
+    },
+    {
+      "@id": "ppv:trackDaily",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Track Daily",
+      "rdfs:comment": "Whether the habit appears in the daily check-in",
+      "rdfs:domain": {"@id": "ppv:Habit"},
+      "rdfs:range": {"@id": "xsd:boolean"}
+    },
+    {
+      "@id": "ppv:sortOrder",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Sort Order",
+      "rdfs:comment": "Position of the habit in the daily check-in",
+      "rdfs:domain": {"@id": "ppv:Habit"},
+      "rdfs:range": {"@id": "xsd:integer"}
+    },
+    {
+      "@id": "ppv:frequency",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Frequency",
+      "rdfs:comment": "How often the habit is done",
+      "rdfs:domain": {"@id": "ppv:Habit"},
+      "rdfs:range": {"@id": "xsd:string"}
+    },
+    {
+      "@id": "ppv:timeOfDay",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Time of Day",
+      "rdfs:comment": "When in the day the habit is done",
+      "rdfs:domain": {"@id": "ppv:Habit"},
+      "rdfs:range": {"@id": "xsd:string"}
+    },
+    {
+      "@id": "ppv:entryDate",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Date",
+      "rdfs:comment": "The day this entry records",
+      "rdfs:domain": {"@id": "ppv:DailyEntry"},
+      "rdfs:range": {"@id": "xsd:date"}
+    },
+    {
+      "@id": "ppv:sleepHours",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Sleep (hours)",
+      "rdfs:comment": "Hours slept last night.",
+      "rdfs:domain": {"@id": "ppv:DailyEntry"},
+      "rdfs:range": {"@id": "xsd:decimal"}
+    },
+    {
+      "@id": "ppv:alertness",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Alertness",
+      "rdfs:comment": "How alert and ready you feel, 1 to 10 (10 is best).",
+      "rdfs:domain": {"@id": "ppv:DailyEntry"},
+      "rdfs:range": {"@id": "xsd:integer"}
+    },
+    {
+      "@id": "ppv:weight",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Weight",
+      "rdfs:comment": "In whichever unit you use consistently.",
+      "rdfs:domain": {"@id": "ppv:DailyEntry"},
+      "rdfs:range": {"@id": "xsd:decimal"}
+    },
+    {
+      "@id": "ppv:dietRating",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Diet",
+      "rdfs:comment": "1 is best, 5 is worst.",
+      "rdfs:domain": {"@id": "ppv:DailyEntry"},
+      "rdfs:range": {"@id": "xsd:integer"}
+    },
+    {
+      "@id": "ppv:outputCompleted",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Output Completed (%)",
+      "rdfs:comment": "How much of the planned output got done.",
+      "rdfs:domain": {"@id": "ppv:DailyEntry"},
+      "rdfs:range": {"@id": "xsd:integer"}
+    },
+    {
+      "@id": "ppv:onSchedule",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "On Schedule (%)",
+      "rdfs:comment": "How closely the day followed the schedule.",
+      "rdfs:domain": {"@id": "ppv:DailyEntry"},
+      "rdfs:range": {"@id": "xsd:integer"}
+    },
+    {
+      "@id": "ppv:improvements",
+      "@type": "owl:DatatypeProperty",
+      "rdfs:label": "Improvements",
+      "rdfs:comment": "What to do better tomorrow",
+      "rdfs:domain": {"@id": "ppv:DailyEntry"},
+      "rdfs:range": {"@id": "xsd:string"}
+    },
+    {
+      "@id": "ppv:completedHabit",
+      "@type": "owl:ObjectProperty",
+      "rdfs:label": "Completed Habits",
+      "rdfs:comment": "Habits done on this day",
+      "rdfs:domain": {"@id": "ppv:DailyEntry"},
+      "rdfs:range": {"@id": "ppv:Habit"}
+    },
+    {"@id": "ppv:Accomplishment", "@type": "owl:Class", "rdfs:subClassOf": {"@id": "gist:Event"}, "rdfs:label": "Accomplishment", "rdfs:comment": "Something that went well, with the lesson worth keeping"},
+    {"@id": "ppv:Disappointment", "@type": "owl:Class", "rdfs:subClassOf": {"@id": "gist:Event"}, "rdfs:label": "Disappointment", "rdfs:comment": "Something that went badly, with the lesson worth keeping"},
+    {"@id": "ppv:ReviewAnswer", "@type": "owl:Class", "rdfs:subClassOf": {"@id": "gist:Content"}, "rdfs:label": "Review Answer", "rdfs:comment": "One answered question from a yearly review"},
+    {"@id": "ppv:lesson", "@type": "owl:DatatypeProperty", "rdfs:label": "Lesson", "rdfs:comment": "What to repeat or do differently because of this", "rdfs:range": {"@id": "xsd:string"}},
+    {"@id": "ppv:week", "@type": "owl:ObjectProperty", "rdfs:label": "Week", "rdfs:comment": "The weekly review this was recorded in", "rdfs:range": {"@id": "ppv:WeeklyReview"}},
+    {"@id": "ppv:inQuarter", "@type": "owl:ObjectProperty", "rdfs:label": "Quarter", "rdfs:comment": "The quarterly review this belongs to, when not recorded in a week", "rdfs:range": {"@id": "ppv:QuarterlyReview"}},
+    {"@id": "ppv:yearlyReview", "@type": "owl:ObjectProperty", "rdfs:label": "Yearly Review", "rdfs:comment": "The yearly review this answer belongs to", "rdfs:range": {"@id": "ppv:YearlyReview"}},
+    {"@id": "ppv:answer", "@type": "owl:DatatypeProperty", "rdfs:label": "Answer", "rdfs:comment": "The answer to a review question", "rdfs:domain": {"@id": "ppv:ReviewAnswer"}, "rdfs:range": {"@id": "xsd:string"}},
+    {"@id": "ppv:reviewStep", "@type": "owl:DatatypeProperty", "rdfs:label": "Finished Steps", "rdfs:comment": "Checklist steps ticked off in this review", "rdfs:range": {"@id": "xsd:string"}},
+    {"@id": "ppv:effectiveness", "@type": "owl:DatatypeProperty", "rdfs:label": "Effectiveness", "rdfs:comment": "How effective the week was, 1 to 5 (5 is best)", "rdfs:domain": {"@id": "ppv:WeeklyReview"}, "rdfs:range": {"@id": "xsd:integer"}},
+    {"@id": "ppv:improvementSummary", "@type": "owl:DatatypeProperty", "rdfs:label": "Improvement Summary", "rdfs:comment": "What this week taught me", "rdfs:domain": {"@id": "ppv:WeeklyReview"}, "rdfs:range": {"@id": "xsd:string"}},
+    {"@id": "ppv:improveNext", "@type": "owl:DatatypeProperty", "rdfs:label": "Improve Next Week", "rdfs:comment": "What should go better next week", "rdfs:domain": {"@id": "ppv:WeeklyReview"}, "rdfs:range": {"@id": "xsd:string"}},
+    {"@id": "ppv:monthTheme", "@type": "owl:DatatypeProperty", "rdfs:label": "Theme", "rdfs:comment": "The theme of the month", "rdfs:domain": {"@id": "ppv:MonthlyReview"}, "rdfs:range": {"@id": "xsd:string"}},
+    {"@id": "ppv:makeAwesome", "@type": "owl:DatatypeProperty", "rdfs:label": "Make It Great", "rdfs:comment": "What would make this month great", "rdfs:domain": {"@id": "ppv:MonthlyReview"}, "rdfs:range": {"@id": "xsd:string"}},
+    {"@id": "ppv:otherHighs", "@type": "owl:DatatypeProperty", "rdfs:label": "Other Highs", "rdfs:comment": "Other good moments of the quarter", "rdfs:domain": {"@id": "ppv:QuarterlyReview"}, "rdfs:range": {"@id": "xsd:string"}},
+    {"@id": "ppv:otherLows", "@type": "owl:DatatypeProperty", "rdfs:label": "Other Lows", "rdfs:comment": "Other low moments of the quarter", "rdfs:domain": {"@id": "ppv:QuarterlyReview"}, "rdfs:range": {"@id": "xsd:string"}}
   ]
 }

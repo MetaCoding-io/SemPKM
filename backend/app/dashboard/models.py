@@ -51,6 +51,8 @@ class DashboardSpec(Base):
             - kpi-progress: {"query": str, "label": str?, "target": float?, "unit": str?, "icon": str?, "thresholds": dict?, "color": str?}
             - action-bar: {"buttons": list, "title": str?, "align": str?}
             - form-group: {"slots": list, "edges": list, "submit_label": str?, "columns": int?}
+            - daily-checkin: see app.dashboard.checkin
+            - quick-entry: see app.dashboard.quickentry
             - divider: {}
         created_at: Creation timestamp.
         updated_at: Last modification timestamp.

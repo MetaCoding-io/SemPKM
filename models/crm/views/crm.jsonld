@@ -14,9 +14,9 @@
       "rdfs:label": "Contacts Table",
       "sempkm:targetClass": { "@id": "crm:Contact" },
       "sempkm:rendererType": "table",
-      "sempkm:sparqlQuery": "SELECT ?s ?firstName ?lastName ?email ?role ?companyName WHERE { ?s a <urn:sempkm:model:crm:Contact> ; <urn:sempkm:model:crm:firstName> ?firstName ; <urn:sempkm:model:crm:lastName> ?lastName . OPTIONAL { ?s <urn:sempkm:model:crm:email> ?email } . OPTIONAL { ?s <urn:sempkm:model:crm:role> ?role } . OPTIONAL { ?s <urn:sempkm:model:crm:worksAt> ?company . ?company <http://purl.org/dc/terms/title> ?companyName } }",
-      "sempkm:columns": "firstName,lastName,email,role,companyName",
-      "sempkm:sortDefault": "lastName"
+      "sempkm:sparqlQuery": "SELECT ?s ?name ?email ?role ?companyName WHERE { ?s a <urn:sempkm:model:crm:Contact> ; <http://xmlns.com/foaf/0.1/name> ?name . OPTIONAL { ?s <http://xmlns.com/foaf/0.1/mbox> ?email } . OPTIONAL { ?s <https://schema.org/jobTitle> ?role } . OPTIONAL { ?s <urn:sempkm:model:crm:worksAt> ?company . ?company <http://purl.org/dc/terms/title> ?companyName } }",
+      "sempkm:columns": "name,email,role,companyName",
+      "sempkm:sortDefault": "name"
     },
     {
       "@id": "crm:view-contact-card",
@@ -24,9 +24,9 @@
       "rdfs:label": "Contacts Cards",
       "sempkm:targetClass": { "@id": "crm:Contact" },
       "sempkm:rendererType": "card",
-      "sempkm:sparqlQuery": "SELECT ?s ?firstName ?lastName ?email ?role ?relationship WHERE { ?s a <urn:sempkm:model:crm:Contact> ; <urn:sempkm:model:crm:firstName> ?firstName ; <urn:sempkm:model:crm:lastName> ?lastName . OPTIONAL { ?s <urn:sempkm:model:crm:email> ?email } . OPTIONAL { ?s <urn:sempkm:model:crm:role> ?role } . OPTIONAL { ?s <urn:sempkm:model:crm:relationship> ?relationship } }",
-      "sempkm:cardTitle": "urn:sempkm:model:crm:firstName",
-      "sempkm:cardSubtitle": "urn:sempkm:model:crm:role"
+      "sempkm:sparqlQuery": "SELECT ?s ?name ?email ?role ?relationship WHERE { ?s a <urn:sempkm:model:crm:Contact> ; <http://xmlns.com/foaf/0.1/name> ?name . OPTIONAL { ?s <http://xmlns.com/foaf/0.1/mbox> ?email } . OPTIONAL { ?s <https://schema.org/jobTitle> ?role } . OPTIONAL { ?s <urn:sempkm:model:crm:relationship> ?relationship } }",
+      "sempkm:cardTitle": "http://xmlns.com/foaf/0.1/name",
+      "sempkm:cardSubtitle": "https://schema.org/jobTitle"
     },
     {
       "@id": "crm:view-contact-graph",
@@ -34,7 +34,7 @@
       "rdfs:label": "Contacts Graph",
       "sempkm:targetClass": { "@id": "crm:Contact" },
       "sempkm:rendererType": "graph",
-      "sempkm:sparqlQuery": "CONSTRUCT { ?s a <urn:sempkm:model:crm:Contact> ; <urn:sempkm:model:crm:firstName> ?firstName ; <urn:sempkm:model:crm:lastName> ?lastName ; <urn:sempkm:model:crm:worksAt> ?company ; <urn:sempkm:model:crm:knows> ?other . ?company <http://purl.org/dc/terms/title> ?companyName . ?other <urn:sempkm:model:crm:firstName> ?otherFirst } WHERE { ?s a <urn:sempkm:model:crm:Contact> ; <urn:sempkm:model:crm:firstName> ?firstName ; <urn:sempkm:model:crm:lastName> ?lastName . OPTIONAL { ?s <urn:sempkm:model:crm:worksAt> ?company . ?company <http://purl.org/dc/terms/title> ?companyName } . OPTIONAL { ?s <urn:sempkm:model:crm:knows> ?other . ?other <urn:sempkm:model:crm:firstName> ?otherFirst } }"
+      "sempkm:sparqlQuery": "CONSTRUCT { ?s a <urn:sempkm:model:crm:Contact> ; <http://xmlns.com/foaf/0.1/name> ?name ; <urn:sempkm:model:crm:worksAt> ?company ; <urn:sempkm:model:crm:knows> ?other . ?company <http://purl.org/dc/terms/title> ?companyName . ?other <http://xmlns.com/foaf/0.1/name> ?otherName } WHERE { ?s a <urn:sempkm:model:crm:Contact> ; <http://xmlns.com/foaf/0.1/name> ?name . OPTIONAL { ?s <urn:sempkm:model:crm:worksAt> ?company . ?company <http://purl.org/dc/terms/title> ?companyName } . OPTIONAL { ?s <urn:sempkm:model:crm:knows> ?other . ?other <http://xmlns.com/foaf/0.1/name> ?otherName } }"
     },
 
     {

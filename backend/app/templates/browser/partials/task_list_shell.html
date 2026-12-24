@@ -1,0 +1,14 @@
+{# Task list shell: task-list.js fills it for the viewer's local date. #}
+<div class="dashboard-block dashboard-block-task-list" data-task-list
+     data-task-url="{{ url }}" data-task-link="{{ link_iri | default('') }}" data-task-config="{{ config | tojson | forceescape }}">
+    <div class="dashboard-block-loading">Loading...</div>
+</div>
+<script>
+(function() {
+    if (window.SemPKM && SemPKM.initTaskList) { SemPKM.initTaskList(); return; }
+    var s = document.createElement('script');
+    s.src = {{ 'task-list.js' | asset_url | tojson }};
+    s.onload = function() { SemPKM.initTaskList(); };
+    document.head.appendChild(s);
+})();
+</script>

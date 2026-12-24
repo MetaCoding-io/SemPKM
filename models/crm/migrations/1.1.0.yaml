@@ -1,0 +1,30 @@
+version: "1.1.0"
+description: Contacts become a kind of Person and use the same name, email, phone, job title and notes fields
+steps:
+  - id: contact-name
+    kind: sparql
+    where: |
+      ?s a <urn:sempkm:model:crm:Contact> ; <urn:sempkm:model:crm:firstName> ?first ; <urn:sempkm:model:crm:lastName> ?last .
+      FILTER NOT EXISTS { ?s <http://xmlns.com/foaf/0.1/name> ?existing }
+      BIND(CONCAT(STR(?first), " ", STR(?last)) AS ?name)
+    insert: "?s foaf:name ?name"
+  - id: contact-email
+    kind: rename_property
+    from: crm:email
+    to: foaf:mbox
+    where: "?s a <urn:sempkm:model:crm:Contact> ."
+  - id: contact-phone
+    kind: rename_property
+    from: crm:phone
+    to: foaf:phone
+    where: "?s a <urn:sempkm:model:crm:Contact> ."
+  - id: contact-role
+    kind: rename_property
+    from: crm:role
+    to: schema:jobTitle
+    where: "?s a <urn:sempkm:model:crm:Contact> ."
+  - id: contact-notes
+    kind: rename_property
+    from: crm:notes
+    to: dcterms:description
+    where: "?s a <urn:sempkm:model:crm:Contact> ."

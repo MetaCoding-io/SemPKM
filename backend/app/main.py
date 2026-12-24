@@ -10,6 +10,7 @@ from urllib.parse import quote, urlencode as _urlencode
 import httpx
 from alembic import command as alembic_command
 from alembic.config import Config as AlembicConfig
+from sqlalchemy import select
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -28,6 +29,9 @@ from app.auth.router import router as auth_router
 from app.browser.apps import app_commands_router
 from app.browser.router import router as browser_router
 from app.inference.router import router as inference_router
+from app.auth.models import User
+from app.events.stream import WorkspaceEventBus
+from app.inference.service import InferenceService
 from app.lint.broadcast import LintBroadcast, SSEEvent
 from app.lint.router import router as lint_router
 from app.lint.service import LintService
@@ -37,6 +41,7 @@ from app.obsidian.router import router as obsidian_router
 from app.notion.router import router as notion_router
 from app.rdf_import.router import router as rdf_import_router
 from app.views.router import router as views_router
+from app.dashboard.object_pages import router as object_pages_router
 from app.dashboard.router import browser_router as dashboard_browser_router, api_router as dashboard_api_router
 from app.workflow.router import browser_router as workflow_browser_router, api_router as workflow_api_router
 from app.task_templates.router import api_router as templates_api_router, browser_router as templates_browser_router
@@ -66,20 +71,23 @@ from app.db.session import async_session_factory
 from app.shell.router import router as shell_router
 from app.events.outbox import OutboxService
 from app.events.outbox_router import router as events_outbox_router
-from app.events.store import EventStore
+from app.events.store import EventStore, on_change
 from app.events.stream import router as events_stream_router
 from app.health.router import router as health_router
 from app.models.router import router as models_router
 from app.ontology.service import OntologyService
+from app.models.manifest import parse_manifest
+from app.services import class_hierarchy, derived_values
 from app.services.icons import load_user_type_icons
 from app.services.labels import LabelService
 from app.services.models import (
     ModelService,
     ensure_starter_model,
     model_ontology_loader,
-    model_shapes_loader,
+    model_shapes_documents,
 )
 from app.services.search import SearchService
+from app.rdf.worker import RdfWorker
 from app.services.prefixes import PrefixRegistry
 from app.services.shapes import ShapesService
 from app.services.validation import ValidationService
@@ -204,6 +212,20 @@ async def lifespan(app: FastAPI):
     model_service = ModelService(client, event_store, prefix_registry)
     app.state.model_service = model_service
 
+    async def derived_properties_loader():
+        found = []
+        for model in await model_service.list_models():
+            model_dir = model_service._resolve_model_dir(model.model_id)
+            if model_dir is None:
+                continue
+            try:
+                found += derived_values.from_manifest(parse_manifest(model_dir))
+            except Exception:
+                logger.warning("Bad derived properties in model '%s'", model.model_id, exc_info=True)
+        return found
+
+    derived_values.configure(derived_properties_loader)
+
     # Create MarketplaceRegistryService for remote model catalog/install
     from app.services.marketplace import MarketplaceRegistryService
     _marketplace_models_dir = Path(settings.marketplace_models_dir)
@@ -252,13 +274,17 @@ async def lifespan(app: FastAPI):
 
     # Create validation service with real shapes + cached ontology loaders
     async def shapes_loader():
-        return await model_shapes_loader(client)
+        return await model_shapes_documents(client)
 
     async def ontology_loader():
         return await model_ontology_loader(client)
 
+    class_hierarchy.configure(ontology_loader)
+
+    rdf_worker = RdfWorker()
+    app.state.rdf_worker = rdf_worker
     validation_service = ValidationService(
-        client, shapes_loader, ontology_loader=ontology_loader
+        client, shapes_loader, ontology_loader=ontology_loader, worker=rdf_worker
     )
     app.state.validation_service = validation_service
 
@@ -291,9 +317,31 @@ async def lifespan(app: FastAPI):
             },
         ))
 
+    inference_broadcast = WorkspaceEventBus()
+    app.state.inference_broadcast = inference_broadcast
+
+    # Its own process, so that new values need not wait for a validation to finish.
+    inference_worker = RdfWorker()
+
+    async def refresh_inferences(subjects):
+        async with async_session_factory() as db:
+            # The stored result is shared, so it follows the first owner's settings.
+            owner_id = await db.scalar(
+                select(User.id).where(User.role == "owner").order_by(User.created_at).limit(1)
+            )
+            service = InferenceService(client, db, event_store, worker=inference_worker)
+            config = await service.get_entailment_config(user_id=owner_id)
+            result = await service.refresh(config, subjects)
+        if result.added or result.removed:
+            await inference_broadcast.publish(SSEEvent(
+                event="inference_complete",
+                data={"added": result.added, "removed": result.removed},
+            ))
+
     validation_queue = AsyncValidationQueue(
         validation_service, on_complete=on_validation_complete,
         ops_log_service=ops_log_service,
+        refresh_inferences=refresh_inferences, settle_seconds=0.5,
     )
     app.state.validation_queue = validation_queue
     await validation_queue.start()
@@ -369,6 +417,10 @@ async def lifespan(app: FastAPI):
 
     # Store session factory on app state for dependencies
     app.state.async_session_factory = async_session_factory
+
+    # From here on, inference can use the database.
+    on_change(validation_queue.notify)
+    validation_service.on_invalidate = validation_queue.models_changed
 
     # Create OutboxService for rebuildable SQLite delivery tracking
     app.state.outbox_service = OutboxService(client, async_session_factory)
@@ -707,7 +759,10 @@ async def lifespan(app: FastAPI):
     # the services they depend on, then stop validation queue, dispose SQL
     # engine, close triplestore client, flush pending error reports.
     shutdown_event.set()
+    on_change(None)
     await validation_queue.stop()
+    rdf_worker.stop()
+    inference_worker.stop()
 
     # Stop AppScheduler before tearing down proxy and manager
     try:
@@ -966,6 +1021,7 @@ app.include_router(admin_router)
 app.include_router(timing_router)
 app.include_router(views_router)
 app.include_router(dashboard_browser_router)
+app.include_router(object_pages_router)
 app.include_router(dashboard_api_router)
 app.include_router(workflow_browser_router)
 app.include_router(workflow_api_router)

@@ -71,7 +71,7 @@
           "sh:path": { "@id": "bpkm:status" },
           "sh:name": "Status",
           "sh:datatype": { "@id": "xsd:string" },
-          "sh:in": { "@list": ["active", "completed", "on-hold", "cancelled"] },
+          "sh:in": { "@list": ["active", "next-up", "on-hold", "future", "someday", "completed", "cancelled"] },
           "sh:defaultValue": "active",
           "sh:maxCount": 1,
           "sh:order": 3,
@@ -103,13 +103,31 @@
         },
         {
           "sh:path": { "@id": "schema:endDate" },
-          "sh:name": "End Date",
+          "sh:name": "Planned End",
           "sh:datatype": { "@id": "xsd:date" },
           "sh:maxCount": 1,
           "sh:order": 6,
           "sh:group": { "@id": "bpkm:ProjectDatesGroup" },
-          "sh:description": "When this project finished or is expected to finish.",
-          "sempkm:editHelpText": "When this project wrapped up or is expected to finish. Leave blank for ongoing projects."
+          "sh:description": "When you plan to finish.",
+          "sempkm:editHelpText": "When you plan to finish. Leave blank for ongoing projects."
+        },
+        {
+          "sh:path": { "@id": "bpkm:dueDate" },
+          "sh:name": "Due Date",
+          "sh:datatype": { "@id": "xsd:date" },
+          "sh:maxCount": 1,
+          "sh:order": 6.3,
+          "sh:group": { "@id": "bpkm:ProjectDatesGroup" },
+          "sempkm:editHelpText": "A hard deadline, if there is one."
+        },
+        {
+          "sh:path": { "@id": "bpkm:completedDate" },
+          "sh:name": "Completed Date",
+          "sh:datatype": { "@id": "xsd:date" },
+          "sh:maxCount": 1,
+          "sh:order": 6.6,
+          "sh:group": { "@id": "bpkm:ProjectDatesGroup" },
+          "sempkm:editHelpText": "When the project was actually finished."
         },
         {
           "sh:path": { "@id": "bpkm:hasParticipant" },
@@ -380,6 +398,15 @@
           "sh:group": { "@id": "bpkm:NoteContentGroup" },
           "sempkm:editHelpText": "Categorize this note: **observation** for things you noticed, **idea** for new thoughts, **reference** for external sources, **meeting-note** for discussions, **journal** for reflections.",
           "sh:description": "What kind of note this is (observation, idea, reference, etc.)."
+        },
+        {
+          "sh:path": { "@id": "bpkm:toReview" },
+          "sh:name": "To Review",
+          "sh:datatype": { "@id": "xsd:boolean" },
+          "sh:maxCount": 1,
+          "sh:order": 3.5,
+          "sh:group": { "@id": "bpkm:NoteContentGroup" },
+          "sempkm:editHelpText": "Tick to look at this note again in your next review."
         },
         {
           "sh:path": { "@id": "bpkm:isAbout" },

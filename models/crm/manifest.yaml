@@ -1,16 +1,20 @@
 modelId: crm
-version: "1.0.0"
+version: "1.1.0"
 name: "Personal CRM"
 description: "Personal relationship management with Contacts, Companies, Interactions, and Deals. Tracks professional relationships, meeting history, follow-ups, and deal pipelines with SHACL-AF rules for stale contact and overdue follow-up warnings."
 namespace: "urn:sempkm:model:crm:"
 prefixes:
   crm: "urn:sempkm:model:crm:"
+  foaf: "http://xmlns.com/foaf/0.1/"
+  schema: "https://schema.org/"
+  dcterms: "http://purl.org/dc/terms/"
 entrypoints:
   ontology: "ontology/crm.jsonld"
   shapes: "shapes/crm.jsonld"
   views: "views/crm.jsonld"
   seed: "seed/crm.jsonld"
   rules: "rules/crm.ttl"
+  migrations: "migrations"
   docs: "README.md"
 entailment_defaults:
   owl_inverseOf: true

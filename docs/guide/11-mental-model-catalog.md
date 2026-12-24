@@ -64,7 +64,7 @@ Documentation: [Business Planning reference](model-business-planning.md)
 
 **Model ID:** `ppv` · **Prefix:** `ppv:` · v2 manifest
 
-August Bradley's PPV system: a five-level goal hierarchy (**PillarGroup → Pillar → ValueGoal → GoalOutcome → Project → ActionItem**) and a four-tier review cycle (**Weekly → Monthly → Quarterly → Yearly**) with **PillarScore** and **GuidingPrinciples**. Installing it also creates five dashboards (Action Items, Life Dashboard, Projects Board, Goals Overview, Review Hub) and five guided workflows (Daily Check-in and the four reviews). Rules flag orphan action items and projects.
+August Bradley's PPV system: a five-level goal hierarchy (**PillarGroup → Pillar → ValueGoal → GoalOutcome → Project → ActionItem**) and a four-tier review cycle (**Weekly → Monthly → Quarterly → Yearly**) with **PillarScore** and **GuidingPrinciples**. Installing it also creates five dashboards (Action Items, Life Dashboard, Projects Board, Goals Overview, Review Hub) and the Daily Check-in workflow. Rules flag orphan action items and projects.
 
 Documentation: [PPV reference](model-ppv.md)
 

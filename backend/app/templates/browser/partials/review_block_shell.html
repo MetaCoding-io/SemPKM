@@ -1,0 +1,14 @@
+{# Shell for the "periods" and "fields" blocks; review-blocks.js fills it. #}
+<div class="dashboard-block {{ kind }}-block" data-review-block="{{ kind }}" data-block-url="{{ url }}" data-fit-cell="grow"
+     data-object-iri="{{ object_iri | default('') }}" data-answers="{{ (config.answers or {}) | tojson | forceescape }}">
+    <div class="dashboard-block-loading">Loading...</div>
+</div>
+<script>
+(function() {
+    if (window.SemPKM && SemPKM.initReviewBlocks) { SemPKM.initReviewBlocks(); return; }
+    var s = document.createElement('script');
+    s.src = {{ 'review-blocks.js' | asset_url | tojson }};
+    s.onload = function() { SemPKM.initReviewBlocks(); };
+    document.head.appendChild(s);
+})();
+</script>

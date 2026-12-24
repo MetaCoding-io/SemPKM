@@ -5,8 +5,10 @@ forward-chaining closure expansion, diffs to extract new inferred triples,
 classifies by entailment type, filters by enabled types, stores results
 in urn:sempkm:inferred, and tracks per-triple state in SQLite.
 
-Uses full recompute strategy on each run (not incremental) for simplicity
-and correctness at PKM scale.
+Each run recomputes everything, so results are never left over from old data,
+and stores only the difference. The computing happens in the RDF worker process.
+Runs start in the background after every change and on demand from the panel.
+Background runs rework only what the change touches (app.inference.incremental).
 """
 
 import asyncio
@@ -16,18 +18,17 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-import owlrl
-import pyshacl
-from rdflib import BNode, Graph, Literal, URIRef
-from rdflib.namespace import OWL, RDF, RDFS, XSD
+from rdflib import Literal, URIRef
+from rdflib.util import from_n3
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.events.store import EventStore, Operation
+from app.inference import incremental
+from app.inference.compute import run_infer, run_rules_after
 from app.inference.entailments import (
     ENTAILMENT_TYPES,
     MANIFEST_KEY_TO_TYPE,
-    classify_entailment,
     filter_by_enabled,
 )
 from app.inference.models import InferenceTripleState, compute_triple_hash
@@ -36,6 +37,7 @@ from app.inference.sparql_rl import (
     _clear_graph_silent,
     run_sparql_rl_fixpoint,
 )
+from app.rdf.worker import RdfWorker, TurtleDocs, parse_turtle, run_in
 from app.triplestore.client import TriplestoreClient
 from app.rdf.namespaces import CURRENT_GRAPH, INFERRED_GRAPH, MODELS_GRAPH
 INFERRED_GRAPH_IRI = INFERRED_GRAPH
@@ -48,6 +50,31 @@ logger = logging.getLogger(__name__)
 SEMPKM_NS = "urn:sempkm:"
 
 VALID_ENGINES = ("owlrl", "sparql-rl")
+
+UPDATE_CHUNK_SIZE = 500
+
+# A manual run and a background run must not store their results at the same time.
+_run_lock = asyncio.Lock()
+
+# Names the state the incremental engine and urn:sempkm:inferred share. None when they
+# may differ, which makes the next background run start from all data.
+_engine_token: str | None = None
+MAX_CHANGED_SUBJECTS = 500
+
+
+def _object_text(term) -> str:
+    """How an object is kept in the state table: an IRI as is, a literal in N3."""
+    return term.n3() if isinstance(term, Literal) else str(term)
+
+
+def _object_term(text: str) -> URIRef | Literal:
+    """The reverse of :func:`_object_text`. No IRI starts with a quote."""
+    return from_n3(text) if text.startswith('"') else URIRef(text)
+
+
+def _hash(triple: tuple) -> str:
+    s, p, o = triple
+    return compute_triple_hash(str(s), str(p), _object_text(o))
 
 
 def _normalize_enabled_types(entailment_config: dict[str, bool]) -> set[str]:
@@ -63,6 +90,24 @@ def _normalize_enabled_types(entailment_config: dict[str, bool]) -> set[str]:
     return enabled
 
 
+def _new_row(triple: tuple, etype: str, now: str) -> InferenceTripleState:
+    s, p, o = triple
+    return InferenceTripleState(
+        triple_hash=_hash(triple), status="active", subject_iri=str(s), predicate_iri=str(p),
+        object_iri=_object_text(o), entailment_type=etype, inferred_at=now,
+    )
+
+
+def _data_updates(verb: str, triples: set[tuple]) -> list[str]:
+    """``INSERT DATA`` or ``DELETE DATA`` operations on urn:sempkm:inferred."""
+    lines = sorted(f"<{s}> <{p}> {o.n3()} ." for s, p, o in triples)
+    return [
+        f"{verb} DATA {{ GRAPH <{INFERRED_GRAPH_IRI}> {{\n"
+        + "\n".join(lines[i:i + UPDATE_CHUNK_SIZE]) + "\n} }"
+        for i in range(0, len(lines), UPDATE_CHUNK_SIZE)
+    ]
+
+
 @dataclass
 class InferenceResult:
     """Result of an inference run."""
@@ -70,6 +115,8 @@ class InferenceResult:
     total_inferred: int = 0
     by_entailment_type: dict[str, int] = field(default_factory=dict)
     new_count: int = 0
+    added: int = 0
+    removed: int = 0
     preserved_dismissed: int = 0
     preserved_promoted: int = 0
     run_timestamp: str = ""
@@ -83,8 +130,8 @@ class InferenceResult:
 class InferenceService:
     """Orchestrates OWL 2 RL inference runs and triple management.
 
-    Full recompute strategy: each run drops urn:sempkm:inferred and
-    recomputes all inferred triples from scratch. Per-triple dismiss/promote
+    Each run recomputes all inferred triples and applies the difference to
+    urn:sempkm:inferred in one update. Per-triple dismiss/promote
     state is preserved across runs via SQLite.
     """
 
@@ -93,16 +140,19 @@ class InferenceService:
         client: TriplestoreClient,
         db_session: AsyncSession,
         event_store: EventStore,
+        worker: RdfWorker | None = None,
     ) -> None:
         self._client = client
         self._db = db_session
         self._event_store = event_store
+        self._worker = worker
 
     async def run_inference(
         self,
         entailment_config: dict[str, bool],
         engine: str = "owlrl",
         max_iterations: int = DEFAULT_MAX_ITERATIONS,
+        log_event: bool = True,
     ) -> InferenceResult:
         """Run a full inference cycle using the selected engine.
 
@@ -120,6 +170,8 @@ class InferenceService:
                 enabled/disabled booleans.
             engine: Inference engine identifier (``"owlrl"`` or ``"sparql-rl"``).
             max_iterations: Maximum fixpoint iterations when ``engine="sparql-rl"``.
+            log_event: Record the run in the event log. Background runs do not,
+                or every save would add an entry.
 
         Returns:
             InferenceResult with counts, engine metadata, and telemetry.
@@ -131,53 +183,108 @@ class InferenceService:
         if max_iterations < 1:
             raise ValueError(f"max_iterations must be >= 1, got {max_iterations}")
 
+        global _engine_token
+        async with _run_lock:
+            _engine_token = None
+            return await self._run(entailment_config, engine, max_iterations, log_event)
+
+    async def refresh(
+        self, entailment_config: dict[str, bool], subjects: frozenset[str] | None
+    ) -> InferenceResult:
+        """Bring stored results in line after a change to the triples of *subjects*.
+
+        With None, or when the engine cannot follow the change, starts from all data.
+        The outcome is the same as a full run. Commits the database session.
+        """
+        global _engine_token
+        async with _run_lock:
+            token, _engine_token = _engine_token, None
+            new_token = uuid.uuid4().hex
+            now = datetime.now(timezone.utc).isoformat()
+            enabled = _normalize_enabled_types(entailment_config)
+            result = InferenceResult(run_timestamp=now, engine="incremental")
+
+            changed = None
+            if token and subjects is not None and len(subjects) <= MAX_CHANGED_SUBJECTS:
+                values = " ".join(f"<{s}>" for s in subjects)
+                data = [await self._client.construct(
+                    f"CONSTRUCT {{ ?s ?p ?o }} FROM <{CURRENT_GRAPH}> "
+                    f"WHERE {{ VALUES ?s {{ {values} }} ?s ?p ?o }}"
+                )]
+                changed = await run_in(
+                    self._worker, incremental.update, token, new_token, subjects, data, enabled)
+            if changed is not None:
+                await self._store_changes(*changed, now, result)
+            else:
+                found = await run_in(
+                    self._worker, incremental.load, new_token, await self._load_current_data(),
+                    await self._load_ontology_graphs(), await self._load_rules_graphs(), enabled)
+                if found is None:
+                    result = await self._run(entailment_config, "owlrl", DEFAULT_MAX_ITERATIONS, False)
+                    new_token = None
+                else:
+                    await self._store(found, now, result)
+            await self._db.commit()
+            _engine_token = new_token
+            return result
+
+    async def _store_changes(
+        self, new: list[tuple[tuple, str]], gone: list[tuple], now: str, result: InferenceResult
+    ) -> None:
+        """Store only the given differences, keeping dismissed and promoted triples out."""
+        hashes = {_hash(t): t for t in [*(t for t, _ in new), *gone]}
+        rows: dict[str, InferenceTripleState] = {}
+        keys = list(hashes)
+        for i in range(0, len(keys), UPDATE_CHUNK_SIZE):
+            found = await self._db.execute(select(InferenceTripleState).where(
+                InferenceTripleState.triple_hash.in_(keys[i:i + UPDATE_CHUNK_SIZE])))
+            rows |= {row.triple_hash: row for row in found.scalars()}
+        added = set()
+        for triple, etype in new:
+            row = rows.get(_hash(triple))
+            if row is None:
+                self._db.add(_new_row(triple, etype, now))
+                result.new_count += 1
+            elif row.status != "active":
+                continue
+            else:
+                row.entailment_type = etype
+            added.add(triple)
+        for triple in gone:
+            row = rows.get(_hash(triple))
+            if row is not None and row.status == "active":
+                await self._db.delete(row)
+        updates = _data_updates("DELETE", set(gone)) + _data_updates("INSERT", added)
+        if updates:
+            await self._client.update(" ;\n".join(updates))
+        result.added, result.removed = len(added), len(gone)
+
+    async def _run(
+        self, entailment_config: dict[str, bool], engine: str, max_iterations: int, log_event: bool
+    ) -> InferenceResult:
         t_start = time.perf_counter()
         run_timestamp = datetime.now(timezone.utc).isoformat()
         result = InferenceResult(run_timestamp=run_timestamp, engine=engine)
         enabled_types = _normalize_enabled_types(entailment_config)
 
-        # Load ontology graphs
-        ontology_graph = await self._load_ontology_graphs()
-        logger.info("Loaded %d ontology triples", len(ontology_graph))
-
-        if len(ontology_graph) == 0:
+        ontology = await self._load_ontology_graphs()
+        if not any(doc.strip() for doc in ontology):
             logger.warning("No ontology graphs loaded; inference will produce no results")
-            await self._clear_inferred_graph()
-            result.duration_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
-            return result
-
-        if engine == "sparql-rl":
+            filtered = []
+        elif engine == "sparql-rl":
             filtered, sparql_res = await self._run_sparql_rl_engine(
-                ontology_graph=ontology_graph,
-                entailment_config=entailment_config,
+                ontology=ontology,
                 enabled_types=enabled_types,
                 max_iterations=max_iterations,
+                target_graph=INFERRED_GRAPH_IRI,
             )
             result.iterations = sparql_res.iterations
             result.hit_max_iterations = sparql_res.hit_max_iterations
             result.step_telemetry = [s.to_dict() for s in sparql_res.step_telemetry]
         else:
-            data_graph = await self._load_current_data()
-            logger.info("Loaded %d data triples from urn:sempkm:current", len(data_graph))
+            filtered = await self._run_owlrl(ontology, enabled_types)
 
-            rules_graph = Graph()
-            if "sh:rule" in enabled_types:
-                rules_graph = await self._load_rules_graphs()
-
-            filtered = await self._run_owlrl_in_memory(
-                data_graph=data_graph,
-                ontology_graph=ontology_graph,
-                rules_graph=rules_graph,
-                enabled_types=enabled_types,
-            )
-
-            # Clear urn:sempkm:inferred and store filtered triples
-            await self._clear_inferred_graph()
-            if filtered:
-                await self._store_inferred_triples(filtered)
-
-        # Update inference_triple_state table (preserves dismissed/promoted across engines)
-        await self._update_triple_states(filtered, run_timestamp, result)
+        await self._store(filtered, run_timestamp, result)
 
         # Populate result counts & duration
         result.total_inferred = len(filtered)
@@ -187,8 +294,8 @@ class InferenceService:
         result.by_entailment_type = type_counts
         result.duration_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
 
-        # Log inference run as event
-        await self._log_inference_event(result)
+        if log_event:
+            await self._log_inference_event(result)
 
         logger.info(
             "Inference run complete (%s, %.2fms): %d total inferred, %d new, %d dismissed preserved, %d promoted preserved",
@@ -202,166 +309,40 @@ class InferenceService:
 
         return result
 
-    async def _run_shacl_rules(
-        self,
-        working: Graph,
-        rules_graph: Graph,
-        excluded_triples: set[tuple],
-    ) -> set[tuple]:
-        """Run pyshacl SHACL-AF rules on working graph and return clean new IRI triples."""
-        if len(rules_graph) == 0:
-            return set()
-
-        pre_rules = set(working)
-        try:
-            expanded = await asyncio.to_thread(
-                pyshacl.shacl_rules,
-                working,
-                shacl_graph=rules_graph,
-                advanced=True,
-                iterate_rules=True,
-            )
-            rule_new = set(expanded) - pre_rules
-            for t in rule_new:
-                working.add(t)
-            logger.info("SHACL rules produced %d new triples", len(rule_new))
-        except TypeError:
-            # iterate_rules may not be supported -- fall back to single pass
-            expanded = await asyncio.to_thread(
-                pyshacl.shacl_rules,
-                working,
-                shacl_graph=rules_graph,
-                advanced=True,
-            )
-            rule_new = set(expanded) - pre_rules
-            for t in rule_new:
-                working.add(t)
-            logger.info("SHACL rules (single pass) produced %d new triples", len(rule_new))
-
-        return {
-            (s, p, o)
-            for s, p, o in rule_new
-            if not isinstance(s, BNode)
-            and not isinstance(o, BNode)
-            and not isinstance(s, Literal)
-            and not isinstance(o, Literal)
-            and (s, p, o) not in excluded_triples
-        }
-
-    async def _run_owlrl_in_memory(
-        self,
-        data_graph: Graph,
-        ontology_graph: Graph,
-        rules_graph: Graph,
-        enabled_types: set[str],
-    ) -> list[tuple[tuple, str]]:
-        """Execute owlrl DeductiveClosure + optional SHACL-AF rules in memory."""
-        original_data_triples = set(data_graph)
-        ontology_triples = set(ontology_graph)
-
-        working = Graph()
-        for t in data_graph:
-            working.add(t)
-        for t in ontology_graph:
-            working.add(t)
-
-        logger.info("Running OWL 2 RL closure expansion...")
-        owlrl.DeductiveClosure(owlrl.OWLRL_Semantics).expand(working)
-        logger.info("Closure expansion complete: %d total triples", len(working))
-
-        rule_new_triples: set[tuple] = set()
-        if "sh:rule" in enabled_types and len(rules_graph) > 0:
-            rule_new_triples = await self._run_shacl_rules(
-                working,
-                rules_graph,
-                excluded_triples=original_data_triples | ontology_triples,
-            )
-
-        all_after = set(working)
-        new_triples = all_after - original_data_triples - ontology_triples
-
-        new_triples = {
-            (s, p, o)
-            for s, p, o in new_triples
-            if not isinstance(s, BNode)
-            and not isinstance(o, BNode)
-            and not isinstance(s, Literal)
-            and not isinstance(o, Literal)
-        }
-        logger.info("New triples after BNode/Literal filter: %d", len(new_triples))
-
-        new_triples = new_triples - original_data_triples
-        logger.info("New triples after user-data filter: %d", len(new_triples))
-
-        classified: list[tuple[tuple, str]] = []
-        for s, p, o in new_triples:
-            if (s, p, o) in rule_new_triples:
-                classified.append(((s, p, o), "sh:rule"))
-            else:
-                etype = classify_entailment(s, p, o, ontology_graph)
-                if etype is not None:
-                    classified.append(((s, p, o), etype))
-
-        logger.info("Classified %d of %d new triples", len(classified), len(new_triples))
-
-        filtered = filter_by_enabled(classified, enabled_types)
-        logger.info(
-            "After entailment filtering (%s enabled): %d triples",
-            enabled_types,
-            len(filtered),
-        )
-        return filtered
+    async def _run_owlrl(self, ontology: TurtleDocs, enabled_types: set[str]):
+        """OWL closure plus the models' rules, computed in the worker process."""
+        data = await self._load_current_data()
+        rules = await self._load_rules_graphs() if "sh:rule" in enabled_types else []
+        return await run_in(self._worker, run_infer, data, ontology, rules, enabled_types)
 
     async def _run_sparql_rl_engine(
         self,
-        ontology_graph: Graph,
-        entailment_config: dict[str, bool],
+        ontology: TurtleDocs,
         enabled_types: set[str],
         max_iterations: int,
+        target_graph: str,
     ):
         """Execute SPARQL-RL fixpoint directly against RDF4J plus optional sh:rule."""
         sparql_res = await run_sparql_rl_fixpoint(
             self._client,
-            ontology_graph,
+            parse_turtle(ontology),
             enabled_types=enabled_types,
             source_graph=CURRENT_GRAPH,
-            target_graph=INFERRED_GRAPH_IRI,
+            target_graph=target_graph,
             max_iterations=max_iterations,
             clear_target=True,
         )
-
-        filtered: list[tuple[tuple, str]] = list(sparql_res.triples)
+        found: list[tuple[tuple, str]] = list(sparql_res.triples)
 
         if "sh:rule" in enabled_types:
-            rules_graph = await self._load_rules_graphs()
-            if len(rules_graph) > 0:
-                data_graph = await self._load_current_data()
-                owl_triple_set = {t for t, _ in filtered}
-                working = Graph()
-                for t in data_graph:
-                    working.add(t)
-                for t in ontology_graph:
-                    working.add(t)
-                for t in owl_triple_set:
-                    working.add(t)
+            rules = await self._load_rules_graphs()
+            data = await self._load_current_data()
+            from_rules = await run_in(
+                self._worker, run_rules_after, data, ontology, rules, {t for t, _ in found}
+            )
+            found.extend((t, "sh:rule") for t in from_rules)
 
-                excluded = set(data_graph) | set(ontology_graph) | owl_triple_set
-                rule_new_triples = await self._run_shacl_rules(
-                    working, rules_graph, excluded_triples=excluded
-                )
-                if rule_new_triples:
-                    rule_items = [
-                        (t, "sh:rule")
-                        for t in sorted(
-                            rule_new_triples,
-                            key=lambda x: (str(x[0]), str(x[1]), str(x[2])),
-                        )
-                    ]
-                    await self._store_inferred_triples(rule_items)
-                    filtered.extend(rule_items)
-
-        filtered = filter_by_enabled(filtered, enabled_types)
-        return filtered, sparql_res
+        return filter_by_enabled(found, enabled_types), sparql_res
 
     async def benchmark_engines(
         self,
@@ -380,13 +361,9 @@ class InferenceService:
         enabled_types = _normalize_enabled_types(entailment_config)
         timestamp = datetime.now(timezone.utc).isoformat()
 
-        data_graph = await self._load_current_data()
-        ontology_graph = await self._load_ontology_graphs()
-        rules_graph = (
-            await self._load_rules_graphs() if "sh:rule" in enabled_types else Graph()
-        )
+        ontology = await self._load_ontology_graphs()
 
-        if len(ontology_graph) == 0:
+        if not any(doc.strip() for doc in ontology):
             return {
                 "dry_run": True,
                 "timestamp": timestamp,
@@ -419,12 +396,7 @@ class InferenceService:
 
         # 1. Benchmark owlrl
         t_owl = time.perf_counter()
-        owlrl_filtered = await self._run_owlrl_in_memory(
-            data_graph=data_graph,
-            ontology_graph=ontology_graph,
-            rules_graph=rules_graph,
-            enabled_types=enabled_types,
-        )
+        owlrl_filtered = await self._run_owlrl(ontology, enabled_types)
         owlrl_ms = round((time.perf_counter() - t_owl) * 1000.0, 2)
 
         owlrl_by_type: dict[str, int] = {}
@@ -436,36 +408,12 @@ class InferenceService:
         t_sparql = time.perf_counter()
         sparql_filtered: list[tuple[tuple, str]] = []
         try:
-            sparql_res = await run_sparql_rl_fixpoint(
-                self._client,
-                ontology_graph,
+            sparql_filtered, sparql_res = await self._run_sparql_rl_engine(
+                ontology=ontology,
                 enabled_types=enabled_types,
-                source_graph=CURRENT_GRAPH,
-                target_graph=tmp_graph,
                 max_iterations=max_iterations,
-                clear_target=True,
+                target_graph=tmp_graph,
             )
-            sparql_filtered = list(sparql_res.triples)
-
-            if "sh:rule" in enabled_types and len(rules_graph) > 0:
-                owl_triple_set = {t for t, _ in sparql_filtered}
-                working = Graph()
-                for t in data_graph:
-                    working.add(t)
-                for t in ontology_graph:
-                    working.add(t)
-                for t in owl_triple_set:
-                    working.add(t)
-                excluded = set(data_graph) | set(ontology_graph) | owl_triple_set
-                rule_new = await self._run_shacl_rules(
-                    working, rules_graph, excluded_triples=excluded
-                )
-                for t in sorted(
-                    rule_new, key=lambda x: (str(x[0]), str(x[1]), str(x[2]))
-                ):
-                    sparql_filtered.append((t, "sh:rule"))
-
-            sparql_filtered = filter_by_enabled(sparql_filtered, enabled_types)
         finally:
             await _clear_graph_silent(self._client, tmp_graph)
 
@@ -659,11 +607,11 @@ class InferenceService:
         # Copy to urn:sempkm:current via EventStore
         s = URIRef(row.subject_iri)
         p = URIRef(row.predicate_iri)
-        o = URIRef(row.object_iri)
+        o = _object_term(row.object_iri)
 
         operation = Operation(
             operation_type="inference.promote",
-            affected_iris=[row.subject_iri, row.object_iri],
+            affected_iris=[str(t) for t in (s, o) if isinstance(t, URIRef)],
             description=f"Promoted inferred triple: {row.subject_iri} {row.predicate_iri} {row.object_iri}",
             data_triples=[(s, p, o)],
             materialize_inserts=[(s, p, o)],
@@ -690,196 +638,95 @@ class InferenceService:
             "inferred_at": row.inferred_at,
         }
 
-    async def _load_current_data(self) -> Graph:
-        """Load all triples from urn:sempkm:current via CONSTRUCT."""
-        sparql = f"CONSTRUCT {{ ?s ?p ?o }} FROM <{CURRENT_GRAPH}> WHERE {{ ?s ?p ?o }}"
-        turtle_bytes = await self._client.construct(sparql)
-        graph = Graph()
-        if turtle_bytes.strip():
-            graph.parse(data=turtle_bytes, format="turtle")
-        return graph
-
-    async def _load_ontology_graphs(self) -> Graph:
-        """Load ontology graphs from all installed models.
-
-        Same pattern as model_shapes_loader: query model registry for
-        installed models, CONSTRUCT from each model's ontology graph.
-        """
-        sparql = f"""SELECT ?modelId WHERE {{
-  GRAPH <{MODELS_GRAPH}> {{
-    ?model a <{SEMPKM_NS}MentalModel> ;
-           <{SEMPKM_NS}modelId> ?modelId .
-  }}
-}}"""
-        result = await self._client.query(sparql)
-        bindings = result.get("results", {}).get("bindings", [])
-
-        if not bindings:
-            return Graph()
-
-        from_clauses = []
-        for b in bindings:
-            model_id = b["modelId"]["value"]
-            from_clauses.append(f"FROM <urn:sempkm:model:{model_id}:ontology>")
-
-        construct_sparql = (
-            "CONSTRUCT { ?s ?p ?o }\n"
-            + "\n".join(from_clauses)
-            + "\nWHERE { ?s ?p ?o }"
-        )
-        turtle_bytes = await self._client.construct(construct_sparql)
-        ontology = Graph()
-        if turtle_bytes.strip():
-            ontology.parse(data=turtle_bytes, format="turtle")
-        return ontology
-
-    async def _load_rules_graphs(self) -> Graph:
-        """Load rules graphs from all installed models.
-
-        Same pattern as _load_ontology_graphs: query model registry for
-        installed models, CONSTRUCT from each model's rules graph.
-        """
-        sparql = f"""SELECT ?modelId WHERE {{
-  GRAPH <{MODELS_GRAPH}> {{
-    ?model a <{SEMPKM_NS}MentalModel> ;
-           <{SEMPKM_NS}modelId> ?modelId .
-  }}
-}}"""
-        result = await self._client.query(sparql)
-        bindings = result.get("results", {}).get("bindings", [])
-
-        if not bindings:
-            return Graph()
-
-        from_clauses = []
-        for b in bindings:
-            model_id = b["modelId"]["value"]
-            from_clauses.append(f"FROM <urn:sempkm:model:{model_id}:rules>")
-
-        construct_sparql = (
-            "CONSTRUCT { ?s ?p ?o }\n"
-            + "\n".join(from_clauses)
-            + "\nWHERE { ?s ?p ?o }"
-        )
-        turtle_bytes = await self._client.construct(construct_sparql)
-        rules = Graph()
-        if turtle_bytes.strip():
-            rules.parse(data=turtle_bytes, format="turtle")
-        return rules
-
-    async def _clear_inferred_graph(self) -> None:
-        """Clear all triples from urn:sempkm:inferred."""
-        sparql = f"CLEAR GRAPH <{INFERRED_GRAPH_IRI}>"
-        try:
-            await self._client.update(sparql)
-        except Exception as e:
-            # CLEAR GRAPH on non-existent graph may fail in some triplestores
-            logger.debug("Clear inferred graph: %s", e)
-
-    async def _store_inferred_triples(
-        self, triples_with_types: list[tuple[tuple, str]]
-    ) -> None:
-        """Store inferred triples in urn:sempkm:inferred via SPARQL INSERT DATA."""
-        if not triples_with_types:
-            return
-
-        triple_lines = []
-        for (s, p, o), _ in triples_with_types:
-            triple_lines.append(f"  <{s}> <{p}> <{o}> .")
-
-        # Batch into chunks to avoid overly large SPARQL statements
-        batch_size = 500
-        for i in range(0, len(triple_lines), batch_size):
-            batch = triple_lines[i : i + batch_size]
-            triples_str = "\n".join(batch)
-            sparql = f"""INSERT DATA {{
-  GRAPH <{INFERRED_GRAPH_IRI}> {{
-{triples_str}
-  }}
-}}"""
-            await self._client.update(sparql)
-
-    async def _update_triple_states(
-        self,
-        filtered: list[tuple[tuple, str]],
-        run_timestamp: str,
-        result: InferenceResult,
-    ) -> None:
-        """Update inference_triple_state table for the current run.
-
-        - New triples get 'active' status
-        - Previously dismissed triples stay dismissed (not re-added to graph)
-        - Previously promoted triples stay promoted
-        - Stale triples (in DB but not in current run) are left as-is
-
-        Args:
-            filtered: List of ((s, p, o), entailment_type) tuples.
-            run_timestamp: ISO timestamp of this run.
-            result: InferenceResult to populate with counts.
-        """
-        new_count = 0
-
-        for (s, p, o), etype in filtered:
-            s_str = str(s)
-            p_str = str(p)
-            o_str = str(o)
-            triple_hash = compute_triple_hash(s_str, p_str, o_str)
-
-            # Check existing state
-            existing = await self._db.execute(
-                select(InferenceTripleState).where(
-                    InferenceTripleState.triple_hash == triple_hash
-                )
+    async def _load_current_data(self) -> TurtleDocs:
+        """Fetch urn:sempkm:current as Turtle."""
+        return [
+            await self._client.construct(
+                f"CONSTRUCT {{ ?s ?p ?o }} FROM <{CURRENT_GRAPH}> WHERE {{ ?s ?p ?o }}"
             )
-            row = existing.scalar_one_or_none()
+        ]
 
+    async def _load_ontology_graphs(self) -> TurtleDocs:
+        """Fetch the ontologies of all installed models as Turtle."""
+        return await self._load_model_graphs("ontology")
+
+    async def _load_rules_graphs(self) -> TurtleDocs:
+        """Fetch the rules of all installed models as Turtle."""
+        return await self._load_model_graphs("rules")
+
+    async def _load_model_graphs(self, kind: str) -> TurtleDocs:
+        result = await self._client.query(f"""SELECT ?modelId WHERE {{
+  GRAPH <{MODELS_GRAPH}> {{
+    ?model a <{SEMPKM_NS}MentalModel> ;
+           <{SEMPKM_NS}modelId> ?modelId .
+  }}
+}}""")
+        model_ids = [b["modelId"]["value"] for b in result.get("results", {}).get("bindings", [])]
+        if not model_ids:
+            return []
+        from_clauses = "\n".join(f"FROM <urn:sempkm:model:{m}:{kind}>" for m in model_ids)
+        return [
+            await self._client.construct(
+                f"CONSTRUCT {{ ?s ?p ?o }}\n{from_clauses}\nWHERE {{ ?s ?p ?o }}"
+            )
+        ]
+
+    async def _store(
+        self, filtered: list[tuple[tuple, str]], run_timestamp: str, result: InferenceResult
+    ) -> None:
+        """Bring urn:sempkm:inferred and the state table in line with this run.
+
+        Only the difference is written, in one update, so readers never see an empty
+        graph. Dismissed and promoted triples keep their state and stay out of the
+        graph. Active ones that no longer follow from the data are forgotten.
+        """
+        rows = {
+            row.triple_hash: row
+            for row in (await self._db.execute(select(InferenceTripleState))).scalars()
+        }
+        wanted: set[tuple] = set()
+        current: set[str] = set()
+        for triple, etype in filtered:
+            triple_hash = _hash(triple)
+            current.add(triple_hash)
+            row = rows.get(triple_hash)
             if row is None:
-                # New triple
-                new_state = InferenceTripleState(
-                    triple_hash=triple_hash,
-                    status="active",
-                    subject_iri=s_str,
-                    predicate_iri=p_str,
-                    object_iri=o_str,
-                    entailment_type=etype,
-                    inferred_at=run_timestamp,
-                )
-                self._db.add(new_state)
-                new_count += 1
-            else:
-                # Update timestamp for existing triple
-                row.inferred_at = run_timestamp
+                self._db.add(_new_row(triple, etype, run_timestamp))
+                result.new_count += 1
+            elif row.entailment_type != etype:
                 row.entailment_type = etype
 
-                if row.status == "dismissed":
-                    result.preserved_dismissed += 1
-                    # Remove from inferred graph (was just added in step 11)
-                    await self._remove_triple_from_inferred(s_str, p_str, o_str)
-                elif row.status == "promoted":
-                    result.preserved_promoted += 1
-                    # Remove from inferred graph (already in current as user data)
-                    await self._remove_triple_from_inferred(s_str, p_str, o_str)
+            if row is not None and row.status == "dismissed":
+                result.preserved_dismissed += 1
+            elif row is not None and row.status == "promoted":
+                result.preserved_promoted += 1
+            else:
+                wanted.add(triple)
+        for triple_hash, row in rows.items():
+            if row.status == "active" and triple_hash not in current:
+                await self._db.delete(row)
 
-        result.new_count = new_count
+        stored = set(parse_turtle([
+            await self._client.construct(
+                f"CONSTRUCT {{ ?s ?p ?o }} FROM <{INFERRED_GRAPH_IRI}> WHERE {{ ?s ?p ?o }}"
+            )
+        ]))
+        result.added, result.removed = len(wanted - stored), len(stored - wanted)
+        updates = _data_updates("DELETE", stored - wanted) + _data_updates("INSERT", wanted - stored)
+        if updates:
+            await self._client.update(" ;\n".join(updates))
 
-    async def _remove_triple_from_inferred(
-        self, s: str, p: str, o: str
-    ) -> None:
-        """Remove a single triple from urn:sempkm:inferred."""
-        sparql = f"""DELETE DATA {{
-  GRAPH <{INFERRED_GRAPH_IRI}> {{
-    <{s}> <{p}> <{o}> .
-  }}
-}}"""
+    async def _remove_triple_from_inferred(self, s: str, p: str, o: str) -> None:
+        """Remove a single triple from urn:sempkm:inferred. *o* is as in the state table."""
         try:
-            await self._client.update(sparql)
+            await self._client.update(
+                _data_updates("DELETE", {(URIRef(s), URIRef(p), _object_term(o))})[0]
+            )
         except Exception as e:
             logger.debug("Remove triple from inferred: %s", e)
 
     async def _log_inference_event(self, result: InferenceResult) -> None:
         """Log the inference run as an event via EventStore."""
-        from rdflib import Literal
-
         description = (
             f"Inference run ({result.engine}): {result.total_inferred} triples inferred "
             f"({result.new_count} new, {result.preserved_dismissed} dismissed, "

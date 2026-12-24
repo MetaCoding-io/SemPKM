@@ -27,6 +27,7 @@ from app.models.registry import MODELS_GRAPH, SEMPKM_NS
 from app.services.labels import LabelService
 from app.services.shapes import NodeShapeForm, PropertyShape, ShapesService
 from app.sparql.builder import safe_iri
+from app.services import class_hierarchy, derived_values
 from app.sparql.client import scope_to_current_graph, inject_prefixes
 from app.sparql.query_service import QueryService, inject_lens_scope, substitute_bindings
 from app.sparql.utils import escape_sparql_regex
@@ -344,6 +345,8 @@ WHERE {{
     def invalidate_cache(self) -> None:
         """Clear cached view specs after model install/uninstall."""
         self._specs_cache.clear()
+        class_hierarchy.invalidate()
+        derived_values.invalidate()
         logger.info("ViewSpec cache invalidated")
 
     async def sync_registered_renderers(
@@ -970,7 +973,9 @@ WHERE {{
             spec = apply_view_bindings(spec, focus_iri=focus_iri, lens_iri=lens_iri)
 
         # Scope the query to the current graph
-        scoped_query = scope_to_current_graph(spec.sparql_query)
+        scoped_query = scope_to_current_graph(
+            await class_hierarchy.include_subclasses(spec.sparql_query, spec.target_class)
+        )
 
         # Extract WHERE clause body from the query
         where_body = _extract_where_body(scoped_query)
@@ -1141,7 +1146,9 @@ OFFSET {offset}"""
         if focus_iri or lens_iri:
             spec = apply_view_bindings(spec, focus_iri=focus_iri, lens_iri=lens_iri)
 
-        scoped_query = scope_to_current_graph(spec.sparql_query)
+        scoped_query = scope_to_current_graph(
+            await class_hierarchy.include_subclasses(spec.sparql_query, spec.target_class)
+        )
         where_body = _extract_where_body(scoped_query)
         from_clause = _extract_from_clause(scoped_query)
 
@@ -1543,7 +1550,9 @@ WHERE {{
             spec = apply_view_bindings(spec, focus_iri=focus_iri, lens_iri=lens_iri)
 
         # scope_to_current_graph now includes FROM <urn:sempkm:inferred> by default
-        scoped_query = scope_to_current_graph(spec.sparql_query)
+        scoped_query = scope_to_current_graph(
+            await class_hierarchy.include_subclasses(spec.sparql_query, spec.target_class)
+        )
 
         try:
             turtle_bytes = await self._client.construct(scoped_query)
@@ -1674,7 +1683,7 @@ WHERE {{
 
     # Priority order for selecting the *start* date field.
     # "scheduledstart" is highest priority for Task time-blocking.
-    _START_DATE_PRIORITY = ["scheduledstart", "startdate", "duedate", "targetdate", "created"]
+    _START_DATE_PRIORITY = ["scheduledstart", "startdate", "dodate", "duedate", "targetdate", "created"]
 
     _XSD_DATE_TYPES: set[str] = {
         "http://www.w3.org/2001/XMLSchema#date",
@@ -1682,7 +1691,7 @@ WHERE {{
     }
 
     async def _detect_date_fields(
-        self, type_iri: str,
+        self, type_iri: str, due_as_end: bool = False,
     ) -> tuple[PropertyShape | None, PropertyShape | None]:
         """Find date properties suitable for calendar start/end fields.
 
@@ -1691,6 +1700,9 @@ WHERE {{
         2. The local-name of ``prop.path`` matches a well-known date IRI
            (e.g. ``schema:startDate``, ``bpkm:dueDate``) — even when
            ``prop.datatype`` is ``None``.
+
+        With ``due_as_end`` (timelines), a due date is the end when the type has
+        a start date but no end date.
 
         Returns ``(start_field, end_field)`` or ``(None, None)``.
         """
@@ -1740,7 +1752,7 @@ WHERE {{
 
         # Pick end field: prefer path containing "enddate" or "scheduledend"
         end_field: PropertyShape | None = None
-        _END_KEYWORDS = ("scheduledend", "enddate")
+        _END_KEYWORDS = ("scheduledend", "enddate") + (("duedate",) if due_as_end else ())
         for kw in _END_KEYWORDS:
             for prop in date_props:
                 local = _local_name(prop.path).lower()
@@ -1875,7 +1887,9 @@ WHERE {{
             end_path=end_field.path if end_field else None,
             scope_filter=scope_filter,
         )
-        scoped = scope_to_current_graph(query)
+        scoped = scope_to_current_graph(
+            await class_hierarchy.include_subclasses(query, type_iri)
+        )
 
         try:
             result = await self._client.query(scoped)
@@ -2253,7 +2267,9 @@ WHERE {{
             lng_field.path,
             scope_filter=scope_filter,
         )
-        scoped = scope_to_current_graph(query)
+        scoped = scope_to_current_graph(
+            await class_hierarchy.include_subclasses(query, type_iri)
+        )
 
         try:
             result = await self._client.query(scoped)
@@ -2511,7 +2527,9 @@ WHERE {{
             priority_path=priority_field.path if priority_field else None,
             date_path=date_field.path if date_field else None,
         )
-        scoped = scope_to_current_graph(query)
+        scoped = scope_to_current_graph(
+            await class_hierarchy.include_subclasses(query, type_iri)
+        )
 
         try:
             result = await self._client.query(scoped)
@@ -2829,7 +2847,9 @@ WHERE {{
             type_iri, x_axis.path, y_axis.path,
             scope_filter=scope_filter,
         )
-        scoped = scope_to_current_graph(query)
+        scoped = scope_to_current_graph(
+            await class_hierarchy.include_subclasses(query, type_iri)
+        )
 
         try:
             result = await self._client.query(scoped)
@@ -3098,7 +3118,9 @@ WHERE {{
             scope_filter=scope_filter,
             content_path=resolved_content_path,
         )
-        scoped = scope_to_current_graph(query)
+        scoped = scope_to_current_graph(
+            await class_hierarchy.include_subclasses(query, type_iri)
+        )
 
         try:
             result = await self._client.query(scoped)
@@ -3334,7 +3356,9 @@ WHERE {{
             objective_path=objective_prop.path if objective_prop else None,
             scope_filter=scope_filter,
         )
-        scoped = scope_to_current_graph(query)
+        scoped = scope_to_current_graph(
+            await class_hierarchy.include_subclasses(query, type_iri)
+        )
 
         try:
             result = await self._client.query(scoped)
@@ -3588,7 +3612,9 @@ WHERE {{
             crit_prop.path,
             scope_filter=scope_filter,
         )
-        scoped = scope_to_current_graph(query)
+        scoped = scope_to_current_graph(
+            await class_hierarchy.include_subclasses(query, type_iri)
+        )
 
         try:
             result = await self._client.query(scoped)
@@ -3702,6 +3728,7 @@ WHERE {{
         start_path: str,
         end_path: str | None = None,
         scope_filter: str | None = None,
+        due_path: str | None = None,
     ) -> str:
         """Build a SELECT query for timeline data including dependencies.
 
@@ -3714,6 +3741,7 @@ WHERE {{
             start_path: The property IRI for the start date field.
             end_path: Optional property IRI for the end date field.
             scope_filter: Optional SPARQL WHERE body injected as sub-select.
+            due_path: Optional property IRI used as the end when there is no end date.
 
         Returns:
             SPARQL SELECT query string.
@@ -3725,13 +3753,15 @@ WHERE {{
         end_clause = ""
         if end_path:
             end_clause = f"  OPTIONAL {{ ?s {safe_iri(end_path)} ?endDate }}\n"
+        if due_path:
+            end_clause += f"  OPTIONAL {{ ?s {safe_iri(due_path)} ?dueDate }}\n"
 
         return (
             "PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>\n"
             "PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>\n"
             "PREFIX dcterms: <http://purl.org/dc/terms/>\n"
             "\n"
-            "SELECT ?s ?label ?startDate ?endDate ?dep ?priority ?status\n"
+            f"SELECT ?s ?label ?startDate ?endDate{' ?dueDate' if due_path else ''} ?dep ?priority ?status\n"
             "WHERE {\n"
             f"  ?s rdf:type {safe_iri(type_iri)} .\n"
             f"  ?s {safe_iri(start_path)} ?startDate .\n"
@@ -3743,6 +3773,26 @@ WHERE {{
             "  OPTIONAL { ?s <urn:sempkm:model:basic-pkm:taskStatus> ?status }\n"
             "}"
         )
+
+    async def _due_fallback_path(
+        self, type_iri: str, end_field: PropertyShape | None
+    ) -> str | None:
+        """The due date that ends a bar when the planned end date is empty.
+
+        Only for types with a planned end date: a time-blocked item (``scheduledEnd``)
+        does not last until it is due.
+        """
+        if end_field is None or self._shapes_service is None:
+            return None
+        if _local_name(end_field.path).lower() != "enddate":
+            return None
+        try:
+            form = await self._shapes_service.get_form_for_type(type_iri)
+        except Exception:
+            logger.warning("Due date lookup failed for %s", type_iri, exc_info=True)
+            return None
+        return next((p.path for p in getattr(form, "properties", [])
+                     if _local_name(p.path).lower() == "duedate"), None)
 
     async def execute_timeline_query(
         self,
@@ -3768,8 +3818,11 @@ WHERE {{
             start_field.path,
             end_path=end_field.path if end_field else None,
             scope_filter=scope_filter,
+            due_path=await self._due_fallback_path(type_iri, end_field),
         )
-        scoped = scope_to_current_graph(query)
+        scoped = scope_to_current_graph(
+            await class_hierarchy.include_subclasses(query, type_iri)
+        )
 
         logger.info(
             "execute_timeline_query: scoped_query=%s",
@@ -3802,7 +3855,7 @@ WHERE {{
 
             if iri not in tasks_map:
                 label = b.get("label", {}).get("value", "") or _local_name(iri)
-                end_val = b.get("endDate", {}).get("value", "")
+                end_val = (b.get("endDate") or b.get("dueDate") or {}).get("value", "")
                 priority_val = b.get("priority", {}).get("value", "")
                 status_val = b.get("status", {}).get("value", "")
 
@@ -3840,7 +3893,8 @@ WHERE {{
             if dep_val and dep_val not in tasks_map[iri]["dependencies"]:
                 tasks_map[iri]["dependencies"].append(dep_val)
 
-        tasks = list(tasks_map.values())
+        # Rows follow the time axis, so the first bars are visible where the chart opens.
+        tasks = sorted(tasks_map.values(), key=lambda t: (t["start"], t["name"].lower()))
         dep_count = sum(len(t["dependencies"]) for t in tasks)
 
         logger.info(

@@ -2958,20 +2958,12 @@ SELECT ?ts WHERE {{
         return analytics
 
 
-async def model_shapes_loader(client: TriplestoreClient) -> Graph:
-    """Load SHACL shapes from all installed models.
+async def model_shapes_documents(client: TriplestoreClient) -> list[bytes]:
+    """Fetch the shapes and rules of all installed models as Turtle documents.
 
-    Replaces empty_shapes_loader with real shapes from installed models.
-    Queries the model registry to find installed models, then fetches
-    all shapes graphs via SPARQL CONSTRUCT.
-
-    Args:
-        client: The triplestore client.
-
-    Returns:
-        An rdflib Graph containing all installed model shapes.
+    Returns an empty list when no model is installed. Shapes and rules are
+    separate documents so that their blank nodes stay apart.
     """
-    # 1. List installed model IDs
     sparql = f"""SELECT ?modelId WHERE {{
   GRAPH <{MODELS_GRAPH}> {{
     ?model a <{SEMPKM_NS}MentalModel> ;
@@ -2979,54 +2971,26 @@ async def model_shapes_loader(client: TriplestoreClient) -> Graph:
   }}
 }}"""
     result = await client.query(sparql)
-    bindings = result.get("results", {}).get("bindings", [])
+    model_ids = [b["modelId"]["value"] for b in result.get("results", {}).get("bindings", [])]
+    if not model_ids:
+        return []
 
-    if not bindings:
-        return Graph()
+    documents = []
+    for kind in ("shapes", "rules"):
+        from_str = "\n".join(f"FROM <urn:sempkm:model:{model_id}:{kind}>" for model_id in model_ids)
+        documents.append(
+            await client.construct(f"CONSTRUCT {{ ?s ?p ?o }}\n{from_str}\nWHERE {{ ?s ?p ?o }}")
+        )
+    return documents
 
-    # 2. Build CONSTRUCT with FROM clauses for each model's shapes graph
-    from_clauses = []
-    for b in bindings:
-        model_id = b["modelId"]["value"]
-        shapes_iri = f"urn:sempkm:model:{model_id}:shapes"
-        from_clauses.append(f"FROM <{shapes_iri}>")
 
-    from_str = "\n".join(from_clauses)
-    construct_sparql = f"""CONSTRUCT {{ ?s ?p ?o }}
-{from_str}
-WHERE {{ ?s ?p ?o }}"""
-
-    turtle_bytes = await client.construct(construct_sparql)
+async def model_shapes_loader(client: TriplestoreClient) -> Graph:
+    """Load the SHACL shapes and rules of all installed models into one graph."""
     shapes_graph = Graph()
-    if turtle_bytes.strip():
-        shapes_graph.parse(data=turtle_bytes, format="turtle")
-    shapes_count = len(shapes_graph)
-
-    # 3. Build CONSTRUCT with FROM clauses for each model's rules graph
-    rules_from_clauses = []
-    for b in bindings:
-        model_id = b["modelId"]["value"]
-        rules_iri = f"urn:sempkm:model:{model_id}:rules"
-        rules_from_clauses.append(f"FROM <{rules_iri}>")
-
-    rules_from_str = "\n".join(rules_from_clauses)
-    rules_construct_sparql = f"""CONSTRUCT {{ ?s ?p ?o }}
-{rules_from_str}
-WHERE {{ ?s ?p ?o }}"""
-
-    rules_turtle_bytes = await client.construct(rules_construct_sparql)
-    rules_graph = Graph()
-    if rules_turtle_bytes.strip():
-        rules_graph.parse(data=rules_turtle_bytes, format="turtle")
-    rules_count = len(rules_graph)
-
-    # 4. Merge rules into shapes graph
-    shapes_graph += rules_graph
-
-    logger.info("Loaded %d shapes + %d rules triples from %d model(s)", shapes_count, rules_count, len(bindings))
-    # Also print to stdout for Docker log visibility (logger may buffer in async workers)
-    import sys
-    print(f"model_shapes_loader: Loaded {shapes_count} shapes + {rules_count} rules triples from {len(bindings)} model(s)", flush=True, file=sys.stderr)
+    for document in await model_shapes_documents(client):
+        if document.strip():
+            shapes_graph.parse(data=document, format="turtle")
+    logger.info("Loaded %d shapes and rules triples", len(shapes_graph))
     return shapes_graph
 
 

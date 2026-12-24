@@ -208,6 +208,22 @@ class ManifestIconDef(BaseModel):
     browserVisible: bool = True                      # False hides type from browser nav/type picker
 
 
+class DerivedRuleDef(BaseModel):
+    """One rule of a derived property: the value to use when all conditions hold."""
+
+    when: dict[str, str] = Field(min_length=1)   # property -> required value
+    value: str
+
+
+class DerivedPropertyDef(BaseModel):
+    """A property the server keeps up to date from other properties of the object."""
+
+    target_class: str
+    property: str
+    rules: list[DerivedRuleDef] = Field(default_factory=list)
+    default: str | None = None
+
+
 class ManifestEntrypoints(BaseModel):
     """Entrypoint file paths relative to model root.
 
@@ -221,6 +237,7 @@ class ManifestEntrypoints(BaseModel):
     seed: str | None = "seed/{modelId}.jsonld"
     rules: str | None = None
     dashboards: str | None = None
+    object_dashboards: str | None = None   # Pages shown when an object of a type is opened
     workflows: str | None = None
     templates: str | None = None
     personas: str | None = None
@@ -266,6 +283,7 @@ class ManifestSchema(BaseModel):
     icons: list[ManifestIconDef] = Field(default_factory=list)
     entailment_defaults: dict[str, bool] = Field(default_factory=dict)
     components: ManifestComponents | None = None
+    derived_properties: list[DerivedPropertyDef] = Field(default_factory=list)
 
     @field_validator("entailment_defaults")
     @classmethod
@@ -302,6 +320,8 @@ class ManifestSchema(BaseModel):
             ep.rules = ep.rules.replace("{modelId}", self.modelId)
         if ep.dashboards is not None:
             ep.dashboards = ep.dashboards.replace("{modelId}", self.modelId)
+        if ep.object_dashboards is not None:
+            ep.object_dashboards = ep.object_dashboards.replace("{modelId}", self.modelId)
         if ep.workflows is not None:
             ep.workflows = ep.workflows.replace("{modelId}", self.modelId)
         if ep.templates is not None:

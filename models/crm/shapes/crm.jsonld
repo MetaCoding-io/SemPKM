@@ -1,5 +1,6 @@
 {
   "@context": {
+    "foaf": "http://xmlns.com/foaf/0.1/",
     "sh": "http://www.w3.org/ns/shacl#",
     "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
     "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
@@ -57,21 +58,30 @@
       "sempkm:editHelpText": "Contacts are people in your professional or personal network. Track their details, company, and relationship type to build a complete picture of your connections.",
       "sh:property": [
         {
+          "sh:path": { "@id": "foaf:name" },
+          "sh:name": "Name",
+          "sh:datatype": { "@id": "xsd:string" },
+          "sh:minCount": 1,
+          "sh:maxCount": 1,
+          "sh:order": 0,
+          "sh:group": { "@id": "crm:ContactBasicInfoGroup" },
+          "sh:description": "Full name.",
+          "sempkm:editHelpText": "The name shown everywhere, as for people in other models."
+        },
+        {
           "sh:path": { "@id": "crm:firstName" },
           "sh:name": "First Name",
           "sh:datatype": { "@id": "xsd:string" },
-          "sh:minCount": 1,
           "sh:maxCount": 1,
           "sh:order": 1,
           "sh:group": { "@id": "crm:ContactBasicInfoGroup" },
           "sh:description": "Contact's first or given name.",
-          "sempkm:editHelpText": "The contact's first name. Required — this is how you'll recognize them at a glance."
+          "sempkm:editHelpText": "The contact's first name. Optional — the full name above is what lists show."
         },
         {
           "sh:path": { "@id": "crm:lastName" },
           "sh:name": "Last Name",
           "sh:datatype": { "@id": "xsd:string" },
-          "sh:minCount": 1,
           "sh:maxCount": 1,
           "sh:order": 2,
           "sh:group": { "@id": "crm:ContactBasicInfoGroup" },
@@ -79,7 +89,7 @@
           "sempkm:editHelpText": "The contact's last name. Together with first name, forms the full display name."
         },
         {
-          "sh:path": { "@id": "crm:email" },
+          "sh:path": { "@id": "foaf:mbox" },
           "sh:name": "Email",
           "sh:datatype": { "@id": "xsd:string" },
           "sh:maxCount": 1,
@@ -89,7 +99,7 @@
           "sempkm:editHelpText": "Primary email for this contact. Helpful for quick reference without digging through other apps."
         },
         {
-          "sh:path": { "@id": "crm:phone" },
+          "sh:path": { "@id": "foaf:phone" },
           "sh:name": "Phone",
           "sh:datatype": { "@id": "xsd:string" },
           "sh:maxCount": 1,
@@ -99,7 +109,7 @@
           "sempkm:editHelpText": "Phone number in any format. Include country code for international contacts."
         },
         {
-          "sh:path": { "@id": "crm:role" },
+          "sh:path": { "@id": "schema:jobTitle" },
           "sh:name": "Role",
           "sh:datatype": { "@id": "xsd:string" },
           "sh:maxCount": 1,
@@ -170,7 +180,7 @@
           "sempkm:editHelpText": "Free-form tags for quick filtering. Use lowercase, hyphen-separated terms (e.g. `vip`, `tech-lead`, `nyc`)."
         },
         {
-          "sh:path": { "@id": "crm:notes" },
+          "sh:path": { "@id": "dcterms:description" },
           "sh:name": "Notes",
           "sh:datatype": { "@id": "xsd:string" },
           "sh:maxCount": 1,

@@ -5,6 +5,7 @@ Provides:
 - GET /browser/dashboard/{id}/edit — dashboard builder form (edit mode)
 - GET /browser/dashboard/{id} — render dashboard page (htmx partial)
 - GET /browser/dashboard/{id}/block/{index} — render individual block
+- GET /browser/dashboard/{id}/block/{index}/checkin — one day of a daily-checkin block
 - GET /browser/dashboard/{id}/block/{index}/slot/{slot_name} — render curated SHACL slot form
 - GET /browser/dashboard/shapes/fields — list SHACL fields & compatible widgets for a type
 - GET /api/dashboard — list user's dashboards (JSON)
@@ -20,6 +21,7 @@ import json
 import logging
 import re
 import uuid
+from datetime import date
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -28,6 +30,12 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from app.auth.dependencies import get_current_user
 from app.auth.models import User
 from app.dashboard.service import DashboardService, DashboardData
+from app.config import settings
+from app.dashboard.checkin import load_checkin, validate_checkin_config
+from app.dashboard.periods import load_periods, validate_periods_config
+from app.dashboard.quickentry import available_entries, validate_quickentry_config
+from app.dashboard.sections import load_tab, validate_sections_config
+from app.dashboard.tasklist import load_tasks, validate_tasklist_config
 from app.dashboard.models import VALID_LAYOUTS, VALID_BLOCK_TYPES
 from app.dashboard.registry import BLOCK_REGISTRY
 from app.dashboard.migration import migrate_layout_to_gridstack
@@ -349,6 +357,141 @@ async def render_dashboard(
     )
 
 
+@browser_router.get("/{dashboard_id}/block/{block_index}/tasks")
+async def render_task_list(
+    request: Request,
+    dashboard_id: uuid.UUID,
+    block_index: int,
+    day: date = Query(alias="date"),
+    user: User = Depends(get_current_user),
+):
+    """Render a task-list block for the viewer's local date."""
+    dashboard = await _get_dashboard_service(request).get(dashboard_id)
+    if not dashboard or not 0 <= block_index < len(dashboard.blocks):
+        raise HTTPException(status_code=404, detail="Block not found")
+    block = dashboard.blocks[block_index]
+    if block.get("type") != "task-list":
+        raise HTTPException(status_code=400, detail="Not a task-list block")
+    config = block.get("config", {})
+    try:
+        tabs = await load_tasks(request.app.state.triplestore_client, config, day)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return request.app.state.templates.TemplateResponse(
+        request,
+        "browser/partials/task_list.html",
+        {
+            "tabs": tabs,
+            "config": config,
+            "block_id": f"tasks-{dashboard_id}-{block_index}",
+            "can_edit": user.role in ("owner", "member"),
+        },
+    )
+
+
+@browser_router.get("/{dashboard_id}/block/{block_index}/section/{section_index}/{tab_index}")
+async def render_section_tab(
+    request: Request,
+    dashboard_id: uuid.UUID,
+    block_index: int,
+    section_index: int,
+    tab_index: int,
+    user: User = Depends(get_current_user),
+):
+    """Render one tab of a sections block."""
+    dashboard = await _get_dashboard_service(request).get(dashboard_id)
+    if not dashboard or not 0 <= block_index < len(dashboard.blocks):
+        raise HTTPException(status_code=404, detail="Block not found")
+    block = dashboard.blocks[block_index]
+    if block.get("type") != "sections":
+        raise HTTPException(status_code=400, detail="Not a sections block")
+    config = block.get("config", {})
+    try:
+        validate_sections_config(config)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    sections = config["sections"]
+    if not 0 <= section_index < len(sections) or not 0 <= tab_index < len(
+        sections[section_index]["tabs"]
+    ):
+        raise HTTPException(status_code=404, detail="Section not found")
+    tab = sections[section_index]["tabs"][tab_index]
+    context: dict = {"tab": tab, "tones": config.get("tones", {}), "labels": config.get("labels", {})}
+    if tab.get("embed"):
+        context["embed_url"] = _view_embed_url(tab["embed"], tab.get("renderer_type", "table"))
+    else:
+        try:
+            context.update(await load_tab(
+                request.app.state.view_spec_service, config, tab, user_id=user.id
+            ))
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+    return request.app.state.templates.TemplateResponse(
+        request, "browser/partials/sections_tab.html", context
+    )
+
+
+@browser_router.get("/{dashboard_id}/block/{block_index}/periods")
+async def render_periods(
+    request: Request,
+    dashboard_id: uuid.UUID,
+    block_index: int,
+    day: date = Query(alias="date"),
+    user: User = Depends(get_current_user),
+):
+    """Render a periods block for the viewer's local date."""
+    dashboard = await _get_dashboard_service(request).get(dashboard_id)
+    if not dashboard or not 0 <= block_index < len(dashboard.blocks):
+        raise HTTPException(status_code=404, detail="Block not found")
+    block = dashboard.blocks[block_index]
+    if block.get("type") != "periods":
+        raise HTTPException(status_code=400, detail="Not a periods block")
+    try:
+        periods = await load_periods(
+            request.app.state.triplestore_client, block.get("config", {}), day
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return request.app.state.templates.TemplateResponse(
+        request, "browser/partials/periods.html",
+        {"periods": periods, "can_edit": user.role in ("owner", "member")},
+    )
+
+
+@browser_router.get("/{dashboard_id}/block/{block_index}/checkin")
+async def render_checkin_day(
+    request: Request,
+    dashboard_id: uuid.UUID,
+    block_index: int,
+    day: date = Query(alias="date"),
+    user: User = Depends(get_current_user),
+):
+    """Render one day of a daily-checkin block (the browser sends its local date)."""
+    dashboard = await _get_dashboard_service(request).get(dashboard_id)
+    if not dashboard or not 0 <= block_index < len(dashboard.blocks):
+        raise HTTPException(status_code=404, detail="Block not found")
+    block = dashboard.blocks[block_index]
+    if block.get("type") != "daily-checkin":
+        raise HTTPException(status_code=400, detail="Not a daily-checkin block")
+    config = block.get("config", {})
+    try:
+        state = await load_checkin(
+            request.app.state.triplestore_client, config, day, settings.base_namespace
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return request.app.state.templates.TemplateResponse(
+        request,
+        "browser/partials/daily_checkin.html",
+        {
+            "state": state,
+            "config": config,
+            "block_id": f"{dashboard_id}-{block_index}",
+            "can_edit": user.role in ("owner", "member"),
+        },
+    )
+
+
 @browser_router.get("/{dashboard_id}/block/{block_index}")
 async def render_block(
     request: Request,
@@ -400,29 +543,7 @@ async def render_block(
         height = config.get("height", "400px")
         emits_context = config.get("emits_context", False)
         listens_to_context = config.get("listens_to_context", "")
-        # Render the view inline via htmx, with dashboard_mode=1.
-        # Support generic views (empty spec_iri, generic:<renderer>[:<type_iri>],
-        # and legacy urn:sempkm:view:generic-<renderer>) as well as model ViewSpecs.
-        _GENERIC_VIEW_PREFIX = "urn:sempkm:view:generic-"
-        if not spec_iri:
-            gen_renderer = "card" if renderer == "cards" else renderer
-            view_url = f"/browser/views/generic/{quote(gen_renderer, safe='')}?dashboard_mode=1"
-        elif spec_iri.startswith("generic:"):
-            parts = spec_iri.split(":", 2)
-            gen_renderer = parts[1] if len(parts) > 1 and parts[1] else renderer
-            if gen_renderer == "cards":
-                gen_renderer = "card"
-            gen_type = parts[2] if len(parts) > 2 else ""
-            view_url = f"/browser/views/generic/{quote(gen_renderer, safe='')}?dashboard_mode=1"
-            if gen_type:
-                view_url += f"&type={quote(gen_type, safe='')}"
-        elif spec_iri.startswith(_GENERIC_VIEW_PREFIX):
-            gen_renderer = spec_iri[len(_GENERIC_VIEW_PREFIX):].strip() or renderer
-            if gen_renderer == "cards":
-                gen_renderer = "card"
-            view_url = f"/browser/views/generic/{quote(gen_renderer, safe='')}?dashboard_mode=1"
-        else:
-            view_url = f"/browser/views/{quote(renderer, safe='')}/{quote(spec_iri, safe='')}?dashboard_mode=1"
+        view_url = _view_embed_url(spec_iri, renderer)
         # Forward context params from the slot re-fetch into the view URL
         if context_iri and listens_to_context:
             view_url += f"&context_iri={quote(context_iri, safe='')}&context_var={quote(listens_to_context, safe='')}"
@@ -585,6 +706,86 @@ async def render_block(
             f'</div>'
         )
 
+    elif block_type == "sections":
+        try:
+            validate_sections_config(config)
+        except ValueError as exc:
+            return HTMLResponse(
+                '<div class="dashboard-block dashboard-block-error">'
+                f'{html_mod.escape(str(exc))}</div>'
+            )
+        return templates.TemplateResponse(
+            request,
+            "browser/partials/sections_block.html",
+            {
+                "config": config,
+                "url": f"/browser/dashboard/{did}/block/{block_index}/section",
+                "can_edit": user.role in ("owner", "member"),
+            },
+        )
+
+    elif block_type == "periods":
+        try:
+            validate_periods_config(config)
+        except ValueError as exc:
+            return HTMLResponse(
+                '<div class="dashboard-block dashboard-block-error">'
+                f'{html_mod.escape(str(exc))}</div>'
+            )
+        return templates.TemplateResponse(
+            request,
+            "browser/partials/review_block_shell.html",
+            {"kind": "periods", "config": config,
+             "url": f"/browser/dashboard/{did}/block/{block_index}/periods"},
+        )
+
+    elif block_type == "quick-entry":
+        try:
+            validate_quickentry_config(config)
+        except ValueError as exc:
+            return HTMLResponse(
+                '<div class="dashboard-block dashboard-block-error">'
+                f'{html_mod.escape(str(exc))}</div>'
+            )
+        shapes = getattr(request.app.state, "shapes_service", None)
+        return templates.TemplateResponse(
+            request,
+            "browser/partials/quick_entry.html",
+            {
+                "entries": await available_entries(shapes, config),
+                "block_id": f"quick-{did}-{block_index}",
+                "can_edit": user.role in ("owner", "member"),
+            },
+        )
+
+    elif block_type == "task-list":
+        try:
+            validate_tasklist_config(config)
+        except ValueError as exc:
+            return HTMLResponse(
+                '<div class="dashboard-block dashboard-block-error">'
+                f'{html_mod.escape(str(exc))}</div>'
+            )
+        return templates.TemplateResponse(
+            request,
+            "browser/partials/task_list_shell.html",
+            {"config": config, "url": f"/browser/dashboard/{did}/block/{block_index}/tasks"},
+        )
+
+    elif block_type == "daily-checkin":
+        try:
+            validate_checkin_config(config)
+        except ValueError as exc:
+            return HTMLResponse(
+                '<div class="dashboard-block dashboard-block-error">'
+                f'{html_mod.escape(str(exc))}</div>'
+            )
+        return templates.TemplateResponse(
+            request,
+            "browser/partials/daily_checkin_shell.html",
+            {"config": config, "url": f"/browser/dashboard/{did}/block/{block_index}/checkin"},
+        )
+
     elif block_type == "action-bar":
         buttons = config.get("buttons", [])
         title = config.get("title", "")
@@ -596,12 +797,19 @@ async def render_block(
             if title else ""
         )
         btns_html_parts = []
+        dashboard_ids = await _dashboard_ids_by_name(service, dashboard, buttons)
         for btn in buttons:
             if not isinstance(btn, dict):
                 continue
             b_label = html_mod.escape(str(btn.get("label", "Action")))
             b_action = html_mod.escape(str(btn.get("action", "")), quote=True)
-            b_target = html_mod.escape(str(btn.get("target", "")), quote=True)
+            raw_target = str(btn.get("target", ""))
+            b_disabled = ""
+            if btn.get("action") == "open-dashboard" and not _is_uuid(raw_target):
+                raw_target = dashboard_ids.get(raw_target, "")
+                if not raw_target:
+                    b_disabled = ' disabled title="Dashboard not found"'
+            b_target = html_mod.escape(raw_target, quote=True)
             b_icon = str(btn.get("icon", "")).strip()
             b_variant = str(btn.get("variant", "secondary")).strip()
             if b_variant not in ("primary", "secondary", "ghost"):
@@ -615,7 +823,7 @@ async def render_block(
                 f' data-action="action-bar-trigger"'
                 f' data-bar-action="{b_action}"'
                 f' data-bar-target="{b_target}"'
-                f' data-bar-label="{html_mod.escape(str(btn.get("label", "")), quote=True)}">'
+                f' data-bar-label="{html_mod.escape(str(btn.get("label", "")), quote=True)}"{b_disabled}>'
                 f'{icon_html}<span>{b_label}</span></button>'
             )
         if not btns_html_parts:
@@ -623,7 +831,7 @@ async def render_block(
                 '<span class="action-bar-empty">No actions configured</span>'
             )
         return HTMLResponse(
-            f'<div class="dashboard-block dashboard-block-action-bar action-bar-align-{align}">'
+            f'<div class="dashboard-block dashboard-block-action-bar action-bar-align-{align}" data-fit-cell="grow">'
             f'{title_html}'
             f'<div class="action-bar-buttons">{"".join(btns_html_parts)}</div>'
             f'</div>'
@@ -651,6 +859,57 @@ async def render_block(
         )
 
     return HTMLResponse('<div class="dashboard-block dashboard-block-error">Unknown block type</div>')
+
+
+def _is_uuid(value: str) -> bool:
+    try:
+        uuid.UUID(value)
+    except ValueError:
+        return False
+    return True
+
+
+async def _dashboard_ids_by_name(
+    service: DashboardService, dashboard: DashboardData, buttons: list
+) -> dict[str, str]:
+    """Dashboard IDs by name, for buttons that name their target.
+
+    A model cannot know the IDs its dashboards get on install, so its buttons use
+    names. When names clash, a dashboard from the same model wins.
+    """
+    if not any(isinstance(b, dict) and b.get("action") == "open-dashboard" for b in buttons):
+        return {}
+    found = await service.list_for_user(uuid.UUID(dashboard.user_id))
+    found.sort(key=lambda d: d.source_model == dashboard.source_model)
+    return {d.name: d.id for d in found}
+
+
+def _view_embed_url(spec_iri: str, renderer: str) -> str:
+    """Return the URL that renders a view inside a dashboard."""
+    # Render the view inline via htmx, with dashboard_mode=1.
+    # Support generic views (empty spec_iri, generic:<renderer>[:<type_iri>],
+    # and legacy urn:sempkm:view:generic-<renderer>) as well as model ViewSpecs.
+    _GENERIC_VIEW_PREFIX = "urn:sempkm:view:generic-"
+    if not spec_iri:
+        gen_renderer = "card" if renderer == "cards" else renderer
+        view_url = f"/browser/views/generic/{quote(gen_renderer, safe='')}?dashboard_mode=1"
+    elif spec_iri.startswith("generic:"):
+        parts = spec_iri.split(":", 2)
+        gen_renderer = parts[1] if len(parts) > 1 and parts[1] else renderer
+        if gen_renderer == "cards":
+            gen_renderer = "card"
+        gen_type = parts[2] if len(parts) > 2 else ""
+        view_url = f"/browser/views/generic/{quote(gen_renderer, safe='')}?dashboard_mode=1"
+        if gen_type:
+            view_url += f"&type={quote(gen_type, safe='')}"
+    elif spec_iri.startswith(_GENERIC_VIEW_PREFIX):
+        gen_renderer = spec_iri[len(_GENERIC_VIEW_PREFIX):].strip() or renderer
+        if gen_renderer == "cards":
+            gen_renderer = "card"
+        view_url = f"/browser/views/generic/{quote(gen_renderer, safe='')}?dashboard_mode=1"
+    else:
+        view_url = f"/browser/views/{quote(renderer, safe='')}/{quote(spec_iri, safe='')}?dashboard_mode=1"
+    return view_url
 
 
 def _safe_field_id(raw: str) -> str:

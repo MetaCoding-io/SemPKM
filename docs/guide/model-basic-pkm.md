@@ -40,6 +40,7 @@ A single idea, observation, or reference. Notes are the atomic building blocks o
 | About Concepts | → Concept | | Concepts this note discusses |
 | Related Project | → Project | | The project this note belongs to |
 | Source URL | URI | | Link to the original source |
+| To Review | boolean | | Marks the note to look at again in your next review |
 | Tags | string[] | | Free-form labels |
 
 ### Concept
@@ -66,10 +67,12 @@ A goal or initiative that organizes notes, people, tasks, milestones, and events
 |-------|------|----------|-------------|
 | Title | string | ✓ | Display name for the project |
 | Description | string | | Brief summary of purpose and scope |
-| Status | enum | | `active`, `completed`, `on-hold`, `cancelled` (default: `active`) |
+| Status | enum | | `active`, `next-up`, `on-hold`, `future`, `someday`, `completed`, `cancelled` (default: `active`) |
 | Priority | enum | | `low`, `medium`, `high`, `critical` (default: `medium`) |
 | Start Date | date | | When the project began or is planned to begin |
-| End Date | date | | When the project finished or is expected to finish |
+| Planned End | date | | When you plan to finish |
+| Due Date | date | | Hard deadline, if there is one |
+| Completed Date | date | | When the project was actually finished |
 | Participants | → Person | | People involved |
 | Notes | → Note | | Related notes |
 | Tasks | → Task | | Tasks belonging to this project |

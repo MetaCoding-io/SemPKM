@@ -1,0 +1,16 @@
+{# The dashboard an object's Mental Model provides for its type. #}
+<div class="object-dashboard" data-testid="object-dashboard">
+{% for block in object_page.blocks %}
+    {% with config = block.config, can_edit = user.role in ('owner', 'member'), url_query = '?iri=' ~ (object_iri | urlencode | replace('/', '%2F')) %}
+    {% if block.type == 'task-list' %}
+        {% with url = object_page.url ~ '/' ~ loop.index0 ~ '/tasks' ~ url_query, link_iri = object_iri %}{% include "browser/partials/task_list_shell.html" %}{% endwith %}
+    {% elif block.type == 'sections' %}
+        {% with url = object_page.url ~ '/' ~ loop.index0 ~ '/section' %}{% include "browser/partials/sections_block.html" %}{% endwith %}
+    {% elif block.type == 'fields' %}
+        {% with url = object_page.url ~ '/' ~ loop.index0 ~ '/fields' ~ url_query, kind = 'fields' %}{% include "browser/partials/review_block_shell.html" %}{% endwith %}
+    {% elif block.type == 'quick-entry' %}
+        {% with entries = config.entries, block_id = 'oquick-' ~ loop.index0 ~ '-' ~ (object_iri | urlencode) %}{% include "browser/partials/quick_entry.html" %}{% endwith %}
+    {% endif %}
+    {% endwith %}
+{% endfor %}
+</div>

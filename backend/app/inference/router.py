@@ -31,9 +31,12 @@ def _get_inference_service(
     client: TriplestoreClient,
     db: AsyncSession,
     event_store: EventStore,
+    worker=None,
 ) -> InferenceService:
     """Create an InferenceService instance with injected dependencies."""
-    return InferenceService(client=client, db_session=db, event_store=event_store)
+    return InferenceService(
+        client=client, db_session=db, event_store=event_store, worker=worker
+    )
 
 
 async def _parse_run_params(
@@ -122,7 +125,9 @@ async def run_inference(
         request, engine, max_iterations
     )
 
-    service = _get_inference_service(client, db, event_store)
+    service = _get_inference_service(
+        client, db, event_store, getattr(request.app.state, "rdf_worker", None)
+    )
 
     # Get entailment config (manifest defaults + user overrides)
     config = await service.get_entailment_config(user_id=current_user.id)
@@ -184,7 +189,9 @@ async def benchmark_inference(
     """
     _, selected_max_iter = await _parse_run_params(request, "owlrl", max_iterations)
 
-    service = _get_inference_service(client, db, event_store)
+    service = _get_inference_service(
+        client, db, event_store, getattr(request.app.state, "rdf_worker", None)
+    )
     config = await service.get_entailment_config(user_id=current_user.id)
     report = await service.benchmark_engines(config, max_iterations=selected_max_iter)
 
@@ -660,6 +667,9 @@ def _build_triple_card(t):
         f'{s_display}</a>'
     )
     o_link = (
+        # A literal is kept in N3 and has no page to open.
+        f'<span class="inference-card-object">{escape(o_iri[1:].split(chr(34))[0])}</span>'
+        if o_iri.startswith('"') else
         f'<a href="#" class="inference-card-object inference-card-link" '
         f'data-action="open-tab" data-iri="{o_iri_escaped}" data-label="{o_label_escaped}">'
         f'{o_display}</a>'

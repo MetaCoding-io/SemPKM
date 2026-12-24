@@ -155,6 +155,26 @@ class BlockRegistry:
             self._validate_kpi_progress_config(config)
         elif block_type == "action-bar":
             self._validate_action_bar_config(config)
+        elif block_type == "daily-checkin" and config:
+            from app.dashboard.checkin import validate_checkin_config
+
+            validate_checkin_config(config)
+        elif block_type == "task-list" and config:
+            from app.dashboard.tasklist import validate_tasklist_config
+
+            validate_tasklist_config(config)
+        elif block_type == "sections" and config:
+            from app.dashboard.sections import validate_sections_config
+
+            validate_sections_config(config)
+        elif block_type == "quick-entry" and config:
+            from app.dashboard.quickentry import validate_quickentry_config
+
+            validate_quickentry_config(config)
+        elif block_type == "periods" and config:
+            from app.dashboard.periods import validate_periods_config
+
+            validate_periods_config(config)
 
     @staticmethod
     def _validate_form_group_config(config: dict[str, Any]) -> None:
@@ -244,7 +264,7 @@ class BlockRegistry:
 
 
 def _build_default_registry() -> BlockRegistry:
-    """Construct the default registry with all 12 built-in block types."""
+    """Construct the default registry with all 17 built-in block types."""
     registry = BlockRegistry()
 
     registry.register(BlockTypeSpec(
@@ -379,6 +399,79 @@ def _build_default_registry() -> BlockRegistry:
         config_schema={"buttons": list, "title": str, "align": str},
         default_w=12,
         default_h=1,
+    ))
+
+    registry.register(BlockTypeSpec(
+        type_name="sections",
+        label="Sections",
+        icon="panel-top-open",
+        category="data",
+        config_schema={"sections": list, "orders": dict, "tones": dict, "labels": dict},
+        default_w=12,
+        default_h=8,
+    ))
+
+    registry.register(BlockTypeSpec(
+        type_name="quick-entry",
+        label="Quick Entry",
+        icon="pencil-line",
+        category="data",
+        config_schema={"entries": list},
+        default_w=12,
+        default_h=2,
+    ))
+
+    registry.register(BlockTypeSpec(
+        type_name="periods",
+        label="Periods",
+        icon="calendar-range",
+        category="data",
+        config_schema={"cycles": list},
+        default_w=12,
+        default_h=2,
+    ))
+
+    registry.register(BlockTypeSpec(
+        type_name="task-list",
+        label="Task List",
+        icon="square-check-big",
+        category="data",
+        config_schema={
+            "title": str,
+            "item_class": str,
+            "done_property": str,
+            "date_property": str,
+            "completed_property": str,
+            "status_property": str,
+            "active_status": str,
+            "waiting_status": str,
+            "priority_property": str,
+            "priority_order": list,
+            "parent_property": str,
+        },
+        default_w=12,
+        default_h=6,
+    ))
+
+    registry.register(BlockTypeSpec(
+        type_name="daily-checkin",
+        label="Daily Check-in",
+        icon="list-checks",
+        category="data",
+        config_schema={
+            "title": str,
+            "entry_title": str,
+            "entry_class": str,
+            "date_property": str,
+            "item_class": str,
+            "done_property": str,
+            "item_flag_property": str,
+            "item_order_property": str,
+            "fields": list,
+            "starter_items": list,
+        },
+        default_w=12,
+        default_h=4,
     ))
 
     return registry

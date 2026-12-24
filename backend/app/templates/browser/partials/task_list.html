@@ -1,0 +1,37 @@
+<div class="tasklist-header">
+    <h3 class="checkin-title">{{ config.title or 'Tasks' }}</h3>
+    <div class="tasklist-tabs" role="tablist">
+        {% for tab in tabs %}
+        <button type="button" role="tab" class="tasklist-tab" data-task-tab="{{ tab.key }}"
+                id="{{ block_id }}-tab-{{ tab.key }}" aria-controls="{{ block_id }}-panel-{{ tab.key }}"
+                aria-selected="{{ 'true' if loop.first else 'false' }}">{{ tab.label }} <span>{{ tab['items'] | length }}</span></button>
+        {% endfor %}
+    </div>
+</div>
+{% if can_edit and config.get('allow_add', true) %}
+{% set add_label = config.add_label or 'Add something for today' %}
+<form class="tasklist-add" data-task-add>
+    <input type="text" name="title" autocomplete="off" maxlength="500" required
+           placeholder="{{ add_label }}" aria-label="{{ add_label }}">
+    <button type="submit" class="btn btn-sm">Add</button>
+</form>
+{% endif %}
+{% for tab in tabs %}
+<div role="tabpanel" data-task-panel="{{ tab.key }}" id="{{ block_id }}-panel-{{ tab.key }}"
+     aria-labelledby="{{ block_id }}-tab-{{ tab.key }}"{% if not loop.first %} hidden{% endif %}>
+    {% for t in tab['items'] %}
+    <div class="tasklist-row{{ ' is-done' if t.done }}{{ ' is-overdue' if t.overdue }}" data-task-row="{{ t.iri }}">
+        <input type="checkbox" data-task-done aria-label="Done: {{ t.title }}"{{ ' checked' if t.done }}{{ ' disabled' if not can_edit }}>
+        <button type="button" class="tasklist-title" data-action="open-tab" data-iri="{{ t.iri }}" data-label="{{ t.title }}">{{ t.title }}</button>
+        {% if t.parent %}
+        <button type="button" class="tasklist-parent" data-action="open-tab" data-iri="{{ t.parent }}" data-label="{{ t.parent_title or t.parent }}">{{ t.parent_title or t.parent }}</button>
+        {% endif %}
+        {% if t.priority %}<span class="tasklist-chip">{{ t.priority }}</span>{% endif %}
+        {% if t.overdue %}<span class="tasklist-late">Overdue</span>{% endif %}
+        <input type="date" data-task-date value="{{ t.date }}" aria-label="Do date: {{ t.title }}"{{ ' disabled' if not can_edit }}>
+    </div>
+    {% else %}
+    <p class="tasklist-empty">{{ tab.empty }}</p>
+    {% endfor %}
+</div>
+{% endfor %}

@@ -170,6 +170,7 @@ from app.dependencies import (
 )
 from app.events.store import EventStore, Operation
 from app.rdf.namespaces import CURRENT_GRAPH, INFERRED_GRAPH, MIRRORED_GRAPH, QUERIES_GRAPH
+from app.services import class_hierarchy
 from app.services.icons import IconService
 from app.services.labels import LabelService, humanize_iri, strip_shape_suffix
 from app.services.prefixes import PrefixRegistry
@@ -1575,6 +1576,8 @@ async def suggest_predicates(
         if t not in _GENERIC_RDF_TYPES
     }
 
+    target_types = await class_hierarchy.with_superclasses(target_types)
+
     # Tiered candidates: (predicate_iri, initial_label, target_class_iri)
     shacl_target_matches: list[tuple[str, str | None, str | None]] = []
     shacl_general_refs: list[tuple[str, str | None, str | None]] = []
@@ -2192,6 +2195,7 @@ async def suggest_promotion(
                 for _, t in conn_types_map.get(target_iri, [])
                 if t not in _GENERIC_RDF_TYPES
             }
+            target_type_set = await class_hierarchy.with_superclasses(target_type_set)
             matched_prop: PropertyShape | None = None
             for prop in form_ref_props:
                 if prop.target_class and prop.target_class in target_type_set:

@@ -161,45 +161,19 @@ async def test_validate_passes_advanced_true_to_pyshacl():
         shapes_loader=mock_shapes_loader,
     )
 
-    with patch("app.services.validation.pyshacl") as mock_pyshacl_module:
-        mock_pyshacl_module.validate.return_value = (True, Graph(), "Conforms")
-
+    with patch("app.validation.run.pyshacl") as mock_pyshacl:
+        mock_pyshacl.validate.return_value = (True, Graph(), "Conforms")
         await service.validate(
             event_iri="urn:sempkm:event:test-123",
             timestamp="2025-01-01T00:00:00Z",
         )
 
-        # Assert pyshacl.validate was called
-        mock_pyshacl_module.validate.assert_called_once()
-
-        # Get the actual call kwargs
-        call_args = mock_pyshacl_module.validate.call_args
-        kwargs = call_args.kwargs if call_args.kwargs else {}
-        # Also check positional/keyword args from the call
-        # asyncio.to_thread(pyshacl.validate, data_graph, shacl_graph=..., ...)
-        # The call happens inside asyncio.to_thread, so we need to check the
-        # patched module's validate was called with the right args
-        # Since we patched the module, to_thread calls mock_pyshacl_module.validate(...)
-
-    # Re-do with a direct patch approach that intercepts asyncio.to_thread
-    with patch("app.services.validation.asyncio.to_thread") as mock_to_thread:
-        mock_to_thread.return_value = (True, Graph(), "Conforms")
-
-        await service.validate(
-            event_iri="urn:sempkm:event:test-456",
-            timestamp="2025-01-01T00:00:00Z",
-        )
-
-        mock_to_thread.assert_called_once()
-        call_args = mock_to_thread.call_args
-
-        # asyncio.to_thread(pyshacl.validate, data_graph, shacl_graph=..., ...)
-        # Positional: [0]=pyshacl.validate, [1]=data_graph
-        # Keyword: shacl_graph, allow_infos, allow_warnings, advanced
-        assert call_args.kwargs.get("advanced") is True, "advanced=True must be passed"
-        assert call_args.kwargs.get("allow_infos") is True, "allow_infos=True must be passed"
-        assert call_args.kwargs.get("allow_warnings") is True, "allow_warnings=True must be passed"
-        assert call_args.kwargs.get("shacl_graph") is not None, "shacl_graph must be passed"
+    mock_pyshacl.validate.assert_called_once()
+    kwargs = mock_pyshacl.validate.call_args.kwargs
+    assert kwargs["advanced"] is True
+    assert kwargs["allow_infos"] is True
+    assert kwargs["allow_warnings"] is True
+    assert len(kwargs["shacl_graph"]) == len(shapes_graph)
 
 
 # ── Functional test: SPARQLConstraint fires for overdue task ───────
@@ -326,8 +300,8 @@ def test_non_overdue_task_conforms():
 
 @pytest.mark.asyncio
 async def test_store_report_sends_valid_turtle_to_insert_graph():
-    """ValidationService._store_report() serializes non-empty results_graph as valid Turtle
-    (including blank nodes and UTF-8 text) and sends it via client.insert_graph()."""
+    """ValidationService._store_report() sends the results Turtle (including blank nodes
+    and UTF-8 text) via client.insert_graph()."""
     from rdflib import BNode
     from app.validation.report import ValidationReport
 
@@ -360,7 +334,7 @@ async def test_store_report_sends_valid_turtle_to_insert_graph():
         timestamp="2026-11-29T21:15:00+00:00",
     )
 
-    await service._store_report(report, results_graph=results_graph, trigger_source="user_edit")
+    await service._store_report(report, results_graph.serialize(format="turtle"), trigger_source="user_edit")
 
     client.insert_graph.assert_awaited_once()
     turtle_payload, graph_iri = client.insert_graph.call_args.args
@@ -398,12 +372,7 @@ async def test_store_report_skips_insert_graph_when_results_empty():
         timestamp="2026-11-29T21:15:00+00:00",
     )
 
-    await service._store_report(report, results_graph=None, trigger_source="user_edit")
-    client.insert_graph.assert_not_awaited()
-    assert client.update.await_count == 5
-
-    client.update.reset_mock()
-    await service._store_report(report, results_graph=Graph(), trigger_source="user_edit")
+    await service._store_report(report, "", trigger_source="user_edit")
     client.insert_graph.assert_not_awaited()
     assert client.update.await_count == 5
 

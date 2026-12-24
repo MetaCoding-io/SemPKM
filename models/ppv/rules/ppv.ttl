@@ -1,5 +1,6 @@
 @prefix sh:    <http://www.w3.org/ns/shacl#> .
 @prefix ppv:   <urn:sempkm:model:ppv:> .
+@prefix bpkm:  <urn:sempkm:model:basic-pkm:> .
 @prefix rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 @prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
@@ -48,7 +49,7 @@ ppv:ActionItemPillarDenormRule
                 $this ppv:pillar ?pillar .
             }
             WHERE {
-                $this ppv:project ?proj .
+                $this bpkm:taskProject ?proj .
                 ?proj ppv:pillar ?pillar .
                 FILTER NOT EXISTS { $this ppv:pillar ?existingPillar }
             }
@@ -82,6 +83,10 @@ ppv:PrefixDeclarations
     sh:declare [
         sh:prefix "ppv" ;
         sh:namespace "urn:sempkm:model:ppv:"^^xsd:anyURI ;
+    ] ;
+    sh:declare [
+        sh:prefix "bpkm" ;
+        sh:namespace "urn:sempkm:model:basic-pkm:"^^xsd:anyURI ;
     ] ;
     sh:declare [
         sh:prefix "dcterms" ;
@@ -135,7 +140,7 @@ ppv:ActionItemNoProjectValidationShape
         sh:select """
             SELECT $this
             WHERE {
-                FILTER NOT EXISTS { $this ppv:project ?proj }
+                FILTER NOT EXISTS { $this bpkm:taskProject ?proj }
             }
         """ ;
     ] .
