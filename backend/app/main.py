@@ -320,16 +320,18 @@ async def lifespan(app: FastAPI):
     inference_broadcast = WorkspaceEventBus()
     app.state.inference_broadcast = inference_broadcast
 
-    async def refresh_inferences():
+    # Its own process, so that new values need not wait for a validation to finish.
+    inference_worker = RdfWorker()
+
+    async def refresh_inferences(subjects):
         async with async_session_factory() as db:
             # The stored result is shared, so it follows the first owner's settings.
             owner_id = await db.scalar(
                 select(User.id).where(User.role == "owner").order_by(User.created_at).limit(1)
             )
-            service = InferenceService(client, db, event_store, worker=rdf_worker)
+            service = InferenceService(client, db, event_store, worker=inference_worker)
             config = await service.get_entailment_config(user_id=owner_id)
-            result = await service.run_inference(config, log_event=False)
-            await db.commit()
+            result = await service.refresh(config, subjects)
         if result.added or result.removed:
             await inference_broadcast.publish(SSEEvent(
                 event="inference_complete",
@@ -760,6 +762,7 @@ async def lifespan(app: FastAPI):
     on_change(None)
     await validation_queue.stop()
     rdf_worker.stop()
+    inference_worker.stop()
 
     # Stop AppScheduler before tearing down proxy and manager
     try:

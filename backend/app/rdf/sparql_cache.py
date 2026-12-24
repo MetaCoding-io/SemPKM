@@ -16,7 +16,7 @@ from rdflib.plugins.sparql.sparql import Query
 
 
 @lru_cache(maxsize=512)
-def _prepare(text: str, base: str | None, namespaces: frozenset[tuple[str, Any]]) -> Query:
+def prepare(text: str, base: str | None, namespaces: frozenset[tuple[str, Any]]) -> Query:
     return translateQuery(parseQuery(text), base, dict(namespaces))
 
 
@@ -32,5 +32,5 @@ class CachingSPARQLProcessor(SPARQLProcessor):
         DEBUG: bool = False,
     ) -> Mapping[str, Any]:
         if isinstance(strOrQuery, str):
-            strOrQuery = _prepare(strOrQuery, base, frozenset((initNs or {}).items()))
+            strOrQuery = prepare(strOrQuery, base, frozenset((initNs or {}).items()))
         return super().query(strOrQuery, initBindings, initNs, base, DEBUG)

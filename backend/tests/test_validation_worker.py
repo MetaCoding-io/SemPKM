@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from rdflib import Graph, URIRef, plugin
+from rdflib import Graph, URIRef, Variable, plugin
 from rdflib.compare import isomorphic
 from rdflib.namespace import RDF, SH
 from rdflib.query import Processor
@@ -218,8 +218,8 @@ async def test_a_burst_of_changes_is_one_run_after_inference():
     """Store notifications come from any thread; writers enqueue the same event again."""
     calls = []
 
-    async def refresh():
-        calls.append("infer")
+    async def refresh(subjects):
+        calls.append(subjects)
         raise RuntimeError("inference must not stop validation")
 
     async def validate(event_iri, timestamp, trigger_source):
@@ -231,18 +231,19 @@ async def test_a_burst_of_changes_is_one_run_after_inference():
     )
     queue.notify("urn:e:early", AT)  # before start: ignored
     await queue.start()
-    await asyncio.to_thread(queue.notify, "urn:e:1", AT)
-    await queue.enqueue("urn:e:1", AT)
-    await queue.enqueue("urn:e:2", AT)
+    queue.notify("urn:e:1", AT, frozenset({"urn:a"}))
+    queue.notify("urn:e:2", AT, frozenset({"urn:b"}))
+    await queue.enqueue("urn:e:2", AT)  # must not replace the notice, which knows more
+    await asyncio.sleep(0.05)
     await asyncio.wait_for(queue._queue.join(), 5)
     await queue.enqueue("urn:e:2", AT)
-    assert queue._queue.empty()
-    queue.models_changed()
+    assert queue._changes.empty()
+    await asyncio.to_thread(queue.models_changed)
     await asyncio.sleep(0.05)
     await asyncio.wait_for(queue._queue.join(), 5)
     await queue.stop()
 
-    assert calls[:2] == ["infer", "urn:e:2"]
+    assert calls[:3] == [{"urn:a", "urn:b"}, "urn:e:2", None]
     assert len(calls) == 4 and calls[3].startswith("urn:sempkm:model-change:")
 
 
@@ -259,15 +260,18 @@ async def test_event_store_reports_commits_that_change_current_data():
         return Operation(operation_type="t", affected_iris=["urn:t:a"], description="", data_triples=[],
                          **{"materialize_inserts": [], "materialize_deletes": [], **kwargs})
 
-    on_change(lambda event, at: seen.append(event))
+    on_change(lambda event, at, subjects: seen.append((event, subjects)))
     try:
         done = await store.commit([op(materialize_inserts=[triple])])
         bulk = await store.commit_bulk([op(materialize_delete_data=[triple])])
+        anyone = await store.commit([op(materialize_deletes=[(Variable("s"), RDF.type, triple[2])])])
         await store.commit([op()])  # only a log entry
         await store.commit([op(materialize_inserts=[triple])], target_graph="urn:sempkm:shared:x")
     finally:
         on_change(None)
-    assert seen == [str(done.event_iri), str(bulk.event_iri)]
+    assert seen == [
+        (str(done.event_iri), {"urn:t:a"}), (str(bulk.event_iri), {"urn:t:a"}), (str(anyone.event_iri), None),
+    ]
 
 
 def test_a_model_change_triggers_a_run():

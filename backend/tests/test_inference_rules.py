@@ -105,7 +105,11 @@ class Store:
             return "\n".join(self.rules)
         if INFERRED_GRAPH in sparql:
             return self.inferred.serialize(format="turtle")
-        return PREFIXES + self.data
+        data = Graph().parse(data=PREFIXES + self.data)
+        if "VALUES" in sparql:
+            for triple in [t for t in data if f"<{t[0]}>" not in sparql]:
+                data.remove(triple)
+        return data.serialize(format="turtle")
 
     async def update(self, sparql):
         self.updates.append(sparql)
@@ -123,14 +127,19 @@ async def db():
 
 
 @pytest.mark.asyncio
-async def test_results_follow_the_data_and_keep_decisions(db):
+@pytest.mark.parametrize("background", [False, True])
+async def test_results_follow_the_data_and_keep_decisions(db, background):
     goals = ":g ppv:valueGoal :v . :v ppv:pillar :health . :g2 ppv:valueGoal :v2 . :v2 ppv:pillar :wealth ."
     store = Store(goals + ":p a ppv:Project ; ppv:goalOutcome :g . :a a ppv:ActionItem ; bpkm:taskProject :p .", "ppv", "basic-pkm")
     service = InferenceService(store, db, None)
     pillar = URIRef("urn:sempkm:model:ppv:pillar")
 
-    async def run():
-        result = await service.run_inference({"sh:rule": True}, log_event=False)
+    async def run(*subjects):
+        if background:
+            result = await service.refresh({"sh:rule": True}, frozenset(f"urn:t:{s}" for s in subjects))
+            assert result.engine == "incremental"
+        else:
+            result = await service.run_inference({"sh:rule": True}, log_event=False)
         await db.commit()
         return result
 
@@ -148,7 +157,7 @@ async def test_results_follow_the_data_and_keep_decisions(db):
 
     # Moving the project moves the action too, in one update, and forgets the old rows.
     store.data = store.data.replace("ppv:goalOutcome :g .", "ppv:goalOutcome :g2 .")
-    moved = await run()
+    moved = await run("p")
     assert pillars() == {"p": "wealth", "a": "wealth"}
     assert (moved.added, moved.removed, len(store.updates)) == (2, 2, 1)
     rows = (await db.execute(select(InferenceTripleState))).scalars().all()
@@ -159,12 +168,12 @@ async def test_results_follow_the_data_and_keep_decisions(db):
     await service.dismiss_triple(row.triple_hash)
     result = await run()
     assert pillars() == {"p": "wealth"}
-    assert result.preserved_dismissed == 1
+    assert background or result.preserved_dismissed == 1
 
     # A typed pillar wins over the derived one; deleting the project removes both.
     store.data += " :p ppv:pillar :mine ."
-    await run()
+    await run("p")
     assert "p" not in pillars()
     store.data = goals
-    await run()
+    await run("p", "a")
     assert len(store.inferred) == 0

@@ -245,9 +245,9 @@ the structure of RDF data. In SemPKM, SHACL shapes serve a dual purpose:
 Validation is **asynchronous and non-blocking**. Here is the flow:
 
 1. A command commits successfully and the current state is updated.
-2. A validation job is enqueued in the `AsyncValidationQueue`.
-3. The background worker picks up the job, brings inferred triples up to date, and runs
-   full SHACL validation:
+2. A job is enqueued in the `AsyncValidationQueue`, which first brings inferred triples up
+   to date.
+3. The background worker then runs full SHACL validation:
    - Fetches the entire current state graph via `CONSTRUCT`.
    - Loads all installed SHACL shapes.
    - Runs `pyshacl.validate()` in a separate process, so a long validation does
@@ -308,16 +308,17 @@ Inference is configured per Mental Model from the Admin area:
 ### When Inference Runs
 
 Inference runs by itself in the background after every change to your data or your
-models, and results normally appear a few seconds later. It recomputes everything and
-stores only the difference, so a derived value is replaced when the data behind it
-changes, and removed when it no longer follows. The work happens in a separate process,
-so it does not slow down the pages you are using. Changes made in quick succession are
-handled in one run.
+models, and results normally appear within a fraction of a second. It reworks only what
+the change touches, following the links used in the models' own rules, so a derived value
+is replaced when the data behind it changes and removed when it no longer follows. The
+first change after a restart or a model change takes longer, because everything is worked
+out once. If a model uses OWL features this method cannot follow, such as transitive
+properties, every run recomputes everything instead. The work happens in a separate
+process, so it does not slow down the pages you are using.
 
 The stored results are shared by everyone, so background runs follow the inference
-settings of the instance owner (the first one, if there are several) and use the
-`owlrl` engine. **Refresh** in the Inference panel starts a run right away with your own
-settings; the next background run replaces its results.
+settings of the instance owner (the first one, if there are several). **Refresh** in the
+Inference panel recomputes everything with the selected engine and your own settings; the next background run replaces its results.
 
 ### Inference Engines: `owlrl` vs. `sparql-rl` (Experimental)
 
@@ -363,7 +364,7 @@ SHACL-AF rules are evaluated as part of the inference pipeline:
 
 1. An object is created or updated via the command API
 2. The inference engine runs in the background after the event is committed
-3. SHACL-AF rules are evaluated against all current data
+3. SHACL-AF rules are evaluated for the objects the change can affect
 4. Generated triples are stored in the inference named graph. A rule can produce links
    as well as text, numbers and dates
 

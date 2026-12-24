@@ -58,11 +58,15 @@ logger = logging.getLogger(__name__)
 MATERIALIZE_CHUNK_SIZE = 1000
 
 
-_on_change: Callable[[str, str], None] | None = None
+ChangeCallback = Callable[[str, str, frozenset[str] | None], None]
+_on_change: ChangeCallback | None = None
 
 
-def on_change(callback: Callable[[str, str], None] | None) -> None:
-    """Set what to call with (event IRI, timestamp) after a commit changed current data.
+def on_change(callback: ChangeCallback | None) -> None:
+    """Set what to call after a commit changed current data.
+
+    It gets the event IRI, the timestamp and the subjects whose triples changed, or
+    None for the subjects when a pattern was deleted that could match any.
 
     Process-wide, because stores are created all over the app. File sync commits
     from worker threads, so the callback must be thread-safe, and quick.
@@ -77,8 +81,13 @@ def _notify_change(operations: list, event_iri: URIRef, timestamp: str) -> None:
         for op in operations
     ):
         return
+    subjects = {
+        triple[0] for op in operations
+        for triple in (*op.materialize_inserts, *op.materialize_deletes, *op.materialize_delete_data)
+    }
+    known = all(isinstance(s, URIRef) for s in subjects)
     try:
-        _on_change(str(event_iri), timestamp)
+        _on_change(str(event_iri), timestamp, frozenset(map(str, subjects)) if known else None)
     except Exception:
         logger.warning("Change callback failed for %s", event_iri, exc_info=True)
 

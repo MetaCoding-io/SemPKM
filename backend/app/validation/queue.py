@@ -31,6 +31,8 @@ class ValidationJob:
     event_iri: str
     timestamp: str
     trigger_source: str = "user_edit"
+    # Whose triples changed; None when unknown, so anything may have.
+    subjects: Optional[frozenset[str]] = None
 
 
 class AsyncValidationQueue:
@@ -51,14 +53,16 @@ class AsyncValidationQueue:
             Callable[[ValidationReportSummary, str, str, str], Awaitable[None]]
         ] = None,
         ops_log_service: Optional["OperationsLogService"] = None,
-        refresh_inferences: Optional[Callable[[], Awaitable[None]]] = None,
+        refresh_inferences: Optional[Callable[[Optional[frozenset[str]]], Awaitable[None]]] = None,
         settle_seconds: float = 0,
     ) -> None:
         """
         Args:
-            refresh_inferences: Awaited before each validation, which reads the result.
-            settle_seconds: How long to wait after a job arrives, so that a burst of
-                changes is handled in one run.
+            refresh_inferences: Called with the changed subjects as soon as a change
+                arrives, even during a validation. Validation follows, as it reads
+                the result.
+            settle_seconds: How long to wait before validating, so that a burst of
+                changes is validated once.
         """
         self._validation_service = validation_service
         self._on_complete = on_complete
@@ -66,6 +70,8 @@ class AsyncValidationQueue:
         self._refresh_inferences = refresh_inferences
         self._settle_seconds = settle_seconds
         self._queue: asyncio.Queue[ValidationJob] = asyncio.Queue()
+        self._changes: asyncio.Queue[ValidationJob] = asyncio.Queue()
+        self._inference_task: Optional[asyncio.Task] = None
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         # Most writers enqueue their event as well, after EventStore has reported it.
         self._recent_events: deque[str] = deque(maxlen=256)
@@ -79,6 +85,8 @@ class AsyncValidationQueue:
         """
         self._loop = asyncio.get_running_loop()
         self._task = asyncio.create_task(self._worker())
+        if self._refresh_inferences is not None:
+            self._inference_task = asyncio.create_task(self._infer())
         logger.info("Validation queue worker started")
 
     async def stop(self) -> None:
@@ -86,6 +94,10 @@ class AsyncValidationQueue:
 
         Call during app lifespan shutdown.
         """
+        if self._inference_task:
+            self._inference_task.cancel()
+            await asyncio.gather(self._inference_task, return_exceptions=True)
+            self._inference_task = None
         if self._task:
             self._task.cancel()
             try:
@@ -105,21 +117,51 @@ class AsyncValidationQueue:
         """
         self._add(event_iri, timestamp, trigger_source)
 
-    def notify(self, event_iri: str, timestamp: str) -> None:
+    def notify(
+        self, event_iri: str, timestamp: str, subjects: Optional[frozenset[str]] = None
+    ) -> None:
         """Enqueue a job from any thread. Does nothing before start()."""
-        if self._loop is not None and not self._loop.is_closed():
-            self._loop.call_soon_threadsafe(self._add, event_iri, timestamp, "user_edit")
+        if self._loop is None or self._loop.is_closed():
+            return
+        try:
+            here = asyncio.get_running_loop()
+        except RuntimeError:
+            here = None
+        if here is self._loop:
+            # At once: the writer's own enqueue() comes next and does not know the subjects.
+            self._add(event_iri, timestamp, "user_edit", subjects)
+        else:
+            self._loop.call_soon_threadsafe(self._add, event_iri, timestamp, "user_edit", subjects)
 
     def models_changed(self) -> None:
         """Enqueue a job because rules or shapes changed, with no event to report."""
         self.notify(f"urn:sempkm:model-change:{uuid.uuid4()}", datetime.now(timezone.utc).isoformat())
 
-    def _add(self, event_iri: str, timestamp: str, trigger_source: str) -> None:
+    def _add(
+        self, event_iri: str, timestamp: str, trigger_source: str,
+        subjects: Optional[frozenset[str]] = None,
+    ) -> None:
         if event_iri in self._recent_events:
             return
         self._recent_events.append(event_iri)
-        self._queue.put_nowait(ValidationJob(event_iri, timestamp, trigger_source))
+        first = self._queue if self._refresh_inferences is None else self._changes
+        first.put_nowait(ValidationJob(event_iri, timestamp, trigger_source, subjects))
         logger.debug("Enqueued validation for %s", event_iri)
+
+    async def _infer(self) -> None:
+        """Refresh inferred triples for the changes so far, then pass on to validation."""
+        while True:
+            jobs = [await self._changes.get()]
+            while not self._changes.empty():
+                jobs.append(self._changes.get_nowait())
+            known = [job.subjects for job in jobs if job.subjects is not None]
+            try:
+                await self._refresh_inferences(
+                    frozenset().union(*known) if len(known) == len(jobs) else None
+                )
+            except Exception:
+                logger.exception("Refreshing inferred triples failed")
+            self._queue.put_nowait(jobs[-1])
 
     @property
     def latest_report(self) -> Optional[ValidationReportSummary]:
@@ -164,12 +206,6 @@ class AsyncValidationQueue:
                         drained_count,
                         job.event_iri,
                     )
-
-                if self._refresh_inferences is not None:
-                    try:
-                        await self._refresh_inferences()
-                    except Exception:
-                        logger.exception("Refreshing inferred triples failed")
 
                 # Run validation
                 logger.info("Starting validation for event %s", job.event_iri)

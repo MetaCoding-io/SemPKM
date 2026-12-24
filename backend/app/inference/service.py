@@ -8,6 +8,7 @@ in urn:sempkm:inferred, and tracks per-triple state in SQLite.
 Each run recomputes everything, so results are never left over from old data,
 and stores only the difference. The computing happens in the RDF worker process.
 Runs start in the background after every change and on demand from the panel.
+Background runs rework only what the change touches (app.inference.incremental).
 """
 
 import asyncio
@@ -23,6 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.events.store import EventStore, Operation
+from app.inference import incremental
 from app.inference.compute import run_infer, run_rules_after
 from app.inference.entailments import (
     ENTAILMENT_TYPES,
@@ -54,6 +56,11 @@ UPDATE_CHUNK_SIZE = 500
 # A manual run and a background run must not store their results at the same time.
 _run_lock = asyncio.Lock()
 
+# Names the state the incremental engine and urn:sempkm:inferred share. None when they
+# may differ, which makes the next background run start from all data.
+_engine_token: str | None = None
+MAX_CHANGED_SUBJECTS = 500
+
 
 def _object_text(term) -> str:
     """How an object is kept in the state table: an IRI as is, a literal in N3."""
@@ -81,6 +88,14 @@ def _normalize_enabled_types(entailment_config: dict[str, bool]) -> set[str]:
             enabled.discard(manifest_key)
             enabled.add(label)
     return enabled
+
+
+def _new_row(triple: tuple, etype: str, now: str) -> InferenceTripleState:
+    s, p, o = triple
+    return InferenceTripleState(
+        triple_hash=_hash(triple), status="active", subject_iri=str(s), predicate_iri=str(p),
+        object_iri=_object_text(o), entailment_type=etype, inferred_at=now,
+    )
 
 
 def _data_updates(verb: str, triples: set[tuple]) -> list[str]:
@@ -168,8 +183,81 @@ class InferenceService:
         if max_iterations < 1:
             raise ValueError(f"max_iterations must be >= 1, got {max_iterations}")
 
+        global _engine_token
         async with _run_lock:
+            _engine_token = None
             return await self._run(entailment_config, engine, max_iterations, log_event)
+
+    async def refresh(
+        self, entailment_config: dict[str, bool], subjects: frozenset[str] | None
+    ) -> InferenceResult:
+        """Bring stored results in line after a change to the triples of *subjects*.
+
+        With None, or when the engine cannot follow the change, starts from all data.
+        The outcome is the same as a full run. Commits the database session.
+        """
+        global _engine_token
+        async with _run_lock:
+            token, _engine_token = _engine_token, None
+            new_token = uuid.uuid4().hex
+            now = datetime.now(timezone.utc).isoformat()
+            enabled = _normalize_enabled_types(entailment_config)
+            result = InferenceResult(run_timestamp=now, engine="incremental")
+
+            changed = None
+            if token and subjects is not None and len(subjects) <= MAX_CHANGED_SUBJECTS:
+                values = " ".join(f"<{s}>" for s in subjects)
+                data = [await self._client.construct(
+                    f"CONSTRUCT {{ ?s ?p ?o }} FROM <{CURRENT_GRAPH}> "
+                    f"WHERE {{ VALUES ?s {{ {values} }} ?s ?p ?o }}"
+                )]
+                changed = await run_in(
+                    self._worker, incremental.update, token, new_token, subjects, data, enabled)
+            if changed is not None:
+                await self._store_changes(*changed, now, result)
+            else:
+                found = await run_in(
+                    self._worker, incremental.load, new_token, await self._load_current_data(),
+                    await self._load_ontology_graphs(), await self._load_rules_graphs(), enabled)
+                if found is None:
+                    result = await self._run(entailment_config, "owlrl", DEFAULT_MAX_ITERATIONS, False)
+                    new_token = None
+                else:
+                    await self._store(found, now, result)
+            await self._db.commit()
+            _engine_token = new_token
+            return result
+
+    async def _store_changes(
+        self, new: list[tuple[tuple, str]], gone: list[tuple], now: str, result: InferenceResult
+    ) -> None:
+        """Store only the given differences, keeping dismissed and promoted triples out."""
+        hashes = {_hash(t): t for t in [*(t for t, _ in new), *gone]}
+        rows: dict[str, InferenceTripleState] = {}
+        keys = list(hashes)
+        for i in range(0, len(keys), UPDATE_CHUNK_SIZE):
+            found = await self._db.execute(select(InferenceTripleState).where(
+                InferenceTripleState.triple_hash.in_(keys[i:i + UPDATE_CHUNK_SIZE])))
+            rows |= {row.triple_hash: row for row in found.scalars()}
+        added = set()
+        for triple, etype in new:
+            row = rows.get(_hash(triple))
+            if row is None:
+                self._db.add(_new_row(triple, etype, now))
+                result.new_count += 1
+            elif row.status != "active":
+                continue
+            else:
+                row.entailment_type = etype
+            added.add(triple)
+        for triple in gone:
+            row = rows.get(_hash(triple))
+            if row is not None and row.status == "active":
+                await self._db.delete(row)
+        updates = _data_updates("DELETE", set(gone)) + _data_updates("INSERT", added)
+        if updates:
+            await self._client.update(" ;\n".join(updates))
+        result.added, result.removed = len(added), len(gone)
 
     async def _run(
         self, entailment_config: dict[str, bool], engine: str, max_iterations: int, log_event: bool
@@ -603,16 +691,7 @@ class InferenceService:
             current.add(triple_hash)
             row = rows.get(triple_hash)
             if row is None:
-                s, p, o = triple
-                self._db.add(InferenceTripleState(
-                    triple_hash=triple_hash,
-                    status="active",
-                    subject_iri=str(s),
-                    predicate_iri=str(p),
-                    object_iri=_object_text(o),
-                    entailment_type=etype,
-                    inferred_at=run_timestamp,
-                ))
+                self._db.add(_new_row(triple, etype, run_timestamp))
                 result.new_count += 1
             elif row.entailment_type != etype:
                 row.entailment_type = etype
