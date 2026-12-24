@@ -21,24 +21,28 @@
     {
       "@id": "ppv:PillarGroup",
       "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Category"},
       "rdfs:label": "Pillar Group",
       "rdfs:comment": "User-defined grouping for organizing pillars (e.g., Growth, Business, Home & Social)"
     },
     {
       "@id": "ppv:Pillar",
       "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Category"},
       "rdfs:label": "Pillar",
       "rdfs:comment": "Top-level life area that organizes all goals, projects, and actions"
     },
     {
       "@id": "ppv:ValueGoal",
       "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Intention"},
       "rdfs:label": "Value Goal",
       "rdfs:comment": "Long-term aspiration linked to a Pillar, representing core values and direction"
     },
     {
       "@id": "ppv:GoalOutcome",
       "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Intention"},
       "rdfs:label": "Goal Outcome",
       "rdfs:comment": "Measurable result derived from a Value Goal with trackable progress"
     },
@@ -59,24 +63,28 @@
     {
       "@id": "ppv:WeeklyReview",
       "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Event"},
       "rdfs:label": "Weekly Review",
       "rdfs:comment": "Weekly review cycle for pillar scoring, work review, and next-week planning"
     },
     {
       "@id": "ppv:MonthlyReview",
       "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Event"},
       "rdfs:label": "Monthly Review",
       "rdfs:comment": "Monthly review cycle for aggregating weekly reviews and pillar assessment"
     },
     {
       "@id": "ppv:QuarterlyReview",
       "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Event"},
       "rdfs:label": "Quarterly Review",
       "rdfs:comment": "Quarterly review cycle for deeper strategic reflection"
     },
     {
       "@id": "ppv:YearlyReview",
       "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Event"},
       "rdfs:label": "Yearly Review",
       "rdfs:comment": "Yearly review cycle for annual reflection and strategic planning"
     },
@@ -381,12 +389,14 @@
     {
       "@id": "ppv:PillarScore",
       "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Determination"},
       "rdfs:label": "Pillar Score",
       "rdfs:comment": "Weekly pillar scoring mechanic — rates a single pillar (1-10) within a weekly review with qualitative reflection"
     },
     {
       "@id": "ppv:GuidingPrinciples",
       "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Content"},
       "rdfs:label": "Guiding Principles",
       "rdfs:comment": "Values anchor document capturing purpose, meaning, manifestation, and guiding words for intentional living"
     },
@@ -599,12 +609,14 @@
     {
       "@id": "ppv:Habit",
       "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Behavior"},
       "rdfs:label": "Habit",
       "rdfs:comment": "A recurring habit or routine, optionally ticked off in the daily check-in"
     },
     {
       "@id": "ppv:DailyEntry",
       "@type": "owl:Class",
+      "rdfs:subClassOf": {"@id": "gist:Content"},
       "rdfs:label": "Daily Entry",
       "rdfs:comment": "One day of tracking: which habits were done, plus daily stats"
     },
@@ -712,9 +724,9 @@
       "rdfs:domain": {"@id": "ppv:DailyEntry"},
       "rdfs:range": {"@id": "ppv:Habit"}
     },
-    {"@id": "ppv:Accomplishment", "@type": "owl:Class", "rdfs:label": "Accomplishment", "rdfs:comment": "Something that went well, with the lesson worth keeping"},
-    {"@id": "ppv:Disappointment", "@type": "owl:Class", "rdfs:label": "Disappointment", "rdfs:comment": "Something that went badly, with the lesson worth keeping"},
-    {"@id": "ppv:ReviewAnswer", "@type": "owl:Class", "rdfs:label": "Review Answer", "rdfs:comment": "One answered question from a yearly review"},
+    {"@id": "ppv:Accomplishment", "@type": "owl:Class", "rdfs:subClassOf": {"@id": "gist:Event"}, "rdfs:label": "Accomplishment", "rdfs:comment": "Something that went well, with the lesson worth keeping"},
+    {"@id": "ppv:Disappointment", "@type": "owl:Class", "rdfs:subClassOf": {"@id": "gist:Event"}, "rdfs:label": "Disappointment", "rdfs:comment": "Something that went badly, with the lesson worth keeping"},
+    {"@id": "ppv:ReviewAnswer", "@type": "owl:Class", "rdfs:subClassOf": {"@id": "gist:Content"}, "rdfs:label": "Review Answer", "rdfs:comment": "One answered question from a yearly review"},
     {"@id": "ppv:lesson", "@type": "owl:DatatypeProperty", "rdfs:label": "Lesson", "rdfs:comment": "What to repeat or do differently because of this", "rdfs:range": {"@id": "xsd:string"}},
     {"@id": "ppv:week", "@type": "owl:ObjectProperty", "rdfs:label": "Week", "rdfs:comment": "The weekly review this was recorded in", "rdfs:range": {"@id": "ppv:WeeklyReview"}},
     {"@id": "ppv:inQuarter", "@type": "owl:ObjectProperty", "rdfs:label": "Quarter", "rdfs:comment": "The quarterly review this belongs to, when not recorded in a week", "rdfs:range": {"@id": "ppv:QuarterlyReview"}},
