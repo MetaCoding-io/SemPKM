@@ -1,14 +1,17 @@
-"""Async SHACL validation queue with sequential FIFO processing.
+"""Background work after a change: refresh inferred triples, then validate.
 
-Provides a background worker that processes validation jobs one at a time.
-Jobs are enqueued after each EventStore.commit() and processed sequentially.
+A worker task processes jobs one at a time. EventStore reports every commit that
+changes current data through notify(); other callers can enqueue() a job.
 Implements queue coalescing: when multiple jobs are queued, only the latest
 is validated (since full re-validation makes intermediate results obsolete).
 """
 
 import asyncio
 import logging
+import uuid
+from collections import deque
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Awaitable, Callable, Optional
 
 from app.services.validation import ValidationService
@@ -48,11 +51,24 @@ class AsyncValidationQueue:
             Callable[[ValidationReportSummary, str, str, str], Awaitable[None]]
         ] = None,
         ops_log_service: Optional["OperationsLogService"] = None,
+        refresh_inferences: Optional[Callable[[], Awaitable[None]]] = None,
+        settle_seconds: float = 0,
     ) -> None:
+        """
+        Args:
+            refresh_inferences: Awaited before each validation, which reads the result.
+            settle_seconds: How long to wait after a job arrives, so that a burst of
+                changes is handled in one run.
+        """
         self._validation_service = validation_service
         self._on_complete = on_complete
         self._ops_log_service = ops_log_service
+        self._refresh_inferences = refresh_inferences
+        self._settle_seconds = settle_seconds
         self._queue: asyncio.Queue[ValidationJob] = asyncio.Queue()
+        self._loop: Optional[asyncio.AbstractEventLoop] = None
+        # Most writers enqueue their event as well, after EventStore has reported it.
+        self._recent_events: deque[str] = deque(maxlen=256)
         self._task: Optional[asyncio.Task] = None
         self._latest_report: Optional[ValidationReportSummary] = None
 
@@ -61,6 +77,7 @@ class AsyncValidationQueue:
 
         Call during app lifespan startup.
         """
+        self._loop = asyncio.get_running_loop()
         self._task = asyncio.create_task(self._worker())
         logger.info("Validation queue worker started")
 
@@ -86,7 +103,22 @@ class AsyncValidationQueue:
             timestamp: ISO 8601 timestamp for the report.
             trigger_source: What triggered the validation (user_edit, inference, manual).
         """
-        await self._queue.put(ValidationJob(event_iri=event_iri, timestamp=timestamp, trigger_source=trigger_source))
+        self._add(event_iri, timestamp, trigger_source)
+
+    def notify(self, event_iri: str, timestamp: str) -> None:
+        """Enqueue a job from any thread. Does nothing before start()."""
+        if self._loop is not None and not self._loop.is_closed():
+            self._loop.call_soon_threadsafe(self._add, event_iri, timestamp, "user_edit")
+
+    def models_changed(self) -> None:
+        """Enqueue a job because rules or shapes changed, with no event to report."""
+        self.notify(f"urn:sempkm:model-change:{uuid.uuid4()}", datetime.now(timezone.utc).isoformat())
+
+    def _add(self, event_iri: str, timestamp: str, trigger_source: str) -> None:
+        if event_iri in self._recent_events:
+            return
+        self._recent_events.append(event_iri)
+        self._queue.put_nowait(ValidationJob(event_iri, timestamp, trigger_source))
         logger.debug("Enqueued validation for %s", event_iri)
 
     @property
@@ -110,6 +142,9 @@ class AsyncValidationQueue:
             # while idle does not call task_done() without a matching get().
             job = await self._queue.get()
             try:
+                if self._settle_seconds:
+                    await asyncio.sleep(self._settle_seconds)
+
                 # Queue coalescing: drain any additional pending jobs
                 # and keep only the latest (full re-validation makes
                 # intermediate results obsolete per research Pitfall 4)
@@ -129,6 +164,12 @@ class AsyncValidationQueue:
                         drained_count,
                         job.event_iri,
                     )
+
+                if self._refresh_inferences is not None:
+                    try:
+                        await self._refresh_inferences()
+                    except Exception:
+                        logger.exception("Refreshing inferred triples failed")
 
                 # Run validation
                 logger.info("Starting validation for event %s", job.event_iri)

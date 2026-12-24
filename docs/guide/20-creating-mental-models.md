@@ -233,8 +233,8 @@ derived_properties:
 ```
 
 The value is updated in the same transaction as every change, so it is never out of date and
-direct edits to it have no lasting effect. Values are text. Unlike inference rules, this does
-not wait for someone to run inference. Declare every prefix you use under `prefixes`, and set
+direct edits to it have no lasting effect. Values are text. Inference rules, by
+contrast, run in the background a few seconds after a change. Declare every prefix you use under `prefixes`, and set
 the value in your seed data and migrations too.
 
 ### Object Pages

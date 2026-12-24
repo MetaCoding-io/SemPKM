@@ -122,7 +122,10 @@ async def parse_rdf_content(
     # Run SHACL validation and collision detection in parallel
     subject_iris = [si.iri for si in parse_result.subjects if not si.is_blank_node]
     shacl_results, collisions = await asyncio.gather(
-        validate_shacl(parse_result.raw_graph, triplestore_client),
+        validate_shacl(
+            parse_result.raw_graph, triplestore_client,
+            worker=getattr(request.app.state, "rdf_worker", None),
+        ),
         check_collisions(subject_iris, triplestore_client),
     )
 

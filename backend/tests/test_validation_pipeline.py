@@ -161,7 +161,7 @@ async def test_validate_passes_advanced_true_to_pyshacl():
         shapes_loader=mock_shapes_loader,
     )
 
-    with patch("app.validation.worker.pyshacl") as mock_pyshacl:
+    with patch("app.validation.run.pyshacl") as mock_pyshacl:
         mock_pyshacl.validate.return_value = (True, Graph(), "Conforms")
         await service.validate(
             event_iri="urn:sempkm:event:test-123",

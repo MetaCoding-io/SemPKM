@@ -70,7 +70,7 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 | `config` | Single-source SemVer + git build metadata in `_version.py` (`__version__`, `get_build_info()`) + Pydantic BaseSettings (`env` > `data/.instance-config.json` > defaults, incl. `cloud_sso_public_key`, `cloud_upgrade_url`, `serve_static_assets`, `sse_max_idle_seconds`) |
 | `dependencies` | FastAPI DI functions (pull from `app.state`) |
 | `db` | SQLAlchemy engine, async session, Base model |
-| `rdf` | IRI minting, JSON-LD parsing, namespace definitions |
+| `rdf` | IRI minting, JSON-LD parsing, namespace definitions, and the child process for heavy RDF work (`worker.py`), where each distinct rule query is parsed once (`sparql_cache.py`) |
 | `triplestore` | RDF4J async HTTP client + repository setup |
 | `sparql` | SPARQL passthrough router + `scope_to_current_graph()` |
 | `middleware` | ETag conditional GET for JSON APIs, request timing + admin report (`/api/admin/timing-report`, owner-only `/api/admin/resources`) |
@@ -90,8 +90,8 @@ All modules live under `backend/app/`. Standard shape per module: `__init__.py`,
 | `services` | Domain service singletons: labels, shapes (`nodeKind` extraction, merged `get_property_shapes_for_type(s)`), validation (with `ont_graph` + inferred graph), webhooks, settings, search (Lucene), LLM connection, marketplace registry, ops log, email, icons, prefixes |
 | `models` | Mental Model loader, registry, manifest validation (`ManifestComponents` + `sempkm-` tag / `components/` path-containment / static JS scan / `trust_level` gating), bundled-model discovery, versioned data migrations (`migrations.py`), component discovery & asset serving (`GET /api/models/components`, `GET /api/models/{id}/components/{asset_path:path}`) |
 | `views` | ViewSpec service + paginated SPARQL query execution for all view renderers (including compact Cards metadata, Folgezettel parser/forest builder in `views/folgezettel.py` for the `tree` Zettel Tree Viewer + `/browser/views/tree/{spec_iri,detail}`, custom model renderer routes `/browser/views/{quadrant,bmc,okr,decision-matrix}/{spec_iri}` with `LeanCanvasSection` support, and model-contributed custom element views `/browser/views/{renderer_type}/{spec_iri}` via `custom_element_view.html` + `RENDERER_REGISTRY` install/uninstall sync) |
-| `validation` | Background SHACL validation queue (`queue.py`, asyncio worker) that runs pyshacl in one child process (`worker.py`), where each distinct rule query is parsed once (`sparql_cache.py`) |
-| `inference` | OWL 2 RL forward-chaining inference engine (`owlrl` default + experimental SPARQL-RL compiler/fixpoint engine in `sparql_rl.py` + `POST /api/inference/benchmark` parity/latency dry-run) |
+| `validation` | Background queue (`queue.py`, asyncio worker) that `EventStore` notifies after every change: refreshes inferred triples, then runs SHACL validation (`run.py`) in the `rdf` worker process |
+| `inference` | OWL 2 RL forward-chaining inference engine, run after every change and on demand, computed in the `rdf` worker process (`compute.py`) and stored as a difference (`owlrl` default + experimental SPARQL-RL compiler/fixpoint engine in `sparql_rl.py` + `POST /api/inference/benchmark` parity/latency dry-run) |
 | `lint` | Structured SHACL lint results (paginated API, SSE stream) |
 | `ontology` | Ontology viewer endpoints: TBox class graph/tree, ABox, RBox, user-created classes |
 

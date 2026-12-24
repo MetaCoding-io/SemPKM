@@ -2,10 +2,9 @@
 
 Fetches the current state graph from the triplestore via SPARQL CONSTRUCT,
 validates it against the loaded SHACL shapes in a separate process
-(app.validation.worker), and stores the report as named graphs.
+(app.rdf.worker), and stores the report as named graphs.
 """
 
-import asyncio
 import logging
 import uuid
 from typing import Awaitable, Callable, Optional
@@ -14,9 +13,10 @@ from cachetools import TTLCache
 from rdflib import BNode, Graph, URIRef, Literal
 from rdflib.namespace import XSD
 
+from app.rdf.worker import RdfWorker, TurtleDocs, run_in
 from app.triplestore.client import TriplestoreClient
 from app.validation.report import ValidationReport, ValidationReportSummary
-from app.validation.worker import TurtleDocs, ValidationProcess, run_validation
+from app.validation.run import run_validation
 from app.rdf.namespaces import CURRENT_GRAPH, INFERRED_GRAPH, VALIDATIONS_GRAPH
 
 logger = logging.getLogger(__name__)
@@ -42,7 +42,7 @@ class ValidationService:
     an optional ontology loader callable returning the merged ontology graph
     (cached with a TTL for ``ont_graph`` superclass traversal in pyshacl).
 
-    Pass a ValidationProcess in the server so that validation cannot slow
+    Pass an RdfWorker in the server so that validation cannot slow
     requests down. Without one, validation runs in a thread.
     """
 
@@ -52,17 +52,20 @@ class ValidationService:
         shapes_loader: Callable[[], Awaitable[Graph | TurtleDocs]],
         ontology_loader: Optional[Callable[[], Awaitable[Graph]]] = None,
         cache_ttl: int = 600,
-        process: Optional[ValidationProcess] = None,
+        worker: Optional[RdfWorker] = None,
     ) -> None:
         self._client = triplestore_client
         self._shapes_loader = shapes_loader
         self._ontology_loader = ontology_loader
-        self._process = process
+        self._worker = worker
+        self.on_invalidate: Optional[Callable[[], None]] = None
         self._ontology_cache: TTLCache[str, Graph] = TTLCache(maxsize=1, ttl=cache_ttl)
 
     def invalidate_cache(self) -> None:
-        """Clear the cached merged ontology graph."""
+        """Clear the cached merged ontology graph. Call after any model change."""
         self._ontology_cache.clear()
+        if self.on_invalidate is not None:
+            self.on_invalidate()
 
     async def _get_ontology_graph(self) -> Optional[Graph]:
         """Return the cached merged ontology graph, loading on miss."""
@@ -82,7 +85,7 @@ class ValidationService:
 
         1. Fetch current and inferred state graphs via SPARQL CONSTRUCT
         2. Load shapes graph (and cached ontology graph if configured)
-        3. Validate and parse the results in the validation process
+        3. Validate and parse the results in the worker process
         4. Store report as named graphs in triplestore
 
         Args:
@@ -100,11 +103,9 @@ class ValidationService:
         shapes = _to_turtle_docs(await self._shapes_loader())
         ontology = _to_turtle_docs(await self._get_ontology_graph())
 
-        args = ([data], shapes, ontology, event_iri, timestamp)
-        if self._process is not None:
-            report, results_turtle = await self._process.run(*args)
-        else:
-            report, results_turtle = await asyncio.to_thread(run_validation, *args)
+        report, results_turtle = await run_in(
+            self._worker, run_validation, [data], shapes, ontology, event_iri, timestamp
+        )
 
         await self._store_report(report, results_turtle, trigger_source=trigger_source)
 
@@ -272,7 +273,7 @@ class ValidationService:
 
 
 def _to_turtle_docs(source: Graph | TurtleDocs | None) -> TurtleDocs:
-    """Return a loader's result as Turtle documents for the validation process."""
+    """Return a loader's result as Turtle documents for the worker process."""
     if source is None:
         return []
     if isinstance(source, Graph):

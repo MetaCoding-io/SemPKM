@@ -20,9 +20,10 @@ from app.auth.models import User
 from app.events.store import EventStore, Operation
 from app.obsidian.broadcast import ScanBroadcast, SSEEvent
 from app.rdf_import.models import RdfImportResult, RdfParseResult
-from app.services.models import model_shapes_loader
+from app.rdf.worker import RdfWorker, run_in
+from app.services.models import model_shapes_documents
 from app.triplestore.client import TriplestoreClient
-from app.validation.report import ValidationReport, ValidationResult
+from app.validation.run import run_validation
 from app.rdf.namespaces import CURRENT_GRAPH
 
 logger = logging.getLogger(__name__)
@@ -35,6 +36,7 @@ logger = logging.getLogger(__name__)
 async def validate_shacl(
     graph: Graph,
     triplestore_client: TriplestoreClient,
+    worker: RdfWorker | None = None,
 ) -> dict[str, list[dict]]:
     """Run SHACL validation against installed model shapes.
 
@@ -43,29 +45,14 @@ async def validate_shacl(
     ``conforms`` can be True even when warnings exist — so we inspect
     the results graph directly for ``sh:ValidationResult`` triples.
     """
-    import pyshacl
-
-    shapes = await model_shapes_loader(triplestore_client)
-    if len(shapes) == 0:
+    shapes = await model_shapes_documents(triplestore_client)
+    if not any(doc.strip() for doc in shapes):
         logger.info("No model shapes installed — skipping SHACL validation")
         return {}
 
-    # pyshacl.validate is CPU-bound — run in a thread
-    conforms, results_graph, _text = await asyncio.to_thread(
-        pyshacl.validate,
-        graph,
-        shacl_graph=shapes,
-        allow_warnings=True,
-        allow_infos=True,
-        advanced=True,
-    )
-
-    # Parse using ValidationReport.from_pyshacl for consistent result extraction
-    report = ValidationReport.from_pyshacl(
-        event_iri="urn:sempkm:rdf-import:preview",
-        results_graph=results_graph,
-        conforms=conforms,
-        timestamp="",
+    data = await asyncio.to_thread(graph.serialize, format="turtle")
+    report, _ = await run_in(
+        worker, run_validation, [data], shapes, [], "urn:sempkm:rdf-import:preview", ""
     )
 
     # Group results by focus node IRI
@@ -79,7 +66,7 @@ async def validate_shacl(
 
     logger.info(
         "SHACL validation: conforms=%s, %d results across %d focus nodes",
-        conforms,
+        report.conforms,
         len(report.results),
         len(by_focus),
     )

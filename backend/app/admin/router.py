@@ -1922,13 +1922,13 @@ async def admin_models_remove(
         except Exception:
             logger.warning("Failed to write ops log for model remove failure", exc_info=True)
     else:
+        # Clean up inference artifacts
+        await _cleanup_inference_on_uninstall(client, db, user.id, model_id)
+
         # Invalidate ViewSpec & ValidationService caches after successful model removal
         request.app.state.view_spec_service.invalidate_cache()
         if getattr(request.app.state, "validation_service", None) is not None:
             request.app.state.validation_service.invalidate_cache()
-
-        # Clean up inference artifacts
-        await _cleanup_inference_on_uninstall(client, db, user.id, model_id)
 
         context["success"] = f"Model '{model_id}' removed."
         # Log successful removal to ops log (fire-and-forget)

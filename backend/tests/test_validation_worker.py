@@ -15,10 +15,11 @@ from rdflib.compare import isomorphic
 from rdflib.namespace import RDF, SH
 from rdflib.query import Processor
 
+from app.rdf.worker import RdfWorker, parse_turtle, use_query_cache
 from app.services.validation import ValidationService
-from app.validation import worker
 from app.validation.queue import AsyncValidationQueue
-from app.validation.worker import ValidationProcess, run_validation, use_query_cache
+from app.validation.report import ValidationReport
+from app.validation.run import run_validation
 
 BACKEND = Path(__file__).resolve().parents[1]
 MODELS = BACKEND.parent / "models"
@@ -48,7 +49,7 @@ def _inputs(*names: str):
     """The models' seed data plus an empty instance of every class a rule targets."""
     shapes = [_turtle(n, "shapes", "rules") for n in names]
     empty = Graph()
-    for i, cls in enumerate(sorted(set(worker.parse_turtle(shapes).objects(None, SH.targetClass)))):
+    for i, cls in enumerate(sorted(set(parse_turtle(shapes).objects(None, SH.targetClass)))):
         empty.add((URIRef(f"urn:test:empty-{i}"), RDF.type, cls))
     return (
         [*(_turtle(n, "seed") for n in names), empty.serialize(format="turtle")],
@@ -80,12 +81,12 @@ def test_cached_queries_give_the_same_report(model, request):
 
 @pytest.fixture
 def process():
-    proc = ValidationProcess()
+    proc = RdfWorker()
     yield proc
     proc.stop()
 
 
-def _pid(proc: ValidationProcess) -> int:
+def _pid(proc: RdfWorker) -> int:
     (pid,) = proc._executor._processes
     return pid
 
@@ -104,7 +105,7 @@ async def _wait_gone(pid: int, timeout: float = 5) -> bool:
 
 @pytest.mark.asyncio
 async def test_process_reports_the_same_as_running_inline(process):
-    report, turtle = await process.run([DATA], [SHAPES], [], EVENT, AT)
+    report, turtle = await process.run(run_validation, [DATA], [SHAPES], [], EVENT, AT)
     inline, inline_turtle = run_validation([DATA], [SHAPES], [], EVENT, AT)
 
     assert [r.focus_node for r in report.results] == ["http://example.org/bob"]
@@ -117,10 +118,10 @@ async def test_process_reports_the_same_as_running_inline(process):
 async def test_validation_uses_almost_no_time_in_the_server(process):
     """The server must stay free while validation runs."""
     inputs = _inputs("ppv", "basic-pkm")
-    await process.run([DATA], [SHAPES], [], EVENT, AT)  # start the child first
+    await process.run(run_validation, [DATA], [SHAPES], [], EVENT, AT)  # start the child first
 
     cpu, wall = time.process_time(), time.monotonic()
-    await process.run(*inputs, EVENT, AT)
+    await process.run(run_validation, *inputs, EVENT, AT)
     cpu, wall = time.process_time() - cpu, time.monotonic() - wall
 
     assert wall > 0.3, "too quick to tell"
@@ -129,21 +130,21 @@ async def test_validation_uses_almost_no_time_in_the_server(process):
 
 @pytest.mark.asyncio
 async def test_a_dead_child_is_replaced(process):
-    await process.run([DATA], [SHAPES], [], EVENT, AT)
+    await process.run(run_validation, [DATA], [SHAPES], [], EVENT, AT)
     first = _pid(process)
     os.kill(first, 9)
     assert await _wait_gone(first)
 
-    report, _ = await process.run([DATA], [SHAPES], [], EVENT, AT)
+    report, _ = await process.run(run_validation, [DATA], [SHAPES], [], EVENT, AT)
     assert len(report.results) == 1
     assert _pid(process) != first
 
 
 @pytest.mark.asyncio
 async def test_stop_does_not_wait_for_a_running_validation(process):
-    await process.run([DATA], [SHAPES], [], EVENT, AT)
+    await process.run(run_validation, [DATA], [SHAPES], [], EVENT, AT)
     pid = _pid(process)
-    running = asyncio.create_task(process.run(*_inputs("ppv", "basic-pkm"), EVENT, AT))
+    running = asyncio.create_task(process.run(run_validation, *_inputs("ppv", "basic-pkm"), EVENT, AT))
     await asyncio.sleep(0.1)
     running.cancel()
 
@@ -157,10 +158,10 @@ async def test_child_exits_when_the_server_is_killed(tmp_path):
     script = tmp_path / "server.py"
     script.write_text(
         "import asyncio, os\n"
-        "from app.validation.worker import ValidationProcess\n"
+        "from app.rdf.worker import RdfWorker\n"
         "async def main():\n"
-        "    p = ValidationProcess()\n"
-        "    await p.run([], [], [], 'urn:e', '')\n"
+        "    p = RdfWorker()\n"
+        "    await p.run(os.getpid)\n"
         "    print(*p._executor._processes, flush=True)\n"
         "    os.kill(os.getpid(), 9)\n"
         "if __name__ == '__main__':\n"
@@ -180,21 +181,21 @@ async def test_child_exits_when_the_server_is_killed(tmp_path):
 async def test_service_sends_raw_turtle_to_the_process():
     """Data and shapes are not parsed in the server, and empty shapes still store a report."""
     process = MagicMock()
-    process.run = AsyncMock(side_effect=lambda *args: run_validation(*args))
+    process.run = AsyncMock(side_effect=lambda func, *args: func(*args))
     client = AsyncMock()
     client.construct.return_value = DATA.encode()
-    service = ValidationService(client, AsyncMock(return_value=[SHAPES.encode()]), process=process)
+    service = ValidationService(client, AsyncMock(return_value=[SHAPES.encode()]), worker=process)
 
     report = await service.validate(EVENT, AT)
 
-    data, shapes, ontology, *_ = process.run.call_args.args
+    _, data, shapes, ontology, *_ = process.run.call_args.args
     assert (data, shapes, ontology) == ([DATA.encode()], [SHAPES.encode()], [])
     assert len(report.results) == 1
     client.insert_graph.assert_awaited_once()
 
     client.insert_graph.reset_mock()
     client.update.reset_mock()
-    empty = ValidationService(client, AsyncMock(return_value=[]), process=process)
+    empty = ValidationService(client, AsyncMock(return_value=[]), worker=process)
     assert (await empty.validate(EVENT, AT)).conforms is True
     client.insert_graph.assert_not_awaited()
     assert client.update.await_count > 0
@@ -203,10 +204,75 @@ async def test_service_sends_raw_turtle_to_the_process():
 @pytest.mark.asyncio
 async def test_queue_passes_on_what_triggered_the_run():
     service = MagicMock()
-    service.validate = AsyncMock(return_value=worker.ValidationReport(event_iri=EVENT, conforms=True))
+    service.validate = AsyncMock(return_value=ValidationReport(event_iri=EVENT, conforms=True))
     queue = AsyncValidationQueue(service)
     await queue.start()
     await queue.enqueue(EVENT, AT, trigger_source="inference")
     await asyncio.wait_for(queue._queue.join(), 5)
     await queue.stop()
     assert service.validate.call_args.kwargs["trigger_source"] == "inference"
+
+
+@pytest.mark.asyncio
+async def test_a_burst_of_changes_is_one_run_after_inference():
+    """Store notifications come from any thread; writers enqueue the same event again."""
+    calls = []
+
+    async def refresh():
+        calls.append("infer")
+        raise RuntimeError("inference must not stop validation")
+
+    async def validate(event_iri, timestamp, trigger_source):
+        calls.append(event_iri)
+        return ValidationReport(event_iri=event_iri, conforms=True)
+
+    queue = AsyncValidationQueue(
+        MagicMock(validate=validate), refresh_inferences=refresh, settle_seconds=0.2
+    )
+    queue.notify("urn:e:early", AT)  # before start: ignored
+    await queue.start()
+    await asyncio.to_thread(queue.notify, "urn:e:1", AT)
+    await queue.enqueue("urn:e:1", AT)
+    await queue.enqueue("urn:e:2", AT)
+    await asyncio.wait_for(queue._queue.join(), 5)
+    await queue.enqueue("urn:e:2", AT)
+    assert queue._queue.empty()
+    queue.models_changed()
+    await asyncio.sleep(0.05)
+    await asyncio.wait_for(queue._queue.join(), 5)
+    await queue.stop()
+
+    assert calls[:2] == ["infer", "urn:e:2"]
+    assert len(calls) == 4 and calls[3].startswith("urn:sempkm:model-change:")
+
+
+@pytest.mark.asyncio
+async def test_event_store_reports_commits_that_change_current_data():
+    from app.events.store import EventStore, Operation, on_change
+
+    client = AsyncMock()
+    client.query.return_value = {"results": {"bindings": []}}
+    store, seen = EventStore(client), []
+    triple = (URIRef("urn:t:a"), RDF.type, URIRef("urn:t:B"))
+
+    def op(**kwargs):
+        return Operation(operation_type="t", affected_iris=["urn:t:a"], description="", data_triples=[],
+                         **{"materialize_inserts": [], "materialize_deletes": [], **kwargs})
+
+    on_change(lambda event, at: seen.append(event))
+    try:
+        done = await store.commit([op(materialize_inserts=[triple])])
+        bulk = await store.commit_bulk([op(materialize_delete_data=[triple])])
+        await store.commit([op()])  # only a log entry
+        await store.commit([op(materialize_inserts=[triple])], target_graph="urn:sempkm:shared:x")
+    finally:
+        on_change(None)
+    assert seen == [str(done.event_iri), str(bulk.event_iri)]
+
+
+def test_a_model_change_triggers_a_run():
+    """Every model install, upgrade, refresh and removal calls invalidate_cache()."""
+    service = ValidationService(AsyncMock(), AsyncMock())
+    service.on_invalidate = MagicMock()
+    service.invalidate_cache()
+    service.on_invalidate.assert_called_once_with()

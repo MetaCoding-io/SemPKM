@@ -15,6 +15,7 @@ import asyncio
 import logging
 import threading
 import weakref
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -55,6 +56,31 @@ logger = logging.getLogger(__name__)
 # that a large migration produces a handful of round trips rather than one per
 # triple, without building a single multi-megabyte SPARQL request.
 MATERIALIZE_CHUNK_SIZE = 1000
+
+
+_on_change: Callable[[str, str], None] | None = None
+
+
+def on_change(callback: Callable[[str, str], None] | None) -> None:
+    """Set what to call with (event IRI, timestamp) after a commit changed current data.
+
+    Process-wide, because stores are created all over the app. File sync commits
+    from worker threads, so the callback must be thread-safe, and quick.
+    """
+    global _on_change
+    _on_change = callback
+
+
+def _notify_change(operations: list, event_iri: URIRef, timestamp: str) -> None:
+    if _on_change is None or not any(
+        op.materialize_inserts or op.materialize_deletes or op.materialize_delete_data
+        for op in operations
+    ):
+        return
+    try:
+        _on_change(str(event_iri), timestamp)
+    except Exception:
+        logger.warning("Change callback failed for %s", event_iri, exc_info=True)
 
 
 class _SequenceCoordinator:
@@ -483,6 +509,8 @@ WHERE {
                     pass  # Best-effort rollback; original error propagates
                 raise
 
+        if target_graph in (None, str(CURRENT_GRAPH_IRI)):
+            _notify_change(operations, event_iri, timestamp)
         return EventResult(
             event_iri=event_iri,
             timestamp=timestamp,
@@ -646,6 +674,7 @@ WHERE {
                     pass
                 raise
 
+        _notify_change(operations, event_iri, timestamp)
         return EventResult(
             event_iri=event_iri,
             timestamp=timestamp,

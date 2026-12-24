@@ -10,6 +10,7 @@ from urllib.parse import quote, urlencode as _urlencode
 import httpx
 from alembic import command as alembic_command
 from alembic.config import Config as AlembicConfig
+from sqlalchemy import select
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -28,6 +29,9 @@ from app.auth.router import router as auth_router
 from app.browser.apps import app_commands_router
 from app.browser.router import router as browser_router
 from app.inference.router import router as inference_router
+from app.auth.models import User
+from app.events.stream import WorkspaceEventBus
+from app.inference.service import InferenceService
 from app.lint.broadcast import LintBroadcast, SSEEvent
 from app.lint.router import router as lint_router
 from app.lint.service import LintService
@@ -67,7 +71,7 @@ from app.db.session import async_session_factory
 from app.shell.router import router as shell_router
 from app.events.outbox import OutboxService
 from app.events.outbox_router import router as events_outbox_router
-from app.events.store import EventStore
+from app.events.store import EventStore, on_change
 from app.events.stream import router as events_stream_router
 from app.health.router import router as health_router
 from app.models.router import router as models_router
@@ -83,6 +87,7 @@ from app.services.models import (
     model_shapes_documents,
 )
 from app.services.search import SearchService
+from app.rdf.worker import RdfWorker
 from app.services.prefixes import PrefixRegistry
 from app.services.shapes import ShapesService
 from app.services.validation import ValidationService
@@ -100,7 +105,6 @@ from app.monitoring.sentry import init_sentry, shutdown_sentry
 from app.monitoring.tracing import setup_tracing, shutdown_tracing
 from app.monitoring.router import router as monitoring_router
 from app.validation.queue import AsyncValidationQueue
-from app.validation.worker import ValidationProcess
 # Old validation router removed in 37-02 (replaced by /api/lint/*)
 # from app.validation.router import router as validation_router
 from wsgidav.wsgidav_app import WsgiDAVApp
@@ -277,9 +281,10 @@ async def lifespan(app: FastAPI):
 
     class_hierarchy.configure(ontology_loader)
 
-    validation_process = ValidationProcess()
+    rdf_worker = RdfWorker()
+    app.state.rdf_worker = rdf_worker
     validation_service = ValidationService(
-        client, shapes_loader, ontology_loader=ontology_loader, process=validation_process
+        client, shapes_loader, ontology_loader=ontology_loader, worker=rdf_worker
     )
     app.state.validation_service = validation_service
 
@@ -312,9 +317,29 @@ async def lifespan(app: FastAPI):
             },
         ))
 
+    inference_broadcast = WorkspaceEventBus()
+    app.state.inference_broadcast = inference_broadcast
+
+    async def refresh_inferences():
+        async with async_session_factory() as db:
+            # The stored result is shared, so it follows the first owner's settings.
+            owner_id = await db.scalar(
+                select(User.id).where(User.role == "owner").order_by(User.created_at).limit(1)
+            )
+            service = InferenceService(client, db, event_store, worker=rdf_worker)
+            config = await service.get_entailment_config(user_id=owner_id)
+            result = await service.run_inference(config, log_event=False)
+            await db.commit()
+        if result.added or result.removed:
+            await inference_broadcast.publish(SSEEvent(
+                event="inference_complete",
+                data={"added": result.added, "removed": result.removed},
+            ))
+
     validation_queue = AsyncValidationQueue(
         validation_service, on_complete=on_validation_complete,
         ops_log_service=ops_log_service,
+        refresh_inferences=refresh_inferences, settle_seconds=0.5,
     )
     app.state.validation_queue = validation_queue
     await validation_queue.start()
@@ -390,6 +415,10 @@ async def lifespan(app: FastAPI):
 
     # Store session factory on app state for dependencies
     app.state.async_session_factory = async_session_factory
+
+    # From here on, inference can use the database.
+    on_change(validation_queue.notify)
+    validation_service.on_invalidate = validation_queue.models_changed
 
     # Create OutboxService for rebuildable SQLite delivery tracking
     app.state.outbox_service = OutboxService(client, async_session_factory)
@@ -728,8 +757,9 @@ async def lifespan(app: FastAPI):
     # the services they depend on, then stop validation queue, dispose SQL
     # engine, close triplestore client, flush pending error reports.
     shutdown_event.set()
+    on_change(None)
     await validation_queue.stop()
-    validation_process.stop()
+    rdf_worker.stop()
 
     # Stop AppScheduler before tearing down proxy and manager
     try:
