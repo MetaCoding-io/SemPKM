@@ -1614,7 +1614,7 @@
       "branch": null,
       "title": "Move Business Planning object renderers out of core and into the business-planning model",
       "note": "Design flaw introduced by GH #95: the inline visuals for all 15 Business Planning frameworks are hard-coded in core. BP_CONTAINER_SPECS, the model's class IRIs and queries live in backend/app/browser/_bp_inline.py, the templates in backend/app/templates/browser/partials/bp_*_inline.html, and objects.py / object_read.html special-case bp_inline. Mental Models must own the renderers for their types; core should only provide a generic way to declare 'this type uses this renderer' and load it on the object page. The issue scope named core files and its acceptance criteria never required model ownership. Manifest components.renderers already registers view renderers, but nothing ties a renderer to opening an object of a given type.",
-      "next_action": "Unblocked once agent/ppv-daily merges: backend/app/dashboard/object_pages.py lets a model declare its object pages (object_dashboards manifest entrypoint). It supports task-list and sections blocks only, so the Business Planning grids also need a way for a model to supply its own template or web component. Then move the specs, queries and templates into models/business-planning/, delete the bp_inline special cases from core, and add a guard test"
+      "next_action": "Unblocked 2026-12-24: backend/app/dashboard/object_pages.py lets a model declare its object pages (object_dashboards manifest entrypoint). It supports task-list and sections blocks only, so the Business Planning grids also need a way for a model to supply its own template or web component. Then move the specs, queries and templates into models/business-planning/, delete the bp_inline special cases from core, and add a guard test"
     },
     {
       "id": "ppv-notion-replacement",
@@ -1628,12 +1628,12 @@
       "branch": "agent/ppv-daily",
       "title": "Rework PPV dashboards until SemPKM can replace the August Bradley Notion workspace",
       "note": "Done on the branch: Action Zone, quarter links, review dates, shared parents, calculated project progress, Alignment Zone, object dashboards for projects, goals and pillars, Command Center (zone links, active pillars, quick task and note entry), and review pages for week, month, quarter and year with accomplishments, disappointments and yearly answers as their own records. Also done: linked notes, topics and people on project and pillar pages, notes to review in the weekly review, planned end and due date as separate fields, docs, and browser specs for both zones and the monthly and quarterly reviews. Known gaps: admin 'Refresh' does not update model dashboards, only 'Upgrade' does; the daily check-in has no input for On Schedule or Improvements, so those review numbers stay empty unless typed on the daily entry; the Weekly to Yearly workflows still use the old generic steps.",
-      "next_action": "Merge agent/ppv-daily into develop once approved. Before upgrading another copy, check its PPV due dates: the migration keeps them as due dates except for the four sample projects confirmed as planned ends"
+      "next_action": "Merged into develop 2026-12-24. Before upgrading another copy, check its PPV due dates: the migration keeps them as due dates except for the four sample projects confirmed as planned ends"
     },
     {
       "id": "mental-model-integration-review",
       "priority": "P2",
-      "status": "in_progress",
+      "status": "done",
       "source": "Owner request",
       "ref": "models/*/ontology · backend/app/browser/search.py · backend/app/dashboard/object_pages.py",
       "gh_issue": null,
@@ -1642,7 +1642,7 @@
       "branch": "agent/ppv-daily",
       "title": "Review how Mental Models inherit from and connect to each other",
       "note": "First part done on agent/ppv-daily: Project, Task, Person and Note. ppv:Project is a kind of bpkm:Project, ppv:ActionItem of bpkm:Task, crm:Contact of bpkm:Person; each also names its gist class so it works alone. PPV uses the parent's status, date and link properties, contacts the parent's name, email, phone, job title and notes. Link pickers, views, wikilinks and canvas suggestions follow rdfs:subClassOf at query time; validation already did (tested). Action status stays PPV's own; Basic PKM's task status is derived from it on every save. Still matching exact types on purpose: the explorer, VFS folders and agent grants. Seen in the review: Zettelkasten notes are not a kind of bpkm:Note, so they have no To Review flag; research:Author is not a kind of bpkm:Person; most PPV classes have no gist parent. On 2026-12-24 every PPV class got a gist parent (agent/ppv-model-review). Priority stays separate and actions keep a derived task status, as decided earlier. Decided 2026-12-24: Zettelkasten notes stay separate from bpkm:Note for now, and the derived task status mappings are confirmed.",
-      "next_action": "Merge agent/ppv-model-review. Still open, not planned: research:Author as a kind of bpkm:Person"
+      "next_action": "None. Merged into develop 2026-12-24"
     },
     {
       "id": "model-declared-date-fields",
@@ -1661,7 +1661,7 @@
     {
       "id": "object-page-slow-after-refresh",
       "priority": "P1",
-      "status": "in_progress",
+      "status": "done",
       "source": "PPV testing",
       "ref": "backend/app/rdf/worker.py · backend/app/rdf/sparql_cache.py",
       "gh_issue": null,
@@ -1670,12 +1670,12 @@
       "branch": "agent/ppv-validation",
       "title": "Server stalls for 2-8 seconds after writes, so object pages stay on Loading",
       "note": "Seen twice on agent/ppv-daily within seconds of an admin model Refresh (once while tests were also running); a third try with request tracing did not reproduce it. When idle, pages load in 0.3-0.8 s. During one refresh, GET /api/dashboard stayed fast, so the whole app was not blocked. Update 2026-12-23: reproducible with e2e/tests/87-ppv-zones/reviews.spec.ts on agent/ppv-daily. Right after creating or patching objects with the workspace open, commands take 1.4-4 s and opening an object takes 5-8 s; the same page opens in 0.8 s when the server is idle. A plain API client patching a small object did not trigger it, so work started by the open workspace is a suspect. Cause still unknown. Likely cause: Measured 2026-12-23 on the test copy: every save starts a full validation of all data (backend/app/validation/queue.py, then pyshacl.validate through asyncio.to_thread in backend/app/services/validation.py). Run on its own it takes 12.6 s of pure CPU for only 2,069 data triples and 3,051 shape triples. After one small save, a trivial health check slows from 0.03 s to as much as 0.66 s, from about 0.9 to 12.2 s after the save, which matches the validation run. Python threads share one interpreter lock, so this slows every request, and a page makes many. Not yet proven by switching validation off and repeating the test. Proven and fixed on agent/ppv-validation, 2026-12-23: with validation switched off, reviews.spec.ts took 6.2 and 6.6 s; with it on, 38.8 and 45.5 s. 79% of a validation was rdflib parsing the same rule queries again for every object. Validation now runs in its own process and parses each query once: a full run went from 11.3 to 1.8 s with an identical report, and the spec takes 7.4 s.",
-      "next_action": "Merge agent/ppv-validation after agent/ppv-daily. Validation still checks everything (about 2 s in its own process), so lint results lag a save by a few seconds; checking only affected objects is possible if that bothers anyone"
+      "next_action": "None. Merged into develop 2026-12-24"
     },
     {
       "id": "inference-drops-text-values",
       "priority": "P2",
-      "status": "in_progress",
+      "status": "done",
       "source": "PPV linking work",
       "ref": "backend/app/inference/service.py",
       "gh_issue": null,
@@ -1684,7 +1684,7 @@
       "branch": "agent/ppv-validation",
       "title": "Model rules that produce text or dates never store a result, and inference only runs by hand",
       "note": "Found by reading the code, 2026-12-23: _run_shacl_rules and _run_owlrl_in_memory drop every new triple whose value is a literal. Two shipped rules are affected: the PPV pillar score date and CRM's last contacted date. Inference also only runs from the Inference panel or API, so derived links such as an action's pillar go stale after edits. Confirmed with a failing test and fixed on agent/ppv-validation, 2026-12-24: text and date results of model rules are stored, and inference runs in the background after every change to data or models. Later that day changed to rework only what a change touches (backend/app/inference/incremental.py): a derived value shows about 85 ms after a save instead of a few seconds. Links to follow are read from the rules, so models declare nothing.",
-      "next_action": "Merge agent/ppv-validation after agent/ppv-daily"
+      "next_action": "None. Merged into develop 2026-12-24"
     },
     {
       "id": "backend-tests-failing-locally",
@@ -1702,7 +1702,7 @@
     },
     {
       "id": "ppv-personal-seed-goal-status",
-      "priority": "P4",
+      "priority": "P3",
       "status": "done",
       "source": "PPV linking work",
       "ref": "models/ppv/seed/james-life.jsonld",
@@ -1717,7 +1717,7 @@
     {
       "id": "shacl-work-still-in-server-process",
       "priority": "P2",
-      "status": "in_progress",
+      "status": "done",
       "source": "PPV validation work",
       "ref": "backend/app/inference/service.py · backend/app/rdf_import/executor.py",
       "gh_issue": null,
@@ -1726,7 +1726,7 @@
       "branch": "agent/ppv-validation",
       "title": "Running inference and previewing an RDF import still slow the whole app",
       "note": "Found by reading the code, 2026-12-23. Both run pyshacl in a thread of the server, as validation did before agent/ppv-validation, so requests should slow down while they run. Not measured. Both moved to the worker process on agent/ppv-validation, 2026-12-24.",
-      "next_action": "Merge agent/ppv-validation"
+      "next_action": "None. Merged into develop 2026-12-24"
     },
     {
       "id": "app-info-logs-lost-after-startup",
@@ -1797,6 +1797,48 @@
       "title": "Workflow runner browser spec sometimes finds no dashboard in step 1",
       "note": "e2e/tests/97-ppv-dashboards-workflows, \"opening multiple PPV workflows\": .dashboard-page not visible within 10 s in 2 of 22 runs on 2026-12-24. Did not recur in 18 runs in a row, so the cause is unknown.",
       "next_action": "Capture a trace when it next fails"
+    },
+    {
+      "id": "browser-suite-failures-on-develop",
+      "priority": "P2",
+      "status": "open",
+      "source": "PPV validation work",
+      "ref": "e2e/tests",
+      "gh_issue": null,
+      "area": "Operations",
+      "lane": "setup-infra",
+      "branch": null,
+      "title": "About 49 browser tests fail on a fresh develop copy",
+      "note": "Compared 2026-12-24: 57 of the full suite failed on agent/ppv-model-review; on fresh copies 49 of them failed on develop too and the rest passed or were flaky. Groups: magic link tests expecting a token, app sync lifecycles, demo mode, agents. Not investigated further.",
+      "next_action": "Sort them into needs-setup (skip with a reason) and real faults"
+    },
+    {
+      "id": "mount-create-random-500",
+      "priority": "P2",
+      "status": "open",
+      "source": "PPV validation work",
+      "ref": "backend/app/db · backend/app/vfs",
+      "gh_issue": null,
+      "area": "Operations",
+      "lane": "setup-infra",
+      "branch": null,
+      "title": "Creating a VFS mount sometimes answers 500",
+      "note": "Seen 2026-12-24 on develop and the PPV branch in 13-v24-coverage/vfs-templates-and-auth.spec.ts. The logs in the same period show sqlite \"no active connection\", possibly the cause.",
+      "next_action": "Reproduce and find which session loses its connection"
+    },
+    {
+      "id": "canvas-vocab-spec-leaves-data",
+      "priority": "P3",
+      "status": "open",
+      "source": "PPV validation work",
+      "ref": "e2e/tests/85-canvas-v3-vocab",
+      "gh_issue": null,
+      "area": "Operations",
+      "lane": "setup-infra",
+      "branch": null,
+      "title": "Canvas vocabulary browser test leaves data behind when it fails",
+      "note": "85-canvas-v3-vocab: after one failure the saved canvas keeps its shapes, so every later run fails on the count until the sessions are deleted.",
+      "next_action": "Start the test from a new canvas session"
     }
   ],
   "tour_open_bugs": [],
