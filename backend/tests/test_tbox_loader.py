@@ -190,7 +190,7 @@ class TestLoadTboxWorkflows:
             load_tbox_workflows(tmp_path, manifest)
 
     def test_real_ppv_workflows(self):
-        """Load the real PPV workflows file — 5 workflows with dashboard_name refs."""
+        """Load the real PPV workflows file; reviews are pages, not workflows."""
         ppv_dir = MODELS_DIR / "ppv"
         if not ppv_dir.exists():
             pytest.skip("ppv model not found")
@@ -198,21 +198,7 @@ class TestLoadTboxWorkflows:
         manifest = parse_manifest(ppv_dir)
         result = load_tbox_workflows(ppv_dir, manifest)
         assert result is not None
-        assert len(result) == 5
-        names = [w["name"] for w in result]
-        assert "Daily Check-in" in names
-        assert "Weekly Review" in names
-        assert "Monthly Review" in names
-        assert "Quarterly Review" in names
-        assert "Yearly Review" in names
-        # Verify dashboard_name references exist in dashboard steps
-        dashboard_steps = [
-            step for wf in result for step in wf["steps"]
-            if step["type"] == "dashboard"
-        ]
-        assert len(dashboard_steps) >= 5
-        for step in dashboard_steps:
-            assert "dashboard_name" in step["config"]
+        assert [w["name"] for w in result] == ["Daily Check-in"]
 
 
 class TestResolveDashboardNames:

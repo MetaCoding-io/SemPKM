@@ -8,7 +8,8 @@ from the block config, so any Mental Model can use it:
 - ``item_class`` / ``done_property``: checklist items, and entry -> item links
 - ``item_flag_property``: only items with this set to ``true`` are listed
 - ``item_order_property``: optional numeric sort key
-- ``fields``: ``[{"property", "label", "min"?, "max"?, "step"?}]``
+- ``fields``: ``[{"property", "label", "min"?, "max"?, "step"?, "type"?}]``;
+  a number unless ``type`` is ``"text"``
 - ``starter_items``: titles offered when no items exist yet
 
 This module only reads. The browser writes through ``POST /api/commands``
@@ -70,6 +71,8 @@ def validate_checkin_config(config: dict[str, Any]) -> None:
         if not isinstance(spec, dict) or not spec.get("property"):
             raise ValueError("Each daily-checkin field needs a 'property'")
         safe_iri(spec["property"])
+        if spec.get("type", "number") not in ("number", "text"):
+            raise ValueError("A daily-checkin field's 'type' is 'number' or 'text'")
 
 
 def _rows(result: Any) -> list[dict[str, str]]:

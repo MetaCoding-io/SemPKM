@@ -5,7 +5,7 @@
 The PPV model brings August Bradley's *Pillars, Pipelines & Vaults* productivity system into
 SemPKM. It organizes your life around a five-level goal hierarchy — from broad life pillars down
 to individual action items — with a four-tier review cycle that keeps everything aligned.
-Because it is a v2 manifest, installing it also creates five dashboards and five guided workflows.
+Because it is a v2 manifest, installing it also creates five dashboards and a guided daily workflow.
 
 - **Pillars** — the core areas of your life (Health, Career, Relationships, ...) that define what matters most.
 - **Pipelines** — goal-driven workflows that move projects from idea to completion.
@@ -114,10 +114,10 @@ Installed automatically (`workflows/ppv.json`):
 | Workflow | Steps |
 |----------|-------|
 | **Daily Check-in** | Create an action item, then review the action kanban |
-| **Weekly Review** | Review action items → this week's reviews → create the weekly review (wins, challenges, pillar scores) → Review Hub |
-| **Monthly Review** | Past monthly entries → Review Hub → weekly reviews → create monthly review → assess goal outcomes |
-| **Quarterly Review** | Past quarterly entries → create quarterly review → Goals Overview → value goals |
-| **Yearly Review** | Past yearly entries → create yearly review → Life Dashboard → full hierarchy graph |
+
+Weekly to yearly reviews have no workflow: each review opens as a page with its own
+checklist, scores and averages. Those averages, including On Schedule, come from the daily
+check-in, which also takes a note of improvements.
 
 ## Views
 
@@ -140,7 +140,7 @@ Context, per-tier review tables, a Review Calendar, and Pillar Scores.
 
 Go to **Admin > Models**, pick **Pillars, Pipelines & Vaults** from the bundled catalog (or
 enter the path `/app/models/ppv`) and click **Install**. The model registers all 12 types with
-their SHACL shapes, views (table, kanban, graph), five dashboards, and five workflows.
+their SHACL shapes, views (table, kanban, graph), five dashboards, and one workflow.
 Dashboards appear in the **DASHBOARDS** section of the workspace sidebar and workflows in
 **WORKFLOWS**.
 
@@ -170,7 +170,7 @@ connect to pillars, which belong to pillar groups. The review hierarchy is simil
 ## Tips
 
 - **Start with pillars.** Define your 4–8 life pillars before creating goals or projects.
-- **Run the Weekly Review workflow.** Weekly pillar scoring builds the data that makes higher-level reviews valuable.
+- **Fill in the weekly review page.** Weekly pillar scoring builds the data that makes higher-level reviews valuable.
 - **Check orphan projects.** The Projects Board dashboard and the orphan-project rule both flag misalignment.
 - **Use the Full Hierarchy graph** to spot gaps in the system.
 - **Link OKRs.** If Business Planning is installed, its Objectives can reference `ppv:GoalOutcome`.

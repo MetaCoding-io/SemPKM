@@ -11,6 +11,7 @@ Verifies:
 - ModelService.install with TBox creation failure still succeeds (degraded mode)
 """
 
+import shutil
 import json
 import uuid
 from pathlib import Path
@@ -267,7 +268,7 @@ class TestModelServiceTboxLifecycle:
         assert model_dashes[0].source_model == "ppv"
 
     @pytest.mark.asyncio
-    async def test_install_v2_creates_workflows_with_resolved_dashboards(self, dash_service, wf_service, user_id):
+    async def test_install_v2_creates_workflows_with_resolved_dashboards(self, dash_service, wf_service, tmp_path, user_id):
         """Install of PPV v2 creates workflows with dashboard_name resolved to dashboard_id."""
         from app.services.models import ModelService
 
@@ -284,16 +285,27 @@ class TestModelServiceTboxLifecycle:
             workflow_service=wf_service,
         )
 
-        result = await service.install(ppv_dir, user_id=user_id)
+        # PPV ships no workflow with dashboard steps, so add one to a copy.
+        model_dir = tmp_path / "ppv"
+        shutil.copytree(ppv_dir, model_dir)
+        path = model_dir / "workflows" / "ppv.json"
+        shipped = json.loads(path.read_text())
+        workflows = shipped if isinstance(shipped, list) else shipped["workflows"]
+        workflows.append({"name": "With dashboards", "description": "", "steps": [
+            {"type": "dashboard", "label": name, "config": {"dashboard_name": name}}
+            for name in ("Action Items", "Review Hub")
+        ]})
+        path.write_text(json.dumps(shipped))
+
+        result = await service.install(model_dir, user_id=user_id)
         assert result.success, f"Install failed: {result.errors}"
-        assert result.workflows_created == 5
+        assert result.workflows_created == 2
 
         # Verify workflows are in the DB with resolved dashboard IDs
         model_wfs = await wf_service.list_by_model("ppv")
-        assert len(model_wfs) == 5
+        assert len(model_wfs) == 2
 
-        # Find the Weekly Review workflow — has 2 dashboard steps
-        weekly = [w for w in model_wfs if w.name == "Weekly Review"]
+        weekly = [w for w in model_wfs if w.name == "With dashboards"]
         assert len(weekly) == 1
         steps = weekly[0].steps
         dashboard_steps = [s for s in steps if s["type"] == "dashboard"]

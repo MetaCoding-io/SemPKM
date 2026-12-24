@@ -247,6 +247,18 @@
                 "min": 0,
                 "max": 100,
                 "step": 1
+              },
+              {
+                "property": "urn:sempkm:model:ppv:onSchedule",
+                "label": "On schedule, %",
+                "min": 0,
+                "max": 100,
+                "step": 1
+              },
+              {
+                "property": "urn:sempkm:model:ppv:improvements",
+                "label": "Improvements",
+                "type": "text"
               }
             ],
             "starter_items": [

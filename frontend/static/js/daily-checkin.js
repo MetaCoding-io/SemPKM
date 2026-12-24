@@ -120,7 +120,8 @@
         save(config.done_property, done.map(function (b) { return b.dataset.checkinItem; }));
       } else if (e.target.matches('[data-checkin-field]')) {
         if (!e.target.checkValidity()) { e.target.reportValidity(); return; }
-        save(e.target.dataset.checkinField, e.target.value === '' ? [] : Number(e.target.value));
+        var value = e.target.value.trim();
+        save(e.target.dataset.checkinField, value === '' ? [] : e.target.type === 'number' ? Number(value) : value);
       }
     });
 

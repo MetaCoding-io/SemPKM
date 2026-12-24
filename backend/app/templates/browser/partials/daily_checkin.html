@@ -30,13 +30,18 @@
     {% endif %}
     <div class="checkin-stats">
         {% for f in state.fields %}
-        <div class="checkin-stat">
+        <div class="checkin-stat{% if f.get('type') == 'text' %} checkin-stat-text{% endif %}">
             <label for="checkin-{{ block_id }}-{{ loop.index }}">{{ f.label or f.property }}</label>
+            {% if f.get('type') == 'text' %}
+            <textarea id="checkin-{{ block_id }}-{{ loop.index }}" rows="2" data-checkin-field="{{ f.property }}"
+                      {% if not can_edit %}disabled{% endif %}>{{ f.value }}</textarea>
+            {% else %}
             <input id="checkin-{{ block_id }}-{{ loop.index }}" type="number" inputmode="decimal"
                    data-checkin-field="{{ f.property }}" value="{{ f.value }}" step="{{ f.get('step', 'any') }}"
                    {% if f.get('min') is not none %}min="{{ f.min }}"{% endif %}
                    {% if f.get('max') is not none %}max="{{ f.max }}"{% endif %}
                    {% if not can_edit %}disabled{% endif %}>
+            {% endif %}
         </div>
         {% endfor %}
         <div class="checkin-trend-wrap">

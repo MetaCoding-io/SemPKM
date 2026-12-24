@@ -137,7 +137,23 @@ test.describe('PPV Dashboards & Workflows Regressions', () => {
     const wfs = await wfsResp.json();
 
     const daily = wfs.find((w: any) => w.name === 'Daily Check-in');
-    const weekly = wfs.find((w: any) => w.name === 'Weekly Review');
+    // PPV ships one workflow; the second needs four steps of every kind.
+    const PPV = 'urn:sempkm:model:ppv:';
+    const boards = await (await ownerPage.request.get(`${BASE_URL}/api/dashboard`)).json();
+    const board = (name: string) => ({ type: 'dashboard', label: name, config: { dashboard_id: boards.find((d: any) => d.name === name).id } });
+    const made = await ownerPage.request.post(`${BASE_URL}/api/workflow`, {
+      data: {
+        name: `Four steps ${Date.now()}`,
+        steps: [
+          board('Action Items'),
+          { type: 'view', label: 'Reviews', config: { spec_iri: `${PPV}view-weekly-table`, renderer_type: 'table' } },
+          { type: 'form', label: 'Create', config: { target_class: `${PPV}WeeklyReview` } },
+          board('Review Hub'),
+        ],
+      },
+    });
+    expect(made.ok()).toBeTruthy();
+    const weekly = await made.json();
     expect(daily).toBeDefined();
     expect(weekly).toBeDefined();
 
@@ -179,7 +195,7 @@ test.describe('PPV Dashboards & Workflows Regressions', () => {
     await expect(ownerPage.locator(`#workflow-current-${daily.id}`)).toHaveText('1');
 
     // Switch to Weekly Review: walk all 4 steps (Dashboard -> Table -> Form -> Dashboard) + stepper jump
-    await ownerPage.locator('.dv-tab', { hasText: 'Weekly Review' }).first().click();
+    await ownerPage.locator('.dv-tab', { hasText: weekly.name }).first().click();
     const weeklyRunner = ownerPage.locator(`#workflow-runner-${weekly.id}`);
     await expect(weeklyRunner.locator('.dashboard-page')).toBeVisible({ timeout: 10_000 });
 
@@ -201,5 +217,6 @@ test.describe('PPV Dashboards & Workflows Regressions', () => {
 
     expect(failedReqs).toEqual([]);
     expect(pageErrors).toEqual([]);
+    await ownerPage.request.delete(`${BASE_URL}/api/workflow/${weekly.id}`);
   });
 });

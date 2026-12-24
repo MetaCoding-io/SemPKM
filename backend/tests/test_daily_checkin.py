@@ -98,3 +98,10 @@ def test_config_rejects_missing_and_unsafe_iris(config):
 def test_percent_done():
     assert percent_done(set(), set()) == 0
     assert percent_done({"a", "x"}, {"a", "b", "c"}) == 33
+
+
+def test_ppv_check_in_covers_what_reviews_average_and_list(config):
+    fields = {f["property"].removeprefix(PPV): f.get("type", "number") for f in config["fields"]}
+    assert fields["onSchedule"] == "number" and fields["improvements"] == "text"
+    with pytest.raises(ValueError, match="type"):
+        validate_checkin_config({**config, "fields": [{"property": PPV + "improvements", "type": "html"}]})
