@@ -87,8 +87,6 @@ def test_seeds_conform_in_every_combination(models, installed):
         data += models[n].seed
         shapes += models[n].shapes
         ontology += models[n].ontology
-    if "ppv" in installed:
-        data.parse(MODELS / "ppv/seed/james-life.jsonld", format="json-ld")
     _, results, _ = pyshacl.validate(data, shacl_graph=shapes, ont_graph=ontology, advanced=True)
     broken = {(str(results.value(r, SH.focusNode)), str(results.value(r, SH.resultPath)), str(results.value(r, SH.value)))
               for r in results.subjects(SH.resultSeverity, SH.Violation)}
@@ -98,7 +96,6 @@ def test_seeds_conform_in_every_combination(models, installed):
 def test_seed_task_status_matches_the_derived_rule(models):
     spec = from_manifest(models["ppv"].manifest)[0]
     seed = models["ppv"].seed
-    seed = seed + Graph().parse(MODELS / "ppv/seed/james-life.jsonld", format="json-ld")
     for item in seed.subjects(RDF.type, PPV.ActionItem):
         values = {p: {str(o) for o in seed.objects(item, URIRef(p))} for p in spec.watched}
         assert values[spec.property] == {spec.value_for(values)}, item

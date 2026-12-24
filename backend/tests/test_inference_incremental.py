@@ -21,7 +21,7 @@ def read(names, folder):
     for name in names:
         for path in sorted((MODELS / name / folder).glob("*")):
             fmt = {".jsonld": "json-ld", ".ttl": "turtle"}.get(path.suffix)
-            if fmt and not path.name.startswith("james"):
+            if fmt:
                 graph.parse(str(path), format=fmt)
     return graph
 
