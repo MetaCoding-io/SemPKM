@@ -10,7 +10,7 @@
 |---|---|---|
 | **OpenGSD Milestones** | **56 / 56** (100%) | M001–M056 + Stages 0–5 complete |
 | **Platform Version & Releases** | **v2.10.5** (last tag: `v2.9.4`, GH Releases: `7`, next PR: `bump=patch`) | Next develop -> main PR follows .meta/release.json (patch by default; run prepare_release.py --set-version 3.0.0 when ready to cut SemPKM v3.0.0) |
-| **Active Backlog Items** | **14** open · **3** in progress · **107** done | P0: 0, P1: 3, P2: 5, P3: 6 |
+| **Active Backlog Items** | **15** open · **5** in progress · **107** done | P0: 0, P1: 3, P2: 5, P3: 7 |
 | **Tracked Open GitHub Issues** | **0** | Just-in-time issues opened when dispatching unfiled items |
 | **TOUR.md Walkthrough** | **60 / 204** (29%) | 144 unchecked across remaining sections |
 | **Unmerged Remote Branches** | **0 groups** | Incl. GH #61 migrations PR & 1 pre-scrub secret hazard |
@@ -24,10 +24,10 @@ Dispatch at most **one active agent worktree per lane** to avoid merge conflicts
 |---|---|---|---|---|
 | `setup-infra` | 🟢 Free | Setup wizard, startup seed hooks, docker-compose, auth bootstrap | 1 | `P3` backend/alembic.ini · backend/migrations/env.py: Info messages from the app stop appearing in the logs once |
 | `app-sdk` | 🟢 Free | backend/sdk/, backend/app/commands/, backend/app/apps/, apps/rss-reader/ | 0 | — |
-| `backend-rdf` | 🟡 Busy (models/ppv/ · backend/app/dashboard/, models/*/ontology · backend/app/browser/search.py · backend/app/dashboard/object_pages.py) | backend/app/services/validation.py, backend/app/models/, models/, importers | 5 | `P2` backend/app/inference/service.py: Model rules that produce text or dates never store a resul; `P2` backend/app/inference/service.py · backend/app/rdf_import/executor.py: Running inference and previewing an RDF import still slow  |
+| `backend-rdf` | 🟡 Busy (models/ppv/ · backend/app/dashboard/, models/*/ontology · backend/app/browser/search.py · backend/app/dashboard/object_pages.py, backend/app/inference/service.py, backend/app/inference/service.py · backend/app/rdf_import/executor.py) | backend/app/services/validation.py, backend/app/models/, models/, importers | 5 | `P3` backend/app/events/stream.py: Log fills with "Task was destroyed but it is pending" whil |
 | `shacl-forms` | 🟢 Free | backend/app/templates/forms/, frontend/static/css/forms.css, object read/edit | 0 | — |
-| `workspace-shell` | 🟢 Free | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 0 | — |
-| `views-graph` | 🟡 Busy (backend/app/validation/worker.py · backend/app/validation/sparql_cache.py) | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 4 | `P2` backend/app/browser/_bp_inline.py · GH #95: Move Business Planning object renderers out of core and in; `P3` backend/app/views/router.py · backend/app/views/service.py: Let models declare which dates calendar and timeline views |
+| `workspace-shell` | 🟢 Free | _sidebar.html, workspace.html/css/js, lint_panel.html, theme.css | 1 | `P3` frontend/static/js/event-bus.js · backend/app/templates/browser/inference_panel.html: Open pages do not show new derived values until they are r |
+| `views-graph` | 🟡 Busy (backend/app/rdf/worker.py · backend/app/rdf/sparql_cache.py) | backend/app/views/, graph.js, cards/timeline/map/business-planning renderers | 4 | `P2` backend/app/browser/_bp_inline.py · GH #95: Move Business Planning object renderers out of core and in; `P3` backend/app/views/router.py · backend/app/views/service.py: Let models declare which dates calendar and timeline views |
 | `research-pkm` | 🟢 Free | models/research/, DOI/PDF import, Daily Notes, transclusion, Zettel Tree | 0 | — |
 | `vfs-sync` | 🟢 Free | backend/app/vfs/ | 0 | — |
 | `agents-ai` | 🟢 Free | MCP server, PROV-O alignment, agent runtime, AI Copilot | 0 | — |
@@ -46,20 +46,20 @@ _No active items._
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
 | 🟡 In Progress | `models/ppv/ · backend/app/dashboard/` | `backend-rdf` | **Rework PPV dashboards until SemPKM can replace the August Bradley Notion workspace** | Merge agent/ppv-daily into develop once approved. Before upgrading another copy, check its PPV due dates: the migration keeps them as due dates except for the four sample projects confirmed as planned ends |
-| 🟡 In Progress | `backend/app/validation/worker.py · backend/app/validation/sparql_cache.py` | `views-graph` | **Server stalls for 2-8 seconds after writes, so object pages stay on Loading** | Merge agent/ppv-validation after agent/ppv-daily. Then decide whether validation still needs to check only the changed objects, now that a full run is short and no longer slows requests |
+| 🟡 In Progress | `backend/app/rdf/worker.py · backend/app/rdf/sparql_cache.py` | `views-graph` | **Server stalls for 2-8 seconds after writes, so object pages stay on Loading** | Merge agent/ppv-validation after agent/ppv-daily. Checking only changed objects was considered and left out: a full run is short and no longer slows requests |
 | ⚪ Open | `TOUR Pre-flight, Sec 1–33` | `docs-hygiene` | **Complete interactive walkthrough checks across TOUR.md (including Waves 3–18 features)** | Active next step: run interactive QA walkthrough in dedicated TOUR session & commit findings |
 
 ### P2 — Ready Branch Merges, Docs Drift & Repo Hygiene (5)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
+| 🟡 In Progress | `backend/app/inference/service.py` | `backend-rdf` | **Model rules that produce text or dates never store a result, and inference only runs by hand** | Merge agent/ppv-validation after agent/ppv-daily. Reconsider recomputing only the affected items if a run gets slow on a much larger workspace |
 | 🟡 In Progress | `models/*/ontology · backend/app/browser/search.py · backend/app/dashboard/object_pages.py` | `backend-rdf` | **Review how Mental Models inherit from and connect to each other** | Merge the branch. Revisit two decisions: how status values should work with inheritance (a child can narrow but not add; actions need a derived copy), and whether priority can be shared (Basic PKM low to critical, PPV 1st to 5th). Then list each remaining class with its gist parent, duplicated properties and missing links |
-| ⚪ Open | `backend/app/inference/service.py` | `backend-rdf` | **Model rules that produce text or dates never store a result, and inference only runs by hand** | Confirm with a test using the CRM last contacted rule, then keep literal results of sh:rule (OWL noise should stay filtered) and decide when inference should run |
-| ⚪ Open | `backend/app/inference/service.py · backend/app/rdf_import/executor.py` | `backend-rdf` | **Running inference and previewing an RDF import still slow the whole app** | Run both in the validation process (backend/app/validation/worker.py), which also parses each rule query once |
+| 🟡 In Progress | `backend/app/inference/service.py · backend/app/rdf_import/executor.py` | `backend-rdf` | **Running inference and previewing an RDF import still slow the whole app** | Merge agent/ppv-validation |
 | ⚪ Open | `docs/research/webassembly-opportunities.md` | `cloud-readiness` | **Review WebAssembly opportunities memo (Oxigraph-Wasm playground/Zero-Peek, Wasmtime app sandbox, Canvas/Import workers)** | Owner review of docs/research/webassembly-opportunities.md to decide which Phase 1-3 tracks to promote into implementation issues |
 | ⚪ Open | `backend/app/browser/_bp_inline.py · GH #95` | `views-graph` | **Move Business Planning object renderers out of core and into the business-planning model** | Unblocked once agent/ppv-daily merges: backend/app/dashboard/object_pages.py lets a model declare its object pages (object_dashboards manifest entrypoint). It supports task-list and sections blocks only, so the Business Planning grids also need a way for a model to supply its own template or web component. Then move the specs, queries and templates into models/business-planning/, delete the bp_inline special cases from core, and add a guard test |
 
-### P3 — Next Scheduled Milestones & Strategic Bets (6)
+### P3 — Next Scheduled Milestones & Strategic Bets (7)
 
 | Status | Ref | Lane | Item | Next Action |
 |---|---|---|---|---|
@@ -67,6 +67,7 @@ _No active items._
 | ⚪ Open | `backend/tests` | `docs-hygiene` | **About 60 backend tests fail on a local run, unrelated to PPV** | Run the suite on Python 3.12, then give each app sync_engine test its own module name and fix the tests that need model_service |
 | ⚪ Open | `backend/alembic.ini · backend/migrations/env.py` | `setup-infra` | **Info messages from the app stop appearing in the logs once startup migrations have run** | Do not let migrations change the log level when the app runs them, and check that the validation lines appear |
 | ⚪ Open | `backend/app/views/router.py · backend/app/views/service.py` | `views-graph` | **Let models declare which dates calendar and timeline views use and write** | Add a model-level declaration of start/end date properties, use it for both reading and writing, and drop the hard-coded map |
+| ⚪ Open | `frontend/static/js/event-bus.js · backend/app/templates/browser/inference_panel.html` | `workspace-shell` | **Open pages do not show new derived values until they are reopened** | Reload the Inference panel and the open object sections that show derived values when inference:complete arrives |
 | ⏸ Deferred | `backend/app/federation/ · docs/guide/50-federation.md` | `cloud-readiness` | **Outbound-only 'Cloud Companion' federation pairing for private behind-NAT local SemPKM instances (split-privacy hybrid mode)** | Postponed per user direction — revisit when pairing private behind-NAT local instances with SemPKMCloud |
 | ⏸ Deferred | `reports/Memory palace mode design research.md` | `views-graph` | **2D Memory Palace Mode (models/palace/ + apps/palace/ furnished rooms, locus pinning & recall walks)** | Deferred (lowest priority — revisit after core roadmap) |
 

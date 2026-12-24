@@ -1663,28 +1663,28 @@
       "priority": "P1",
       "status": "in_progress",
       "source": "PPV testing",
-      "ref": "backend/app/validation/worker.py · backend/app/validation/sparql_cache.py",
+      "ref": "backend/app/rdf/worker.py · backend/app/rdf/sparql_cache.py",
       "gh_issue": null,
       "area": "Dashboards / Performance",
       "lane": "views-graph",
       "branch": "agent/ppv-validation",
       "title": "Server stalls for 2-8 seconds after writes, so object pages stay on Loading",
       "note": "Seen twice on agent/ppv-daily within seconds of an admin model Refresh (once while tests were also running); a third try with request tracing did not reproduce it. When idle, pages load in 0.3-0.8 s. During one refresh, GET /api/dashboard stayed fast, so the whole app was not blocked. Update 2026-12-23: reproducible with e2e/tests/87-ppv-zones/reviews.spec.ts on agent/ppv-daily. Right after creating or patching objects with the workspace open, commands take 1.4-4 s and opening an object takes 5-8 s; the same page opens in 0.8 s when the server is idle. A plain API client patching a small object did not trigger it, so work started by the open workspace is a suspect. Cause still unknown. Likely cause: Measured 2026-12-23 on the test copy: every save starts a full validation of all data (backend/app/validation/queue.py, then pyshacl.validate through asyncio.to_thread in backend/app/services/validation.py). Run on its own it takes 12.6 s of pure CPU for only 2,069 data triples and 3,051 shape triples. After one small save, a trivial health check slows from 0.03 s to as much as 0.66 s, from about 0.9 to 12.2 s after the save, which matches the validation run. Python threads share one interpreter lock, so this slows every request, and a page makes many. Not yet proven by switching validation off and repeating the test. Proven and fixed on agent/ppv-validation, 2026-12-23: with validation switched off, reviews.spec.ts took 6.2 and 6.6 s; with it on, 38.8 and 45.5 s. 79% of a validation was rdflib parsing the same rule queries again for every object. Validation now runs in its own process and parses each query once: a full run went from 11.3 to 1.8 s with an identical report, and the spec takes 7.4 s.",
-      "next_action": "Merge agent/ppv-validation after agent/ppv-daily. Then decide whether validation still needs to check only the changed objects, now that a full run is short and no longer slows requests"
+      "next_action": "Merge agent/ppv-validation after agent/ppv-daily. Checking only changed objects was considered and left out: a full run is short and no longer slows requests"
     },
     {
       "id": "inference-drops-text-values",
       "priority": "P2",
-      "status": "open",
+      "status": "in_progress",
       "source": "PPV linking work",
       "ref": "backend/app/inference/service.py",
       "gh_issue": null,
       "area": "Inference",
       "lane": "backend-rdf",
-      "branch": null,
+      "branch": "agent/ppv-validation",
       "title": "Model rules that produce text or dates never store a result, and inference only runs by hand",
-      "note": "Found by reading the code, 2026-12-23: _run_shacl_rules and _run_owlrl_in_memory drop every new triple whose value is a literal. Two shipped rules are affected: the PPV pillar score date and CRM's last contacted date. Inference also only runs from the Inference panel or API, so derived links such as an action's pillar go stale after edits.",
-      "next_action": "Confirm with a test using the CRM last contacted rule, then keep literal results of sh:rule (OWL noise should stay filtered) and decide when inference should run"
+      "note": "Found by reading the code, 2026-12-23: _run_shacl_rules and _run_owlrl_in_memory drop every new triple whose value is a literal. Two shipped rules are affected: the PPV pillar score date and CRM's last contacted date. Inference also only runs from the Inference panel or API, so derived links such as an action's pillar go stale after edits. Confirmed with a failing test and fixed on agent/ppv-validation, 2026-12-24: text and date results of model rules are stored, and inference runs in the background after every change to data or models. Each run recomputes everything (about 1.7 s for the PPV test data, outside the server) and stores only the difference, so no model has to declare which links a change travels along.",
+      "next_action": "Merge agent/ppv-validation after agent/ppv-daily. Reconsider recomputing only the affected items if a run gets slow on a much larger workspace"
     },
     {
       "id": "backend-tests-failing-locally",
@@ -1717,16 +1717,16 @@
     {
       "id": "shacl-work-still-in-server-process",
       "priority": "P2",
-      "status": "open",
+      "status": "in_progress",
       "source": "PPV validation work",
       "ref": "backend/app/inference/service.py · backend/app/rdf_import/executor.py",
       "gh_issue": null,
       "area": "Performance",
       "lane": "backend-rdf",
-      "branch": null,
+      "branch": "agent/ppv-validation",
       "title": "Running inference and previewing an RDF import still slow the whole app",
-      "note": "Found by reading the code, 2026-12-23. Both run pyshacl in a thread of the server, as validation did before agent/ppv-validation, so requests should slow down while they run. Not measured.",
-      "next_action": "Run both in the validation process (backend/app/validation/worker.py), which also parses each rule query once"
+      "note": "Found by reading the code, 2026-12-23. Both run pyshacl in a thread of the server, as validation did before agent/ppv-validation, so requests should slow down while they run. Not measured. Both moved to the worker process on agent/ppv-validation, 2026-12-24.",
+      "next_action": "Merge agent/ppv-validation"
     },
     {
       "id": "app-info-logs-lost-after-startup",
@@ -1755,6 +1755,20 @@
       "title": "Log fills with \"Task was destroyed but it is pending\" while pages open and close",
       "note": "74 times in the log of the agent/ppv-daily test copy on 2026-12-23. The tasks are Queue.get() calls, so the live event streams are a suspect. No visible effect found; cause not investigated.",
       "next_action": "Find which stream leaves its Queue.get() task behind when a page closes, and cancel it"
+    },
+    {
+      "id": "derived-values-not-refreshed-on-open-pages",
+      "priority": "P3",
+      "status": "open",
+      "source": "PPV inference work",
+      "ref": "frontend/static/js/event-bus.js · backend/app/templates/browser/inference_panel.html",
+      "gh_issue": null,
+      "area": "Workspace",
+      "lane": "workspace-shell",
+      "branch": null,
+      "title": "Open pages do not show new derived values until they are reopened",
+      "note": "From agent/ppv-validation on, inference finishes a few seconds after a save and the server announces it as inference:complete, but no page listens, so an open object page or Inference panel keeps the old values.",
+      "next_action": "Reload the Inference panel and the open object sections that show derived values when inference:complete arrives"
     }
   ],
   "tour_open_bugs": [],
